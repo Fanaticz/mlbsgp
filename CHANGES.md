@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-10 session (Novig Auto-scan: no minute between passes, and each pass in the log)
+
+(Max, 12-10, a screenshot of the Scanner card on Soccer 107 / 645, NBA last priced 35 minutes before: "Novig seems to
+be going slow. Can we make it faster with a couple more servers? Maybe one for each sport")
+
+What sets the pace is Novig, not the server: its keyless parlay quote allows a burst of 10, then 1 a second, for each IP
+(docs.novig.com/affiliates/parlay-pricing, read today; "If your traffic needs a higher limit, contact us"). Every pass
+already shares that one bucket (`novig.gate`), with 8 or so threads waiting on it, so running the sports side by side
+on this server would not ask any faster. More Railway services would only be faster if each went out from its own IP,
+which is getting round Novig's per-IP limit on the account Max bets with; not done. The way to more speed is a higher
+limit from Novig: `NOVIG_QUOTE_RATE` / `NOVIG_QUOTE_BURST` take it with no deploy.
+
+What was changed is the time between passes, when nothing is asked:
+- `server.js` `NV_CYCLE_GAP_MS`: Auto-scan's pause between two Novig passes is 5 s, was 60 s (env `NV_CYCLE_GAP_S`).
+  With five sports on, that was five minutes of the limit unused each round of the boards.
+- `startNovigScan`'s `end`: the next board starts when the gap is up, not at the next 15-second tick (`nvCycleTick`).
+- A `[novig] pass` line in the log at the end of each Novig board's pass, as ProphetX's has: slips, priced, +EV,
+  seconds, and `build_seconds` (from the start to its first slip back: reading Novig's lines and building the slips,
+  the other time the limit sits unused). That says what a round of the boards costs, sport by sport.
+
+Checked: `node --check server.js`; `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`novig_live_server_check.js`, `fetch_pm_check.js` all PASS. Not checked: a live Auto-scan round on Railway (the new log
+line and the shorter gap are seen there after the deploy).
+
 ## 2026-12-10 session (builds off where the 7 days showed almost no plays)
 
 (Max, 12-10, the Builds page's NBA 7 days: "Best players + total, PX combined", then "Remove some others that you

@@ -1171,9 +1171,10 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) nvPassClear(key, B);
   const timer = setTimeout(() => { const R = own ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
-  let err = '', ok = false;
+  let err = '', ok = false, firstAt = 0;   // firstAt: when the first slip came back (the log line's build_seconds)
   const onEvent = e => {
     if (!live) return;
+    if (!firstAt && (e.type === 'row' || e.type === 'miss')) firstAt = Date.now();
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
     else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
@@ -1220,9 +1221,19 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
         seconds: Math.round((Date.now() - B.started) / 1000), why: Object.entries(B.why || {}).sort((a, b) => b[1] - a[1]).slice(0, 4),
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
     }
+    // A Novig pass in the log too (12-10): its slips, how long it took, and how long before its first slip was asked
+    // (reading Novig's lines and building the slips: time the quote limit is not used).
+    if (!onKalshi && !nvPx(league)) {
+      const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
+      console.log('[novig] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
+        seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null,
+        ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
+    }
     if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced
     if (onKalshi) nvKNext();
     setImmediate(nvResume);   // a pass Compare's Fetch stopped on this slot starts again
+    // Auto-scan's next board at once (after the gap), not at the next 15-second tick.
+    if (!own && nvAutoOn('novig')) setTimeout(nvCycleTick, NV_CYCLE_GAP_MS + 50).unref();
   };
   proc.on('error', e => end('scan could not start: ' + e.message));
   proc.on('close', () => end(''));
@@ -1730,7 +1741,10 @@ const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3, kalshisoccer: 48 * 3600e3 };
 // midnight gets its QB 2+ passing TDs + teammate TD slip and nothing else.
 // Fetch still prices everything.
 const NV_CYCLE_DAY_BEFORE = ['nfl'];
-const NV_CYCLE_GAP_MS = 60 * 1000;             // pause between two passes
+// Pause between two Auto-scan passes. It was a minute; Novig's quote limit (one a second an IP, novig.gate) is what
+// sets a pass's pace, and a minute between passes was a minute of that limit unused, five or six a round of the boards
+// (Max, 12-10: "Novig seems to be going slow"). NV_CYCLE_GAP_S changes it.
+const NV_CYCLE_GAP_MS = Math.max(0, Number(process.env.NV_CYCLE_GAP_S ?? 5)) * 1000 || 0;
 const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again sooner than this after its last pass began or ended
 // It runs until it is switched off: no time limit and no hours it rests (Max, 11-14).
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
