@@ -127,6 +127,8 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 #sheet .shti small { display:block; color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #sheet .shtop .re, #sheet .shtop button[data-re], #sheet .shtop button[data-rsk] { flex:none; width:auto; height:36px; margin:0; padding:0 13px; border-radius:9px; border:1px solid var(--line);
   background:none; color:var(--txt); font:inherit; font-size:13px; font-weight:600; cursor:pointer; animation:none; }
+#sheet .shtop .kalt { flex:none; height:34px; padding:0 13px; border-radius:9px; border:1px solid #556; background:transparent; color:var(--txt); font:inherit; font-weight:600; cursor:pointer; }
+#sheet .shtop .kalt.on { background:#b4361f; border-color:#e0573d; color:#fff; }
 #sheet .shtop button[disabled] { opacity:.6; }
 #sheet .shbody { flex:1; padding:10px 10px 16px; display:flex; flex-direction:column; gap:10px; }
 #sheet .shps { display:flex; flex-wrap:wrap; gap:6px; }

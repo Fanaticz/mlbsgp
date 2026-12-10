@@ -12,7 +12,7 @@
     if (!btn) {
       btn = document.createElement("button");
       btn.type = "button"; btn.id = "kaltBtn";
-      btn.onclick = () => { A.on = !A.on; draw(); if (A.change) A.change(); };
+      btn.onclick = A.flip;
       (document.querySelector("header") || document.body).appendChild(btn);
     }
     btn.style.cssText = "display:inline-block;margin-top:6px;padding:6px 14px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer;" +
@@ -21,6 +21,13 @@
     btn.title = A.on ? "On: a Bet on Kalshi is bought on " + A.name + "’s Kalshi account, at the slip’s whole QK $. Press to go back to your own."
       : "Press to place Kalshi bets on " + A.name + "’s account. Scans, prices and positions stay your own.";
   }
+  // The switch itself: the header's button and the slip page's (A.small) both press this.
+  A.flip = () => { A.on = !A.on; draw(); if (A.change) A.change(); };
+  // The same switch in a slip's own page on a phone, at the right of its Back bar (Max, 12-10: "Add wife button
+  // here", circled beside Back): the page covers the header, so its button was out of reach while a slip was open.
+  // Short, as the bar is narrow: the name, and "ON" in red while it is on. Nothing without a second account.
+  A.small = () => !A.name ? "" :
+    `<button type="button" class="kalt${A.on ? " on" : ""}" data-kalt="1" title="${A.on ? "On: a Bet on Kalshi is bought on " + A.name + "’s Kalshi account. Press to go back to your own." : "Press to place Kalshi bets on " + A.name + "’s account. Scans, prices and positions stay your own."}">${A.name}${A.on ? ": ON" : ""}</button>`;
   // Asked once a passcode (the poll calls this every time).
   A.load = async (key, kkey) => {
     if (!key || !kkey) { asked = ""; A.name = ""; A.on = false; return draw(); }

@@ -174,12 +174,12 @@ function ticketStick(e) {
 // A slip opened on a phone is its own page, and that page is the PC's ticket (Max, 12-10, with the PC's ticket: "oh,
 // basically it needs to look like what we already have on PC"): the same ticketHtml, under a bar with only the way back.
 // No "Slip 1 of 4" or arrows (Max, 12-10: "i like this besides the ability to scroll through differnt Joe bets at the
-// top"): back goes to the list.
+// top"): back goes to the list. At the bar's right, the Wife button where there is a second Kalshi account (KALT.small).
 // gone: the slip has left the board since it was opened (a Rescan priced it under the board's floor). The page stays
 // on it, at its last price, and says so (Max, 12-10: "I refreshed one slip, it dropped, but it took my back to Novig
 // page instead of keeping me on the slip page").
 function sheetHtml(ticket, gone) {
-  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button><div class="shti"><b>Back</b></div></div>` +
+  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button><div class="shti"><b>Back</b></div>${window.KALT && KALT.small ? KALT.small() : ""}</div>` +
     `<div class="shbody">${gone ? `<div class="shgone">Off the board since its last price. Shown as last priced.</div>` : ""}<div class="shtk">${ticket}</div></div>`;
 }
 // The page's state: SHEET.k, the slip open (a page's own key for it), or null. sheetInit(redraw) once a page; the
@@ -220,6 +220,7 @@ function sheetDraw(html, wire) {
   const top = el.scrollTop;
   el.innerHTML = html; SHEET.html = html; el.scrollTop = top;
   el.querySelectorAll("[data-shback]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetClose(); });
+  el.querySelectorAll("[data-kalt]").forEach(b => b.onclick = e => { e.stopPropagation(); KALT.flip(); });   // the Wife button (utils/kalshialt.js)
   el.querySelectorAll("[data-shk]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetOpen(b.dataset.shk); });
   wire(el);
 }

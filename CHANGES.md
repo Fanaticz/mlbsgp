@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-10 session (the Wife button on a phone's slip page)
+
+(Max, 12-10, a screenshot of Compare's slip page on the iPhone with the right of the Back bar circled: "Add wife button
+here.") A slip opened on a phone is a page that covers the header, and the Wife button lives in the header, so it could
+not be pressed while a slip was open.
+
+- `public/utils/kalshialt.js`: `KALT.flip` (the switch, pressed by the header's button and the page's) and `KALT.small`
+  (the page's button: the name, red with ": ON" while on; nothing without a second account).
+- `public/utils/slipview.js sheetHtml`: the button at the right of the Back bar; `sheetDraw` wires it. Every tab that
+  opens a slip page (Compare, the book tabs) gets it. Pressing it does what the header's does: the page draws again and
+  the Kalshi Bet reads "Wife: Bet $…" and is bought on her account.
+- `public/utils/slipview.css`: its look, the header button's colours.
+
+Checked: a Chromium page with `kalshialt.js` and `slipview.js` (a made-up account name): the button at the bar's right,
+a press turns it and the header's button on and redraws the page. `node scripts/kalshi_wife_check.js`,
+`node scripts/tab_line_cards_check.js`: PASS.
+Not checked: on the iPhone itself, and a real bet on her account from the page.
+
 ## 2026-12-10 session (Novig's prices reused until they expire)
 
 (Max, 12-10, forwarding Novig's answer to the ask for a higher limit: "We're keeping this route at its default limit
