@@ -1203,14 +1203,19 @@ sortEl.onchange = () => { SORT = sortEl.value; save(); render(); };
 // A phone: Sort and Hide placed bets go behind More with Rescan top 10, Fold all and Clear all, as on the book tabs; on a
 // PC they are back in the row. More's panel shuts on a tap outside it or on one of its buttons.
 function placeMore() {
-  const box = document.getElementById("morebox"), tbr = document.getElementById("tbr");
-  // NFL's Slate: on a phone beside More, on the line More has to itself (Max, 12-10, a screenshot of More: "Where");
-  // after Min EV on a PC
-  const sl = document.getElementById("slate");
-  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); }
-    document.getElementById("more").after(sl); }
-  else if (sl.previousElementSibling !== document.getElementById("minevl")) document.getElementById("minevl").after(sl);
-  else { for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); } moreOpen(false); }
+  const box = document.getElementById("morebox"), tbr = document.getElementById("tbr"), more = document.getElementById("more");
+  const sl = document.getElementById("slate"), mv = document.getElementById("minevl");
+  if (PHONEQ.matches) {
+    for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); }
+    // On the line More has to itself (Max, 12-10: "Since we can fit more buttons next to more, let's add some"): Rescan
+    // top 10, Fold all, then NFL's Slate (12-10, a screenshot of More: "Where"). Clear all stays in the panel.
+    more.after(document.getElementById("rescan"), document.getElementById("foldall"), sl);
+  } else {
+    for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); }
+    box.prepend(document.getElementById("rescan"), document.getElementById("foldall"));   // (in the row on a PC: the panel is display:contents there)
+    if (sl.previousElementSibling !== mv) mv.after(sl);
+    moreOpen(false);
+  }
 }
 function moreOpen(on) { document.getElementById("controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }
 document.getElementById("more").onclick = e => { e.stopPropagation(); moreOpen(!document.getElementById("controls").classList.contains("mopen")); };

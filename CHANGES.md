@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-10 session (a phone's toolbar: Rescan top 10 and Fold all out of More)
+
+(Max, 12-10: "Since we can fit more buttons next to more, let's add some")
+
+On a phone, the line after More had room. Rescan top 10 and Fold all now sit there, then NFL's Slate; Clear all, Sort,
+Hide my bet marks and the rest stay in the More panel.
+- `public/best.html placeMore`: on a phone `#rescan`, `#foldall` and `#slate` after `#more`; on a PC back in the
+  panel (display:contents there, so in the row) and Slate after Min EV. This also fixes the last change's PC branch,
+  which could leave Sort and Hide my bet marks in the panel after a phone-to-PC resize.
+- `public/nba_scan.html placeMore`: the same with `#top10` ("Rescan 10" on a phone) and `#foldall` (shown where the
+  tab has cards), then Slate (NFL tabs only). Every book tab now has this line on a phone.
+
+**Checked:** `nfl_slate_check.js`, `compare_switch_check.js`, `compare_speed_check.js`, `nfl_compare_e2e.js`,
+`tab_line_cards_check.js`, `page_top_check.js`, `rescan_floor_check.js`, `flag_carry_check.js`: all PASS; phone
+screenshots (390 px) of Compare NFL and NBA and the Novig NFL and NBA tabs. **Not checked:** Max's phone.
+
 ## 2026-12-10 session (NFL Slate on a phone: in view, not in More)
 
 (Max, 12-10, a screenshot of Compare's NFL toolbar on his phone: "Where")

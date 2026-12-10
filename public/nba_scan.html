@@ -2141,8 +2141,8 @@ function render() {
   const nflTab = /nfl/.test(LEAGUE), sday = nflTab && SLATE ? slateDay(open0, nowMs) : null;
   const open = sday == null ? open0 : open0.filter(c => onSlate(c, sday));
   const sb = document.getElementById("slate");
-  // (on a PC held in its place on every tab, unseen, so nothing beside it moves on a switch: Max, 12-8; on a phone, on a
-  // line of its own under the toolbar's, on the NFL tabs only: an empty line on every other tab was worse)
+  // (on a PC held in its place on every tab, unseen, so nothing beside it moves on a switch: Max, 12-8; on a phone it is
+  // last on the line after More, there on the NFL tabs only)
   const onPhone = matchMedia("(max-width:760px)").matches;   // (PHONEQ, set further down)
   sb.hidden = onPhone && !nflTab; sb.style.visibility = onPhone || nflTab ? "" : "hidden";
   sb.classList.toggle("on", nflTab && SLATE); sb.textContent = nflTab ? slateText(sday) : "Slate";
@@ -2620,15 +2620,20 @@ document.getElementById("unhide").onclick = () => { HIDDEN.clear(); saveHidden()
 // Sort and Hide placed bets go back into the row, before Wide books.
 const PHONEQ = matchMedia("(max-width:760px)");
 function placeMore() {
-  const box = document.getElementById("morebox"), wide = document.getElementById("widel");
+  const box = document.getElementById("morebox"), wide = document.getElementById("widel"), more = document.getElementById("more");
   for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id);
     if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) wide.parentNode.insertBefore(el, wide); }
-  // NFL's Slate: on a phone after More, so the line of the filter, Min EV, Fetch and More stays one line (Max, 12-10, a
-  // screenshot of More: "Where": it was in the panel); after Min EV on a PC
-  const sl = document.getElementById("slate");
-  if (PHONEQ.matches) document.getElementById("more").after(sl);
-  else if (sl.previousElementSibling !== document.getElementById("minevl")) document.getElementById("minevl").after(sl);
-  if (!PHONEQ.matches) moreOpen(false);
+  const sl = document.getElementById("slate"), mv = document.getElementById("minevl"), t10 = document.getElementById("top10"), fa = document.getElementById("foldall");
+  if (PHONEQ.matches) {
+    // On a line of their own after More, as Compare's (Max, 12-10: "Since we can fit more buttons next to more, let's add
+    // some"): Rescan top 10, Fold all where the tab has cards, then NFL's Slate (12-10, a screenshot of More: "Where": it
+    // was in the panel). Clear all and the rest stay in the panel.
+    more.after(t10, fa, sl);
+  } else {
+    if (t10.parentNode !== box) { document.getElementById("hidemax").after(t10, fa); }   // (back in the panel's order: Hide maxed, Rescan top 10, Fold all)
+    if (sl.previousElementSibling !== mv) mv.after(sl);
+    moreOpen(false);
+  }
 }
 function moreOpen(on) { document.querySelector(".controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }
 document.getElementById("more").onclick = e => { e.stopPropagation(); moreOpen(!document.querySelector(".controls").classList.contains("mopen")); };
