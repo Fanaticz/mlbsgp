@@ -37,15 +37,23 @@ CANT = {
     "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of",
               # 11-16, probed on Novig's keyless quote: it prices one player's points Over + assists Under, at -6% to
               # -30% on six stars (CHANGES.md, "Probed the same day and not added")
-              "astpts": "Novig prices his points against his assists at -6% to -30% (11-16, six stars)"},
+              "astpts": "Novig prices his points against his assists at -6% to -30% (11-16, six stars)",
+              # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 66 slips, 1 at +3%
+              "feed": "off on Novig since 12-10: 1 of 66 slips at +3% in 7 days"},
     # (12-4: its NBA scan built Points + 3s, pairs, combined stats, teammates and game lines; 12-8, Max: "add those to px. see
     # what you can do": the rest on the shared builders, scan_prophetx.px_build_candidates. Its public data lists every market
     # they need and its parlay took each shape on a keyless quote.)
     "prophetx": {},
-    "kalshi": {},
+    # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
+    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days"},
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
                    "astpts": "kept off Polymarket for the number of scans"},
 }
+
+# Builds no book builds any more, and why (the Builds page's 7 days, 12-10: Max, "Any other builds we should remove?",
+# then "Best players + total, PX combined"). Best players + total: 5,218 slips across the four books, 35 at +3% and 3 at
+# +8%, about -10.5% EV on average. (ProphetX's combined stats are off by scan_prophetx's --nest, its own switch.)
+DROPPED = {"star_total": "removed 12-10: 5,218 slips in 7 days, 35 at +3% (Max)"}
 
 # Unders (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should
 # be same builds just other way around"). Each Over + Over slip of these builds is asked again as Under + Under, on
@@ -59,9 +67,12 @@ ONE_PLAYER = ("pts3", "pairs", "three")
 CANT_UNDER = {
     # 12-7, Novig's keyless quote: one player's Under + Under is "400 Invalid parlay combination" on every pair tried
     # (points + threes, points + rebounds, rebounds + assists, points + assists); two players' points Unders priced.
-    "novig": {b: "Novig refuses one player's Under + Under" for b in ONE_PLAYER},
-    "kalshi": {},
-    "prophetx": {},
+    # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): Top teammates' Unders on Novig, none of
+    # 64 at +3%; Three of his own's Unders on Kalshi, 4 of 67 at +3%, -13% on average
+    "novig": dict({b: "Novig refuses one player's Under + Under" for b in ONE_PLAYER},
+                  mates="off on Novig since 12-10: none of 64 slips at +3% in 7 days"),
+    "kalshi": {"three": "off since 12-10: 4 of 67 slips at +3% in 7 days, -13% EV on average"},
+    "prophetx": {"three": "off since 12-10, as on Kalshi"},
     "polymarket": {b: "Unders not on Polymarket yet" for b in UNDER_BUILDS},
 }
 
@@ -351,8 +362,8 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok("feed" not in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
-       "Passer + scorer on Novig, Kalshi and ProphetX")
+    ok("feed" not in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" in CANT["novig"] and "feed" not in CANT["kalshi"],
+       "Passer + scorer on Kalshi and ProphetX (off on Novig since 12-10)")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%
@@ -371,7 +382,8 @@ def _check():
     pts3 = {"legs": [O("pts"), O("tpm")]}
     mates = {"legs": [O("pts"), O("pts")], "kind": "mates", "player": "A + B"}
     ok(under_ok(pts3, "kalshi") and under_ok(pts3, "prophetx"), "Unders: Points + 3s on Kalshi and ProphetX")
-    ok(not under_ok(pts3, "novig") and under_ok(mates, "novig"), "Unders on Novig: two players' legs, not one player's")
+    ok(not under_ok(pts3, "novig") and not under_ok(mates, "novig") and under_ok(mates, "kalshi"),
+       "Unders on Novig: not one player's, and not teammates' since 12-10; teammates' Unders on Kalshi")
     ok(not any(under_ok(c, "polymarket") for c in (pts3, mates)), "no Unders on Polymarket yet")
     ok(not under_ok({"legs": [O("dd"), O("pts")], "kind": "dd"}, "kalshi"), "no double-double Unders")
     ok(not under_ok({"legs": [O("pts"), O("pra")], "kind": "nest"}, "kalshi"), "no combined-stat Unders")
@@ -381,7 +393,8 @@ def _check():
     ok(not under_ok({"legs": [O("pts"), O("reb")], "dd_held": "held"}, "kalshi"), "no Under of a 10+ leg held to the double-double")
     ok(not under_ok({"legs": [O("pts"), dict(O("reb"), side="under")]}, "kalshi"), "an Over + Under slip is not flipped")
     ok(not under_ok({"legs": [O("pts"), O("tpm")], "forced": True}, "novig"), "a forced slip is not flipped")
-    ok(under_ok({"legs": [O("pts"), O("reb"), O("ast")]}, "kalshi"), "three of his own on Kalshi")
+    ok(not under_ok({"legs": [O("pts"), O("reb"), O("ast")]}, "kalshi") and not under_ok({"legs": [O("pts"), O("reb"), O("ast")]}, "prophetx"),
+       "no Unders of three of his own on Kalshi or ProphetX since 12-10")
     ok(track(pts3) == "pts3" and track(dict(pts3, under=True)) == "pts3:u", "the queue keeps the Unders' record apart")
     kept, n = rank("test", [{"key": "u", "legs": [O("pts"), O("tpm")], "under": True, "j": 0.3, "legs_x": 4},
                             {"key": "o", "legs": [O("pts"), O("tpm")], "j": 0.3, "legs_x": 4}], seen={"x": [0, -0.2, "pts3"]})
@@ -401,7 +414,7 @@ def _check():
     ok(len(pr) == 4 and [(x["side"], y["side"]) for x, y in pr[:2]] == [("over", "under"), ("under", "over")],
        "both directions on every pairing of his points and assists legs")
     ok(astpts_pairs([O("pts")], [O("ast")], lambda L: None) == [], "no Under on the book: no slip")
-    ok("astpts" in CANT["novig"] and "astpts" in CANT["polymarket"] and "astpts" not in CANT["kalshi"] and "astpts" not in CANT["prophetx"],
+    ok("astpts" in CANT["novig"] and "astpts" in CANT["polymarket"] and "astpts" in CANT["kalshi"] and "astpts" not in CANT["prophetx"],
        "Assists vs points on Kalshi and ProphetX")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad

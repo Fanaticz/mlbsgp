@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-10 session (builds off where the 7 days showed almost no plays)
+
+(Max, 12-10, the Builds page's NBA 7 days: "Best players + total, PX combined", then "Remove some others that you
+think".) Each build below made many slips and almost none reached +3% (slips / at +3% over 7 days):
+
+- **Best players + total, every book** (Novig 3,544 / 5, Kalshi 1,352 / 29, Polymarket 322 / 1): `nba_builds.DROPPED`;
+  `scan.nba_team_candidates` and `builds.nbaline_candidates` build Best player + spread alone, and
+  `scan_prophetx.px_build_candidates` leaves it out of its builds.
+- **Combined stats on ProphetX** (3,856 / 57 and 1,313 / 22, about -11%): `scan_prophetx` builds them only with the
+  new `--nest`; `--no-nest` is the default. Kalshi's and Polymarket's are untouched (Kalshi 875 / 149).
+- **Passer + scorer on Novig** (66 / 1, its Unders 49 / 0): `nba_builds.CANT["novig"]["feed"]`, read by `scan.scan`.
+- **Top teammates' Unders on Novig** (64 / 0): `nba_builds.CANT_UNDER["novig"]["mates"]`.
+- **Assists vs points on Kalshi** (84 / 0): `nba_builds.CANT["kalshi"]["astpts"]`, read by `builds.candidates`.
+  ProphetX's stays.
+- **Three of his own's Unders on Kalshi and ProphetX** (Kalshi 67 / 4, -13%): `nba_builds.CANT_UNDER`.
+- `public/builds.html` keeps the old builds' names, so the history still reads.
+
+On the made-up slate: Novig NBA 237 to 199 slips, Novig NBA Team 168 to 136, ProphetX NBA 384 to 243, Kalshi nbaall
+428 to 365, Polymarket nbaall 209 to 177. Every change is a slip gone; on ProphetX the double-double slips no longer
+carry the combined stats' r's in `dd_pair` (shown, not priced) and their queue `turn` moved.
+
+**Checked:** `builders_snapshot_check` (before `--update`: only slips gone, as above), `nba_builds.py --check`,
+`nba_astpts_check` and `nba_unders_check` (their expectations moved with the cuts), `nba_feed_check`, `px_builds_check`,
+`rules_check`, `scanner_main_check`, `scope_check`, `py_compile`: pass.
+**Not checked:** a live pass. The 7 days of numbers include passes before this morning's game-line and star cuts.
+
 ## 2026-12-10 session (a Builds page: each build's slips, +3% plays and results on each book)
 
 (Max, 12-10: "Any other builds we should remove?"; the scan history answers that, and the Railway Data tab has no

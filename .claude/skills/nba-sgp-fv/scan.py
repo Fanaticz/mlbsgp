@@ -3025,7 +3025,7 @@ def nba_team_candidates(d, by, a):
             return main_line(ok)["line"] if ok else None
         lines = [((eid, team), p["athlete_id"], pts_line(rows)) for p, eid, g, team, rows in seen]
         best = {n: nba_builds.best_players(lines, n) for n in (nba_builds.STAR_SPREAD_N, nba_builds.STAR_TOTAL_N)}
-        builds = (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt")))
+        builds = tuple(b for b in (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt"))) if b[0] not in nba_builds.DROPPED)   # Best players + total off since 12-10
         for p, eid, g, team, rows in seen:
             me, them = ("fav", "dog") if team == g["fav"] else ("dog", "fav")
             my_spread = -g["spread"] if me == "fav" else g["spread"]
@@ -3980,7 +3980,8 @@ def scan(a, emit):
             # 12-7: "lets add NBA player props unders"). On the NBA builds scan only; --no-unders leaves them out.
             cands = cands + nba_mate_candidates(markets, ctx, unders=builds and a.unders and "mates" not in nba_builds.CANT_UNDER["novig"])
         if builds:
-            cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
+            if "feed" not in nba_builds.CANT["novig"]:   # off since 12-10 (nba_builds.CANT)
+                cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
             per, a.per = a.per, rules.get("novig", "nba", "per", "stocks")   # each player's steals / blocks slips, as on its own scan (0: all, since 12-8)

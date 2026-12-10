@@ -57,7 +57,7 @@ dd = {"key": "d", "tier": 2, "player": "Jalen Green", "id": "1", "kind": "dd", "
       "label": "x", "r": 0.3, "j": 0.2, "forced": False}
 K.BOOK_OF_EV = "kalshi"
 got = K.nba_unders([two, three, mates, nest, dd], A)
-ok(len(got) == 3, f"Kalshi: Points + 3s, three of his own and teammates flipped; combined stats and double-doubles not ({len(got)})")
+ok(len(got) == 2, f"Kalshi: Points + 3s and teammates flipped; three of his own (since 12-10), combined stats and double-doubles not ({len(got)})")
 u = got[0] if got else {}
 ok(u.get("key") == "KXNBAPTS-1:n,KXNBA3PT-1:n", f"Kalshi: a No + No key, the Over's tickers marked :n ({u.get('key')})")
 ok([(L["side"], L["yes"], L["p"]) for L in u.get("legs", [])] == [("under", False, 0.46), ("under", False, 0.38)],
@@ -68,9 +68,8 @@ ok(u.get("under") is True and u.get("build") == "pts3" and nba_builds.track(u) =
 ok([L.get("nv") for L in u.get("legs", [])] == ["nvu-KXNBAPTS-1", "nvu-KXNBA3PT-1"], "Kalshi: Novig's Unders on the same lines, for Novig's price")
 ok(not {"same", "main"} & set(u), "Kalshi: the Over's same-bet and main marks are not carried")
 ok(two["legs"][0]["side"] == "over" and two["key"] == "KXNBAPTS-1,KXNBA3PT-1", "Kalshi: the Over slip itself is unchanged")
-t = got[1] if len(got) > 1 else {}
-ok(near(t.get("j", 0), scan.tri_safe([0.46, 0.43, 0.38], [0.2, 0.6, 0.1]) * K.TRI_FIX), "Kalshi: three legs at the same pair r's and cut")
-m = got[2] if len(got) > 2 else {}
+# (three of his own's Unders: off since 12-10, nba_builds.CANT_UNDER)
+m = got[1] if len(got) > 1 else {}
 ok(m.get("label") == "B under 20 points · D under 20 points" and "nv" not in m.get("legs", [{}, {}])[1],
    "Kalshi: teammates' label; no Novig id where Novig has no Under")
 ok(K.nba_unders([two], types.SimpleNamespace(unders=False)) == [], "Kalshi: --no-unders, none")
@@ -141,7 +140,8 @@ ok([(c.get("under"), [L["side"] for L in c["legs"]]) for c in fs] == [(None, ["o
 ok(near(fs[1]["j"], sgp.joint(0.12, 0.46, 0.47)) if len(fs) > 1 else False, "Novig: passer + scorer Unders at the pairing's r")
 ctx["2"][1]["pts"]["ids"].pop("under")
 ok(len(scan.nba_mate_candidates(markets, ctx, unders=True)) == 1, "Novig: a line with no Under, no Under slip")
-ok(set(nba_builds.CANT_UNDER["novig"]) == set(nba_builds.ONE_PLAYER), "Novig: one player's Unders are never built (Novig refuses them)")
+ok(set(nba_builds.CANT_UNDER["novig"]) == set(nba_builds.ONE_PLAYER) | {"mates"},
+   "Novig: one player's Unders are never built (Novig refuses them); teammates' off since 12-10")
 
 print(f"{bad} NBA UNDERS CHECK(S) FAILED" if bad else "ALL NBA UNDERS CHECKS PASS")
 sys.exit(1 if bad else 0)

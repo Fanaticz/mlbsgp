@@ -1895,7 +1895,7 @@ def candidates(a):
         if not only3:
             out += nba_pairs(BOOK.name, p, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
                              lambda r, la, lb, first, kind, row_of=row_of: dict(row_of(2, r, la, lb), alt=0 if first else 1))
-        if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "pts" in legs and "ast" in legs:
+        if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "astpts" not in nba_builds.CANT["kalshi"] and "pts" in legs and "ast" in legs:
             # both legs inside the board's leg band, the Under too, as on ProphetX (an alt Over at 0.75 is a 0.25 Under)
             out += [c for c in astpts_rows(d, by, p, opts, legs, row_of) if all(a.leg_min - 1e-9 <= L["p"] <= a.hi for L in c["legs"])]
         # A stat with a combined stat it is part of, or two combined stats sharing a part (Max, 11-28:
@@ -2858,7 +2858,7 @@ def nbaline_candidates(a):
         seen.append((p, info, g, rows, pts and pts["line"]))
     best = {n: nba_builds.best_players([((x[1]["game"], x[1]["team"]), x[0]["athlete_id"], x[4]) for x in seen], n)
             for n in (nba_builds.STAR_SPREAD_N, nba_builds.STAR_TOTAL_N)}
-    builds = (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt")))
+    builds = tuple(b for b in (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt"))) if b[0] not in nba_builds.DROPPED)   # Best players + total off since 12-10
     out = []
     for p, info, g, rows, _ in seen:
         me = info["team"]

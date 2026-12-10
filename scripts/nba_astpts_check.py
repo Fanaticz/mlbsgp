@@ -46,7 +46,7 @@ def main():
         rows = run(book, board)
         ap = [c for c in rows if c.get("build") == "astpts"]
         where = f"{book}:{board}"
-        if book in ("polymarket", "novig"):
+        if book in ("polymarket", "novig", "kalshi"):   # off on Kalshi since 12-10 (nba_builds.CANT)
             ok(not ap, f"{where}: no Assists vs points slip ({len(rows)} slips)")
             continue
         who = sorted({c["player"] for c in ap})

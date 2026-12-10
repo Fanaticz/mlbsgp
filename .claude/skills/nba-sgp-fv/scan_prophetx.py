@@ -607,7 +607,7 @@ def px_book(board):
 # Its parlay took each shape on a keyless quote the same day: double-double + points, points + rebounds + assists (three
 # legs), double-double + points + rebounds, steals + blocks with points, steals with rebounds, points with the spread and
 # with the total, each answered with offers.
-PX_BUILDS = ("dd", "three", "stk", "star_spread", "star_total", "feed")
+PX_BUILDS = ("dd", "three", "stk", "star_spread", "star_total", "feed")   # less nba_builds.DROPPED (star_total since 12-10)
 # ProphetX's public subType -> (stat, what its market's name ends with)
 NBA_PUB_SUB = {"player_total_points": ("pts", " Total Points"), "player_total_rebounds": ("reb", " Total Rebounds"),
                "player_total_assists": ("ast", " Total Assists"), "player_total_three_pointers_made": ("tpm", " Total Three Pointers Made"),
@@ -696,7 +696,7 @@ def px_build_candidates(a):
     beside Novig's main line, else steps to the nearest lower line priced (builds.pick_leg's down, as candidates here),
     never shifted from another line. Unders of the Under builds come with them (nba_unders), as on Kalshi."""
     import argparse as ap_
-    want = [b for b in PX_BUILDS if b not in nba_builds.CANT["prophetx"]]
+    want = [b for b in PX_BUILDS if b not in nba_builds.CANT["prophetx"] and b not in nba_builds.DROPPED]
     if not want:
         return []
     kal.use(px_book("nbaprops"))
@@ -1815,7 +1815,9 @@ def main():
     ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all, the default since 12-8; it was NBA 300, NFL 150 / 150 / 100 a kind)")
     ap.add_argument("--no-games", action="store_true", help="NBA, NHL: no game-line slips (game_candidates, px_nhl_game_candidates)")
     ap.add_argument("--nest-max", type=int, default=0, help="and at most this many combined-stat slips (0: all, since 12-8; it was 300)")
-    ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
+    ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out (the default since 12-10)")
+    ap.add_argument("--nest", action="store_true", help="build the combined-stat slips again (off since 12-10: Max took them off "
+                    "ProphetX, 5,169 slips in 7 days and 79 at +3%%, about -11%% EV on average)")
     ap.add_argument("--min-r", type=float, default=None, help="smallest r for a pair other than Points + Threes")
     ap.add_argument("--pts-floor", type=float, default=None, help="NBA: no slip on a player whose chance of --pts-floor-line+ points is under this (0: no floor; 30%%)")
     ap.add_argument("--pts-floor-line", type=int, default=None, help="NBA: the points --pts-floor is the chance of (7: 7+)")
@@ -1839,6 +1841,7 @@ def main():
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     a = ap.parse_args()
+    a.no_nest = a.no_nest or not a.nest   # combined stats off on ProphetX unless --nest (Max, 12-10)
     # The slip rules (rules.py): every option left at None takes ProphetX's value for the sport. Two NHL game lines
     # were asked at --line-r, so a --line-r given here still sets them.
     if a.nhl_game_r is None and a.line_r is not None:
