@@ -146,14 +146,14 @@
   .det .acts { margin-top:10px; }
   .acts .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
   .acts .a1 { grid-template-columns:92px minmax(0, 1fr); }
-  #rows .acts .a2 button, #ticket .dc, #ticket .re { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
+  #rows .acts .a2 button, #ticket .dc, #ticket .re, #sheet .dc, #sheet .re { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
     padding:0 13px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
   #rows .acts .a2.a2n { grid-template-columns:minmax(0,1fr) 44px; }
-  #rows .acts button.note, #ticket button.note { background:var(--panel); border:1px solid var(--muted); color:var(--txt); cursor:pointer; }
-  #rows .acts button.note.done, #ticket button.note.done { border-color:var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, var(--panel)); }
-  #rows .acts .rsf, #ticket .rsf { background:none !important; border:1px solid var(--accent) !important; color:var(--accent) !important; cursor:pointer; }
-  #ticket button.arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; }
-  #ticket button[disabled], #rows .acts button[disabled] { opacity:.55; cursor:default; }
+  #rows .acts button.note, #ticket button.note, #sheet button.note { background:var(--panel); border:1px solid var(--muted); color:var(--txt); cursor:pointer; }
+  #rows .acts button.note.done, #ticket button.note.done, #sheet button.note.done { border-color:var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, var(--panel)); }
+  #rows .acts .rsf, #ticket .rsf, #sheet .rsf { background:none !important; border:1px solid var(--accent) !important; color:var(--accent) !important; cursor:pointer; }
+  #ticket button.arm, #sheet button.arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; }
+  #ticket button[disabled], #rows .acts button[disabled], #sheet button[disabled] { opacity:.55; cursor:default; }
   #ticket { display:none; }
   /* form.lock: the passcode screen, in utils/rows.css (the book tabs' is the same) */
 
@@ -774,53 +774,14 @@ function drawTicket() {
   el.innerHTML = html; TKHTML = html; el.scrollTop = top;
   wire(el);
 }
-// ── The slip's own page (a phone; utils/slipview.js sheetHtml), at the slip's best price, as its ticket ──
-const SIBS = new Map();
-const legNames = c => [...(c.legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => teamLegs(legName(L), c));
-// Pikkit's best sportsbook for the slip, the last tile of "Other prices"
-function pkTile(c) {
-  const e = c.pikkit;
-  if (!e) return null;
-  const got = (Array.isArray(e.books) ? e.books : []).filter(b => b.x > 1 && pkSportsbook(b)).sort((a, b) => b.x - a.x);
-  if (!got.length) return { val: "—", sub: e.why ? "no price" : "none price it", tip: e.why || "" };
-  const p = fairP(c), b = got[0];
-  return { val: amx(b.x), sub: `${esc(String(b.book).split(/\s+/)[0])}${p ? " · " + pct(p * b.x - 1) : ""}`, best: !!c._best && b.x > c._best.x + 1e-9, tip: got.map(o => o.book + " " + amx(o.x)).join(", ") };
-}
-// Fetch all: Fetch PM (the four prediction markets) and Fetch Pikkit (the sportsbooks), at once
-const fallBtn = c => { const k = rk(c), busy = BUSY.has(k) || PKBUSY.has(k);
-  return `<button type="button" data-fall="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again, asks the prediction markets for these legs (Fetch PM) and Pikkit for the sportsbooks' prices (Fetch Pikkit). Nothing is bet.">${busy ? "Fetching…" : "Fetch all"}</button>`; };
+// ── The slip's own page (a phone; utils/slipview.js sheetHtml): the ticket a PC shows, at the slip's best price (Max,
+// 12-10: "it needs to look like what we already have on PC") ──
 function sheetOf(k) {
   const c = S && S.rows.find(r => rk(r) === k);
   if (!c) return null;
   c._best = c._best || bestOf(c);
-  const best = c._best, p = fairP(c), qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = playOf(c), a = actsOf(c);
-  const on = Math.round(onName(c.player).on), room = size > 0 ? roomOf(c) : 0;
-  // the bet: Novig's and ProphetX's "Open on Novig · $230 left" (the price is on the page already)
-  let primary = a.primary;
-  if (!a.form && best && !old) { const h = hrefOf(c, best.b, best);
-    if (h) primary = `<a class="ab${play ? " go" : ""}" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]}${room > 0 ? " · $" + room.toLocaleString() + (on > 0 ? " left" : "") : ""}</a>`; }
-  const sibs = (SIBS.get(k) || []).filter(o => rk(o) !== k && o._best).map(o => {
-    const ob = o._best, oq = Math.round(qkAt(fairP(o), ob.x) * UNIT), r = oq > 0 ? roomOf(o) : 0;
-    return { k: rk(o), legs: legNames(o), ev: pct(ob.ev), evCls: playOf(o) ? "pos" : ob.ev < 0 ? "neg" : "",
-      sub: `${BK[ob.b]} ${amx(ob.x)} · fair ${am(o.fair)}${Number.isFinite(o.r) ? " · " + rTxt(o) : ""}`,
-      size: !(oq > 0) ? "" : r < 1 ? "full" : r < oq ? `$${r.toLocaleString()} left` : `$${oq.toLocaleString()}` };
-  });
-  const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
-  return sheetHtml({
-    title: gameFull(c), sub: [c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "), rescan: reBtn(c, "↻ Rescan"),
-    pills: legNames(c), book: best ? BK[best.b] : "Best", price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
-    ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
-    fair: am(c.fair), floor: MINEV > 0 && p > 0 ? amx((1 + MINEV / 100) / p) : "", floorLbl: `${MINEV}% floor`,
-    stake: { qk: size, left: room, on, units: qk > 0 ? +qk.toFixed(2) : 0, wins: size > 0 && best ? size * (best.x - 1) : 0, mine: mineOf(c) },
-    legs: legsOf(c),
-    legRows: [Number.isFinite(c.r) ? ["Pair correlation (r)", rTxt(c).replace(/^r /, "")] : null, [Number.isFinite(c.r) ? "Fair, with correlation" : "Fair", am(c.fair)],
-      ["Priced", !best ? "no price" : old ? `<span class="stale">${ago(serverNow() - best.at, "ago")} · rescan first</span>` : ago(serverNow() - best.at, "ago")]].filter(Boolean),
-    sibs,
-    // every book here, the best fresh one marked (Compare's page has no book of its own)
-    prices: venueTiles({ books: c.books || {}, names: BK, order: bks(), p, x: 0, now: serverNow(), link: (b, e, t) => link(c, b, e, t),
-      mark: best && !old ? best.b : null, msg: MSG.get(k) || PKMSG.get(k) || "", pikkit: pkTile(c) }),
-    fetchAll: fallBtn(c), pikkit: pkPanel(c, true),
-    primary, primaryCls: a.form ? "a1" : "", ibet: a.ibet, dc: a.dc, msg: msgOf(k, c) });
+  if (!c._best) return null;
+  return sheetHtml(ticketOf(c));
 }
 function drawSheet() {
   if (!SHEET.k || DESK()) return sheetDraw(null);
@@ -929,7 +890,7 @@ function render1() {
   if (!list.length && !low.length) {
     el.innerHTML = `<div class="empty">${S.rows.length ? (q ? "No slip for that name." : "No slip here has a price and a fair value.") :
       `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
-    CARDS = []; SEL = null; SIBS.clear(); drawTicket(); drawSheet(); return;
+    CARDS = []; SEL = null; drawTicket(); drawSheet(); return;
   }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
@@ -940,9 +901,6 @@ function render1() {
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
-  // each listed slip's card, as listed: the slip's page's "Other slips in this group"
-  SIBS.clear();
-  for (const d of shown) { const cs = cardShown(d.slips, d.below, !d.slips.length || SEARCHING(), c => c._best.ev); for (const c of cs) SIBS.set(rk(c), cs); }
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
   // player below min EV hidden: … · Show", is gone: Max, 12-10)
   el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? low.map(card).join("") : "");
@@ -971,7 +929,6 @@ function wire(root) {
   root.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
   root.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
   root.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
-  root.querySelectorAll("[data-fall]").forEach(b => b.onclick = e => { e.stopPropagation(); if (!BUSY.has(b.dataset.fall)) fetchPm(b.dataset.fall); if (!PKBUSY.has(b.dataset.fall)) fetchPk(b.dataset.fall); });
   // Novig's app link on a phone is opened from the top window: this page sits in a frame on the main page, and iOS
   // does nothing with a novigapp:// link tapped inside a frame (Max, 12-4: "Novig links don't work"). As the scanner tabs do.
   root.querySelectorAll('a[href^="novigapp:"]').forEach(a => a.onclick = e => {

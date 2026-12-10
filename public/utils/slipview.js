@@ -45,9 +45,6 @@ function belowFold(card, slips, below, draw, o) {
   if (o.shut) return "";
   return a.join("") + (o.open ? b.join("") : "");
 }
-// The slips a card shows, in its order: what belowFold lists (a card's "Other slips in this group" on a phone's page).
-const cardShown = (slips, below, open, ev, order) => { ev = ev || (c => c.ev);
-  return slips.concat(open ? below.slice().sort(order || ((a, b) => ev(b) - ev(a))) : []); };
 // The slips a card's Rescan prices again (Max, 12-9: "On rescan, just refresh ones EV of -1% or something"): those at
 // RESCAN_FLOOR (−1%) or better, or with no EV yet. A slip well under fair is left alone, so a press asks the books
 // for the slips that could be a play, not the whole card. A card with none that close is rescanned whole, so the
@@ -163,71 +160,14 @@ function ticketStick(e) {
 })();
 
 // ── A slip's own page (a phone) ──
-// A tap on a slip opens it as a page of its own, in place of the slip unfolding under its row inside its card (Max,
-// 12-10, with two mock-ups: "i was kinda brainstorming what it would look like to click into a bet instead of everthing
-// expanding 3 times. i like this besides the ability to scroll through differnt Joe bets at the top"). So no "Slip 1 of
-// 4" or arrows at the top: the card's other slips are a list on the page ("Other slips in this group"), each one a tap
-// into its own page. Top to bottom: back, the name and the game, Rescan; the slip's numbers as its row has them (fair,
-// the price, the edge, the QK $) and what is in; the slip's legs as pills; the legs with their fair values (the other books'
-// prices on each leg under it, utils/legbooks.js); the other books' prices with one Fetch all; the card's other slips; the bet, "I bet" and Discord held at the foot. A PC keeps its
-// ticket beside the list (ticketHtml). The book tabs and Compare draw the same page from their own numbers.
-// s: { title, sub, rescan (html), pills [leg], book, price, x, play, ev, evCls, growth, fair, floor, floorLbl,
-// stake: { qk, left, units, wins, mine (html), on }, form (a bet's notes), legs (html), legRows [[k, v]], more (html),
-// sibs [{ k, legs [leg], ev, evCls, sub, size }], prices (html), fetchAll (html), pikkit (html), primary, primaryCls,
-// ibet, dc, msg }.
-function sheetHtml(s) {
-  const pill = (t, dim) => `<span class="shp${dim ? " dim" : ""}">${esc(t)}</span>`;
-  const own = new Set(s.pills || []);
-  const st = (k, v, cls) => `<div><span>${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b></div>`;
-  const k = s.stake || {};
-  // the stake: what is in on the name, a bar of it against the QK $, and what is left; nothing in, the QK $ and what it wins
-  const stake = k.on > 0 && k.qk > 0 ? `<div class="shbar"><i style="width:${Math.min(100, Math.round(100 * k.on / Math.max(k.qk, k.on)))}%"></i></div>` +
-      `<div class="shin">${k.mine || ""}<span class="shleft">${k.left > 0 ? `<b>$${k.left.toLocaleString()} left</b> of $${k.qk.toLocaleString()}` : `<b>full</b> · QK $${k.qk.toLocaleString()}`}</span></div>`
-    : k.mine ? `<div class="shin">${k.mine}</div>` : "";
-  const sibs = (s.sibs || []).map(o => `<button type="button" class="shsib" data-shk="${esc(o.k)}"><span class="shsl"><span class="shps">${o.legs.map(t => pill(t, own.has(t))).join("")}</span>` +
-    `<small>${o.sub}</small></span><span class="shsr"><b class="${o.evCls || ""}">${o.ev}</b><small>${o.size || ""}</small></span></button>`).join("");
-  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button>` +
-    `<div class="shti"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></div>${s.rescan || ""}</div>` +
-    `<div class="shbody">` +
-    // The slip's numbers at the top, as its row has them (Max, 12-10, with the row: "This should be all at the top when you
-    // click into it"): fair; the price, boxed, with its x; the edge with its $ EV; the QK $ with its units.
-    `<div class="shcard shpx"><span class="shk">${window.bookLogo ? window.bookLogo(s.book, "vlg") : ""}${esc(s.book)}</span><div class="shsum">` +
-    `<div class="c"><b>${s.fair}</b><small>fair</small></div>` +
-    `<div class="px ${s.price && s.price !== "—" ? (s.play ? "top" : "plain") : "none"}"><b>${s.price}</b><small>${s.x || ""}</small></div>` +
-    `<div class="c">${s.play ? `<span class="evb pos">${s.ev}</span>` : `<span class="evt ${s.evCls || "lo"}">${s.ev}</span>`}<small>${s.growth || ""}</small></div>` +
-    `<div class="c"><b>${k.qk > 0 ? "$" + k.qk.toLocaleString() : "—"}</b><small>${k.qk > 0 && k.units ? k.units + "u" : ""}</small></div></div>` +
-    stake + (s.form || "") + `</div>` +
-    (s.pills && s.pills.length > 1 ? `<div class="shps shpills">${s.pills.map(t => pill(t)).join("")}</div>` : "") +
-    (s.legs ? `<div class="shcard"><div class="shh">Legs<span>Fair</span></div>${s.legs}` +
-      ((s.legRows || []).length ? `<div class="shkv">${s.legRows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</div>` : "") + (s.more || "") + `</div>` : "") +
-    // (Other prices above the other slips: Max, 12-10, "Move other PMs above other slips")
-    (s.prices ? `<div class="shcard"><div class="shh shhb">Other prices${s.fetchAll || ""}</div>${s.prices}${s.pikkit || ""}</div>` : "") +
-    (sibs ? `<div class="shcard"><div class="shh">Other slips in this group</div><div class="shsibs">${sibs}</div></div>` : "") +
-    `</div>` +
-    `<div class="shfoot">${s.msg ? `<div class="shmsg">${esc(s.msg)}</div>` : ""}<div class="shacts">` +
-    (s.primary ? `<div class="sha1 ${s.primaryCls || ""}">${s.primary}</div>` : "") + (s.ibet || "") + (s.dc || "") + `</div></div>`;
+// A slip opened on a phone is its own page, and that page is the PC's ticket (Max, 12-10, with the PC's ticket: "oh,
+// basically it needs to look like what we already have on PC"): the same ticketHtml, under a bar with only the way back.
+// No "Slip 1 of 4" or arrows (Max, 12-10: "i like this besides the ability to scroll through differnt Joe bets at the
+// top"): back goes to the list.
+function sheetHtml(ticket) {
+  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button><div class="shti"><b>Back</b></div></div>` +
+    `<div class="shbody"><div class="shtk">${ticket}</div></div>`;
 }
-// The other books' last prices as tiles, one a book (the page's own left out), then Pikkit's best sportsbook: the
-// slip's page's "Other prices". o: venueList's { books, names, order, p, x, now, link, mark }, and pikkit: { val, sub,
-// best } or null. Green: a price under 30 minutes old that pays more than the slip's own (or Compare's best), as in
-// venueList; an older one muted, its age in amber.
-function venueTiles(o) {
-  const got = o.books || {}, has = b => got[b] && got[b].x > 1, nm = b => (o.names || {})[b] || b;
-  const lg = b => (window.bookLogo ? window.bookLogo(b, "vlg") : "");
-  const tile = (name, val, sub, cls, tip) => `<div class="shv${cls ? " " + cls : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="shvn">${name}</span><b>${val}</b><small>${sub}</small></div>`;
-  const t = o.order.map(b => {
-    const e = got[b];
-    if (!has(b)) return tile(lg(b) + esc(nm(b)), e && e.again ? (/new combos/.test(e.why || "") ? "week's limit" : "busy") : "—",
-      e && e.why ? esc(e.why) : "Not fetched", "none", e && e.why ? e.why : "");
-    const old = o.now - e.at > STALE_MS, best = !old && ("mark" in o ? b === o.mark : e.x > (o.x || 0) + 1e-9);
-    return tile(lg(b) + esc(nm(b)), o.link ? o.link(b, e, amx(e.x)) : amx(e.x),
-      (o.p ? pct(o.p * e.x - 1) + " · " : "") + (old ? `<span class="vage">${ago(o.now - e.at)} old</span>` : ago(o.now - e.at)), best ? "best" : old ? "old" : "");
-  });
-  if (o.pikkit !== undefined) t.push(o.pikkit ? tile("Pikkit", o.pikkit.val, o.pikkit.sub, o.pikkit.best ? "best" : "", o.pikkit.tip) : tile("Pikkit", "—", "Not fetched", "none"));
-  return `<div class="shvs">${t.join("")}</div>${o.msg ? `<div class="vmsg">${esc(o.msg)}</div>` : ""}`;
-}
-// (The pills are a slip's legs as its name has them, "17+ PTS"; in "Other slips in this group" the legs a slip
-// shares with the one open are dimmed, so what differs stands out.)
 // The page's state: SHEET.k, the slip open (a page's own key for it), or null. sheetInit(redraw) once a page; the
 // page's render calls sheetDraw(html, wire) with the page's html for SHEET.k (null closes it). The phone's back gesture
 // closes it too (a history entry while it is open).

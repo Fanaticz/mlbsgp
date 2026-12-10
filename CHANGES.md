@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-10 session (a slip's page on a phone is the PC's ticket)
+
+(Max, 12-10, with two screenshots of the PC's ticket: "oh, basically it needs to look like what we already have on PC")
+
+- A slip opened on a phone is now the same ticket a PC shows beside the list (`ticketHtml`): the four boxes (fair, the
+  book's price, EV with $ EV, stake), priced age and Rescan, the bet, I bet and Discord, the legs with r, the venues
+  with Fetch PM, the sportsbooks via Pikkit with Fetch Pikkit. A bar with only "‹ Back" sits on top.
+- `public/utils/slipview.js`: `sheetHtml(ticket)` wraps the ticket; the earlier page's layout (`sheetHtml(s)`'s cards,
+  `venueTiles`, `cardShown`) is gone, and with it "Other slips in this group" and "Fetch all" (back goes to the list).
+  `slipview.css` `.shtk`; a long Kalshi or Polymarket Bet wraps to two lines on a phone.
+- `public/nba_scan.html` and `public/best.html` `sheetOf`: `sheetHtml(ticketOf(...))`. Their `legNames`, `rsOf`, `pkTile`,
+  `fallBtn`, `fetchAll`, `SIBS` and the `[data-fall]` handler went with the old page. The pages' `#ticket` button styles
+  now also apply under `#sheet`.
+
+Checked: `node --check public/utils/slipview.js`; `tab_line_cards_check`, `flag_carry_check`, `push_alerts_check`,
+`rescan_floor_check`, `bet_seen_check`, `compare_unders_check`, `compare_switch_check`, `compare_speed_check`,
+`fetch_pm_check`, `poly_adopt_e2e`, `notes_sync_check`, `price_link_check`, `page_top_check`, `leg_fair_e2e`
+(all `node scripts/….js`); phone-size screenshots of a Kalshi-tab and Compare slip page off stub data.
+Not checked: a real phone.
+
 ## 2026-12-10 session (a slip's page: its row's numbers at the top)
 
 (Max, 12-10, with a screenshot of a slip's row: "This should be all at the top when you click into it")

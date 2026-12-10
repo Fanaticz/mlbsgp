@@ -214,3 +214,8 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 #sheet .shsum small { display:block; color:var(--muted); font-size:12.5px; margin-top:2px; }
 #sheet .shsum .px { padding:6px 2px; border-radius:10px; }
 #sheet .shsum .evb, #sheet .shsum .evt { font-size:17px; font-weight:700; }
+/* the phone's slip page is the PC's ticket (Max, 12-10: "it needs to look like what we already have on PC") */
+#sheet .shtk { background:var(--row); border:1px solid var(--line); border-radius:12px; padding:16px 14px 18px; }
+#sheet .shti b { font-size:15px; font-weight:600; color:var(--muted); }
+#sheet .tk .tka a.ab, #sheet .tk .tka button.kb { white-space:normal; line-height:1.2; font-size:14px; }
+#sheet .tk .tka input.stk { width:80px; }
