@@ -21,6 +21,7 @@ No import here but os: the feeds (kalshi_live.py, poly_live.py, novig_live.py) a
 import os
 
 FILL = 1000.0   # dollars walked on a side (LEG_DEPTH_USD)
+RANGE = 0.15    # how far below a side's best price a level is still walked (LEG_DEPTH_RANGE)
 
 
 def fill():
@@ -32,11 +33,35 @@ def fill():
         return FILL
 
 
+def reach():
+    """How far below a side's best price its levels are walked, in dollars a contract (LEG_DEPTH_RANGE, 0.15); 0 or
+    less: no limit. Why (12-10, Embiid U29.5 PRA read -107 off Polymarket alone, the market near 37.5): a book a few
+    cents wide at its top with a few shares there and its next orders 30c and more away walked to $1,000 through them,
+    both sides far out, and its fair came out near 50%. Those orders aren't the price the market is quoted at. The
+    15c keeps Isaiah Joe's No (12.5c deep), the widest book Max priced by depth."""
+    try:
+        v = os.environ.get("LEG_DEPTH_RANGE")
+        return RANGE if v in (None, "") else float(v)
+    except ValueError:
+        return RANGE
+
+
+def _near(rows):
+    """The levels (best first) within reach() of the best."""
+    r = reach()
+    if r <= 0 or not rows:
+        return rows
+    floor = rows[0][0] - r - 1e-9
+    return [x for x in rows if x[0] >= floor]
+
+
 def walk(bids, usd=None):
     """(price, contracts) of one side's resting bids walked best (highest) first until `usd` dollars of a taker's
     stake on the other side (contracts x (1 - price)) is filled: the bids' prices averaged by those dollars, and the
     contracts taken. bids: [(price, contracts)] in any order, a price given more than once added up. None where
-    there is no bid. usd 0 (or LEG_DEPTH_USD=0): the best price and the contracts at it."""
+    there is no bid. usd 0 (or LEG_DEPTH_USD=0): the best price and the contracts at it. Only the levels within
+    reach() (15c) of the best are walked: a side with less than `usd` in that range is all of it, and its contracts
+    are what is in that range (so a thin book stays thin to book_util.depth_fair, held inside Novig's bid and ask)."""
     usd = fill() if usd is None else usd
     lv = {}
     for p, q in bids or ():
@@ -51,6 +76,7 @@ def walk(bids, usd=None):
     rows = sorted(lv.items(), reverse=True)
     if usd <= 0:
         return rows[0]
+    rows = _near(rows)
     got_usd = got_px = got_q = 0.0
     for p, q in rows:
         per = 1 - p                      # a taker's stake a contract
@@ -76,7 +102,7 @@ def levels_to(bids, usd=None):
         if 0 < p < 1 and q > 0:
             lv[p] = lv.get(p, 0.0) + q
     out, got = [], 0.0
-    for p, q in sorted(lv.items(), reverse=True):
+    for p, q in (_near(sorted(lv.items(), reverse=True)) if usd > 0 else sorted(lv.items(), reverse=True)):
         out.append([p, q])
         got += q * (1 - p)
         if usd <= 0 or got >= usd - 1e-9:

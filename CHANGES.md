@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-10 session (far orders left out of the $1,000 walk)
+
+Max sent a slip (12-10, two screenshots, no words): Joel Embiid U29.5 PRA + DET +4.5 on Novig at +403, fair +265,
+EV +37.7%, the PRA leg's fair -107 off Polymarket alone; beside it a sportsbook ladder with Embiid's PRA near 37.5
+(Over 32.5 -300, Over 34.5 -183). Under 29.5 is nearer 15-20%, not 52%.
+
+The likely cause: since this morning each side of a book is walked to $1,000 (`depth.walk`). A book tight at its top
+(so it counts by the 5c rule) with a few shares there and its next orders far out walked through those far orders on
+both sides, and its fair came out near 50%. The walk's contracts then made it look deep, so it priced the leg alone
+and was not held inside Novig's bid and ask. Novig's own book on 29.5 was too wide to count. Polymarket's live book on
+that market was not read here (its host is not reachable from this session): the shape is rebuilt in the check.
+
+- `depth.py`: `reach()` / `RANGE` (`LEG_DEPTH_RANGE`, 0.15): `walk` and `levels_to` take only the levels within 15c of
+  a side's best price. A side with less than $1,000 there is all of it, and its contracts are what is there, so a thin
+  book stays thin to `book_util.depth_fair` (held inside Novig's bid and ask). 15c keeps Isaiah Joe's No (12.5c deep),
+  the widest book priced by depth so far. `LEG_DEPTH_RANGE=0` walks every level, as this morning. Every book's walk
+  (Novig's feed and `novig.deep`, Kalshi's and Polymarket's feeds, `scan_polymarket.book`) goes through it.
+- `scripts/depth_check.py`: a Polymarket book 84 / 87 with 40 and 30 shares, bids at 0.10 and 0.02, offers at 0.97 and
+  0.99. With no range the 30+ read 0.519 on 1,034 contracts (the bug); with 15c it reads 0.858 on 40, and
+  `scan.two_books` holds it inside Novig's 78 / 90.
+
+Checked: `python3 scripts/depth_check.py`, `leg_fair_check.py`, `feed_lines_check.py`, `kalshi_live_check.py`,
+`poly_live_check.py`, `novig_live_check.py`, `leg_refresh_check.py`, `scope_check.py`, `builders_snapshot_check.py`:
+all PASS. Not checked: Polymarket's real book on Embiid's 30+ PRA, and the leg's fair on the server after the deploy.
+
 ## 2026-12-10 session (a phone's toolbar: Rescan top 10 and Fold all out of More)
 
 (Max, 12-10: "Since we can fit more buttons next to more, let's add some")

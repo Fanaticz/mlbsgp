@@ -81,7 +81,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   `NV_CYCLE_GAP_S` (5): Auto-scan's pause between two Novig passes. `NV_NEAR_H` (8) / `NV_FAR_MIN` (90): a Novig Auto-scan pass prices
   only the games starting in the next 8 hours, and the board's whole window every 90 minutes (`server.js nvNearPlan`).
 - `LEG_DEPTH_USD` (1000): each side of a leg's book is walked until this many dollars of a taker's stake are filled,
-  and priced at their average (`depth.py`); 0 prices off the top again. `NOVIG_BOOK=0` puts Novig's feed back on the
+  and priced at their average (`depth.py`); 0 prices off the top again. `LEG_DEPTH_RANGE` (0.15): only levels within
+  this far of a side's best price are walked (orders far out are not the market's price; 0 = no limit). `NOVIG_BOOK=0` puts Novig's feed back on the
   `bbo` channel (the best bid alone; its legs then priced off the top). With a feed down, the catalog and the REST
   listings give the top alone, so those legs are priced off the top. `python3 scripts/depth_report.py` (on the
   server) says how far each book's legs moved.

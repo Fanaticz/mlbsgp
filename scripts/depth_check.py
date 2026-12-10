@@ -154,5 +154,25 @@ ok(got and near(got[0], 0.6103, 0.001), f"line_fair: the same ({got})")
 got = scan.two_books(None, float(b), float(a), 0.05, 0.05, 5000, kname="kalshi", more=[])
 ok(got is None, "(the same prices with no top: 15c wide, left out)")
 
+# --- far orders are not walked (12-10: Embiid U29.5 PRA read -107 off Polymarket alone, the market near 37.5)
+# A Polymarket 30+ PRA book 3c wide at its top with a few shares there (0.84 / 0.87), its next orders far out
+# (bids at 0.10 and 0.02, offers at 0.97 and 0.99). Walked to $1,000 through them, its fair was near 50%.
+FAR = {"bids": [{"px": {"value": "0.84"}, "qty": "40"}, {"px": {"value": "0.10"}, "qty": "2000"}, {"px": {"value": "0.02"}, "qty": "5000"}],
+       "offers": [{"px": {"value": "0.87"}, "qty": "30"}, {"px": {"value": "0.97"}, "qty": "3000"}, {"px": {"value": "0.99"}, "qty": "9000"}]}
+os.environ["LEG_DEPTH_RANGE"] = "0"
+b, a, s = depth.poly(FAR, 10)
+fo_old = sgp.devig_worst(a, 1 - b)[0]
+ok(fo_old < 0.6 and s > 500, f"(no range: walked through the far orders, the 30+ read {fo_old:.3f} on {s:.0f} contracts: the bug)")
+os.environ.pop("LEG_DEPTH_RANGE")
+ok(depth.reach() == 0.15, "LEG_DEPTH_RANGE unset: levels within 15c of a side's best are walked")
+b, a, s = depth.poly(FAR, 10)
+ok(near(b, 0.84) and 0.87 < a < 0.975 and s < 100, f"Polymarket: only the levels within 15c of the top walked (the 0.10 bid and 0.99 offer not) ({b}, {a}, {s:.0f} contracts)")
+fo = sgp.devig_worst(a, 1 - b)[0]
+ok(fo > 0.8, f"... the 30+ read {fo:.3f}, not {fo_old:.3f}")
+got = scan.two_books({"spread": 0.12, "fo": 0.80, "fu": 0.13, "bid": 0.78, "ask": 0.90, "qty": 5000}, b, a, 0.05, 0.05, s, kname="polymarket", more=[])
+ok(got and got[3] == "polymarket" and got[0] > 0.78 and got[1] < 0.22, f"two_books: Polymarket alone, thin, held inside Novig's 78 / 90; the Under {got and got[1]:.3f}, not ~0.52 (-107)")
+ok(depth.levels_to([(0.84, 40), (0.10, 2000)]) == [[0.84, 40.0]], "levels_to: the far level not kept either")
+ok(len(depth.levels_to(bids_of(IJ_NO))) == 8, "... Isaiah Joe's No, 12.5c deep, all kept")
+
 print(f"\n{'ALL DEPTH CHECKS PASS' if not BAD else f'{len(BAD)} DEPTH CHECK(S) FAILED'}")
 sys.exit(1 if BAD else 0)
