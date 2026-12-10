@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-10 session (Polymarket's combo fee: the 12-11 cash-out term and the 70% API rebate)
+
+(Max, 12-10, sharing Polymarket's "Combos Cash-Out Taker Fee Update" email and docs.polymarket.us/fees.)
+- `scan_polymarket.fee(p, at)`: the combo taker curve adds `0.60 x p^8 x p x (1 - p)` from 1:00 PM ET Friday
+  12-11-2026 (`CASHOUT`, `CASHOUT_FROM`, 18:00 UTC), on by itself. It matches the email's table on 100 contracts
+  (+$0.06 at 50c, +$0.73 at 70c, +$2.32 at 90c, +$0.55 at 99c). Under 40c it is under a hundredth of a percent.
+- `rebate(at)`, `net_fee(p, at)`: Polymarket pays back 70% of every API taker fee daily, combos and the new term
+  included, from 11-21 "through December 31, 2026". Every Bet here goes by API. Until now the scanner counted the whole
+  curve, so a combo's payout was understated: 9.07x shown for 9.70x at 10c (+6.9%), +4.9% at 25c, +2.7% at 50c.
+  `slip_x` (so the EV, quarter Kelly, the Bet's floor `min_x`, each maker's line in `quotes`, Fetch PM's
+  `scan_books.on_polymarket`) is on the net fee. It ends at 05:00 UTC 1-1-2027 by itself. `POLY_API_REBATE` sets the
+  share and overrides the end date (0 leaves it out).
+- `account_history`: a trade's `fees` is the curve at its own time, before the rebate (what the fill was charged).
+- The cash request's size is unchanged: Polymarket fits the whole fee inside `cashOrderQty` at the fill.
+
+Checked: `poly_fee_check.py` (new: the docs' two combo examples, the email's table, the 12-11 start, the rebate's end,
+the override), `scope_check`, `py_compile`, `requote_price_only_check`, `poly_history_check`, `poly_held_check`,
+`poly_week_check`, `books_busy_check`, `slip_rank_check`, `scanner_main_check`, `builders_snapshot_check` (unchanged),
+`poly_grade_check`, `poly_adopt_e2e`, `fetch_pm_check`.
+Not checked: against a real Polymarket fill or a rebate paid to the account. The rebate is paid the next day, not at the
+fill, so an order still spends the whole fee from the cash at the time.
+
 ## 2026-12-10 session (any rescan anywhere moves the slip on every board)
 
 (Max, 12-10, after the entry below: "Fix that. So they blocked my account from taking it??", then "Basically any rescan

@@ -59,8 +59,12 @@ SIDE_BUY), send a request for --stake dollars (POST /v1/rfqs), wait --wait secon
 read the makers' answers (GET /v1/rfqs/quotes?rfqId=), close the request (DELETE
 /v1/rfqs/{id}). A maker answers with buyPrice, what a buyer pays a contract; the
 lowest is taken. The fee is the combo taker curve on top, a contract at price p:
-  p x [THETA x (1 - p) + 0.06 x (1 - p)^4],  THETA 0.0695 for every trade sent by API
-(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). A pass accepts nothing.
+  p x (1 - p) x [THETA + 0.06 x (1 - p)^3 + 0.60 x p^8],  THETA 0.0695 for every trade sent by API
+(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). The p^8 term is new from 1:00 PM ET
+Friday 12-11-2026 (CASHOUT_FROM); it is near nothing below 50c and mostly hits cash-outs. Every API taker
+fee, that term too, is 70% paid back daily through 12-31-2026 (REBATE_UNTIL), so what a combo costs is
+the price plus 30% of the curve (net_fee). The EV, the stake and the Bet's floor use that; what an order
+is charged at the fill is the whole curve (fee). A pass accepts nothing.
 
 --bet (the Polymarket tab's Bet button; Max, 12-2: go for Polymarket) is the one call that
 trades: place() re-prices the slip, asks again and accepts the lowest answer
@@ -162,6 +166,17 @@ COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked 
 INV = "~"             # ends the id of a row whose Yes is the market's short side (see lines_of): a sell leg in the combo
 THETA = 0.0695        # the taker coefficient for a trade sent by API
 TAIL = 0.06           # the combo curve's second term, x (1 - p)^4
+# The combo curve's third term, 0.60 x p^8 x p x (1 - p), from 1:00 PM ET Friday 12-11-2026 (18:00 UTC; the
+# "Combos Cash-Out Taker Fee Update" email and docs.polymarket.us/fees, "Upcoming combo taker fee change"). Every
+# combo taker fill, buy or sell, every tier. Per 100 contracts: +$0.06 at 50c, +$0.73 at 70c, +$2.32 at 90c.
+CASHOUT = 0.60
+CASHOUT_FROM = calendar.timegm((2026, 12, 11, 18, 0, 0))
+# The API taker rebate: 70% of every taker fee sent by API, combos and this new term included, paid back daily,
+# from 12:01 AM ET 11-21-2026 "through December 31, 2026" (docs.polymarket.us/fees, "70% taker rebates for API
+# traders"). Every Bet here goes by API. It ends at midnight ET going into 1-1-2027 (05:00 UTC) unless Polymarket
+# runs it longer: POLY_API_REBATE (a share, 0.7) sets it and overrides the end date; 0 leaves it out.
+REBATE = 0.70
+REBATE_UNTIL = calendar.timegm((2027, 1, 1, 5, 0, 0))
 POST_S = 1.05         # between two creating calls (combos and requests share 1 a second)
 READ_S = 1.05         # between two reads of quotes
 REFUSED_AFTER = 3     # this many 401 / 403 answers with no price at all: stop
@@ -702,14 +717,34 @@ def firm(m, slug=None):
     return book(m.get("slug") or slug, strict=True)
 
 
-def fee(p):
-    """The combo taker fee on one contract bought at p."""
-    return p * (THETA * (1 - p) + TAIL * (1 - p) ** 4)
+def fee(p, at=None):
+    """The combo taker fee charged on one contract bought at p, at time `at` (now when None): the whole curve,
+    before the rebate. The p^8 term counts from CASHOUT_FROM."""
+    f = p * (THETA * (1 - p) + TAIL * (1 - p) ** 4)
+    if (time.time() if at is None else at) >= CASHOUT_FROM:
+        f += CASHOUT * p ** 8 * p * (1 - p)
+    return f
 
 
-def slip_x(p):
-    """What $1 pays on a combo bought at p a contract: 1 / (price + fee)."""
-    return 1 / (p + fee(p))
+def rebate(at=None):
+    """The share of a taker fee paid back (the API rebate): POLY_API_REBATE when set, else REBATE until REBATE_UNTIL."""
+    v = os.environ.get("POLY_API_REBATE", "").strip()
+    if v:
+        try:
+            return min(1.0, max(0.0, float(v)))
+        except ValueError:
+            pass
+    return REBATE if (time.time() if at is None else at) < REBATE_UNTIL else 0.0
+
+
+def net_fee(p, at=None):
+    """What the fee costs once the rebate is back: the EV, the stake and the Bet's floor are on this."""
+    return fee(p, at) * (1 - rebate(at))
+
+
+def slip_x(p, at=None):
+    """What $1 pays on a combo bought at p a contract: 1 / (price + the fee less its rebate)."""
+    return 1 / (p + net_fee(p, at))
 
 
 _last = {"post": 0.0, "read": 0.0}
@@ -1776,7 +1811,7 @@ def history(since=None):
                 else:
                     h["contracts"] += qty
                     h["cost"] += px * qty
-                    h["fees"] += qty * fee(px) if 0 < px < 1 else 0
+                    h["fees"] += qty * fee(px, at) if 0 < px < 1 else 0
                 if at and (not h["at"] or at < h["at"]):
                     h["at"] = at
             elif kind == "ACTIVITY_TYPE_POSITION_RESOLUTION":
