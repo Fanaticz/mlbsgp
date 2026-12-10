@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-10 session (a slip's page: its row's numbers at the top)
+
+(Max, 12-10, with a screenshot of a slip's row: "This should be all at the top when you click into it")
+
+- `public/utils/slipview.js sheetHtml`: the top card of a slip's page is now the row's four numbers side by side: fair,
+  the price boxed with its x, the edge with its $ EV, the QK $ with its units, under the book's name. It replaces the big
+  price / Edge pair and the Fair / Odds row. What is in on the name (the bar, "$X left of $QK") stays under it; the
+  "quarter Kelly · wins $" line is gone (the QK $ and units are in the four). The leg pills now come after this card.
+  `slipview.css` `.shsum`. Every tab and Compare draw through it.
+
+Checked: `node --check public/utils/slipview.js`; `node scripts/tab_line_cards_check.js`, `node scripts/flag_carry_check.js`,
+`node scripts/push_alerts_check.js`; phone-size screenshots of a Novig-tab, Kalshi-tab and Compare slip page off stub data.
+Not checked: a real phone.
+
 ## 2026-12-10 session (a slip's page: just fair and odds under the price)
 
 (Max, 12-10: "Idk if we need to show that. Just fair and odds")

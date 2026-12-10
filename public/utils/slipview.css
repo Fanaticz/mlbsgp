@@ -208,3 +208,9 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 /* a Kalshi or Polymarket Bet names its stake, book and price ("Confirm $140 on Kalshi at +122 · 2.22x"): two lines
    rather than cut off */
 #sheet .sha1 button.kb { white-space:normal; font-size:13px; line-height:1.15; padding:0 8px; }
+/* the slip's numbers at the top of its page, as its row has them (Max, 12-10) */
+#sheet .shsum { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; align-items:center; margin-top:6px; text-align:center; }
+#sheet .shsum b { display:block; font-size:19px; font-weight:700; white-space:nowrap; }
+#sheet .shsum small { display:block; color:var(--muted); font-size:12.5px; margin-top:2px; }
+#sheet .shsum .px { padding:6px 2px; border-radius:10px; }
+#sheet .shsum .evb, #sheet .shsum .evt { font-size:17px; font-weight:700; }

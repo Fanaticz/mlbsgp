@@ -167,8 +167,8 @@ function ticketStick(e) {
 // 12-10, with two mock-ups: "i was kinda brainstorming what it would look like to click into a bet instead of everthing
 // expanding 3 times. i like this besides the ability to scroll through differnt Joe bets at the top"). So no "Slip 1 of
 // 4" or arrows at the top: the card's other slips are a list on the page ("Other slips in this group"), each one a tap
-// into its own page. Top to bottom: back, the name and the game, Rescan; the slip's legs as pills; the price and the
-// edge, with fair and the odds; the stake; the legs with their fair values (the other books'
+// into its own page. Top to bottom: back, the name and the game, Rescan; the slip's numbers as its row has them (fair,
+// the price, the edge, the QK $) and what is in; the slip's legs as pills; the legs with their fair values (the other books'
 // prices on each leg under it, utils/legbooks.js); the other books' prices with one Fetch all; the card's other slips; the bet, "I bet" and Discord held at the foot. A PC keeps its
 // ticket beside the list (ticketHtml). The book tabs and Compare draw the same page from their own numbers.
 // s: { title, sub, rescan (html), pills [leg], book, price, x, play, ev, evCls, growth, fair, floor, floorLbl,
@@ -183,21 +183,21 @@ function sheetHtml(s) {
   // the stake: what is in on the name, a bar of it against the QK $, and what is left; nothing in, the QK $ and what it wins
   const stake = k.on > 0 && k.qk > 0 ? `<div class="shbar"><i style="width:${Math.min(100, Math.round(100 * k.on / Math.max(k.qk, k.on)))}%"></i></div>` +
       `<div class="shin">${k.mine || ""}<span class="shleft">${k.left > 0 ? `<b>$${k.left.toLocaleString()} left</b> of $${k.qk.toLocaleString()}` : `<b>full</b> · QK $${k.qk.toLocaleString()}`}</span></div>`
-    : k.qk > 0 ? `<div class="shin"><span><b>$${k.qk.toLocaleString()}</b>${k.units ? ` · ${k.units}u` : ""} · quarter Kelly</span>${k.wins > 0 ? `<span class="shleft">wins $${Math.round(k.wins).toLocaleString()}</span>` : ""}</div>` +
-      (k.mine ? `<div class="shin">${k.mine}</div>` : "")
     : k.mine ? `<div class="shin">${k.mine}</div>` : "";
   const sibs = (s.sibs || []).map(o => `<button type="button" class="shsib" data-shk="${esc(o.k)}"><span class="shsl"><span class="shps">${o.legs.map(t => pill(t, own.has(t))).join("")}</span>` +
     `<small>${o.sub}</small></span><span class="shsr"><b class="${o.evCls || ""}">${o.ev}</b><small>${o.size || ""}</small></span></button>`).join("");
   return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button>` +
     `<div class="shti"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></div>${s.rescan || ""}</div>` +
     `<div class="shbody">` +
-    (s.pills && s.pills.length > 1 ? `<div class="shps shpills">${s.pills.map(t => pill(t)).join("")}</div>` : "") +
-    `<div class="shcard shpx"><div class="shpr"><div><span class="shk">${window.bookLogo ? window.bookLogo(s.book, "vlg") : ""}${esc(s.book)} price</span>` +
-    `<b class="shbig${s.play ? " pos" : ""}">${s.price}</b><small>${s.x || ""}</small></div>` +
-    `<div class="shev"><span class="shk">Edge</span><b class="shbig ${s.evCls || ""}">${s.ev}</b><small>${s.growth || ""}</small></div></div>` +
-    // Just the fair price and the odds (Max, 12-10: "Idk if we need to show that. Just fair and odds"): no Min EV floor.
-    `<div class="shst">${st("Fair", s.fair)}${st("Odds", s.price, s.play ? "pos" : "")}</div>` +
+    // The slip's numbers at the top, as its row has them (Max, 12-10, with the row: "This should be all at the top when you
+    // click into it"): fair; the price, boxed, with its x; the edge with its $ EV; the QK $ with its units.
+    `<div class="shcard shpx"><span class="shk">${window.bookLogo ? window.bookLogo(s.book, "vlg") : ""}${esc(s.book)}</span><div class="shsum">` +
+    `<div class="c"><b>${s.fair}</b><small>fair</small></div>` +
+    `<div class="px ${s.price && s.price !== "—" ? (s.play ? "top" : "plain") : "none"}"><b>${s.price}</b><small>${s.x || ""}</small></div>` +
+    `<div class="c">${s.play ? `<span class="evb pos">${s.ev}</span>` : `<span class="evt ${s.evCls || "lo"}">${s.ev}</span>`}<small>${s.growth || ""}</small></div>` +
+    `<div class="c"><b>${k.qk > 0 ? "$" + k.qk.toLocaleString() : "—"}</b><small>${k.qk > 0 && k.units ? k.units + "u" : ""}</small></div></div>` +
     stake + (s.form || "") + `</div>` +
+    (s.pills && s.pills.length > 1 ? `<div class="shps shpills">${s.pills.map(t => pill(t)).join("")}</div>` : "") +
     (s.legs ? `<div class="shcard"><div class="shh">Legs<span>Fair</span></div>${s.legs}` +
       ((s.legRows || []).length ? `<div class="shkv">${s.legRows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</div>` : "") + (s.more || "") + `</div>` : "") +
     // (Other prices above the other slips: Max, 12-10, "Move other PMs above other slips")
