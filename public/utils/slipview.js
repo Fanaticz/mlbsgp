@@ -77,6 +77,17 @@ function fvBooks(L) {
     : `Fair value from ${names[0]}'s ${b[0] === "pinnacle" ? "no-vig price" : "book alone: no other exchange has a tight book on this line"}`;
   return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => window.bookLogo(x, "lgbki")).join("")}</span>`;
 }
+// A leg's words where it has none of its own (L.text), the same on every tab and Compare (Max, 12-10, a phone's slip page
+// from Compare read "7+ PTS · 2+ TPM" and one from the Novig tab "PTS o7.5": "Why are these views different"): the way
+// the slip's name says it, Over 7.5 points "8+ PTS", Under 7.5 "U7.5 PTS", a whole line "o7 PTS" / "u7 PTS".
+const LEG_STAT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", dd: "DD", rec: "REC", yds: "YDS", td: "TD",
+  att: "PASS ATT", cmp: "CMP", pyds: "PASS YDS", ptd: "PASS TD", int: "INT", car: "CAR", ryds: "RUSH YDS", rry: "RUSH+REC YDS",
+  g: "G", sog: "SOG", sv: "SV", blk: "BLK", pra: "PTS+REB+AST", stl: "STL", stk: "STL+BLK" };
+function legWords(L) {
+  if (L.text) return window.legText(L.text);
+  const st = LEG_STAT[L.stat] || String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
+  return !Number.isFinite(ln) ? st : Math.abs(ln % 1) === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st;
+}
 function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
@@ -120,8 +131,8 @@ function venueList(o) {
 // bottom: slip name + player/game, four stats (fair, Novig, EV, stake), priced age + Rescan, 'Open on Novig at <price> ·
 // <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
-// is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues, venuesHead (Compare: "Venues", all
-// four), pikkit }.
+// is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues (every book's, the slip's own
+// among them: "Venues" on every tab and Compare, Max 12-10), pikkit }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
   return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${esc(t.who)}</div>` +
@@ -131,7 +142,7 @@ function ticketHtml(t) {
     (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +
     `<div class="tkm">${t.msg ? esc(t.msg) : ""}</div>${t.mine || ""}${t.form || ""}` +
     (t.legs ? `<div class="tkh">Legs<span>${t.r || ""}</span></div>${t.legs}` : "") + (t.more || "") +
-    (t.venues ? `<div class="tkh">${t.venuesHead || "Other venues"}</div>${t.venues}` : "") + (t.pikkit || "") + `</div>`;
+    (t.venues ? `<div class="tkh">Venues</div>${t.venues}` : "") + (t.pikkit || "") + `</div>`;
 }
 
 // The ticket beside the list sticks under the toolbar and never scrolls inside itself (Max, 12-8: "i dont tihnk this

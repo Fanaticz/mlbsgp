@@ -761,14 +761,18 @@ const PKFVBY = { mult: "multiplicative", add: "additive", pow: "power", shin: "S
 const arr = t => (String(t).includes('<small class="axx">') ? String(t).replace('<small class="axx">', '&nbsp;↗<small class="axx">') : t + " ↗");
 // (ax, and axc for the price box, are utils/fmt.js's.) ax2: the multiplier on a line of its own under the odds, no brackets.
 const ax2 = x => (x > 1 ? `${amx(x)}<small class="axx">${Number(x).toFixed(2)}x</small>` : `${(Number(x) || 0).toFixed(2)}x`);
-// The other venues' last price for these legs (Max, 12-2: "add all 4 books ... so that I know I'm taking the highest
-// book"), in the opened slip and the ticket: one line a venue, the page's own book left out (utils/slipview.js
-// venueList, with Fetch PM in Polymarket's line; on the Polymarket tab, in Kalshi's: it asks both). Shown on a device that holds the Kalshi passcode (three of the four
-// are behind it).
+// Every venue's last price for these legs (Max, 12-2: "add all 4 books ... so that I know I'm taking the highest
+// book"), in the opened slip and the ticket: one line a venue, the page's own book among them, as Compare lists them
+// (Max, 12-10, the Novig tab's "Other venues" folded to one line beside Compare's "Venues": "Why are these views
+// different"). The best fresh price is the one in green, as on Compare (utils/slipview.js venueList, with Fetch PM in
+// Polymarket's line; on the Polymarket tab, in Kalshi's: it asks both). Shown on a device that holds the Kalshi
+// passcode (three of the four are behind it).
 function venues(c) {
   if (!allBooks()) return "";
-  const own = ownBook(c);
-  return venueList({ books: booksOf(c), names: BK, order: Object.keys(BK).filter(b => b !== own), p: fairP(c), x: c.slip_x, now: serverNow(),
+  const own = ownBook(c), got = booksOf(c), now = serverNow();
+  const fresh = Object.keys(BK).filter(b => got[b] && got[b].x > 1 && now - got[b].at <= STALE_MS);
+  const mark = fresh.length ? fresh.reduce((a, b) => (got[b].x > got[a].x + 1e-9 ? b : a)) : null;
+  return venueList({ books: got, names: BK, order: Object.keys(BK), p: fairP(c), x: c.slip_x, now, mark,
     link: (b, e, t) => bookLink(c, b, e, t, true), fetch: bfBtn(c), fetchIn: own === "polymarket" ? "kalshi" : "polymarket", msg: BMSG.get(rk(c)) });
 }
 // The sportsbooks' own SGP prices for the same legs, through Pikkit Pro's bet slip (Max, 12-3: "lets add it
@@ -2012,7 +2016,8 @@ const betsForm = c => { const mine = liveBets().filter(b => b.key === c.key && b
   return mine.length ? `<div class="betform">` + mine.map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${ax(b.x)}` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell or cancel anything.">×</button></span>`).join("") + `</div>` : ""; };
 // Kalshi's own words for each leg (the team is named, so a slip put on another game shows)
 const kalTechOf = c => c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
-const legsOf = c => legList(c.legs, { name: L => L.text ? teamLegs(shortLegs(L.text), c, LEAGUE) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}` });
+// (a leg with no words of its own is named as Compare names it, "8+ PTS": utils/slipview.js legWords)
+const legsOf = c => legList(c.legs, { name: L => teamLegs(legWords(L), c, LEAGUE) });
 function detail(c, t) {
   return `<div class="det">${legsOf(c)}${mkList(c)}${kalTechOf(c)}${t ? phoneActs(t) : ""}${venues(c)}${pkPanel(c)}${betsForm(c)}</div>`;
 }

@@ -659,10 +659,9 @@ function hrefOf(c, b, e) {
   return "";
 }
 const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
-// A leg as the slip says it, where it has no text of its own (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
-const legName = L => { if (L.text) return legText(L.text);
-  const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
-  return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
+// A leg as the slip says it, where it has no text of its own (Max, 12-3): Over 13.5 points is "14+ PTS" (utils/slipview.js
+// legWords, the book tabs' too)
+const legName = L => legWords(L);
 // each leg's fair value and the books it came from, one line a leg, as on the book tabs (utils/slipview.js legList)
 const legsOf = c => legList(c.legs, { name: L => teamLegs(legName(L), c) });
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
@@ -760,7 +759,7 @@ function ticketOf(c) {
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
     priced: !best ? "No price yet" : old ? `<span class="stale">Priced ${when} · stale: rescan before betting</span>` : `Priced ${when} · goes stale at ${STALE_MS / 60000}m`,
     rescan: reBtn(c, "Rescan"), primary: a.primary, primaryForm: a.form, ibet: a.ibet, dc: a.dc, msg: msgOf(k, c), mine: mineOf(c),
-    r: rTxt(c), legs: legsOf(c), venues: venues(c), venuesHead: "Venues", pikkit: pkPanel(c) });
+    r: rTxt(c), legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {
   const el = document.getElementById("ticket");

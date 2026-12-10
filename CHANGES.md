@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-10 session (a slip's page the same on every tab: the legs' names and every venue)
+
+(Max, 12-10, two phone screenshots of a slip's page, Miles McBride 7+ PTS · 2+ 3PM from Compare and Kenrich Williams 8+
+PTS · 4+ REB from the Novig tab: "Why are these views different")
+
+Why they differed: the page is the PC's ticket (`utils/slipview.js ticketHtml`) on both, but each page fed it its own
+pieces.
+- A leg with no words of its own: Compare named it as the slip does ("8+ PTS", but "2+ TPM"), the book tabs as
+  "PTS o7.5".
+- The venues: Compare listed all four books, its own price among them, under "Venues". A book tab left its own book out,
+  under "Other venues", and `venueList` folds a list that is all dashes into one line, so a slip no other book had priced
+  showed "Kalshi · Polymarket · ProphetX" on one line.
+- The "other books (not in fair)" line under a leg is drawn the same way on both (`legList`, `utils/legbooks.js`, off
+  `nvServe`'s `L.sharp` on every route). McBride's legs had no sportsbook read to show at the time, Kenrich's did; it
+  is not a difference between the pages.
+
+Changed:
+- `public/utils/slipview.js legWords`: a leg's words where it has none, one way for every page ("8+ PTS", "U7.5 PTS",
+  "2+ 3PM"; the stat names are the book tabs' `LABEL`). `best.html legName` and `nba_scan.html legsOf` use it.
+- `public/nba_scan.html venues`: every book, the tab's own among them (its price from `booksOf`, which has
+  always carried it), the best fresh price marked green as Compare marks it. With the tab's own price in it, the list
+  no longer folds to one line.
+- `ticketHtml`: the heading is "Venues" on every page; `venuesHead` is gone.
+
+Checked: `node --check public/utils/slipview.js`; `tab_line_cards_check`, `flag_carry_check`, `fetch_pm_check`,
+`bet_seen_check`, `compare_unders_check`, `compare_switch_check`, `poly_adopt_e2e`, `kalshi_adopt_e2e`,
+`book_prices_check`, `leg_fair_e2e`, `price_link_check`, `page_top_check`, `rescan_floor_check` (`node scripts/….js`):
+all PASS. Phone-size screenshots of the same slip (legs with no words, one with a sportsbook note) opened from the Novig
+tab and from Compare off stub data: the two pages match.
+Not checked: a real phone; whether McBride's legs have a sportsbook read now (the Pikkit read-ahead's log on Railway).
+
 ## 2026-12-10 session (a Kalshi price from a Rescan goes on the Kalshi tab, with Bet; an aged-off board says so)
 
 (Max, 12-10, three screenshots at 1:25 PM ET: the Kalshi NBA tab "0 slips priced · 2057 hidden (1h+ old)" and "Kalshi
