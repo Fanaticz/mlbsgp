@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Big4Bot</title>
+<!-- The app on a phone's Home Screen (Max, 12-10: push notifications): its name, icon and a window of its own. An iPhone
+     takes push alerts only from the site saved this way (utils/push.js, sw.js). -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Big4Bot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0d0f14">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0d0f14;--s1:#161920;--s2:#1e2230;--b1:#2a2f3f;--b2:#363d52;--tx:#dde1f0;--mu:#9aa6b6;--ac:#3ecf6e;--ac2:#f59e0b;--ac3:#60a5fa;--red:#ef5b5b;--cyan:#22d3ee;}
@@ -363,5 +372,6 @@ window.addEventListener('DOMContentLoaded', function(){ setSport(getSportFromUrl
   });
 })();
 </script>
+<script src="utils/push.js"></script>
 </body>
 </html>

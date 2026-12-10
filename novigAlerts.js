@@ -659,7 +659,7 @@ function create(opts) {
   return { S, consider, verdict, test, push, status, heading, gameName, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
-module.exports = { create, settings, isPts3, gameOf, gameName, teamNames, embed, drawSlip, BOARD_NAME };
+module.exports = { create, settings, isPts3, gameOf, gameName, teamNames, embed, drawSlip, BOARD_NAME, heading };
 
 // node novigAlerts.js --dry [boards.json]: the saved boards' rows that would
 // alert now, whatever their age (a saved quote has long expired). Posts nothing.

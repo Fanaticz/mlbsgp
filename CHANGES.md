@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-10 session (phone alerts: the site on the Home Screen, a push for each new slip over the bar)
+
+(Max, 12-10: "How would we make this an app so I can get notifications", then "Yes. The push notifications is what I
+want". Asked what should send one, he picked "New slip over my EV bar, any book".)
+
+- The site installs as an app: `public/manifest.webmanifest` (standalone, Big4Bot), `public/icons/` (the EVC logo at
+  180, 192, 512 and a padded 512), and the Home Screen tags in `public/index.html`'s head. An iPhone takes pushes only
+  from the site saved to its Home Screen (iOS 16.4 or later). `start_url` is `/`, as the saved site opened before.
+- `public/sw.js`: a service worker that only shows a push and opens its tab on a tap. It keeps no copy of any page.
+- `pushAlerts.js` (new): Web Push through the `web-push` package (new in `package.json`). Each phone has its own Min EV
+  (10% to start), books and sports. `consider(row, info)` takes every row any book's board prices; a row at or over a
+  phone's bar on its picked book and sport is pushed to it once (36 hours kept, `push_sent.json`), whatever its EV does
+  after. Not sent: wide-book rows, started games, rough fair values, a player out. Not to buzz a pass long: a phone's
+  new slips are held `PUSH_BATCH_S` (30) and go as one notification (the best, then up to two more and a count), and a
+  phone gets at most `PUSH_MAX_HOUR` (12) notifications an hour (the rest are held and counted in the next). A phone
+  the push service says is gone (404 / 410) is dropped. The push keys are `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, else
+  a pair made once and kept in the state directory (`push_vapid.json`); phones in `push_subs.json`. `PUSH=0` is off.
+- `server.js`: `NV_PUSH`, `nvPhoneAlert` (called first in `nvAlert`, so the pass rows, the Kalshi / Polymarket /
+  ProphetX parts' rows and ↻'s all reach it; unlike Discord it does not wait for Auto-scan), and the bell's routes
+  `/api/push/key`, `/me`, `/subscribe`, `/unsubscribe`, `/test`, behind the scanner passcode. A line at boot says
+  whether it is on and where the keys came from.
+- `public/utils/push.js` (new, loaded by `index.html`): a 🔔 in the tab bar beside the EVC label, with the scanner
+  passcode on the device. Its panel: Min EV, book and sport chips, Turn on / Save / Send a test / Turn off. In Safari on an
+  iPhone it gives the Add to Home Screen steps instead. The phone's "Allow notifications?" is asked from the tap.
+- `novigAlerts.js` exports `heading` (a notification's first line is the Discord message's heading).
+
+Checked: `node scripts/push_alerts_check.js` (new; ALL PUSH ALERT CHECKS PASS: the bar, books, sports, once a slip,
+batching, the hour's cap, a gone phone dropped, the state outliving a restart, the routes and passcode on a real
+server.js, the manifest, icons and sw.js served, the bell and its panel in Chromium and as an iPhone in Safari),
+`node scripts/novig_alerts_check.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/leg_refresh_e2e.js`,
+`node scripts/notes_sync_check.js` (all PASS). Not checked: a real push to a real phone (Apple's push service, the
+permission prompt in the Home Screen app), and a pass's rows reaching a subscribed phone on a real server.
 ## 2026-12-09 session (Pikkit's game lines: a round in parts, each priced and kept)
 
 (Max, 12-9: "i never saw any CBB get read either?") Since the two Pikkit game-line entries further down, games are found (23:29 to 23:37 UTC:

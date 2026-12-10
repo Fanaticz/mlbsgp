@@ -1390,11 +1390,51 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
 // refresh's rows included.
 function nvAlert(league, wide, row) {
+  nvPhoneAlert(league, wide, row);   // phone alerts first: every book's board, whatever Auto-scan (pushAlerts.js)
   if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;
   try {
     NV_ALERTS.consider(league, nvFlag(league, row), { out: nvLong(league, row) || nvOut(league, row), game: nvGameName(league, row) });
   } catch (e) { console.warn('Novig alert: ' + e.message); }
 }
+// Phone alerts (pushAlerts.js; Max, 12-10: "The push notifications is what I want"; asked what should send one, he
+// picked "New slip over my EV bar, any book"). Every row any book's board prices is offered; each phone that switched
+// alerts on (the bell in the tab bar, public/utils/push.js) gets the new slips at its own Min EV, on the books and
+// sports it picked, once each. Wide-book rows are not. Unlike Discord this is not tied to Auto-scan: a Fetch's rows
+// count too. PUSH=0 turns it off.
+const NV_PUSH = require('./pushAlerts.js').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null });
+function nvPhoneAlert(league, wide, row) {
+  if (!NV_PUSH.on || wide || !row) return;
+  try {
+    NV_PUSH.consider(row, { book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide, out: nvOut(league, row),
+                            heading: NV_ALERTS.heading(row), game: nvGameName(league, row) });
+  } catch (e) { console.warn('Phone alert: ' + e.message); }
+}
+{
+  const p = NV_PUSH.status();
+  console.log(p.on ? `Phone alerts: on, ${p.phones} phone(s); push keys ${p.keys === 'env' ? 'from VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY' : p.keys === 'new' ? 'made now and kept in the state directory' : 'kept in the state directory'}`
+                   : 'Phone alerts: off' + (NV_PUSH.S.on ? ' (no web-push package)' : ' (PUSH=0)'));
+}
+// The bell's routes, behind the scanner passcode. A phone is named by its push address (endpoint).
+//   GET  /api/push/key                      { on, key } the public key a phone subscribes with
+//   POST /api/push/me { endpoint }          this phone's settings, or { on: false }
+//   POST /api/push/subscribe { sub, minEv, books, sports }   switch on, or change the bar
+//   POST /api/push/unsubscribe { endpoint } switch off
+//   POST /api/push/test { endpoint }        one notification now
+app.get('/api/push/key', (req, res) => { if (nvBetsAuth(req, res)) res.json({ on: NV_PUSH.on, key: NV_PUSH.publicKey(), books: NV_PUSH.BOOKS, sports: NV_PUSH.SPORTS, minEv: NV_PUSH.S.minEv }); });
+app.post('/api/push/me', (req, res) => { if (nvBetsAuth(req, res)) res.json(NV_PUSH.mine(String((req.body || {}).endpoint || '')) || { on: false }); });
+app.post('/api/push/subscribe', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const b = req.body || {};
+  // whose phone it is, for the log: the Kalshi passcode's account when the phone has it, else what the page sent
+  const k = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
+  const who = k && k.ok && k.acct ? { name: k.acct.owner ? (KA.owner.name || 'owner') : k.acct.name } : { name: String(b.device || '') };
+  try { res.json(NV_PUSH.subscribe(b.sub, b, who)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/push/unsubscribe', (req, res) => { if (nvBetsAuth(req, res)) res.json(NV_PUSH.unsubscribe(String((req.body || {}).endpoint || ''))); });
+app.post('/api/push/test', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  try { res.json(await NV_PUSH.test(String((req.body || {}).endpoint || ''))); } catch (e) { res.status(400).json({ error: e.message }); }
+});
 // The game a row is on, for a message's first line ("LAL @ NOP"; novigAlerts.js gameName): from Novig's
 // games as last read, else from the row itself (a Kalshi or Polymarket row's own game code). '' when neither says.
 const nvGameName = (league, row) => NV_ALERTS.gameName(row, (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games);

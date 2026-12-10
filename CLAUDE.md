@@ -37,6 +37,7 @@ Fair value is the same idea everywhere:
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
+| `pushAlerts.js`, `public/sw.js`, `public/utils/push.js` | Phone alerts (Web Push): each phone's own Min EV, books and sports; a new slip over it is pushed once. The bell in the tab bar; the site installs to a Home Screen (`public/manifest.webmanifest`). |
 | `novigAlerts.js`, `slip_image.py` | Discord alerts for every book's plays; each message carries a picture of the slip that `slip_image.py` draws (Pillow, `fonts/` Inter). |
 | `synth.js` | The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
@@ -105,6 +106,9 @@ Feature switches are environment variables. With one unset, its feature is off a
   only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
   own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read
   for the NBA, NFL and NHL; each read is marked with its league.
+- `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
+  in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
+  `PUSH_MAX_HOUR` (12), `PUSH_MIN_EV` (10, a new phone's bar).
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
@@ -137,6 +141,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
 | Soccer on Compare (`NV_BEST.soccer`, `NV_BEST_OWN_FAIR`) | `node scripts/soccer_compare_e2e.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
+| Phone alerts (`pushAlerts.js`, `nvPhoneAlert`, `/api/push/*`, `public/sw.js`, `public/utils/push.js`, the manifest) | `node scripts/push_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
