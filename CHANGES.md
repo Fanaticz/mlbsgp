@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-10 session (Polymarket's rebate left out of the price)
+
+(Max, 12-10, asked whether EV and stakes should count the 70% API fee rebate: "No.")
+- `scan_polymarket.REBATE` is 0: `slip_x` (EV, quarter Kelly, the Bet's floor, Fetch PM) is on the whole combo fee
+  again, as before the entry below. The 12-11 p^8 term stays. `POLY_API_REBATE` still puts a share in if ever wanted.
+- `scripts/poly_fee_check.py`: no rebate with no variable; 0.7 set gives 30% of the curve.
+
+Checked: `poly_fee_check.py`, `py_compile`, `scope_check`, `requote_price_only_check`, `poly_held_check`,
+`scanner_main_check`. Not checked: a real fill.
+
 ## 2026-12-10 session (Polymarket's combo fee: the 12-11 cash-out term and the 70% API rebate)
 
 (Max, 12-10, sharing Polymarket's "Combos Cash-Out Taker Fee Update" email and docs.polymarket.us/fees.)

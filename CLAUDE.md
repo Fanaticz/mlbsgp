@@ -73,8 +73,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   That key only ever places bets; it never scans or prices.
 - `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`, `PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` turn on those books.
   `POLY_COMBO_CAP` (3,000) is Polymarket's weekly allowance of new combos, from Monday 00:00 UTC.
-  `POLY_API_REBATE` (a share): Polymarket's API taker rebate counted in a combo's price (unset: 0.70 through 12-31-2026 ET,
-  then 0; set, it holds whatever the date; 0 leaves it out). The 12-11 1:00 PM ET p^8 combo term starts by itself.
+  `POLY_API_REBATE` (a share, e.g. 0.7): counts Polymarket's API taker rebate in a combo's price. Unset, it is not
+  counted: the price is on the whole fee (Max, 12-10: "No."). The 12-11 1:00 PM ET p^8 combo term starts by itself.
 - `NOVIG_READ_KEY_ID` / `NOVIG_READ_KEY` turn on the live websocket feed. `NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE` set the quote budget.
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those

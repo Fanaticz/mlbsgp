@@ -61,10 +61,10 @@ read the makers' answers (GET /v1/rfqs/quotes?rfqId=), close the request (DELETE
 lowest is taken. The fee is the combo taker curve on top, a contract at price p:
   p x (1 - p) x [THETA + 0.06 x (1 - p)^3 + 0.60 x p^8],  THETA 0.0695 for every trade sent by API
 (docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). The p^8 term is new from 1:00 PM ET
-Friday 12-11-2026 (CASHOUT_FROM); it is near nothing below 50c and mostly hits cash-outs. Every API taker
-fee, that term too, is 70% paid back daily through 12-31-2026 (REBATE_UNTIL), so what a combo costs is
-the price plus 30% of the curve (net_fee). The EV, the stake and the Bet's floor use that; what an order
-is charged at the fill is the whole curve (fee). A pass accepts nothing.
+Friday 12-11-2026 (CASHOUT_FROM); it is near nothing below 50c and mostly hits cash-outs. Polymarket pays
+back 70% of every API taker fee daily through 12-31-2026, but the EV, the stake and the Bet's floor count
+the whole fee (Max, 12-10: "No." to counting the rebate): POLY_API_REBATE can put a share of it in. A pass
+accepts nothing.
 
 --bet (the Polymarket tab's Bet button; Max, 12-2: go for Polymarket) is the one call that
 trades: place() re-prices the slip, asks again and accepts the lowest answer
@@ -173,9 +173,10 @@ CASHOUT = 0.60
 CASHOUT_FROM = calendar.timegm((2026, 12, 11, 18, 0, 0))
 # The API taker rebate: 70% of every taker fee sent by API, combos and this new term included, paid back daily,
 # from 12:01 AM ET 11-21-2026 "through December 31, 2026" (docs.polymarket.us/fees, "70% taker rebates for API
-# traders"). Every Bet here goes by API. It ends at midnight ET going into 1-1-2027 (05:00 UTC) unless Polymarket
-# runs it longer: POLY_API_REBATE (a share, 0.7) sets it and overrides the end date; 0 leaves it out.
-REBATE = 0.70
+# traders"). Every Bet here goes by API, but the rebate is not counted (Max, 12-10, asked whether to: "No."): the
+# price is on the whole fee. POLY_API_REBATE (a share, e.g. 0.7) puts it in, whatever the date. REBATE is what is
+# counted with no variable set, and only until REBATE_UNTIL (midnight ET going into 1-1-2027, when the program ends).
+REBATE = 0.0
 REBATE_UNTIL = calendar.timegm((2027, 1, 1, 5, 0, 0))
 POST_S = 1.05         # between two creating calls (combos and requests share 1 a second)
 READ_S = 1.05         # between two reads of quotes
@@ -727,7 +728,8 @@ def fee(p, at=None):
 
 
 def rebate(at=None):
-    """The share of a taker fee paid back (the API rebate): POLY_API_REBATE when set, else REBATE until REBATE_UNTIL."""
+    """The share of a taker fee counted as paid back (the API rebate): POLY_API_REBATE when set, else REBATE (0) until
+    REBATE_UNTIL."""
     v = os.environ.get("POLY_API_REBATE", "").strip()
     if v:
         try:
@@ -738,12 +740,12 @@ def rebate(at=None):
 
 
 def net_fee(p, at=None):
-    """What the fee costs once the rebate is back: the EV, the stake and the Bet's floor are on this."""
+    """The fee less the rebate counted (none unless POLY_API_REBATE): the EV, the stake and the Bet's floor are on this."""
     return fee(p, at) * (1 - rebate(at))
 
 
 def slip_x(p, at=None):
-    """What $1 pays on a combo bought at p a contract: 1 / (price + the fee less its rebate)."""
+    """What $1 pays on a combo bought at p a contract: 1 / (price + fee), less any rebate counted."""
     return 1 / (p + net_fee(p, at))
 
 
