@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-10 session (My bets: only ⟳ syncs Pikkit, and only ⟳ spins)
+
+(Max, 12-10: "my bets still trys to reync w/ pikkit before i click the refresh button")
+
+What it was: nothing synced Pikkit before the press. The page asks `/api/nba/pikkit-sync` only from ⟳ (and once on
+connecting); the server's own sync is off unless `PIKKIT_SYNC_MIN` is set, and Railway's log from 15:00 to 19:04 UTC
+today has no "[ledger] Pikkit read" line until one at 19:04:54. The other Pikkit lines in the log are the book prices'
+read-ahead (`[pikkit-lines]`, `[pikkit-game]`), which never touches the bets. But opening the page, coming back to it
+and the five-minute reprice priced the bets again with the same spinning ⟳, greyed out, and "updating…", so it looked
+like a sync was running before the press.
+
+- `public/open_bets.html` `busy`: the ⟳ spins and is greyed only for a press (`MANUAL`, set by `$("again").onclick`,
+  cleared when its pricing ends). Any other pricing says "pricing…" beside a button that stays still and can be
+  pressed.
+- `load`: a press while a pricing ran (`AGAIN`) now prices again with the button still spinning; `MANUAL` is cleared
+  on every way out (wrong passcode, scanner off, no passcode).
+- The page's comments no longer say Pikkit is synced as the page opens.
+
+Checked: the page's script parses (`node --check`); a Chromium run of the page against stub routes: on open one
+pricing, no Pikkit sync, ⟳ still and pressable, "pricing…"; a press makes one sync, spins through "syncing Pikkit…"
+and "updating…", then stops. `node scripts/bet_books_e2e.js` passes.
+Not checked: the live site on Max's phone. If he still sees a sync before pressing, the next thing to look at is
+whether `PIKKIT_SYNC_MIN` is set on Railway (its value was not read).
+
 ## 2026-12-10 session (a slip's page stays open when a Rescan drops it; the toolbar held at the top on a phone)
 
 (Max, 12-10: "I refreshed one slip, it dropped, but it took my back to Novig page instead of keeping me on the slip

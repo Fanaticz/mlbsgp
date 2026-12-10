@@ -198,7 +198,16 @@ $("lock").onsubmit = e => {
   $("lock").style.display = "none";
   refresh();
 };
-function busy(on) { $("again").disabled = on; $("again").className = on ? "spin" : ""; if (on) { $("upd").className = ""; $("upd").textContent = "updating…"; } }
+// The ⟳ spins only for a press of it (Max, 12-10: "my bets still trys to reync w/ pikkit before i click the refresh
+// button"). Opening the page, coming back to it and the five-minute reprice only price the bets again (no Pikkit), and
+// they did it with the same spinning button and "updating…", which read as a Pikkit sync. Now they say "pricing…"
+// beside a button that stays still and can be pressed. MANUAL: a press is under way (its sync, then its pricing).
+let MANUAL = false;
+function busy(on) {
+  const spin = on && MANUAL;
+  $("again").disabled = spin; $("again").className = spin ? "spin" : "";
+  if (on) { $("upd").className = ""; $("upd").textContent = MANUAL ? "updating…" : "pricing…"; }
+}
 let AGAIN = false;   // asked for while a pricing was under way (a Pikkit sync that brought bets in): run once more after it
 // soon (Max, 12-5: "Fix everywhere"; Railway's log has the phone giving up on this at 7 to 34 s): the server answers
 // within 25 s, "pending" while the bets are still being priced, and goes on. The page then asks again every 3 s; the
@@ -218,15 +227,15 @@ async function openBets(headers) {
 }
 async function load() {
   if (BUSY) { AGAIN = true; return; }
-  if (!KEY) return lock("Private. Enter the passcode.");
+  if (!KEY) { MANUAL = false; busy(false); return lock("Private. Enter the passcode."); }
   BUSY = true; busy(true);
   try {
     const headers = { "X-Scan-Key": KEY, "Content-Type": "application/json" };
     if (KKEY) headers["X-Kalshi-Key"] = KKEY;
     await pullNotes(headers, true);   // the notes made or taken off on the login's other devices first (utils/fmt.js)
     const { r, j } = await openBets(headers);
-    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; busy(false); return lock("Wrong passcode."); }
-    if (r.status === 503) { BUSY = false; busy(false); return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
+    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; MANUAL = false; busy(false); return lock("Wrong passcode."); }
+    if (r.status === 503) { BUSY = false; MANUAL = false; busy(false); return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
     // A bet's fair value when bet is the one today's correlation gives its legs' prices of that day, where the
     // server could work it out (p0r; Max, 12-1): the change from then to now is then the lines' alone. p0as
@@ -234,9 +243,10 @@ async function load() {
     for (const b of j.bets || []) { b.p0as = b.p0; if (b.p0r > 0) b.p0 = b.p0r; }
     D = j; ERR = "";
   } catch (e) { ERR = e.message; }
-  BUSY = false; busy(false);
+  BUSY = false;
+  if (AGAIN) { AGAIN = false; if (D) render(); return load(); }   // (a press while a pricing ran: its own pricing now, still spinning)
+  MANUAL = false; busy(false);
   if (D) render(); else { $("wrap").style.display = ""; drawTop(); }
-  if (AGAIN) { AGAIN = false; load(); }
 }
 // The one Refresh: Pikkit first (it brings Novig's bets into the ledger; at most once a minute on the server),
 // then every bet priced, the accounts read with it.
@@ -244,13 +254,14 @@ async function refresh() { load(); }
 // The button syncs Novig's and ProphetX's bets from Pikkit, each press (Max, 12-8: "i rather tell it when to refresh");
 // nothing else does: opening the page, coming back to it and the minute's reprice only price the bets again.
 $("again").onclick = async () => {
+  if (MANUAL) return;
+  MANUAL = true;
   if (PK && PK.connected) {
     // (Max, 12-8: "i hit update and nothing happens": the sync takes seconds, and the page said nothing while it ran)
     busy(true); $("upd").textContent = "syncing Pikkit…";
     await pkSync(true);
-    busy(false);
   }
-  load();
+  load();   // (spins until the bets are priced; a pricing already under way is followed by this one: AGAIN)
 };
 
 // CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what $1 paid when bet ÷ what
@@ -419,7 +430,7 @@ if (FRAMED) {
 // The server reads Pikkit's API with the session of a login on app.pikkit.com (server.js, /api/nba/pikkit-*).
 // The bookmark below, tapped on app.pikkit.com while logged in, comes back to this page with the session ID
 // after "#pikkit=" (a fragment: never sent in a request or kept in a log); the page posts it with both
-// passcodes and takes it out of the address. Once connected, Pikkit is synced as the page opens and on Refresh.
+// passcodes and takes it out of the address. Once connected, Pikkit is synced on connecting and on each press of ⟳, nothing else.
 const PKSS = "pikkitSession";
 let MSG = "";   // what the last sync found worth saying (new bets, a failure)
 const pkHead = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
@@ -571,8 +582,8 @@ async function pkHist() {
 }
 
 // ---- On open ----------------------------------------------------------------------------------------------
-// Priced straight away (the ledger already has Novig's bets from the last sync); Pikkit synced alongside, and
-// the list priced again if it brought anything in. Then kept up to date: on coming back to the page after
+// Priced straight away (the ledger has Novig's bets from the last sync; Pikkit is synced only by ⟳, Max 12-8 and
+// 12-10). Then priced again, quietly: on coming back to the page after
 // five minutes, and every five minutes while it is on screen.
 pkHash();
 load();
