@@ -667,7 +667,7 @@ function nvBooksOf(league, row, all) {
     }
   }
   for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, again: e.again || undefined, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
-  return out;
+  return NV_SEEN.size ? nvSeenBooks(nvSigs(league, row), out) : out;
 }
 function nvBooksTrim() {
   const now = Date.now();
@@ -976,8 +976,104 @@ function nvLegNotes(league, row) {
 }
 // A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
 function nvServe(league, row, all) {
-  const f = nvLegNotes(league, nvLegBooks(league, nvLegFresh(league, nvFlag(league, row)))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+  const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvLegFresh(league, nvSeenCap(league, nvFlag(league, row)))))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
   return Object.keys(b).length || pk ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}) : f;
+}
+// ---- The price a Bet was offered, over the price the scans were offered (Max, 12-10: "Not consistent", Panarin 2+ PTS ·
+// Laferriere 1+ PTS on Compare at Kalshi +286 and +31.4%, $685, while his Bet had been refused twice that evening at
+// 2.73x and 2.84x, under fair). The passes and every Fetch PM ask Kalshi on the group's pooled keys (nvPriceEnv); a Bet
+// asks on the bettor's own key, and the makers do not answer both alike: the pooled key was offered 3.86x on every
+// rescan from 6:47 to 8:41 PM while the owner's and the Wife account's Bets were offered 2.7x to 2.8x for the same $100.
+// So a Bet turned down for its price ("now pays 2.84x") holds that price on the slip, on that book, for BET_SEEN_MIN
+// (30) minutes: every page shows the slip at the lower of the two (its EV, QK $ and the NHL line's cap with it) and
+// says so under the slip (bet_seen, a book's seen). A Bet that goes in, on any account, ends the hold. Not kept over a
+// restart. BET_SEEN_MIN=0 turns it off. The stored rows are not changed: the hold is on what is served.
+const NV_SEEN = new Map();   // nvSigs signature + '|' + book -> { x, at, scan }
+const NV_SEEN_MS = (process.env.BET_SEEN_MIN != null && process.env.BET_SEEN_MIN !== '' && Number(process.env.BET_SEEN_MIN) >= 0 ? Number(process.env.BET_SEEN_MIN) : 30) * 60000;
+function nvSeenSet(league, row, x, scan) {
+  const b = nvBook4(league);
+  if (!NV_SEEN_MS || !b || !row || !(x > 1)) return;
+  const e = { x: Number(x), at: Date.now(), scan: scan > 1 ? Number(scan) : null };
+  for (const s of nvSeenSigs(league, row)) NV_SEEN.set(s + '|' + b, e);
+  NV_LCAPS.at = 0;   // the NHL lines' caps worked out again at it
+}
+// the slip's signatures (the same legs on every board) and its own row's key on its board (a slip with no signature)
+const nvSeenSigs = (league, row) => nvSigs(league, row).concat(row && row.key != null ? ['k:' + league + '|' + row.key] : []);
+function nvSeenClear(league, row) {
+  const b = nvBook4(league);
+  if (!b || !row || !NV_SEEN.size) return;
+  for (const s of nvSeenSigs(league, row)) NV_SEEN.delete(s + '|' + b);
+  NV_LCAPS.at = 0;
+}
+// the newest hold on any of these signatures for the book, or null
+function nvSeenOf(sigs, book) {
+  if (!NV_SEEN.size || !book) return null;
+  const now = Date.now();
+  let best = null;
+  for (const s of sigs) {
+    const k = s + '|' + book, e = NV_SEEN.get(k);
+    if (!e) continue;
+    if (now - e.at > NV_SEEN_MS) { NV_SEEN.delete(k); continue; }
+    if (!best || e.at > best.at) best = e;
+  }
+  return best;
+}
+// A row at the held price where that is lower than its own: slip_x, ev, qk and wager at it, as legFair.reprice works them.
+function nvSeenCap(league, row) {
+  if (!NV_SEEN.size || !row || !(row.slip_x > 1) || !Array.isArray(row.legs)) return row;
+  const e = nvSeenOf(nvSeenSigs(league, row), nvBook4(league));
+  if (!e || !(e.x < Number(row.slip_x) - 1e-9)) return row;
+  const out = Object.assign({}, row, { slip_x: e.x, bet_seen: { x: e.x, at: e.at, scan_x: Number(row.slip_x) } });
+  const p = row.j > 0 && row.j < 1 ? Number(row.j) : row.fair_x > 1 ? 1 / Number(row.fair_x) : null, b = e.x - 1;
+  if (p && b > 0) {
+    const qk = Math.max(0, (p * b - (1 - p)) / b) * 0.25 * 100, unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
+    Object.assign(out, { ev: p * e.x - 1, qk, wager: qk * unit });
+  }
+  return out;
+}
+// The other books' prices of a slip (a row's books, Compare's) at the held price where that is lower.
+function nvSeenBooks(sigs, books) {
+  if (!NV_SEEN.size || !books) return books;
+  for (const b of Object.keys(books)) {
+    const e = books[b], s = e && e.x > 1 ? nvSeenOf(sigs, b) : null;
+    if (s && s.x < e.x - 1e-9) books[b] = Object.assign({}, e, { x: s.x, seen: { x: s.x, at: s.at, scan_x: e.x } });
+  }
+  return books;
+}
+// ---- One cap a NHL line, on every page (Max, 12-10: "Not consistent": LA's F1 line was "line max $133" on the Kalshi
+// tab and "line max $856" on Compare). Each page worked it out from its own slips: the Kalshi tab from the Kalshi
+// board's at Kalshi's prices, Compare from every board's at the best price. Now the server works it out once, as Compare
+// did (LINE_CAP x the line's largest QK $ at each slip's best price asked in the last 30 minutes, a pair's own QK where
+// the line has one pair; only slips above fair), from the sport's Compare rows, and puts it on each NHL row as line_cap
+// (with line_pairs); the pages draw that. Kept 5 seconds.
+const NV_LINE_CAP = 1.25, NV_LCAPS = { at: 0, caps: null };   // (utils/fmt.js LINE_CAP)
+let NV_LCAP_BUSY = false;
+function nvLineCaps() {
+  const now = Date.now();
+  if (NV_LCAPS.caps && now - NV_LCAPS.at < 5000) return NV_LCAPS.caps;
+  const caps = new Map(), by = new Map();
+  NV_LCAP_BUSY = true;
+  try {
+    for (const r of nvBestRows('nhl', false, now).rows) {
+      if (!r.nhl_line || !String(r.player || '').includes(' + ')) continue;
+      const p = r.j > 0 && r.j < 1 ? Number(r.j) : r.fair_x > 1 ? 1 / Number(r.fair_x) : null;
+      const es = Object.values(r.books || {}).filter(e => e && e.x > 1).sort((a, b) => b.x - a.x);
+      const e = es.find(x => now - x.at <= 30 * 60000) || es[0];
+      if (!p || !e || !(p * e.x - 1 > 0)) continue;
+      const q = Math.max(1, Math.round(Math.max(0, (p * (e.x - 1) - (1 - p)) / (e.x - 1)) * 25 * 250));
+      const g = by.get(r.nhl_line) || { top: 0, pairs: new Set() };
+      g.top = Math.max(g.top, q); g.pairs.add(String(r.player)); by.set(r.nhl_line, g);
+    }
+  } catch (err) { console.log('[line-cap] ' + err.message); }
+  finally { NV_LCAP_BUSY = false; }
+  for (const [k, g] of by) caps.set(k, { cap: Math.round(g.top * (g.pairs.size > 1 ? NV_LINE_CAP : 1)), pairs: g.pairs.size });
+  Object.assign(NV_LCAPS, { at: now, caps });
+  return caps;
+}
+function nvLineTag(league, row) {
+  if (NV_LCAP_BUSY || !row || !row.nhl_line || nvLegSport(league) !== 'nhl') return row;
+  const c = nvLineCaps().get(row.nhl_line);
+  return c ? Object.assign({}, row, { line_cap: c.cap, line_pairs: c.pairs }) : row;
 }
 
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
@@ -1390,6 +1486,7 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
 // refresh's rows included.
 function nvAlert(league, wide, row) {
+  row = nvSeenCap(league, row);   // at a Bet's held price where that is lower (a slip a Bet was just refused on is not pushed at the scan's price)
   nvPhoneAlert(league, wide, row);   // phone alerts first: every book's board, whatever Auto-scan (pushAlerts.js)
   if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;
   try {
@@ -2112,6 +2209,60 @@ app.post('/api/nba/clear-rows', (req, res) => {
   nvSaveBoards();
   res.json({ cleared });
 });
+// Every live row of a sport's Compare boards, one line a slip, each with every book's price (Compare's list; also what
+// the NHL lines' caps are worked out from: nvLineCaps). out: rows of a player out; old: slips with no price under NV_BEST_OLD_H.
+function nvBestRows(sport, wide, now) {
+  const sp = NV_BEST[sport];
+  const groups = [], bySig = new Map();
+  let out = 0, old = 0;
+  for (const league of nvBestBoards(sp)) {
+    const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`);
+    if (!B) continue;
+    for (const r of B.rows.values()) {
+      if (r.starts && r.starts <= now) continue;
+      if (nvLong(league, r)) continue;
+      if (nvOut(league, r)) { out++; continue; }
+      if (!(r.slip_x > 1)) continue;
+      const sigs = nvSigs(league, r);
+      let g = sigs.map(x => bySig.get(x)).find(Boolean);
+      if (!g) { g = { rows: [] }; groups.push(g); }
+      g.rows.push({ league, r });
+      for (const x of sigs) bySig.set(x, g);
+    }
+  }
+  const rows = groups.map(g => {
+    // the fair value: the Novig board's row's where there is one (the Novig scanner's model), else the first's
+    const base = g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
+    const books = {};
+    // the prices kept for these legs, then each board's own row (newer wins)
+    for (const o of g.rows) {
+      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) {
+        if (e.x > 1) { if (!books[b] || !(books[b].x > 1) || e.at > books[b].at) books[b] = Object.assign({}, e); }
+        // a book that has the legs but turned the last ask away (again: a 429, a refusal) is "busy" on the line, not the
+        // plain dash that reads as "doesn't have it" (Max, 12-5: "Px has it"); any price kept for it comes first
+        else if (e.again && !books[b]) books[b] = { why: e.why, again: true, at: e.at };
+      }
+    }
+    for (const o of g.rows) {
+      const b = nvBook4(o.league), at = Math.round((o.r.at || 0) * 1000);
+      if (!b) continue;
+      if (!b || (books[b] && books[b].board && books[b].at >= at)) continue;
+      // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
+      const kept = books[b] && books[b].x > 1 && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
+      books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
+        b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
+        // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
+        b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
+    }
+    // a price over NV_BEST_OLD_H hours old is not given, and a slip left with none is not listed
+    for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
+    nvSeenBooks(nvSigs(base.league, base.r), books);   // a Bet's own price held over the scans' (nvSeenCap)
+    if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
+    const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
+    return row;
+  }).filter(Boolean);
+  return { rows, out, old };
+}
 app.get('/api/nba/best', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -2156,54 +2307,7 @@ app.get('/api/nba/best', (req, res) => {
     if (has('prophetx') && !runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
     nvSaveBoards();
   }
-  // every live row of the sport's boards, one line a slip
-  const groups = [], bySig = new Map();
-  let out = 0, old = 0;
-  for (const league of nvBestBoards(sp)) {
-    const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`);
-    if (!B) continue;
-    for (const r of B.rows.values()) {
-      if (r.starts && r.starts <= now) continue;
-      if (nvLong(league, r)) continue;
-      if (nvOut(league, r)) { out++; continue; }
-      if (!(r.slip_x > 1)) continue;
-      const sigs = nvSigs(league, r);
-      let g = sigs.map(x => bySig.get(x)).find(Boolean);
-      if (!g) { g = { rows: [] }; groups.push(g); }
-      g.rows.push({ league, r });
-      for (const x of sigs) bySig.set(x, g);
-    }
-  }
-  const rows = groups.map(g => {
-    // the fair value: the Novig board's row's where there is one (the Novig scanner's model), else the first's
-    const base = g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
-    const books = {};
-    // the prices kept for these legs, then each board's own row (newer wins)
-    for (const o of g.rows) {
-      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) {
-        if (e.x > 1) { if (!books[b] || !(books[b].x > 1) || e.at > books[b].at) books[b] = Object.assign({}, e); }
-        // a book that has the legs but turned the last ask away (again: a 429, a refusal) is "busy" on the line, not the
-        // plain dash that reads as "doesn't have it" (Max, 12-5: "Px has it"); any price kept for it comes first
-        else if (e.again && !books[b]) books[b] = { why: e.why, again: true, at: e.at };
-      }
-    }
-    for (const o of g.rows) {
-      const b = nvBook4(o.league), at = Math.round((o.r.at || 0) * 1000);
-      if (!b) continue;
-      if (!b || (books[b] && books[b].board && books[b].at >= at)) continue;
-      // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
-      const kept = books[b] && books[b].x > 1 && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
-      books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
-        b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
-        // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
-        b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
-    }
-    // a price over NV_BEST_OLD_H hours old is not given, and a slip left with none is not listed
-    for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
-    if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
-    const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
-    return row;
-  }).filter(Boolean);
+  const { rows, out, old } = nvBestRows(sport, wide, now);
   const status = NV_BOOKS4.filter(has).map(b => {
     const boards = nvBestOf(sp, b);
     const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});
@@ -2761,6 +2865,8 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
       // that row goes on the board and back to the page, so the row shows what the refusal says.
       const fresh = r.row && r.row.key != null && B && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
       if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
+      // turned down for its price: that price is held on the slip over the scans' for a while (nvSeenCap)
+      if (r.row && r.row.slip_x > 1 && / now pays /.test(String(r.error || ''))) nvSeenSet(league, r.row, r.row.slip_x, row.slip_x);
       return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
     }
     const noSide = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
@@ -2771,6 +2877,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
       nvKbetSave();
     }
     nvKposStale(acct);   // the next read of positions is fresh
+    nvSeenClear(league, row);   // a Bet went in: the held price (nvSeenCap) is over
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     // The Open bets and Bet history pages are each account's own: a member's bet goes in their own book.
     if (!alt) nvKlogAdd(r.bet, league, r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
@@ -2833,6 +2940,8 @@ app.post('/api/nba/poly-bet', (req, res) => {
       // that row goes on the board and back to the page, so the row shows what the refusal says.
       const fresh = r.row && r.row.key != null && B && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
       if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
+      // turned down for its price: that price is held on the slip over the scans' for a while (nvSeenCap)
+      if (r.row && r.row.slip_x > 1 && / now pays /.test(String(r.error || ''))) nvSeenSet(league, r.row, r.row.slip_x, row.slip_x);
       return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
     }
     const wrong = 'the last bet landed on the wrong side of the combo (a negative position). Close it on Polymarket; the button stays off until this is fixed in the code.';
@@ -2842,6 +2951,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
       else if (r.bet.side === 'no') NV_PBET.off = wrong;
       nvPbetSave();
     }
+    nvSeenClear(league, row);   // a Bet went in: the held price (nvSeenCap) is over
     console.log('[poly-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     nvPposStale(acct);   // the next read of the account is fresh
     nvLbRun(nvLbFor(acct), () => nvLedgerPoly(r.bet, league, r.row || row));   // for the Bet history page (the caller's own): kept for good

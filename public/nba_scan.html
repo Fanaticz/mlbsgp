@@ -1146,10 +1146,13 @@ function setLineCards(groups, qkOf) {
     const full = (g.find(c => Array.isArray(c.nhl_line_names) && c.nhl_line_names.length) || {}).nhl_line_names || [];
     const names = full.map(m => own.find(o => last(o) === last(m)) || m);
     for (const o of own) if (!names.includes(o)) names.push(o);
-    const pairs = new Set(g.map(c => plain(c.player || ""))).size;
+    // the server's cap for the line where it sent one (server.js nvLineCaps: one cap a line on every page, worked out
+    // from every book's slips at the best price; Max, 12-10: "Not consistent", $133 here and $856 on Compare)
+    const sv = g.find(c => c.line_cap > 0);
+    const pairs = sv && sv.line_pairs > 0 ? sv.line_pairs : new Set(g.map(c => plain(c.player || ""))).size;
     const top = Math.max(0, ...g.map(qkOf));
     const line = g[0].nhl_line;
-    LINECARD.set(k, { names, line, team: g[0].team || "", pairs, cap: Math.round(top * (pairs > 1 ? LINE_CAP : 1)), on: lineOnNames(names) });
+    LINECARD.set(k, { names, line, team: g[0].team || "", pairs, cap: sv ? sv.line_cap : Math.round(top * (pairs > 1 ? LINE_CAP : 1)), on: lineOnNames(names) });
   }
 }
 // a line card's header money line, Compare's (utils/fmt.js moneyText)
@@ -1545,7 +1548,8 @@ function kslip(c, first, last, lo) {
   const own = on > 0 ? [[on, r.in > 0 && r.pays > 0 ? r.pays / r.in : 0, BKN]] : [];
   // (and a flag on the same slip, made on another book's tab or on Compare: Max, 12-8, so it is not bet twice)
   const flags = flagsOn(liveBets(), c);
-  const inn = inLine(own.concat(KMINE.get(rk(c)) || []), flags) || (held(c).length ? `<small class="mine">${heldLine(c).replace(/^<div class="betline">|<\/div>$/g, "")}</small>` : "");
+  const inn = inLine(own.concat(KMINE.get(rk(c)) || []), flags) || (held(c).length ? `<small class="mine">${heldLine(c).replace(/^<div class="betline">|<\/div>$/g, "")}</small>` : "")
+    + seenNote(c.bet_seen, BKN, S ? S.now + (Date.now() - GOT) : Date.now());   // a Bet's held price (server.js nvSeenCap)
   // The stake box and Bet in the opened slip, as Compare has them (Max, 12-8: "keep it like compare", reversing 11-28's "I'd
   // rather not expand each row to bet it"; "Put the $ box on the left. And confirm on right"). An empty box bets what
   // the button says, the room left on him; a typed stake is bet as typed. With no room left (the size column says

@@ -1,5 +1,57 @@
 # Changes
 
+## 2026-12-10 session (Compare and the Kalshi tab agree on a slip's price and an NHL line's max)
+
+(Max, 12-10, two screenshots of LA's F1 line, Panarin · Laferriere · Kempe, at 7:42: "Not consistent". The Kalshi tab:
+the card +5.5%, "$99.96 in of line max $133"; Compare: +31.4%, "line max $856", headed by Laferriere 1+ PTS · Panarin 2+
+PTS at Kalshi +286 against fair +194, $685, a slip not on the Kalshi tab; and his bet, Laferriere 1+ G · Kempe 1+ AST,
+on the Kalshi tab's card but folded away on Compare.)
+
+What the server's log showed. Every Fetch PM and Rescan of that slip from 6:47 to 8:41 PM ET answered Kalshi 3.86x on the
+group's pooled key (`nvPriceEnv`: the owner's key is out of the scans' pool since 12-6), while his Bets on it were turned
+down at 2.73x ($200, 6:48) and 2.84x ($500, 8:36), and the Wife account's on Panarin 2+ · Kempe 1+ at 2.74x against a
+scan's 3.34x. Kalshi's makers do not answer every account alike; the +31.4% was a price only the scans' key gets. At
+2.84x the slip is −3.4% against fair. The line max differed because each page worked it out from its own slips: the
+Kalshi tab from the Kalshi board's at Kalshi's prices ($106 largest QK x 1.25), Compare from every board's at the best
+price (the $685 slip's QK x 1.25).
+
+- `server.js nvSeenCap`, `nvSeenSet`, `nvSeenClear`, `nvSeenOf`, `nvSeenBooks` (new): a Bet turned down for its price
+  ("now pays 2.84x", Kalshi or Polymarket, any account) holds that price on the slip, on that book, for `BET_SEEN_MIN`
+  (30) minutes, by the slip's signatures and its own row's key. Every served row (`nvServe`), each book's kept price
+  (`nvBooksOf`, Compare's `books`) and the alerts (`nvAlert`) take the lower of the two, with the EV, QK and wager at it;
+  the row says so (`bet_seen` on a row, `seen` on a book's price: `{ x, at, scan_x }`). A Bet that goes in ends the hold.
+  The stored rows are not changed; the hold is not kept over a restart. `BET_SEEN_MIN=0` turns it off.
+- `utils/fmt.js seenNote` (new): the line under such a slip, on Compare (`best.html mineOf`, the book its price is from)
+  and the Kalshi and Polymarket tabs (`nba_scan.html kslip`): "⚠ Bet offered +184 6m ago · scan +286", the reason in
+  its title.
+- `server.js nvBestRows` (new, out of `/api/nba/best`): Compare's list of a sport's slips, one a slip with every book's
+  price, unchanged, so the line caps can be worked out from it too. `nvLineCaps`, `nvLineTag` (new): one cap an NHL line
+  (`nhl_line`), as Compare worked it out (1.25x the line's largest QK $ at each slip's best price asked in the last 30
+  minutes, a lone pair's own QK; slips above fair only), kept 5 seconds and worked out again after a hold is set or ended.
+  Every NHL row served carries it (`line_cap`, `line_pairs`), and `best.html setLines` and `nba_scan.html setLineCards`
+  draw it, so Compare and the Novig, Kalshi and ProphetX NHL tabs say the same line max. A page with no `line_cap` on
+  its rows works it out as before.
+- `best.html`: a slip with money on it (`hasMoney`: a bet, position or flag on that slip, the line's for a line card) is
+  listed on its card under Min EV too, not folded behind "Show N below min EV", as the book tabs already did.
+
+On Max's card this gives: the +286 slip at the Bet's 2.84x, under fair, with the note; line max about $174 on both pages
+(Novig's +390 on Panarin 2+ · Kempe 2+ is then the line's largest QK); his Laferriere G · Kempe AST bet on the card on both.
+The slip missing from the Kalshi tab was the Novig board's row with a Kalshi price kept from a Fetch PM; the Kalshi tab
+lists only its own board's rows, and its pass (167 of 218 at the time) had not reached that slip. That is unchanged.
+
+Checked: `scripts/bet_seen_check.js` (new: the same line max on both pages' rows and in Chromium on both pages; the Bet
+refused at 2.84x and the slip at 2.84x on both, after a ↻ on the scans' key at 3.86x too, with the note on both pages;
+another slip's price its own; a slip with $99.96 in it under Min EV 3 unfolded on both pages. The old best.html fails
+its note and unfold parts). `bet_refused_check.js` runs with `BET_SEEN_MIN=0`, its own case being the later price
+winning. Also passed: `bet_refused_check`, `compare_line_cap_check`, `tab_line_cards_check`, `compare_speed_check`,
+`flag_carry_check`, `kalshi_group_check`, `kalshi_group_e2e`, `poly_adopt_e2e`, `fetch_pm_check`, `compare_unders_check`,
+`compare_switch_check`, `rescan_floor_check`, `notes_sync_check`, `bet_books_e2e`, `leg_fair_e2e`, `leg_fair_check.js`,
+`leg_refresh_e2e`, `push_alerts_check`, `nfl_compare_e2e`, `soccer_compare_e2e`, `kalshi_wife_check`, `synth_check`,
+`name_filter_check`, `page_top_check`, `price_link_check`, `discord_push_price_check`, `kalshi_owner_pool_check`.
+Not checked: Kalshi itself. That the makers quote the pooled key above the bettor's own key is read from the log's
+prices, not from Kalshi; a hold set by one member's refusal also lowers the slip for the others. The scans still ask on
+the pooled keys: a slip no Bet has been tried on can still show a price the bettor's key won't get.
+
 ## 2026-12-10 session (Polymarket's race slips: the model's price, power-conference games only)
 
 (Max, 12-9: "On second thought on poly race to. I don't care if that spread is tight. Right? We should be able to model

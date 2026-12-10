@@ -517,10 +517,13 @@ function setLines(rows) {
     for (const o of own) if (!names.includes(o)) names.push(o);
     const top = Math.max(0, ...ns.flatMap(n => cards.get(n).map(sizeOf)));
     const line = ns.map(lineOf).find(Boolean) || null;
+    // the server's cap for the line (server.js nvLineCaps), the one every book tab draws too (Max, 12-10: "Not
+    // consistent": LA's F1 was "line max $133" on the Kalshi tab and "$856" here); this page's own where none came
+    const sv = line ? ns.flatMap(n => cards.get(n)).find(c => c.line_cap > 0 && c.nhl_line === line) : null;
     // the card's header (Max, 12-5: "Group them like that. Like the headers"): the line's skaters, as a pair's card
     // is headed by its two; the line ("F2 line") goes under it beside the team
     const title = names.join(" · ");
-    const L = { names, cap: Math.round(top * (ns.length > 1 ? LINE_CAP : 1)), on: onAny(names), cards: ns, line, title,
+    const L = { names, cap: sv ? sv.line_cap : Math.round(top * (ns.length > 1 ? LINE_CAP : 1)), on: onAny(names), cards: ns, line, title,
       sub: line ? line.split(" ").slice(1).join(" ") + " line" : "one line (shared skaters)" };
     for (const n of ns) LINES.set(n, L);
     LCARD.set(title, L);
@@ -536,6 +539,10 @@ function posHit(h, c) {
   const e = c.books && c.books[h.bk === "Polymarket" ? "polymarket" : "kalshi"];
   return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
 }
+// Is any bet on this slip itself (onName's lines, each knowing its slip: posHit, noteHit, fileHit)? An NHL line's
+// card counts the line's bets (setLines runs first).
+const hasMoney = c => { if (HIDEBETS) return false; const L = LINES.get(c.player), k = L ? onName(null, L.names) : onName(c.player);
+  return k.lines.some(l => l[4](c)); };
 const noteHit = (b, c) => noteOn(b, c);   // (utils/fmt.js: the same slip on any book, as the book tabs read it)
 const fileHit = (b, c) => !!b.label && plain(legText(b.label)) === plain(legText(c.label));
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
@@ -666,7 +673,9 @@ function sizeSub(c, size, qk) {
   return `<small>${+qk.toFixed(2)}u</small>`;   // "1u", not "1.00u": as the book tabs write it
 }
 // What is already in on a slip (moneyLine put it here, off the player's header); a flag with no dollars yet says so
-const mineOf = c => mineLine(ONSLIP.get(rk(c)) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)));
+const mineOf = c => (mineLine(ONSLIP.get(rk(c)) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)))) +
+  // a Bet's held price on the book the slip is played at (server.js nvSeenCap), as the book tabs say it
+  (c._best && c._best.seen ? seenNote(c._best.seen, BK[c._best.b], serverNow()) : "");
 // A slip's Rescan: queued on the server as a card's Rescan is (POST /api/nba/rescan), each as its Fetch PM does
 const reBtn = (c, text) => { const k = rk(c), w = rsWhere(k);
   return `<button type="button" class="re" data-rsk="${esc(k)}" title="Prices this slip again, as its Fetch PM does. Queued on the server after any rescan running."${w ? " disabled" : ""}>${w === "now" ? "Rescanning…" : w ? "Queued…" : text}</button>`; };
@@ -843,7 +852,10 @@ function render1() {
   const bySlip = SORT === "growth" ? (a, b) => old(a) - old(b) || gw(b) - gw(a) || b._best.ev - a._best.ev : (a, b) => old(a) - old(b) || b._best.ev - a._best.ev;
   const list = [], low = [];
   for (const [n, cs] of cards) {
-    const slips = cs.filter(pass).sort(bySlip), below = cs.filter(c => !pass(c)).sort((a, b) => b._best.ev - a._best.ev);
+    // a slip with money on it stays on the card under Min EV too, as on the book tabs (Max, 12-10: "Not consistent": the
+    // Kalshi tab showed "In: $99.96 at +322" on Laferriere G · Kempe AST at +1.5%; here it was folded away)
+    const up = c => pass(c) || hasMoney(c);
+    const slips = cs.filter(up).sort(bySlip), below = cs.filter(c => !up(c)).sort((a, b) => b._best.ev - a._best.ev);
     (slips.length ? list : low).push({ n, slips, below });
   }
   const head = d => d.slips[0] || d.below[0];

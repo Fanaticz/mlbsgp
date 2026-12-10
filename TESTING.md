@@ -191,6 +191,9 @@ node scripts/notes_sync_check.js
 #   tab_line_cards_check: NHL line cards on the book tabs (and none on the NBA tab).
 #   bet_refused_check: a Bet refused for its price shows the new price on the card, and the refusal is gone once the
 #     slip is priced again.
+#   bet_seen_check: one NHL line's max on Compare and the Kalshi tab (server.js nvLineCaps); a Bet refused for its price
+#     holds that price on the slip over a later scan's (nvSeenCap), on both pages; a slip with money on it stays on the
+#     card under Min EV on Compare too.
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
@@ -198,11 +201,12 @@ node scripts/notes_sync_check.js
 #     box, not just its number); a Kalshi or stale price stays part of the row.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
 # "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS",
-# "ALL PRICE LINK CHECKS PASS"
+# "ALL PRICE LINK CHECKS PASS", "ALL BET SEEN CHECKS PASS"
 node scripts/flag_carry_check.js
 node scripts/compare_unders_check.js
 node scripts/tab_line_cards_check.js
 node scripts/bet_refused_check.js
+node scripts/bet_seen_check.js
 node scripts/poly_adopt_e2e.js
 node scripts/rescan_floor_check.js
 node scripts/page_top_check.js
