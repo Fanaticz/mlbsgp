@@ -2141,9 +2141,10 @@ function render() {
   const nflTab = /nfl/.test(LEAGUE), sday = nflTab && SLATE ? slateDay(open0, nowMs) : null;
   const open = sday == null ? open0 : open0.filter(c => onSlate(c, sday));
   const sb = document.getElementById("slate");
-  // (in the row, held in its place on every sport so nothing beside it moves on a switch: Max, 12-8; on a phone it is in More)
-  const inMore = sb.parentNode.id === "morebox";
-  sb.hidden = inMore && !nflTab; sb.style.visibility = inMore || nflTab ? "" : "hidden";
+  // (on a PC held in its place on every tab, unseen, so nothing beside it moves on a switch: Max, 12-8; on a phone, on a
+  // line of its own under the toolbar's, on the NFL tabs only: an empty line on every other tab was worse)
+  const onPhone = matchMedia("(max-width:760px)").matches;   // (PHONEQ, set further down)
+  sb.hidden = onPhone && !nflTab; sb.style.visibility = onPhone || nflTab ? "" : "hidden";
   sb.classList.toggle("on", nflTab && SLATE); sb.textContent = nflTab ? slateText(sday) : "Slate";
   HIDDEN = hiddenSlips();   // (Compare's Unhide too)
   const all = open.filter(c => !slipHidden(HIDDEN, c)).sort((a, b) => b.ev - a.ev);
@@ -2622,9 +2623,11 @@ function placeMore() {
   const box = document.getElementById("morebox"), wide = document.getElementById("widel");
   for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id);
     if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) wide.parentNode.insertBefore(el, wide); }
-  // NFL's Slate: first in the panel on a phone (in the row it pushed Fetch onto a line of its own), after Min EV on a PC
+  // NFL's Slate: on a phone after More, so the line of the filter, Min EV, Fetch and More stays one line (Max, 12-10, a
+  // screenshot of More: "Where": it was in the panel); after Min EV on a PC
   const sl = document.getElementById("slate");
-  if (PHONEQ.matches) { if (sl.parentNode !== box) box.insertBefore(sl, box.firstChild); } else if (sl.parentNode === box) document.getElementById("minevl").after(sl);
+  if (PHONEQ.matches) document.getElementById("more").after(sl);
+  else if (sl.previousElementSibling !== document.getElementById("minevl")) document.getElementById("minevl").after(sl);
   if (!PHONEQ.matches) moreOpen(false);
 }
 function moreOpen(on) { document.querySelector(".controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }

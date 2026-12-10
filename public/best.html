@@ -857,9 +857,8 @@ function render1() {
   // NFL's Slate switch (utils/fmt.js; Max, 12-10: "Want to just look at today's game"): the next game day's slips only
   const nfl = SPORT === "nfl", sday = nfl && SLATE ? slateDay(S.rows, serverNow()) : null;
   const sb = document.getElementById("slate");
-  // (in the row, held in its place on every sport so nothing beside it moves on a switch: Max, 12-8; on a phone it is in More)
-  const inMore = sb.parentNode.id === "morebox";
-  sb.hidden = inMore && !nfl; sb.style.visibility = inMore || nfl ? "" : "hidden";
+  // (held in its place on every sport, unseen, so nothing beside it moves on a switch: Max, 12-8)
+  sb.style.visibility = nfl ? "" : "hidden";
   sb.classList.toggle("on", nfl && SLATE); sb.textContent = nfl ? slateText(sday) : "Slate";
   SLATE_OFF = sday == null ? 0 : S.rows.filter(c => !onSlate(c, sday)).length;
   const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
@@ -1205,10 +1204,12 @@ sortEl.onchange = () => { SORT = sortEl.value; save(); render(); };
 // PC they are back in the row. More's panel shuts on a tap outside it or on one of its buttons.
 function placeMore() {
   const box = document.getElementById("morebox"), tbr = document.getElementById("tbr");
-  // (NFL's Slate too, first in the panel: in the row it pushed Fetch onto a line of its own)
+  // NFL's Slate: on a phone beside More, on the line More has to itself (Max, 12-10, a screenshot of More: "Where");
+  // after Min EV on a PC
   const sl = document.getElementById("slate");
-  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl", "slate"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } }
-  else if (sl.parentNode === box) document.getElementById("minevl").after(sl);
+  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); }
+    document.getElementById("more").after(sl); }
+  else if (sl.previousElementSibling !== document.getElementById("minevl")) document.getElementById("minevl").after(sl);
   else { for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); } moreOpen(false); }
 }
 function moreOpen(on) { document.getElementById("controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }

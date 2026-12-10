@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-10 session (NFL Slate on a phone: in view, not in More)
+
+(Max, 12-10, a screenshot of Compare's NFL toolbar on his phone: "Where")
+
+The Slate button was first in the More panel on a phone, out of sight. Now it sits in the toolbar:
+- `public/best.html placeMore`: on a phone it goes after More, on the line More already has to itself. It is held
+  there, unseen, on every other sport, so nothing moves on a switch of sport.
+- `public/nba_scan.html placeMore`: on a phone it goes after More too. There the filter, Min EV, Fetch and More fill
+  one line, so Slate gets a line of its own under it, on the NFL tabs only (`render`: `hidden` off NFL on a phone; an
+  empty line on every other tab was worse). On a PC both pages keep it after Min EV, as before.
+
+**Checked:** `nfl_slate_check.js`, `compare_switch_check.js`, `compare_speed_check.js`, `nfl_compare_e2e.js`,
+`tab_line_cards_check.js`, `page_top_check.js`: all PASS; phone screenshots (390 px) of Compare NFL and NBA and the
+Novig NFL and NBA tabs. **Not checked:** Max's phone.
+
 ## 2026-12-10 session (NFL Slate: the next game day only)
 
 (Max, 12-10: "Add a slate button for nfl. Want to just look at today's game")
