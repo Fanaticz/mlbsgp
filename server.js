@@ -1406,8 +1406,21 @@ function nvPhoneAlert(league, wide, row) {
   if (!NV_PUSH.on || wide || !row) return;
   try {
     NV_PUSH.consider(row, { book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide, out: nvOut(league, row),
-                            heading: NV_ALERTS.heading(row), game: nvGameName(league, row), bet: () => nvBetEnough(league, row) });
+                            heading: NV_ALERTS.heading(row), game: nvGameName(league, row), bet: () => nvBetEnough(league, row),
+                            link: () => nvPhoneSlipLink(league, row) });
   } catch (e) { console.warn('Phone alert: ' + e.message); }
+}
+// A slip's link into its book's app with its legs on the slip, as a phone's price box has it (nba_scan.html nvLink,
+// utils/fmt.js pxUrl): Novig's app link, ProphetX's add-to-slip OneLink, Kalshi's combo, Polymarket's game. '' where
+// the row has none. A notification's tap opens it (Max, 12-10: "Clicking notification should open up bet slip in app").
+function nvPhoneSlipLink(league, row) {
+  const book = nvBook4(league), ids = (row.legs || []).map(L => L && L.id);
+  if (book === 'polymarket') return /^https:\/\/polymarket\.us\//.test(row.url || '') ? row.url : '';
+  if (book === 'kalshi') return /^KXMVE[A-Z0-9-]+$/.test(row.combo || '') ? 'https://kalshi.com/combos?marketTicker=' + row.combo
+    : /^https:\/\/kalshi\.com\//.test(row.url || '') ? row.url : '';
+  if (book === 'prophetx') return ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || ''))
+    ? 'https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=' + ids.map(encodeURIComponent).join(',') : '';
+  return ids.length && ids.every(i => /^[0-9a-f-]{36}$/i.test(i || '')) ? 'novigapp://events/' + ids.join(',') : '';
 }
 // Is this slip already bet, enough not to push it? (Max, 12-10: "If I have already bet it at QK, (or within like 90%,
 // don't push it.") The owner's ledger: his open bets on the same slip, by its board and key or by its legs on any book

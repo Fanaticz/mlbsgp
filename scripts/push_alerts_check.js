@@ -37,7 +37,7 @@ const info = (book, sport, extra) => Object.assign({ book, sport, heading: 'Cam 
 async function unit() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-unit-'));
   const W = fakeWp(), logs = [];
-  const mk = () => PA.create({ dir, webpush: W, env: { PUSH_BATCH_S: '0', PUSH_MAX_HOUR: '2' }, log: s => logs.push(s) });
+  const mk = () => PA.create({ dir, webpush: W, env: { PUSH_BATCH_S: '0', PUSH_MAX_HOUR: '4' }, log: s => logs.push(s) });
   let A = mk();
   ok(A.on && /^PUB/.test(A.publicKey()), 'on, with a new key pair');
   const s1 = fakeSub(1), s2 = fakeSub(2);
@@ -60,20 +60,35 @@ async function unit() {
   const to1 = W.sent.filter(x => x.endpoint === s1.endpoint), to2 = W.sent.filter(x => x.endpoint === s2.endpoint);
   ok(to1.length === 1 && /\+15\.0% EV · Kalshi NBA/.test(to1[0].msg.title) && /Cam Spencer: 21\+ PTS, 3\+ 3PM/.test(to1[0].msg.body) && /MEM @ NOP · \+250 · QK 0\.40u/.test(to1[0].msg.body),
      'phone 1: the one slip over its bar on its book and sport, as one notification');
-  ok(to1.length === 1 && to1[0].msg.url === '/?sport=kalshiscan', 'its tap opens the Kalshi tab');
+  ok(to1.length === 1 && to1[0].msg.url === '/?sport=kalshiscan', 'a slip with no link: its tap opens the Kalshi tab');
   ok(to2.length === 1 && /^4 new slips · best \+30\.0% EV/.test(to2[0].msg.title) && to2[0].msg.url === '/?sport=bestscan' && to2[0].msg.body.split('\n').length === 4 && /and 1 more/.test(to2[0].msg.body),
      'phone 2: its four slips in one notification, best first, Compare on a tap');
+  // A slip with a link into its book's app: the tap opens slip.html with it (Max, 12-10: "Clicking notification should
+  // open up bet slip in app"); of several, the best one's.
+  W.sent.length = 0;
+  A.consider(row('l1', 0.25), info('novig', 'nba', { link: () => 'novigapp://events/11111111-1111-1111-1111-111111111111' }));
+  await sleep(30); await A.flushAll();
+  const l1 = W.sent.find(x => x.endpoint === s2.endpoint), lu = l1 && new URL(l1.msg.url, 'http://x');
+  ok(lu && lu.pathname === '/slip.html' && lu.searchParams.get('u') === 'novigapp://events/11111111-1111-1111-1111-111111111111' && lu.searchParams.get('book') === 'novig' &&
+     lu.searchParams.get('back') === 'nbascan' && /\+250 · \+25\.0% EV/.test(lu.searchParams.get('p')), 'a slip with a link: its tap opens slip.html with the link into the book');
+  W.sent.length = 0;
+  A.consider(row('l2', 0.21), info('kalshi', 'nba', { link: 'https://kalshi.com/combos?marketTicker=KXMVE-A' }));
+  A.consider(row('l3', 0.33), info('prophetx', 'nba', { link: 'https://app.prophetx.co/E5Yi/?x=1' }));
+  await sleep(30); await A.flushAll();
+  const l2 = W.sent.find(x => x.endpoint === s2.endpoint), lu2 = l2 && new URL(l2.msg.url, 'http://x');
+  ok(lu2 && lu2.searchParams.get('u') === 'https://app.prophetx.co/E5Yi/?x=1' && lu2.searchParams.get('back') === 'bestscan' && /Tap for the best one's slip/.test(l2.msg.body), 'of several, the tap opens the best one\'s slip');
 
   W.sent.length = 0;
   A.consider(row('a', 0.40), info('kalshi', 'nba'));
   await sleep(30); await A.flushAll();
   ok(W.sent.length === 0, 'a slip already sent is not sent again, its EV up or not');
 
-  // The hour's cap (2 here): phone 1 has had 1; one more goes, the next is held and named in the one after the hour.
-  A.consider(row('i', 0.20), info('kalshi', 'nba')); await sleep(10); await A.flushAll();
+  // The hour's cap (4 here): phone 1 has had 1; three more go, the next is held.
+  for (const k of ['i', 'i2', 'i3']) { A.consider(row(k, 0.20), info('kalshi', 'nba')); await sleep(10); await A.flushAll(); }
+  W.sent.length = 0;
   A.consider(row('j', 0.20), info('kalshi', 'nba')); await sleep(10); await A.flushAll();
   const c1 = W.sent.filter(x => x.endpoint === s1.endpoint);
-  ok(c1.length === 1 && logs.some(l => /held back/.test(l)), 'past the hour\'s cap a slip is held, not sent');
+  ok(c1.length === 0 && logs.some(l => /held back/.test(l)), 'past the hour\'s cap a slip is held, not sent');
 
   // A restart: the same keys and phones from the state files; what was sent is still sent.
   await sleep(200);
@@ -179,6 +194,18 @@ async function server() {
       await pi.click('#pushBell');
       const it = await pi.$eval('#pushPanel', e => e.innerText);
       ok(/Add to Home Screen/.test(it) && !/Turn on alerts/.test(it), 'an iPhone in Safari is told to add it to the Home Screen first');
+      // slip.html: a book's own link is followed and kept as a button; any other address is not.
+      const sp = await ctx.newPage();
+      const went = [];
+      await sp.route(u => /kalshi\.com|evil\.example/.test(u.hostname), r => { went.push(r.request().url()); r.fulfill({ status: 200, body: 'book' }); });
+      await sp.goto(base + '/slip.html?' + new URLSearchParams({ book: 'kalshi', u: 'https://kalshi.com/combos?marketTicker=KXMVE-A', t: 'Cam Spencer: 21+ PTS', p: '+250 · +25.0% EV', back: 'kalshiscan' }));
+      await sp.waitForTimeout(600);
+      ok(went.some(u => /kalshi\.com\/combos\?marketTicker=KXMVE-A/.test(u)), 'slip.html sends the phone on to the book\'s link');
+      const sp2 = await ctx.newPage(); const went2 = [];
+      await sp2.route(u => /evil\.example/.test(u.hostname), r => { went2.push(r.request().url()); r.fulfill({ status: 200, body: 'no' }); });
+      await sp2.goto(base + '/slip.html?' + new URLSearchParams({ book: 'novig', u: 'https://evil.example/x', t: 'x', back: 'javascript:alert(1)' }));
+      await sp2.waitForTimeout(400);
+      ok(!went2.length && /No link into the book/.test(await sp2.innerText('body')) && (await sp2.getAttribute('a.back', 'href')) === '/?sport=bestscan', 'slip.html follows no other address');
       ok(errs.filter(e => !/Failed to fetch/.test(e)).length === 0, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
     } finally { await br.close(); }
   } finally { p.kill(); }

@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-10 session (phone alerts: a tap opens the slip in the book's app)
+
+(Max, 12-10: "Clicking notification should open up bet slip in app")
+
+- `server.js nvPhoneSlipLink`: a slip's link into its book's app, as a phone's price box has it (`nba_scan.html nvLink`,
+  `utils/fmt.js pxUrl`): Novig's `novigapp://events/<leg ids>`, ProphetX's add-to-slip OneLink, Kalshi's combo
+  (`kalshi.com/combos?marketTicker=`), Polymarket's game page. Given to `pushAlerts.js` as `info.link`.
+- `pushAlerts.js message`: a notification with a link opens `/slip.html` (the book, the link, the slip's words, price and
+  EV, the tab to go back to); one of several slips opens the best one's, and says so ("Tap for the best one's slip").
+  A slip with no link opens its book's tab, as before.
+- `public/slip.html` (new): opened inside the Home Screen app by the tap (sw.js). It sends the phone on to the link at
+  once and keeps an "Open the slip on Novig" button, and "Back to Big4Bot". It follows only a book's own link
+  (`novigapp://events/`, `app.prophetx.co`, `www.prophetx.co`, `kalshi.com`, `polymarket.us`); anything else gets no
+  button and no redirect.
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS; new: a slip's link on its notification, the
+best one's of several, slip.html going on to Kalshi's link in Chromium and refusing another address). Not checked: an
+iPhone's Home Screen app handing `novigapp://` and ProphetX's OneLink to their apps from slip.html's redirect (a phone's
+price box does the same from a tap; if the redirect is not taken, the button is there to tap).
 ## 2026-12-10 session (phone alerts: not for a slip already bet)
 
 (Max, 12-10: "If I have already bet it at QK, (or within like 90%, don't push it.")

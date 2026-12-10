@@ -124,10 +124,15 @@ function create(opts) {
 
   // A slip's line: who and what, then its price and EV ("Jokic 27+ PTS, Murray 22+ PTS · +275 · +14.2%").
   const slipLine = it => `${it.heading} · ${american(it.row.slip_x)} · ${pct(it.row.ev)}`;
+  // A tap opens the slip in its book's app (Max, 12-10: "Clicking notification should open up bet slip in app"): the
+  // app's slip.html, inside the Home Screen app, which sends the phone on to the book's link and keeps a button for it.
+  // A slip with no link opens its book's tab; a notification of several opens the best one's.
+  const slipPage = (it, tab) => (it.link ? '/slip.html?' + new URLSearchParams({ book: it.book, u: it.link, t: it.heading,
+    p: `${american(it.row.slip_x)} · ${pct(it.row.ev)} EV`, g: it.game || '', back: tab }).toString() : '/?sport=' + tab);
   function message(items, held) {
     items.sort((a, b) => b.row.ev - a.row.ev);
     const top = items[0], books = [...new Set(items.map(i => i.book))];
-    const url = '/?sport=' + (books.length === 1 ? BOOK_TAB[books[0]] : 'bestscan');
+    const url = slipPage(top, books.length === 1 ? BOOK_TAB[books[0]] : 'bestscan');
     const more = items.length - 1 + (held || 0);
     if (items.length === 1) {
       const r = top.row, qk = Number(r.qk) || 0;
@@ -137,7 +142,7 @@ function create(opts) {
                url, topic: 'slip' + idOf(top.book + top.row.key).slice(0, 8) };
     }
     return { title: `${items.length} new slips · best ${pct(top.row.ev)} EV`,
-             body: items.slice(0, 3).map(i => `${BOOK_NAME[i.book]}: ${slipLine(i)}`).join('\n') + (more > 2 ? `\nand ${more - 2} more` : ''),
+             body: items.slice(0, 3).map(i => `${BOOK_NAME[i.book]}: ${slipLine(i)}`).join('\n') + (more > 2 ? `\nand ${more - 2} more` : '') + (top.link ? '\nTap for the best one\'s slip' : ''),
              url, topic: 'batch' };
   }
 
@@ -172,7 +177,8 @@ function create(opts) {
     return null;
   }
 
-  // A row a pass priced. info: { book, sport, game, heading, out, wide, bet (true, or a function saying, that it is bet already) }
+  // A row a pass priced. info: { book, sport, game, heading, out, wide, bet (true, or a function saying, that it is bet
+// already), link (the slip's link into its book's app, or a function giving it) }
   function consider(row, info) {
     if (!on || !row || !info || info.wide) return;
     const ids = Object.keys(P.phones);
@@ -182,7 +188,8 @@ function create(opts) {
       const ph = P.phones[id];
       if (verdict(ph, id, row, info)) continue;
       SENT.slips[id + '|' + info.book + '|' + row.key] = t; sentDirty = true;
-      const item = { row: Object.assign({}, row), book: info.book, sport: info.sport, game: info.game || '', heading: info.heading || String(row.label || '') };
+      let link = ''; try { link = String((typeof info.link === 'function' ? info.link() : info.link) || ''); } catch (_) { /* none */ }
+      const item = { row: Object.assign({}, row), book: info.book, sport: info.sport, game: info.game || '', heading: info.heading || String(row.label || ''), link };
       let q = queue.get(id);
       if (!q) { q = { rows: [] }; queue.set(id, q); q.timer = setTimeout(() => flush(id), S.batch * 1000); if (q.timer.unref) q.timer.unref(); }
       const same = q.rows.findIndex(i => i.book === item.book && i.row.key === row.key);
