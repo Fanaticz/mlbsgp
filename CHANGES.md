@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-10 session (the Discord button posts the price Compare shows)
+
+(Max, 12-9, two screenshots of Utah State @ BYU, BYU TT o84.5 · Utah State TT o78.5 at 6:56: the Discord post said
+Novig 2.98x (+198), EV +4.1%, fair +186, bet down to "—"; Compare at the same minute said Novig +210 · 3.10x, EV +7.9%,
+fair +187: "Didn't match".)
+
+- Why: both posts that evening came from Compare's Discord button (Railway's log: POST /api/nba/novig-push at 00:49 and
+  00:56 UTC from his phone). Compare shows each book's newest price for the slip's legs: here Novig's 3.10x, read
+  after the Novig board's pass (another board's pass or a Fetch PM reading Novig). The button sent `book: novig`, but
+  `/api/nba/novig-push` only looked for another price when that book was not the row's own; for Novig on a Novig row
+  it posted the board row's own, older 2.98x, at that row's fair value (+186) and not the one Compare shows at the
+  legs' newest reads (+187).
+- `server.js /api/nba/novig-push`: the slip is posted at its legs' newest reads (`nvLegFresh`, as every page gets it)
+  and, with a book (Compare's), at that book's price as Compare picks it: the newest kept for the legs on any board,
+  the row's own included (`nvPushPrice`, new; the same filters as `/api/nba/best`: another day's game, a price whose
+  board has since finished a pass without it). EV and QK are worked out at that price. A book tab's button (no book)
+  posts its row's own price, as that tab shows it.
+- "Bet down to —" was right for the post as it went: the line is never under a 5% EV price (`ALERT_BET_DOWN_EV`), and
+  2.98x was already under it (fair 2.86x × 1.05 = 3.01x). At Compare's 3.10x the post says 3.01x (+201).
+- `scripts/discord_push_price_check.js` (new): a Novig CBB row at 2.98x and Polymarket's row of it carrying Novig's
+  newer 3.10x; Compare's button posts 3.10x at its EV, Polymarket's posts 2.82x, the Novig tab's posts 2.98x. Without
+  the fix its two Novig lines fail.
+
+**Checked:** `node scripts/discord_push_price_check.js` (PASS; FAIL on the old server.js), `soccer_compare_e2e.js`,
+`nfl_compare_e2e.js`, `leg_fair_e2e.js`, `novig_alerts_check.js`, `poly_adopt_e2e.js`, `flag_carry_check.js` (all PASS).
+**Not checked:** a real post to Discord after the deploy; Compare's price can still move between the page's last
+refresh and the press (the post is the server's newest, which is what the page shows after its next poll).
+
 ## 2026-12-10 session (the other books under a leg: one average, every logo)
 
 (Max, 12-9, Compare's Utah State TT o78.5 with "−108 −108 −117 −113" under it: "Just show the average of the other

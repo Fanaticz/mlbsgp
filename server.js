@@ -6807,6 +6807,21 @@ app.post('/api/nba/rescan', (req, res) => {
 
 
 
+// The price Compare shows for a book on this row's slip: the newest kept for its legs on any board (NV_XB, which holds
+// each board's own rows too) or, for the row's own book, the row itself where nothing kept is newer. As /api/nba/best
+// picks it: a slip on another day's game, or a kept price whose board has since finished a pass without it, is passed by.
+function nvPushPrice(league, row, bk) {
+  let best = bk === nvBook4(league) && row.slip_x > 1 ? { x: row.slip_x, at: Math.round((row.at || 0) * 1000) } : null;
+  for (const s of nvSigs(league, row)) {
+    const e = (NV_XB.get(s) || {})[bk];
+    if (!e || !(e.x > 1)) continue;
+    if (row.starts && e.starts && Math.abs(row.starts - e.starts) > NV_XSAME_MS) continue;
+    if (nvKeptGone(e)) continue;
+    if (!best || e.at > best.at) best = e;
+  }
+  return best;
+}
+
 // POST /api/nba/novig-push { league, wide, key } — the Discord button on a slip (Max, 11-30: a "push to
 // Discord" button on Novig and Kalshi). The row as the board has it now goes to the alerts' channel as one
 // message, whatever its EV and whether or not alerts are on. Nothing is priced and nothing is bet. A Kalshi
@@ -6818,16 +6833,21 @@ app.post('/api/nba/novig-push', async (req, res) => {
   if ((nvKalshi(league) || nvKGated(league)) && !nvKalshiAuth(req, res)) return;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row) return res.status(404).json({ error: 'not on the board now' });
-  // book: another of the four's price for the same slip (the Compare tab's best; Max, 12-3: "needs to pick the right
-  // book and odds"): its last price, with what its link needs, and the EV and quarter Kelly at that price
-  let post = nvFlag(league, row);
+  // The slip as the page shows it (Max, 12-9, a post at 2.98x +4.1% beside Compare's 3.10x +7.9% at the same minute:
+  // "Didn't match"): its fair value at the legs' newest reads (nvLegFresh, as nvServe gives every page), and the price
+  // the page shows. book: the book whose price Compare's line shows (its best; Max, 12-3: "needs to pick the right book
+  // and odds"). Its price is the newest kept for these legs, the board's own row included, as Compare picks it
+  // (nvPushPrice): the button posted the board row's own price even where Compare showed a newer one (a Fetch PM, ↻,
+  // another book's pass reading Novig). A book tab's button (no book) posts its row's own price, as the tab shows it.
+  let post = nvLegFresh(league, nvFlag(league, row));
   const bk = (req.body || {}).book;
-  if (bk && NV_BOOKS4.includes(bk) && bk !== nvBook4(league)) {
-    const e = nvBooksOf(league, row, true)[bk], p = row.j > 0 && row.j < 1 ? row.j : row.fair_x > 1 ? 1 / row.fair_x : null;
+  if (bk && NV_BOOKS4.includes(bk)) {
+    const e = nvPushPrice(league, row, bk), p = post.j > 0 && post.j < 1 ? post.j : post.fair_x > 1 ? 1 / post.fair_x : null;
     if (!e || !(e.x > 1) || !p) return res.status(409).json({ error: `no ${bk} price for this slip to post` });
     const ids = Array.isArray(e.ids) && e.ids.length === (row.legs || []).length ? e.ids : null;
     post = Object.assign({}, post, { book: bk, slip_x: e.x, ev: p * e.x - 1, qk: Math.max(0, (p * (e.x - 1) - (1 - p)) / (e.x - 1)) * 25,
-      combo: e.combo, url: e.url, at: e.at / 1000, legs: ids ? row.legs.map((L, i) => Object.assign({}, L, { id: ids[i] })) : row.legs });
+      at: e.at / 1000, legs: ids ? post.legs.map((L, i) => Object.assign({}, L, { id: ids[i] })) : post.legs },
+      bk !== nvBook4(league) ? { combo: e.combo, url: e.url } : {});
   }
   try {
     res.json(await NV_ALERTS.push(league, post, await nvGameNameNow(league, row)));
