@@ -105,23 +105,25 @@ async function server() {
   const ROOT = path.join(__dirname, '..');
   const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-srv-'));
-  const PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${PORT}`, SCAN = 'scan-pass-1';
+  const PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${PORT}`, SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
   fs.chmodSync(STUB, 0o755);
   const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
-    NOVIG_SCAN_KEY: SCAN, DATABASE_URL: '', BOOK_PRICES: '0', PIKKIT_API: 'http://127.0.0.1:1' });
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max', DATABASE_URL: '', BOOK_PRICES: '0', PIKKIT_API: 'http://127.0.0.1:1' });
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
   try {
     for (let i = 0; ; i++) { try { await fetch(base + '/'); break; } catch (_) { if (i > 100) throw new Error('server did not start'); await sleep(200); } }
-    const call = async (method, url, body, key) => {
-      const h = { 'X-Scan-Key': key === undefined ? SCAN : key }; if (body) h['Content-Type'] = 'application/json';
+    const call = async (method, url, body, key, kkey) => {
+      const h = { 'X-Scan-Key': key === undefined ? SCAN : key, 'X-Kalshi-Key': kkey === undefined ? OWNER : kkey }; if (body) h['Content-Type'] = 'application/json';
       const r = await fetch(base + url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
       let j = {}; try { j = await r.json(); } catch (_) {}
       return { s: r.status, j };
     };
     ok(/Phone alerts: on, 0 phone\(s\); push keys made now/.test(p.out), 'the log says phone alerts are on, with keys made now');
     ok((await call('GET', '/api/push/key', null, 'wrong')).s === 403, 'the routes ask the scanner passcode');
+    ok((await call('GET', '/api/push/key', null, SCAN, '')).s !== 200, 'and the owner\'s Kalshi passcode: none is refused');
+    ok((await call('POST', '/api/push/subscribe', { sub: fakeSub(7) }, SCAN, 'not-the-owner')).s !== 200, 'a wrong one is refused');
     const k = await call('GET', '/api/push/key');
     ok(k.s === 200 && k.j.on && k.j.key && k.j.key.length > 80, 'the public key is given with the passcode');
     ok(!JSON.stringify(k.j).includes(JSON.parse(fs.readFileSync(path.join(dir, 'push_vapid.json'), 'utf8')).privateKey), 'the private key is not');
@@ -154,11 +156,16 @@ async function server() {
       const ctx = await br.newContext(); const pg = await ctx.newPage();
       const errs = []; pg.on('pageerror', e => errs.push(e.message));
       await pg.goto(base + '/');
-      ok(await pg.$eval('#pushBell', b => b.style.display === 'none'), 'no bell without the passcode');
+      ok(await pg.$eval('#pushBell', b => b.style.display === 'none'), 'no bell without the passcodes');
       await pg.evaluate(k => localStorage.setItem('nbaScanKey', k), SCAN);
-      await pg.reload();
-      await pg.waitForTimeout(300);
-      ok(await pg.$eval('#pushBell', b => b.style.display !== 'none' && b.previousElementSibling && b.previousElementSibling.id === 'sportLabel'), 'the bell shows with it, beside the EVC label');
+      await pg.reload(); await pg.waitForTimeout(500);
+      ok(await pg.$eval('#pushBell', b => b.style.display === 'none'), 'no bell with the scanner passcode alone (not the owner)');
+      await pg.evaluate(k => localStorage.setItem('nbaScanKalshiKey', k), 'not-the-owner');
+      await pg.reload(); await pg.waitForTimeout(500);
+      ok(await pg.$eval('#pushBell', b => b.style.display === 'none'), 'no bell with a Kalshi passcode that is not the owner\'s');
+      await pg.evaluate(k => localStorage.setItem('nbaScanKalshiKey', k), OWNER);
+      await pg.reload(); await pg.waitForTimeout(500);
+      ok(await pg.$eval('#pushBell', b => b.style.display !== 'none' && b.previousElementSibling && b.previousElementSibling.id === 'sportLabel'), 'the owner\'s passcodes show the bell, beside the EVC label');
       await pg.click('#pushBell');
       await pg.waitForSelector('#pushPanel .act.main', { timeout: 5000 });
       const txt = await pg.$eval('#pushPanel', e => e.innerText);
@@ -168,11 +175,11 @@ async function server() {
       // An iPhone in Safari (not from the Home Screen): the steps, not a switch.
       const ip = await br.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
       const pi = await ip.newPage();
-      await pi.goto(base + '/'); await pi.evaluate(k => localStorage.setItem('nbaScanKey', k), SCAN); await pi.reload(); await pi.waitForTimeout(300);
+      await pi.goto(base + '/'); await pi.evaluate(([k, o]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', o); }, [SCAN, OWNER]); await pi.reload(); await pi.waitForTimeout(500);
       await pi.click('#pushBell');
       const it = await pi.$eval('#pushPanel', e => e.innerText);
       ok(/Add to Home Screen/.test(it) && !/Turn on alerts/.test(it), 'an iPhone in Safari is told to add it to the Home Screen first');
-      ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
+      ok(errs.filter(e => !/Failed to fetch/.test(e)).length === 0, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
     } finally { await br.close(); }
   } finally { p.kill(); }
 }

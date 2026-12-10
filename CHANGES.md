@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-10 session (phone alerts: the owner's only)
+
+(Max, 12-10: "Hide this for everyone but owner")
+
+- `server.js`: the bell's routes (`/api/push/key`, `/me`, `/subscribe`, `/unsubscribe`, `/test`) now ask the owner's
+  Kalshi passcode as well as the scanner passcode (`nvPushAuth`: `nvBetsAuth` then `nvOwnerAuth`); a group member's
+  is refused. A phone is named after the owner in the log.
+- `public/utils/push.js`: the 🔔 shows only when the device's two passcodes are the owner's (asked of
+  `/api/kalshi/group/me`, as Synth is), and is asked again when they change. No phone had subscribed before this
+  (the deploy's log has no `[push]` line), so there was none to take off.
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS; now also: no Kalshi passcode and a wrong one
+refused, no bell with the scanner passcode alone or with a Kalshi passcode that is not the owner's, the bell with the
+owner's). Not checked: a group member's own passcode against the routes on a server with the group on (it is the
+same `nvOwnerAuth` My bets uses).
 ## 2026-12-10 session (phone alerts: the site on the Home Screen, a push for each new slip over the bar)
 
 (Max, 12-10: "How would we make this an app so I can get notifications", then "Yes. The push notifications is what I

@@ -1414,25 +1414,23 @@ function nvPhoneAlert(league, wide, row) {
   console.log(p.on ? `Phone alerts: on, ${p.phones} phone(s); push keys ${p.keys === 'env' ? 'from VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY' : p.keys === 'new' ? 'made now and kept in the state directory' : 'kept in the state directory'}`
                    : 'Phone alerts: off' + (NV_PUSH.S.on ? ' (no web-push package)' : ' (PUSH=0)'));
 }
-// The bell's routes, behind the scanner passcode. A phone is named by its push address (endpoint).
+// The bell's routes: the owner's only (Max, 12-10: "Hide this for everyone but owner"): the scanner passcode and the
+// owner's Kalshi passcode; a group member's is refused (nvOwnerAuth). A phone is named by its push address (endpoint).
 //   GET  /api/push/key                      { on, key } the public key a phone subscribes with
 //   POST /api/push/me { endpoint }          this phone's settings, or { on: false }
 //   POST /api/push/subscribe { sub, minEv, books, sports }   switch on, or change the bar
 //   POST /api/push/unsubscribe { endpoint } switch off
 //   POST /api/push/test { endpoint }        one notification now
-app.get('/api/push/key', (req, res) => { if (nvBetsAuth(req, res)) res.json({ on: NV_PUSH.on, key: NV_PUSH.publicKey(), books: NV_PUSH.BOOKS, sports: NV_PUSH.SPORTS, minEv: NV_PUSH.S.minEv }); });
-app.post('/api/push/me', (req, res) => { if (nvBetsAuth(req, res)) res.json(NV_PUSH.mine(String((req.body || {}).endpoint || '')) || { on: false }); });
+const nvPushAuth = (req, res) => nvBetsAuth(req, res) && nvOwnerAuth(req, res);
+app.get('/api/push/key', (req, res) => { if (nvPushAuth(req, res)) res.json({ on: NV_PUSH.on, key: NV_PUSH.publicKey(), books: NV_PUSH.BOOKS, sports: NV_PUSH.SPORTS, minEv: NV_PUSH.S.minEv }); });
+app.post('/api/push/me', (req, res) => { if (nvPushAuth(req, res)) res.json(NV_PUSH.mine(String((req.body || {}).endpoint || '')) || { on: false }); });
 app.post('/api/push/subscribe', (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  const b = req.body || {};
-  // whose phone it is, for the log: the Kalshi passcode's account when the phone has it, else what the page sent
-  const k = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
-  const who = k && k.ok && k.acct ? { name: k.acct.owner ? (KA.owner.name || 'owner') : k.acct.name } : { name: String(b.device || '') };
-  try { res.json(NV_PUSH.subscribe(b.sub, b, who)); } catch (e) { res.status(400).json({ error: e.message }); }
+  if (!nvPushAuth(req, res)) return;
+  try { res.json(NV_PUSH.subscribe((req.body || {}).sub, req.body || {}, { name: KA.owner.name || 'owner' })); } catch (e) { res.status(400).json({ error: e.message }); }
 });
-app.post('/api/push/unsubscribe', (req, res) => { if (nvBetsAuth(req, res)) res.json(NV_PUSH.unsubscribe(String((req.body || {}).endpoint || ''))); });
+app.post('/api/push/unsubscribe', (req, res) => { if (nvPushAuth(req, res)) res.json(NV_PUSH.unsubscribe(String((req.body || {}).endpoint || ''))); });
 app.post('/api/push/test', async (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
+  if (!nvPushAuth(req, res)) return;
   try { res.json(await NV_PUSH.test(String((req.body || {}).endpoint || ''))); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // The game a row is on, for a message's first line ("LAL @ NOP"; novigAlerts.js gameName): from Novig's

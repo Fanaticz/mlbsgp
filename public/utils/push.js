@@ -3,7 +3,8 @@
    phone's Min EV, on the books and sports picked here, once; sw.js shows it and opens the slip's tab on a tap.
    An iPhone gets pushes only from the site saved to its Home Screen (Share, Add to Home Screen) and opened from
    that icon, on iOS 16.4 or later: in Safari itself the panel says so instead of a switch.
-   Shown with the scanner passcode on this device, as the Novig tab is. The panel is in the top page, not a tab's
+   The owner's only (Max, 12-10: "Hide this for everyone but owner"): shown when this device's two passcodes are the
+   owner's (asked of /api/kalshi/group/me, as Synth is); the server refuses anyone else too. The panel is in the top page, not a tab's
    frame, so the phone's "Allow notifications?" is asked straight from the tap. */
 (function(){
   var BOOKS = [['novig','Novig'],['kalshi','Kalshi'],['polymarket','Polymarket'],['prophetx','ProphetX']];
@@ -44,10 +45,19 @@
   bell.textContent = '🔔'; bell.style.display = 'none';
   var lab = document.getElementById('sportLabel');   // first in the bar, beside the EVC label: the bar scrolls on a phone
   bar.insertBefore(bell, lab ? lab.nextSibling : bar.firstChild);
-  setInterval(function(){ bell.style.display = key() ? '' : 'none'; }, 3000);
-  bell.style.display = key() ? '' : 'none';
+  // Asked again when the passcodes on this device change; hidden until the server says they are the owner's.
+  var owner = false, asked = '';
+  var check = function(){
+    var k = key() + '|' + kkey();
+    if(k !== asked){ asked = k; owner = false;
+      if(key() && kkey()) api('/api/kalshi/group/me').then(function(j){ if(asked === k) { owner = !!(j && j.me && j.me.owner); show(); } }).catch(function(){}); }
+    show();
+  };
+  var show = function(){ bell.style.display = owner ? '' : 'none'; if(!owner && panel) { panel.remove(); panel = null; } };
+  setInterval(check, 3000);
 
   var panel = null, state = { on: false, minEv: 10, books: BOOKS.map(function(b){ return b[0]; }), sports: SPORTS.map(function(s){ return s[0]; }) }, endpoint = '';
+  check();
   var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); };
   var b64 = function(s){ s = (s + '===='.slice((s.length % 4) || 4)).replace(/-/g, '+').replace(/_/g, '/'); var raw = atob(s), a = new Uint8Array(raw.length); for(var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i); return a; };
   var ready = function(){ return reg ? Promise.resolve(reg) : navigator.serviceWorker.register('/sw.js').then(function(r){ reg = r; return navigator.serviceWorker.ready; }); };
