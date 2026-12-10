@@ -473,10 +473,10 @@ def main():
         fails.append("rules.get took an unknown rule")
     except KeyError:
         pass
-    ok(all(rules.get(b, "nba", "game_per_leg") == 0 for b in rules.BOOKS),
-       "game_per_leg: 0 (every line within 13 points) on every book since 12-8 (Novig's Team board was 1, the exchanges' 2)")
+    ok(all(rules.get(b, s_, "game_per_leg") == 2 for b in rules.BOOKS for s_ in rules.SPORTS),
+       "game_per_leg: 2 (the two lines nearest even) on every book since 12-10 (0, every line within 13 points, 12-8 to 12-10)")
     # Every count rule 0 (no cap) on every book and sport since 12-8 (DECIDED 11)
-    for key in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per", "game_per_leg"):
+    for key in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per"):
         ok(all(rules.get(b, s_, key) == 0 for b in rules.BOOKS for s_ in rules.SPORTS), f"{key}: not 0 on every book and sport")
     # The switches that kept Novig's builder and the exchanges' apart (UNEXPLAINED until 12-8): one value on every book
     for key, sport, v in (("tri_forced", "nfl", 0), ("line_each_kind", "nhl", 0), ("line_zero_r", "nba", 1)):
@@ -491,7 +491,7 @@ def main():
        "rules.py --json does not print the table")
     print("(c) the constants (two game lines from r 0: NBA_SHAPE_R, NFL_Q1_MIN_R; one too-good mark, scan.TOO_GOOD; the ones moved 12-8 as they were: "
           "CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H band; no count: NHL_GAME_PER, NFL_Q1_PER_GAME, "
-          "game_per_leg and every per 0 on every book; the switches tri_forced 0, line_each_kind 0, line_zero_r 1, threes_forced 0, "
+          "game_per_leg 2 and every per 0 on every book; the switches tri_forced 0, line_each_kind 0, line_zero_r 1, threes_forced 0, "
           "tri_need_pts 0 and tri_r -1 on every book); "
           "rules.get refuses an unknown rule; rules.py --json prints the table")
     # (d) the one-builder switches are read: each shared builder on made-up legs, under Novig's value and the others'

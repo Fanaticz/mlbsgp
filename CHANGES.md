@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-10 session (fewer NBA game-line and star + line slips)
+
+(Max, 12-10, a Compare screenshot at Novig 3,388/11,406, Kalshi 801/6,530, ProphetX 79/9,171: "I feel like that's a lot
+of combos", "We probably need to cut some. That's to many"; then, of the options, "Cap game lines and star + line".)
+The chips are a pass's slips asked over slips built. ProphetX's NBA pass built 9,171 and its 10-minute box priced 88
+(server log, 13:25 UTC); Novig's NBA board has no box and asks all of them at one quote a second, over three hours.
+Most of the count is the two builds the 12-8 change ("as many slips as possible") uncapped:
+
+- `rules.py` `game_per_leg` 0 -> 2 on every book: each NBA game-line leg is one of the 2 lines of its kind nearest even
+  (within 13 points), every pairing, not every line within the 13 points across the 112 shapes. Novig's Team board
+  was 1 before 12-8; it takes 2 now, as the exchanges did.
+- `nba_builds.py` `STAR_SPREAD_N`, `STAR_TOTAL_N` None -> 1, 2: Best player + spread is each team's top scorer by
+  tonight's points line, Best players + total the top two, as before 12-8 (not every player at 20+ minutes). The
+  builds list's wording says so.
+- No other build, floor or budget changed; Novig's NBA pass still has no time box (not chosen).
+- `scripts/rules_check.py` expects `game_per_leg` 2. `scripts/fixtures/builders/golden.json` rewritten (`--update`):
+  on the made-up slate (one game), Novig NBA 375 -> 237 slips, Novig NBA Team 306 -> 168, ProphetX NBA 522 -> 384,
+  Kalshi nbaall 548 -> 428, Polymarket nbaall 329 -> 209; only slips gone, none new or changed.
+
+**Checked:** `builders_snapshot_check` (before `--update`: 9 runs differ, all slips gone, none new or changed),
+`rules_check`, `slip_rank_check`, `scanner_main_check`, `nba_builds.py --check`, `feed_lines_check`, `nba_q1_check`,
+`px_builds_check`, `nba_unders_check`, `scope_check`, `py_compile`: pass.
+**Not checked:** a live pass. The real counts after this are not known: real Novig ladders are deeper than the test
+slate's, so the cut should be larger than on it, but that is an estimate. A +EV slip on a rung past the two nearest even,
+or on a third scorer's line, is no longer built.
+
 ## 2026-12-10 session (the fair value's logo on a Novig leg the refresh doesn't read)
 
 (Max, 12-10, on Isaiah Joe's 17+ PTS · 3+ 3PM on the Novig NBA board, PTS o16.5 showing fair -100 with Novig's logo

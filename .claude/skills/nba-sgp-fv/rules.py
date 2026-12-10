@@ -100,8 +100,10 @@ RULES = {
                              # each kind of game line; those two went with it
         "nhl_game_per": 0,   # NHL: game-line slips a game, the most lift first (scan.NHL_GAME_PER). Was 8
         "q1_per": 0,         # NFL 1Q / 1H: slips a game, the most lift first (builds.NFL_Q1_PER_GAME). Was 40
-        "game_per_leg": 0,   # NBA game lines: each leg on every line of its kind within 13 points of 50% (builds.nba_game_shapes
-                             # per_leg; the 13 points is the floor). Was the 2 nearest even (Novig's Team board 1)
+        "game_per_leg": 2,   # NBA game lines: each leg on the 2 lines of its kind nearest even, within 13 points of 50%
+                             # (builds.nba_game_shapes per_leg). 0 (every line within the 13 points) from 12-8 to 12-10: about
+                             # 11,000 Novig NBA slips and 9,000 ProphetX (Max, 12-10: "We probably need to cut some. That's
+                             # to many"). Novig's Team board was 1 before 12-8
         # NFL 1Q / 1H (builds.nflq1_candidates, Kalshi's and Polymarket's nflq1)
         "q1_lo": 0.30,       # a spread or total leg is the line nearest even money inside q1_lo to q1_hi (builds.NFL_Q1_BAND)
         "q1_hi": 0.70,

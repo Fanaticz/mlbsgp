@@ -26,8 +26,8 @@ BUILDS = (
      "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
     ("game", "Game lines", "team totals, the game total, the spread and the moneyline with each other", "every game"),
-    ("star_spread", "Best player + spread", "a player's points or PRA with his team's spread", "every player at 20+ minutes"),
-    ("star_total", "Best players + total", "a player's points or PRA with the game total or his team's total", "every player at 20+ minutes"),
+    ("star_spread", "Best player + spread", "a player's points or PRA with his team's spread", "each team's top scorer by tonight's points line"),
+    ("star_total", "Best players + total", "a player's points or PRA with the game total or his team's total", "each team's top two scorers"),
 )
 IDS = tuple(b[0] for b in BUILDS)
 NAME = {b[0]: b[1] for b in BUILDS}
@@ -85,7 +85,8 @@ def track(c):
 # spread, the top two for the total, until 12-8. None since (Max, 12-8: "as many slips as possible on every board"):
 # every player with a points line, at 20+ minutes a game (scan.NBA_MIN_MINUTES) and within near_even of 50%, as the
 # r's were measured: the r is the line data's for his role (scan.nba_prop_r), not one fitted on a team's best alone.
-STAR_SPREAD_N, STAR_TOTAL_N = None, None
+# Back to the top one and two on 12-10 (Max: "We probably need to cut some. That's to many").
+STAR_SPREAD_N, STAR_TOTAL_N = 1, 2
 # The r below which a star + line slip is not asked: under it the slip is two unrelated legs, which the other books'
 # own markets price as well as a parlay does.
 STAR_R = 0.10
