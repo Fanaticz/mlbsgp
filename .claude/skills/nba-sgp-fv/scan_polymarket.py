@@ -153,8 +153,8 @@ CBB_LINES = {"basketball_team_full_game_winner": "ml", "basketball_team_full_gam
              "basketball_team_full_game_total": "tot", "basketball_team_total_points": "tt",
              "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot",
              "basketball_team_first_half_winner": "h1win",   # a team's Yes; a tied half (a draw) loses it: three-way (12-9)
-             # the race to X points (Max, 12-9: "lets model this on Poly."): its fair value is its own book where tight,
-             # its r's the race model's (scan.race_legs, race.py)
+             # the race to X points (Max, 12-9: "lets model this on Poly."): priced by the race model (scan.race_legs,
+             # race.py), on power-conference games only (builds.RACE_CONFERENCES)
              "basketball_game_race_to_points": "race"}
 AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400, "nhl": 48 * 3600}   # games starting within this are read (a college basketball slate is 100+ games a day)
 # CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
@@ -561,7 +561,8 @@ def cfb_rows(a, sport="cfb"):
         if len(teams) != 2 or not all(c and n for c, n in teams.values()):
             continue
         day = time.strftime("%y%b%d", time.gmtime(starts / 1000 - 5 * 3600)).upper()
-        g = {"day": day, "starts": starts, "teams": dict(teams.values()), "mk": {}}
+        g = {"day": day, "starts": starts, "teams": dict(teams.values()), "mk": {},
+             "conf": {c: t.get("conference") for t in e.get("teams") or [] for c in [_code(sport, t)] if c}}   # builds.RACE_CONFERENCES
         for m in e.get("markets") or []:
             kind, md = kinds.get(m.get("sportsMarketType")), m.get("metadata") or {}
             if not kind or not _open(m):
@@ -1324,7 +1325,7 @@ def poly_check(c):
         bid, offer, _ = got
         lo, hi = (1 - offer, 1 - bid) if L.get("sell") else (bid, offer)
         if not lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
-            return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on {'Pinnacle' if L.get('src') == 'pinnacle' else 'Novig'}, but Polymarket's own book on "
+            return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on {'Pinnacle' if L.get('src') == 'pinnacle' else 'the race model' if L.get('src') == 'model' else 'Novig'}, but Polymarket's own book on "
                     f"\"{m.get('question') or L['id']}\" ({'the other side' if L.get('sell') else 'Yes'}) is {lo:.0%} to {hi:.0%}")
     return None
 

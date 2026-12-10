@@ -1476,30 +1476,26 @@ def college_again(c, a, read=None, memo=None):
             if read is not None:
                 read.append(i)
             continue
-        if L.get("race"):
-            # Polymarket's race to X points (scan.race_legs): its own book on the race read again (the feed, else REST), with
-            # the other team's market turned round (race "vs"),
-            # by the one rule. Where it is no longer tight or deep (scan.race_book_ok), the fair value stands.
-            import scan_polymarket as P
-
-            def yes_of(tk):
-                inv = tk.endswith(P.INV)
-                got = P.book(tk[:-len(P.INV)] if inv else tk, strict=True) if tk else None
-                return (round(1 - got[1], 4), round(1 - got[0], 4), got[2]) if got and inv else got
-            got = yes_of(str(L.get("id") or ""))
-            vs = yes_of(str(L["race"].get("vs") or "")) if L["race"].get("vs") else None
-            if vs:   # the other team's market turned round (builds.cfb_candidates' race_book)
-                vs = (round(1 - vs[1], 4), round(1 - vs[0], 4), vs[2])
-                if got:
-                    bid, ask = max(got[0], vs[0]), min(got[1], vs[1])
-                    sz = [s for s in (got[2] if bid == got[0] or ask == got[1] else None, vs[2] if bid == vs[0] or ask == vs[1] else None) if s is not None]
-                    got = (bid, ask, min(sz) if sz else None)
-                else:
-                    got = vs
-            f = scan.line_fair([("polymarket",) + tuple(got)], 0.0, scan.KALSHI["spread"]) if scan.race_book_ok(got) else None
-            if not f or not 0 < f[0] < 1:
+        rc = L.get("race")
+        if rc:
+            # Polymarket's race to X points (scan.race_legs): the race model again at the favourite's moneyline read
+            # now (Novig's book with the exchanges' the pass read on it), at the pass's total. Where the moneyline has
+            # no tight book now, or the game had none, the fair value stands.
+            if not rc.get("ml"):
                 continue
-            L.update(p=f[0], fair=sgp.american(f[0]), width=f[2], read_at=time.time())
+            if rc["ml"] not in where:
+                return "a leg is no longer open on Novig (the game has started or the line closed)"
+            m, k = where[rc["ml"]]
+            t = scan.two_way(m)
+            if not t:
+                continue
+            pw, w = books_on(t, k, rc.get("ml_ex"))
+            cell = scan.race.at(pw, rc.get("total")) if w <= a.max_spread + 1e-9 else None
+            pk = scan.race.p(cell, rc["x"], rc["fav"]) if cell else None
+            if pk is None or not 0 < pk < 1:
+                continue
+            L.update(p=pk, fair=sgp.american(pk), read_at=time.time())
+            L["race"] = dict(rc, win=pw)
             n += 1
             if read is not None:
                 read.append(i)

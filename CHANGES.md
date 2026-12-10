@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-10 session (Polymarket's race slips: the model's price, power-conference games only)
+
+(Max, 12-9: "On second thought on poly race to. I don't care if that spread is tight. Right? We should be able to model
+it based on the spread and the over/under. Let's run those for p5 vs p5 teams.")
+
+This replaces the tight-and-deep rule of the entries below (`RACE_MIN_SIZE`, `race_book_ok` are gone).
+- `scan.race_legs`: a race leg's fair value is the race model's again, at the favourite's moneyline leg's chance and
+  the fitted total, whatever Polymarket's book on the race; the book (its own market and the other team's turned
+  round) is only shown: the leg's `from` is "the race model, off the moneyline and total (Polymarket's book 54% / 57%)".
+  `src` "model". On the 24 race sides 10c or tighter on 12-9 the model was +0.1c from the book's middle, give or take 1.7c.
+- `builds.RACE_CONFERENCES` (new): the ACC, Big Ten, Big 12, SEC and Big East, by Polymarket's names for them. `on.races`
+  is given only where both teams are in one, so only those games get race slips. `scan_polymarket.cfb_rows` keeps each
+  team's conference (`conf`). The Pac-12 (three teams on 12-9) is not in it. On 12-9's list, 4 of the 40 games with races.
+- `scan_kalshi.college_again`: a race leg priced again off the favourite's moneyline read now (as first built).
+- `poly_check` names "the race model" where a race leg's model price is over `OFF_BOOK` outside Polymarket's own book.
+
+Checked: `race_check.py` (rewritten for this: the model's price whatever the book, the book kept to show, the power
+conferences, a game's conferences off Polymarket's teams, ↻ off a moved moneyline), `builders_snapshot_check.py`
+(golden updated: polymarket:cbb 33 -> 37 slips, the race to 50's four back; Duke and UNC marked ACC on the slate),
+`scanner_main_check.py`, `cbb_lines_check.py`, `kalshi_curve_check.py`, `poly_held_check.py`, `h1_ml_check.py`,
+`requote_price_only_check.py`, `scope_check.py`, py_compile.
+Not checked: a pass on Railway; the races to 10 and 20 against real games (no play-by-play on disk).
+
 ## 2026-12-10 session (the Discord button posts the price Compare shows)
 
 (Max, 12-9, two screenshots of Utah State @ BYU, BYU TT o84.5 · Utah State TT o78.5 at 6:56: the Discord post said

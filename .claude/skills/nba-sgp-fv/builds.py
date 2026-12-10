@@ -2138,6 +2138,12 @@ def college_match(name, ms, games):
     return found[0][1], found[0][2]
 
 
+# The conferences whose games get Polymarket's race slips (Max, 12-9: "Let's run those for p5 vs p5 teams"), by the names
+# Polymarket gives a team's conference: the ACC, Big Ten, Big 12, SEC and Big East. The Pac-12 (three teams on 12-9)
+# is not one of them.
+RACE_CONFERENCES = {"Atlantic Coast", "Big Ten", "Big 12", "Southeastern", "Big East"}
+
+
 def cfb_candidates(a, sport="cfb"):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
@@ -2232,7 +2238,9 @@ def cfb_candidates(a, sport="cfb"):
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
         pm = BOOK is not None and BOOK.name == "polymarket"
-        on.races = (lambda: sorted({ln for (kind, _, ln) in mk if kind == "race"})) if pm else None
+        # only where both teams are in a power conference (RACE_CONFERENCES; Max, 12-9: "Let's run those for p5 vs p5 teams")
+        p5 = all(c in RACE_CONFERENCES for c in (games[code].get("conf") or {}).values()) and len(games[code].get("conf") or {}) == 2
+        on.races = (lambda: sorted({ln for (kind, _, ln) in mk if kind == "race"})) if pm and p5 else None
         seen_books = {}
 
         def race_book(team, x):
@@ -2281,10 +2289,11 @@ def cfb_candidates(a, sport="cfb"):
             k = kmap[L["id"]]
             legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="pinnacle" if L.get("sharp") else "novig"))   # CBB: a first-half leg is Pinnacle's
             if L["stat"] == "race":
-                # Polymarket's own book on the race, where tight (scan.race_legs): no Novig outcome (nv None, so the
-                # one-minute refresh and legFair leave it alone); scan_kalshi.college_again reads the book again on ↻ and the Bet
-                legs[-1].update(nv=None, src="polymarket", race=dict({k: v for k, v in L["race"].items() if k != "cell"}, vs=kmap[L["id"]].get("vs")),
-                                **{"from": f"Polymarket's own book on the race (the race model: {L['race']['model']:.0%})"})
+                # the race model's (scan.race_legs), off the moneyline and total: no Novig outcome (nv None, so the one-minute
+                # refresh and legFair leave it alone); scan_kalshi.college_again prices it again on ↻ and the Bet
+                bk = L["race"].get("book")
+                legs[-1].update(nv=None, src="model", race={k: v for k, v in L["race"].items() if k != "cell"},
+                                **{"from": "the race model, off the moneyline and total" + (f" (Polymarket's book {bk[0]:.0%} / {bk[1]:.0%})" if bk else "")})
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
