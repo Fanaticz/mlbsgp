@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-10 session (the fair value's logo on a Novig leg the refresh doesn't read)
+
+(Max, 12-10, on Isaiah Joe's 17+ PTS · 3+ 3PM on the Novig NBA board, PTS o16.5 showing fair -100 with Novig's logo
+and 3PM o2.5 fair -176 with none: "Where is the 3s FV from")
+
+Where it came from: Novig's own book on 3PM o2.5, vig out worst case. That line is his second threes milestone, which
+the Novig NBA board takes on a book up to `--alt-spread` (`rules.py` 0.08) wide; the "~" after the slip's name says a
+leg sits on a Novig book wider than 5c. No exchange had a tight book on it, so nothing else was counted. The one-minute
+leg refresh (`leg_refresh.price_prop`) reads Novig's book only inside `--max-spread` (0.05), so it gave no answer for
+the leg, the leg kept the pass's fair value, and `server.js nvLegBooks` had no source to show: the logo was missing,
+the fair value was not from anywhere unexpected. No sportsbook or Pikkit price is in it.
+
+- `scan.py kalshi_blend`: a row priced again off the exchanges keeps the books counted (`r["fvb"]`, from `LAST["names"]`).
+- `scan.py leg`: every leg the Novig boards build off Novig's rows carries `fvb`, the blend's list or `["novig"]`.
+- `server.js nvLegBooks`: the refresh's list first, as before, then Pinnacle / the pass's `src`, then the leg's own `fvb`.
+  A leg the refresh prices still shows the refresh's books.
+
+Checked: `python3 scripts/builders_snapshot_check.py` (637 differences, every one a leg's new `fvb`; golden rewritten
+with `--update`), `python3 scripts/scanner_main_check.py`, `node scripts/fv_books_check.js`,
+`node scripts/book_prices_check.js`, `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`,
+`python3 scripts/leg_fair_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/bet_seen_check.js`,
+`python3 scripts/scope_check.py`: all PASS.
+Not checked: Novig's live book on Joe's threes (Novig's API is not reachable from here), and the page on a real pass.
+
 ## 2026-12-10 session (Polymarket's rebate left out of the price)
 
 (Max, 12-10, asked whether EV and stakes should count the 70% API fee rebate: "No.")

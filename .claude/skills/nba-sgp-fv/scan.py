@@ -1146,6 +1146,7 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
             # same"). Kalshi's ticker is kept on every line Kalshi lists, so the refresh reads both books again.
             if b:
                 r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3])
+                r["fvb"] = list(LAST.get("names") or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))   # the books counted, for the page (leg)
                 if k:
                     r["kal"] = k["ticker"]
 
@@ -1154,6 +1155,11 @@ def leg(stat, row, side):
     p = row["fo"] if side > 0 else row["fu"]
     return {"stat": stat, "side": "over" if side > 0 else "under", "line": row["line"], "p": p,
             "fair": sgp.american(p), "width": row["spread"], "id": row["ids"]["over" if side > 0 else "under"],
+            # the books its fair value came from, for the page (server.js nvLegBooks): the blend's (kalshi_blend), else
+            # Novig's own book, the row being Novig's. The minute's refresh names them where it prices the leg; a leg on
+            # a book wider than it reads (the second threes milestone, up to --alt-spread) it leaves, and this is shown
+            # (12-10: Isaiah Joe 3PM o2.5 showed fair -176 with no logo; Max, "Where is the 3s FV from")
+            "fvb": list(row.get("fvb") or ["novig"]),
             **({"kal": row["kal"]} if row.get("kal") else {})}
 
 

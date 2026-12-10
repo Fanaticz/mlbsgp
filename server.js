@@ -883,7 +883,10 @@ function nvLegBooks(league, row) {
     }
     // (L.sharp false: a soccer leg Pinnacle doesn't price, kept at Novig's own book)
     if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : L.sharp === false ? ['novig'] : NV_FVB.has(L.src) ? [L.src] : null;
-    if (!b) return L;
+    // the pass's own list (scan.leg: the Novig boards' props): a leg the refresh doesn't price, on a book wider than it
+    // reads (the second threes milestone), showed no logo (12-10: Isaiah Joe 3PM o2.5, fair -176)
+    if ((!b || !b.length) && Array.isArray(L.fvb)) b = L.fvb.filter(x => NV_FVB.has(x));
+    if (!b || !b.length) return L;
     any = true;
     return Object.assign({}, L, { fvb: b });
   });
