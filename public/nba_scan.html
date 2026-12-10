@@ -138,6 +138,8 @@
   #top10.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #foldall, #hidemax { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #hidemax.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #slate { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 8px; width:104px; font-size:13px; cursor:pointer; white-space:nowrap; }   /* (one width, "Slate" or "Slate: today": nothing beside it moves) */
+  #slate.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #hidebets, #clearall { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
   .betline { grid-column:1 / -1; padding-top:5px; font-size:12.5px; color:var(--pos); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .betline b { font-variant-numeric:tabular-nums; }
@@ -492,6 +494,7 @@
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<span class="wd"> %</span>
     <input type="number" id="minev" value="0" step="1" /></label>
+  <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as Compare's and the other NFL tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
     <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="time">Start time</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
@@ -2133,7 +2136,15 @@ function render() {
   KMINE.clear();   // the other books' bets each card puts on its slips (kcard), drawn again below
   document.body.classList.toggle("kn", KNBA() || NC());
   document.body.classList.toggle("ncp", NC());
-  const open = live.filter(c => !c.starts || c.starts > nowMs);
+  const open0 = live.filter(c => !c.starts || c.starts > nowMs);
+  // NFL's Slate switch (utils/fmt.js; Max, 12-10: "Want to just look at today's game"): the next game day's slips only
+  const nflTab = /nfl/.test(LEAGUE), sday = nflTab && SLATE ? slateDay(open0, nowMs) : null;
+  const open = sday == null ? open0 : open0.filter(c => onSlate(c, sday));
+  const sb = document.getElementById("slate");
+  // (in the row, held in its place on every sport so nothing beside it moves on a switch: Max, 12-8; on a phone it is in More)
+  const inMore = sb.parentNode.id === "morebox";
+  sb.hidden = inMore && !nflTab; sb.style.visibility = inMore || nflTab ? "" : "hidden";
+  sb.classList.toggle("on", nflTab && SLATE); sb.textContent = nflTab ? slateText(sday) : "Slate";
   HIDDEN = hiddenSlips();   // (Compare's Unhide too)
   const all = open.filter(c => !slipHidden(HIDDEN, c)).sort((a, b) => b.ev - a.ev);
   const gone = open.length - all.length, un = document.getElementById("unhide");
@@ -2255,7 +2266,7 @@ function render() {
   const named = l => String(BOARD[l] || l).replace(/^(Kalshi|Polymarket|ProphetX) /, "").replace(GROUP() ? /^(NBA|NFL) / : /^$/, "");
   const boards = ALL() ? S.boards.map(b => Object.assign({}, b, { name: named(b.league) })) :
     [{ name: named(LEAGUE), scanning: S.scanning, total: S.total, done: S.done, error: S.error, finished: S.finished, stopped: S.stopped }];
-  const hid = [started && !ALL() ? `${started} hidden, game started` : "", S.out ? `${S.out} hidden, player out` : "",
+  const hid = [started && !ALL() ? `${started} hidden, game started` : "", open0.length > open.length ? `${open0.length - open.length} hidden, a later day (Slate)` : "", S.out ? `${S.out} hidden, player out` : "",
     S.rows.length - live.length ? `${S.rows.length - live.length} dropped, over 1 h old` : ""].filter(Boolean);
   const whys = !ALL() && S.why ? Object.entries(S.why).sort((a, b) => b[1] - a[1]) : [];
   const plain1 = h => String(h || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
@@ -2611,6 +2622,9 @@ function placeMore() {
   const box = document.getElementById("morebox"), wide = document.getElementById("widel");
   for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id);
     if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) wide.parentNode.insertBefore(el, wide); }
+  // NFL's Slate: first in the panel on a phone (in the row it pushed Fetch onto a line of its own), after Min EV on a PC
+  const sl = document.getElementById("slate");
+  if (PHONEQ.matches) { if (sl.parentNode !== box) box.insertBefore(sl, box.firstChild); } else if (sl.parentNode === box) document.getElementById("minevl").after(sl);
   if (!PHONEQ.matches) moreOpen(false);
 }
 function moreOpen(on) { document.querySelector(".controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }
@@ -2653,6 +2667,9 @@ document.getElementById("hidebets").onchange = () => {
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
   render();
 };
+document.getElementById("slate").onclick = () => { slateSet(!SLATE); render(); };
+// the switch set on Compare or another NFL tab in this browser: this one follows
+addEventListener("storage", e => { if (e.key === SLATE_LS) { slateSet(e.newValue === "1"); render(); } });
 document.getElementById("lock").onsubmit = e => {
   e.preventDefault();
   KEY = document.getElementById("pass").value.trim();

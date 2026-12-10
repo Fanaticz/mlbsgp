@@ -83,6 +83,8 @@
   #fetch { width:112px; font-weight:600; border-color:var(--muted) !important; overflow:hidden; text-overflow:ellipsis; }
   #fetch.stop, #rescan.stop { color:var(--accent) !important; border-color:var(--accent) !important; }
   #foldall { width:84px; }
+  #slate { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 10px; width:104px; font-size:13px; cursor:pointer; white-space:nowrap; }   /* (one width, "Slate" or "Slate: today": nothing beside it moves) */
+  #slate.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #rescan { min-width:118px; }
 
   /* The list: a card a player (or an NHL line), as the book tabs draw theirs. The card's header in fixed columns (Max,
@@ -265,6 +267,7 @@
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
+  <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as the NFL book tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
     <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="time">Start time</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed. The same switch as the book tabs'."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
@@ -795,6 +798,7 @@ function drawSheet() {
 // one short word: how long since its last pass ("38m"), its pass under way ("12/40"), "busy", "error", or "–" for a
 // book with no board for the sport. The longer story is in each one's tooltip. Second line: the count. A sport still
 // loading draws the same two lines, so nothing moves when its answer comes.
+let SLATE_OFF = 0;   // the slips Slate hides, for the status line
 function statusHTML(S, loading, plays) {
   const by = new Map(((S && S.status) || []).map(s => [s.book, s])), on = S ? new Set(bks()) : null;
   const cell = b => {
@@ -816,6 +820,7 @@ function statusHTML(S, loading, plays) {
   // (the plays first, in the book tabs' words: "6 at +3% or better · 13 slips")
   const count = loading ? `Loading ${esc(loading)}…`
     : `<b>${plays || 0}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better · ${S.rows.length} slips` + (S.out ? ` · ${S.out} player out` : "") +
+      (SLATE_OFF ? ` · <span title="Slate is on: only the next game day's slips are listed. Press Slate for the whole week.">${SLATE_OFF} on a later day hidden</span>` : "") +
       (S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} hidden (${S.oldH}h+ old)</span>` : "") +
       // swiped away on a book tab: the tabs' Unhide, here as a link
       (SWIPED_N ? ` · <a href="#" id="unhide" title="Bring back the slips you swiped away on the book tabs.">Unhide ${SWIPED_N}</a>` : "");
@@ -849,8 +854,16 @@ function render1() {
   // One card a player (or an NHL line), as the book tabs' (Max, 12-8: "Min EV filters per slip, not per player"): his
   // slips at Min EV or better, then the rest behind "Show N below min EV"; a card with none behind one line at the foot.
   const q = Q.toLowerCase();
+  // NFL's Slate switch (utils/fmt.js; Max, 12-10: "Want to just look at today's game"): the next game day's slips only
+  const nfl = SPORT === "nfl", sday = nfl && SLATE ? slateDay(S.rows, serverNow()) : null;
+  const sb = document.getElementById("slate");
+  // (in the row, held in its place on every sport so nothing beside it moves on a switch: Max, 12-8; on a phone it is in More)
+  const inMore = sb.parentNode.id === "morebox";
+  sb.hidden = inMore && !nfl; sb.style.visibility = inMore || nfl ? "" : "hidden";
+  sb.classList.toggle("on", nfl && SLATE); sb.textContent = nfl ? slateText(sday) : "Slate";
+  SLATE_OFF = sday == null ? 0 : S.rows.filter(c => !onSlate(c, sday)).length;
   const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
-    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && slipHit(c, q, SPORT));   // a team by its name, nickname or city too (utils/fmt.js)
+    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday) && slipHit(c, q, SPORT));   // a team by its name, nickname or city too (utils/fmt.js)
   const pass = c => c._best.ev * 100 >= MINEV;
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
@@ -1150,6 +1163,9 @@ document.getElementById("clearall").onclick = async () => {
   poll();
 };
 // Hide placed bets (Max, 12-3: "add hide my bets button here"), the book tabs' checkbox, kept in the same place on this device
+document.getElementById("slate").onclick = () => { slateSet(!SLATE); if (S) render(); };
+// the switch set on an NFL book tab in this browser: Compare follows
+addEventListener("storage", e => { if (e.key === SLATE_LS) { slateSet(e.newValue === "1"); if (S) render(); } });
 document.getElementById("hidebets").onchange = () => {
   HIDEBETS = document.getElementById("hidebets").checked;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
@@ -1189,7 +1205,10 @@ sortEl.onchange = () => { SORT = sortEl.value; save(); render(); };
 // PC they are back in the row. More's panel shuts on a tap outside it or on one of its buttons.
 function placeMore() {
   const box = document.getElementById("morebox"), tbr = document.getElementById("tbr");
-  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } }
+  // (NFL's Slate too, first in the panel: in the row it pushed Fetch onto a line of its own)
+  const sl = document.getElementById("slate");
+  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl", "slate"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } }
+  else if (sl.parentNode === box) document.getElementById("minevl").after(sl);
   else { for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); } moreOpen(false); }
 }
 function moreOpen(on) { document.getElementById("controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }

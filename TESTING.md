@@ -131,6 +131,11 @@ python3 scripts/nfl_versus_check.py
 # each one line with both books' prices. A real server.js, no network. Expected final line: "ALL NFL COMPARE CHECKS PASS"
 node scripts/nfl_compare_e2e.js
 
+# NFL's Slate switch on Compare and the NFL book tabs (utils/fmt.js slateDay, onSlate): the next game day's slips only,
+# one switch for every page, never on another sport, held in its place. Chromium, no server.
+# Expected final line: "ALL NFL SLATE CHECKS PASS"
+node scripts/nfl_slate_check.js
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

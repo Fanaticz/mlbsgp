@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-10 session (NFL Slate: the next game day only)
+
+(Max, 12-10: "Add a slate button for nfl. Want to just look at today's game")
+
+An NFL board holds the whole week, Thursday to Monday. A **Slate** button now sits on Compare (NFL picked) and on every
+NFL book tab (Novig NFL, Kalshi NFL, Polymarket NFL, ProphetX NFL). On, a page lists only the slips of the next game
+day still to start, on the phone's or PC's own calendar: today's while a game today is still to come, else the next day
+with a game (Sunday's on a Friday). The button says the day it shows ("Slate: today", "Slate: Sun"); the status line
+says how many slips a later day hides. Press again for the whole week. Nothing on the server changes: no pass prices
+less, no slip is dropped, Auto-scan and alerts are as before.
+- `public/utils/fmt.js`: `SLATE` (kept in localStorage `nflSlate`, one switch for every page), `slateSet`,
+  `slateDay` (the local midnight of the first start still to come), `onSlate`, `slateText`.
+- `public/best.html`: `#slate` after Min EV; `render1` filters the rows by `onSlate` when the sport is NFL;
+  `statusHTML` adds "N on a later day hidden" (`SLATE_OFF`). `placeMore` puts it first in More on a phone.
+- `public/nba_scan.html`: the same button; `render` filters `open` on a tab whose board is NFL (`/nfl/` in the
+  league key) and adds "N hidden, a later day (Slate)" to the count line's tooltip. `placeMore` the same as Compare's.
+- Other sports never show it. On a PC it holds its place, unseen, on every other sport, so nothing beside it moves on a
+  switch of sport (Max, 12-8). On a phone it is first in the More panel: in the row it pushed Fetch onto a line of its
+  own. Set on one page, the others open in the same browser follow it (a `storage` listener).
+
+**Checked:** `node scripts/nfl_slate_check.js` (new: Compare and the Novig and Kalshi NFL tabs in Chromium off made-up
+slips over three days; the week off, the next day's two games on, the day after's and a started game's hidden, the
+switch carried from Compare to a tab and back, no button on NBA, the button's place kept on a switch of sport),
+`compare_switch_check.js`, `compare_speed_check.js`, `nfl_compare_e2e.js`, `tab_line_cards_check.js`,
+`name_filter_check.js`, `flag_carry_check.js`, `page_top_check.js`, `bet_seen_check.js`, `soccer_compare_e2e.js`: all
+PASS. Phone screenshots (390 px) of Compare and the Novig NFL tab with More open looked right.
+**Not checked:** the live boards on Max's phone. The day is the device's own calendar, so a Monday night game read
+after midnight on the West Coast would fall on the next day; it is not a case NFL's start times reach.
+
 ## 2026-12-10 session (a leg priced off $1,000 of each book, not its top)
 
 (Max, 12-10, sending Vulture's post: "look at multiple price levels until at least $1,000 in liquidity has been

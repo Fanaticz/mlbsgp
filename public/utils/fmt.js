@@ -301,3 +301,23 @@ function tapTips(sel) {
     timer = setTimeout(close, 15000);
   });
 }
+
+// NFL's Slate switch (Max, 12-10: "Add a slate button for nfl. Want to just look at today's game"): an NFL board holds
+// the whole week, Thursday to Monday. With Slate on, a page lists only the slips of the next game day still to start,
+// on this device's calendar: today while a game today is still to come, else the next day with one (Sunday's, on a
+// Friday). Every NFL tab and Compare read the one switch, kept on this device. Other sports never see it.
+const SLATE_LS = "nflSlate";
+let SLATE = false;
+try { SLATE = localStorage.getItem(SLATE_LS) === "1"; } catch (_) {}
+const slateSet = on => { SLATE = !!on; try { localStorage.setItem(SLATE_LS, SLATE ? "1" : "0"); } catch (_) {} };
+const slateMidnight = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// the day the slate is (midnight, local), off the slips' start times; null when no slip has a start still to come
+function slateDay(rows, now) {
+  let m = Infinity;
+  for (const c of rows || []) if (c && c.starts > now && c.starts < m) m = c.starts;
+  return m < Infinity ? slateMidnight(m) : null;
+}
+const onSlate = (c, day) => day == null || (c.starts > 0 && slateMidnight(c.starts) === day);
+// the button's words: "Slate" off; on, the day it shows ("Slate: today", "Slate: Sun")
+const slateText = day => !SLATE ? "Slate" : day == null ? "Slate: none" :
+  day === slateMidnight(Date.now()) ? "Slate: today" : "Slate: " + new Date(day).toLocaleDateString(undefined, { weekday: "short" });
