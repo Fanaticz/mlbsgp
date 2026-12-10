@@ -531,12 +531,13 @@ def line_price(r, n, ids, a, more=None):
     (feed_more's: ([(name, bid, ask, size)], {name: {"id", "yes"}})), so the leg is all three books' wherever they
     list it, as a prop's is (12-9). The markets are kept on the row as ex, and go on its legs (ex_side), so the
     refresh reads the same books."""
-    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))] + list((more or ((),))[0]), a.max_spread, a.kalshi_spread)
+    names = []
+    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))] + list((more or ((),))[0]), a.max_spread, a.kalshi_spread, names)
     r["nv"] = (n and (n[1], n[2])) or ids
     if more and more[1]:
         r["ex"] = more[1]
     if f:
-        r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3])
+        r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3], fvb=list(names))   # fvb: the books counted, for the page
 
 
 def feed_more(league, a):
@@ -656,7 +657,7 @@ def nfl_line_leg(a, g, kind, team, yes):
         pr = r["p"] if y else r.get("q", 1 - r["p"])   # a No leg: the No's own fair value (nfl_games)
         if a.lo <= pr <= a.hi:
             L = {"stat": kind, "side": "over" if y else "under", "yes": y, "line": r["line"], "p": pr, "fair": sgp.american(pr),
-                 "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
+                 "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "fvb": r.get("fvb") or [], "text": text}
             if r.get("nv") and r["nv"][0 if y else 1]:
                 L["nv"] = r["nv"][0 if y else 1]
             ex_side(L, r, y)
@@ -759,15 +760,15 @@ def q1_norm(kind, key):
     return q1_code(key) if kind in NFL_Q1_THREE else (q1_code(key[0]), key[1]) if isinstance(key, tuple) else key
 
 
-def q1_price(a, books, mine, other, yes, nv=None):
+def q1_price(a, books, mine, other, yes, nv=None, names=None):
     """(chance, width, src) of a Yes (or, yes False, a No) on a market, by the one rule for a game line
     (book_util.line_fair): this exchange's book and the other's, each inside --kalshi-spread and devigged worst case,
     each weighed by its size over its width (Max, 12-7: "can you use the FV of the 2 books
     combined at least?"; 12-8, "One app. One rule"; 12-9, the rule a prop is priced by). nv: Novig's book on the
     market's Yes (q1_novig: a first half's spread, total or team total; it lists no quarter), inside --max-spread.
-    None where no book is tight."""
+    None where no book is tight. names, a list, is given the books counted (the leg's fvb)."""
     f = line_fair([nv] + [(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))],
-                  getattr(a, "max_spread", 0.0) if nv else 0.0, a.kalshi_spread)
+                  getattr(a, "max_spread", 0.0) if nv else 0.0, a.kalshi_spread, names)
     if not f:
         return None
     return f[0 if yes else 1], f[2], f[3]
@@ -858,11 +859,12 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
         if not r or not r.get("ticker"):
             return
         n, orow = (nv or {}).get((kind, q1_norm(kind, key))), orows.get(q1_norm(kind, key))
-        f = q1_price(a, books, r, orow, yes, n and n[0])
+        names = []
+        f = q1_price(a, books, r, orow, yes, n and n[0], names)
         if not f or not 0 < f[0] < 1:
             return
         L = {"stat": kind, "side": side, "yes": yes, "line": line, "p": f[0], "fair": sgp.american(f[0]), "width": f[1],
-             "id": r["ticker"], "event": r["event"], "src": f[2], "text": text}
+             "id": r["ticker"], "event": r["event"], "src": f[2], "fvb": names, "text": text}
         if n and n[1 if yes else 2]:
             L["nv"] = n[1 if yes else 2]
             ob = (books or BOOK.nfl_q1_books)[1]
@@ -2618,7 +2620,7 @@ def nhl_line_legs(g, me):
                 pr = r["p"] if yes else r["q"]
                 L = {"stat": kind, "side": "over" if yes else "under", "yes": yes, "line": r["line"], "p": pr,
                      "fair": sgp.american(pr), "width": r["width"], "id": r["ticker"], "event": r["event"],
-                     "src": r["src"], "text": text}
+                     "src": r["src"], "fvb": r.get("fvb") or [], "text": text}
                 if r.get("nv") and r["nv"][0 if yes else 1]:
                     L["nv"] = r["nv"][0 if yes else 1]
                 ex_side(L, r, yes)
@@ -2830,7 +2832,7 @@ def nbaline_candidates(a):
             p = r["p"] if y else r.get("q", 1 - r["p"])   # a No leg: the No's own fair value
             if abs(p - 0.5) <= NEAR_EVEN:
                 L = {"stat": kind, "side": "over" if y else "under", "yes": y, "line": r["line"], "p": p, "fair": sgp.american(p),
-                     "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
+                     "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "fvb": r.get("fvb") or [], "text": text}
                 if r.get("nv") and r["nv"][0 if y else 1]:
                     L["nv"] = r["nv"][0 if y else 1]
                 ex_side(L, r, y)

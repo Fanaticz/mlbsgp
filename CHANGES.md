@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-10 session (the fair value's logos on a game line the live refresh doesn't price)
+
+(Max, 12-10, Compare's CLE @ MIA "u58.5 1Q · u112.5 1H" at Kalshi +206: "No FV logo on this guy". The 1Q leg showed
+fair -115 with Kalshi's logo, the 1H leg fair +123 with none.)
+
+Why: neither leg is one the minute's refresh prices (a game line is keyed by Novig's outcome id, and Novig lists no
+quarter and no 1H 112.5), so the logos come from what the pass or a ↻ wrote on the leg. The pass writes
+`game_lines.price`'s names joined ("kalshi+polymarket"), and `server.js nvLegBooks` only took a single name; a ↻
+(`scan_kalshi.line_books`) writes `line_fair`'s src, which is "both" where two books share the weight and names none.
+
+The fair value itself is right: Kalshi's 1H Over 112.5 was 55 / 56 at 20:10Z (1,111 traded), so the Under is 44.5%,
++124 (the bot's +123); its 1H ladder is 50 / 51 at 114.5, and the 1Q Over 58.5 46 / 47 gives the 1Q leg's -115.
+
+- `server.js nvLegBooks`: a src of several books joined by "+" gives each one's logo. "both" still guesses nothing:
+  the leg's own `fvb` is read.
+- `fvb` (the books counted) is now written by every game-line pricer that goes through `line_fair`:
+  `game_lines.price` (the NBA game-line boards' pass), `builds.line_price` (onto the rows, and from them onto the legs
+  of `nfl_games`' and the other two `line_price` boards' legs), `builds.q1_price` (`names`, the NFL 1Q / 1H legs), and
+  `scan_kalshi.line_books` (`names`), which Kalshi's and Polymarket's ↻ and Bet use, so a ↻ keeps the logos.
+
+Checked: `node scripts/fv_books_check.js` (new: `nvLegBooks` off server.js on a 1Q leg "kalshi", the 1H leg
+"kalshi+polymarket", "both" with and without fvb, a held leg, the refresh's answer first), `python3
+scripts/builders_snapshot_check.py --update` (1,961 differences, every one a leg's new `fvb`; nothing else moved),
+`leg_fair_check.py`, `leg_fair_check.js`, `nfl_q1_check.py`, `nba_q1_check.py`, `feed_lines_check.py`,
+`px_builds_check.py`, `h1_ml_check.py`, `cbb_lines_check.py`, `requote_price_only_check.py`, `scanner_main_check.py`,
+`book_prices_check.js`, `leg_refresh_e2e.js`, `bet_seen_check.js`, `scope_check.py`, py_compile. By hand:
+`line_books` on Kalshi's 55 / 56 book, the Under, gives 0.4448 and names ["kalshi"].
+Not checked: the slip on the live site after the deploy (a leg priced before it shows its logo once a pass or ↻
+prices it again).
+
 ## 2026-12-10 session (Novig Auto-scan: sooner games more often)
 
 (Max, 12-10, after Novig kept its limit at 1 quote a second: "so there is no way to speed it up??", then picked "Scan
@@ -16,6 +46,7 @@ sooner games more often": tonight's games get rounds more often; later games, li
 
 Checked: `node scripts/novig_near_check.js`, `kalshi_group_e2e.js`, `novig_live_server_check.js`, `fetch_pm_check.js`,
 `px_pass_log_check.js`: all PASS. Not checked: a live Auto-scan day; the `[novig] pass` lines will show the near passes.
+
 ## 2026-12-10 session (the Wife button on a phone's slip page)
 
 (Max, 12-10, a screenshot of Compare's slip page on the iPhone with the right of the Back bar circled: "Add wife button
@@ -33,6 +64,7 @@ Checked: a Chromium page with `kalshialt.js` and `slipview.js` (a made-up accoun
 a press turns it and the header's button on and redraws the page. `node scripts/kalshi_wife_check.js`,
 `node scripts/tab_line_cards_check.js`: PASS.
 Not checked: on the iPhone itself, and a real bet on her account from the page.
+
 
 ## 2026-12-10 session (Novig's prices reused until they expire)
 

@@ -865,7 +865,8 @@ function nvPriceOnly(league, wide, row, opt) {
 // What exchanges"; "add with their logos like we do for the other books fair value?"): L.fvb, a list of names
 // ("novig", "kalshi", "polymarket", "pinnacle"). The live refresh's own answer for the leg where it priced it
 // (leg_fv.json's src: the books it counted at the leg's newest read); else what the pass wrote on the leg (L.src:
-// one book's name; "both" names none, so nothing is shown until the refresh has read the leg). Only on the copy
+// one book's name, or game_lines.price's "kalshi+polymarket"; "both" names none, and then L.fvb, the books a pass or a
+// ↻ counted, is read: line_books, line_price, q1_price and game_lines.price write it since 12-10). Only on the copy
 // that goes to a page: a stored row, and the row a Bet is sent, are not changed.
 const NV_FVB = new Set(['novig', 'kalshi', 'polymarket', 'pinnacle']);
 function nvLegBooks(league, row) {
@@ -882,7 +883,10 @@ function nvLegBooks(league, row) {
       if (s) b = String(s).split('+').filter(x => NV_FVB.has(x));
     }
     // (L.sharp false: a soccer leg Pinnacle doesn't price, kept at Novig's own book)
-    if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : L.sharp === false ? ['novig'] : NV_FVB.has(L.src) ? [L.src] : null;
+    // (L.src "kalshi+polymarket": game_lines.price's names, joined; it showed no logo, 12-10: CLE @ MIA Under 112.5 1H
+    // on Kalshi and Polymarket's books, Novig listing no such line. "both" names none: the leg's fvb says which.)
+    const own = typeof L.src === 'string' ? L.src.split('+').filter(x => NV_FVB.has(x)) : [];
+    if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : L.sharp === false ? ['novig'] : own.length ? own : null;
     // the pass's own list (scan.leg: the Novig boards' props): a leg the refresh doesn't price, on a book wider than it
     // reads (the second threes milestone), showed no logo (12-10: Isaiah Joe 3PM o2.5, fair -176)
     if ((!b || !b.length) && Array.isArray(L.fvb)) b = L.fvb.filter(x => NV_FVB.has(x));

@@ -1402,13 +1402,15 @@ def novig_leg(c, i, L, m, a, memo):
 NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # book_util.prop_league(stat) -> Novig's league
 
 
-def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
+def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None, names=None):
     """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it, by the one rule for a
     game line (book_util.line_fair; nfl_games' line_price): Novig's book on the leg's own outcome (L["nv"], two_way)
     and this exchange's (`name`'s: bid, offer are its Yes market's; a No leg is the No's own fair value), each tight
     one weighed by its size over its width. (chance, width, src) or None where neither book is tight.
     Kalshi's and Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was
-    wide, though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
+    wide, though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood").
+    names, a list, is given the books counted (line_fair's), for the leg's fvb: src "both" names none, and a page
+    showed no logo by the fair value of a leg the live refresh doesn't price (12-10, CLE @ MIA Under 112.5 1H)."""
     lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
     nv = None
     if lg and L.get("nv"):
@@ -1422,7 +1424,7 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
         t = scan.two_way(hit[0]) if hit else None
         nv = scan.nv_side(t, hit[1]) if t else None
     # and the other exchange's, where the pass priced the leg with it off its feed (L["ex"]: builds.ex_side)
-    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)] + scan.ex_books(L), a.max_spread, a.kalshi_spread)
+    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)] + scan.ex_books(L), a.max_spread, a.kalshi_spread, names)
     return (f[0], f[2], f[3]) if f else None
 
 
@@ -1615,11 +1617,12 @@ def reprice(c, a, read=None, memo=None):
             L.update(p=p, fair=sgp.american(p))
             continue
         if is_line(L):
-            got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size)
+            fvb = []
+            got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size, names=fvb)
             if got:   # the pass's rule for a game line: Novig's book and Kalshi's, by the one rule (line_books)
                 if read is not None:
                     read.append(i)
-                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time())
+                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time(), fvb=fvb)
                 L.pop("sharp", None)
                 continue
         if not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):

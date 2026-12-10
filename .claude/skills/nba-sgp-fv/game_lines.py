@@ -318,6 +318,7 @@ def price(cs, nv, ex_rows, max_spread):
     if names != ["novig"]:
         # src: the books it was priced off (a refresh keeps this fair value instead of re-reading Novig's alone)
         out["src"] = "+".join(names)
+    out["fvb"] = list(names)   # the books counted, for the page's logos (server.js nvLegBooks; 12-10: none showed on "kalshi+polymarket")
     if cs:
         out["lk"] = key_str(cs[0][0]) + ("" if cs[0][1] else "~n")   # the line and side, as every book's board names it
     return out

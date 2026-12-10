@@ -1110,9 +1110,10 @@ def reprice(c, a):
             # (K.line_books). It went down the prop path, found no Novig prop of that name, and was priced off
             # Polymarket's book alone: a leg the pass had at 0.50 off Novig came back 0.445 off 12 shares (found 12-9).
             memo = c.setdefault("_line_memo", {})
-            got = K.line_books(L, bid, ask_, a, memo, not L.get("sell"), "polymarket", size=size)
+            fvb = []
+            got = K.line_books(L, bid, ask_, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb)
             if got:
-                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time())
+                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time(), fvb=fvb)
                 continue
             nv = b = None
         else:
@@ -1247,12 +1248,13 @@ def reprice_nfl(c, a):
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.noted(L)
             continue
-        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size) if book_util.is_line(L) else None
+        fvb = []
+        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb) if book_util.is_line(L) else None
         if got:
             # A game line: Novig's book on the leg's own outcome and Polymarket's, by the one rule for a game line, as
             # the pass reads it (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read
             # Polymarket's alone, and held a leg the pass had priced off Novig.
-            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2])
+            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], fvb=fvb)
             continue
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid

@@ -25,4 +25,21 @@ h = html([{ text: 'A', fair: -110 }, { text: 'B', fair: -110, fvb: ['draftkings'
 ok(logos(h).length === 0, 'no list, a name that is not a source, or not a list: nothing drawn');
 h = html([{ text: 'Lens win', fair: 150, fvb: ['pinnacle'], books: "Pinnacle +144, Novig's book says +158" }]);
 ok(!/book says|\+144/.test(h) && logos(h).join() === 'pinnacle', 'a soccer leg: the fair value and Pinnacle\'s logo, no "Pinnacle +144, Novig\'s book says" line');
+// server.js nvLegBooks: the list a page is sent, for a leg the live refresh doesn't price (no key: no Novig outcome on
+// the line). 12-10, Max ("No FV logo on this guy"): CLE @ MIA Under 112.5 1H, priced off Kalshi's and Polymarket's
+// books (src "kalshi+polymarket"), showed none; nor did a leg a ↻ read again (line_fair's src "both").
+{
+  const S = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const a = S.indexOf('const NV_FVB = '), b = S.indexOf('\n}\n', S.indexOf('function nvLegBooks', a)) + 3;
+  const sv = vm.createContext({ NV_LEGLIVE: { src: {} }, nvLegSport: () => 'nba', LEG_FAIR: { legKey: () => '' } });
+  vm.runInContext(S.slice(a, b) + '\nthis.f = nvLegBooks;', sv);
+  const fvb = L => ((sv.f('kalshinbaall', { legs: [L] }).legs[0] || {}).fvb || []).join();
+  ok(fvb({ stat: 'q1tot', src: 'kalshi' }) === 'kalshi', 'one book on the leg: its name');
+  ok(fvb({ stat: 'h1tot', src: 'kalshi+polymarket' }) === 'kalshi,polymarket', 'game_lines.price\'s "kalshi+polymarket": both logos');
+  ok(fvb({ stat: 'h1tot', src: 'both', fvb: ['kalshi', 'polymarket'] }) === 'kalshi,polymarket', '"both" with the books a ↻ counted (L.fvb): those');
+  ok(fvb({ stat: 'h1tot', src: 'both' }) === '', '"both" and no list: nothing (no guess)');
+  ok(fvb({ stat: 'h1tot', src: 'held' }) === '', 'a leg held at an old price: nothing');
+  sv.NV_LEGLIVE.src = { k: 'novig+kalshi' }; sv.LEG_FAIR.legKey = () => 'k';
+  ok(fvb({ stat: 'h1tot', src: 'kalshi', nv: 'x' }) === 'novig,kalshi', 'the live refresh\'s own answer first, where it prices the leg');
+}
 console.log(`fv_books_check: ${n} checks · PASS`);
