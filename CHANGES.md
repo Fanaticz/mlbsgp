@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-10 session (phone alerts: a tap opens the slip on the site, not the book's app)
+
+(Max, 12-10, of the entry below: "Not in the Novig app, for example, but to the website")
+
+- The tap now opens the slip on Big4Bot: its book's tab with `?slip=<board>|<key>` (`pushAlerts.js slipPage`; a
+  notification of several opens the best one's, "Tap for the best one"). `public/index.html passSlip` hands the
+  parameter to that tab's frame and takes it off the address (a reload does not jump again). `public/nba_scan.html`:
+  `JUMP` picks the slip's tab, and `jump()`, after each poll until it is found (two minutes at most), opens the slip
+  (a phone) or picks it for the ticket (a PC), unfolds its card where it is folded under another (`GOPEN`), scrolls to
+  it and outlines it for four seconds (`.jumped`). `render`'s card function is kept as `LASTCARD` for that.
+- Taken out again: `public/slip.html` and `server.js nvPhoneSlipLink` (the links into the books' apps).
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS; new: a notification's address is its best
+slip's book tab and slip; on a real server.js after the stub's Kalshi CBB pass, `/?sport=kalshiscan&slip=kalshicbb|...`
+in Chromium as an iPhone opens the Kalshi tab on CBB with that slip opened and lit, and the address loses the slip),
+`node scripts/page_top_check.js`, `node scripts/flag_carry_check.js`, `node scripts/tab_line_cards_check.js`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/name_filter_check.js` (all PASS). Not checked: a real iPhone's tap
+(the service worker sends the open app to that address, or opens it).
 ## 2026-12-10 session (phone alerts: a tap opens the slip in the book's app)
 
 (Max, 12-10: "Clicking notification should open up bet slip in app")

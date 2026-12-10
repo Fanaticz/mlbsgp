@@ -325,7 +325,24 @@ function setSport(sport){
 /* Apply the URL-derived sport once the DOM is ready so the first paint
    matches the deep link. Runs independently of the existing data-load
    DOMContentLoaded handler above. */
-window.addEventListener('DOMContentLoaded', function(){ setSport(getSportFromUrl()); });
+/* A phone alert's tap opens ?sport=<book tab>&slip=<board>|<key> (pushAlerts.js; Max, 12-10: open the slip on the
+   website): the book tab's frame is given the slip, and opens it (nba_scan.html jump). Taken off the address after, so
+   a reload doesn't jump again. */
+function passSlip(){
+  try {
+    var u = new URL(window.location.href), slip = u.searchParams.get('slip');
+    if(!slip) return;
+    var F = { nbascan: 'nbaScanFrame', kalshiscan: 'kalshiScanFrame', polyscan: 'polyScanFrame', pxscan: 'pxScanFrame' }[getSportFromUrl()];
+    var f = F && document.getElementById(F);
+    if(f && f.dataset.src){
+      var src = f.dataset.src.split('&slip=')[0].split('?slip=')[0];
+      src += (src.indexOf('?') >= 0 ? '&' : '?') + 'slip=' + encodeURIComponent(slip);
+      if(f.getAttribute('src')) f.setAttribute('src', src); else f.dataset.src = src;
+    }
+    u.searchParams.delete('slip'); window.history.replaceState({}, '', u.toString());
+  } catch(_){}
+}
+window.addEventListener('DOMContentLoaded', function(){ passSlip(); setSport(getSportFromUrl()); });
 </script>
 <script>
 /* The Novig scanner tab is private: it shows only on a device that has

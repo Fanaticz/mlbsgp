@@ -434,6 +434,8 @@
   @media (min-width:1400px) {
     body.split #rows .grid { grid-template-columns:minmax(0,1fr) 72px 136px 84px 80px 54px 16px; gap:0 12px; }
   }
+  /* the slip a phone alert was tapped for, lit for a few seconds (jump) */
+  .jumped { outline:2px solid var(--pos); outline-offset:-2px; transition:outline-color 1s; }
 </style>
 <!-- after the page's own rules: the shared slip view, its rules in the order they had here -->
 <link rel="stylesheet" href="utils/slipview.css">
@@ -1719,6 +1721,12 @@ const NBA_OLD = { ladder: "nba", nflladder: "nfl", nbateam: "nba", nbastk: "nba"
 const tabOf = l => NBA_OLD[l] || Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
 // No board is shown alone (Max, 12-1: remove the "All five boards" filter): a page last left on one opens on its tab.
 LEAGUE = tabOf(LEAGUE);
+// A phone alert's tap (Max, 12-10: "Clicking notification should open up bet slip in app", then "Not in the Novig app,
+// for example, but to the website"): ?slip=<board>|<key> opens the slip's tab here, and jump() opens the slip on it,
+// scrolled to (a PC: in the ticket). index.html passes the parameter to this frame. Looked for until two minutes on.
+let JUMP = (() => { const v = new URLSearchParams(location.search).get("slip") || "", i = v.indexOf("|");
+  return i > 0 ? { board: v.slice(0, i), key: v.slice(i + 1), at: Date.now() } : null; })();
+if (JUMP && pageOf(JUMP.board) === PAGE) LEAGUE = tabOf(JUMP.board); else JUMP = null;
 const GROUP = () => KGROUPS[LEAGUE];
 const ALL = () => LEAGUE === "all" || !!GROUP();
 const allClass = () => { document.body.classList.toggle("all", ALL()); document.body.classList.toggle("grp", !!GROUP()); };
@@ -2039,6 +2047,21 @@ function mkList(c) {
     q.map((v, i) => `<span class="mq${i === 0 ? " top" : ""}"><small>#${i + 1}</small> ${amx(v[0])} <small>${v[0].toFixed(2)}x${v[1] ? ` · $${Math.round(v[1]).toLocaleString()}` : ""}</small></span>`).join("") + `</div>`;
 }
 
+let LASTCARD = null;   // render()'s card of a slip, for jump()
+// The slip a phone alert was tapped for: opened (a phone) or picked (a PC), its card unfolded, scrolled to and lit.
+function jump() {
+  if (!JUMP || !S) return;
+  if (Date.now() - JUMP.at > 120000) { JUMP = null; return; }
+  const c = S.rows.find(r => r.key === JUMP.key && (!r.board || r.board === JUMP.board)) || S.rows.find(r => r.key === JUMP.key);
+  if (!c) return;
+  JUMP = null;
+  const k = rk(c), find = () => [...document.querySelectorAll("[data-k]")].find(e => e.dataset.k === k);
+  if (DESK()) SEL = k; else OPEN.add(k);
+  render();
+  if (!find() && LASTCARD) { GOPEN.add(LASTCARD(c)); render(); }
+  const el = find();
+  if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("jumped"); setTimeout(() => el.classList.remove("jumped"), 4000); }
+}
 function render() {
   if (SWIPE && SWIPE.on) return;   // a row is being dragged: it is drawn again when the drag ends
   if (!S) return;
@@ -2105,7 +2128,7 @@ function render() {
   const rankO = c => +(stayed(c) ? stayed(c).old : stale(c));
   const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
   const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
-  const cardOf = c => lineKeyOf(c) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
+  const cardOf = LASTCARD = c => lineKeyOf(c) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   setLineCards(byId, c => (!(c.ev > 0) ? 0 : NC() ? nqk(c) : kbetFull(c)));
   const mainOf = g => g.find(c => c.main) ||
@@ -2437,6 +2460,7 @@ async function poll() {
     document.getElementById("now").textContent = nowText();
     render();
     groupBanner();
+    jump();
   } catch (e) {
     const st = document.getElementById("status");
     st.classList.add("err");

@@ -60,24 +60,17 @@ async function unit() {
   const to1 = W.sent.filter(x => x.endpoint === s1.endpoint), to2 = W.sent.filter(x => x.endpoint === s2.endpoint);
   ok(to1.length === 1 && /\+15\.0% EV · Kalshi NBA/.test(to1[0].msg.title) && /Cam Spencer: 21\+ PTS, 3\+ 3PM/.test(to1[0].msg.body) && /MEM @ NOP · \+250 · QK 0\.40u/.test(to1[0].msg.body),
      'phone 1: the one slip over its bar on its book and sport, as one notification');
-  ok(to1.length === 1 && to1[0].msg.url === '/?sport=kalshiscan', 'a slip with no link: its tap opens the Kalshi tab');
-  ok(to2.length === 1 && /^4 new slips · best \+30\.0% EV/.test(to2[0].msg.title) && to2[0].msg.url === '/?sport=bestscan' && to2[0].msg.body.split('\n').length === 4 && /and 1 more/.test(to2[0].msg.body),
-     'phone 2: its four slips in one notification, best first, Compare on a tap');
-  // A slip with a link into its book's app: the tap opens slip.html with it (Max, 12-10: "Clicking notification should
-  // open up bet slip in app"); of several, the best one's.
+  ok(to1.length === 1 && to1[0].msg.url === '/?sport=kalshiscan', 'a slip with no board: its tap opens its book\'s tab');
+  ok(to2.length === 1 && /^4 new slips · best \+30\.0% EV/.test(to2[0].msg.title) && to2[0].msg.body.split('\n').length === 5 && /and 1 more/.test(to2[0].msg.body) && /Tap for the best one/.test(to2[0].msg.body),
+     'phone 2: its four slips in one notification, best first');
+  // The tap opens the slip on the site (Max, 12-10: "... bet slip in app", then "Not in the Novig app, for example, but to
+  // the website"): its book's tab with ?slip=<board>|<key>; of several, the best one's.
   W.sent.length = 0;
-  A.consider(row('l1', 0.25), info('novig', 'nba', { link: () => 'novigapp://events/11111111-1111-1111-1111-111111111111' }));
+  A.consider(row('l2', 0.21), info('kalshi', 'nba', { board: 'kalshinba3' }));
+  A.consider(row('l3', 0.33), info('prophetx', 'nba', { board: 'pxnba' }));
   await sleep(30); await A.flushAll();
-  const l1 = W.sent.find(x => x.endpoint === s2.endpoint), lu = l1 && new URL(l1.msg.url, 'http://x');
-  ok(lu && lu.pathname === '/slip.html' && lu.searchParams.get('u') === 'novigapp://events/11111111-1111-1111-1111-111111111111' && lu.searchParams.get('book') === 'novig' &&
-     lu.searchParams.get('back') === 'nbascan' && /\+250 · \+25\.0% EV/.test(lu.searchParams.get('p')), 'a slip with a link: its tap opens slip.html with the link into the book');
-  W.sent.length = 0;
-  A.consider(row('l2', 0.21), info('kalshi', 'nba', { link: 'https://kalshi.com/combos?marketTicker=KXMVE-A' }));
-  A.consider(row('l3', 0.33), info('prophetx', 'nba', { link: 'https://app.prophetx.co/E5Yi/?x=1' }));
-  await sleep(30); await A.flushAll();
-  const l2 = W.sent.find(x => x.endpoint === s2.endpoint), lu2 = l2 && new URL(l2.msg.url, 'http://x');
-  ok(lu2 && lu2.searchParams.get('u') === 'https://app.prophetx.co/E5Yi/?x=1' && lu2.searchParams.get('back') === 'bestscan' && /Tap for the best one's slip/.test(l2.msg.body), 'of several, the tap opens the best one\'s slip');
-
+  const l2 = W.sent.find(x => x.endpoint === s2.endpoint);
+  ok(l2 && l2.msg.url === '/?sport=pxscan&slip=' + encodeURIComponent('pxnba|l3'), 'the tap opens the best slip on its book\'s tab: ' + (l2 && l2.msg.url));
   W.sent.length = 0;
   A.consider(row('a', 0.40), info('kalshi', 'nba'));
   await sleep(30); await A.flushAll();
@@ -194,18 +187,6 @@ async function server() {
       await pi.click('#pushBell');
       const it = await pi.$eval('#pushPanel', e => e.innerText);
       ok(/Add to Home Screen/.test(it) && !/Turn on alerts/.test(it), 'an iPhone in Safari is told to add it to the Home Screen first');
-      // slip.html: a book's own link is followed and kept as a button; any other address is not.
-      const sp = await ctx.newPage();
-      const went = [];
-      await sp.route(u => /kalshi\.com|evil\.example/.test(u.hostname), r => { went.push(r.request().url()); r.fulfill({ status: 200, body: 'book' }); });
-      await sp.goto(base + '/slip.html?' + new URLSearchParams({ book: 'kalshi', u: 'https://kalshi.com/combos?marketTicker=KXMVE-A', t: 'Cam Spencer: 21+ PTS', p: '+250 · +25.0% EV', back: 'kalshiscan' }));
-      await sp.waitForTimeout(600);
-      ok(went.some(u => /kalshi\.com\/combos\?marketTicker=KXMVE-A/.test(u)), 'slip.html sends the phone on to the book\'s link');
-      const sp2 = await ctx.newPage(); const went2 = [];
-      await sp2.route(u => /evil\.example/.test(u.hostname), r => { went2.push(r.request().url()); r.fulfill({ status: 200, body: 'no' }); });
-      await sp2.goto(base + '/slip.html?' + new URLSearchParams({ book: 'novig', u: 'https://evil.example/x', t: 'x', back: 'javascript:alert(1)' }));
-      await sp2.waitForTimeout(400);
-      ok(!went2.length && /No link into the book/.test(await sp2.innerText('body')) && (await sp2.getAttribute('a.back', 'href')) === '/?sport=bestscan', 'slip.html follows no other address');
       ok(errs.filter(e => !/Failed to fetch/.test(e)).length === 0, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
     } finally { await br.close(); }
   } finally { p.kill(); }
@@ -258,6 +239,23 @@ async function bets() {
     await run('kalshicbb');
     const cbb = p.out.split('\n').filter(l => /\[push dry\]/.test(l)).slice(1);
     ok(cbb.length === 1 && /Player owner 1/.test(cbb[0]) && !/Player owner 0/.test(cbb[0]), 'a flagged slip (matched by its legs, noted on another board) is not pushed' + (cbb.length ? ': ' + cbb.join(' || ') : ': nothing pushed'));
+    // The tap's page: the Kalshi tab on CBB, the slip opened and lit (a phone), in Chromium as an iPhone.
+    let chromium = null; try { chromium = require('playwright').chromium; } catch (_) {}
+    if (chromium) {
+      const pw = require('playwright'), br = await chromium.launch();
+      try {
+        const ctx = await br.newContext(pw.devices['iPhone 13']), pg = await ctx.newPage();
+        await pg.goto(base + '/utils/theme.css');
+        await pg.evaluate(([k, o]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', o); localStorage.setItem('nbaKalshiScan', JSON.stringify({ league: 'kalshinbaall' })); }, [SCAN, OWNER]);
+        await pg.goto(base + '/?sport=kalshiscan&slip=' + encodeURIComponent('kalshicbb|kalshicbb-owner-1'));
+        const fr = await (await pg.waitForSelector('#kalshiScanFrame[src]')).contentFrame();
+        let lit = false;
+        for (let i = 0; i < 40 && !lit; i++) { await sleep(250); lit = await fr.evaluate(() => { const e = document.querySelector('.jumped'); return e ? e.dataset.k : false; }).catch(() => false); }
+        ok(lit === 'kalshicbb-owner-1', 'the tap\'s address opens the Kalshi tab on CBB with the slip lit' + (lit ? '' : ' (not found)'));
+        ok(await fr.evaluate(() => !!document.querySelector('[data-k="kalshicbb-owner-1"] .detail, [data-k="kalshicbb-owner-1"] .open, [data-k="kalshicbb-owner-1"]') && OPEN.has('kalshicbb-owner-1')), 'and opened');
+        ok(!/slip=/.test(pg.url()), 'the slip is taken off the address (a reload does not jump again)');
+      } finally { await br.close(); }
+    }
   } finally { p.kill(); }
 }
 
