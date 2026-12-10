@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-10 session (Novig Auto-scan: sooner games more often)
+
+(Max, 12-10, after Novig kept its limit at 1 quote a second: "so there is no way to speed it up??", then picked "Scan
+sooner games more often": tonight's games get rounds more often; later games, like soccer 48 hours out, less often.)
+
+- `server.js` `nvNearPlan`, used by `nvCycleTick`: a Novig board's Auto-scan pass prices only the games starting in the
+  next `NV_NEAR_H` hours (8), and its whole window, as before, once every `NV_FAR_MIN` minutes (90; `B.farAt`, when the
+  last whole pass began, kept with the board). A board with no game that near and its whole pass not due rests like a
+  board with no games (`B.idle`), so the quotes go to boards that have. A window that ends inside the 8 hours (tonight's
+  NBA, NHL, CBB in the afternoon and evening) is priced whole, as before; so is a board whose games Novig did not list.
+  A near pass leaves the rows of later games as they are (`startNovigScan`'s `before`). What changes most: soccer's 48
+  hours, the NFL's week, CFB's open window, and in the morning tonight's late games.
+- New check `scripts/novig_near_check.js`; CLAUDE.md lists it and the two variables.
+
+Checked: `node scripts/novig_near_check.js`, `kalshi_group_e2e.js`, `novig_live_server_check.js`, `fetch_pm_check.js`,
+`px_pass_log_check.js`: all PASS. Not checked: a live Auto-scan day; the `[novig] pass` lines will show the near passes.
 ## 2026-12-10 session (the Wife button on a phone's slip page)
 
 (Max, 12-10, a screenshot of Compare's slip page on the iPhone with the right of the Back bar circled: "Add wife button

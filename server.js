@@ -1745,6 +1745,10 @@ const NV_CYCLE_DAY_BEFORE = ['nfl'];
 // sets a pass's pace, and a minute between passes was a minute of that limit unused, five or six a round of the boards
 // (Max, 12-10: "Novig seems to be going slow"). NV_CYCLE_GAP_S changes it.
 const NV_CYCLE_GAP_MS = Math.max(0, Number(process.env.NV_CYCLE_GAP_S ?? 5)) * 1000 || 0;
+// Novig's near and whole passes (nvCycleTick): games starting in the next NV_NEAR_H hours (8) each round; the whole
+// window every NV_FAR_MIN minutes (90).
+const NV_NEAR_MS = Math.max(1, Number(process.env.NV_NEAR_H) || 8) * 3600e3;
+const NV_FAR_MS = Math.max(1, Number(process.env.NV_FAR_MIN) || 90) * 60e3;
 const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again sooner than this after its last pass began or ended
 // It runs until it is switched off: no time limit and no hours it rests (Max, 11-14).
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
@@ -1840,6 +1844,17 @@ function nvAutoPrune() {
 }
 // When a board's last Auto-scan turn began or ended (ms): its pass started, finished or stopped, or it was found with no games.
 const nvCycleLast = B => Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0);
+// What a Novig board's Auto-scan turn does (nvCycleTick): { whole: true, before: end } prices its whole window (end:
+// the window's end, 0 for none), { before: near } only the games starting before now + nearMs, { rest: true } nothing
+// (no game that near, and its whole pass not due). farAt: when its last whole pass began; games: Novig's open games
+// ({ starts } in ms), null when they could not be read (then the whole window, as before). Checked by
+// scripts/novig_near_check.js.
+function nvNearPlan(farAt, games, end, now, nearMs, farMs) {
+  const near = now + nearMs;
+  if (!games || now - (Number(farAt) || 0) >= farMs || (end && end <= near)) return { whole: true, before: end };
+  if (!games.some(g => g.starts < near)) return { rest: true };
+  return { before: near };
+}
 function nvCycleTick(first) {
   nvResume();
   if (!nvAnyAuto()) return;
@@ -1865,9 +1880,17 @@ function nvCycleTick(first) {
     // No open game at all: the board rests like one just priced. Novig not
     // read: today's games, as before.
     if (games && !games.length) { B.idle = Date.now(); return; }
-    const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
-    startNovigScan(league, C.wide, [], true, NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
-      NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
+    const now2 = Date.now(), first = games ? games.find(g => g.starts > now2) || games[0] : null;
+    const end = NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(now2, first ? first.starts : 0));
+    // Sooner games more often (Max, 12-10, picked "Scan sooner games more often": tonight's games get rounds more
+    // often, later games such as soccer 48 hours out less often). A pass prices only the games starting in the next
+    // NV_NEAR_H hours; the whole window as before once every NV_FAR_MIN minutes (B.farAt: when the last whole pass
+    // began). A board with nothing that near and its whole pass not due rests (B.idle), so the quotes go to the
+    // boards that have. Rows past the near cut are left as they are by a near pass (startNovigScan's `before`).
+    const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, NV_FAR_MS);
+    if (plan.rest) { B.idle = now2; return; }
+    if (plan.whole) B.farAt = now2;
+    startNovigScan(league, C.wide, [], true, plan.before, NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, now2) + 86400000 : 0);
   });
 }
 setInterval(nvCycleTick, 15000).unref();
