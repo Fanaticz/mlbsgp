@@ -7,13 +7,12 @@
 //               books: { fd: [Over, Under] American as posted }, nm: { fd: "FD" }, at: when read (ms) }
 //   or, where no book posts the leg's own number, { near: { fd: { line, fv: [Over, Under] } }, nm, at }: each book's
 //   nearest line within 3.
-// legBooks(L) is the line: "other books (not in fair)" then each book's logo (utils/booklogos.js; its short name
-// where there is no logo) and its own no-vig price on the leg's side; hover: the average, each posted price, how old
+// legBooks(L) is the line: "other books (not in fair)", the books' equal average, then each book's logo (utils/booklogos.js; its short name
+// where there is no logo); hover: each book's own no-vig price and posted price, how old
 // the read is. "" where the leg has no note (L.sharp true or false is soccer's own mark, not a note; soccer's is L.obk). o.bare: no
 // "· " before it. Needs booklogos.js first.
 (function () {
   var SHORT = { pin: "Pinny", fd: "FD" };   // a note with no names (nm)
-  var MOST = 8;   // books drawn on the line; the rest are counted ("+2") and named in the hover
   var LABEL = 'other books <span class="lgno">(not in fair)</span>';
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
   var amOf = function (q) { return q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null; };
@@ -40,11 +39,13 @@
     if (s.fv) {
       var bks = order(s.fv).filter(function (b) { return s.fv[b] && amOf(s.fv[b][i]) != null; });
       if (!bks.length) return "";
-      var avg = i ? s.bu : s.bk;
       var each = bks.map(function (b) { return nm(b) + " " + amTxt(amOf(s.fv[b][i])) + (s.books && s.books[b] ? " (posted " + amTxt(s.books[b][i]) + ")" : ""); }).join(", ");
-      var tip = "Other books' prices on this line, each with its vig out: " + each + "." + (avg > 0 && avg < 1 && bks.length > 1 ? " Their average " + amTxt(amOf(avg)) + "." : "") + " " + NOT + age;
-      var shown = bks.slice(0, MOST).map(function (b) { return '<span class="lgbk">' + mark(b) + " " + esc(amTxt(amOf(s.fv[b][i]))) + "</span>"; }).join(" ");
-      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + LABEL + " " + shown + (bks.length > MOST ? " +" + (bks.length - MOST) : "") + old + "</small>";
+      var tip = "Other books' prices on this line, each with its vig out: " + each + "." + (bks.length > 1 ? " Shown: their equal average." : "") + " " + NOT + age;
+      // one number, the books' equal average (each book's no-vig chance, averaged), then every book's logo (Max, 12-9:
+      // "Just show the average of the other books. Equal is fine. And all logos"); each book's own price in the hover
+      var q = bks.reduce(function (a, b) { return a + s.fv[b][i]; }, 0) / bks.length;
+      var shown = '<span class="lgbk lgavg">' + esc(amTxt(amOf(q))) + "</span> " + bks.map(mark).join("");
+      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + LABEL + " " + shown + old + "</small>";
     }
     if (s.near) {
       // no book on the leg's own number: each book's nearest line, the books of one line together and averaged

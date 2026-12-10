@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-10 session (the other books under a leg: one average, every logo)
+
+(Max, 12-9, Compare's Utah State TT o78.5 with "−108 −108 −117 −113" under it: "Just show the average of the other
+books. Equal is fine. And all logos".)
+
+- `public/utils/legbooks.js legBooks`: the line is now "other books (not in fair)", one number (the books' equal
+  average: each book's no-vig chance on the leg's side, averaged, as American odds), then every book's logo, no cap
+  (was 8 books, each with its own price). Each book's own price and posted price stay in the hover. The nearest-line
+  form (no book on the leg's own number) is as it was. Every tab draws the line through this one function.
+- Display only, as before: nothing priced reads it.
+
+Checked: `node scripts/book_prices_check.js` (PASS; its page checks now look for FD −114 and DK −110 shown as −112 with
+both logos and no price of their own, each price in the hover, and Pinny alone as −105). Not checked: on a phone.
+
 ## 2026-12-10 session (phone alerts: a tap opens the slip on the site, not the book's app)
 
 (Max, 12-10, of the entry below: "Not in the Novig app, for example, but to the website")

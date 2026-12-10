@@ -267,7 +267,9 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     let h = html([got.legs[0]]);
     console.log('     the line: ' + txt(tlb(h)).trim());
     ok(/other books/.test(tlb(h)) && /\(not in fair\)/.test(tlb(h)), 'the line is drawn under the leg and says "other books (not in fair)"');
-    ok(/logos\/fanduel\.png[^>]*> [−-]114/.test(tlb(h)) && /logos\/draftkings\.png[^>]*> [−-]110/.test(tlb(h)), 'each book\'s logo and its own no-vig price on the leg\'s side (FD −114, DK −110)');
+    // (Max, 12-9: "Just show the average of the other books. Equal is fine. And all logos")
+    ok(/class="lgbk lgavg">[−-]112<\/span>/.test(tlb(h)) && /logos\/fanduel\.png/.test(tlb(h)) && /logos\/draftkings\.png/.test(tlb(h)) && !/png[^>]*> [−-]11[04]/.test(tlb(h)), 'one number, the books\' equal average (FD −114, DK −110: −112), then every book\'s logo with no price of its own');
+    ok(/FD [−-]114 \(posted/.test(tlb(h)) && /DK [−-]110 \(posted/.test(tlb(h)), 'each book\'s own price in the hover');
     ok(/not part of the leg&#39;s fair value/.test(tlb(h)) && /posted [−-]127/.test(tlb(h)) && /Read from Pikkit 4 min ago/.test(tlb(h)), 'the hover: not part of the fair value, each posted price, how old the read is');
     ok(!/blend|lower of the two|books disagree|⚠/i.test(h), 'nothing about a blend, a lower price or a warning');
     ok(!/ old</.test(h), 'a read 4 minutes old: no age on the line');
@@ -276,7 +278,7 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     const fair = h.match(/<span class="tlf">.*?<\/span><span class="tlb">/)[0];
     ok(/fair<\/small> <b>[−-]112<\/b>/.test(fair) && !/fanduel|draftkings/.test(fair), 'the fair value beside it is the leg\'s own, with no sportsbook\'s logo after it');
     h = html([g.legs[2]]);
-    ok(/logos\/pinnacle\.png[^>]*> [−-]105/.test(tlb(h)), 'an Under shows the books\' Under (Pinny −105)');
+    ok(/class="lgbk lgavg">[−-]105<\/span>/.test(tlb(h)) && /logos\/pinnacle\.png/.test(tlb(h)), 'an Under shows the books\' Under (Pinny alone: −105)');
     h = html([got.legs[1]]);
     ok(/other books/.test(tlb(h)) && /≤10 /.test(tlb(h)) && /≤8 /.test(tlb(h)) && /No other book posts this leg&#39;s own line/.test(tlb(h)), 'no book on the line: the nearest lines, named as lines (≤10, ≤8)');
     ok(tlb(html([so.legs[0]])) === '' && tlb(html([{ text: 'A', fair: -110 }])) === '' && tlb(html([{ text: 'A', fair: -110, sharp: { ex: 0.5, warn: true } }])) === '', 'no note, soccer\'s mark, or an old blend\'s note with no prices: no line');
