@@ -184,9 +184,60 @@ async function server() {
   } finally { p.kill(); }
 }
 
+// A pass's rows on a real server, with PUSH_DRY_RUN (the notifications written to the log): a slip the owner has
+// 90% of its QK in on is not pushed, nor one he flagged; one with less in is (Max, 12-10: "If I have already bet it at
+// QK, (or within like 90%, don't push it.").
+async function bets() {
+  const ROOT = path.join(__dirname, '..');
+  const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-bets-'));
+  const PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${PORT}`, SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max',
+    DATABASE_URL: '', BOOK_PRICES: '0', PIKKIT_API: 'http://127.0.0.1:1', PUSH_DRY_RUN: '1', PUSH_BATCH_S: '1' });
+  for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
+  const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+  const call = async (method, url, body) => {
+    const r = await fetch(base + url, { method, headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    let j = {}; try { j = await r.json(); } catch (_) {}
+    return { s: r.status, j };
+  };
+  const run = async league => {
+    await call('GET', `/api/nba/novig-scan?league=${league}&now=1`);
+    for (let i = 0; i < 60; i++) { await sleep(300); if (!(await call('GET', `/api/nba/novig-scan?league=${league}`)).j.scanning) break; }
+    await sleep(1800);   // the batch
+  };
+  try {
+    for (let i = 0; ; i++) { try { await fetch(base + '/'); break; } catch (_) { if (i > 100) throw new Error('server did not start'); await sleep(200); } }
+    const s = await call('POST', '/api/push/subscribe', { sub: fakeSub(5), minEv: 5, books: ['kalshi'], sports: ['cfb', 'cbb'] });
+    ok(s.s === 200, 'the owner subscribes');
+    // The stub's slips: "Player owner 0" and "... 1" on each board, Pts o20.5 + 3s o2.5, QK 1u ($250), 6% and 7% EV.
+    const starts = Date.now() + 3 * 3600e3;
+    const legs = [{ stat: 'pts', side: 'over', line: 20.5 }, { stat: 'fg3m', side: 'over', line: 2.5 }];
+    const note = (id, board, i, extra) => Object.assign({ id, at: Date.now() - 60000, key: `${board}-owner-${i}`, board, player: `Player owner ${i}`, team: '',
+      label: 'Pts o20.5 + 3s o2.5', stake: 0, x: 3.6, fair: 200, starts, row: { key: `${board}-owner-${i}`, player: `Player owner ${i}`, label: 'Pts o20.5 + 3s o2.5', fair: 200, legs } }, extra || {});
+    // CFB: slip 0 has $230 in (92% of $250): not pushed. Slip 1 has $100 in (40%): pushed. Matched by board and key
+    // alone (their rows carry no legs here, so CBB's slips, the same legs and names, are not these bets).
+    const bare = (n, i) => Object.assign(n, { row: { key: n.key, player: n.player, label: n.label, fair: 200 } });
+    let r = await call('POST', '/api/nba/bet-ledger', { notes: [bare(note('pushbet0a', 'kalshicfb', 0, { stake: 230 })), bare(note('pushbet1a', 'kalshicfb', 1, { stake: 100 }))] });
+    ok(r.s === 200, 'two bets noted on the ledger');
+    await run('kalshicfb');
+    const cfb = p.out.split('\n').filter(l => /\[push dry\]/.test(l));
+    ok(cfb.length === 1 && /Player owner 1/.test(cfb[0]) && !/Player owner 0/.test(cfb[0]), 'the slip with 92% of its QK in is not pushed; the one with 40% is' + (cfb.length ? ': ' + cfb.join(' || ') : ': nothing pushed'));
+    // CBB: slip 0 flagged ("I bet", no dollars), noted on another board's key (matched by its legs); slip 1 nothing.
+    r = await call('POST', '/api/nba/bet-ledger', { notes: [note('pushflag0', 'kalshicfb', 0, { flag: true, key: 'elsewhere-0', board: 'kalshinba', player: 'Player owner 0', row: { key: 'elsewhere-0', player: 'Player owner 0', legs }, stake: 0 })] });
+    await sleep(31000);   // the ledger's index is built at most every 30 seconds
+    await run('kalshicbb');
+    const cbb = p.out.split('\n').filter(l => /\[push dry\]/.test(l)).slice(1);
+    ok(cbb.length === 1 && /Player owner 1/.test(cbb[0]) && !/Player owner 0/.test(cbb[0]), 'a flagged slip (matched by its legs, noted on another board) is not pushed' + (cbb.length ? ': ' + cbb.join(' || ') : ': nothing pushed'));
+  } finally { p.kill(); }
+}
+
 (async () => {
   await unit();
   await server();
+  await bets();
   console.log(fails ? `${fails} PUSH ALERT CHECK(S) FAILED` : 'ALL PUSH ALERT CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

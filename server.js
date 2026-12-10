@@ -1406,8 +1406,42 @@ function nvPhoneAlert(league, wide, row) {
   if (!NV_PUSH.on || wide || !row) return;
   try {
     NV_PUSH.consider(row, { book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide, out: nvOut(league, row),
-                            heading: NV_ALERTS.heading(row), game: nvGameName(league, row) });
+                            heading: NV_ALERTS.heading(row), game: nvGameName(league, row), bet: () => nvBetEnough(league, row) });
   } catch (e) { console.warn('Phone alert: ' + e.message); }
+}
+// Is this slip already bet, enough not to push it? (Max, 12-10: "If I have already bet it at QK, (or within like 90%,
+// don't push it.") The owner's ledger: his open bets on the same slip, by its board and key or by its legs on any book
+// (nvBetSig, as Pikkit's sync matches them), within 12 hours of its start. A flag ("I bet" with no dollars yet) is
+// taken as bet. Else his dollars in against the slip's QK $ (row.qk x $250, at its price now): PUSH_BET_SHARE (0.9) or
+// more of it is enough. Asked only for a slip that would otherwise be pushed; the index is built at most every 30 s.
+const NV_PUSH_SHARE = Number.isFinite(parseFloat(process.env.PUSH_BET_SHARE)) ? parseFloat(process.env.PUSH_BET_SHARE) : 0.9;
+let NV_PUSH_BETS = { at: 0, byKey: new Map(), bySig: new Map() };
+const nvRowSig = row => (row && row.player && Array.isArray(row.legs) && row.legs.length
+  ? nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L), text: nvLegText(L) })) }) : '');
+function nvPushBets() {
+  const now = Date.now();
+  if (now - NV_PUSH_BETS.at < 30000) return NV_PUSH_BETS;
+  const byKey = new Map(), bySig = new Map(), add = (m, k, b) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(b); };
+  for (const b of Object.values(nvLbGet('owner').ledger || {})) {
+    if (!b || b.res || !(b.at > now - 3 * 86400000)) continue;
+    if (b.starts && b.starts < now - 6 * 3600000) continue;
+    const e = { id: b.id, stake: Number(b.stake) || 0, flag: !!b.flag && !(Number(b.stake) > 0), starts: Number(b.starts) || 0 };
+    if (!(e.stake > 0) && !e.flag) continue;
+    add(byKey, b.key && b.board ? b.board + '|' + b.key : '', e);
+    add(bySig, nvBetSig(b) || (b.row ? nvRowSig(Object.assign({}, b.row, { player: b.row.player || b.player })) : ''), e);
+  }
+  return (NV_PUSH_BETS = { at: now, byKey, bySig });
+}
+function nvBetEnough(league, row) {
+  const I = nvPushBets(), starts = Number(row.starts) || 0, seen = new Map();
+  for (const e of [...(I.byKey.get(league + '|' + row.key) || []), ...(I.bySig.get(nvRowSig(row)) || [])]) {
+    if (starts && e.starts && Math.abs(e.starts - starts) > 12 * 3600000) continue;   // another day's game
+    seen.set(e.id, e);
+  }
+  if (!seen.size) return false;
+  if ([...seen.values()].some(e => e.flag)) return true;
+  const inn = [...seen.values()].reduce((t, e) => t + e.stake, 0), qk = (Number(row.qk) || 0) * 250;
+  return qk > 0 ? inn >= NV_PUSH_SHARE * qk : inn > 0;
 }
 {
   const p = NV_PUSH.status();

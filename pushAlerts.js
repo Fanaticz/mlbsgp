@@ -17,8 +17,10 @@
 //                        alerts on again. Never logged or sent to a page (the public key is, as it must be).
 //   VAPID_SUBJECT        who the push services may write to: PUBLIC_URL / Railway's address, else a mailto.
 //   PUSH_BATCH_S         seconds a phone's new slips are held to go as one notification: 30
+//   PUSH_DRY_RUN         1 to write would-be notifications to the log and send nothing
 //   PUSH_MAX_HOUR        most notifications a phone gets in an hour: 12
 //   PUSH_MIN_EV          a new phone's Min EV, in %: 10 (each phone changes its own)
+//   PUSH_BET_SHARE       (server.js nvBetEnough) a slip with this share of its QK $ already bet is not pushed: 0.9
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -46,6 +48,7 @@ function settings(env) {
     batch: Math.max(0, num(env.PUSH_BATCH_S, 30)),
     perHour: Math.max(1, Math.round(num(env.PUSH_MAX_HOUR, 12))),
     minEv: num(env.PUSH_MIN_EV, 10),
+    dry: /^(1|true|yes|on)$/i.test(String(env.PUSH_DRY_RUN || '').trim()),
   };
 }
 
@@ -106,6 +109,7 @@ function create(opts) {
   async function send(id, msg) {
     const ph = P.phones[id];
     if (!ph) return false;
+    if (S.dry) { log(`[push dry] ${ph.name || id}: ${msg.title} | ${String(msg.body).split('\n').join(' / ')}`); pushed++; return true; }
     try {
       await wp.sendNotification(ph.sub, JSON.stringify(msg), { TTL: 15 * 60, urgency: 'high', topic: msg.topic });
       pushed++; lastError = null;
@@ -162,10 +166,13 @@ function create(opts) {
     if (row.rough) return 'rough fair value';
     if (info.out) return 'player out';
     if (SENT.slips[id + '|' + info.book + '|' + row.key]) return 'already sent';
+    // (asked last: it reads the ledger) bet already, at 90% of its QK or more, or flagged (Max, 12-10). Not kept as
+    // sent: a slip he has not bet enough of is still pushed later, if it is still over the bar.
+    if (typeof info.bet === 'function' ? info.bet() : info.bet) return 'already bet';
     return null;
   }
 
-  // A row a pass priced. info: { book, sport, game, heading, out, wide }
+  // A row a pass priced. info: { book, sport, game, heading, out, wide, bet (true, or a function saying, that it is bet already) }
   function consider(row, info) {
     if (!on || !row || !info || info.wide) return;
     const ids = Object.keys(P.phones);

@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-10 session (phone alerts: not for a slip already bet)
+
+(Max, 12-10: "If I have already bet it at QK, (or within like 90%, don't push it.")
+
+- `server.js nvBetEnough`, `nvPushBets`, `nvRowSig`: before a slip is pushed, the owner's ledger is asked for his open
+  bets on it: the same board and key, or the same legs and player on any book (`nvBetSig`, as Pikkit's sync matches
+  them; a note's own row's legs where the note has none), within 12 hours of its start. A flag ("I bet", no dollars
+  yet) counts as bet. Else the dollars in against the slip's QK $ (`row.qk` x $250, at its price now): `PUSH_BET_SHARE`
+  (0.9) or more is not pushed. The index of open bets is built at most every 30 seconds, and only asked for a slip
+  that would otherwise be pushed. A slip held back this way is not marked sent: with less in, it can still go later.
+  Where one bet is on the ledger twice (a note and a book's own entry not joined), its dollars count twice, so a slip
+  may be held back a little early.
+- `pushAlerts.js`: `verdict` asks `info.bet` last ("already bet"); `PUSH_DRY_RUN=1` writes would-be notifications to
+  the log and sends nothing.
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS; new: on a real server.js with the stub's Kalshi
+CFB and CBB passes, a slip with $230 in of its $250 QK is not pushed and one with $100 in is; a slip flagged on
+another board, matched by its legs, is not pushed). Not checked: Pikkit's synced dollars and Kalshi / Polymarket
+account bets on the live ledger (they are ledger entries of the same shape, read the same way).
 ## 2026-12-10 session (phone alerts: the owner's only)
 
 (Max, 12-10: "Hide this for everyone but owner")

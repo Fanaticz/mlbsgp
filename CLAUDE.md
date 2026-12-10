@@ -108,7 +108,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   for the NBA, NFL and NHL; each read is marked with its league.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
-  `PUSH_MAX_HOUR` (12), `PUSH_MIN_EV` (10, a new phone's bar).
+  `PUSH_MAX_HOUR` (12), `PUSH_MIN_EV` (10, a new phone's bar), `PUSH_BET_SHARE` (0.9: a slip with that share of its QK $
+  already bet, or flagged, is not pushed), `PUSH_DRY_RUN=1` (to the log only).
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
