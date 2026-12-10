@@ -59,30 +59,30 @@ const srv = http.createServer((req, res) => {
       localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k'); localStorage.setItem('nvFlagged1', '1');
       localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'nba', minev: 0 })); localStorage.setItem('nbaPxScan', JSON.stringify({ league: 'pxnba', minev: 0 })); localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 0 })); });
     const flags = p => p.evaluate(() => JSON.parse(localStorage.getItem('nbaScanMyBets') || '[]').filter(b => b.flag));
-    // the Novig tab, its slip opened
+    // the Novig tab, its slip opened (its own page on a phone since 12-10: #sheet)
     const tab = async q => {
       const p = await ctx.newPage(); p.on('pageerror', e => errs.push('tab: ' + String(e).slice(0, 300)));
       await p.goto(base + '/nba_scan.html' + (q || ''));
       await p.waitForSelector('#status .ln', { timeout: 15000 }); await p.waitForTimeout(300);
       if (!(await p.$('.row.slip'))) return p;   // (none: a slip swiped away)
-      if (!(await p.$('.row.slip .det'))) { await p.click('.row.slip .slab'); await p.waitForSelector('.row.slip .det', { timeout: 5000 }); }
+      if (!(await p.$('#sheet [data-nadd]'))) { await p.click('.row.slip .slab'); await p.waitForSelector('#sheet [data-nadd]', { timeout: 5000 }); }
       return p;
     };
     const tabState = p => p.$eval('.row.slip', e => ({ has: e.classList.contains('has'), mine: ((e.querySelector('.mine') || {}).textContent || '').trim(),
-      btn: ((e.querySelector('[data-nadd]') || {}).textContent || '').trim() }));
+      btn: ((document.querySelector('#sheet [data-nadd]') || {}).textContent || '').trim() }));
     const cmp = async () => {
       const p = await ctx.newPage(); p.on('pageerror', e => errs.push('compare: ' + String(e).slice(0, 300)));
       await p.goto(base + '/best.html');
       await p.waitForSelector('.slip[data-k]', { timeout: 15000 });
-      if (!(await p.$('.slip [data-note]'))) { await p.click('.slip[data-k] .slab'); await p.waitForSelector('.slip [data-note]', { timeout: 5000 }); }
+      if (!(await p.$('#sheet [data-note]'))) { await p.click('.slip[data-k] .slab'); await p.waitForSelector('#sheet [data-note]', { timeout: 5000 }); }
       return p;
     };
     const cmpState = p => p.$eval('.slip[data-k]', e => ({ has: e.classList.contains('has'), mine: ((e.querySelector('.mine') || {}).textContent || '').trim(),
-      btn: ((e.querySelector('[data-note]') || {}).textContent || '').trim() }));
+      btn: ((document.querySelector('#sheet [data-note]') || {}).textContent || '').trim() }));
 
     // 1. flagged on the Novig tab
     let t = await tab();
-    await t.click('[data-nadd]'); await t.waitForTimeout(400);
+    await t.click('#sheet [data-nadd]'); await t.waitForTimeout(400);
     let fl = await flags(t), s = await tabState(t);
     ok(fl.length === 1 && fl[0].key === 'nv1' && fl[0].board === 'nba', 'the tab keeps one flag on nba/nv1: ' + JSON.stringify(fl.map(b => [b.board, b.key])));
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the tab shows it: ' + JSON.stringify(s));
@@ -102,7 +102,7 @@ const srv = http.createServer((req, res) => {
 
     // 3. taken off on Compare: gone from the device's list, the ledger told, the row plain
     const id = fl[0].id;
-    await c.click('.slip [data-note]'); await c.waitForTimeout(400);
+    await c.click('#sheet [data-note]'); await c.waitForTimeout(400);
     fl = await flags(c); s = await cmpState(c);
     ok(!fl.length, 'Compare: the flag is gone from the list');
     ok(DELS.includes(String(id)), 'Compare: the ledger is asked to drop it: ' + JSON.stringify(DELS));
@@ -117,20 +117,20 @@ const srv = http.createServer((req, res) => {
     await x.close();
 
     // 5. the reverse: flagged on Compare, shown on the tab, taken off on the tab
-    await c.click('.slip [data-note]'); await c.waitForTimeout(400);
+    await c.click('#sheet [data-note]'); await c.waitForTimeout(400);
     fl = await flags(c);
     ok(fl.length === 1 && fl[0].key === 'nv1' && fl[0].board === 'nba', 'Compare flags the best book\'s row (Novig nba/nv1): ' + JSON.stringify(fl.map(b => [b.board, b.key])));
     await c.close();
     t = await tab(); s = await tabState(t);
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the tab shows Compare\'s flag: ' + JSON.stringify(s));
-    await t.click('[data-nadd]'); await t.waitForTimeout(400);
+    await t.click('#sheet [data-nadd]'); await t.waitForTimeout(400);
     ok(!(await flags(t)).length, 'the tab takes it off');
     await t.close();
     // flagged on the ProphetX tab: green on the Novig tab too
-    x = await tab('?px=1'); await x.click('[data-nadd]'); await x.waitForTimeout(400); await x.close();
+    x = await tab('?px=1'); await x.click('#sheet [data-nadd]'); await x.waitForTimeout(400); await x.close();
     t = await tab(); s = await tabState(t);
     ok(s.has && s.btn === 'I bet ✓', 'flagged on ProphetX\'s tab, the Novig tab shows it: ' + JSON.stringify(s));
-    await t.click('[data-nadd]'); await t.waitForTimeout(400);
+    await t.click('#sheet [data-nadd]'); await t.waitForTimeout(400);
     ok(!(await flags(t)).length, 'the Novig tab takes the ProphetX tab\'s flag off');
     await t.close();
     c = await cmp(); s = await cmpState(c);

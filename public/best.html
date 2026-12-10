@@ -309,23 +309,24 @@ const BOOKS = Object.keys(BK);
 // The books with a board for this sport, as the server says (CBB has no ProphetX; NHL is Novig and Kalshi): the columns.
 const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
-let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
-// the Sort control, as the book tabs' (Max, 12-8: "Groups sort by best EV by default; add a Sort control"); the cards with
-// no slip at Min EV shown (BELOWALL); the cards whose slips under Min EV are shown (BELOW, this visit only)
-let SORT = "ev", BELOWALL = false;
+let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
+// the Sort control, as the book tabs' (Max, 12-8: "Groups sort by best EV by default; add a Sort control")
+let SORT = "ev";
 // A name typed in the filter shows everything of that name: its cards with no slip at Min EV, and every card's slips
-// under Min EV, unfolded (Max, 12-8: "a search should show all legs, regardless of min EV in box").
+// under Min EV (Max, 12-8: "a search should show all legs, regardless of min EV in box"). Without one, neither is
+// listed (Max, 12-10: "remove the 'show 3 below min EV' button. only show all the legs if i search that player").
 const SEARCHING = () => !!document.getElementById("search").value.trim();
-const BELOW = new Set();
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl", "soccer"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
   if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 // A PC: the frame 1100px or wider gets two panes, the list and the ticket of the slip picked (SEL, kept by its key
-// through every poll); under that, the list alone with the slip opened in place (OPEN). As on the book tabs (Max, 12-8).
+// through every poll); under that, the list alone, and a tap opens the slip as a page of its own (sheetOf, 12-10). As on the book tabs.
 const DESKQ = matchMedia("(min-width:1100px)"), PHONEQ = matchMedia("(max-width:760px)");
 const DESK = () => DESKQ.matches;
 let SEL = null, TKHTML = "";
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
-const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
+// FanDuel and DraftKings are left out too (Max, 12-10: "remove FD and DK from the sportsbook list. they will never pull"):
+// Pikkit never gives a price from either, so their lines only ever said "no price".
+const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$|fan\s*duel|draft\s*kings/i.test(String(b.book || "").trim());
 const PKBUSY = new Set(), PKMSG = new Map();
 // A Bet refused for its price ("not bet: Kalshi now pays 3.71x ...") keeps when it was said and on which book (MSGAT, server ms). The card's
 // price is the one the refusal found (the server puts that row on the board); once the slip has been priced again
@@ -340,8 +341,11 @@ function msgOf(k, c) {
 // A Fetch PM or Fetch Pikkit the server is still doing after its 25 s answer (Max, 12-5: "No connection?"): "pm|" or
 // "pk|" + the slip's key -> when asked. Each read of the board (late) says when it ended, and why not if it failed.
 const WAIT = new Map();
-function pkPanel(c) {
+// bare: the slip's page, where Fetch all asks Pikkit and the "Other prices" tiles say "Not fetched": the box only once
+// Pikkit has answered, and without its button.
+function pkPanel(c, bare) {
   const e = c.pikkit, x = c._best ? c._best.x : null, p = fairP(c);
+  if (bare && !e) return "";
   const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
   const top = Math.max(0, ...got.map(b => b.x || 0));
   const rows = got.map(b => {
@@ -355,7 +359,7 @@ function pkPanel(c) {
   // Fetch Pikkit in the box it fills (Max, 12-8: "Fetch Pikkit goes inside the Pikkit box (replacing 'Not asked yet:
   // press Fetch Pikkit')"), its message under the books, as on the book tabs
   const k = rk(c), said = PKMSG.get(k) ? `<div class="vmsg">${esc(PKMSG.get(k))}</div>` : "";
-  return `<div class="pk pkbox"><div class="pkt"><div><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at, "ago") : ""}</div>${e ? "" : `<div class="pknone">Not fetched yet</div>`}</div>${pkBtn(c)}</div>` +
+  return `<div class="pk pkbox"><div class="pkt"><div><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at, "ago") : ""}</div>${e ? "" : `<div class="pknone">Not fetched yet</div>`}</div>${bare ? "" : pkBtn(c)}</div>` +
     (got.length ? `<div class="r hd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` + rows :
       e ? `<div class="r"><small style="grid-column:1/-1">${esc(e.why || "No sportsbook prices these legs together")}</small></div>` : "") + said + `</div>`;
 }
@@ -718,19 +722,11 @@ function actsOf(c) {
 // "Fetch PM sits in the Polymarket venue cell"; the last venue's where the sport has no Polymarket).
 const venues = c => venueList({ books: c.books || {}, names: BK, order: bks(), p: fairP(c), x: 0, now: serverNow(),
   link: (b, e, t) => link(c, b, e, t), fetch: pmBtn(c), fetchIn: "polymarket", msg: "", mark: c._best && !isOldE(c._best) ? c._best.b : null });
-// The opened slip (a phone, a window under 1100px): its legs; its buttons, the book tabs' two rows ("I bet" or the stake
-// box on the left and the bet on the right, then Discord and ↻); the venues with Fetch PM; Pikkit's box with Fetch Pikkit.
-function detail(c) {
-  const k = rk(c), a = actsOf(c), msg = msgOf(k, c);
-  const inner = a.form ? a.primary : a.ibet || a.primary ? (a.ibet || "<span></span>") + (a.primary || "<span></span>") : "";
-  return `<div class="det">${legsOf(c)}<div class="acts">${inner ? `<div class="a1">${inner}</div>` : ""}<div class="a2 a2n">${a.dc || "<span></span>"}${reBtn(c, "↻")}</div>` +
-    `${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>${venues(c)}${pkPanel(c)}</div>`;
-}
 // A slip's row, as on the book tabs (utils/rows.css, utils/slipview.js): the bet (the r under it, tonight's NHL line, the
 // age on a phone), fair, the best price with its book's logo (green on a play only), EV and the growth under it, the
-// stake, the price's age (a PC; amber when stale), the arrow. A phone opens it in place; a PC picks it for the ticket.
+// stake, the price's age (a PC; amber when stale), the arrow. A phone opens it as a page (sheetOf); a PC picks it for the ticket.
 function slipRow(c, last, lo) {
-  const best = c._best, p = fairP(c), k = rk(c), open = OPEN.has(k) && !DESK();
+  const best = c._best, p = fairP(c), k = rk(c);
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
   const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
   const rTag = rTxt(c) ? `<span class="rused" title="The correlation of the legs the fair value was built with">${rTxt(c)}</span>` : null;
@@ -747,7 +743,7 @@ function slipRow(c, last, lo) {
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
     `<div class="c csz" title="Quarter Kelly at $${UNIT} a unit"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${size > 0 ? sizeSub(c, size, qk) : ""}</div>` +
     ageCellHtml({ at: best ? best.at / 1000 : 0 }, old, serverNow()) +
-    `<div class="chev">${DESK() ? "›" : open ? "▾" : "▸"}</div>` + (open ? detail(c) : "") + `</div>`;
+    `<div class="chev">›</div></div>`;
 }
 // The ticket (a PC): the slip picked, as the book tabs' (utils/slipview.js ticketHtml), at its best price. Drawn again
 // only when its words change, and not while a stake is typed in it, so a poll never makes it flicker or lose what is
@@ -777,6 +773,60 @@ function drawTicket() {
   const top = el.scrollTop;
   el.innerHTML = html; TKHTML = html; el.scrollTop = top;
   wire(el);
+}
+// ── The slip's own page (a phone; utils/slipview.js sheetHtml), at the slip's best price, as its ticket ──
+const SIBS = new Map();
+const legNames = c => [...(c.legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => teamLegs(legName(L), c));
+// Pikkit's best sportsbook for the slip, the last tile of "Other prices"
+function pkTile(c) {
+  const e = c.pikkit;
+  if (!e) return null;
+  const got = (Array.isArray(e.books) ? e.books : []).filter(b => b.x > 1 && pkSportsbook(b)).sort((a, b) => b.x - a.x);
+  if (!got.length) return { val: "—", sub: e.why ? "no price" : "none price it", tip: e.why || "" };
+  const p = fairP(c), b = got[0];
+  return { val: amx(b.x), sub: `${esc(String(b.book).split(/\s+/)[0])}${p ? " · " + pct(p * b.x - 1) : ""}`, best: !!c._best && b.x > c._best.x + 1e-9, tip: got.map(o => o.book + " " + amx(o.x)).join(", ") };
+}
+// Fetch all: Fetch PM (the four prediction markets) and Fetch Pikkit (the sportsbooks), at once
+const fallBtn = c => { const k = rk(c), busy = BUSY.has(k) || PKBUSY.has(k);
+  return `<button type="button" data-fall="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again, asks the prediction markets for these legs (Fetch PM) and Pikkit for the sportsbooks' prices (Fetch Pikkit). Nothing is bet.">${busy ? "Fetching…" : "Fetch all"}</button>`; };
+function sheetOf(k) {
+  const c = S && S.rows.find(r => rk(r) === k);
+  if (!c) return null;
+  c._best = c._best || bestOf(c);
+  const best = c._best, p = fairP(c), qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = playOf(c), a = actsOf(c);
+  const on = Math.round(onName(c.player).on), room = size > 0 ? roomOf(c) : 0;
+  // the bet: Novig's and ProphetX's "Open on Novig · $230 left" (the price is on the page already)
+  let primary = a.primary;
+  if (!a.form && best && !old) { const h = hrefOf(c, best.b, best);
+    if (h) primary = `<a class="ab${play ? " go" : ""}" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]}${room > 0 ? " · $" + room.toLocaleString() + (on > 0 ? " left" : "") : ""}</a>`; }
+  const sibs = (SIBS.get(k) || []).filter(o => rk(o) !== k && o._best).map(o => {
+    const ob = o._best, oq = Math.round(qkAt(fairP(o), ob.x) * UNIT), r = oq > 0 ? roomOf(o) : 0;
+    return { k: rk(o), legs: legNames(o), ev: pct(ob.ev), evCls: playOf(o) ? "pos" : ob.ev < 0 ? "neg" : "",
+      sub: `${BK[ob.b]} ${amx(ob.x)} · fair ${am(o.fair)}${Number.isFinite(o.r) ? " · " + rTxt(o) : ""}`,
+      size: !(oq > 0) ? "" : r < 1 ? "full" : r < oq ? `$${r.toLocaleString()} left` : `$${oq.toLocaleString()}` };
+  });
+  const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
+  return sheetHtml({
+    title: gameFull(c), sub: [c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "), rescan: reBtn(c, "↻ Rescan"),
+    pills: legNames(c), book: best ? BK[best.b] : "Best", price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
+    ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
+    fair: am(c.fair), floor: MINEV > 0 && p > 0 ? amx((1 + MINEV / 100) / p) : "", floorLbl: `${MINEV}% floor`,
+    stake: { qk: size, left: room, on, units: qk > 0 ? +qk.toFixed(2) : 0, wins: size > 0 && best ? size * (best.x - 1) : 0, mine: mineOf(c) },
+    legs: legsOf(c),
+    legRows: [Number.isFinite(c.r) ? ["Pair correlation (r)", rTxt(c).replace(/^r /, "")] : null, [Number.isFinite(c.r) ? "Fair, with correlation" : "Fair", am(c.fair)],
+      ["Priced", !best ? "no price" : old ? `<span class="stale">${ago(serverNow() - best.at, "ago")} · rescan first</span>` : ago(serverNow() - best.at, "ago")]].filter(Boolean),
+    sibs,
+    // every book here, the best fresh one marked (Compare's page has no book of its own)
+    prices: venueTiles({ books: c.books || {}, names: BK, order: bks(), p, x: 0, now: serverNow(), link: (b, e, t) => link(c, b, e, t),
+      mark: best && !old ? best.b : null, msg: MSG.get(k) || PKMSG.get(k) || "", pikkit: pkTile(c) }),
+    fetchAll: fallBtn(c), pikkit: pkPanel(c, true),
+    primary, primaryCls: a.form ? "a1" : "", ibet: a.ibet, dc: a.dc, msg: msgOf(k, c) });
+}
+function drawSheet() {
+  if (!SHEET.k || DESK()) return sheetDraw(null);
+  const html = sheetOf(SHEET.k);
+  if (!html) { sheetDraw(null); return sheetClose(); }   // gone from the board: back to the list
+  sheetDraw(html, wire);
 }
 // The header, the same on every sport (Max, 12-8: "All of those words at the top are annoying. Make them consistent
 // so it doesn't look unorganized"). First line: the four books, always in the same order and the same place, each
@@ -869,7 +919,7 @@ function render1() {
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
-  const shown = list.concat(BELOWALL || SEARCHING() ? low : []);
+  const shown = list.concat(SEARCHING() ? low : []);
   // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
   // one picked is gone from the list (Max: "On load, select the top slip").
   if (DESK()) {
@@ -879,7 +929,7 @@ function render1() {
   if (!list.length && !low.length) {
     el.innerHTML = `<div class="empty">${S.rows.length ? (q ? "No slip for that name." : "No slip here has a price and a fair value.") :
       `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
-    CARDS = []; SEL = null; drawTicket(); return;
+    CARDS = []; SEL = null; SIBS.clear(); drawTicket(); drawSheet(); return;
   }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
@@ -888,14 +938,20 @@ function render1() {
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
+      belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
-  el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? "" : belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL)) + (BELOWALL || SEARCHING() ? low.map(card).join("") : "");
+  // each listed slip's card, as listed: the slip's page's "Other slips in this group"
+  SIBS.clear();
+  for (const d of shown) { const cs = cardShown(d.slips, d.below, !d.slips.length || SEARCHING(), c => c._best.ev); for (const c of cs) SIBS.set(rk(c), cs); }
+  // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
+  // player below min EV hidden: … · Show", is gone: Max, 12-10)
+  el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? low.map(card).join("") : "");
   CARDS = shown.map(d => d.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   wire(el);
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
   drawTicket();
+  drawSheet();
   if (!PHONEQ.matches) document.documentElement.style.setProperty("--tb", document.getElementById("controls").offsetHeight + "px");
 }
 // The handlers of a list or a ticket just drawn (render, drawTicket).
@@ -906,7 +962,7 @@ function wire(root) {
     if (e.target.closest("a, button, input, .det")) return;
     const k = r.dataset.k;
     if (DESK()) { if (SEL !== k) { SEL = k; render(); } return; }
-    OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render();
+    sheetOpen(k);   // a phone or a narrow window: the slip's own page (utils/slipview.js; Max, 12-10)
   });
   root.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
   root.querySelectorAll("[data-rsk]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.rsk); if (c && !rsWhere(b.dataset.rsk)) rescan([c], c.player || legText(c.label)); });
@@ -915,8 +971,7 @@ function wire(root) {
   root.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
   root.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
   root.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
-  root.querySelectorAll("[data-bt]").forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.bt; BELOW.has(k) ? BELOW.delete(k) : BELOW.add(k); render(); });
-  root.querySelectorAll("[data-lowall]").forEach(b => b.onclick = e => { e.stopPropagation(); BELOWALL = !BELOWALL; render(); });
+  root.querySelectorAll("[data-fall]").forEach(b => b.onclick = e => { e.stopPropagation(); if (!BUSY.has(b.dataset.fall)) fetchPm(b.dataset.fall); if (!PKBUSY.has(b.dataset.fall)) fetchPk(b.dataset.fall); });
   // Novig's app link on a phone is opened from the top window: this page sits in a frame on the main page, and iOS
   // does nothing with a novigapp:// link tapped inside a frame (Max, 12-4: "Novig links don't work"). As the scanner tabs do.
   root.querySelectorAll('a[href^="novigapp:"]').forEach(a => a.onclick = e => {
@@ -929,11 +984,12 @@ function wire(root) {
     // (on a tap only: the redraw that gives the box its focus back while typing must not select what is typed)
     i.onclick = e => { e.stopPropagation(); setTimeout(() => { try { i.select(); } catch (_) {} }, 0); };
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
-      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts, .tka");
+      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts, .tka, .sha1");
       const bb = row && row.querySelector("[data-bet]");
       if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;};
     // (the ticket is held still while its box has the focus: drawn again once it is left)
     if (i.closest("#ticket")) i.onblur = () => setTimeout(() => { if (!document.getElementById("ticket").contains(document.activeElement)) drawTicket(); }, 150);
+    if (i.closest("#sheet")) i.onblur = () => setTimeout(() => { if (!document.getElementById("sheet").contains(document.activeElement)) drawSheet(); }, 150);
   });
 }
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
@@ -1156,7 +1212,7 @@ document.getElementById("rescan").onclick = async () => {
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
   SPORT = b.dataset.sport; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
-  BELOW.clear(); BELOWALL = false; SEL = null;
+  SHEET.k = null; SEL = null;
   const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
   if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }
   else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
@@ -1185,6 +1241,7 @@ document.getElementById("morebox").addEventListener("click", e => { if (e.target
 placeMore();
 PHONEQ.addEventListener("change", placeMore);
 DESKQ.addEventListener("change", render);   // a window made wider or narrower: the two panes, or the list alone
+sheetInit(render);   // a slip's own page on a phone (utils/slipview.js)
 poll();
 setTimeout(posLoad, 1500);
 </script>

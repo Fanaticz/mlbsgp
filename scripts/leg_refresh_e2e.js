@@ -309,7 +309,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     const dn6 = (one.j.rows || []).find(y => y.key === downRow.key);
     ok(all && dn6 && dn6.legs[0].p === 0.30 && dn6.ev < 0.03 && downRow.ev >= 0.03 && !all.rows.some(y => y.key === downRow.key),
       `All, min=3: the slip stored at +${(100 * downRow.ev).toFixed(1)}% that the refresh moved to ${dn6 ? (100 * dn6.ev).toFixed(1) : '?'}% is not`);
-    ok(all && one.j.oldH === 3 && all.oldH === 3, `the Novig tab's answers carry Compare's hours (oldH ${one.j.oldH}, All ${all && all.oldH})`);
+    ok(all && one.j.oldH === 1 && all.oldH === 1, `the Novig tab's answers carry Compare's hours (oldH ${one.j.oldH}, All ${all && all.oldH})`);
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
     for (const s of servers) console.log(s.out.slice(-3000));

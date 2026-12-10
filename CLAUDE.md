@@ -85,7 +85,7 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `KEEPALIVE=0` makes the Python clients open a new connection for every request (`keepalive.py`).
   `NV_WARM=0` stops the owner's Bet keeping a spare Python ready.
 - `BOOKS_CACHE_S` (300): how long a Fetch PM keeps Kalshi's and Polymarket's lists of markets; 0 reads them every ask.
-- `COMPARE_MAX_AGE_H` (3): Compare does not show a price older than this many hours.
+- `COMPARE_MAX_AGE_H` (1; 3 until 12-10): Compare and the book tabs do not show a price older than this many hours.
 - How much each book asks a pass (12-8; `rules.BUDGETS`, each an environment variable of the same name): no board
   has a count of slips; every slip is ranked one way (`book_util.rank_slips`) and asked until the book's budget is spent.
   `NOVIG_NFL_PASS_MIN` (25), `NOVIG_NHL_PASS_MIN` (15): Novig's NFL and NHL pass time boxes (its other boards ask everything). `KALSHI_NEW_A_DAY` (700) and

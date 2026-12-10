@@ -53,14 +53,17 @@ const srv = http.createServer((req, res) => {
       'at −1% or better, or no EV yet, are rescanned; −3% is not');
     ok(await W([{ k: 'd', ev: -0.03 }, { k: 'f', ev: -0.2 }]) === 'd,f', 'a card with none at −1% or better is rescanned whole');
     ok(await W([{ k: 'a', ev: -0.5, _best: { ev: 0.02 } }, { k: 'b', ev: 0.1, _best: { ev: -0.04 } }], true) === 'a', "Compare's slips by their best price's EV");
-    await page.click('[data-lowall]').catch(() => {});   // Hart's card has no slip at Min EV: shown under the line
+    await page.fill('#search', 'Josh Hart');   // Hart's card has no slip at Min EV: listed only when his name is searched (12-10)
     await page.waitForTimeout(500);
     const keys = await page.$$eval('button[data-rp]', els => Object.fromEntries(els.map(e => [e.dataset.rp, JSON.parse(e.dataset.keys)])));
     const card = who => 'n|' + who.toLowerCase();
-    const bk = keys[card('Jalen Brunson')] || [];
-    ok(bk.join(',') === 'nba|k1,nba|k2,nba|k3', "Brunson's Rescan: his three slips at −1% or better, not −3% and −12%: " + JSON.stringify(keys));
     const hk = keys[card('Josh Hart')] || [];
     ok(hk.length === 2, "Hart's Rescan, no slip at −1% or better: both his slips: " + JSON.stringify(hk));
+    await page.fill('#search', '');
+    await page.waitForTimeout(500);
+    const keys2 = await page.$$eval('button[data-rp]', els => Object.fromEntries(els.map(e => [e.dataset.rp, JSON.parse(e.dataset.keys)])));
+    const bk = keys2[card('Jalen Brunson')] || [];
+    ok(bk.join(',') === 'nba|k1,nba|k2,nba|k3', "Brunson's Rescan: his three slips at −1% or better, not −3% and −12%: " + JSON.stringify(keys2));
     await page.close();
   } finally { await browser.close(); srv.close(); }
   console.log(fails ? `${fails} RESCAN FLOOR CHECK(S) FAILED` : 'ALL RESCAN FLOOR CHECKS PASS');

@@ -1,5 +1,57 @@
 # Changes
 
+## 2026-12-10 session (a slip opens as its own page; no "below min EV" button; no FanDuel or DraftKings under Pikkit; an hour's age limit)
+
+(Max, 12-10, with two mock-ups of a slip's page: "remove the "show 3 below min EV" button. only show all the legs if i
+search that player. trying to make it feel less cluttered. remove FD and DK from the sportsbook list. they will never
+pull ... i was kinda brainstorming what it would look like to click into a bet instead of everthing expanding 3 times. i
+like this besides the ability to scroll through differnt Joe bets at the top." Then: "also, if a bet is older than an
+hour, we can remove it from the board, no need to show it until next refresh", and of TOR @ MIL at +8.9% on Compare and
+−0.5% on the Novig tab: "Why isn't this consistent across boards".)
+
+Every tab: the four book tabs (`nba_scan.html`) and Compare (`best.html`).
+
+- **A slip opens as a page of its own on a phone** (and any window under 1100px), in place of unfolding under its row.
+  `utils/slipview.js sheetHtml` draws it, `sheetOpen` / `sheetClose` / `sheetDraw` keep it (`SHEET.k`, a history entry
+  so the phone's back gesture closes it, Escape too), `venueTiles` draws "Other prices". Top to bottom, as the mock-ups:
+  back, the name and game, Rescan; the legs as pills; the price and the edge, with breakeven (fair), the Min EV floor
+  and now; the stake (what is in, a bar of it against the QK $, what is left; or the QK $ and what it wins); the legs with
+  their fair values, r, priced; "Other slips in this group" (the card's other listed slips, each a tap into its own page;
+  the legs it shares with the open slip dimmed); "Other prices", a tile a book and one for Pikkit's best sportsbook, with
+  one **Fetch all** (Fetch PM and Fetch Pikkit together; Pikkit's table under the tiles once it has answered); and the
+  bet, "I bet" and Discord held at the foot. No "Slip 1 of 4" or arrows at the top (Max: all but that). Each page builds
+  it from its own pieces: `nba_scan.html sheetOf` from the row's `ACTS` (a slip no longer listed is drawn once more for
+  them, so the page stays open), `best.html sheetOf` from `actsOf`. A PC keeps its ticket beside the list, unchanged.
+  The row's arrow is `›` on a phone too. Compare's `detail()` is gone; the book tabs' stays for the plain-row view only.
+- **No "Show N below min EV" button, and no "N players below min EV hidden · Show" line.** A card lists only its slips
+  at Min EV; the rest, and the cards with none, are listed only while the name filter finds them (`belowFold`, `cardShown`;
+  `BELOW`, `BELOWALL` and their handlers gone on both pages).
+- **On the book tabs, a card's slips under Min EV list a stale price under the fresh ones** (`belowOrder`), the order
+  its header picks its EV by (`pcBest`). The TOR @ MIL card searched on the Novig tab said −0.5% (its best fresh slip)
+  over a list that began +2.3% (33 minutes old).
+- **FanDuel and DraftKings are left out of "Sportsbooks via Pikkit"** on both pages (`pkSportsbook`): Pikkit never gives
+  a price from either, so their lines only said "no price". The server still asks Pikkit as before.
+- **An hour, not 3, is the age past which a price is not shown** (`server.js NV_BEST_OLD_H`; `COMPARE_MAX_AGE_H` still
+  changes it). Compare and the book tabs both read it (`oldH`), so a slip last priced over an hour ago is off every board
+  until a pass or a Fetch prices it again.
+
+Why TOR @ MIL differed, and what is not changed: Compare joins every board's row for the same legs and every price kept
+for them (`server.js`, the `/api/nba/best` groups: `nvBooksOf(..., true)`), so its +163 at Novig on TOR ML · o224.5 can
+come from a Fetch PM asked on the Kalshi row (where the $199.98 is) though the Novig board never built that slip. The Novig
+tab lists only its own board's slips, so that slip and its "In:" line are not there. Left as is: a tab is its book's board.
+
+Checked: `node scripts/tab_line_cards_check.js` (Bet buttons read off each slip's page in turn), `flag_carry_check.js`
+("I bet" on the slip's page, both pages), `rescan_floor_check.js` (Hart's card found by name), `push_alerts_check.js` (a
+phone alert opens the slip's page), `leg_fair_e2e.js` (the age limit at an hour), `leg_refresh_e2e.js`, `bet_seen_check.js`,
+`name_filter_check.js`, `page_top_check.js`, `price_link_check.js`, `compare_speed_check.js`, `compare_switch_check.js`,
+`compare_unders_check.js`, `compare_line_cap_check.js`, `bet_refused_check.js`, `fetch_pm_check.js`, `notes_sync_check.js`,
+`bet_books_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `nfl_compare_e2e.js`,
+`soccer_compare_e2e.js`, `book_prices_check.js`, `kalshi_wife_check.js`: all PASS (those five updated for the page and the
+hour). Screenshots in Chromium at 390px (Novig, Kalshi, Compare: the page, a sibling tap, back, the name filter, an armed
+Kalshi Bet) and 1300px (the ticket as before), with made-up rows.
+Not checked: a real phone (iOS's back swipe inside the tab's frame, the app link from the page's Open on Novig), live
+Pikkit answers in the tiles, and whether `COMPARE_MAX_AGE_H` is set on Railway (if it is, it still wins over the 1).
+
 ## 2026-12-10 session (Novig Auto-scan: no minute between passes, and each pass in the log)
 
 (Max, 12-10, a screenshot of the Scanner card on Soccer 107 / 645, NBA last priced 35 minutes before: "Novig seems to

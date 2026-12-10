@@ -113,3 +113,98 @@
 
 /* a book's logo before its name: the venues, the price column's head, the ticket's price (Max, 12-8: "i like the logos") */
 .logo.vlg { width:15px; height:15px; border-radius:4px; vertical-align:-3px; margin-right:6px; display:inline-block; }
+
+/* A slip's own page on a phone (slipview.js sheetHtml; Max, 12-10: "click into a bet instead of everthing expanding 3
+   times"). It covers the list; the list keeps its place under it. */
+#sheet { position:fixed; inset:0; z-index:60; background:var(--bg); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  display:flex; flex-direction:column; color:var(--txt); font-variant-numeric:tabular-nums; }
+#sheet[hidden] { display:none; }
+html.sheeton, html.sheeton body { overflow:hidden; }
+#sheet .shtop { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--bg); border-bottom:1px solid var(--line); }
+#sheet .shback { flex:none; width:34px; height:34px; border-radius:8px; border:0; background:none; color:var(--txt); font-size:28px; line-height:1; cursor:pointer; padding:0 0 3px; }
+#sheet .shti { flex:1; min-width:0; }
+#sheet .shti b { display:block; font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sheet .shti small { display:block; color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sheet .shtop .re, #sheet .shtop button[data-re], #sheet .shtop button[data-rsk] { flex:none; width:auto; height:36px; margin:0; padding:0 13px; border-radius:9px; border:1px solid var(--line);
+  background:none; color:var(--txt); font:inherit; font-size:13px; font-weight:600; cursor:pointer; animation:none; }
+#sheet .shtop button[disabled] { opacity:.6; }
+#sheet .shbody { flex:1; padding:10px 10px 16px; display:flex; flex-direction:column; gap:10px; }
+#sheet .shps { display:flex; flex-wrap:wrap; gap:6px; }
+#sheet .shpills { justify-content:center; }
+#sheet .shp { display:inline-block; padding:3px 8px; border-radius:7px; border:1px solid var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, transparent);
+  font-size:12.5px; font-weight:700; white-space:nowrap; }
+#sheet .shsib .shp { border-color:var(--line); color:var(--txt); background:var(--panel); font-weight:600; }
+#sheet .shsib .shp.dim { border-color:transparent; background:none; color:var(--muted); font-weight:500; padding-left:2px; padding-right:2px; }
+#sheet .shcard { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+#sheet .shk { display:block; color:var(--muted); font-size:12px; }
+#sheet .shk .logo.vlg { width:13px; height:13px; margin-right:4px; vertical-align:-2px; }
+#sheet .shpr { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+#sheet .shpr small { display:block; color:var(--muted); font-size:12.5px; }
+#sheet .shev { text-align:right; }
+#sheet .shbig { display:block; font-size:30px; font-weight:800; line-height:1.15; letter-spacing:-.01em; }
+#sheet .shbig.pos, #sheet .pos { color:var(--pos); } #sheet .neg { color:var(--neg); }
+#sheet .shst { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; margin-top:12px; background:var(--row); border-radius:9px; padding:9px 10px; }
+#sheet .shst span { display:block; color:var(--muted); font-size:11.5px; }
+#sheet .shst b { display:block; font-size:15px; font-weight:700; margin-top:1px; }
+#sheet .shbar { height:4px; border-radius:2px; background:var(--row); margin-top:12px; overflow:hidden; }
+#sheet .shbar i { display:block; height:100%; background:var(--pos); }
+#sheet .shin { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:9px; font-size:13px; color:var(--muted); }
+#sheet .shin b { color:var(--txt); }
+#sheet .shin .mine { margin:0; color:var(--pos); font-size:13px; }
+#sheet .shin .mine b { color:var(--pos); }
+#sheet .shleft { margin-left:auto; white-space:nowrap; }
+#sheet .betform { margin-top:8px; }
+#sheet .shh { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-bottom:8px; }
+#sheet .shh span { font-size:11px; }
+#sheet .shhb button { text-transform:none; letter-spacing:0; height:36px; padding:0 13px; border-radius:9px; border:1px solid var(--line); background:none; color:var(--txt);
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+#sheet .shhb button[disabled] { opacity:.6; cursor:default; }
+#sheet .tlegs { border:0; border-radius:0; }
+#sheet .tleg { background:none; padding:7px 0; font-size:14px; }
+#sheet .tleg + .tleg { border-top:1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+#sheet .shkv { border-top:1px solid var(--line); margin-top:4px; padding-top:7px; font-size:12.5px; color:var(--muted); }
+#sheet .shkv div { display:flex; justify-content:space-between; gap:10px; padding:2px 0; }
+#sheet .shkv b { color:var(--txt); font-weight:600; }
+#sheet .shkv .stale { color:var(--accent); }
+#sheet .mkq, #sheet .tech { margin-top:8px; font-size:12.5px; }
+#sheet .nvmore { margin-top:10px; display:flex; flex-wrap:wrap; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px; background:rgba(247,177,60,.12); font-size:12.5px; }
+#sheet .shsibs { display:flex; flex-direction:column; gap:6px; }
+#sheet .shsib { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; text-align:left; background:var(--row); border:1px solid var(--line);
+  border-radius:9px; padding:9px 10px; color:var(--txt); font:inherit; cursor:pointer; }
+#sheet .shsl { min-width:0; }
+#sheet .shsl small { display:block; color:var(--muted); font-size:12px; margin-top:5px; }
+#sheet .shsr { text-align:right; flex:none; }
+#sheet .shsr b { display:block; font-size:15px; font-weight:700; }
+#sheet .shsr small { display:block; color:var(--muted); font-size:12px; font-style:italic; }
+#sheet .shvs { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:6px; }
+#sheet .shv { background:var(--row); border-radius:8px; padding:7px 8px; min-width:0; }
+#sheet .shv .shvn { display:block; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sheet .shv .shvn .logo.vlg { width:12px; height:12px; margin-right:3px; vertical-align:-2px; }
+#sheet .shv b { display:block; font-size:14px; margin-top:2px; }
+#sheet .shv b a { color:inherit; }
+#sheet .shv small { display:block; color:var(--muted); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sheet .shv.none b { display:none; }
+#sheet .shv.best b, #sheet .shv.best b a { color:var(--pos); }
+#sheet .shv.old b { color:var(--muted); font-weight:500; }
+#sheet .shv .vage { color:var(--accent); font-weight:600; }
+#sheet .pkbox { margin-top:8px; border:1px solid var(--line); }
+#sheet .shfoot { position:sticky; bottom:0; z-index:2; background:var(--bg); border-top:1px solid var(--line); padding:10px 10px calc(10px + env(safe-area-inset-bottom)); }
+#sheet .shmsg { font-size:12.5px; margin-bottom:8px; }
+#sheet .shacts { display:flex; gap:8px; align-items:stretch; }
+#sheet .shacts > *, #sheet .sha1 > * { height:46px; box-sizing:border-box; border-radius:10px; font:inherit; font-size:14px; font-weight:700; margin:0; }
+#sheet .sha1 { flex:1 1 auto; min-width:0; display:flex; gap:8px; height:auto; border-radius:0; }
+#sheet .sha1 a.ab, #sheet .sha1 a.nv, #sheet .sha1 button { flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none;
+  padding:0 10px; background:none; border:1px solid var(--line); color:var(--txt); cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#sheet .sha1 .go { background:var(--pos) !important; border-color:var(--pos) !important; color:#10261a !important; }
+#sheet .sha1 .arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#2a1d05 !important; }
+#sheet .sha1 input { width:72px; flex:none; background:var(--panel); border:1px solid var(--line); color:var(--txt); padding:0 6px; text-align:center; font-size:15px;
+  -moz-appearance:textfield; appearance:textfield; }
+#sheet .sha1 input::-webkit-inner-spin-button, #sheet .sha1 input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+#sheet .shacts > button { flex:none; padding:0 14px; background:none; border:1px solid var(--line); color:var(--txt); cursor:pointer; }
+#sheet .shacts > button.note.done { border-color:var(--pos); color:var(--pos); }
+#sheet .shacts > button.dc.ok { color:var(--pos); border-color:var(--pos); }
+#sheet .shacts > button.dc.bad { color:var(--neg); border-color:var(--neg); }
+#sheet button[disabled] { opacity:.6; cursor:default; }
+/* a Kalshi or Polymarket Bet names its stake, book and price ("Confirm $140 on Kalshi at +122 · 2.22x"): two lines
+   rather than cut off */
+#sheet .sha1 button.kb { white-space:normal; font-size:13px; line-height:1.15; padding:0 8px; }

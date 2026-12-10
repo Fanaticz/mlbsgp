@@ -28,22 +28,26 @@ const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"$
 // (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll, f the stake's share of it. NaN where it can't be.
 const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
   return x > 1 && p > 0 && p < 1 && f > 0 && f < 1 ? 100 * unit * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f)) : NaN; };
-// A card's slips: those at Min EV or better, then the rest behind "Show N below min EV", dimmed and by EV when shown
-// (Max, 12-8: "Min EV filters per slip, not per player"). draw(c, last, below) draws one slip; every slip is drawn,
-// a folded card's too, so a page can keep each slip's pieces. o: { open (the below-min slips shown), shut (the card
-// folded to its header, ev (a slip's EV, where it is not c.ev: Compare's is its best price's) }.
+// A card's slips: those at Min EV or better; the rest are not listed (Max, 12-10: "remove the 'show 3 below min EV'
+// button. only show all the legs if i search that player. trying to make it feel less cluttered"). o.open, a page's
+// name filter matching the card (or a card with no slip at Min EV, which is only drawn then): its slips under Min EV
+// are listed too, dimmed and by EV, under the rest. draw(c, last, below) draws one slip; every slip is drawn, a
+// folded card's too, so a page can keep each slip's pieces. o: { open, shut (the card folded to its header), ev (a
+// slip's EV, where it is not c.ev: Compare's is its best price's), lazy (Compare: draw only what is shown), order (how
+// the slips under Min EV are listed, where not best EV first: the book tabs put a stale price under the fresh ones,
+// as their card's header does) }.
+// (Until 12-10 the rest sat behind a "Show N below min EV (+2.0% to −1.0%)" button, Max, 12-8.)
 function belowFold(card, slips, below, draw, o) {
-  const ev = o.ev || (c => c.ev), lo = below.slice().sort((a, b) => ev(b) - ev(a));
-  // (o.lazy, Compare: its draw keeps nothing, so a folded card's slips and the below-min ones not shown are not drawn
-  // at all. 2,200 slips, nearly all of them folded away, were each drawn on every tap.)
+  const ev = o.ev || (c => c.ev), lo = below.slice().sort(o.order || ((a, b) => ev(b) - ev(a)));
   if (o.lazy && o.shut) return "";
-  const a = slips.map((c, i) => draw(c, i === slips.length - 1 && !below.length, false));
+  const a = slips.map((c, i) => draw(c, i === slips.length - 1 && !(o.open && lo.length), false));
   const b = o.lazy && !o.open ? [] : lo.map((c, i) => draw(c, i === lo.length - 1, true));
   if (o.shut) return "";
-  const range = lo.length > 1 ? `${pct(ev(lo[0]))} to ${pct(ev(lo[lo.length - 1]))}` : lo.length ? pct(ev(lo[0])) : "";
-  const tg = lo.length && slips.length ? `<button type="button" class="belowtg${o.open ? "" : " last"}" data-bt="${esc(card)}" title="${o.open ? "Fold the slips under Min EV again" : "The card's slips under Min EV, dimmed, best first"}">${o.open ? "Hide" : "Show"} ${lo.length} below min EV (${range})</button>` : "";
-  return a.join("") + tg + (o.open ? b.join("") : "");
+  return a.join("") + (o.open ? b.join("") : "");
 }
+// The slips a card shows, in its order: what belowFold lists (a card's "Other slips in this group" on a phone's page).
+const cardShown = (slips, below, open, ev, order) => { ev = ev || (c => c.ev);
+  return slips.concat(open ? below.slice().sort(order || ((a, b) => ev(b) - ev(a))) : []); };
 // The slips a card's Rescan prices again (Max, 12-9: "On rescan, just refresh ones EV of -1% or something"): those at
 // RESCAN_FLOOR (−1%) or better, or with no EV yet. A slip well under fair is left alone, so a press asks the books
 // for the slips that could be a play, not the whole card. A card with none that close is rescanned whole, so the
@@ -54,14 +58,9 @@ function rescanWorth(slips, ev) {
   const near = slips.filter(c => { const v = ev(c); return !Number.isFinite(v) || v >= RESCAN_FLOOR; });
   return near.length ? near : slips;
 }
-// The line at the foot of the list for the cards with no slip at Min EV (Max, 12-8: "1 game below min EV hidden: HOF @
-// COLU −1.5% · Show"); shown, they are drawn under it, dimmed and in EV order. low: [[name, its best EV]], by EV.
-function belowLine(low, shown) {
-  if (!low.length) return "";
-  const noun = low.every(d => / @ /.test(d[0] || "")) ? "game" : low.every(d => !/ @ /.test(d[0] || "")) ? "player" : "card";
-  return `<div class="lowline">${low.length} ${noun}${low.length > 1 ? "s" : ""} below min EV ${shown ? "shown, dimmed" : "hidden: " +
-    low.slice(0, 3).map(d => `${esc(d[0])} ${pct(d[1])}`).join(", ") + (low.length > 3 ? ", …" : "")} · <button type="button" data-lowall="1">${shown ? "Hide" : "Show"}</button></div>`;
-}
+// (The line at the foot of the list, "1 player below min EV hidden: … · Show", is gone since 12-10, with the button
+// above: a card with no slip at Min EV is drawn only when the name filter finds it. Max: "only show all the legs if i
+// search that player".)
 
 // The legs, one line each: the leg and its fair value, labelled ("fair -111": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket;
 // Pinnacle on soccer) are logos after it (L.fvb, server.js nvLegBooks; Max, 12-9: "Can we add to site where FV is
@@ -162,3 +161,109 @@ function ticketStick(e) {
     window.addEventListener("resize", ticketStick); window.addEventListener("scroll", ticketStick, { passive: true }); ticketStick(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 })();
+
+// ── A slip's own page (a phone) ──
+// A tap on a slip opens it as a page of its own, in place of the slip unfolding under its row inside its card (Max,
+// 12-10, with two mock-ups: "i was kinda brainstorming what it would look like to click into a bet instead of everthing
+// expanding 3 times. i like this besides the ability to scroll through differnt Joe bets at the top"). So no "Slip 1 of
+// 4" or arrows at the top: the card's other slips are a list on the page ("Other slips in this group"), each one a tap
+// into its own page. Top to bottom: back, the name and the game, Rescan; the slip's legs as pills; the price and the
+// edge, with breakeven (fair), the Min EV floor and now; the stake; the legs with their fair values; the card's other
+// slips; the other books' prices with one Fetch all; the bet, "I bet" and Discord held at the foot. A PC keeps its
+// ticket beside the list (ticketHtml). The book tabs and Compare draw the same page from their own numbers.
+// s: { title, sub, rescan (html), pills [leg], book, price, x, play, ev, evCls, growth, fair, floor, floorLbl,
+// stake: { qk, left, units, wins, mine (html), on }, form (a bet's notes), legs (html), legRows [[k, v]], more (html),
+// sibs [{ k, legs [leg], ev, evCls, sub, size }], prices (html), fetchAll (html), pikkit (html), primary, primaryCls,
+// ibet, dc, msg }.
+function sheetHtml(s) {
+  const pill = (t, dim) => `<span class="shp${dim ? " dim" : ""}">${esc(t)}</span>`;
+  const own = new Set(s.pills || []);
+  const st = (k, v, cls) => `<div><span>${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b></div>`;
+  const k = s.stake || {};
+  // the stake: what is in on the name, a bar of it against the QK $, and what is left; nothing in, the QK $ and what it wins
+  const stake = k.on > 0 && k.qk > 0 ? `<div class="shbar"><i style="width:${Math.min(100, Math.round(100 * k.on / Math.max(k.qk, k.on)))}%"></i></div>` +
+      `<div class="shin">${k.mine || ""}<span class="shleft">${k.left > 0 ? `<b>$${k.left.toLocaleString()} left</b> of $${k.qk.toLocaleString()}` : `<b>full</b> · QK $${k.qk.toLocaleString()}`}</span></div>`
+    : k.qk > 0 ? `<div class="shin"><span><b>$${k.qk.toLocaleString()}</b>${k.units ? ` · ${k.units}u` : ""} · quarter Kelly</span>${k.wins > 0 ? `<span class="shleft">wins $${Math.round(k.wins).toLocaleString()}</span>` : ""}</div>` +
+      (k.mine ? `<div class="shin">${k.mine}</div>` : "")
+    : k.mine ? `<div class="shin">${k.mine}</div>` : "";
+  const sibs = (s.sibs || []).map(o => `<button type="button" class="shsib" data-shk="${esc(o.k)}"><span class="shsl"><span class="shps">${o.legs.map(t => pill(t, own.has(t))).join("")}</span>` +
+    `<small>${o.sub}</small></span><span class="shsr"><b class="${o.evCls || ""}">${o.ev}</b><small>${o.size || ""}</small></span></button>`).join("");
+  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button>` +
+    `<div class="shti"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></div>${s.rescan || ""}</div>` +
+    `<div class="shbody">` +
+    (s.pills && s.pills.length > 1 ? `<div class="shps shpills">${s.pills.map(t => pill(t)).join("")}</div>` : "") +
+    `<div class="shcard shpx"><div class="shpr"><div><span class="shk">${window.bookLogo ? window.bookLogo(s.book, "vlg") : ""}${esc(s.book)} price</span>` +
+    `<b class="shbig${s.play ? " pos" : ""}">${s.price}</b><small>${s.x || ""}</small></div>` +
+    `<div class="shev"><span class="shk">Edge</span><b class="shbig ${s.evCls || ""}">${s.ev}</b><small>${s.growth || ""}</small></div></div>` +
+    `<div class="shst">${st("Breakeven", s.fair)}${s.floor ? st(s.floorLbl, "≈ " + s.floor) : ""}${st("Now", s.price, s.play ? "pos" : "")}</div>` +
+    stake + (s.form || "") + `</div>` +
+    (s.legs ? `<div class="shcard"><div class="shh">Legs<span>Fair</span></div>${s.legs}` +
+      ((s.legRows || []).length ? `<div class="shkv">${s.legRows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</div>` : "") + (s.more || "") + `</div>` : "") +
+    (sibs ? `<div class="shcard"><div class="shh">Other slips in this group</div><div class="shsibs">${sibs}</div></div>` : "") +
+    (s.prices ? `<div class="shcard"><div class="shh shhb">Other prices${s.fetchAll || ""}</div>${s.prices}${s.pikkit || ""}</div>` : "") +
+    `</div>` +
+    `<div class="shfoot">${s.msg ? `<div class="shmsg">${esc(s.msg)}</div>` : ""}<div class="shacts">` +
+    (s.primary ? `<div class="sha1 ${s.primaryCls || ""}">${s.primary}</div>` : "") + (s.ibet || "") + (s.dc || "") + `</div></div>`;
+}
+// The other books' last prices as tiles, one a book (the page's own left out), then Pikkit's best sportsbook: the
+// slip's page's "Other prices". o: venueList's { books, names, order, p, x, now, link, mark }, and pikkit: { val, sub,
+// best } or null. Green: a price under 30 minutes old that pays more than the slip's own (or Compare's best), as in
+// venueList; an older one muted, its age in amber.
+function venueTiles(o) {
+  const got = o.books || {}, has = b => got[b] && got[b].x > 1, nm = b => (o.names || {})[b] || b;
+  const lg = b => (window.bookLogo ? window.bookLogo(b, "vlg") : "");
+  const tile = (name, val, sub, cls, tip) => `<div class="shv${cls ? " " + cls : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="shvn">${name}</span><b>${val}</b><small>${sub}</small></div>`;
+  const t = o.order.map(b => {
+    const e = got[b];
+    if (!has(b)) return tile(lg(b) + esc(nm(b)), e && e.again ? (/new combos/.test(e.why || "") ? "week's limit" : "busy") : "—",
+      e && e.why ? esc(e.why) : "Not fetched", "none", e && e.why ? e.why : "");
+    const old = o.now - e.at > STALE_MS, best = !old && ("mark" in o ? b === o.mark : e.x > (o.x || 0) + 1e-9);
+    return tile(lg(b) + esc(nm(b)), o.link ? o.link(b, e, amx(e.x)) : amx(e.x),
+      (o.p ? pct(o.p * e.x - 1) + " · " : "") + (old ? `<span class="vage">${ago(o.now - e.at)} old</span>` : ago(o.now - e.at)), best ? "best" : old ? "old" : "");
+  });
+  if (o.pikkit !== undefined) t.push(o.pikkit ? tile("Pikkit", o.pikkit.val, o.pikkit.sub, o.pikkit.best ? "best" : "", o.pikkit.tip) : tile("Pikkit", "—", "Not fetched", "none"));
+  return `<div class="shvs">${t.join("")}</div>${o.msg ? `<div class="vmsg">${esc(o.msg)}</div>` : ""}`;
+}
+// (The pills are a slip's legs as its name has them, "17+ PTS"; in "Other slips in this group" the legs a slip
+// shares with the one open are dimmed, so what differs stands out.)
+// The page's state: SHEET.k, the slip open (a page's own key for it), or null. sheetInit(redraw) once a page; the
+// page's render calls sheetDraw(html, wire) with the page's html for SHEET.k (null closes it). The phone's back gesture
+// closes it too (a history entry while it is open).
+const SHEET = { k: null, html: "", redraw: null };
+function sheetInit(redraw) {
+  SHEET.redraw = redraw;
+  window.addEventListener("popstate", () => { if (SHEET.k) { SHEET.k = null; SHEET.redraw(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && SHEET.k) sheetClose(); });
+}
+function sheetEl() {
+  let el = document.getElementById("sheet");
+  if (!el) { el = document.createElement("div"); el.id = "sheet"; el.hidden = true; document.body.appendChild(el); }
+  return el;
+}
+function sheetOpen(k) {
+  const was = SHEET.k;
+  SHEET.k = k;
+  try { if (was) history.replaceState({ sheet: k }, ""); else history.pushState({ sheet: k }, ""); } catch (_) {}
+  SHEET.html = ""; SHEET.redraw();
+  sheetEl().scrollTop = 0;
+}
+function sheetClose() {
+  if (!SHEET.k) return;
+  if (history.state && history.state.sheet) { history.back(); return; }   // (popstate draws the list again)
+  SHEET.k = null; SHEET.redraw();
+}
+function sheetDraw(html, wire) {
+  const el = sheetEl();
+  document.documentElement.classList.toggle("sheeton", !!html);
+  if (!html) { el.hidden = true; if (SHEET.html) { el.innerHTML = ""; SHEET.html = ""; } return; }
+  el.hidden = false;
+  // a stake being typed, or a press on its way: drawn again once it is left
+  const ae = document.activeElement;
+  if (ae && ae.tagName === "INPUT" && el.contains(ae)) return;
+  if (html === SHEET.html) return;
+  const top = el.scrollTop;
+  el.innerHTML = html; SHEET.html = html; el.scrollTop = top;
+  el.querySelectorAll("[data-shback]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetClose(); });
+  el.querySelectorAll("[data-shk]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetOpen(b.dataset.shk); });
+  wire(el);
+}

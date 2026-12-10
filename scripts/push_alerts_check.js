@@ -249,10 +249,11 @@ async function bets() {
         await pg.evaluate(([k, o]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', o); localStorage.setItem('nbaKalshiScan', JSON.stringify({ league: 'kalshinbaall' })); }, [SCAN, OWNER]);
         await pg.goto(base + '/?sport=kalshiscan&slip=' + encodeURIComponent('kalshicbb|kalshicbb-owner-1'));
         const fr = await (await pg.waitForSelector('#kalshiScanFrame[src]')).contentFrame();
+        // (a phone opens the slip as its own page since 12-10: SHEET.k, #sheet shown)
         let lit = false;
-        for (let i = 0; i < 40 && !lit; i++) { await sleep(250); lit = await fr.evaluate(() => { const e = document.querySelector('.jumped'); return e ? e.dataset.k : false; }).catch(() => false); }
-        ok(lit === 'kalshicbb-owner-1', 'the tap\'s address opens the Kalshi tab on CBB with the slip lit' + (lit ? '' : ' (not found)'));
-        ok(await fr.evaluate(() => !!document.querySelector('[data-k="kalshicbb-owner-1"] .detail, [data-k="kalshicbb-owner-1"] .open, [data-k="kalshicbb-owner-1"]') && OPEN.has('kalshicbb-owner-1')), 'and opened');
+        for (let i = 0; i < 40 && !lit; i++) { await sleep(250); lit = await fr.evaluate(() => (typeof SHEET !== 'undefined' && SHEET.k && !document.getElementById('sheet').hidden ? SHEET.k : false)).catch(() => false); }
+        ok(/(^|\|)kalshicbb-owner-1$/.test(lit || ''), 'the tap\'s address opens the Kalshi tab on CBB with the slip open on its own page' + (lit ? ': ' + lit : ' (not found)'));
+        ok(await fr.evaluate(() => /Player owner 1/.test(document.getElementById('sheet').innerText)), 'and it is that slip\'s page');
         ok(!/slip=/.test(pg.url()), 'the slip is taken off the address (a reload does not jump again)');
       } finally { await br.close(); }
     }

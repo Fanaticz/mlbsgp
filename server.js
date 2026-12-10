@@ -2212,9 +2212,10 @@ const nvBestBoards = sp => NV_BOOKS4.flatMap(b => nvBestOf(sp, b));
 // Compare does not list a price over 3 hours old (Max, 12-6, a Novig price "8h ago" still under a fresh one: "Old bets
 // are hanging out"). A row leaves its board only when a pass runs to its end without it, and a pass that is stopped
 // (Compare's Fetch on another sport, Stop, a redeploy) takes nothing off, so a row no pass reaches again can stay for
-// hours. A slip with no newer price from any book is left off; the page says how many. The boards' own tabs are as
-// they were. COMPARE_MAX_AGE_H changes the 3.
-const NV_BEST_OLD_H = Number(process.env.COMPARE_MAX_AGE_H) > 0 ? Number(process.env.COMPARE_MAX_AGE_H) : 3;
+// hours. A slip with no newer price from any book is left off; the page says how many. The book tabs drop theirs at the
+// same age (oldH). An hour since 12-10 (Max: "if a bet is older than an hour, we can remove it from the board, no need
+// to show it until next refresh"); it was 3. COMPARE_MAX_AGE_H changes the 1.
+const NV_BEST_OLD_H = Number(process.env.COMPARE_MAX_AGE_H) > 0 ? Number(process.env.COMPARE_MAX_AGE_H) : 1;
 // Clear all (Max, 12-3: "can we add a 'clear all bets' button that removes all fetched bets"): empties the priced slips
 // of Compare's sport (all four books' boards) or of one scanner tab (its board, or a group's boards). A board whose
 // pass is running keeps what this pass has priced. Bets are not touched: they are kept on the device and in the
