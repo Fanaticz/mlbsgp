@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-10 session (a slip with a leg no book has read for 20 minutes is not shown)
+
+Max (12-10: "All FVs should be live form websocket"), after the Embiid U29.5 PRA slip sat on Compare at +36% off a
+pass's -107, no book being tight on that leg (Polymarket's 30+ with no No side, Novig's 29.5 wide), so the minute
+refresh wrote no read of it.
+
+- `server.js nvStaleLeg`, called first in `nvOut`: a row is out (off the boards, Compare, Synth, the alerts, phone
+  alerts and the paper account's choices, as an injured player's) while any leg the refresh is asked to read
+  (`NV_LEGLIVE.watched`, set in `nvLegRefresh`; a narrow board's leg in a sport it prices) has had no read for
+  `NV_LEG_STALE_S` (`LEG_STALE_S`, 20 minutes). Its newest read from any board or the refresh counts (legFair's
+  index), and its own read_at / the row's at. Only while the refresh is running (`LEG_LIVE_MAX_S`); `LEG_REFRESH=0`
+  leaves it off. The row comes back when a pass or the refresh reads the leg again.
+
+Checked: `leg_refresh_e2e.js`, `leg_fair_e2e.js`, `bet_seen_check.js`, `kalshi_group_e2e.js`, `rescan_floor_check.js`,
+`fetch_pm_check.js`, `compare_unders_check.js`, `flag_carry_check.js`, `poly_adopt_e2e.js`, `kalshi_adopt_e2e.js`,
+`novig_alerts_check.js`, `push_alerts_check.js`: all PASS (none shows the rule taking a row out: their rows are read
+inside 20 minutes). Not checked: no check makes a leg go unread for 20 minutes; how many live slips this takes off
+(legs on Polymarket markets the feed leaves out when its connections are full, with Novig wide, would go too).
+
 ## 2026-12-10 session (a leg with no live read is not kept past 20 minutes by ↻)
 
 Max (12-10, on the Embiid slip below: "Hasn't changed", then "All FVs should be live form websocket"). The fix

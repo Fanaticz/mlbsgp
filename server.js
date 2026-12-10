@@ -736,6 +736,7 @@ function nvLegRefresh(fast) {
   if (process.env.LEG_REFRESH === '0' || NV_LEGLIVE.proc) return;
   const now = Date.now(), legs = LEG_FAIR.watch(nvLegItems(now));
   if (!Object.keys(legs).length) return;
+  NV_LEGLIVE.watched = new Set(Object.keys(legs));   // (nvStaleLeg: only a leg the refresh is asked to read)
   const wfile = path.join(NV_LIVE_DIR, 'leg_watch.json'), ffile = path.join(NV_LIVE_DIR, 'leg_fv.json');
   try {
     const tmp = wfile + '.' + process.pid + '.tmp';
@@ -1509,7 +1510,30 @@ nvNbaRefresh();
 // moneyline · Under 224.5 at +12%: "Just don't want to miss plays like this"). kalshinbaall hid those until now.
 const NV_LEG_FLOOR = new Set(Object.keys(NV_BOARD_DEFS).filter(k => NV_BOARD_DEFS[k].sport === 'nba' && NV_BOARD_DEFS[k].book !== 'novig' && !/nba(game|line)$/.test(k)));
 const nvLong = (league, row) => NV_LEG_FLOOR.has(league) && row.kind !== 'game' && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.25 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
+// A slip with a leg no book has read for NV_LEG_STALE_S (20 minutes) is not shown (Max, 12-10: "All FVs should be
+// live form websocket"): Embiid U29.5 PRA sat on Compare at -107 and +36% for hours off a pass's read, Polymarket's
+// 30+ having no No side and Novig's 29.5 book being wide, so the minute refresh found no tight book and wrote no read.
+// Only a leg the refresh watches (a narrow board's, a sport it prices: nvPriceOnly's rule), and only while the refresh
+// is running; its newest read from any board or the refresh counts (legFair's index). It comes back with a read.
+function nvStaleLeg(league, row, wide) {
+  if (wide || process.env.LEG_REFRESH === '0' || !row || !Array.isArray(row.legs)) return false;
+  if (!NV_LEGLIVE.at || !(Date.now() / 1000 - NV_LEGLIVE.at <= LEG_LIVE_MAX_S)) return false;
+  const sport = nvLegSport(league), now = Date.now() / 1000;
+  if (!sport) return false;
+  let idx = null;
+  return row.legs.some((L, i) => {
+    if (!L || L.from != null || L.src === 'held') return false;
+    let k = null;
+    try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { return false; }
+    if (!k || !(k.includes('|o|') ? LEG_LIVE_LINES : LEG_LIVE_PROPS).includes(sport)) return false;
+    if (!NV_LEGLIVE.watched || !NV_LEGLIVE.watched.has(k)) return false;
+    idx = idx || nvLegIdx();
+    const e = (idx.get(k) || {})[LEG_FAIR.keySide(k, L)];
+    return now - Math.max(nvLegReadAt(L, row), e ? Number(e.read != null ? e.read : e.at) || 0 : 0) > NV_LEG_STALE_S;
+  });
+}
 function nvOut(league, row) {
+  if (nvStaleLeg(league, row)) return true;   // (not an injury: a leg with no read for 20 minutes, nvStaleLeg)
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report
   if (!O || !O.names.size) return false;
