@@ -168,8 +168,8 @@ function ticketStick(e) {
 // expanding 3 times. i like this besides the ability to scroll through differnt Joe bets at the top"). So no "Slip 1 of
 // 4" or arrows at the top: the card's other slips are a list on the page ("Other slips in this group"), each one a tap
 // into its own page. Top to bottom: back, the name and the game, Rescan; the slip's legs as pills; the price and the
-// edge, with breakeven (fair), the Min EV floor and now; the stake; the legs with their fair values; the card's other
-// slips; the other books' prices with one Fetch all; the bet, "I bet" and Discord held at the foot. A PC keeps its
+// edge, with breakeven (fair), the Min EV floor and now; the stake; the legs with their fair values (the other books'
+// prices on each leg under it, utils/legbooks.js); the other books' prices with one Fetch all; the card's other slips; the bet, "I bet" and Discord held at the foot. A PC keeps its
 // ticket beside the list (ticketHtml). The book tabs and Compare draw the same page from their own numbers.
 // s: { title, sub, rescan (html), pills [leg], book, price, x, play, ev, evCls, growth, fair, floor, floorLbl,
 // stake: { qk, left, units, wins, mine (html), on }, form (a bet's notes), legs (html), legRows [[k, v]], more (html),
@@ -199,8 +199,9 @@ function sheetHtml(s) {
     stake + (s.form || "") + `</div>` +
     (s.legs ? `<div class="shcard"><div class="shh">Legs<span>Fair</span></div>${s.legs}` +
       ((s.legRows || []).length ? `<div class="shkv">${s.legRows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</div>` : "") + (s.more || "") + `</div>` : "") +
-    (sibs ? `<div class="shcard"><div class="shh">Other slips in this group</div><div class="shsibs">${sibs}</div></div>` : "") +
+    // (Other prices above the other slips: Max, 12-10, "Move other PMs above other slips")
     (s.prices ? `<div class="shcard"><div class="shh shhb">Other prices${s.fetchAll || ""}</div>${s.prices}${s.pikkit || ""}</div>` : "") +
+    (sibs ? `<div class="shcard"><div class="shh">Other slips in this group</div><div class="shsibs">${sibs}</div></div>` : "") +
     `</div>` +
     `<div class="shfoot">${s.msg ? `<div class="shmsg">${esc(s.msg)}</div>` : ""}<div class="shacts">` +
     (s.primary ? `<div class="sha1 ${s.primaryCls || ""}">${s.primary}</div>` : "") + (s.ibet || "") + (s.dc || "") + `</div></div>`;

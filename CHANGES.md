@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-10 session (a slip's page: Other prices above Other slips)
+
+(Max, 12-10: "Move other PMs above other slips. Where will FV of legs from FD? Etc. go?")
+
+- `public/utils/slipview.js sheetHtml`: the "Other prices" card (each book's price, Fetch all, Pikkit) now comes before
+  "Other slips in this group". Every tab and Compare draw the page through it, so all of them move.
+- The other books' prices on a leg (FanDuel, DraftKings, Pinnacle ... through Pikkit) are unchanged: the "other books
+  (not in fair)" line under each leg in the Legs card (`utils/legbooks.js`), shown once Pikkit has read them.
+
+Checked: `node --check public/utils/slipview.js`; `node scripts/tab_line_cards_check.js`, `node scripts/flag_carry_check.js`.
+Not checked: a real phone.
+
 ## 2026-12-10 session (a slip opens as its own page; no "below min EV" button; no FanDuel or DraftKings under Pikkit; an hour's age limit)
 
 (Max, 12-10, with two mock-ups of a slip's page: "remove the "show 3 below min EV" button. only show all the legs if i
