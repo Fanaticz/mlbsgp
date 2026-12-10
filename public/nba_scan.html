@@ -328,7 +328,7 @@
   #top10.on, #hidemax.on { border-color:var(--accent) !important; color:var(--accent) !important; font-weight:600; }
   #ktier { font-size:13px; white-space:nowrap; }
   @media (max-width:760px) {
-    .controls { position:relative; padding:6px 8px; gap:6px; }
+    .controls { position:sticky; top:0; z-index:6; padding:6px 8px; gap:6px; }   /* held at the top while the list scrolls (Max, 12-10: "When I scroll down, I want this to lock here") */
     #league { flex:1 1 100%; height:auto; }
     #league button { padding:6px 7px; font-size:12px; }
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
@@ -2053,14 +2053,16 @@ function drawTicket() {
 // like what we already have on PC"), from the slip's pieces as its row drew them (ACTS). A slip no longer listed (its EV
 // fell under Min EV since it was opened) is drawn once more here for its pieces, so the page stays open on it.
 function sheetOf(k) {
-  let t = ACTS.get(k);
+  let t = ACTS.get(k), gone = false;
   if (!t) {
-    const c = rowBy(k);
+    let c = rowBy(k);
+    if (!c && SHEET.row && rk(SHEET.row) === k) { c = SHEET.row; gone = true; }   // off the board: kept, at its last price
     if (c && NC()) nslip(c, nameOn(c).on, false, !playable(c)); else if (c && KNBA()) kslip(c, false, false, !playable(c));
     t = ACTS.get(k);
     if (!t) return null;
   }
-  return sheetHtml(ticketOf(t));
+  SHEET.row = t.c;
+  return sheetHtml(ticketOf(t), gone);
 }
 function drawSheet() {
   if (!SHEET.k || DESK()) return sheetDraw(null);

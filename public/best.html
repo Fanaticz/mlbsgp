@@ -162,7 +162,7 @@
     body { font-size:12.5px; }
     header { padding:7px 10px 5px; } h1, .hlinks { display:none; }
     #status .bk .st { padding:0 6px 0 3px; font-size:10.5px; }
-    .controls { position:relative; padding:6px 8px; gap:6px; }
+    .controls { position:sticky; top:0; z-index:6; padding:6px 8px; gap:6px; }   /* held at the top while the list scrolls (Max, 12-10: "When I scroll down, I want this to lock here") */
     #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(6, 1fr); }   /* (six sports since soccer, 12-8) */
     #sport button { padding:6px 0; font-size:12px; }
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
@@ -777,11 +777,13 @@ function drawTicket() {
 // ── The slip's own page (a phone; utils/slipview.js sheetHtml): the ticket a PC shows, at the slip's best price (Max,
 // 12-10: "it needs to look like what we already have on PC") ──
 function sheetOf(k) {
-  const c = S && S.rows.find(r => rk(r) === k);
+  let c = S && S.rows.find(r => rk(r) === k), gone = false;
+  if (!c && SHEET.row && rk(SHEET.row) === k) { c = SHEET.row; gone = true; }   // off the board: kept, at its last price
   if (!c) return null;
   c._best = c._best || bestOf(c);
   if (!c._best) return null;
-  return sheetHtml(ticketOf(c));
+  SHEET.row = c;
+  return sheetHtml(ticketOf(c), gone);
 }
 function drawSheet() {
   if (!SHEET.k || DESK()) return sheetDraw(null);

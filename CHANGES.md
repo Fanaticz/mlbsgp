@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-10 session (a slip's page stays open when a Rescan drops it; the toolbar held at the top on a phone)
+
+(Max, 12-10: "I refreshed one slip, it dropped, but it took my back to Novig page instead of keeping me on the slip
+page"; with two screenshots of the Novig tab: "When I scroll down, I want this to lock here")
+
+- A slip's page on a phone no longer closes when the slip leaves the board (a Rescan priced it under the board's
+  floor). `public/nba_scan.html` and `public/best.html` `sheetOf` keep the slip last drawn (`SHEET.row`,
+  `utils/slipview.js`) and draw it again from that, at its last price; `sheetHtml(ticket, gone)` puts "Off the board since
+  its last price. Shown as last priced." over it (`slipview.css .shgone`). Back still goes to the list.
+- The toolbar (sports, the name filter, Min EV, More) is held at the top of a phone's page while the list scrolls; it
+  was `position:relative` there. `utils/bar.css .tbar` (every page with that bar), and the `.controls` of
+  `nba_scan.html` and `best.html`.
+
+Checked: `node --check public/utils/slipview.js`; `page_top_check`, `tab_line_cards_check`, `flag_carry_check`,
+`push_alerts_check`, `compare_switch_check`, `rescan_floor_check` (`node scripts/….js`); in Chromium at a phone's size
+off stub data, a slip's page with its row taken off the board (Novig tab, Kalshi tab, Compare: the page stays, with
+the line), and the toolbar at the top of the window after a scroll (Novig tab, Compare).
+Not checked: a real phone, a real Rescan.
+
 ## 2026-12-10 session (a slip's page on a phone is the PC's ticket)
 
 (Max, 12-10, with two screenshots of the PC's ticket: "oh, basically it needs to look like what we already have on PC")

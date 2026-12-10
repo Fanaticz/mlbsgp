@@ -48,7 +48,7 @@
 @media (max-width:760px) {
   .pghead { padding:7px 10px 5px; }
   .pghead h1 { font-size:18px; }
-  .tbar { position:relative; padding:6px 8px; gap:6px; }
+  .tbar { position:sticky; top:0; z-index:6; padding:6px 8px; gap:6px; }   /* held at the top while the list scrolls (Max, 12-10: "When I scroll down, I want this to lock here") */
   .tbar .toggle button { padding:6px 10px; font-size:12px; }
   .tbar input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
   .tbar input[type=search], .tbar #minevl input { font-size:16px; height:32px; padding:0 8px; }

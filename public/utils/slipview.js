@@ -164,14 +164,17 @@ function ticketStick(e) {
 // basically it needs to look like what we already have on PC"): the same ticketHtml, under a bar with only the way back.
 // No "Slip 1 of 4" or arrows (Max, 12-10: "i like this besides the ability to scroll through differnt Joe bets at the
 // top"): back goes to the list.
-function sheetHtml(ticket) {
+// gone: the slip has left the board since it was opened (a Rescan priced it under the board's floor). The page stays
+// on it, at its last price, and says so (Max, 12-10: "I refreshed one slip, it dropped, but it took my back to Novig
+// page instead of keeping me on the slip page").
+function sheetHtml(ticket, gone) {
   return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button><div class="shti"><b>Back</b></div></div>` +
-    `<div class="shbody"><div class="shtk">${ticket}</div></div>`;
+    `<div class="shbody">${gone ? `<div class="shgone">Off the board since its last price. Shown as last priced.</div>` : ""}<div class="shtk">${ticket}</div></div>`;
 }
 // The page's state: SHEET.k, the slip open (a page's own key for it), or null. sheetInit(redraw) once a page; the
 // page's render calls sheetDraw(html, wire) with the page's html for SHEET.k (null closes it). The phone's back gesture
 // closes it too (a history entry while it is open).
-const SHEET = { k: null, html: "", redraw: null };
+const SHEET = { k: null, html: "", redraw: null, row: null };   // row: the slip last drawn on the page, kept for when it leaves the board
 function sheetInit(redraw) {
   SHEET.redraw = redraw;
   window.addEventListener("popstate", () => { if (SHEET.k) { SHEET.k = null; SHEET.redraw(); } });
