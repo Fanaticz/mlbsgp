@@ -841,6 +841,9 @@ function nvBetRow(league, row) {
 // opt.reread (the Pikkit button: Max, 12-3, "i think pikkit button should do that") always reads the legs again.
 const LEG_LIVE_MAX_S = Number(process.env.LEG_LIVE_MAX_S) > 0 ? Number(process.env.LEG_LIVE_MAX_S) : Math.max(180, 3 * LEG_REFRESH_MS / 1000);
 const LEG_LIVE_PROPS = ['nba', 'nfl', 'nhl'], LEG_LIVE_LINES = ['nba', 'nfl', 'cbb', 'cfb'];   // leg_refresh.py: LEAGUE; EXCHANGE_LINES + COLLEGE
+// A leg's own last read (seconds): its read_at, else the row's "at" (legFair's legAt).
+const NV_LEG_STALE_S = Math.max(60, Number(process.env.LEG_STALE_S) || 20 * 60);
+const nvLegReadAt = (L, row) => Number(L && L.read_at) || Number(row && row.at) || 0;
 function nvPriceOnly(league, wide, row, opt) {
   if (opt && opt.reread) return { on: false, why: 'the legs asked for again' };
   if (process.env.LEG_REFRESH === '0') return { on: false, why: 'the live leg refresh is off' };
@@ -856,6 +859,12 @@ function nvPriceOnly(league, wide, row, opt) {
     if (!k) continue;
     const line = k.includes('|o|');
     if (!(line ? LEG_LIVE_LINES : LEG_LIVE_PROPS).includes(sport)) return { on: false, why: `the live leg refresh does not price ${sport.toUpperCase()} ${line ? 'game lines' : 'props'}` };
+    // A leg the refresh could not price (no tight book on it now) has no live read: priced only, it kept the pass's
+    // read however old, and each ↻ stamped the slip "priced just now" (12-10: Embiid U29.5 PRA held at -107 for
+    // hours while Polymarket's 30+ sat at 86%, its No side empty, and Novig's book on 29.5 was wide). Past
+    // NV_LEG_STALE_S (20 minutes, the Bet's own hold) since its last read, its legs are asked for again instead.
+    const e = NV_LEGLIVE.reads && NV_LEGLIVE.reads[k];
+    if (!e && Date.now() / 1000 - nvLegReadAt(L, row) > NV_LEG_STALE_S) return { on: false, why: `${String(L.text || k)} has had no live read for over ${Math.round(NV_LEG_STALE_S / 60)} min` };
     keyed++;
   }
   if (!keyed) return { on: false, why: 'no leg of this slip is one the live leg refresh prices' };
@@ -2820,7 +2829,11 @@ function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
   // price only: the row as the Bet would get it (nvBetRow: its legs' newest reads, read_at stamped). What comes back is
   // stored as it is, so the stored row then starts from those reads (legFair moves a leg only to a newer read, and to a
   // value, not by a difference: a page read after it moves nothing twice).
-  nvPyAsk(args, { env, ms: 90 * 1000, input: po.on ? nvBetRow(league, row) : row }, A => {
+  // price only: a leg with no newer read keeps its own read's time (read_at), so the stored row, whose "at" is now,
+  // does not make an old read look new to the next ↻ (nvPriceOnly's NV_LEG_STALE_S)
+  const keepAt = r => Object.assign({}, r, { legs: (r.legs || []).map(L => (L && typeof L === 'object' && !L.read_at && L.from == null
+    ? Object.assign({}, L, { read_at: nvLegReadAt(L, row) }) : L)) });
+  nvPyAsk(args, { env, ms: 90 * 1000, input: po.on ? keepAt(nvBetRow(league, row)) : row }, A => {
     if (A.start) return finish('could not start: ' + A.start, null, 502);
     if (A.timeout) return finish(BK.name + ' did not answer', null, 504);
     const r = A.r;

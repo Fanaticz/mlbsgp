@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-10 session (a leg with no live read is not kept past 20 minutes by ↻)
+
+Max (12-10, on the Embiid slip below: "Hasn't changed", then "All FVs should be live form websocket"). The fix
+under it changed nothing on that slip. Polymarket's own app showed why: Embiid 30+ PRA at "Yes 86%" with no No
+side (35+ at 60%). An empty side reads 0 / 1, so the book is not tight; Novig's book on 29.5 was wide too. The
+minute refresh had no book to price the leg off, so it wrote no read, and the leg kept the pass's -107 from hours
+before. Each Rescan was then "price only" at the refresh's reads and stored the row with "at" now, so the old read
+looked new and the slip showed "Priced just now" at +36%.
+
+- `server.js nvPriceOnly`: a keyed leg with no live read whose own last read (`nvLegReadAt`: its read_at, else the
+  row's at) is over `NV_LEG_STALE_S` old (`LEG_STALE_S`, 20 minutes, the Bet's HELD_S) turns price-only off: the ↻
+  reads every leg's books again, as before the refresh, and a leg no book prices now is refused there.
+- `server.js nvRequote`: on a price-only ↻, a leg with no newer read is sent with read_at its own last read
+  (`keepAt`), so the stored row's new "at" does not reset its age.
+
+Checked: `node scripts/leg_refresh_e2e.js`, `node scripts/leg_fair_e2e.js`, `node scripts/fetch_pm_check.js`,
+`python3 scripts/requote_price_only_check.py`: all PASS. Not checked: no check yet makes a leg go 20 minutes
+without a read and presses ↻; nor the live slip after the deploy. Not done: a slip whose leg has no live read is
+still SHOWN on the boards at its last read until it ages out (COMPARE_MAX_AGE_H); only ↻ and the Bet look at it.
+
 ## 2026-12-10 session (far orders left out of the $1,000 walk)
 
 Max sent a slip (12-10, two screenshots, no words): Joel Embiid U29.5 PRA + DET +4.5 on Novig at +403, fair +265,
