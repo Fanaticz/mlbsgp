@@ -1171,7 +1171,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) nvPassClear(key, B);
   const timer = setTimeout(() => { const R = own ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
-  let err = '', ok = false, firstAt = 0;   // firstAt: when the first slip came back (the log line's build_seconds)
+  let err = '', ok = false, firstAt = 0, cache = null;   // firstAt: when the first slip came back (the log line's build_seconds)
   const onEvent = e => {
     if (!live) return;
     if (!firstAt && (e.type === 'row' || e.type === 'miss')) firstAt = Date.now();
@@ -1185,7 +1185,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
   proc.stderr.on('data', c => { err = (err + c).slice(-4000); });
@@ -1226,7 +1226,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     if (!onKalshi && !nvPx(league)) {
       const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
       console.log('[novig] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
-        seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null,
+        seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null, novig_cache: cache,
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
     }
     if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced

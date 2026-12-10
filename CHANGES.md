@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-10 session (Novig's prices reused until they expire)
+
+(Max, 12-10, forwarding Novig's answer to the ask for a higher limit: "We're keeping this route at its default limit
+... A repeat request for the same legs counts against the limit, even when we answer it from our cache. Each reply
+carries expiresAt, so reuse a price until it expires instead of asking again.")
+
+- `novig.py` `parlay`: before it asks, it looks in `novig_quote_cache.json` (beside the quote bucket, under a file lock,
+  so every script on the server shares it: the Novig boards, the Kalshi, Polymarket and ProphetX passes' Novig price,
+  Fetch, ↻, the Discord price). The legs in any order are one key. A price is used until 1 s before its expiry (about
+  30 s after Novig gave it); expired entries are dropped on each write. `NOVIG_QUOTE_CACHE=0` turns it off.
+  `CACHE_STATS` counts this process's reused and asked quotes.
+- `scan.py`'s done event carries `novig_cache`, and the server's `[novig] pass` log line shows it, so the log says how
+  many asks the reuse saved. A Novig board asks each slip once a pass, so most of the saving should come from the other
+  books' passes and Fetch asking Novig for legs it priced moments before; expect a few percent, not a big speed-up.
+- New check `scripts/novig_cache_check.py`; CLAUDE.md lists it and the two variables.
+
+Checked: `python3 scripts/novig_cache_check.py` (one ask for the same legs in either order, another process reads the
+file, asked again past the expiry or inside the margin, off with the variable), `novig_gate_check.py`,
+`scanner_main_check.py`, `requote_price_only_check.py`, `scan_hold_check.py`, `scope_check.py`, and
+`kalshi_group_e2e.js`, `novig_live_server_check.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`,
+`discord_push_price_check.js`, `bet_refused_check.js`: all PASS. Not checked: against Novig itself; how many asks it
+saves on a real day (the `[novig] pass` line will say).
+
 ## 2026-12-10 session (a slip's page the same on every tab: the legs' names and every venue)
 
 (Max, 12-10, two phone screenshots of a slip's page, Miles McBride 7+ PTS · 2+ 3PM from Compare and Kenrich Williams 8+

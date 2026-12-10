@@ -397,6 +397,48 @@ def gate(hit=0.0):
         time.sleep(wait)
 
 
+# Novig's prices reused until they expire (Novig's Dev Relations, 12-10, turning down a higher limit: "A repeat request
+# for the same legs counts against the limit, even when we answer it from our cache. Each reply carries expiresAt, so
+# reuse a price until it expires instead of asking again"). One file for every script on the server, beside the bucket:
+# a Novig pass, a Kalshi, Polymarket or ProphetX pass's Novig price, Fetch, the Bet and the Discord price all read it.
+# The legs in any order are one parlay. A price is used until CACHE_MARGIN_S before its expiry (about 30 s after it was
+# given), never after. NOVIG_QUOTE_CACHE=0 turns it off. CACHE_STATS: this process's asks answered here and asked.
+CACHE_ON = os.environ.get("NOVIG_QUOTE_CACHE", "1") != "0"
+CACHE_MARGIN_S = 1.0
+CACHE_STATS = {"reused": 0, "asked": 0}
+
+
+def _cache_path():
+    return os.path.join(os.path.dirname(_gate_path()), "novig_quote_cache.json")
+
+
+def _cache(key, put=None):
+    """The price kept for these legs, or None; with put=(price, expires_ms), keep it (and drop the expired)."""
+    if not CACHE_ON:
+        return None
+    try:
+        import fcntl
+        with open(_cache_path(), "a+") as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            f.seek(0)
+            try:
+                st = json.loads(f.read() or "{}")
+            except ValueError:
+                st = {}
+            now = time.time() * 1000
+            if put is None:
+                hit = st.get(key)
+                return hit if hit and hit[1] - CACHE_MARGIN_S * 1000 > now else None
+            st = {k: v for k, v in st.items() if v[1] > now}
+            st[key] = [put[0], put[1]]
+            f.seek(0)
+            f.truncate()
+            f.write(json.dumps(st))
+    except (OSError, ImportError, TypeError, ValueError, IndexError):   # no file to share: every quote asked, as before
+        return None
+    return None
+
+
 def parlay(outcome_ids):
     """Novig's quote for a parlay of these outcomes, as (probability, None), or
     (None, why). POST /rfq/v2/quote/unauthenticated: the documented keyless
@@ -406,16 +448,24 @@ def parlay(outcome_ids):
     req = urllib.request.Request(
         f"{HOST}/rfq/v2/quote/unauthenticated", data=json.dumps({"outcomeIds": outcome_ids}).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "nba-sgp-fv"})
+    key = ",".join(sorted(outcome_ids))
+    hit = _cache(key)
+    if hit:   # a price Novig gave in the last half minute for these legs, still good: not asked again
+        CACHE_STATS["reused"] += 1
+        EXPIRES[",".join(outcome_ids)] = hit[1]
+        return float(hit[0]), None
     for _ in range(3):
         gate()
         try:
             with keepalive.urlopen(req, timeout=60) as r:
                 q = json.load(r)
+                CACHE_STATS["asked"] += 1
                 # When this price expires, on this machine's clock (ms): the
                 # time left is expiresAt - serverNow, as the docs say to
                 # measure it. Kept beside the price for the alerts (scan.finish).
                 if q.get("expiresAt") and q.get("serverNow"):
-                    EXPIRES[",".join(outcome_ids)] = time.time() * 1000 + (q["expiresAt"] - q["serverNow"])
+                    EXPIRES[",".join(outcome_ids)] = exp = time.time() * 1000 + (q["expiresAt"] - q["serverNow"])
+                    _cache(key, (float(q["price"]), exp))
                 return float(q["price"]), None
         except urllib.error.HTTPError as e:
             if e.code == 429:
