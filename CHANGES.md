@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-10 session (the money line on a card: a bar, the number left, "No bets")
+
+(Max, 12-10, a phone screenshot of Compare with "$181 in of QK $446 · $265 to go" and "Nothing in yet · QK $310"
+circled: "Can we show this better? Idk a better way but hoping you can think of it", then "And which ones don't have any".)
+
+The line under a card's name (Compare and every book tab, the NHL line cards too) is now a short bar of the QK $ filled
+by what is in, "$181 / QK $446" beside it, and the one number to act on at the right of the card:
+- some in: the bar green to its share, "$265 left" in green (was "$181 in of QK $446 · $265 to go");
+- over the QK by more than 15% (`QK_OVER`, as before): the bar red with a tick where the QK $ is, "$418 over" in red
+  (was "$705 in · $418 over QK $287");
+- in, within 15%: the bar full, "Full ✓" (was "… · QK $287 is on");
+- nothing in: a quiet dashed "No bets" chip and the QK $, dimmed (was "Nothing in yet · QK $310"). A PC still hides it,
+  as before (the stake column says the QK $).
+The NHL line cards say "line max $150" in place of "QK $150", as before; a Kalshi tab's "his QK" stays where over or full.
+What counts as in, the QK $, the 15% and the 90% phone-alert stop are not touched: only the words and the bar.
+
+Files: `public/utils/fmt.js moneyText` (one function, used by `best.html` and `nba_scan.html`); `public/utils/rows.css`
+`.mrow`, `.mbar`, `.mno` (shared, so every tab gets the same look). `scripts/compare_line_cap_check.js` and
+`scripts/tab_line_cards_check.js` read the new words.
+
+Checked: `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js`, `node scripts/bet_seen_check.js`,
+`node scripts/flag_carry_check.js`, `node scripts/compare_speed_check.js`, `node scripts/name_filter_check.js`: all PASS.
+A screenshot of Compare at 390px with made-up Kalshi positions (one card each: some in, full, none, over).
+Not checked: on a real phone, or with Polymarket positions or Novig notes (they go through the same `moneyText`).
+
 ## 2026-12-10 session (Kalshi's Bet on a slip of one NBA game's lines)
 
 (Max, 12-10, Compare's slip page for DAL Mavericks TT o112.5 · o116.5 1H at Kalshi +209 with "Open on Kalshi" in place

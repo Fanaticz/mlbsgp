@@ -124,20 +124,28 @@ const QK_OVER = 1.15;
 // One NHL line, one stake (Max, 12-5): the pairs on a line tonight are held together to 1.25x the line's largest QK
 // (best.html setLines has the reasoning).
 const LINE_CAP = 1.25;
-// A card's money line under its name, the same words on Compare and the book tabs: what is in on the name against its
-// QK $ (or an NHL line's max), and what is left. on: dollars in; cap: the QK $ (or the line's max); togo: what is left
-// to bet, shown from $1. Options: label, what the cap is called ("QK $120", or the line's "line max $150" with its
-// title); line, an NHL line (over and "is on" whatever the cap); his, before the label where it is over or on ("his "
-// on a Kalshi tab); none, the end of the line when nothing on the card is above fair.
+// A card's money line under its name, the same on Compare and the book tabs (Max, 12-10, a phone screenshot of
+// "$181 in of QK $446 · $265 to go" and "Nothing in yet · QK $310" circled: "Can we show this better?", then "And
+// which ones don't have any"). A short bar of the QK $ filled by what is in, "$181 / QK $446" beside it, and the one
+// number to act on at the right: "$265 left" in green, "$418 over" in red (the bar red, a tick where the QK $ is), or
+// "Full ✓" where the QK $ is in (within 15%). A card with nothing in says "No bets" in a quiet outlined chip before
+// its QK $, so it is told apart at a glance without shouting. The bar and chip are utils/rows.css .mrow.
+// on: dollars in; cap: the QK $ (or an NHL line's max); togo: what is left to bet, shown from $1. Options: label, what
+// the cap is called ("QK $120", or the line's "line max $150" with its title); line, an NHL line (over and full
+// whatever the cap); his, before the label where it is over or full ("his " on a Kalshi tab); none, the end of the
+// line when nothing on the card is above fair.
 function moneyText(on, cap, togo, o) {
   o = o || {};
-  const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span> in`;
+  const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
   const max = o.label || `QK ${d(cap)}`, his = o.his || "";
-  if (on <= 0) return cap > 0 ? `Nothing in yet · ${max}` : "";
-  if ((o.line || cap > 0) && on > cap * QK_OVER) return `${pin} · <b class="pov">${d(on - cap)} over</b> ${his}${max}`;
-  if (togo >= 1) return `${pin} of ${max} · <b class="pgo">${d(togo)} to go</b>`;
-  if (o.line || cap > 0) return `${pin} · ${his}${max} is on`;
-  return `${pin} · ${o.none || "no slip here is above fair now"}`;
+  const bar = (w, cls, tick) => `<span class="mbar${cls ? " " + cls : ""}"><i style="width:${Math.round(Math.max(0, Math.min(1, w)) * 100)}%"></i>` +
+    (tick ? `<u style="left:${Math.round(tick * 100)}%"></u>` : "") + `</span>`;
+  const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
+  if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
+  if ((o.line || cap > 0) && on > cap * QK_OVER) return row(bar(1, "over", cap / on), `${pin} / ${his}${max}`, ["pov", `${d(on - cap)} over`]);
+  if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);
+  if (o.line || cap > 0) return row(bar(1, "full"), `${pin} / ${his}${max}`, ["pgo", "Full ✓"]);
+  return `${pin} in · ${o.none || "no slip here is above fair now"}`;
 }
 // An NHL line card's "line max $150", its title saying why: pairs, how many pairs on the line; where, "TB F2 tonight".
 const lineMax = (pairs, where, cap) => `<span class="pln" title="${esc(`${pairs} pair${pairs > 1 ? "s" : ""} on ${where}: ${pairs > 1 ?

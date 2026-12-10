@@ -88,23 +88,23 @@ const srv = http.createServer((req, res) => {
     // 1. nothing in: one card per line, headed by its skaters, the line under them, the line's cap in the header
     let { page, head, errs } = await open('nhl', []);
     ok(!errs.length, 'NHL: no page error ' + errs.join(' '));
-    ok(head[F2] === `Nothing in yet · line max ${d(CAP)}`, `TB F2's card, its cap ${d(CAP)}: ${head[F2]}`);
+    ok(head[F2] === `No bets line max ${d(CAP)}`, `TB F2's card, its cap ${d(CAP)}: ${head[F2]}`);
     ok(JSON.stringify(await under(page, F2)) === JSON.stringify(['kalshinhl|k1', 'kalshinhl|k2', 'kalshinhl|k3', 'kalshinhl|k4']),
        'its four slips under it (Moser\'s with no line of its own, through Mikheyev): ' + JSON.stringify(await under(page, F2)));
     ok(!('Zemgus Girgensons + Ilya Mikheyev' in head) && !(await page.$('.pc[data-n="Zemgus Girgensons + Ilya Mikheyev"]')), 'no card of its own for a pair on a line');
     const sub = await page.$eval(`.pc[data-n="${F2}"] small`, e => e.textContent);
     ok(/^TB · F2 line · /.test(sub), 'under the names: the team and the line: ' + sub);
-    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'TB F1, its own card: ' + head[F1]);
+    ok(head[F1] === `No bets line max ${d(F1CAP)}`, 'TB F1, its own card: ' + head[F1]);
     // a pair alone on its line is a line card too (12-7: a lone Kalshi slip showed no line), its max its own QK
-    ok(head[PP1] === `Nothing in yet · line max ${d(qk(0.18, 7))}`, 'TB PP1, one pair: its own line card, though Point is on F1: ' + head[PP1]);
-    ok(head[HS] === `Nothing in yet · line max ${d(qk(0.1364, 8.5))}`, 'Hall + Stankoven, alone on CAR F1: a line card at its QK: ' + head[HS]);
+    ok(head[PP1] === `No bets line max ${d(qk(0.18, 7))}`, 'TB PP1, one pair: its own line card, though Point is on F1: ' + head[PP1]);
+    ok(head[HS] === `No bets line max ${d(qk(0.1364, 8.5))}`, 'Hall + Stankoven, alone on CAR F1: a line card at its QK: ' + head[HS]);
     const hsub = await page.$eval(`.pc[data-n="${HS}"] small`, e => e.textContent);
     ok(/^CAR · F1 line · /.test(hsub), 'its line under the names: ' + hsub);
     ok(!('Taylor Hall + Logan Stankoven' in head), 'no plain pair card for it');
     const htip = await page.$eval(`.p2[data-n="${HS}"] .pln`, e => e.title);
     ok(/^1 pair on CAR F1 tonight: capped at its QK\./.test(htip), 'its title says one pair: ' + htip);
     ok(head[F1] !== undefined && !/Jarvis/.test(F1), 'a line with no names from the page: the skaters with slips, as before');
-    ok(head[VAN] === `Nothing in yet · line max ${d(VANCAP)}`, 'lines not read: one card for the pairs sharing a skater, VAN\'s Mikheyev not TB\'s: ' + head[VAN]);
+    ok(head[VAN] === `No bets line max ${d(VANCAP)}`, 'lines not read: one card for the pairs sharing a skater, VAN\'s Mikheyev not TB\'s: ' + head[VAN]);
     const vsub = await page.$eval(`.pc[data-n="${VAN}"] small`, e => e.textContent);
     ok(/^VAN · one line \(shared skaters\)/.test(vsub), 'its line unknown: ' + vsub);
     const tip = await page.$eval(`.p2[data-n="${F2}"] .pln`, e => e.title);
@@ -116,14 +116,14 @@ const srv = http.createServer((req, res) => {
     // 2. $100 on Girgensons + Mikheyev: the line's header counts it; F1 untouched
     const gm = t => [{ title: 'yes Zemgus Girgensons: 1+ points,yes Ilya Mikheyev: 1+ points', contracts: 10, cost: t, fees: 0, ticker: 'KX1' }];
     ({ page, head } = await open('nhl', gm(100)));
-    ok(head[F2] === `$100 in of line max ${d(CAP)} · ${d(CAP - 100)} to go`, '$100 in: ' + head[F2]);
-    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'F1 not touched by F2\'s bet');
+    ok(head[F2] === `$100 / line max ${d(CAP)} ${d(CAP - 100)} left`, '$100 in: ' + head[F2]);
+    ok(head[F1] === `No bets line max ${d(F1CAP)}`, 'F1 not touched by F2\'s bet');
     await page.close();
 
     // 3. the best slip's whole QK in: the others' stake is what is left of the line
     ({ page, head } = await open('nhl', gm(QGM)));
     const left = CAP - QGM;
-    ok(head[F2] === `${d(QGM)} in of line max ${d(CAP)} · ${d(left)} to go`, 'G + M\'s QK in: ' + head[F2]);
+    ok(head[F2] === `${d(QGM)} / line max ${d(CAP)} ${d(left)} left`, 'G + M\'s QK in: ' + head[F2]);
     await page.click('.slip[data-k="kalshinhl|k2"]');
     const box = await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder);
     const btn = await page.$eval('button[data-bet="kalshinhl|k2"]', e => e.textContent);
@@ -133,22 +133,22 @@ const srv = http.createServer((req, res) => {
     // 4. over the line's cap
     const OVER = Math.round(CAP * 1.3);   // "over" past 15% above the cap, as a pair's QK
     ({ page, head } = await open('nhl', gm(OVER)));
-    ok(head[F2] === `${d(OVER)} in · ${d(OVER - CAP)} over line max ${d(CAP)}`, 'over: ' + head[F2]);
+    ok(head[F2] === `${d(OVER)} / line max ${d(CAP)} ${d(OVER - CAP)} over`, 'over: ' + head[F2]);
     await page.click('.slip[data-k="kalshinhl|k2"]');
     ok(await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder) === '$0', 'nothing offered on the line\'s other slips');
-    ok(head[HS] === `Nothing in yet · line max ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');
+    ok(head[HS] === `No bets line max ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');
     await page.close();
 
     // 5. a bet on Point + Carlson (PP1): not F1's, though Point is on F1
     ({ page, head } = await open('nhl', [{ title: 'yes Brayden Point: 1+ goals,yes John Carlson: 1+ assists', contracts: 10, cost: 200, fees: 0, ticker: 'KX2' }]));
-    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'a PP1 bet leaves F1 alone: ' + head[F1]);
-    ok(/^\$200 in/.test(head[PP1] || ''), 'and is on its own card: ' + head[PP1]);
+    ok(head[F1] === `No bets line max ${d(F1CAP)}`, 'a PP1 bet leaves F1 alone: ' + head[F1]);
+    ok(/^\$200 \//.test(head[PP1] || ''), 'and is on its own card: ' + head[PP1]);
     await page.close();
 
     // 5b. a bet on Jarvis + Hall (no slip of theirs on the board): on CAR F1's card, since both are on the line
     ({ page, head } = await open('nhl', [{ title: 'yes Seth Jarvis: 1+ goals,yes Taylor Hall: 1+ assists', contracts: 10, cost: 90, fees: 0, ticker: 'KX3' }]));
-    ok(/^\$90 in of line max /.test(head[HS] || ''), 'a bet on the line\'s third skater and one of the pair counts on the line: ' + head[HS]);
-    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'and not on TB F1: ' + head[F1]);
+    ok(/^\$90 \/ line max /.test(head[HS] || ''), 'a bet on the line\'s third skater and one of the pair counts on the line: ' + head[HS]);
+    ok(head[F1] === `No bets line max ${d(F1CAP)}`, 'and not on TB F1: ' + head[F1]);
     await page.close();
 
     // 6. NBA: two cards sharing Brunson are left as they were

@@ -95,7 +95,7 @@ const srv = http.createServer((req, res) => {
     let nj = cards.filter(c => c.c === 'L|NJ F1');
     ok(nj.length === 1 && nj[0].who === NJNAMES, 'Novig: one NJ F1 card with the whole line: ' + JSON.stringify(nj));
     ok(nj[0] && /^NJ · F1 line · /.test(nj[0].sub), 'under the names, the team and the line: ' + (nj[0] || {}).sub);
-    ok(nj[0] && nj[0].p2 === `Nothing in yet · line max ${d(NJCAP)}`, 'its line max, 1.25x the larger QK: ' + (nj[0] || {}).p2);
+    ok(nj[0] && nj[0].p2 === `No bets line max ${d(NJCAP)}`, 'its line max, 1.25x the larger QK: ' + (nj[0] || {}).p2);
     const tb = cards.find(c => c.who === 'Zemgus Girgensons + Ilya Mikheyev');
     ok(tb && /QK \$100/.test(tb.p2), 'a pair with no line read keeps its own card and QK: ' + JSON.stringify(tb));
     const slips = await page.$$eval('.row.slip', els => els.map(e => e.dataset.k));
@@ -108,7 +108,7 @@ const srv = http.createServer((req, res) => {
     ok(!errs.length, 'Kalshi NHL: no page error ' + errs.join(' '));
     nj = cards.filter(c => c.c === 'L|NJ F1');
     ok(nj.length === 1 && nj[0].who === NJNAMES, 'Kalshi: one NJ F1 card with the whole line: ' + JSON.stringify(nj));
-    ok(nj[0] && nj[0].p2 === `$120 in of line max ${d(NJCAP)} · ${d(NJCAP - 120)} to go`, 'a bet on Bratt + Meier counts on the line: ' + (nj[0] || {}).p2);
+    ok(nj[0] && nj[0].p2 === `$120 / line max ${d(NJCAP)} ${d(NJCAP - 120)} left`, 'a bet on Bratt + Meier counts on the line: ' + (nj[0] || {}).p2);
     const stakes = await openSlips(page);
     const room = NJCAP - 120;
     const njb = stakes.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
@@ -122,7 +122,7 @@ const srv = http.createServer((req, res) => {
     ({ page, cards } = await open('?kalshi', 'nbaKalshiScan', 'kalshinhl',
       [{ title: 'yes Connor Brown: 1+ goals,yes Jesper Bratt: 1+ assists', contracts: 10, cost: NJCAP, fees: 0, ticker: 'KX2', legs: [{ id: 'KXM3', side: 'yes' }, { id: 'KXM4', side: 'yes' }] }]));
     nj = cards.filter(c => c.c === 'L|NJ F1');
-    ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} is on`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
+    ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} Full ✓`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
     const full = await openSlips(page);
     const njf = full.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
     ok(njf.length >= 1 && njf.every(([, s]) => s === 0), 'nothing offered on its slips: ' + JSON.stringify(full));
@@ -132,7 +132,7 @@ const srv = http.createServer((req, res) => {
     ({ page, cards, errs } = await open('?px', 'nbaPxScan', 'pxnhl'));
     ok(!errs.length, 'ProphetX NHL: no page error ' + errs.join(' '));
     nj = cards.filter(c => c.c === 'L|NJ F1');
-    ok(nj.length === 1 && nj[0].who === NJNAMES && nj[0].p2 === `Nothing in yet · line max ${d(150)}`, 'ProphetX: the line card at its one QK: ' + JSON.stringify(nj));
+    ok(nj.length === 1 && nj[0].who === NJNAMES && nj[0].p2 === `No bets line max ${d(150)}`, 'ProphetX: the line card at its one QK: ' + JSON.stringify(nj));
     await page.close();
 
     // 4b. On a phone, never wider than the screen (Max, 12-8: "Don't want to be able to scroll left or right"), with a

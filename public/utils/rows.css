@@ -96,3 +96,16 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
   .acts .a1 > .go { min-width:230px; }
   .acts .a2 { margin-left:6px; padding-left:14px; border-left:1px solid var(--line); }
 }
+
+/* A card's money line (utils/fmt.js moneyText; Max, 12-10: "Can we show this better?"): a short bar of the QK $,
+   "$181 / QK $446", and the number to act on at the right ("$265 left", "$418 over", "Full ✓"). Nothing in: a quiet
+   "No bets" chip and the QK $. Compare and every book tab. */
+.mrow { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+.mrow .mtx { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mrow .mkey { margin-left:auto; padding-left:6px; font-weight:700; }
+.mbar { position:relative; flex:0 0 64px; height:6px; border-radius:3px; background:rgba(255,255,255,.10); overflow:hidden; }
+.mbar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--pos); }
+.mbar.over i { background:var(--neg); }
+.mbar u { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--panel, #1e2430); }
+.mrow.mnone { color:var(--muted); opacity:.8; }
+.mrow .mno { font-size:.88em; font-weight:600; letter-spacing:.02em; padding:0 7px; line-height:17px; border:1px dashed var(--line); border-radius:9px; }
