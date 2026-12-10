@@ -191,9 +191,9 @@ node scripts/notes_sync_check.js
 #   tab_line_cards_check: NHL line cards on the book tabs (and none on the NBA tab).
 #   bet_refused_check: a Bet refused for its price shows the new price on the card, and the refusal is gone once the
 #     slip is priced again.
-#   bet_seen_check: one NHL line's max on Compare and the Kalshi tab (server.js nvLineCaps); a Bet refused for its price
-#     holds that price on the slip over a later scan's (nvSeenCap), on both pages; a slip with money on it stays on the
-#     card under Min EV on Compare too.
+#   bet_seen_check: one NHL line's max on Compare and the Kalshi tab (server.js nvLineCaps); the newest price for a
+#     slip's legs on every board (a ↻ on another board's row, a Bet's offer); the Bet's offer said under the slip,
+#     after a restart too; a slip with money on it stays on the card under Min EV on Compare too.
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.

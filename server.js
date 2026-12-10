@@ -989,21 +989,30 @@ function nvServe(league, row, all) {
 // says so under the slip (bet_seen, a book's seen). A Bet that goes in, on any account, ends the hold. Not kept over a
 // restart. BET_SEEN_MIN=0 turns it off. The stored rows are not changed: the hold is on what is served.
 const NV_SEEN = new Map();   // nvSigs signature + '|' + book -> { x, at, scan }
-const NV_SEEN_MS = (process.env.BET_SEEN_MIN != null && process.env.BET_SEEN_MIN !== '' && Number(process.env.BET_SEEN_MIN) >= 0 ? Number(process.env.BET_SEEN_MIN) : 30) * 60000;
+// kept in the state directory, so a redeploy inside the 30 minutes does not lift a hold (Max, 12-10: "Fix that", the
+// 12-10 deploy having wiped the hold on the slip it was made for)
+const NV_SEEN_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet_seen.json') : null;
+try { for (const [k, e] of Object.entries(JSON.parse(fs.readFileSync(NV_SEEN_FILE, 'utf8')))) if (e && e.x > 1 && Date.now() - e.at <= NV_SEEN_MS_0()) NV_SEEN.set(k, e); } catch (_) { /* none kept yet */ }
+function nvSeenSave() { if (NV_SEEN_FILE) nvWriteWhole(NV_SEEN_FILE, JSON.stringify(Object.fromEntries(NV_SEEN))); }
+function NV_SEEN_MS_0() { return (process.env.BET_SEEN_MIN != null && process.env.BET_SEEN_MIN !== '' && Number(process.env.BET_SEEN_MIN) >= 0 ? Number(process.env.BET_SEEN_MIN) : 30) * 60000; }
+const NV_SEEN_MS = NV_SEEN_MS_0();
 function nvSeenSet(league, row, x, scan) {
   const b = nvBook4(league);
   if (!NV_SEEN_MS || !b || !row || !(x > 1)) return;
   const e = { x: Number(x), at: Date.now(), scan: scan > 1 ? Number(scan) : null };
   for (const s of nvSeenSigs(league, row)) NV_SEEN.set(s + '|' + b, e);
   NV_LCAPS.at = 0;   // the NHL lines' caps worked out again at it
+  nvSeenSave();
 }
 // the slip's signatures (the same legs on every board) and its own row's key on its board (a slip with no signature)
 const nvSeenSigs = (league, row) => nvSigs(league, row).concat(row && row.key != null ? ['k:' + league + '|' + row.key] : []);
 function nvSeenClear(league, row) {
   const b = nvBook4(league);
   if (!b || !row || !NV_SEEN.size) return;
-  for (const s of nvSeenSigs(league, row)) NV_SEEN.delete(s + '|' + b);
+  let gone = 0;
+  for (const s of nvSeenSigs(league, row)) gone += NV_SEEN.delete(s + '|' + b) ? 1 : 0;
   NV_LCAPS.at = 0;
+  if (gone) nvSeenSave();
 }
 // the newest hold on any of these signatures for the book, or null
 function nvSeenOf(sigs, book) {
@@ -1018,25 +1027,42 @@ function nvSeenOf(sigs, book) {
   }
   return best;
 }
-// A row at the held price where that is lower than its own: slip_x, ev, qk and wager at it, as legFair.reprice works them.
+// A row at the newest price any board has for the same legs on its book (Max, 12-10: "Basically any rescan anywhere
+// should change it on all the boards"): its own price, a newer one kept from another board's ask (NV_XB: a Fetch PM or
+// a Rescan on Compare of the Novig board's row asks Kalshi too), or a Bet's offer (NV_SEEN), the newest winning. slip_x,
+// at, ev, qk and wager at it, as legFair.reprice works them; price_from says which board's it is ("bet": a Bet's).
+// Where a Bet was offered less than the price shown in the last BET_SEEN_MIN minutes, bet_seen says so.
 function nvSeenCap(league, row) {
-  if (!NV_SEEN.size || !row || !(row.slip_x > 1) || !Array.isArray(row.legs)) return row;
-  const e = nvSeenOf(nvSeenSigs(league, row), nvBook4(league));
-  if (!e || !(e.x < Number(row.slip_x) - 1e-9)) return row;
-  const out = Object.assign({}, row, { slip_x: e.x, bet_seen: { x: e.x, at: e.at, scan_x: Number(row.slip_x) } });
-  const p = row.j > 0 && row.j < 1 ? Number(row.j) : row.fair_x > 1 ? 1 / Number(row.fair_x) : null, b = e.x - 1;
+  if (!row || !(row.slip_x > 1) || !Array.isArray(row.legs)) return row;
+  const book = nvBook4(league);
+  if (!book) return row;
+  let best = { x: Number(row.slip_x), at: Math.round((Number(row.at) || 0) * 1000), from: null };
+  for (const sg of nvSigs(league, row)) {
+    const e = (NV_XB.get(sg) || {})[book];
+    if (!e || !(e.x > 1) || (row.starts && e.starts && Math.abs(row.starts - e.starts) > NV_XSAME_MS) || nvKeptGone(e)) continue;
+    if (e.at > best.at + 1000) best = { x: Number(e.x), at: e.at, from: e.league || 'kept' };
+  }
+  const seen = NV_SEEN.size ? nvSeenOf(nvSeenSigs(league, row), book) : null, ask = best;
+  if (seen && seen.at > best.at) best = { x: seen.x, at: seen.at, from: 'bet' };
+  const note = seen && seen.x < ask.x - 1e-9 ? { bet_seen: { x: seen.x, at: seen.at, scan_x: ask.x } } : null;
+  if (best.from === null || Math.abs(best.x - Number(row.slip_x)) < 1e-9) return note ? Object.assign({}, row, note) : row;
+  const out = Object.assign({}, row, { slip_x: best.x, at: best.at / 1000, price_from: best.from }, note || {});
+  const p = row.j > 0 && row.j < 1 ? Number(row.j) : row.fair_x > 1 ? 1 / Number(row.fair_x) : null, b = best.x - 1;
   if (p && b > 0) {
     const qk = Math.max(0, (p * b - (1 - p)) / b) * 0.25 * 100, unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
-    Object.assign(out, { ev: p * e.x - 1, qk, wager: qk * unit });
+    Object.assign(out, { ev: p * best.x - 1, qk, wager: qk * unit });
   }
   return out;
 }
-// The other books' prices of a slip (a row's books, Compare's) at the held price where that is lower.
+// The books' prices of a slip (a row's books, Compare's): a Bet's offer where it is newer than the price kept, and
+// the note where a Bet was offered less than the price shown.
 function nvSeenBooks(sigs, books) {
   if (!NV_SEEN.size || !books) return books;
   for (const b of Object.keys(books)) {
     const e = books[b], s = e && e.x > 1 ? nvSeenOf(sigs, b) : null;
-    if (s && s.x < e.x - 1e-9) books[b] = Object.assign({}, e, { x: s.x, seen: { x: s.x, at: s.at, scan_x: e.x } });
+    if (!s) continue;
+    if (s.at > (e.at || 0)) { if (Math.abs(s.x - e.x) > 1e-9) books[b] = Object.assign({}, e, { x: s.x, at: s.at }); }
+    else if (s.x < e.x - 1e-9) books[b] = Object.assign({}, e, { seen: { x: s.x, at: s.at, scan_x: e.x } });
   }
   return books;
 }

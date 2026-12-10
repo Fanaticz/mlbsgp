@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-10 session (any rescan anywhere moves the slip on every board)
+
+(Max, 12-10, after the entry below: "Fix that. So they blocked my account from taking it??", then "Basically any rescan
+anywhere should change it on all the boards. Make sense? I could use wife's key to bet if mine wouldn't work.")
+
+This replaces the 30-minute hold of the entry below: a newer price is no longer held under a Bet's offer.
+- `server.js nvSeenCap` (rewritten): a served row is at the newest price any board has for its legs on its book: its
+  own, one kept from another board's ask (`NV_XB`: a ↻ or Rescan of the Novig board's row asks Kalshi too), or a Bet's
+  offer (`NV_SEEN`). `slip_x`, `at`, `ev`, `qk`, `wager` at it; `price_from` names the board it came from ("bet": a
+  Bet's). So the Kalshi tab's row moves with a Rescan made on Compare, and Compare with a Bet refused on the Kalshi tab.
+- `bet_seen` / a book's `seen`: a Bet offered less than the price shown in the last `BET_SEEN_MIN` (30) minutes is said
+  under the slip on every page ("⚠ Bet offered +184 6m ago · scan +286"; `utils/fmt.js seenNote`, its title saying the
+  Wife button may get a price the owner's key does not). `nvSeenBooks` the same for Compare's books.
+- `NV_SEEN` is kept in `bet_seen.json` in the state directory and read back at boot: the 12-10 deploy had wiped it.
+- `scripts/fixtures/kalshi_group_stub.py`: with `STUB_LOG.requote_kx`, a ↻ also sets the row's `kalshi_x`.
+
+Checked: `bet_seen_check.js` (rewritten for this: a ↻ of the Novig row asking Kalshi 3.50x moves the Kalshi tab's row;
+a Bet refused at 2.84x moves both pages; a later ↻ at 3.86x moves both, with the Bet's 2.84x said, after a restart
+too; one line max on both throughout; the pages in Chromium), and `bet_refused_check`, `kalshi_group_e2e`,
+`poly_adopt_e2e`, `fetch_pm_check`, `compare_unders_check`, `compare_switch_check`, `rescan_floor_check`,
+`notes_sync_check`, `bet_books_e2e`, `leg_fair_e2e`, `leg_refresh_e2e`, `push_alerts_check`, `compare_line_cap_check`,
+`tab_line_cards_check`, `compare_speed_check`, `flag_carry_check`, `nfl_compare_e2e`, `soccer_compare_e2e`,
+`kalshi_wife_check`, `synth_check`, `discord_push_price_check`, `kalshi_owner_pool_check`, `novig_alerts_check`,
+`paper_check`.
+Not checked: on Railway with real passes. A price kept from another board is shown with that board's time; a slip on
+a board with no kept price for its legs (no Novig ids, no line key) moves only with its own row, as before.
+
 ## 2026-12-10 session (Compare and the Kalshi tab agree on a slip's price and an NHL line's max)
 
 (Max, 12-10, two screenshots of LA's F1 line, Panarin · Laferriere · Kempe, at 7:42: "Not consistent". The Kalshi tab:

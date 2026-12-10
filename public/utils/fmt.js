@@ -142,17 +142,18 @@ function moneyText(on, cap, togo, o) {
 // An NHL line card's "line max $150", its title saying why: pairs, how many pairs on the line; where, "TB F2 tonight".
 const lineMax = (pairs, where, cap) => `<span class="pln" title="${esc(`${pairs} pair${pairs > 1 ? "s" : ""} on ${where}: ${pairs > 1 ?
   `their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together.` : "capped at its QK."} Counted: every bet on two of these skaters.`)}">line max $${Math.round(cap).toLocaleString()}</span>`;
-// A Bet turned down for its price holds that price on the slip for 30 minutes (server.js nvSeenCap; Max, 12-10: "Not
-// consistent": Compare showed Kalshi +286 at +31.4% on a slip his Bet had just been offered 2.84x on). The slip's EV
-// and stake are at the Bet's price; this line under it says so, with what the scans' key was offered. s: the row's
-// bet_seen or a book's seen; book: its name; now: the server's clock.
+// A Bet turned down in the last 30 minutes at less than the price shown (server.js nvSeenCap; Max, 12-10: "Not
+// consistent": Compare showed Kalshi +286 at +31.4% on a slip his Bet had just been offered 2.84x on). Every page shows
+// the newest price for the legs, a Bet's offer or a scan's ("any rescan anywhere should change it on all the boards");
+// this line says a Bet was offered less, and when. s: the row's bet_seen or a book's seen; book: its name; now: the
+// server's clock.
 const seenNote = (s, book, now) => {
   if (!s || !(s.x > 1)) return "";
   const am1 = x => ax(x).split(" · ")[0], when = ago(now - s.at, "ago");
   const scan = s.scan_x > 1 ? am1(s.scan_x) : "";
   return `<small class="seen stale" title="${esc(`A Bet on ${book} was offered ${s.x.toFixed(2)}x ${when} and turned it down.` +
-    (scan ? ` The scans ask on another key and were offered ${s.scan_x.toFixed(2)}x: makers do not answer every account alike.` : "") +
-    " The slip is shown at the Bet's price for 30 minutes, or until a Bet on it goes in.")}">⚠ Bet offered ${am1(s.x)} ${when}${scan ? ` · scan ${scan}` : ""}</small>`;
+    (scan ? ` A scan since, on the group's key, was offered ${s.scan_x.toFixed(2)}x: makers do not answer every account alike, so the Wife button may get a price yours does not.` : "") +
+    " Said for 30 minutes, or until a Bet on it goes in.")}">⚠ Bet offered ${am1(s.x)} ${when}${scan ? ` · scan ${scan}` : ""}</small>`;
 };
 // The book a board is on, by the board's name.
 const bookOfBoard = l => (/^kalshipoly/.test(l || "") ? "Polymarket" : /^kalshi/.test(l || "") ? "Kalshi" : /^px/.test(l || "") ? "ProphetX" : "Novig");

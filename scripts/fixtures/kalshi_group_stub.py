@@ -70,6 +70,8 @@ elif "--requote" in args and (os.environ.get("STUB_REQUOTE") or (log and os.path
     x = float(os.environ.get("STUB_REQUOTE") or open(log + ".requote").read().strip())
     p = 1 / row["fair_x"] if row.get("fair_x") else row.get("j", 0.3)
     row.update(slip_x=x, ev=p * x - 1, at=time.time())
+    if log and os.path.exists(log + ".requote_kx"):   # (scripts/bet_seen_check.js) a Novig row's ↻ that asked Kalshi too
+        row.update(kalshi_x=float(open(log + ".requote_kx").read().strip()), kalshi_at=time.time())
     print(json.dumps(row))
 elif script == "scan_books.py" or "--requote" in args:
     note()

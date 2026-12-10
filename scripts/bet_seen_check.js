@@ -6,9 +6,9 @@
 // No network, no real key. Checked:
 //   - every NHL row, on Compare and on the Kalshi tab, carries the same line_cap (server.js nvLineCaps), which is
 //     LINE_CAP x the line's largest QK $ at each slip's best price;
-//   - a Bet refused for its price holds that price on the slip (nvSeenCap): Compare's Kalshi price, the Kalshi tab's
-//     row, its EV and QK, and the line's cap on both pages, all at 2.84x, with bet_seen / seen saying so;
-//   - a ↻ on the scans' key at 3.86x after it does not lift it.
+//   - the newest price for the legs on a book shows on every board (nvSeenCap): a ↻ of the Novig board's row that asked
+//     Kalshi moves the Kalshi tab's row; a Bet refused at 2.84x moves both; a later ↻ at 3.86x moves both again, with
+//     the Bet's 2.84x said under the slip (bet_seen / seen), after a restart too.
 // Expected final line: "ALL BET SEEN CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -86,31 +86,52 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
     ok(capsOf(cmp)[0] === want0, `it is 1.25x the line's largest QK $ at the best prices: $${capsOf(cmp)[0]} (want $${want0})`);
     ok(tab.every(r => r.line_pairs === 3), `with 3 pairs on the line (${tab.map(r => r.line_pairs)})`);
 
-    // the Bet on the +31% slip refused: Kalshi offered this account 2.84x
-    let r = await call('POST', '/api/nba/kalshi-bet', { league: 'kalshinhl', wide: false, key: 'kalshi-0', stake: 500, x: 3.86 });
+    const get = async () => { ({ cmp, tab } = await both());
+      return { c: cmp.find(x => x.label === slips[0][1]), k: tab.find(x => x.key === 'kalshi-0') }; };
+    const evAt = x => slips[0][3] * x - 1;
+    let r, g;
+
+    // Any rescan anywhere changes the price on every board (Max, 12-10: "Basically any rescan anywhere should change it
+    // on all the boards"): a ↻ of the Novig board's row that asked Kalshi too (3.50x) moves the Kalshi tab's row
+    fs.writeFileSync(LOG + '.requote', '2.70'); fs.writeFileSync(LOG + '.requote_kx', '3.50');
+    await sleep(1100);
+    r = await call('POST', '/api/nba/novig-requote', { league: 'nhl', wide: false, key: 'novig-0' });
+    fs.unlinkSync(LOG + '.requote_kx');
+    ok(r.s === 200, `a ↻ on the Novig board's row (${r.s} ${r.j.error || ''})`);
+    g = await get();
+    ok(g.c && g.c.books.kalshi && g.c.books.kalshi.x === 3.5, `Compare's Kalshi price is the newest, 3.50x (${g.c && g.c.books.kalshi && g.c.books.kalshi.x})`);
+    ok(g.k && g.k.slip_x === 3.5 && g.k.price_from === 'nhl' && Math.abs(g.k.ev - evAt(3.5)) < 1e-9,
+      `the Kalshi tab's row too: ${g.k && g.k.slip_x}x from ${g.k && g.k.price_from}, ${g.k && (100 * g.k.ev).toFixed(1)}%`);
+
+    // the Bet on it refused: Kalshi offered this account 2.84x, the newest price, so every board shows it
+    await sleep(1100);
+    r = await call('POST', '/api/nba/kalshi-bet', { league: 'kalshinhl', wide: false, key: 'kalshi-0', stake: 500, x: 3.5 });
     ok(r.s === 409 && /now pays 2\.84x/.test(r.j.error || ''), `the Bet is refused: ${r.s} ${r.j.error}`);
+    g = await get();
     const want1 = capOf([[2.84, 2.70], [slips[1][4], slips[1][5]], [slips[2][4], slips[2][5]]]);
-    for (const when of ['right after', 'after a ↻ priced on the scans\' key at 3.86x']) {
-      if (when !== 'right after') {
-        fs.writeFileSync(LOG + '.requote', '3.86');
-        r = await call('POST', '/api/nba/novig-requote', { league: 'kalshinhl', wide: false, key: 'kalshi-0' });
-        ok(r.s === 200 && r.j.row && r.j.row.slip_x === 2.84 && r.j.row.bet_seen && r.j.row.bet_seen.scan_x === 3.86,
-          `the ↻ answers the slip at the Bet's 2.84x, the scans' 3.86x beside it (${r.s} ${r.j.row && r.j.row.slip_x} ${JSON.stringify(r.j.row && r.j.row.bet_seen)})`);
-        await sleep(5200);   // (the line caps are kept 5 seconds)
+    ok(g.c && g.c.books.kalshi.x === 2.84 && g.k && g.k.slip_x === 2.84 && Math.abs(g.k.ev - evAt(2.84)) < 1e-9,
+      `then the Bet's 2.84x on both: Compare ${g.c && g.c.books.kalshi.x}x, the Kalshi tab ${g.k && g.k.slip_x}x`);
+    ok(capsOf(cmp).length === 1 && capsOf(cmp)[0] === capsOf(tab)[0] && capsOf(cmp)[0] === want1,
+      `one line max on both, from the slips still above fair: Compare $${capsOf(cmp)}, Kalshi tab $${capsOf(tab)} (want $${want1})`);
+    const o = cmp.find(x => x.label === slips[1][1]);
+    ok(o && o.books.kalshi && o.books.kalshi.x === slips[1][4] && !o.books.kalshi.seen, `another slip's Kalshi price is its own (${o && o.books.kalshi && o.books.kalshi.x})`);
+
+    // a later ↻ on the scans' key at 3.86x is the newest: both show it, with the Bet's 2.84x said under it
+    await sleep(1100);
+    fs.writeFileSync(LOG + '.requote', '3.86');
+    r = await call('POST', '/api/nba/novig-requote', { league: 'kalshinhl', wide: false, key: 'kalshi-0' });
+    ok(r.s === 200 && r.j.row && r.j.row.slip_x === 3.86 && r.j.row.bet_seen && r.j.row.bet_seen.x === 2.84,
+      `the ↻ answers 3.86x, the Bet's 2.84x beside it (${r.s} ${r.j.row && r.j.row.slip_x} ${JSON.stringify(r.j.row && r.j.row.bet_seen)})`);
+    await sleep(5200);   // (the line caps are kept 5 seconds)
+    const seenOk = e => !!e && e.x === 2.84 && e.scan_x === 3.86;
+    for (const when of ['after it', 'after a restart']) {
+      if (when === 'after a restart') {   // the Bet's offer is kept in the state directory (bet_seen.json)
+        await sleep(500); srv.kill(); await sleep(500); srv = boot(); await up();
       }
-      ({ cmp, tab } = await both());
-      const c = cmp.find(x => x.label === slips[0][1]), k = tab.find(x => x.key === 'kalshi-0');
-      // (right after, the row itself is the refused one, at 2.84x: nothing over it to mark. After the ↻, the stored row is
-      // the scans' 3.86x and the page gets it at 2.84x, marked with both.)
-      const mark = when === 'right after' ? e => !e : e => !!e && e.x === 2.84 && e.scan_x === 3.86;
-      ok(c && c.books.kalshi && c.books.kalshi.x === 2.84 && mark(c.books.kalshi.seen),
-        `${when}: Compare's Kalshi price is the Bet's 2.84x${when === 'right after' ? '' : ', marked'} (${c && JSON.stringify(c.books.kalshi)})`);
-      ok(k && k.slip_x === 2.84 && Math.abs(k.ev - (slips[0][3] * 2.84 - 1)) < 1e-9 && (when === 'right after' || !(k.qk > 0)) && mark(k.bet_seen),   // (the stub's refused row keeps its old qk)
-        `${when}: the Kalshi tab's row at 2.84x, ${k && (100 * k.ev).toFixed(1)}%, no QK${when === 'right after' ? '' : ', marked'}`);
-      ok(capsOf(cmp).length === 1 && capsOf(tab).length === 1 && capsOf(cmp)[0] === capsOf(tab)[0] && capsOf(cmp)[0] === want1,
-        `${when}: one line max on both, from the slips still above fair: Compare $${capsOf(cmp)}, Kalshi tab $${capsOf(tab)} (want $${want1})`);
-      const o = cmp.find(x => x.label === slips[1][1]);
-      ok(o && o.books.kalshi && o.books.kalshi.x === slips[1][4] && !o.books.kalshi.seen, `${when}: another slip's Kalshi price is its own (${o && o.books.kalshi && o.books.kalshi.x})`);
+      g = await get();
+      ok(g.c && g.c.books.kalshi.x === 3.86 && seenOk(g.c.books.kalshi.seen), `${when}: Compare at 3.86x, the Bet's offer marked (${g.c && JSON.stringify(g.c.books.kalshi)})`);
+      ok(g.k && g.k.slip_x === 3.86 && seenOk(g.k.bet_seen), `${when}: the Kalshi tab at 3.86x, marked (${g.k && JSON.stringify(g.k.bet_seen)})`);
+      ok(capsOf(cmp)[0] === capsOf(tab)[0] && capsOf(cmp)[0] === want0, `${when}: one line max on both: $${capsOf(cmp)} / $${capsOf(tab)} (want $${want0})`);
     }
     // The pages in Chromium: the same "line max $174" on Compare and on the Kalshi NHL tab, and the Bet's price said
     // under the slip on both
@@ -141,7 +162,7 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
         for (const b of await page.$$('.belowtg')) await b.click().catch(() => {});   // the slips under Min EV shown
         await sleep(500);
         const txt = await page.innerText('body');
-        ok(/line max \$174\b/.test(txt) && !/line max \$855/.test(txt), `${name}: line max $174 (${(txt.match(/line max \$[\d,]+/g) || []).join(', ')})`);
+        ok(new RegExp('line max \\$' + want0 + '\\b').test(txt), `${name}: line max $${want0} (${(txt.match(/line max \$[\d,]+/g) || []).join(', ')})`);
         ok(/⚠ Bet offered \+184/.test(txt) && /scan \+286/.test(txt), `${name}: "⚠ Bet offered +184 … · scan +286" under the slip`);
         ok(!errs.length, `${name}: no page error ${errs.join(' | ')}`);
         await page.close();
