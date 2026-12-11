@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-11 session (the Kalshi tab froze a phone)
+
+The Kalshi tab stopped answering taps on Max's iPhone while the NBA scan ran (Max, 12-11: "Nothing works. Can't click
+anything"). The server was fine: the phone's page asked for the board a few times after each reload and then went
+quiet, frozen. Each 4-second redraw of the Kalshi NBA board (about 2,500 slips) did, for every slip, a pass over every
+other slip twice: `kbetOther` (what is on the player's other slips) and `pcKeys` (a card's Rescan keys). That is
+millions of steps a redraw; an iPhone could not finish one before the next began.
+
+`public/nba_scan.html`: `tick()` keeps one draw's look-ups (the board's slips by book and player id, its keys, each
+slip's `kbetOn`) until the task ends (a microtask clears it), so a Bet pressed later still reads what is held then.
+`kbetOther` and `pcKeys` read those instead of the whole board. Same sums, same keys.
+
+**Checked:** a phone-sized Chromium on index.html's Kalshi tab with a made-up 2,500-slip NBA board, scanning:
+main-thread long tasks over 20 s went from 13.3 s to 2.1 s (the profile's top two, `kbetOther` and its filter, gone).
+`tab_line_cards_check.js`, `bet_seen_check.js`, `flag_carry_check.js`, `rescan_floor_check.js`, `kalshi_adopt_e2e.js`,
+`kalshi_group_e2e.js`, `nfl_slate_check.js`, `kalshi_wife_check.js` all PASS.
+**Not checked:** on a real iPhone (Safari is slower than this Chromium), and with the live board.
+
 ## 2026-12-10 session (a slip with a leg no book has read for 20 minutes is not shown)
 
 Max (12-10: "All FVs should be live form websocket"), after the Embiid U29.5 PRA slip sat on Compare at +36% off a

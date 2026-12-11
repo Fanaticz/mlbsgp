@@ -1421,10 +1421,28 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // Polymarket CBB were still drawn as the old list of rows, the other tabs as cards. A game takes a player's place, as on Kalshi Soccer.
 const KNBA = () => KALSHI(LEAGUE);
 const HIS = () => LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "the match’s" : "his";
+// One draw's look-ups, kept until the draw is done (12-11: the Kalshi NBA board, 2,500 slips, read every other slip
+// for each slip, twice: millions of steps each 4-second read, and an iPhone froze, no tap answered). Rebuilt for a new
+// board and after each task (a microtask clears it), so a Bet pressed later reads what is held then, not at the draw.
+let TICK = null;
+const tick = () => { const rows = S && S.rows;
+  if (!TICK || TICK.rows !== rows) { const t = TICK = { rows, on: new Map() }; queueMicrotask(() => { if (TICK === t) TICK = null; }); }
+  return TICK; };
+// the board's slips by book and by player id (a "+" slip under each of its players), and every slip's key
+const tickIdx = () => { const t = tick();
+  if (!t.ids) { t.ids = new Map(); t.keys = new Set();
+    for (const o of t.rows || []) { t.keys.add(rk(o)); if (o.id == null) continue;
+      for (const i of String(o.id).split("+")) { const k = o.book + "\u0001" + i; if (!t.ids.has(k)) t.ids.set(k, []); t.ids.get(k).push(o); } } }
+  return t; };
+const kbetOnT = o => { const t = tick(); if (!t.on.has(o)) t.on.set(o, kbetOn(o)); return t.on.get(o); };
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
-  const ids = String(c.id).split("+");
-  return S.rows.filter(o => o !== c && rk(o) !== rk(c) && o.book === (c.book === "polymarket" ? "polymarket" : "kalshi") && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
-    .reduce((t, o) => t + kbetOn(o), 0) + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
+  const t = tickIdx(), book = c.book === "polymarket" ? "polymarket" : "kalshi", me = rk(c), seen = new Set();
+  let sum = 0;
+  for (const i of String(c.id).split("+")) for (const o of t.ids.get(book + "\u0001" + i) || []) {
+    if (o === c || seen.has(o) || rk(o) === me) continue;
+    seen.add(o); sum += kbetOnT(o);
+  }
+  return sum + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
 // (the Wife button on: her account's stake is the slip's whole QK $, whatever is on it on yours)
 const kbetAlt = c => KALT.on && c.book !== "polymarket";
 const kbetStake = c => { if (kbetAlt(c)) return kbetFull(c); const on = kbetOn(c) + kbetOther(c);
@@ -1487,7 +1505,7 @@ function pcEv(slips) {
 }
 // Refresh the player (Max, 12-2): ↻ on the header prices every slip on the card again, one after another, as
 // Rescan top 10 does; pressed again while it runs, it stops.
-const pcKeys = slips => slips.filter(c => c.book !== "prophetx" && S && S.rows.some(r => rk(r) === rk(c))).map(rk);
+const pcKeys = slips => { if (!S) return []; const keys = tickIdx().keys; return slips.filter(c => c.book !== "prophetx" && keys.has(rk(c))).map(rk); };
 function pcRe(card, slips) {
   const keys = pcKeys(slips), mine = PRUN && PRUN.card === card;
   if (!keys.length) return "";
