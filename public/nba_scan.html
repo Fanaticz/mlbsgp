@@ -549,6 +549,9 @@
 // has priced so far. Polling is what keeps it scanning, so this page only
 // polls while it is actually on screen.
 let S = null;              // last response
+// Each sport's last answer, so a switch back to it draws its list at once while the new one is read (Max, 12-11, a
+// screen recording: two blank seconds on each switch, NBA, NFL, NHL; Compare's sport tabs already do this)
+const LAST = new Map();
 let NOW = false;           // Fetch was pressed: ask for a pass on the next poll
 let STOP = false;          // Stop was pressed: end the running pass on the next poll
 let GOT = 0;               // when it arrived (ms, this clock)
@@ -2525,7 +2528,7 @@ async function poll() {
     const j = await r.json();
     if (j.peek === false) { KPEEK = false; KPKEY = ""; }   // the passcode this device holds is no longer the server's
     if (tab !== LEAGUE) return;   // the tab changed while this was on its way
-    S = j;
+    S = j; LAST.set(tab, j);
     GOT = Date.now();
     lateCheck();
     if (Date.now() - BETS_AT > 30000) { BETS_AT = Date.now(); bets(); } else keepRows();
@@ -2582,9 +2585,10 @@ const go = league => {
   // the next board: it used to start a pass on whichever tab was opened next.
   NOW = STOP = false;
   LEAGUE = league; save(); OPEN.clear(); SHEET.k = null; SEL = null; unstay(); pairOpts(); loadGames(); bookHead();
-  allClass(); S = null;
+  allClass(); S = LAST.get(league) || null;
   document.querySelectorAll("#league button").forEach(o => o.classList.toggle("on", o.dataset.league === tabOf(LEAGUE)));
   document.getElementById("rows").innerHTML = "";
+  if (S) { document.getElementById("now").textContent = nowText(); render(); }   // its last list at once, the new one when it comes
   poll();
 };
 document.querySelectorAll("#league button").forEach(b => {

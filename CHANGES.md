@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-11 session (a book tab's sport switch drew its last list at once)
+
+Max, 12-11, a screen recording after the fix below: "Still really slow". The board itself redrew fine; each sport
+switch (NBA, NFL, CBB, NHL) left the list blank for about two seconds while the server answered.
+`public/nba_scan.html`: `LAST` keeps each sport's last answer; `go()` draws it at once and reads the new one as before
+(Compare's sport tabs already did this). A sport not yet opened on this page still waits for its first answer.
+
+**Checked:** phone-sized Chromium, Kalshi tab, made-up boards: NBA to NFL to NBA shows NBA's 411 rows the moment it is
+tapped (was 0 until the answer). `tab_line_cards_check.js`, `bet_seen_check.js`, `flag_carry_check.js`,
+`rescan_floor_check.js`, `kalshi_adopt_e2e.js`, `nfl_slate_check.js`, `kalshi_wife_check.js`, `book_prices_check.js` PASS.
+**Not checked:** on Max's iPhone. The server's own ~1 s an answer is unchanged.
+
 ## 2026-12-11 session (the Kalshi tab froze a phone)
 
 The Kalshi tab stopped answering taps on Max's iPhone while the NBA scan ran (Max, 12-11: "Nothing works. Can't click
