@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-11 session (Kalshi: every price asked for $500)
+
+(Max, 12-11: "For Kalshi, can you see how deep the ask is? Could we up the ask to $500? Things die fast".)
+
+- **What Kalshi shows.** A combo has no book. Its price is a request for quote, and each maker's answer is good for
+  the size the request asked and no more (Get Quotes: `contracts_fp`, `rfq_target_cost_dollars`). Nothing says how
+  far past that size a maker would go. The scans, ↻ and Fetch PM asked for $100 (`--stake`, `scan_books.ASK`), so a
+  board price was good for $100. A Bet asks at its own stake, so a $250 to $500 Bet could get a lower price.
+- **Change** (`scan_kalshi.STAKE`, `ask`; `scan_books.py`'s Kalshi ask): every Kalshi request for quote on a pass, a
+  ↻ and Fetch PM is sized at $500. `KALSHI_ASK_USD` sets another size. A Bet over $500 now falls back to $500 where
+  it fell back to $100. Polymarket still asks at $100 (not asked).
+- A key Kalshi turns away at $500 for its balance (a group member's key with little in it) is asked once more at
+  $100, so the slip is still priced. Whether Kalshi checks the balance on a request is not known. The row carries
+  `ask_usd`, the size its price was asked for. No page shows it yet.
+- **Checked:** `scripts/kalshi_ask_size_check.py` (new: $500 asked, the $100 fallback, `ask_usd`), `scope_check.py`,
+  `kalshi_shard_check.py`, `bet_poll_check.py`, `requote_price_only_check.py`, `books_busy_check.py`,
+  `books_ladder_check.py`, `books_cache_check.py`, `scan_hold_check.py`, `kalshi_game_lookup_check.py`,
+  `scanner_main_check.py`, `builders_snapshot_check.py`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+  `fetch_pm_check.js`, `kalshi_adopt_e2e.js`: all PASS.
+- **Not checked:** Kalshi's live makers at $500. Fewer makers may answer, or answer lower, so board prices and EV
+  may come down. That is the point: the price on the board should be one a $500 Bet can get.
+
 ## 2026-12-11 session (a book tab's sport switch drew its last list at once)
 
 Max, 12-11, a screen recording after the fix below: "Still really slow". The board itself redrew fine; each sport

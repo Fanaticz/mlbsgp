@@ -542,7 +542,7 @@ def on_kalshi(row, own, gen, find):
         raise Unasked("Kalshi's key is not on the server")
     c = {"legs": legs}
     try:
-        yes, why = K.ask(c, ASK)
+        yes, why = K.ask(c, argparse.Namespace(stake=K.STAKE, wait=ASK.wait, polls=ASK.polls))   # Kalshi at $500 (12-11)
     except K.Refused as e:
         raise No(f"Kalshi refused the request: {e}")
     finally:

@@ -143,6 +143,13 @@ TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after 
 SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at combos not made: how long, how far apart, and the run of refusals that ends it
 STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
 BET_POLL_S = 0.5        # place(): how often a Bet reads the makers' answers (it takes the first that clears)
+# Dollars each request for quote is sized at, on every pass, Fetch PM and ↻ (Max, 12-11: "For Kalshi, can you see how
+# deep the ask is? Could we up the ask to $500? Things die fast"; it was $100). A maker's quote on Kalshi is good for
+# the request's size and no more (Get Quotes: contracts_fp, the RFQ's target cost); it shows no depth past it. A price
+# asked at $100 could be gone at a Bet's $200 to $500, so the boards now ask at the size Max bets. KALSHI_ASK_USD sets it.
+# A key Kalshi turns away at this size for its balance is asked at ASK_LOW once (ask, below).
+STAKE = float(os.environ.get("KALSHI_ASK_USD") or 500)
+ASK_LOW = 100.0
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
 # A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
@@ -1254,7 +1261,13 @@ def ask(c, a, fresh=False):
     c["combo"] = ticker
     TIMES["combo"] += time.time() - t_
     t_ = time.time()
-    st, d = open_rfq(ticker, a.stake, older=60)
+    asked = a.stake
+    st, d = open_rfq(ticker, asked, older=60)
+    if st not in (200, 201) and asked > ASK_LOW and re.search(r"balance|insufficient|fund", json.dumps(d), re.I):
+        # The key's balance is under the size asked (a group member's key with little in it): asked at $100, as
+        # before 12-11, so the slip is still priced. The row says which size its price is good for.
+        asked = ASK_LOW
+        st, d = open_rfq(ticker, asked, older=60)
     TIMES["rfq"] += time.time() - t_
     t_ = time.time()
     rfq = d.get("id") or (d.get("rfq") or {}).get("id")
@@ -1290,6 +1303,7 @@ def ask(c, a, fresh=False):
     if not best:
         return None, "no maker answered"
     c["makers"] = len(who)
+    c["ask_usd"] = asked   # the dollars the price was asked for: good for that much, not known past it
     # Each maker's price, best first (Max, 12-4: "I don't see order listed out"): what $1 pays at it after the fee.
     c["quotes"] = sorted((round(slip_x(1 - nb), 4) for nb in who.values()), reverse=True)
     return 1 - best, None
@@ -2129,7 +2143,7 @@ def main():
                          "nba: ask no Under + Under player-prop slips (nba_unders)")
     ap.add_argument("--lo", type=float, default=None, help="a leg's fair value is at least this")
     ap.add_argument("--hi", type=float, default=None, help="and at most this")
-    ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
+    ap.add_argument("--stake", type=float, default=STAKE, help="dollars each request for quote is sized at ($500 since 12-11; it was $100)")
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to wait for makers' answers")
     ap.add_argument("--polls", type=int, default=2, help="reads of the answers within --wait")
     ap.add_argument("--workers", type=int, default=20,

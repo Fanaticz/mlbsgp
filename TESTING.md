@@ -230,6 +230,7 @@ node scripts/price_link_check.js
 node scripts/kalshi_group_e2e.js
 node scripts/kalshi_group_check.js
 python3 scripts/kalshi_shard_check.py
+python3 scripts/kalshi_ask_size_check.py   # ALL KALSHI ASK SIZE CHECKS PASS
 node scripts/kalshi_wife_check.js
 node scripts/kalshi_owner_pool_check.js
 
