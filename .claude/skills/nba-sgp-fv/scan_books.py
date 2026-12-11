@@ -288,7 +288,23 @@ def novig_line_id(lines, row, g, L):
     return hit[i]
 
 
+# One player's stat with a combined stat it is part of (10+ points with 15+ PRA, rebounds with points + rebounds): Novig
+# answers "400 Invalid parlay combination" (12-1, CHANGES.md), so a Fetch PM on a Kalshi or Polymarket combined-stat
+# slip spent a quote of Novig's one a second for that (Max, 12-11: "We don't ask Novig for those, right?", "Yes.").
+# Two combined stats that share a part (points + assists with PRA) it prices, so they are still asked.
+NEST_PARTS = {"pts": {"pts"}, "reb": {"reb"}, "ast": {"ast"}, "pra": {"pts", "reb", "ast"},
+              "pr": {"pts", "reb"}, "pa": {"pts", "ast"}, "ra": {"reb", "ast"}}
+
+
+def novig_nested(row):
+    """True where two of the slip's legs are one player's single stat and a combined stat it is part of."""
+    legs = [(leg_owner(L), NEST_PARTS[L.get("stat")]) for L in row.get("legs") or [] if L.get("stat") in NEST_PARTS]
+    return any(a[0] == b[0] and len(a[1]) == 1 and a[1] < b[1] for a in legs for b in legs)
+
+
 def on_novig(row, own, gen, find):
+    if novig_nested(row):
+        raise No("Novig won't combine a stat with a combined stat it is part of")
     ids = [L.get("id") if own == "novig" else L.get("nv") for L in row["legs"]]
     ids0 = list(ids)
     if not all(ids):

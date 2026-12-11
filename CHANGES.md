@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-11 session (Fetch PM doesn't ask Novig for a stat with its own combined stat)
+
+(Max, 12-11: "We still do PRA and 10 points?", "We don't ask Novig for those, right?", then "Yes." to skipping it.)
+No Novig board builds these slips: Novig refuses one player's stat with a combined stat it is part of
+(`nba_builds.CANT["novig"]["combined"]`). But a Fetch PM on a Kalshi or Polymarket combined-stat slip still asked
+Novig for a quote, and Novig answered "400 Invalid parlay combination" every time. The 12-10 log shows it for
+P.J. Washington's 2+ assists · 20+ PRA and Bam Adebayo's 4+ assists · 35+ PRA. Each of those asks used up one of
+Novig's quotes (one a second).
+
+- `scan_books.py` `novig_nested(row)`, `NEST_PARTS`: `on_novig` turns the slip down before asking. A slip qualifies
+  when one leg is a player's single stat (points, rebounds, assists) and another leg is his combined stat containing
+  it (PRA, points + rebounds, points + assists, rebounds + assists). The answer is a plain no with a reason ("Novig
+  won't combine a stat with a combined stat it is part of"), not a soft miss. Two combined stats that share a part
+  (points + assists with PRA) are still asked, because Novig prices those (11-16 probe).
+
+Why PRA slips seemed gone (the same thread, no code change): the 12-10 cuts. Best players + total was removed,
+Best player + spread went back to each team's top scorer, and ProphetX's combined stats were turned off. On the
+made-up slate, Novig's PRA slips went from 40 to 2.
+
+**Checked:** `python3 scripts/books_ladder_check.py` (six new Novig cases: points / assists / rebounds with their
+combined stat turned down without a quote; points + assists with PRA, points + threes, and assists with points +
+rebounds asked), `books_busy_check.py`, `books_cache_check.py`, `px_event_check.py`, `node scripts/fetch_pm_check.js`,
+`scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a live Fetch PM on the deployed server.
+
 ## 2026-12-11 session (Novig tennis board)
 
 Max, 12-11: "Let's add a tennis scanner. I think we have the correlation. Use pinny as sharp." Then "Just Novig for

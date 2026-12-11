@@ -90,5 +90,23 @@ try:
 except S.No:
     bad += 1
     print("FAIL a stale Kalshi feed was read")
+# Novig: one player's stat with a combined stat it is part of is turned down before any quote (scan_books.novig_nested;
+# Max, 12-11: "We don't ask Novig for those, right?", "Yes."). Two combined stats that share a part are still asked.
+S.novig.parlay = lambda ids: (_ for _ in ()).throw(AssertionError("Novig was asked"))
+for what, legs, want in (("10+ points + 15+ PRA", ("pts", "pra"), True), ("2+ assists + 20+ PRA", ("ast", "pra"), True),
+                         ("6+ rebounds + 20+ points + rebounds", ("reb", "pr"), True),
+                         ("points + assists with PRA", ("pa", "pra"), False), ("points + threes", ("pts", "tpm"), False),
+                         ("assists + points + rebounds", ("ast", "pr"), False)):
+    row = {"player": "P.J. Washington", "legs": [{"stat": s, "line": 9.5, "nv": f"nv-{s}"} for s in legs]}
+    try:
+        S.on_novig(row, "kalshi", S.generic(row, "nba"), False)
+        got = False
+    except S.No as e:
+        got = "combined stat" in str(e)
+    except AssertionError:
+        got = False
+    if got != want:
+        bad += 1
+    print(f"{'ok  ' if got == want else 'FAIL'} Novig, {what}: {'turned down, not asked' if got else 'asked'}")
 print("ALL BOOKS LADDER CHECKS PASS" if not bad else f"{bad} BOOKS LADDER CHECK(S) FAILED")
 sys.exit(1 if bad else 0)
