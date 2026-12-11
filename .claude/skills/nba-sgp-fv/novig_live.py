@@ -871,7 +871,22 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--stream", action="store_true", help="run the feed until stopped")
     ap.add_argument("--status", action="store_true", help="print what the feed last wrote")
+    ap.add_argument("--rebate", action="store_true", help="print the account's taker rebate tier (one JSON line)")
     a = ap.parse_args()
+    if a.rebate:
+        # The account's taker rebate tier and Trailing 30-Day Effective Volume (GET /v3/account/taker-rebate; any
+        # key on the account reads it, the read key included; docs.novig.com/taker-rebate-program). Max, 12-11:
+        # "Can you go see my tier?" Read only: nothing in the pricing uses it.
+        kid, key = key_from_env()
+        if not kid:
+            print("novig_live: NOVIG_READ_KEY_ID and NOVIG_READ_KEY are not both set", file=sys.stderr)
+            return 2
+        try:
+            st, j = call(kid, key, "GET", "/v3/account/taker-rebate", timeout=20)
+        except OSError as e:
+            st, j = 0, str(e)[:200]
+        print(json.dumps({"status": st, "reply": j}), flush=True)
+        return 0 if st == 200 else 1
     d = novig.live_dir()
     if a.status:
         try:

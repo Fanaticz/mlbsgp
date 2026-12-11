@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-11 session (Novig taker rebate tier in the log)
+
+Max, 12-11: "Can you go see my tier?" (Novig's Taker Rebate Program, from 12-1: 10% / 15% / 20% back on parlay taker
+fees at $100k / $1M / $10M of Trailing 30-Day Effective Volume).
+
+- `novig_live.py --rebate`: one signed `GET /v3/account/taker-rebate` with the read key (Novig says any key on the
+  account reads it), printed as one JSON line `{status, reply}`. A network error prints status 0 and the error.
+- `server.js nvRebateRead`: runs it a minute after boot and once a day while the Novig feed's key is set, and writes
+  `[novig-rebate] ...` to the log. Read only: no price, EV or stake uses it.
+
+**Checked:** `--rebate` against a local stand-in server (signed headers sent, reply printed, exit 0) and against a
+closed port (status 0, exit 1); `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` pass.
+**Not checked:** Novig's real answer to the read key until the deploy's log line is read.
+
 ## 2026-12-11 session (Kalshi: every price asked for $500)
 
 (Max, 12-11: "For Kalshi, can you see how deep the ask is? Could we up the ask to $500? Things die fast".)

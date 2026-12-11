@@ -246,6 +246,19 @@ function nvLiveStatus() {
            cover: Object.keys(j.cover || {}), up: j.up || null, age };
 }
 setTimeout(nvLiveStart, 3000);
+// The account's Novig taker rebate tier, read with the same key and written to the log (Max, 12-11: "Can you go see
+// my tier?"): a minute after boot, then once a day (Novig sets it at 6:00 AM ET). Read only; nothing prices off it.
+// The line is "[novig-rebate] {status, reply: {tier, trailingEffectiveVolume, nextTier, parlayRebate, ...}}".
+function nvRebateRead() {
+  if (!nvLiveOn()) return;
+  const env = Object.assign({}, process.env, { NOVIG_READ_KEY_ID: NV_LIVE_KEY.id, NOVIG_READ_KEY: NV_LIVE_KEY.pem, NOVIG_READ_KEY_FILE: NV_LIVE_KEY.file });
+  nvPyFile([NV_LIVE_PY, '--rebate'], { env, timeout: 40000 }, (err, out, errOut) => {
+    const line = String(out || '').trim() || String(errOut || err || '').trim().slice(0, 300);
+    console.log(`[novig-rebate] ${line}`);
+  });
+}
+setTimeout(nvRebateRead, 60000);
+setInterval(nvRebateRead, 24 * 3600 * 1000).unref();
 // Kalshi's and Polymarket's live feeds (kalshi_live.py, poly_live.py; docs/live_books_plan.md). Max, 12-5: "I think we
 // could just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket". One process a book
 // keeps its order books in files beside Novig's (NOVIG_LIVE_DIR); scan.two_books weighs them beside Novig's book on
