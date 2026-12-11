@@ -242,6 +242,17 @@ Under). Each leg off Pinnacle (pinnacle.board, .btts), else Novig's own book
 where it is tight; r by strength of favourite from
 soccer_goal_correlations.json (soccer_goal_slips).
 
+Tennis (--league tennis; Max, 12-11: "Let's add a tennis scanner. I think we have
+the correlation. Use pinny as sharp", "Just Novig for now"): the novig-tennis-scan
+skill's slips (tennis.py), on the board. Per best-of-three singles match: the
+underdog + games with the Over, the favourite - games with the Under, the
+favourite's moneyline with the Under and the underdog's with the Over. Every
+leg's fair value is Pinnacle's no-vig price; the joint is tennis.py's score
+model fitted to Pinnacle's moneyline, total and game spread (the careful end
+of the fits, cut where the 36,435-match check ran high). The main lines' four
+slips first; a match's lines one either side only where one of those came
+back at TENNIS_GRID_EV or better (about 20 asks more a match).
+
 College football (--league cfb): Novig lists no player props for NCAAF, only
 game lines, so the slips are across a game's own lines: the underdog's
 moneyline + the game Under (main line, and the Under nearest +230), those two
@@ -2346,6 +2357,86 @@ CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x sprea
 # from when those legs took Pinnacle's no-vig price; since 12-9 they are Novig's own book where it is tight.)
 # own: the same slips, and the first-half total's, on Novig's own team-total
 # and first-half books (tight in college football).
+# Tennis (Max, 12-11: "Let's add a tennis scanner. I think we have the correlation. Use pinny as sharp"; "Just Novig
+# for now"). The model and the slips are the novig-tennis-scan skill's (tennis.py): imported, not copied, so the skill
+# and the board price a slip the same. Every leg is Pinnacle's no-vig price (L["sharp"] True, as soccer's), never
+# Novig's own book; the joint is the score model fitted to Pinnacle's moneyline and the slip's own total and spread.
+TENNIS_GRID_EV = -3.0   # a match's lines one either side are asked only where a main-line slip came back at this EV% or better (tennis.py --grid-ev)
+
+
+def tennis_mod():
+    sys.path.insert(0, os.path.join(HERE, "..", "novig-tennis-scan"))
+    import tennis
+    return tennis
+
+
+def tennis_rows(g, rows, tier):
+    """tennis.slips rows -> this scanner's candidates (the shape soccer's are in)."""
+    out = []
+    for r in rows:
+        legs = []
+        for oid, p, pin, text in zip(r["ids"], r["leg_fair"], r["pinnacle"], r["label"].split(" + ")):
+            L = {"p": p, "fair": sgp.american(p), "width": None, "id": oid, "text": text, "sharp": True, "pin": pin}
+            if text.startswith(("Over ", "Under ")):   # total games
+                L.update(stat="tot", side=text.split()[0].lower(), line=float(text.split()[1]))
+            elif text.endswith(" ML"):                  # "<player> ML"
+                L.update(stat="ml", side="over", line=0.0, team=text[:-3])
+            else:                                        # "<player> +4.5 games": games handicap
+                who_, line = text[:-len(" games")].rsplit(" ", 1)
+                L.update(stat="spread", side="over", line=float(line), team=who_)
+            legs.append(L)
+        unrelated = math.prod(L["p"] for L in legs)
+        j = r["fair"]
+        out.append({"key": ",".join(L["id"] for L in legs), "tier": tier, "player": r["match"], "id": g["id"], "event": g["id"],
+                    "team": g["league"], "starts": g["starts"], "legs": legs, "label": " · ".join(L["text"] for L in legs),
+                    "kind": r["shape"], "r": None, "j": j, "j_hi": r["fair_hi"], "fair_hi": sgp.american(r["fair_hi"]) if priceable(r["fair_hi"]) else None,
+                    "forced": False, "devig_r": None, "pair_rs": None, "lift": j / unrelated, "unrelated_x": 1 / unrelated,
+                    "sharp": len(legs), "rough": False, "trim": r["trim"], "fit_miss": r["fit_miss"],
+                    "pinnacle_match": g["pinnacle"]})
+    return out
+
+
+def tennis_candidates(a):
+    """Every open best-of-three singles match Pinnacle prices: its four main-line slips (tier 1). The lines one either
+    side come later (tennis_grid), for the matches whose main slips priced well enough. A match Pinnacle doesn't list,
+    or a line it doesn't price, is left out and said on stderr."""
+    tennis = tennis_mod()
+    try:
+        games, skipped = tennis.matches("")
+    except Exception as e:  # noqa: BLE001
+        raise SystemExit(f"Pinnacle or Novig didn't answer ({type(e).__name__}: {e}): tennis fair values are Pinnacle's only, so nothing was priced")
+    for x in skipped:
+        print("tennis, left out: " + x, file=sys.stderr)
+    out = []
+    for g in games:
+        try:
+            out += tennis_rows(g, tennis.slips(g, [g["sl"]], [g["tl"]]), 1)
+        except Exception as e:  # noqa: BLE001  one match's fit failing leaves that match out, not the pass
+            print(f"tennis, left out: {g['fav']} v {g['dog']} ({type(e).__name__}: {e})", file=sys.stderr)
+    out = out[:a.max] if a.max else out
+    return out, {"games": {g["id"]: g for g in games}}
+
+
+def tennis_grid(ctx, rows, asked):
+    """The lines one either side (spread and total, and the moneyline slips on the totals either side) of every match
+    whose best main-line slip came back at TENNIS_GRID_EV or better; the slips already asked left out."""
+    tennis = tennis_mod()
+    best = {}
+    for c in rows:
+        best[c["id"]] = max(best.get(c["id"], -9.0), c["ev"])
+    out = []
+    for eid, g in ctx.get("games", {}).items():
+        if best.get(eid, -9.0) * 100 < TENNIS_GRID_EV:
+            continue
+        try:
+            more = tennis.slips(g, [g["sl"] - 1, g["sl"], g["sl"] + 1], [g["tl"] - 1, g["tl"], g["tl"] + 1])
+        except Exception as e:  # noqa: BLE001
+            print(f"tennis, other lines left out: {g['fav']} v {g['dog']} ({type(e).__name__}: {e})", file=sys.stderr)
+            continue
+        out += [c for c in tennis_rows(g, more, 2) if c["key"] not in asked]
+    return out
+
+
 LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pin": False, "own": True},
                "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False}}
 CBB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cbb_line_correlations.json")
@@ -3547,6 +3638,10 @@ def catalog_leagues(league):
 def games(league):
     """Open pregame games for the page's game picker (--games): [{id, name,
     starts}], soonest first. The id is Novig's event id, which --events takes."""
+    if league == "tennis":   # Novig files tennis under many tour names: its events by sport
+        ev = tennis_mod().events()
+        return sorted(({"id": k, "name": e["description"].replace(" @ ", " v "), "starts": e["startsTs"]} for k, e in ev.items()
+                       if "/" not in e["description"]), key=lambda g: (g["starts"], g["name"]))
     out = {}
     for lg in catalog_leagues(league):
         for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "TOTAL,MONEY"}):
@@ -3914,6 +4009,10 @@ def scan(a, emit):
         d = {"generated_at": time.strftime("%Y-%m-%d")}
         cands, ctx = soccer_candidates(a)
         stats, rfun, a.tri = (), None, 0
+    elif a.league == "tennis":
+        d = {"generated_at": time.strftime("%Y-%m-%d")}
+        cands, ctx = tennis_candidates(a)
+        stats, rfun, a.tri = (), None, 0
     elif a.league in LINE_BOARDS:
         d = {"generated_at": time.strftime("%Y-%m-%d")}
         cands, ctx = cfb_candidates(a)
@@ -4000,7 +4099,8 @@ def scan(a, emit):
     # Each slip is tagged with its game (Novig's event id), and --events
     # keeps only the games picked on the page.
     try:
-        where = outcome_events(a.league) if a.events or a.league != "soccer" else {}
+        # (tennis: each slip carries its match's id already; Novig has no one league for tennis)
+        where = {} if a.league == "tennis" else outcome_events(a.league) if a.events or a.league != "soccer" else {}
     except OSError:
         if a.events:
             raise
@@ -4016,7 +4116,7 @@ def scan(a, emit):
                 print(f"left out, its chance is {c.get('j')!r}: {c.get('player')} {c.get('label')}", file=sys.stderr)
         cs = [c for c in cs if priceable(c.get("j"))]
         for c in cs:
-            c["event"] = where.get(c["legs"][0]["id"])
+            c["event"] = where.get(c["legs"][0]["id"], c.get("event"))
         # --before: games starting later than that are left out (Auto-scan
         # prices today's games only).
         # --full-before: a game starting later than that keeps one slip
@@ -4201,6 +4301,12 @@ def scan(a, emit):
                 emit({"type": "more", "add": len(more)})
                 cands = cands + more
                 list(pool.map(one, soonest(more)))
+        if a.league == "tennis":   # a match's other lines, where its main-line slips priced near fair (tennis_grid)
+            more = mine(tennis_grid(ctx, rows, {c["key"] for c in cands}))
+            if more:
+                emit({"type": "more", "add": len(more)})
+                cands = cands + more
+                list(pool.map(one, soonest(more)))
         if moved:
             # Team-total and first-half slips: always asked. Novig's price on
             # those does not follow the line (11-16, ACU @ MOST: ACU +5.5 +
@@ -4244,7 +4350,7 @@ RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
+    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb", "tennis"))
     ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "

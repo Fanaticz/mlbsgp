@@ -124,7 +124,12 @@ def check(M, say=print):
         shapes = {"dog_games_over": lambda s, t: (lambda w, k, a, b: a - b < s and a + b > t),
                   "fav_games_under": lambda s, t: (lambda w, k, a, b: a - b > s and a + b < t),
                   "fav_ml_under": lambda s, t: (lambda w, k, a, b: w and a + b < t),
-                  "dog_ml_over": lambda s, t: (lambda w, k, a, b: (not w) and a + b > t)}
+                  "dog_ml_over": lambda s, t: (lambda w, k, a, b: (not w) and a + b > t),
+                  # the "wrong way" pairs (12-11: Novig's Pereira +3.5 + Under 22.5 at 4.49x): the legs pull apart
+                  "dog_games_under": lambda s, t: (lambda w, k, a, b: a - b < s and a + b < t),
+                  "fav_games_over": lambda s, t: (lambda w, k, a, b: a - b > s and a + b > t),
+                  "dog_ml_under": lambda s, t: (lambda w, k, a, b: (not w) and a + b < t),
+                  "fav_ml_over": lambda s, t: (lambda w, k, a, b: w and a + b > t)}
         for name, mk in shapes.items():
             cells = []
             for s in ((sl - 1, sl, sl + 1) if "games" in name else (sl,)):

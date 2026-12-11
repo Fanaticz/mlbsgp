@@ -27,7 +27,7 @@ const crypto = require('crypto');
 
 const num = (v, d) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
 const BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
-const SPORTS = ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer'];
+const SPORTS = ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer', 'tennis'];   // tennis: Novig's (12-11)
 const BOOK_NAME = { novig: 'Novig', kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX' };
 const SPORT_NAME = { nba: 'NBA', nfl: 'NFL', nhl: 'NHL', cbb: 'CBB', cfb: 'CFB', soccer: 'Soccer' };
 // The tab a notification opens: the book's own, or Compare for slips on more than one book.

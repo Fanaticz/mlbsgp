@@ -8,7 +8,7 @@
    frame, so the phone's "Allow notifications?" is asked straight from the tap. */
 (function(){
   var BOOKS = [['novig','Novig'],['kalshi','Kalshi'],['polymarket','Polymarket'],['prophetx','ProphetX']];
-  var SPORTS = [['nba','NBA'],['nfl','NFL'],['nhl','NHL'],['cbb','CBB'],['cfb','CFB'],['soccer','Soccer']];
+  var SPORTS = [['nba','NBA'],['nfl','NFL'],['nhl','NHL'],['cbb','CBB'],['cfb','CFB'],['soccer','Soccer'],['tennis','Tennis']];
   var key = function(){ try { return localStorage.getItem('nbaScanKey') || ''; } catch(_) { return ''; } };
   var kkey = function(){ try { return localStorage.getItem('nbaScanKalshiKey') || ''; } catch(_) { return ''; } };
   var hdr = function(){ var h = { 'Content-Type': 'application/json', 'X-Scan-Key': key() }; if(kkey()) h['X-Kalshi-Key'] = kkey(); return h; };

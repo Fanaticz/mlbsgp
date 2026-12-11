@@ -165,7 +165,7 @@
     header { padding:7px 10px 5px; } h1, .hlinks { display:none; }
     #status .bk .st { padding:0 6px 0 3px; font-size:10.5px; }
     .controls { position:sticky; top:0; z-index:6; padding:6px 8px; gap:6px; }   /* held at the top while the list scrolls (Max, 12-10: "When I scroll down, I want this to lock here") */
-    #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(6, 1fr); }   /* (six sports since soccer, 12-8) */
+    #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(7, 1fr); }   /* (six sports since soccer, 12-8; seven with tennis, 12-11) */
     #sport button { padding:6px 0; font-size:12px; }
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
@@ -264,6 +264,7 @@
     <button data-sport="cfb" title="College football: Novig, Kalshi, Polymarket and ProphetX, each the CFB tab's slips">CFB</button>
     <button data-sport="nhl" title="NHL: Novig, Kalshi and ProphetX (Polymarket has no NHL board)">NHL</button>
     <button data-sport="soccer" title="Soccer: Novig, Kalshi and ProphetX at Pinnacle's fair values: the Soccer tab's corner slips and the slips with a team's corners (Novig, Kalshi), and the goals slips (all three where the book lists the legs; ProphetX lists no corners, team totals or first half). No Polymarket for now">Soccer</button>
+    <button data-sport="tennis" title="Tennis: Novig only (Max, 12-11: &quot;Just Novig for now&quot;). A player's games handicap or moneyline with the total games, every leg at Pinnacle's no-vig price, the joint from a tennis score model fitted to that match's Pinnacle lines.">Tennis</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
@@ -319,7 +320,7 @@ let SORT = "ev";
 // under Min EV (Max, 12-8: "a search should show all legs, regardless of min EV in box"). Without one, neither is
 // listed (Max, 12-10: "remove the 'show 3 below min EV' button. only show all the legs if i search that player").
 const SEARCHING = () => !!document.getElementById("search").value.trim();
-try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl", "soccer"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl", "soccer", "tennis"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
   if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 // A PC: the frame 1100px or wider gets two panes, the list and the ticket of the slip picked (SEL, kept by its key
 // through every poll); under that, the list alone, and a tap opens the slip as a page of its own (sheetOf, 12-10). As on the book tabs.

@@ -44,7 +44,7 @@ async function unit() {
   const m1 = A.subscribe(s1, { minEv: 12, books: ['kalshi', 'novig'], sports: ['nba'] }, { name: 'Max' });
   ok(m1.on && m1.minEv === 12 && m1.books.join() === 'kalshi,novig' && m1.sports.join() === 'nba', 'a phone subscribes with its own bar, books and sports');
   A.subscribe(s2, { minEv: 5 }, { name: 'Other' });
-  ok(A.mine(s2.endpoint).books.length === 4 && A.mine(s2.endpoint).sports.length === 6, 'none picked is every book and sport');
+  ok(A.mine(s2.endpoint).books.length === 4 && A.mine(s2.endpoint).sports.length === 7, 'none picked is every book and sport (seven sports with tennis, 12-11)');
   let threw = false; try { A.subscribe({ endpoint: 'http://x', keys: {} }, {}); } catch (_) { threw = true; }
   ok(threw, 'a subscription that is not one is refused');
 

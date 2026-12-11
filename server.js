@@ -504,6 +504,8 @@ const NV_BOARD_DEFS = {
   nhl              : { book: 'novig', sport: 'nhl' },
   nhllines         : { book: 'novig', sport: 'nhl', args: ['--league', 'nhl', '--kind', 'lines'] },
   soccer           : { book: 'novig', sport: 'soccer' },
+  // tennis: Max, 12-11: "Let's add a tennis scanner ... Use pinny as sharp", "Just Novig for now" (scan.tennis_candidates)
+  tennis           : { book: 'novig', sport: 'tennis' },
   cfb              : { book: 'novig', sport: 'cfb' },
   cbb              : { book: 'novig', sport: 'cbb' },
   nbateam          : { book: 'novig', sport: 'nba', args: ['--league', 'nba', '--kind', 'team'] },
@@ -1713,13 +1715,14 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // NHL (Max, 12-4: "Add auto scan"): its props and teammates board on Novig, and Kalshi NHL. NHL Lines stays Fetch only.
 // NBA is one board since 12-4: Novig's NBA scan runs every build (nba_builds.py), NBA Team's and Steals + Blocks' among
 // them, so NBA Team is no longer a turn of its own.
-const NV_CYCLE_BOARDS = ['nba', 'nfl', 'cbb', 'cfb', 'soccer', 'nhl'];
+// Tennis (Max, 12-11: "Let's add a tennis scanner"): Novig's tennis board, a sport of its own on Novig only, last in the turn.
+const NV_CYCLE_BOARDS = ['nba', 'nfl', 'cbb', 'cfb', 'soccer', 'nhl', 'tennis'];
 // Auto-scan's sports (Max, 12-3: "turn on auto scan for everything ... whatever i turn on via the main tab. NBA vs
 // NFL"): the chips beside the Auto-scan button pick them, and each picked sport's Novig boards, Kalshi tab and
 // Polymarket tab are priced over and over. Kalshi and Polymarket are run only when the request that switched it
 // on carried the Kalshi passcode, each on its own slot beside Novig's.
-const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'];
-const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb: 'cfb', nhl: 'nhl', soccer: 'soccer' };
+const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer', 'tennis'];
+const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb: 'cfb', nhl: 'nhl', soccer: 'soccer', tennis: 'tennis' };
 // CFB on every book (Max, 12-4: "Add cfb everywhere and to compare tab"): Kalshi CFB, Fetch only until then, and the
 // new Polymarket CFB and ProphetX CFB boards (the Novig CFB board's slips, on each book's college lines).
 // Kalshi Soccer since 12-9 (Max: "Add Kalshi to auto scan"): Fetch only until then, though on Compare since 12-8.
@@ -1785,7 +1788,8 @@ const NV_CYCLE_REACH_DAYS = {}, NV_CYCLE_REACH = 4;
 // Boards whose Auto-scan window is a fixed look-ahead, not a day (Max, 12-7: "for soccer, turn on a 48 hour look
 // ahead"): every match starting in the next 48 hours. When the soonest open match is further off than that (a quiet
 // midweek), the 48 hours run from its start, so the board is never left with nothing, as the day windows do.
-const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3, kalshisoccer: 48 * 3600e3 };
+// Tennis: the next 24 hours (matches run round the clock and round the world; a day in Eastern time cuts Asia's off).
+const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3, kalshisoccer: 48 * 3600e3, tennis: 24 * 3600e3 };
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
 // NFL limits are too small earlier): a game starting after tomorrow's
 // midnight gets its QB 2+ passing TDs + teammate TD slip and nothing else.
@@ -1804,7 +1808,7 @@ const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again soo
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
 // { since, wide, tz, gen, books: { novig|kalshi|polymarket|prophetx: { on, sports } } }. A book keeps its sports while
 // it is off. since: when the first book went on (0 while all are off). gen: counts changes, for a tick that waited.
-const nvAutoBlank = () => ({ since: 0, wide: false, tz: NV_TZ, gen: 0, v: 2,   // v: the saved file's version (2: Kalshi has soccer)
+const nvAutoBlank = () => ({ since: 0, wide: false, tz: NV_TZ, gen: 0, v: 3,   // v: the saved file's version (2: Kalshi has soccer; 3: Novig has tennis)
   books: Object.fromEntries(NV_AUTO_BOOKS.map(b => [b, { on: false, sports: NV_AUTO_SPORTS[b].slice() }])) });
 let NV_AUTO = null;   // set below, from disk
 const nvAutoOn = book => !!(NV_AUTO && NV_AUTO.books[book] && NV_AUTO.books[book].on && NV_AUTO.books[book].sports.length);
@@ -1845,6 +1849,8 @@ try {
     for (const b of NV_AUTO_BOOKS) if (c.books[b]) NV_AUTO.books[b] = { on: !!c.books[b].on, sports: pick(b, c.books[b].sports) };
     // a file saved before Kalshi had soccer (no v): soccer is picked for it, once; unticked after that, it stays off
     if (!(Number(c.v) >= 2) && !NV_AUTO.books.kalshi.sports.includes('soccer')) NV_AUTO.books.kalshi.sports.push('soccer');
+    // ... and before Novig had tennis (v under 3): tennis is picked for Novig, once, the same way
+    if (!(Number(c.v) >= 3) && !NV_AUTO.books.novig.sports.includes('tennis')) NV_AUTO.books.novig.sports.push('tennis');
   } else if (Number(c.since) > 0) {
     // the file from before the books had their own switches: Novig on, Kalshi and Polymarket with it if they were
     for (const b of ['novig', 'kalshi', 'polymarket']) NV_AUTO.books[b] = { on: b === 'novig' || !!c.markets, sports: pick(b, c.sports) };
@@ -2273,12 +2279,15 @@ const NV_BEST = {
   // it lists: the 3-way winner in 90 minutes, total goals, both teams to score, and the draw. Its legs carry Novig's
   // outcome ids as Kalshi's do, so one slip on the three boards is one line.
   soccer: { novig: ['soccer'], kalshi: 'kalshisoccer', polymarket: null, prophetx: 'pxsoccer' },
+  // Tennis (Max, 12-11: "Just Novig for now"): Novig's tennis board alone.
+  tennis: { novig: ['tennis'], kalshi: null, polymarket: null, prophetx: null },
 };
 // Sports on Compare whose rows keep the fair values their own boards priced (nvLegSport: not in legFair's index, not
 // in the live leg refresh, ↻ reads the legs again as on the soccer tabs). Soccer's legs are Pinnacle's no-vig price
 // as read on the pass, and its joint the corner correlations' (scan.soccer_candidates); the live refresh prices no
 // soccer leg, so Compare shows each slip at exactly what its board priced.
-const NV_BEST_OWN_FAIR = new Set(['soccer']);
+// Tennis the same: every leg is Pinnacle's no-vig price and its joint tennis.py's score model (scan.tennis_candidates).
+const NV_BEST_OWN_FAIR = new Set(['soccer', 'tennis']);
 // A book's boards for the sport ([] where it has none).
 const nvBestOf = (sp, b) => (b === 'novig' ? sp.novig : !sp[b] ? [] : b === 'prophetx' ? [sp.prophetx] : nvTabBoards(sp[b]));
 const nvBestBoards = sp => NV_BOOKS4.flatMap(b => nvBestOf(sp, b));

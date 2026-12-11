@@ -131,6 +131,11 @@ def script_leagues(skill):
     return out
 
 
+# Boards whose pass reads a slate the builders' stand-ins don't have, run end to end through scan.main() by a check of
+# their own: tennis (Pinnacle's tennis and Novig's tennis events: scripts/tennis_board_check.py, 12-11).
+OWN_CHECK = {"tennis"}
+
+
 def cases(skill):
     """Every case: {name, book, args, env, passes, box, shard, first}. The server's boards first, then each script's
     --league values no server board starts, then the server's other ways of starting a pass (Auto-scan's --before and
@@ -139,6 +144,8 @@ def cases(skill):
     out = []
     seen = {}
     for board, book, args in server_boards():
+        if board in OWN_CHECK:
+            continue
         out.append({"name": f"{book}:{board}", "book": book, "args": ["--json"] + args})
         if "--league" in args:
             seen.setdefault(book, set()).add(args[args.index("--league") + 1].replace("poly", "", 1) if book == "polymarket" else args[args.index("--league") + 1])
@@ -146,7 +153,7 @@ def cases(skill):
             seen.setdefault(book, set()).add("nba")
     for book, lgs in script_leagues(skill).items():
         for lg in lgs:
-            if lg not in seen.get(book, set()):   # a --league the script takes that no server board starts
+            if lg not in seen.get(book, set()) and lg not in OWN_CHECK:   # a --league the script takes that no server board starts
                 out.append({"name": f"{book}:{lg} (script only)", "book": book, "args": ["--json", "--league", lg]})
     before = str(NBA_START_MS + 6 * 3600 * 1000)     # Auto-scan's end of today
     out += [

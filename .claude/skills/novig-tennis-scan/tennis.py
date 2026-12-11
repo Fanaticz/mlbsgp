@@ -223,6 +223,24 @@ def same(a, b):
     return ra == rb or ra in rb or rb in ra or difflib.SequenceMatcher(None, ra, rb).ratio() >= 0.85
 
 
+SLAMS = ("australian open", "french open", "roland garros", "wimbledon", "us open")
+
+
+def best_of_five(*leagues):
+    """A men's Grand Slam main-draw match (best of five sets), by Novig's or Pinnacle's league name. The model is best
+    of three only (Max, 12-11: "That tennis is best of 3"), so these are left out. The women's draw, qualifying and
+    doubles at a Slam are best of three. A total over 29.5 games is taken as best of five too (matches())."""
+    t = " ".join(str(x) for x in leagues).lower()
+    return any(x in t for x in SLAMS) and not any(w in t for w in ("wta", "women", "ladies", "qualif", "doubles", "mixed"))
+
+
+def odd_format(*leagues):
+    """Events not played as tiebreak sets to six: the Next Gen ATP Finals (sets to four, December), UTS and other
+    exhibitions."""
+    t = " ".join(str(x) for x in leagues).lower()
+    return any(x in t for x in ("next gen", "nextgen", "uts", "ultimate tennis", "exhibition"))
+
+
 def mid(m, i):
     """The middle of Novig's own book on outcome i, or None: only a check
     that Pinnacle's match is the same match."""
@@ -296,7 +314,10 @@ def matches(want):
             continue
         tl = min(totals, key=lambda t: abs(totals[t]["over"][1] - 0.5))
         sl = min(spreads, key=lambda s: abs(spreads[s]["fav"][1] - 0.5))
-        if tl > 29.5:
+        if odd_format(e.get("league", ""), g.get("league", "")):
+            skipped.append(e["description"] + " (short sets or an exhibition: not modelled)")
+            continue
+        if tl > 29.5 or best_of_five(e.get("league", ""), g.get("league", "")):
             skipped.append(e["description"] + " (best of five: not modelled)")
             continue
         out.append({"id": eid, "league": e["league"], "starts": e["startsTs"], "fav": fav, "dog": dog, "ml": ml,
@@ -315,8 +336,12 @@ def tables(g, tl, sl):
     return g["fits"][(tl, sl)]
 
 
-def slips(g, sls, tls, ml=True):
-    """The candidate slips of a match on these spread and total lines."""
+def slips(g, sls, tls, ml=True, wrong=True):
+    """The candidate slips of a match on these spread and total lines. wrong: the pairs whose legs pull apart too
+    (the underdog + games with the Under, the favourite - games with the Over, the underdog's moneyline with the
+    Under, the favourite's with the Over). Added 12-11 (Novig's Pereira +3.5 + Under 22.5 at 4.49x). On the 36,435
+    matches the model's joint for these runs at or under the counted share (0% to -12% at the main lines, more under
+    against big favourites), so its fair value on them is, if anything, careful; the trim leaves them alone."""
     out = []
     for tl in tls:
         if tl not in g["totals"]:
@@ -329,9 +354,17 @@ def slips(g, sls, tls, ml=True):
                         lambda w, n, a, b, sl=sl, tl=tl: a - b < sl and a + b > tl))
             out.append(("fav_games_under", f"{g['fav']} {-sl:+g} games + Under {tl}", [g["spreads"][sl]["fav"], under], (tl, sl),
                         lambda w, n, a, b, sl=sl, tl=tl: a - b > sl and a + b < tl))
+            if wrong:   # the legs pull apart (Novig's Pereira +3.5 + Under 22.5 at 4.49x, 12-11)
+                out.append(("dog_games_under", f"{g['dog']} {sl:+g} games + Under {tl}", [g["spreads"][sl]["dog"], under], (tl, sl),
+                            lambda w, n, a, b, sl=sl, tl=tl: a - b < sl and a + b < tl))
+                out.append(("fav_games_over", f"{g['fav']} {-sl:+g} games + Over {tl}", [g["spreads"][sl]["fav"], over], (tl, sl),
+                            lambda w, n, a, b, sl=sl, tl=tl: a - b > sl and a + b > tl))
         if ml:
             out.append(("fav_ml_under", f"{g['fav']} ML + Under {tl}", [g["ml"][g["fav"]], under], (tl, g["sl"]), lambda w, n, a, b, tl=tl: w and a + b < tl))
             out.append(("dog_ml_over", f"{g['dog']} ML + Over {tl}", [g["ml"][g["dog"]], over], (tl, g["sl"]), lambda w, n, a, b, tl=tl: (not w) and a + b > tl))
+            if wrong:
+                out.append(("dog_ml_under", f"{g['dog']} ML + Under {tl}", [g["ml"][g["dog"]], under], (tl, g["sl"]), lambda w, n, a, b, tl=tl: (not w) and a + b < tl))
+                out.append(("fav_ml_over", f"{g['fav']} ML + Over {tl}", [g["ml"][g["fav"]], over], (tl, g["sl"]), lambda w, n, a, b, tl=tl: w and a + b > tl))
     rows = []
     for shape, label, legs, at, f in out:
         ts, miss = tables(g, *at)

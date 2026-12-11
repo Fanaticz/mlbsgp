@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-11 session (Novig tennis board)
+
+Max, 12-11: "Let's add a tennis scanner. I think we have the correlation. Use pinny as sharp." Then "Just Novig for
+now" and "That tennis is best of 3".
+
+The correlation was already in the repo: the novig-tennis-scan skill's score model (`tennis.py`), fitted to
+Pinnacle's no-vig moneyline, total and game spread for each match, checked on 36,435 ATP matches
+(`tennis_model_check.py`). It ran only from the command line. Now it is a Novig board.
+
+- `scan.py --league tennis` (`tennis_candidates`, `tennis_rows`, `tennis_grid`; `tennis_mod` imports the skill's
+  `tennis.py`, so the skill and the board price a slip the same). Each best-of-three singles match Pinnacle prices:
+  its eight main-line slips first; its lines one either side (spread and total) only where a main slip came back at
+  `TENNIS_GRID_EV` (-3%) or better. Every leg is Pinnacle's price (`L.sharp` true, as soccer's), the row's `j` the
+  model's careful end (`j_hi` the other end). `games()` lists tennis matches for the game picker by sport (Novig has
+  no one tennis league). Not in `REFAIR`: ↻ asks a new quote only, as on soccer.
+- `tennis.py slips(wrong=True)`: the pairs that pull apart too (underdog + games with the Under, favourite - games
+  with the Over, each moneyline with the other side of the total). Max's Pereira +3.5 + Under 22.5 at 4.49x was one.
+  `tennis_model_check.py` now checks those four too (`tennis_model_check.json` rewritten; the first four shapes'
+  numbers are unchanged, so the trim is too): the model's joint on them runs 0% to -12% under the counted share at
+  the main lines (more under against 80%+ favourites), so its fair value there is careful, never generous. On a fit
+  to that match's numbers (Pereira 33.5%, +3.5 at 52%, Under 22.5 at 54%) the model gives that slip 14.8% against the
+  22.3% it needed.
+- `tennis.py best_of_five`, `odd_format`: a men's Grand Slam main-draw match (by Novig's or Pinnacle's league name;
+  not the WTA, qualifying or doubles) is left out as best of five, beside the old total-over-29.5 rule; the Next Gen
+  ATP Finals (sets to four) and exhibitions are left out. The model is best of three, tiebreak sets.
+- `server.js`: `NV_BOARD_DEFS.tennis` (Novig); Auto-scan (`NV_CYCLE_BOARDS`, `NV_CYCLE_SPORTS`; the next 24 hours,
+  `NV_CYCLE_AHEAD`; a saved Auto-scan file of version under 3 gets tennis ticked on Novig once, as soccer was on
+  Kalshi); Compare (`NV_BEST.tennis`, Novig only; `NV_BEST_OWN_FAIR`: its rows keep their board's fair values).
+- Pages: a Tennis button on the book tabs (`nba_scan.html`, with a filter for each of the eight shapes) and on
+  Compare (`best.html`, seven sport buttons); `scanner.html`, `utils/boardnames.js`; phone alerts can pick tennis
+  (`pushAlerts.js`, `utils/push.js`; an existing phone has to tick it). Discord alerts are not changed.
+- `scripts/tennis_board_check.py` (new): `scan.main()` end to end on two made-up matches with stand-ins for
+  Pinnacle and Novig. `scanner_main_check.py` leaves tennis to it (`OWN_CHECK`: its stand-in slate has no tennis).
+
+Quote volume: 8 asks a match, about 20 more for a match near fair. At Novig's 1 a second, a 30-match slate is about
+4 minutes and up to 10 more. Fitting the model takes about 4 seconds of CPU a line pair.
+
+**Checked:** `tennis_board_check.py` (PASS), `scanner_main_check.py`, `builders_snapshot_check.py`, `scope_check.py`,
+py_compile, `node --check server.js`, `novig_near_check.js`, `compare_switch_check.js`, `kalshi_group_check.js`, `kalshi_group_e2e.js`, `soccer_compare_e2e.js`, `leg_fair_e2e.js`, `push_alerts_check.js` (its count of sports is 7 now): all PASS. `tennis_model_check.py` re-run (1.5 min).
+**Not checked:** anything live. Pinnacle and Novig are blocked from the sandbox, so no real match was paired or
+quoted on this change; the pairing code is the skill's, unchanged since 11-21. Challengers and the WTA, most of what
+Novig lists, are still not in the results data.
+
 ## 2026-12-11 session (Novig taker rebate tier in the log)
 
 Max, 12-11: "Can you go see my tier?" (Novig's Taker Rebate Program, from 12-1: 10% / 15% / 20% back on parlay taker

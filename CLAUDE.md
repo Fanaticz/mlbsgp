@@ -6,7 +6,7 @@ Read this first. It says what the app is, where things live, how to check a chan
 ## What this is
 
 A private +EV parlay tool for Max and a small group. It prices same-game parlays (and a few cross-game slips) for
-NBA, NFL, NHL, college basketball and football, soccer and tennis. It ranks them by EV against what each
+NBA, NFL, NHL, college basketball and football, soccer and tennis (Novig's Tennis board, 12-11). It ranks them by EV against what each
 book or exchange pays: Novig, Kalshi, Polymarket US and ProphetX. (MLB and DraftKings were taken out 12-8.) It also keeps Max's bets, and each
 group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account history, a Postgres copy).
 
@@ -158,6 +158,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | ProphetX's shared-builder NBA builds and its NFL 1Q / 1H (`scan_prophetx.px_nba_props`, `px_build_candidates`, `px_q1_rows`) | `python3 scripts/px_builds_check.py`, and the builders snapshot |
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
 | Soccer on Compare (`NV_BEST.soccer`, `NV_BEST_OWN_FAIR`) | `node scripts/soccer_compare_e2e.js` |
+| Tennis (Novig's board: `scan.tennis_candidates`, the novig-tennis-scan skill's `tennis.py`) | `python3 scripts/tennis_board_check.py` (about a minute); `python3 scripts/tennis_model_check.py` rewrites the results check |
 | Novig alerts | `node scripts/novig_alerts_check.js`; the Discord button's price (`/api/nba/novig-push`, `nvPushPrice`): `node scripts/discord_push_price_check.js` |
 | Phone alerts (`pushAlerts.js`, `nvPhoneAlert`, `/api/push/*`, `public/sw.js`, `public/utils/push.js`, the manifest) | `node scripts/push_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |

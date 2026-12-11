@@ -40,9 +40,17 @@ pair as loosely related. Seen once so far: Alcaraz v Cobolli (ATP Finals,
 more slips of that match above fair. A second pass the same evening (11
 Challenger matches, 68 slips) had none.
 
+And since 12-11 the "wrong way" pairs, whose legs pull apart: underdog +
+games with the Under, favourite - games with the Over, and each moneyline
+with the other side of the total. Max's Pereira +3.5 + Under 22.5 at 4.49x
+(12-11) was one. On the results the model's joint for these runs at or
+under the counted share, so its fair value there is careful.
+
+The same slips run on the server as Novig's Tennis board (`scan.py --league
+tennis`, in Auto-scan and on Compare's Tennis tab; 12-11).
+
 Not worth asking (11-20): anything with a sets market (set spread, total
-sets: -10% to -60%), the "wrong way" pairs (underdog + games with the Under),
-and UFC (moneyline + goes the distance pays less than Pinnacle's straight
+sets: -10% to -60%), and UFC (moneyline + goes the distance pays less than Pinnacle's straight
 "wins by decision" on every fight).
 
 ## Reading a row
