@@ -1142,9 +1142,12 @@ function nameOn(c) {
 // card, headed by the whole line (nhl_line_names: "I want to list the whole line. All 3 players. So I don't overbet on
 // one line"). What is in on any two of its skaters, every book and account, counts against LINE_CAP x the card's
 // largest QK (its QK for one pair), and each slip's stake and Bet button are held to the room left on the line.
-// The Novig, Kalshi and ProphetX NHL tabs only; a slip with no line read keeps its pair's card.
-const NHLTAB = () => LEAGUE === "nhl" || LEAGUE === "kalshinhl" || LEAGUE === "pxnhl";
-const lineKeyOf = c => (NHLTAB() && c && c.nhl_line && String(c.player || "").includes(" + ") ? "L|" + c.nhl_line : null);
+// The Novig, Kalshi and ProphetX NHL tabs, and the All tab's slips off those boards (Max, 12-11: "Group be line": the
+// All tab drew LA's F1 slips as two pair cards, QK $201 and QK $118, where Compare had one card, "line max $255"); a slip
+// with no line read keeps its pair's card.
+const NHL_BOARDS = new Set(["nhl", "kalshinhl", "pxnhl"]);
+const NHLTAB = () => NHL_BOARDS.has(LEAGUE);
+const lineKeyOf = c => (c && c.nhl_line && (NHLTAB() || (ALL() && NHL_BOARDS.has(c.board))) && String(c.player || "").includes(" + ") ? "L|" + c.nhl_line : null);
 let LINECARD = new Map();   // a line card's key -> { names, line, team, cap, on }, set by render
 const lineOf = c => { const k = lineKeyOf(c); return k ? LINECARD.get(k) || null : null; };
 const lineRoom = c => { const L = lineOf(c); return L ? Math.max(0, L.cap - L.on) : Infinity; };

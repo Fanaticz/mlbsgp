@@ -29,6 +29,11 @@ const BOARDS = {
     row('kalshinhl', 'kalshi', 'Zemgus Girgensons + Ilya Mikheyev', 'TB', 0.4, 9.0, 0.25, null)],
   pxnhl: () => [row('pxnhl', 'prophetx', 'Timo Meier + Connor Brown', 'NJ', 0.6, 6.67, 0.135, 'NJ F1', NJ)],
   nba: () => [Object.assign(row('nba', 'novig', 'Jalen Brunson + Josh Hart', 'NYK', 0.6, 6, 0.1, 'NJ F1', NJ), { label: 'Brunson 25+ PTS · Hart 10+ REB' })],
+  // the Novig tab's All: the NHL board's slips beside an NBA one (Max, 12-11: "Group be line")
+  all: () => [row('nhl', 'novig', 'Timo Meier + Connor Brown', 'NJ', 0.6, 6.67, 0.135, 'NJ F1', NJ),
+    row('nhl', 'novig', 'Connor Brown + Timo Meier', 'NJ', 0.5, 6.9, 0.14, 'NJ F1', NJ),
+    row('nhl', 'novig', 'Zemgus Girgensons + Ilya Mikheyev', 'TB', 0.4, 9.0, 0.25, null),
+    Object.assign(row('nba', 'novig', 'Jalen Brunson + Josh Hart', 'NYK', 0.6, 6, 0.1, 'NJ F1', NJ), { label: 'Brunson 25+ PTS · Hart 10+ REB' })],
 };
 let POS = [];
 // each board's slips made once, so a slip keeps its key from one read of the board to the next (an opened slip stays open)
@@ -41,7 +46,7 @@ const srv = http.createServer((req, res) => {
     const rows = MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))());
     // (an empty board says why on its count line, a long reason: the page must still not scroll sideways)
     return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 3, done: 3,
-      rows, out: 0, events: [], why: rows.length ? {} : { 'Kalshi gave no price for these legs: no maker answered the request for quote in time, every one of them': 3 } });
+      rows, out: 0, events: [], ...(league === 'all' ? { boards: [{ league: 'nhl', name: 'NHL', priced: 3, finished: now - 30e3 }, { league: 'nba', name: 'NBA', priced: 1, finished: now - 30e3 }] } : {}), why: rows.length ? {} : { 'Kalshi gave no price for these legs: no maker answered the request for quote in time, every one of them': 3 } });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
@@ -154,6 +159,17 @@ const srv = http.createServer((req, res) => {
     ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nba'));
     ok(!errs.length && !cards.some(c => String(c.c).startsWith('L|')), 'NBA: no line cards: ' + JSON.stringify(cards.map(c => c.c)));
     await page.close();
+    // 6. Novig's All tab: the NJ slips are one line card there too, with the same line max; the NBA slip and the
+    // pair with no line read keep their own cards
+    ({ page, cards, errs } = await open('', 'nbaNovigScan', 'all'));
+    ok(!errs.length, 'Novig All: no page error ' + errs.join(' '));
+    nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj.length === 1 && nj[0].who === NJNAMES, 'All: one NJ F1 card with the whole line: ' + JSON.stringify(cards));
+    ok(nj[0] && nj[0].p2 === `No bets line max ${d(NJCAP)}`, 'All: its line max, as on the NHL tab: ' + (nj[0] || {}).p2);
+    ok(cards.some(c => c.who === 'Zemgus Girgensons + Ilya Mikheyev' && !String(c.c).startsWith('L|')), 'All: the pair with no line keeps its card');
+    ok(cards.filter(c => String(c.c).startsWith('L|')).length === 1, 'All: the NBA slip makes no line card: ' + JSON.stringify(cards.map(c => c.c)));
+    await page.close();
+
   } finally {
     await browser.close();
     srv.close();

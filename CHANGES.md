@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-11 session (NHL line cards on the book tabs' All tab)
+
+(Max, 12-11: "Group be line", with two screenshots: Compare's NHL tab had LA's F1 slips "Laferriere 1+ PTS · Panarin
+2+ PTS" and "Panarin 1+ G · Laferriere 1+ AST" under one card, "Artemi Panarin · Alex Laferriere · Adrian Kempe · LA ·
+F1 line", "line max $255"; the Novig tab's All drew them as two pair cards, QK $201 and QK $118.)
+The book tabs' line cards (12-7) were made on the NHL tabs alone (`public/nba_scan.html NHLTAB`): on All every slip
+kept its pair's card. Now `lineKeyOf` also puts a slip on its line's card on All where the slip is off an NHL board
+(`NHL_BOARDS`: `nhl`, `kalshinhl`, `pxnhl`). The card, its line max and each Bet's room are the NHL tab's, as before:
+the server already sends `line_cap` on All's rows (`server.js nvServe`, `nvLineTag`), so the line max is the one
+Compare shows. A slip with no line read, and every other sport, keep their cards as they were. Every book tab is the
+same page, so this is Novig's, Kalshi's and ProphetX's All at once.
+
+Checked: `node scripts/tab_line_cards_check.js` has a new part, the Novig tab's All with two NJ F1 slips, a pair with
+no line and an NBA slip: one NJ F1 card with the whole line and "line max $188", the others their own cards (it fails
+on the page before the change, passes after). Also `compare_line_cap_check.js`, `bet_seen_check.js`,
+`flag_carry_check.js`: PASS. Not checked: the live page on a phone.
+
 ## 2026-12-11 session (Fetch PM doesn't ask Novig for a stat with its own combined stat)
 
 (Max, 12-11: "We still do PRA and 10 points?", "We don't ask Novig for those, right?", then "Yes." to skipping it.)
