@@ -147,6 +147,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
 | The other books' prices under a leg (`server.js nvLegNotes`, `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkPace`'s read-ahead, `nvPkLineRound`; `public/utils/legbooks.js`) | `node scripts/pk_game_lines_check.js` (every sport's game lines: the words, shared slips, one pick a game, each side the right way round), `node scripts/book_prices_check.js` (no fair value, EV or stake moves with made-up book prices; the line on the page; `fvb` lists no sportsbook; the read-ahead's share of Pikkit's budget; fewer asks a player; one slip across players and its fallback; about a minute), `node scripts/pikkit_sync_check.js` |
+| Pikkit's soccer bets and NHL pairs matched to the boards' slips and flags (`server.js nvSoccerSame`, `nvPairSig`, `nvExportRowBy`) | `node scripts/soccer_bets_check.js` |
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Polymarket's combo fee and the API rebate (`scan_polymarket.fee`, `rebate`, `net_fee`, `slip_x`) | `python3 scripts/poly_fee_check.py` |
 | Polymarket's Bet and ↻ on an old fair value (the 20-minute hold) | `python3 scripts/poly_held_check.py` |

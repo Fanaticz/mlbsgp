@@ -110,6 +110,9 @@ const STATS = [
   [/\bhits\s+allowed\b/i, 'hits allowed'],
   [/\brbis?\b/i, 'rbi'],
   [/\bsaves\b/i, 'saves'],
+  // soccer's corners (Pikkit's "Under 4.5 · ALA Team Total Corners", 12-11): not a team's goals
+  [/\bteam\s+total\s+corners\b/i, 'team total corners'],
+  [/\b(?:total\s+)?corners\b/i, 'corners'],
   [/\bteam\s+total\b/i, 'team total'],
   [/\b(?:point\s+)?spread\b|\bhandicap\b|\bpuck\s+line\b|\brun\s+line\b/i, 'spread'],
   [/\bmoney\s*line\b|\bml\b|\bto\s+win\b/i, 'moneyline'],

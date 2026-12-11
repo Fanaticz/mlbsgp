@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-11 session (Pikkit's soccer bets and NHL pairs matched to their slips)
+
+(Max, 12-11, three screenshots: Pikkit's $100 Novig parlay on LEV vs ALA, "ALA · Moneyline (3-Way) · Over 1.5 · Total ·
+Under 4.5 · ALA Team Total Corners · Over 4.5 · LEV Team Total Corners" at +914; the Novig tab's "Deportivo Alavés v
+Levante" card saying "No bets · QK $68" over that slip, flagged "In: ✓ flagged · $ from Pikkit"; My bets listing it, and
+Toronto FC's, Brentford's and two Laferriere + Panarin pairs, "Synced from Pikkit, and not priced: no slip on the boards
+has these legs". Then: "Pikkit and app don't match all soccer games".)
+Why: a soccer slip had no leg signature (`nvBetSig` reads a player's props and the NFL's), so a flag and Pikkit's bet were
+matched by the game and the price to 3%. The board showed +871 and Pikkit kept +914 (4.4% apart), so the flag stayed $0
+and Pikkit's copy stayed a bet of its own. That copy names no player, so no card counted it, and `nvExportRow` looked
+only at NBA and NFL boards, so My bets could not price it. Pikkit's "Team Total Corners" was also read as a team's goals.
+- `server.js nvSoccerLeg`, `nvSoccerSame`, `nvSoccerTeams`, `nvAbbrFit`: a soccer leg read to its kind, team, line and
+  side, off a board's leg (`scan.soccer_leg_text`: ml, dr, tot, btts, tt, spr, h1, crn, ctot) or Pikkit's words. Pikkit's
+  three-letter teams are put to the slip's two full names the way round that fits better ("ALA" to Deportivo Alavés;
+  "TFC" to Toronto FC, so "AUX", in neither name, to Austin FC). Where neither way fits better, null: the old rule stands.
+- `nvSameBet`: two soccer bets whose legs read are matched by their legs and the game's start, not by the price.
+- `nvExportRow`: a Pikkit soccer bet finds its row on any soccer board (`nvExportRowBy`, its own book's first), and an
+  NHL pair its teammates row by `nvPairSig` (each leg by its own skater, so "Laferriere 1+ PTS · Panarin 2+ PTS" is not
+  the pair with the lines the other way round). My bets then prices them.
+- `/api/nba/kalshi-positions` `file`: a Pikkit soccer bet with no player takes its board slip's name, so its dollars
+  count on that card.
+- `betExport.js` STATS: "Team Total Corners" and "Total Corners" read as corners, before "team total".
+The flag and Pikkit's bet already apart are matched at the next Pikkit sync (`nvLedgerNoteOfExport` runs on every
+unmatched note after a sync).
+
+Checked: `node scripts/soccer_bets_check.js` (new: the Alavés bet as Pikkit sends it against the board's slip, in any
+order; corners turned round, another goals line, three legs, the other team to win all refused; TFC / AUX; the flag
+matched 4.4% apart and not to next week's game; total corners, BTTS and a spread; NHL pairs both ways), and
+`pikkit_sync_check.js`, `bet_books_e2e.js`, `notes_sync_check.js`, `flag_carry_check.js`, `soccer_compare_e2e.js`,
+`nfl_compare_e2e.js`: all PASS.
+Not checked: Pikkit's real words for soccer markets other than the four on the screenshot (draw, both teams to score,
+spread, 1H total are read by guess), and Pikkit's short names for every club (a pair that fits neither way is left
+unmatched, as before). Not run against the live ledger.
+
 ## 2026-12-11 session (NHL line cards on the book tabs' All tab)
 
 (Max, 12-11: "Group be line", with two screenshots: Compare's NHL tab had LA's F1 slips "Laferriere 1+ PTS · Panarin

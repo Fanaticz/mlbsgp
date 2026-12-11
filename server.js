@@ -3384,9 +3384,12 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // And a device's own notes of Novig and ProphetX bets, each with its id (nid): the device that made the note leaves
   // it out (it counts its own), another device counts it (Max, 12-8, of two Novig bets made the night before and
   // nothing in on the player: "i just dont know why these arent coming over"). A note lived only on its device before.
+  // (a soccer bet Pikkit names no player for, "ALA · Moneyline · ...": the name of the board's slip with its legs,
+  // "Deportivo Alavés v Levante", so its dollars count on that card; Max, 12-11)
+  const whoOf = b => b.player || (b.via === 'export' && b.lg === 'soccer' ? ((b.row && b.row.player) || ((nvExportRow(b) || {}).row || {}).player || '') : '');
   const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
-      !b.res && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
-    .map(b => Object.assign({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {}));
+      !b.res && b.stake > 0 && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now && whoOf(b))
+    .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {}));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};
@@ -4023,6 +4026,116 @@ function nvBetSig(b) {
   if (!legs.length || !b.player || !legs.every(L => L && L.stat && (Number.isFinite(L.line) || L.stat === 'dd' || L.stat === 'double-double'))) return '';
   return String(b.player).split(' + ').map(nvNorm).sort().join('+') + ':' + legs.map(L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; }).sort().join(',');
 }
+// A soccer slip, known the same way whoever wrote it (Max, 12-11, Pikkit's "ALA · Moneyline (3-Way) · Over 1.5 · Total ·
+// Under 4.5 · ALA Team Total Corners · Over 4.5 · LEV Team Total Corners" sat "not priced: no slip on the boards has
+// these legs" beside Novig's "Deportivo Alavés win · Deportivo Alavés U4.5 corners · Levante O4.5 corners · o1.5", and
+// its card said "No bets": "Pikkit and app don't match all soccer games"). A board's leg says its kind (scan.py
+// soccer_leg_text: ml, dr, tot, btts, tt, spr, h1, crn, ctot) and its team in full; Pikkit's says the team in three
+// letters ("ALA", "LEV", "AUX" for Austin FC) and the market in words. Each leg is read to { kind, team, line, side };
+// the teams are matched by nvSoccerTeams. Matched by the legs, the price no longer has to be within 3% (the board
+// showed +871, Pikkit kept +914).
+const NV_SOCCER_KINDS = new Set(['ml', 'dr', 'tot', 'btts', 'tt', 'spr', 'h1', 'crn', 'ctot']);
+const nvSoccerBoard = league => NV_PY_LEAGUE(String(league || '')) === 'soccer';
+const nvFlatName = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function nvSoccerLeg(L) {
+  if (!L) return null;
+  const t = String(L.text || '').replace(/\s+/g, ' ').trim(), side = L.side === 'under' ? 'under' : 'over', num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
+  let m;
+  if (NV_SOCCER_KINDS.has(L.stat)) {   // a board's own leg
+    const k = L.stat;
+    if (k === 'ml') return { kind: 'ml', team: t.replace(/\s+(not to )?win$/i, ''), line: null, side: /not to win$/i.test(t) ? 'under' : 'over' };
+    if (k === 'dr') return { kind: 'dr', team: '', line: null, side: 'over' };
+    if (k === 'btts') return { kind: 'btts', team: '', line: null, side };
+    if (k === 'spr') return (m = t.match(/^(.*\S)\s+([+-]\d+(?:\.\d+)?)$/)) ? { kind: 'spr', team: m[1], line: Number(m[2]), side: 'over' } : null;
+    if (k === 'tt' || k === 'crn') return (m = t.match(/^(.*\S)\s+[OU]\d/)) && num(L.line) !== null ? { kind: k, team: m[1], line: num(L.line), side } : null;
+    return num(L.line) !== null ? { kind: k, team: '', line: num(L.line), side } : null;   // tot, h1, ctot
+  }
+  // Pikkit's (betExport.js legOf): its words, its stat, and the team before the market (L.who)
+  const who = String(L.who || '').trim(), st = String(L.stat || ''), line = num(L.line);
+  if (/\bdraw\b/i.test(t) && !/no bet/i.test(t)) return { kind: 'dr', team: '', line: null, side: 'over' };
+  if (/both teams/i.test(t)) return { kind: 'btts', team: '', line: null, side: /\bno\b/i.test(t) ? 'under' : 'over' };
+  if (/corners/i.test(t)) {
+    if (line === null) return null;
+    return /team total/i.test(t) || (who && !/^total$/i.test(who)) ? (who ? { kind: 'crn', team: who.replace(/\bcorners\b/i, '').trim(), line, side } : null) : { kind: 'ctot', team: '', line, side };
+  }
+  if (st === 'moneyline') return who ? { kind: 'ml', team: who, line: null, side: 'over' } : null;
+  if (st === 'spread') return who && line !== null ? { kind: 'spr', team: who, line, side: 'over' } : null;
+  if (st === 'team total') return who && line !== null ? { kind: 'tt', team: who, line, side } : null;
+  if ((st === 'total' || st === 'g' || /\btotal\b/i.test(t)) && line !== null) return { kind: /\b(1st|first) half\b|\b1h\b/i.test(t) ? 'h1' : 'tot', team: '', line, side };
+  return null;
+}
+// How well a team's short name (Pikkit's "ALA", "TFC", "AUX") fits a full one ("Deportivo Alavés", "Toronto FC", "Austin
+// FC"): 3 a word starts with it, 2 the words' first letters start with it, 1 its letters in order from a word's first, 0 none.
+function nvAbbrFit(ab, full) {
+  const a = nvFlatName(ab).replace(/ /g, ''), f = nvFlatName(full), words = f.split(' ').filter(Boolean);
+  if (!a || !words.length) return 0;
+  if (words.some(w => w.startsWith(a)) || f.replace(/ /g, '').startsWith(a)) return 3;
+  if (words.length > 1 && words.map(w => w[0]).join('').startsWith(a)) return 2;
+  const s = words.join('');
+  for (let k = 0, i = 0; k < words.length; i += words[k].length, k++) {
+    if (s[i] !== a[0]) continue;
+    let j = 1;
+    for (let q = i + 1; q < s.length && j < a.length; q++) if (s[q] === a[j]) j++;
+    if (j === a.length) return 1;
+  }
+  return 0;
+}
+// A slip's two teams in full ("Deportivo Alavés v Levante": the board's player). Pikkit's short names are put to them
+// the one way round that fits better; where both ways fit as well (or neither), the legs can't be read: null. One short
+// name that fits neither is the other team (Pikkit's "AUX" beside "TFC" on Toronto FC v Austin FC: "aux" is in neither).
+function nvSoccerTeams(full, shorts) {
+  const F = String(full || '').split(/\s+v(?:s\.?)?\s+/i).map(s => s.trim()).filter(Boolean);
+  const S = [...new Set(shorts.filter(Boolean))];
+  const map = new Map();
+  if (F.length !== 2) return null;
+  for (const s of S) { const i = F.findIndex(f => nvFlatName(f) === nvFlatName(s)); if (i >= 0) map.set(s, F[i]); }   // already in full
+  const left = S.filter(s => !map.has(s));
+  if (!left.length) return map;
+  if (left.length > 2) return null;
+  const fit = (s, f) => nvAbbrFit(s, f);
+  if (left.length === 1) {
+    const s = left[0], a = fit(s, F[0]), b = fit(s, F[1]);
+    if (a === b) return null;
+    map.set(s, a > b ? F[0] : F[1]);
+    return map;
+  }
+  const [s, u] = left, one = fit(s, F[0]) + fit(u, F[1]), two = fit(s, F[1]) + fit(u, F[0]);
+  if (one === two) return null;
+  map.set(s, one > two ? F[0] : F[1]); map.set(u, one > two ? F[1] : F[0]);
+  return map;
+}
+// Is a (a bet or note, its legs) the soccer slip b (a board's row, or a note: player "Fav v Dog")? true, false, or null
+// where either's legs can't be read as soccer's. The full names come from whichever has them; with none on either, the
+// short names must be the same.
+function nvSoccerSame(a, b) {
+  const la = (a && Array.isArray(a.legs) ? a.legs : []).map(nvSoccerLeg), lb = (b && Array.isArray(b.legs) ? b.legs : []).map(nvSoccerLeg);
+  if (!la.length || !lb.length || la.includes(null) || lb.includes(null)) return null;
+  if (la.length !== lb.length) return false;
+  const full = [a, b].map(x => (/\s+v(?:s\.?)?\s+/i.test(String((x && x.player) || '')) ? String(x.player) : (x && x.row && / v /i.test(String(x.row.player || '')) ? String(x.row.player) : '')));
+  const F = full[0] || full[1];
+  let name = s => nvFlatName(s);
+  if (F) {
+    const m = nvSoccerTeams(F, la.concat(lb).map(L => L.team));
+    if (!m) return null;
+    name = s => (s ? nvFlatName(m.get(s) || s) : '');
+  }
+  const key = L => `${L.kind}|${name(L.team)}|${L.line === null ? '' : L.line}|${L.side}`;
+  return la.map(key).sort().join(',') === lb.map(key).sort().join(',');
+}
+const nvIsSoccer = b => !!b && (b.lg === 'soccer' || nvSoccerBoard(b.board) || (Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && NV_SOCCER_KINDS.has(L.stat))));
+// An NHL pair (Max, 12-11, "Alex Laferriere + Artemi Panarin · Laferriere 1+ PTS · Panarin 2+ PTS ... Synced from Pikkit,
+// and not priced"): each leg by its own skater, so "Laferriere 1+ PTS · Panarin 2+ PTS" is not the same pair the other
+// way round. A board's teammates row has its legs in its players' order; Pikkit's leg names its skater (L.who).
+function nvPairSig(b) {
+  const who = String((b && b.player) || '').split(' + ').map(s => s.trim()).filter(Boolean), legs = b && Array.isArray(b.legs) ? b.legs : [];
+  if (who.length < 2 || legs.length !== who.length) return '';
+  const parts = legs.map((L, i) => {
+    if (!L || !L.stat || !Number.isFinite(Number(L.line))) return null;
+    const own = L.who ? nvLastName(L.who) : nvLastName(who[i]), st = NV_STAT1[L.stat] || L.stat;
+    return own ? `${own}|${st}|${Number(L.line)}|${L.side === 'under' ? 'under' : 'over'}` : null;
+  });
+  return parts.includes(null) ? '' : 'pair:' + parts.sort().join(',');
+}
 const NV_EXPORT_SAME_MS = 3 * 3600 * 1000;
 // Is a note (a, kept with its slip) the bet b of a file? The same book; then the same legs within three hours,
 // or, where either's legs can't be compared (a game line, a slip the file words its own way), made within five
@@ -4035,9 +4148,13 @@ function nvSameBet(a, b) {
   if (!a || !b) return false;
   const cross = a.book !== b.book;
   if (cross && !nvFlagCross(a, b)) return false;
-  const sa = nvBetSig(a), sb = nvBetSig(b), dt = Math.abs(a.at - b.at);
+  const dt = Math.abs(a.at - b.at), when = () => dt <= NV_EXPORT_SAME_MS || (a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 12 * 3600 * 1000);
+  // a soccer slip by its legs (nvSoccerSame), as a player's props are by theirs; on another game, not the same bet
+  const so = nvIsSoccer(a) && nvIsSoccer(b) ? nvSoccerSame(a, b) : null;
+  if (so !== null) return so && when() && !(a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) > NV_EXPORT_SAME_MS);
+  const sa = nvBetSig(a), sb = nvBetSig(b);
   if (cross && !(sa && sb)) return false;   // (another book's bet is known by its legs only, never by game and price)
-  if (sa && sb) return sa === sb && (dt <= NV_EXPORT_SAME_MS || (a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 12 * 3600 * 1000));
+  if (sa && sb) return sa === sb && when();
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
@@ -4107,6 +4224,11 @@ function nvLedgerNoteOfExport(note) {
 // The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
 // bet's own book, for a game that starts after the bet was made and inside three days of it.
 function nvExportRow(b) {
+  if (b && b.lg === 'soccer') return nvExportRowBy(b, nvSoccerBoard, row => nvSoccerSame(b, row) === true);
+  if (b && b.lg === 'nhl' && String(b.player || '').includes(' + ')) {
+    const ps = nvPairSig(b);
+    return ps ? nvExportRowBy(b, l => NV_PY_LEAGUE(l) === 'nhl', row => nvPairSig(row) === ps) : null;
+  }
   const sig = nvBetSig(b), nfl = sig.startsWith('nfl:');
   if (!sig || (b.lg !== 'nba' && !nfl) || (!nfl && String(b.player).includes(' + '))) return null;
   let best = null;
@@ -4123,6 +4245,25 @@ function nvExportRow(b) {
       const rs = nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L), text: nfl ? nvLegText(L) : undefined })) });
       const own = nvBookOf(league) === b.book;
       if (rs === sig && (!best || (own && !best.own) || (own === best.own && (row.at || 0) > (best.row.at || 0)))) best = { league, row, own };
+    }
+  }
+  return best;
+}
+// The same for a soccer slip or an NHL pair (nvSoccerSame, nvPairSig): a board of the sport (onBoard) whose row is
+// the bet (same), on a game that starts after the bet was made and inside three days of it (the bet's own start where
+// it has one, to three hours); the bet's own book's board first, then the newest.
+function nvExportRowBy(b, onBoard, same) {
+  let best = null;
+  for (const [k, B] of NV_BOARDS) {
+    const league = k.split(':')[0];
+    if (!onBoard(league)) continue;
+    for (const row of B.rows.values()) {
+      const starts = Number(row.starts) || 0;
+      if (!Array.isArray(row.legs) || !row.legs.length || !(starts > b.at - 3600000) || starts - b.at > 3 * 86400000) continue;
+      if (b.starts > 0 && Math.abs(starts - b.starts) > 3 * 3600000) continue;
+      if (!same(row)) continue;
+      const own = nvBookOf(league) === b.book;
+      if (!best || (own && !best.own) || (own === best.own && (row.at || 0) > (best.row.at || 0))) best = { league, row, own };
     }
   }
   return best;

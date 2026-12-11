@@ -149,6 +149,10 @@ node scripts/box_stack_check.js
 # Novig and ProphetX results come only from it. Expected final line: "PIKKIT SYNC CHECKS PASS"
 node scripts/pikkit_sync_check.js
 
+# Pikkit's soccer bets and NHL pairs matched to the boards' slips and "I bet" flags by their legs (server.js nvSoccerSame,
+# nvPairSig). No server. Expected final line: "SOCCER BETS CHECKS PASS"
+node scripts/soccer_bets_check.js
+
 # Compare's sport tabs (best.html): a sport not loaded yet says "Loading" at once and the list keeps its height; one
 # loaded in the last 5 minutes shows its last list at once. Chromium, a stand-in server answering 0.8 s late.
 # Expected final line: "ALL COMPARE SWITCH CHECKS PASS"
