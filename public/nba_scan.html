@@ -1196,6 +1196,12 @@ function cardBody(card, slips, below, draw) {
 }
 // "2 playable · 5 below min" beside the name, where some are below
 const pcCount = (slips, below) => below.length && slips.length ? `<small class="pcnt">${slips.length} playable · ${below.length} below min</small>` : "";
+// What is in on this one slip: this device's notes of it and the other books' bets placeBets put on it (KMINE). On a
+// line card a slip's room is the line's room or its own QK less this, the smaller (Max, 12-11, a screenshot: Laferriere
+// 1+ PTS · Panarin 2+ PTS, QK $210 with $72 in, said "$162 left", the line's room, where $138 is left on the slip; the
+// Kalshi tab's kbetLeft already took both).
+const slipOn = c => liveBets().filter(b => b.key === c.key && b.stake > 0).reduce((t, b) => t + b.stake, 0) +
+  (KMINE.get(rk(c)) || []).reduce((t, l) => t + (Number(l[0]) || 0), 0);
 function ncard(head, slips, card, below) {
   below = below || [];
   const L = LINECARD.get(card), every = slips.concat(below), top = slips.length ? slips : below;
@@ -1205,7 +1211,7 @@ function ncard(head, slips, card, below) {
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room), last, lo));
+      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo));
   }
   const k = nameOn(head);
   const first = slips.find(c => nqk(c) - k.on >= 1);

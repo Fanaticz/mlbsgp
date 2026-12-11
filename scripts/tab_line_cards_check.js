@@ -63,11 +63,12 @@ const srv = http.createServer((req, res) => {
   const browser = await chromium.launch();
   const d = v => '$' + Math.round(v).toLocaleString();
   try {
-    const open = async (q, ls, league, pos) => {
+    const open = async (q, ls, league, pos, mine) => {
       POS = pos || [];
       const page = await browser.newPage({ viewport: { width: 900, height: 1400 } });
-      await page.addInitScript(([ls, league]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
-        localStorage.setItem(ls, JSON.stringify({ league, minev: 3 })); }, [ls, league]);
+      await page.addInitScript(([ls, league, mine]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem(ls, JSON.stringify({ league, minev: 3 }));
+        if (mine) { localStorage.setItem('nbaScanMyBets', JSON.stringify(mine)); localStorage.setItem('nvFlagged1', '1'); } }, [ls, league, mine || null]);
       const errs = [];
       page.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
       await page.goto(base + '/nba_scan.html' + q);
@@ -170,6 +171,17 @@ const srv = http.createServer((req, res) => {
     ok(cards.filter(c => String(c.c).startsWith('L|')).length === 1, 'All: the NBA slip makes no line card: ' + JSON.stringify(cards.map(c => c.c)));
     await page.close();
 
+    // 7. Novig NHL with $100 noted on Meier + Brown (k1, QK $150): the line has $88 left; that slip has $50 of its own QK
+    // left, the smaller, and the other pair (QK $125) the line's $88 (Max, 12-11: "$162 left" on a slip with $72 in)
+    ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nhl', [], [{ id: 'b1', at: now, key: 'k1', board: 'nhl', player: 'Timo Meier + Connor Brown',
+      team: 'NJ', label: 'Meier 1+ G · Brown 1+ AST', stake: 100, x: 6.67, starts, via: 'button' }]));
+    ok(!errs.length, 'Novig NHL with a bet: no page error ' + errs.join(' '));
+    nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj[0] && nj[0].p2.startsWith(`$100 / line max ${d(NJCAP)}`), 'the bet counts on the line: ' + (nj[0] || {}).p2);
+    const sz = Object.fromEntries(await page.$$eval('.row.slip', els => els.map(e => [e.dataset.k, ((e.querySelector('.csz small') || {}).textContent || '').trim()])));
+    ok(sz['nhl|k1'] === '$50 left', 'the slip with $100 in: its own QK less that, $50 left: ' + JSON.stringify(sz));
+    ok(sz['nhl|k2'] === `${d(NJCAP - 100)} left`, `the other pair: the line's room, ${d(NJCAP - 100)} left: ` + JSON.stringify(sz));
+    await page.close();
   } finally {
     await browser.close();
     srv.close();

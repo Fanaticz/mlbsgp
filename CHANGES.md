@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-11 session (an NHL line card's slip: its own QK left, not only the line's room)
+
+(Max, 12-11, a screenshot of the Novig NHL tab: LA's F1 card, "$97 / line max $259", its slip "Laferriere 1+ PTS ·
+Panarin 2+ PTS" at QK $210 with "In: $72", said "$162 left".) $162 was the line's room alone. A slip's own bets were
+not taken off its QK on a line card on the Novig, Polymarket and ProphetX rows (`public/nba_scan.html ncard`); the
+Kalshi rows already took the smaller of the two (`kbetLeft`). Now `slipOn` (this device's notes on the slip and the
+other books' bets `placeBets` put on it) is taken off the slip's QK, and the smaller of that and the line's room is
+what is left: $138 there.
+
+Checked: `node scripts/tab_line_cards_check.js`, new part 7 ($100 on one NJ slip of QK $150, line max $188: that slip
+"$50 left", the other "$88 left"; it fails before the change), and `bet_seen_check.js`, `flag_carry_check.js`,
+`compare_line_cap_check.js`: PASS. Not checked: the live page.
+
 ## 2026-12-11 session (Pikkit's soccer bets and NHL pairs matched to their slips)
 
 (Max, 12-11, three screenshots: Pikkit's $100 Novig parlay on LEV vs ALA, "ALA · Moneyline (3-Way) · Over 1.5 · Total ·
