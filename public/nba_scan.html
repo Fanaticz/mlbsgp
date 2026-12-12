@@ -2062,7 +2062,7 @@ const betsForm = c => { const mine = liveBets().filter(b => b.key === c.key && b
 // Kalshi's own words for each leg (the team is named, so a slip put on another game shows)
 const kalTechOf = c => c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
 // (a leg with no words of its own is named as Compare names it, "8+ PTS": utils/slipview.js legWords)
-const legsOf = c => legList(c.legs, { name: L => teamLegs(legWords(L), c, LEAGUE) });
+const legsOf = c => legList(c.legs, { name: L => teamLegs(legWords(L), c, LEAGUE) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
 function detail(c, t) {
   return `<div class="det">${legsOf(c)}${mkList(c)}${kalTechOf(c)}${t ? phoneActs(t) : ""}${venues(c)}${pkPanel(c)}${betsForm(c)}</div>`;
 }

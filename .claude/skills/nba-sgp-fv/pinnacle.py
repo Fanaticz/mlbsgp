@@ -161,6 +161,21 @@ def board_kept():
 
 
 BTTS = "Both Teams To Score?"
+_LEAGUE = {}        # Pinnacle's league id -> (when read, (matchups, markets) or None)
+
+
+def league_read(lg):
+    """One league's matchups and straight markets, specials included (two calls), kept BTTS_KEEP_S: both teams
+    to score and the combo markets (combos_league) read the same two. None if the league doesn't answer."""
+    hit = _LEAGUE.get(lg)
+    if hit and time.time() - hit[0] < BTTS_KEEP_S:
+        return hit[1]
+    try:
+        got = (get(f"/leagues/{lg}/matchups?brandId=0"), get(f"/leagues/{lg}/markets/straight"))
+    except Exception:  # noqa: BLE001
+        got = None
+    _LEAGUE[lg] = (time.time(), got)
+    return got
 BTTS_KEEP_S = 300   # a league's prices are read once in this long: a pass asks for one match after another
 _BTTS = {}          # Pinnacle's league id -> (when read, {(home, away, start): {"yes" / "no": (fair, price)}})
 
@@ -173,11 +188,11 @@ def btts_league(lg):
     if hit and time.time() - hit[0] < BTTS_KEEP_S:
         return hit[1]
     out = {}
-    try:
-        mus, mks = get(f"/leagues/{lg}/matchups?brandId=0"), get(f"/leagues/{lg}/markets/straight")
-    except Exception:
+    got = league_read(lg)
+    if not got:
         _BTTS[lg] = (time.time(), out)
         return out
+    mus, mks = got
     mine, sides, parent = {}, {}, {}
     for m in mus:
         sp = m.get("special") or {}
@@ -209,6 +224,88 @@ def btts(game):
     if "btts" not in game:
         game["btts"] = btts_league(game["league"]).get((game["home"], game["away"], game["start"])) if game.get("league") else None
     return game["btts"]
+
+
+# Pinnacle's combo markets on a match (Max, 12-12: "Anyway to add pinnacle SGP devig", then "Would be a good FV check.
+# And correlation check"): "Moneyline and Total Goals" (Liverpool & Over 2.5, Draw & Under 2.5, ... six outcomes),
+# "Both Teams To Score and Moneyline" (Yes & Liverpool, ...). Each is a special under the match, as both teams to score
+# is, its outcomes the participants. Devigged across all its outcomes, the shares are Pinnacle's own fair value on a
+# two-leg slip of those legs: a check on the bot's joint and the r it used, never the fair value itself.
+_COMBO_SPLIT = re.compile(r"\s+(?:&|and)\s+", re.I)
+_COMBO_TOT = re.compile(r"^(over|under)\s+(\d+(?:\.\d+)?)$", re.I)
+
+
+def combo_part(text, home, away):
+    """One side of a combo outcome's name: ("ml", "home" / "draw" / "away"), ("tot", (way, line)),
+    ("btts", "yes" / "no"), or None."""
+    t = text.strip().lower()
+    for side, name in (("home", home), ("away", away)):
+        if name and t == name.strip().lower():
+            return ("ml", side)
+    if t == "draw":
+        return ("ml", "draw")
+    if t in ("yes", "no"):
+        return ("btts", t)
+    m = _COMBO_TOT.match(t)
+    if m:
+        return ("tot", (m.group(1), float(m.group(2))))
+    return None
+
+
+def combos_league(lg):
+    """Every pregame match's two-way combo markets in one league: {(home, away, start): [{"desc", "outs":
+    [{dim: value}], "price": [American], "shares": devig_shares' methods}]}. A special is kept only where every one of
+    its outcomes reads as two legs on two different markets (combo_part) and is priced."""
+    got = league_read(lg)
+    if not got:
+        return {}
+    mus, mks = got
+    parent, specs = {}, {}
+    for m in mus:
+        if m.get("type") == "matchup" and not m.get("parentId"):
+            ps = {p.get("alignment"): p.get("name") for p in m.get("participants", [])}
+            try:
+                parent[m["id"]] = (ps.get("home"), ps.get("away"), calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S")))
+            except Exception:  # noqa: BLE001
+                continue
+    for m in mus:
+        if m.get("type") != "special" or m.get("isLive") or m.get("parentId") not in parent:
+            continue
+        home, away, _ = parent[m["parentId"]]
+        outs, ok = {}, True
+        for p in m.get("participants", []):
+            parts = _COMBO_SPLIT.split(p.get("name") or "")
+            got_p = [combo_part(x, home, away) for x in parts]
+            if len(parts) != 2 or None in got_p or got_p[0][0] == got_p[1][0]:
+                ok = False
+                break
+            outs[p.get("id")] = dict(got_p)
+        dims = {frozenset(v) for v in outs.values()}
+        if ok and len(outs) >= 3 and len(dims) == 1:
+            specs[m["id"]] = (m["parentId"], (m.get("special") or {}).get("description") or "", outs)
+    out = {}
+    for mk in mks:
+        sid = mk.get("matchupId")
+        if sid not in specs or mk.get("period") != 0 or mk.get("type") != "moneyline":
+            continue
+        pid, desc, outs = specs.pop(sid)
+        by = {p.get("participantId"): p.get("price") for p in mk.get("prices") or []}
+        if set(by) != set(outs) or not all(isinstance(v, (int, float)) for v in by.values()):
+            continue
+        ids = list(outs)
+        out.setdefault(parent[pid], []).append({"desc": desc, "outs": [outs[i] for i in ids], "price": [int(by[i]) for i in ids],
+                                                "shares": sgp.devig_shares([implied(by[i]) for i in ids])})
+    return out
+
+
+def combos(game):
+    """Sets the match's "combos" (combos_league's list for it, [] where Pinnacle has none) and returns it."""
+    if "combos" not in game:
+        try:
+            game["combos"] = combos_league(game["league"]).get((game["home"], game["away"], game["start"]), []) if game.get("league") else []
+        except Exception:  # noqa: BLE001  a check only: no combos, nothing else changes
+            game["combos"] = []
+    return game["combos"]
 
 
 TENNIS = 33

@@ -1799,6 +1799,7 @@ def soccer_candidates(a):
                         "pair_rs": [round(v, 2) for v in (r if isinstance(r, list) else [r])],
                         "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(Ls), "rough": False,
                         "book": "prophetx", "kind": shape, "fv_at": fv_at})
+            scan.soccer_combo_check(out[-1], pg, side[fav])   # Pinnacle's own price on the pair, shown (pinnacle.combos)
     out.sort(key=lambda c: c["starts"])   # stable: a match's slips keep their order
     return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_G.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
 

@@ -2492,6 +2492,59 @@ def soccer_spec(L, names):
     return None
 
 
+def soccer_combo_check(c, game, fside):
+    """Pinnacle's own price on the whole slip, where it posts the slip's two legs as one combo market (pinnacle.combos:
+    "Moneyline and Total Goals", "Both Teams To Score and Moneyline"). Sets c["pin_sgp"] = {"p": the combo's fair chance,
+    devigged across all its outcomes worst case (the lowest of the four devigs' sums), "fair", "price" (Pinnacle's
+    American where the slip is one outcome), "desc"}, or takes it off. Shown under the slip's legs as "Pinnacle SGP"
+    (Max, 12-12: "Perform the 6 way devig on things we can and show SGP FV on app. I don't need to check the r"); the
+    slip's own fair value and EV are not changed by it."""
+    c.pop("pin_sgp", None)
+    legs = c.get("legs") or []
+    if len(legs) != 2:
+        return None
+    fav, _, dog = str(c.get("player") or "").partition(" v ")
+    names = {"fav": fav, "dog": dog}
+    side = {"fav": fside, "dog": "away" if fside == "home" else "home"}
+    want = {}   # dim -> what an outcome's value must be
+    for L in legs:
+        sp = soccer_spec(L, names)
+        if not sp:
+            return None
+        kind, who, way, line = sp[0]
+        if kind == "ml" and who:
+            dim, ok = "ml", ({side[who]} if way == "yes" else {"draw", side["dog" if who == "fav" else "fav"]})
+        elif kind == "dr":
+            dim, ok = "ml", {"draw"}
+        elif kind == "btts":
+            dim, ok = "btts", {way}
+        elif kind == "tot":
+            dim, ok = "tot", {(way, float(line))}
+        else:
+            return None
+        if dim in want:
+            return None
+        want[dim] = ok
+    try:
+        import pinnacle
+        markets = pinnacle.combos(game)
+    except Exception:  # noqa: BLE001  a check only
+        return None
+    for mk in markets:
+        if set(mk["outs"][0]) != set(want):
+            continue
+        hit = [i for i, o in enumerate(mk["outs"]) if all(o[d] in v for d, v in want.items())]
+        if not hit:
+            continue   # another line of the same market (Over 3.5 where the slip has 2.5)
+        p = min(sum(sh[i] for i in hit) for sh in mk["shares"])
+        if not 0 < p < 1:
+            return None
+        c["pin_sgp"] = {"p": p, "fair": sgp.american(p), "price": mk["price"][hit[0]] if len(hit) == 1 else None,
+                        "desc": mk["desc"]}
+        return c["pin_sgp"]
+    return None
+
+
 def soccer_repin(c):
     """A soccer row's Pinnacle legs read again off Pinnacle now, and its joint rebuilt as refair rebuilds one (two
     legs: the r that gave the row's joint; more: the joint moved with the legs). None, or why it can't be done.
@@ -2541,6 +2594,7 @@ def soccer_repin(c):
         if "legs_x" in c:
             c["legs_x"] = 1 / unrelated
     c["fv_at"] = time.time()
+    soccer_combo_check(c, game, fside)
     return None
 
 # Novig's markets the goals slips read, beside the corners slips' (one catalog call a league, as before)
@@ -2602,6 +2656,7 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
                     "r": None, "j": j, "forced": False, "devig_r": None, "pair_rs": [round(v, 2) for v in (r if isinstance(r, list) else [r])],
                     "lift": j / unrelated, "unrelated_x": 1 / unrelated, "sharp": sum(1 for x in Ls if x["sharp"]),
                     "rough": False})   # a leg off Novig's own book is one whose book is tight
+        soccer_combo_check(out[-1], game, fside)
     return out
 
 

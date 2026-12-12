@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-12 session (soccer: Pinnacle's own SGP price, devigged across all its outcomes)
+
+(Max, 12-12, with Pinnacle's "Moneyline and Total Goals" on Liverpool v Leeds beside the bot's Draw + u2.5 at fair
++440: "Anyway to add pinnacle SGP devig", then "Would be a good FV check", then "Perform the 6 way devig on things we can
+and show SGP FV on app. I don't need to check the r".)
+
+Pinnacle posts some soccer pairs as one market: "Moneyline and Total Goals" (Liverpool & Over 2.5 ... Leeds United &
+Under 2.5, six outcomes), "Both Teams To Score and Moneyline". Each is a special under the match, as both teams to score
+is. Devigged all at once, an outcome's share is Pinnacle's own fair value on that pair. On a two-leg soccer slip whose
+legs are one of these markets, the slip now shows it under its legs: "Pinnacle SGP, Moneyline and Total Goals · offers
++415, fair +451" with Pinnacle's logo. It is shown only: the slip's fair value, EV and stake are the bot's own, as before.
+
+- `pinnacle.py`: `league_read` (a league's matchups and markets, the two calls `btts_league` made, kept 5 minutes and now
+  shared by both), `combo_part`, `combos_league`, `combos`. A special counts only where every outcome's name reads as two
+  legs on two markets ("Liverpool & Over 2.5", "Yes & Draw"): a team, Draw, Over / Under N, Yes / No. Anything else (a
+  double chance, a margin) is left out, never guessed. Devigged with `sgp.devig_shares` (four devigs).
+- `scan.py soccer_combo_check(row, game, fside)`: the slip's legs (`soccer_spec`) matched to a market; the outcomes the
+  slip wins on summed (Liverpool not to win + Under 2.5 is Draw & Under plus Leeds & Under), worst case: the least of the
+  four devigs' sums. Sets `row.pin_sgp` = {p, fair, price (Pinnacle's own where the slip is one outcome), desc}. Called
+  on Novig's goals rows (`soccer_novig_goals`), Kalshi's (`scan_kalshi.soccer_goal_rows`), ProphetX's soccer rows and on
+  a soccer ↻ (`soccer_repin`, so a ↻ reads it fresh). Slips of three legs, or with a corners or other leg, get none.
+- `public/utils/slipview.js pinSgp(c)` (+ `.tlegs.pinsgp` in slipview.css), drawn after the legs on every book tab
+  (`nba_scan.html legsOf`) and Compare (`best.html legsOf`). Hover says what it is and that it is not in the fair value.
+
+On the screenshot's prices, Draw & Under 2.5 at +415 devigs to +451 (all four devigs agree within a few points; the
+least is taken). The bot's +440 sits just under it.
+
+Checked: `python3 scripts/pin_sgp_check.py` (new: the screenshot's six prices and a BTTS and Moneyline market off a
+stand-in league read; Draw + Under, not to win + Under summed, win + BTTS No, Over 3.5 none, corners none, three legs
+none, another kickoff none, one league read for both teams to score and the combos), `soccer_goals_check.py`,
+`builders_snapshot_check.py`, `scanner_main_check.py`, `scope_check.py`, `py_compile`, `node scripts/soccer_compare_e2e.js`,
+`book_prices_check.js`, `leg_fair_e2e.js`; the line drawn in Chromium off slipview.js.
+Not checked: Pinnacle's real feed. This container can't reach Pinnacle, so the outcome names ("Liverpool & Over 2.5")
+are read off Max's screenshot, not the API. If Pinnacle names them otherwise, no slip shows the line and nothing else
+changes. The line is from the pass (or the last ↻); the minute's leg refresh doesn't move it.
+
 ## 2026-12-12 session (soccer: the favourite's spread with his own goals and corners)
 
 (Max, 12-12, with Novig slips on Paris FC at PSG: PSG −1.5 + PSG team total O1.5 at 2.33x, + O2.5 at 2.92x, and

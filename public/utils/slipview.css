@@ -20,6 +20,7 @@
 
 /* The opened slip (a phone and a narrow window) and the ticket (a PC): its legs, the other venues with Fetch PM in
    Polymarket's line, the sportsbooks through Pikkit with Fetch Pikkit in their box. */
+.tlegs.pinsgp { margin-top:8px; }
 .tlegs { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
 .tleg { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:baseline; padding:9px 12px; background:var(--row); }
 .tleg + .tleg { border-top:1px solid var(--line); }

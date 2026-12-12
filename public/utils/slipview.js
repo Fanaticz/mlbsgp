@@ -131,6 +131,20 @@ function legList(legs, o) {
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }
 
+// Pinnacle's own price on the whole slip (c.pin_sgp, scan.soccer_combo_check), under its legs: a soccer pair Pinnacle posts
+// as one combo market ("Moneyline and Total Goals", "Both Teams To Score and Moneyline"), its outcomes devigged all at once
+// (Max, 12-12: "Perform the 6 way devig on things we can and show SGP FV on app. I don't need to check the r"). Shown
+// only: the slip's fair value and EV are the bot's own.
+function pinSgp(c) {
+  const s = c && c.pin_sgp;
+  if (!s || !(s.p > 0 && s.p < 1)) return "";
+  const lg = window.bookLogo ? window.bookLogo("pinnacle", "lgbki") : "";
+  const tip = `Pinnacle's ${s.desc || "combo market"}: every outcome devigged at once, worst case of four devigs` +
+    (s.price != null ? `; Pinnacle offers ${am(s.price)}` : "; the slip is more than one of its outcomes, summed") + ". Not in the slip's fair value.";
+  return `<div class="tlegs pinsgp"><div class="tleg" title="${esc(tip)}"><span class="tln">Pinnacle SGP<small>${esc(s.desc || "")}${s.price != null ? " · offers " + am(s.price) : ""}</small></span>` +
+    `<span class="tlf"><small class="lbl">fair</small> <b>${am(s.fair)}</b> <span class="lgbk fvb">${lg}</span></span></div></div>`;
+}
+
 // The other venues' last price for the slip's legs, one line a venue. o: { books: { venue: { x, at, why, again } },
 // names: { venue: "Kalshi" }, order (the venues, the page's own left out), p (the slip's fair chance), x (its own
 // price), now (server ms), link(venue, e, text), fetch (the Fetch PM button), fetchIn (the venue whose line holds it:

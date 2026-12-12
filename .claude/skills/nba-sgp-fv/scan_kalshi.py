@@ -630,6 +630,7 @@ def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, boo
                      "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(Ls),
                      "rough": False, "book": "kalshi", "kind": shape, "fv_at": fv_at,
                      "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"})
+        scan.soccer_combo_check(rows[-1], pg, side[fav])   # Pinnacle's own price on the pair, shown (pinnacle.combos)
     return rows
 
 
