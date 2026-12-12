@@ -73,6 +73,20 @@ const srv = http.createServer((req, res) => {
   ok(c.cards === NP && !c.more, `scrolled all the way: every card (${c.cards}), no "more" line`);
   const all = await time();
   ok(all < 2000, `a redraw with every card drawn takes ${all} ms (under 2,000)`);
+  // one card open at a time (Max, 12-12): opening a card folds the others, and it stays where it was on the screen
+  const place = await page.evaluate(async () => {
+    const hd = () => document.querySelectorAll('.pc')[20], key = hd().dataset.c, sel = `.pc[data-c="${CSS.escape(key)}"]`;
+    hd().click();   // open: folds it
+    window.scrollTo(0, 0); document.querySelector(sel).scrollIntoView(); window.scrollBy(0, -300);
+    const before = document.querySelector(sel).getBoundingClientRect().top;
+    document.querySelector(sel).click();   // folded: opens it, the 20 above fold
+    const after = document.querySelector(sel).getBoundingClientRect().top;
+    const open = [...document.querySelectorAll('.pc')].filter(e => !e.classList.contains('shut')).map(e => e.dataset.c);
+    return { before: Math.round(before), after: Math.round(after), open, key };
+  });
+  ok(place.open.length === 1 && place.open[0] === place.key, `a card opened: the only one open (${place.open.length} open)`);
+  ok(Math.abs(place.after - place.before) <= 1, `it stays in its place on the screen (${place.before}px from the top, then ${place.after}px)`);
+  await page.evaluate(() => document.getElementById('foldall').click());   // Open all again
   await page.evaluate(() => { const i = document.getElementById('search'); i.value = 'Lastname1'; i.oninput(); });
   c = await count();
   ok(c.cards > 1 && !c.more, `a search draws every card it finds (${c.cards})`);

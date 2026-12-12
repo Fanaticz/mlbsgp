@@ -943,7 +943,10 @@ function render1() {
 }
 // The handlers of a list or a ticket just drawn (render, drawTicket).
 function wire(root) {
-  root.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
+  // one card open at a time (Max, 12-12): opening one folds the others, and it holds its place (utils/slipview.js keepPlace)
+  root.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const n = h.dataset.n, k = shutKey(n);
+    if (SHUT.has(k)) { SHUT.delete(k); for (const o of CARDS) if (o !== n) SHUT.set(shutKey(o), Date.now()); } else SHUT.set(k, Date.now());
+    shutSave(); keepPlace(`.pc[data-n="${CSS.escape(n)}"]`, render); });
   // the whole slip row is the tap target (Max, 12-8): a PC picks it for the ticket (no inline accordion), a phone opens it
   root.querySelectorAll(".row.slip").forEach(r => r.onclick = e => {
     if (e.target.closest("a, button, input, .det")) return;

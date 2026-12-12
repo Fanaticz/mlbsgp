@@ -292,3 +292,19 @@ function moreCards(redraw) {
   LAZY.io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { LAZY.io.disconnect(); more(); } }, { rootMargin: "0px 0px 1500px 0px" });
   LAZY.io.observe(el);
 }
+
+// One card open at a time (Max, 12-12: "add an auto collapse when another card is opened. But can't do a weird shift
+// when the one you close is way up top"): opening a card folds every other, and the card tapped stays where it was on
+// the screen, the page scrolled by however much the cards above it shrank. keepPlace(sel, redraw): sel finds the
+// tapped card's header again after the redraw (the list is drawn anew).
+function keepPlace(sel, redraw) {
+  const at = el => (el ? el.getBoundingClientRect().top : null);
+  const before = at(document.querySelector(sel));
+  redraw();
+  const el = document.querySelector(sel), after = at(el);
+  if (before == null || after == null || Math.abs(after - before) < 1) return;
+  // the nearest box that scrolls (the list on a PC), else the page
+  let box = el.parentElement;
+  while (box && box !== document.body && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  if (box && box !== document.body) box.scrollTop += after - before; else window.scrollBy(0, after - before);
+}

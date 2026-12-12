@@ -1515,10 +1515,13 @@ try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem(SHUTLS) || "
 const shutKey = card => PAGE + "|" + card;
 const isShut = card => SHUT.has(shutKey(card));
 function shutToggle(card) {
-  const k = shutKey(card);
-  SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now());
+  const k = shutKey(card), opening = SHUT.has(k);
+  if (opening) {   // one card open at a time (Max, 12-12): the others fold, this one holds its place (utils/slipview.js keepPlace)
+    SHUT.delete(k);
+    for (const o of CARDKEYS) if (o !== card) SHUT.set(shutKey(o), Date.now());
+  } else SHUT.set(k, Date.now());
   try { localStorage.setItem(SHUTLS, JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {}
-  render();
+  keepPlace(`.pc[data-c="${CSS.escape(card)}"]`, render);
 }
 const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
 // The card's best slip by EV (a saved bet with no price left out), and whether its numbers are old: not

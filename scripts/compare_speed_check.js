@@ -82,6 +82,13 @@ const srv = http.createServer((req, res) => {
     const n1 = await page.$$eval('#rows .row.slip', e => e.length);
     ok(n1 > 0 && n1 <= 20, `a card tapped opens its own slips only (${n1} rows)`);
     ok(await money() !== '' && (await money()).split('\n').length === m1.split('\n').length, 'the folded cards still say what is in on them');
+    // one card open at a time (Max, 12-12): another opened, the first folds, and the new one stays in its place
+    const pl = await page.evaluate(() => { const pcs = () => [...document.querySelectorAll('#rows .pc')], n = pcs()[30].dataset.n, sel = `.pc[data-n="${CSS.escape(n)}"]`;
+      window.scrollTo(0, 0); document.querySelector(sel).scrollIntoView(); window.scrollBy(0, -200);
+      const before = document.querySelector(sel).getBoundingClientRect().top; document.querySelector(sel).click();
+      return { before: Math.round(before), after: Math.round(document.querySelector(sel).getBoundingClientRect().top), open: pcs().filter(e => !e.classList.contains('shut')).map(e => e.dataset.n), n }; });
+    ok(pl.open.length === 1 && pl.open[0] === pl.n && Math.abs(pl.after - pl.before) <= 1, `another card opened: the first folds, it the only one open, in its place (${pl.before}px, then ${pl.after}px)`);
+    await page.evaluate(() => document.querySelectorAll('#rows .pc')[3].click());   // (the card the rest of the check opened, again)
     const shut = await time();
     ok(shut < 150, `the cards folded but one: a redraw takes ${shut} ms (under 150; it was about 600 here, 2 to 3 seconds on the phone)`);
 

@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-12 session (one card open at a time)
+
+(Max, 12-12: "Let's also add an auto collapse when another card is opened. But can't do a weird shift when the one you
+close is way up top.") On every book tab and Compare, opening a folded card folds every other card; the card tapped
+stays where it was on the screen (the page is scrolled by however much the cards above it shrank). Folding a card
+alone, and Fold all / Open all, work as before.
+
+`public/utils/slipview.js keepPlace` (measures the card's header, redraws, scrolls the page, or the list's own scroll
+box on a PC, by the difference). `public/nba_scan.html shutToggle`; `public/best.html wire` (the card header's tap).
+
+**Checked:** `node scripts/kalshi_tab_speed_check.js` and `node scripts/compare_speed_check.js` (a card opened with 20
+and 30 open cards above it: it is the only one open, and its header is at the same height on the screen, 300 px and
+200 px, before and after), and the same page checks as the entry below: all PASS.
+**Not checked:** on an iPhone.
+
 ## 2026-12-12 session (the lists drawn as they are scrolled)
 
 (Max, 12-12, after the Kalshi tab fix below: "Should we hide some unless you scroll down? Or how can we fix it", then
