@@ -1521,11 +1521,18 @@ def college_feed(a, sport="cbb"):
         return None
 
     def feed(name, ms):
-        for b, games in books.items():
+        # names: each Novig team's name as the exchange writes it ({"ALB": "Albany"}), Kalshi's first, for the game's
+        # team_names where Novig lists no team total to read it off (Max, 12-12, "Siena @ ALB": "Why just ALB")
+        names = {}
+        for b, games in sorted(books.items(), key=lambda kv: kv[0] != "kalshi"):
             hit = builds.college_match(name, ms, games)
             if not hit:
                 continue
             code, abbr = hit
+            for t, bc in abbr.items():
+                nm = str((games[code].get("teams") or {}).get(bc) or "").strip()
+                if nm and nm != t and t not in names:
+                    names[t] = nm
             mk = games[code]["mk"]
             sub = {}   # Novig's subject id -> the team's short name (a team total names its team by it)
             for m in ms:
@@ -1564,6 +1571,7 @@ def college_feed(a, sport="cbb"):
                             fd[i][0].append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
                             fd[i][1][b] = game_lines.feed_id(b, r, yes)
                             break
+        return names
     return feed
 
 
@@ -2948,8 +2956,7 @@ def cfb_candidates(a, listed=None):
     for eid, ms in games.items():
         money = next((m for m in ms if m["marketType"] == "MONEY"), None)
         name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
-        if feed and name:
-            feed(name, ms)
+        ex_names = (feed(name, ms) or {}) if feed and name else {}
         tw = money and two_way(money)
         if not name:
             continue
@@ -2980,6 +2987,8 @@ def cfb_candidates(a, listed=None):
         full = {m["outcomes"][0].get("subjectId"): m["description"].rsplit(" ", 2)[0] for m in ms if m["marketType"] == "TEAM_TOTAL"}
         ids = {v: k for k, v in sub.items()}
         team_names = {t: full[i] for t, i in ids.items() if t and i in full and full[i] != t}
+        for t, nm in ex_names.items():   # a team with no team total on Novig: Kalshi's or Polymarket's name for it
+            team_names.setdefault(t, nm)
         legs = []   # every side of every line with a fair value: Novig's two-sided book
         for m in ms:
             t, typ = two_way(m), m["marketType"]

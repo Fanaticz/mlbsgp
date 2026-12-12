@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-12 session (a college team's school name where Novig lists no team total for it)
+
+(Max, 12-12, the Novig CBB tab: "Siena @ ALB", "Why just ALB".) A college game's school names (`team_names`) were read off
+Novig's team totals alone ("Albany 70.5 TEAM_TOTAL"); a team Novig lists no team total for kept its code. Now the
+exchanges' own names fill the gaps: `scan.college_feed`'s `feed(name, ms)` returns each Novig team's name off the game
+it matched on Kalshi (first) or Polymarket (`builds.college_match`; their `teams` {code: name}), and the CBB and CFB
+boards add those to `team_names` where Novig gave none. Nothing is priced differently.
+
+Checked: `python3 scripts/feed_lines_check.py` (new: the matched game gives {"UNC": "North Carolina", "DUKE": "Duke"}),
+`cbb_lines_check.py`, `builders_snapshot_check.py`, `kalshi_curve_check.py`, `h1_ml_check.py`, `scope_check.py`: PASS.
+Not checked: live. A game neither Kalshi nor Polymarket lists (or with their feeds down) still shows Novig's code; and
+Polymarket's names may carry the mascot where Kalshi has no game.
+
 ## 2026-12-12 session (soccer: Pinnacle's own SGP price, devigged across all its outcomes)
 
 (Max, 12-12, with Pinnacle's "Moneyline and Total Goals" on Liverpool v Leeds beside the bot's Draw + u2.5 at fair

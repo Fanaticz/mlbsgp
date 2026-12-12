@@ -191,7 +191,8 @@ cms[3]["outcomes"][0]["subjectId"] = cms[3]["outcomes"][1]["subjectId"] = 2   # 
 base = [scan.two_way(m) for m in cms]
 feed = scan.college_feed(types.SimpleNamespace(league="cbb"))
 ok(feed is not None, "a feed is up: the exchanges' college games are read")
-feed("UNC @ DUKE", cms)
+fn = feed("UNC @ DUKE", cms)
+ok(fn == {"UNC": "North Carolina", "DUKE": "Duke"}, f"each team's name as Kalshi writes it, for team_names where Novig lists no team total (12-12, \"Why just ALB\"): {fn}")
 cg = [scan.two_way(m) for m in cms]
 ok(cg[1]["ex"][1] == {"kalshi": {"id": "KC-DUKE4", "yes": True}, "polymarket": {"id": "pc-unc-plus", "yes": False}}, f"DUKE -4.5 on both exchanges: {cg[1].get('ex')}")
 names = []
