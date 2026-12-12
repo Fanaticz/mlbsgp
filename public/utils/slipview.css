@@ -226,3 +226,6 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 #sheet .tk .tka a.ab, #sheet .tk .tka button.kb { white-space:normal; line-height:1.2; font-size:14px; }
 #sheet .tk .tka input.stk { width:80px; }
 #sheet .shgone { background:color-mix(in srgb, var(--accent) 12%, var(--row)); border:1px solid var(--accent); color:var(--txt); border-radius:10px; padding:9px 12px; font-size:13px; }
+
+/* the foot of a long list: the cards not drawn yet (slipview.js moreCards) */
+.morecards { display:block; width:100%; margin:8px 0 24px; padding:12px; background:none; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font:inherit; cursor:pointer; }

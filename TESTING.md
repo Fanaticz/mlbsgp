@@ -162,7 +162,8 @@ node scripts/compare_switch_check.js
 # card's slips are not drawn. Chromium, a stand-in server. Expected final line: "ALL COMPARE SPEED CHECKS PASS"
 node scripts/compare_speed_check.js
 
-# The Kalshi NBA tab with 2,400 slips (nba_scan.html): a redraw stays quick, the holdings still found on their slips.
+# The Kalshi NBA tab with 2,400 slips (nba_scan.html): a redraw stays quick, the holdings still found on their slips,
+# 30 cards first and the rest as the list is scrolled (utils/slipview.js cardsUpTo).
 # Chromium, a stand-in server. Expected final line: "ALL KALSHI TAB SPEED CHECKS PASS"
 node scripts/kalshi_tab_speed_check.js
 

@@ -2171,7 +2171,7 @@ function jump() {
   const k = rk(c), find = () => [...document.querySelectorAll("[data-k]")].find(e => e.dataset.k === k);
   if (!DESK()) return sheetOpen(k);   // a phone: the slip's own page
   SEL = k;
-  render();
+  render();   // (its card drawn, however far down: render draws down to SEL's card)
   if (!find() && LASTCARD) { GOPEN.add(LASTCARD(c)); render(); }
   const el = find();
   if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("jumped"); setTimeout(() => el.classList.remove("jumped"), 4000); }
@@ -2423,9 +2423,13 @@ function render() {
       one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : "");
     // (the cards with no slip at Min EV, dimmed and in EV order, under the rest: only while the name filter finds them.
     // The line at the foot that showed them, "1 game below min EV hidden: HOF @ COLU −1.5% · Show", is gone: Max, 12-10)
-    rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.map(draw).join("") +
-      lows.map(d => draw(Object.assign({}, d, { others: null }))).join("");
+    // The first cards only, the rest as the list is scrolled down to them (Max, 12-12: "Should we hide some unless you
+    // scroll down?"; utils/slipview.js cardsUpTo). A search draws every card it finds.
+    const upTo = cardsUpTo(drawn, SEARCHING(), [SEL, SHEET.k], d => [d.head].concat(d.others || [])), rest = drawn.length - upTo;
+    rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.slice(0, upTo).map(draw).join("") +
+      (rest > 0 ? moreCardsHtml(rest) : lows.map(d => draw(Object.assign({}, d, { others: null }))).join(""));
     wire(rowsEl);
+    moreCards(render);
   }
   drawTicket();
   drawSheet();
@@ -2642,7 +2646,7 @@ const go = league => {
   // A Fetch the server did not take (pressed inside a minute of the board's last pass) is not carried to
   // the next board: it used to start a pass on whichever tab was opened next.
   NOW = STOP = false;
-  LEAGUE = league; save(); OPEN.clear(); SHEET.k = null; SEL = null; unstay(); pairOpts(); loadGames(); bookHead();
+  LEAGUE = league; save(); OPEN.clear(); SHEET.k = null; SEL = null; LAZY.reset(); unstay(); pairOpts(); loadGames(); bookHead();
   allClass(); S = LAST.get(league) || null;
   document.querySelectorAll("#league button").forEach(o => o.classList.toggle("on", o.dataset.league === tabOf(LEAGUE)));
   document.getElementById("rows").innerHTML = "";

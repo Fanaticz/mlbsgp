@@ -55,11 +55,27 @@ const srv = http.createServer((req, res) => {
   await page.waitForFunction(() => document.querySelectorAll('.pc').length > 0, null, { timeout: 90000 });
   await page.waitForTimeout(3000);
   const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 3; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[1]); });
-  const cards = await page.$$eval('.pc', e => e.length), slips = await page.$$eval('.row.slip', e => e.length);
-  ok(cards === NP && slips > 1000, `${cards} cards, ${slips} slip rows drawn`);
+  // the first 30 cards only, then 30 more each time the foot of the list comes near (Max, 12-12: "Should we hide some
+  // unless you scroll down?")
+  const count = () => page.evaluate(() => ({ cards: document.querySelectorAll('.pc').length, slips: document.querySelectorAll('.row.slip').length,
+    more: (document.getElementById('morecards') || {}).textContent || '' }));
+  let c = await count();
+  ok(c.cards === 30 && c.more === `${NP - 30} more cards`, `first draw: 30 cards (${c.slips} slip rows), "${c.more}" at the foot`);
   ok(/In:/.test(await page.evaluate(() => document.getElementById('rows').innerHTML)), 'the holdings are still found on their slips (In:)');
   const ms = await time();
-  ok(ms < 2000, `a redraw takes ${ms} ms (under 2,000; it was about 14 s for a third of these slips)`);
+  ok(ms < 400, `a redraw takes ${ms} ms (under 400; it was about 14 s for a third of these slips before the 12-12 fixes)`);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(800);
+  c = await count();
+  ok(c.cards >= 60 && c.cards < NP, `scrolled to the foot: ${c.cards} cards drawn`);
+  await page.evaluate(async () => { for (let i = 0; i < 20 && document.getElementById('morecards'); i++) { window.scrollTo(0, document.documentElement.scrollHeight); await new Promise(r => setTimeout(r, 200)); } });
+  c = await count();
+  ok(c.cards === NP && !c.more, `scrolled all the way: every card (${c.cards}), no "more" line`);
+  const all = await time();
+  ok(all < 2000, `a redraw with every card drawn takes ${all} ms (under 2,000)`);
+  await page.evaluate(() => { const i = document.getElementById('search'); i.value = 'Lastname1'; i.oninput(); });
+  c = await count();
+  ok(c.cards > 1 && !c.more, `a search draws every card it finds (${c.cards})`);
   if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, await page.evaluate(() => document.getElementById('rows').innerHTML));
   ok(!errs.length, 'no page error ' + errs.slice(0, 3).join(' '));
   await browser.close(); srv.close();

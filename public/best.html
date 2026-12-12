@@ -929,10 +929,13 @@ function render1() {
   };
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
   // player below min EV hidden: … · Show", is gone: Max, 12-10)
-  el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? low.map(card).join("") : "");
+  // the first cards only, the rest as the list is scrolled down to them (Max, 12-12, as on the book tabs: utils/slipview.js cardsUpTo)
+  const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], d => d.slips.concat(d.below)), rest = list.length - upTo;
+  el.innerHTML = SHEAD() + list.slice(0, upTo).map(card).join("") + (rest > 0 ? moreCardsHtml(rest) : SEARCHING() ? low.map(card).join("") : "");
   CARDS = shown.map(d => d.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   wire(el);
+  moreCards(render);
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
   drawTicket();
   drawSheet();
@@ -1197,7 +1200,7 @@ document.getElementById("rescan").onclick = async () => {
 };
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
-  SPORT = b.dataset.sport; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
+  SPORT = b.dataset.sport; LAZY.reset(); save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
   SHEET.k = null; SEL = null;
   const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
   if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-12 session (the lists drawn as they are scrolled)
+
+(Max, 12-12, after the Kalshi tab fix below: "Should we hide some unless you scroll down? Or how can we fix it", then
+"Yes, draw as I scroll".) With the matching fixed, most of a redraw was the browser drawing every card: about 1,700
+slip rows on the Kalshi NBA tab, on each tap, letter typed and read of the board. Now every book tab and Compare draw
+their first 30 cards, then 30 more each time the foot of the list comes within about two screens, or "N more cards"
+at the foot is tapped. Nothing else changes: the order, the header's counts, Fold all (it still folds every card), the
+ticket and the slip's own page (the card of the slip open there is always drawn, however far down). A search draws
+every card it finds. A new tab or sport starts again at 30.
+
+`public/utils/slipview.js`: `LAZY`, `cardsUpTo`, `moreCardsHtml`, `moreCards` (an IntersectionObserver on the foot);
+`utils/slipview.css .morecards`. Used by `public/nba_scan.html render` (and `LAZY.reset` on a tab switch) and
+`public/best.html render` (and on a sport switch).
+
+**Checked:** `node scripts/kalshi_tab_speed_check.js` (now: 30 cards first, a redraw about 0.12 s; scrolled to the foot,
+60; all the way, all 120; a search, every card it finds), `node scripts/compare_speed_check.js` (30 of 110 first; its
+other checks with every card drawn), `tab_line_cards_check.js`, `flag_carry_check.js`, `bet_seen_check.js`,
+`name_filter_check.js`, `search_below_check.js`, `notes_sync_check.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`,
+`rescan_floor_check.js`, `rescan_game_check.js`, `compare_unders_check.js`, `compare_switch_check.js`,
+`compare_line_cap_check.js`, `page_top_check.js`, `price_link_check.js`, `nfl_slate_check.js`,
+`soccer_compare_e2e.js`, `nfl_compare_e2e.js`, `bet_refused_check.js`, `bet_books_e2e.js`: all PASS.
+**Not checked:** on an iPhone in the Home Screen app (the page sits in a frame there; the "more cards" line can be
+tapped if the scroll does not bring more in by itself).
+
 ## 2026-12-12 session (the Kalshi tab slow to the touch)
 
 (Max, 12-12, a screen recording of the Kalshi NBA tab on his phone, 2,380 slips priced: "Slow today".) A tap on the

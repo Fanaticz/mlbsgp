@@ -268,3 +268,27 @@ function sheetDraw(html, wire) {
   el.querySelectorAll("[data-shk]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetOpen(b.dataset.shk); });
   wire(el);
 }
+
+// A long list draws its first 30 cards only, 30 more each time its foot comes within a screen or two, or is tapped
+// (Max, 12-12: "Should we hide some unless you scroll down?"; the Kalshi NBA tab drew about 1,700 slip rows each tap,
+// letter and read). The page's render: upTo = cardsUpTo(cards, searching, keep) cards, then moreCardsHtml(rest), then
+// after the list is in, moreCards(redraw). A search draws all it finds; the card of a slip in keep (the ticket's, the
+// slip page's) is always drawn. LAZY.reset() on a new tab or sport.
+const LAZY = { step: 30, n: 30, io: null, reset() { this.n = this.step; } };
+function cardsUpTo(cards, searching, keep, slipsOf) {
+  if (searching) return cards.length;
+  const want = new Set((keep || []).filter(Boolean));
+  const must = want.size ? cards.findIndex(d => slipsOf(d).some(c => want.has(rk(c)))) + 1 : 0;
+  return Math.min(cards.length, Math.max(LAZY.n, must));
+}
+const moreCardsHtml = rest => (rest > 0 ? `<button type="button" class="morecards" id="morecards">${rest} more ${rest === 1 ? "card" : "cards"}</button>` : "");
+function moreCards(redraw) {
+  if (LAZY.io) LAZY.io.disconnect();
+  const el = document.getElementById("morecards");
+  if (!el) return;
+  const more = () => { LAZY.n += LAZY.step; redraw(); };
+  el.onclick = e => { e.stopPropagation(); more(); };
+  if (!("IntersectionObserver" in window)) return;
+  LAZY.io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { LAZY.io.disconnect(); more(); } }, { rootMargin: "0px 0px 1500px 0px" });
+  LAZY.io.observe(el);
+}

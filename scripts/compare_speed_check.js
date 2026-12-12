@@ -57,6 +57,11 @@ const srv = http.createServer((req, res) => {
     await page.goto(base + '/best.html');
     await page.waitForFunction(() => /2200 slips/.test(document.getElementById('status').textContent), null, { timeout: 20000 });
     await page.waitForTimeout(2500);   // the positions are read 1.5 s after the page opens
+    // the first 30 cards only, the rest as the list is scrolled (Max, 12-12: utils/slipview.js cardsUpTo); then every
+    // card, for the checks below
+    const lazy = await page.evaluate(() => ({ n: document.querySelectorAll('#rows .pc').length, more: (document.getElementById('morecards') || {}).textContent }));
+    ok(lazy.n === 30 && lazy.more === '80 more cards', `first draw: 30 of the 110 cards, "${lazy.more}" at the foot`);
+    await page.evaluate(() => { LAZY.n = 1000; render(); });
     const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 7; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[3]); });
     const money = () => page.$$eval('#rows .p2', es => es.map(e => e.dataset.n + ': ' + e.textContent).join('\n'));
 
