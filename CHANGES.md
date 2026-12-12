@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-12 session (three goals legs on Novig's soccer board, the PSG game)
+
+(Max, 12-12, after Novig paid 4.41x to 17x on Paris FC at PSG slips of PSG win + PSG Over 1.5 + a third leg: "make
+more 3 leg combos just for this game on scanner"; "3 leg just for this game. I don't need every game.")
+
+- `scan.py`: `SOCCER_TRIPLE_SHAPES`, twelve slips of three goals legs on the favourite: win + his O1.5 + Over 2.5,
+  win + his O2.5 + Over 3.5, win + his O1.5 + BTTS / BTTS No / Under 3.5, win + his O2.5 + BTTS, win + Over 3.5 +
+  BTTS, win + BTTS No + Under 3.5, win + his O1.5 / O2.5 + the underdog's U1.5, -1.5 + Over 2.5 + BTTS, -1.5 + his
+  O2.5 + Over 3.5. Novig's board only (`soccer_novig_goals`); Kalshi's and ProphetX's are as they were.
+- The pairs' copula can't join these legs: they all but nest, and the three r's are no correlation matrix (win, his
+  O1.5, Over 2.5 at 60-70% favourites: 0.80, 0.38, 0.86). So `soccer_score_fit` fits a Poisson goals model of each
+  side to the match's own Pinnacle lines (3-way, draw, goals totals, team totals; least squares, a coarse grid of the
+  two means then a fine one), and prices nothing where it misses one of them by more than 4 points
+  (`SOCCER_FIT_MAX`). `soccer_goal_triples`: the joint is the model's lift over the legs taken alone, times the
+  legs' own fair values (Pinnacle's, as every soccer leg), capped at the smallest leg. `soccer_leg_hit` says
+  whether a leg wins at a score.
+- Which matches: `SOCCER_TRIPLES` (environment), names a team must contain, comma list; default
+  "Paris Saint-Germain,PSG"; "*" every match; "0" none.
+- `soccer_pick` is `soccer_goal_slips`'s old inner `pick`, moved out so the triples use it too. Same code.
+- `public/nba_scan.html`: twelve "3: ..." filter chips on the Novig soccer tab.
+
+**Checked:** made-up PSG game at the 12-11 Pinnacle lines (-213 / +422 / +523, Over 2.5 64%, PSG O1.5 67%): the
+fit is PSG 2.3 / Paris FC 1.0 goals, every line within a point; win + O1.5 + Over 2.5 48.2% (2.08x), the same as
+the thread's hand pricing; Arsenal v Chelsea gets none. `python3 scripts/soccer_goals_check.py`,
+`python3 scripts/builders_snapshot_check.py` (unchanged, 4,256 slips), `python3 scripts/scanner_main_check.py`,
+`node scripts/soccer_compare_e2e.js`, `python3 scripts/scope_check.py`, py_compile: all PASS; the page's script parses.
+**Not checked:** a live Novig pass. Whether Novig quotes every combo (it may refuse nested legs such as -1.5 with
+his O2.5); a leg Novig doesn't list, or Pinnacle doesn't price and Novig's book isn't tight on, drops that slip.
+No check script covers the triples yet.
+
 ## 2026-12-11 session (an NHL line card's slip: its own QK left, not only the line's room)
 
 (Max, 12-11, a screenshot of the Novig NHL tab: LA's F1 card, "$97 / line max $259", its slip "Laferriere 1+ PTS ·

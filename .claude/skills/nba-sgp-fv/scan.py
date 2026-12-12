@@ -2216,6 +2216,30 @@ def soccer_goal_band(p_fav):
     return next((b for b in SOCCER_G.get("by_fav", []) if b["fav"][0] <= p_fav < b["fav"][1] + 1e-9), None)
 
 
+def soccer_pick(game, side, find, own, specs):
+    """Each spec's leg on the book: [(spec, line, handle, (p, price), sharp)], or None where one has none.
+    A leg's fair value is Pinnacle's (soccer_sharp), else the book's own where it is tight (own)."""
+    legs = []
+    for spec in specs:
+        got = []
+        for line, h in find(spec):
+            if spec[3] is not None and abs(line - spec[3]) > 1e-9:
+                continue
+            sh = soccer_sharp(game, side, spec, line)
+            sharp = bool(sh)
+            # A corners leg is Pinnacle's or is not asked, here as on the corners slips ("never Novig's own
+            # book", Max, 11-20: soccer_candidates): the book's own price fills in a goals leg only.
+            if not sh and own and spec[0] not in ("crn", "ctot"):
+                p = own(h, spec)
+                sh = (p, None) if p is not None else None
+            if sh and SOCCER_GOAL_P[0] <= sh[0] <= SOCCER_GOAL_P[1]:
+                got.append((spec, line, h, sh, sharp))
+        if not got:
+            return None
+        legs.append(min(got, key=lambda x: (abs(x[3][0] - 0.5), x[1])))   # a corners leg: the line nearest 50/50
+    return legs
+
+
 def soccer_goal_slips(game, fside, find, own=None):
     """Every goals slip a book can ask on one match: [(shape, [(spec, line, handle, (p, price), sharp)], r, j)].
     find(spec) -> [(line, handle)]: the book's markets for that leg (the handle is the book's own). own(handle,
@@ -2229,25 +2253,7 @@ def soccer_goal_slips(game, fside, find, own=None):
         return []
 
     def pick(specs):
-        legs = []
-        for spec in specs:
-            got = []
-            for line, h in find(spec):
-                if spec[3] is not None and abs(line - spec[3]) > 1e-9:
-                    continue
-                sh = soccer_sharp(game, side, spec, line)
-                sharp = bool(sh)
-                # A corners leg is Pinnacle's or is not asked, here as on the corners slips ("never Novig's own
-                # book", Max, 11-20: soccer_candidates): the book's own price fills in a goals leg only.
-                if not sh and own and spec[0] not in ("crn", "ctot"):
-                    p = own(h, spec)
-                    sh = (p, None) if p is not None else None
-                if sh and SOCCER_GOAL_P[0] <= sh[0] <= SOCCER_GOAL_P[1]:
-                    got.append((spec, line, h, sh, sharp))
-            if not got:
-                return None
-            legs.append(min(got, key=lambda x: (abs(x[3][0] - 0.5), x[1])))   # a corners leg: the line nearest 50/50
-        return legs
+        return soccer_pick(game, side, find, own, specs)
     out = []
     for shape, (specs, rname) in SOCCER_GOAL_SHAPES.items():
         r = band["r"].get(rname)
@@ -2271,6 +2277,118 @@ def soccer_goal_slips(game, fside, find, own=None):
         # 1) it is a straight boost to fair value, part of it only undoing the r's shrinkage. Below 1 it still applies.
         j = (price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)) * min(scale, 1.0)
         out.append((shape, legs, [rs[k] for k in sorted(rs)], j))
+    return out
+
+
+# Three goals legs on one match (Max, 12-12: "make more 3 leg combos just for this game on scanner", Paris FC at
+# PSG, where Novig paid 4.41x to 17x on win + his goals Over 1.5 + a third leg worth about 2x to 3.5x). The pairs'
+# copula can't join these: the legs all but nest (a win by two is his Over 1.5), and the three r's are no
+# correlation matrix (win, his O1.5, Over 2.5: 0.80, 0.38, 0.86). So the joint is a score model's: a Poisson
+# goals model of each side, fitted to the match's own Pinnacle lines (3-way, goals totals, team totals). Its
+# lift over the legs taken alone times the legs' own fair values (Pinnacle's, as every soccer leg) is the joint.
+# Novig only; which matches: SOCCER_TRIPLES, names a match's team must contain (comma list), "*" every match,
+# "0" none. Default PSG: Max asked for this game; "*" widens it once he has seen them.
+SOCCER_TRIPLES = os.environ.get("SOCCER_TRIPLES", "Paris Saint-Germain,PSG")
+SOCCER_FIT_MAX = 0.04   # a model that misses one of Pinnacle's lines by more than this prices nothing
+_W, _F15, _F25 = ("ml", "fav", "yes", 0.0), ("tt", "fav", "over", 1.5), ("tt", "fav", "over", 2.5)
+_O25, _O35, _U35 = ("tot", None, "over", 2.5), ("tot", None, "over", 3.5), ("tot", None, "under", 3.5)
+_BY, _BN, _S15 = ("btts", None, "yes", 0.0), ("btts", None, "no", 0.0), ("spr", "fav", "yes", 1.5)
+_D15U = ("tt", "dog", "under", 1.5)
+SOCCER_TRIPLE_SHAPES = {
+    "w_f15_o25": (_W, _F15, _O25), "w_f25_o35": (_W, _F25, _O35), "w_f15_by": (_W, _F15, _BY),
+    "w_f15_bn": (_W, _F15, _BN), "w_f15_u35": (_W, _F15, _U35), "w_f25_by": (_W, _F25, _BY),
+    "w_o35_by": (_W, _O35, _BY), "w_bn_u35": (_W, _BN, _U35), "w_f15_d15u": (_W, _F15, _D15U),
+    "w_f25_d15u": (_W, _F25, _D15U), "s15_o25_by": (_S15, _O25, _BY), "s15_f25_o35": (_S15, _F25, _O35),
+}
+
+
+def soccer_leg_hit(spec, f, d):
+    """Does this leg win at f goals to the favourite and d to the underdog (90 minutes)?"""
+    kind, who, way, line = spec
+    if who == "dog" and kind in ("ml", "spr"):
+        f, d = d, f
+    if kind == "ml":
+        return (f > d) == (way == "yes")
+    if kind == "spr":
+        return (f - d > line) == (way == "yes")
+    if kind == "btts":
+        return (f > 0 and d > 0) == (way == "yes")
+    n = f + d if kind == "tot" else (f if who == "fav" else d)
+    return (n > line) == (way == "over")
+
+
+def soccer_score_fit(game, fside):
+    """A Poisson score grid {(f, d): chance} fitted to the match's Pinnacle lines, or None where it misses one
+    by more than SOCCER_FIT_MAX. Least squares on the favourite's and underdog's win, the draw, every goals
+    total and every team total Pinnacle prices; a coarse grid of the two means, then a fine one."""
+    dside = "away" if fside == "home" else "home"
+    side = {"home": "fav" if fside == "home" else "dog", "away": "fav" if fside == "away" else "dog"}
+    tg = []
+    if game["ml"].get(fside):
+        tg.append((_W, game["ml"][fside][0]))
+    if game["ml"].get(dside):
+        tg.append((("ml", "dog", "yes", 0.0), game["ml"][dside][0]))
+    if game.get("draw"):
+        tg.append((("dr", None, "yes", 0.0), game["draw"][0]))
+    for line, tw in (game.get("goals") or {}).items():
+        if tw and line % 1:
+            tg.append((("tot", None, "over", line), tw["over"][0]))
+    for (s, line), tw in (game.get("tt") or {}).items():
+        if tw and line % 1:
+            tg.append((("tt", side[s], "over", line), tw["over"][0]))
+    if len(tg) < 3:
+        return None
+    N = 11
+
+    def pois(l):
+        out, t = [], math.exp(-l)
+        for k in range(N):
+            out.append(t)
+            t *= l / (k + 1)
+        return out
+
+    def grid(lf, ld):
+        a, b = pois(lf), pois(ld)
+        return {(f, d): a[f] * b[d] for f in range(N) for d in range(N)}
+
+    def chance(G, spec):
+        if spec[0] == "dr":
+            return sum(v for (f, d), v in G.items() if f == d)
+        return sum(v for (f, d), v in G.items() if soccer_leg_hit(spec, f, d))
+
+    def err(lf, ld):
+        G = grid(lf, ld)
+        return max(abs(chance(G, sp) - p) for sp, p in tg), sum((chance(G, sp) - p) ** 2 for sp, p in tg)
+
+    best = min(((lf / 10, ld / 10) for lf in range(3, 45) for ld in range(2, 35)), key=lambda x: err(*x)[1])
+    best = min(((best[0] + i / 100, best[1] + k / 100) for i in range(-10, 11) for k in range(-10, 11)
+                if best[0] + i / 100 > 0 and best[1] + k / 100 > 0), key=lambda x: err(*x)[1])
+    if err(*best)[0] > SOCCER_FIT_MAX:
+        return None
+    return grid(*best)
+
+
+def soccer_goal_triples(game, fside, fav, dog, find, own=None):
+    """The three goals legs slips (SOCCER_TRIPLE_SHAPES) on one match, where SOCCER_TRIPLES names it:
+    [(shape, legs, [], j)] as soccer_goal_slips gives them."""
+    want = [w.strip().lower() for w in SOCCER_TRIPLES.split(",") if w.strip()]
+    if not want or want == ["0"] or ("*" not in want and not any(w in f"{fav} {dog}".lower() for w in want)):
+        return []
+    G = soccer_score_fit(game, fside)
+    if not G:
+        return []
+    side = {"fav": fside, "dog": "away" if fside == "home" else "home"}
+    out = []
+    for shape, specs in SOCCER_TRIPLE_SHAPES.items():
+        legs = soccer_pick(game, side, find, own, specs)
+        if not legs:
+            continue
+        both = sum(v for (f, d), v in G.items() if all(soccer_leg_hit(sp, f, d) for sp in specs))
+        alone = math.prod(sum(v for (f, d), v in G.items() if soccer_leg_hit(sp, f, d)) for sp in specs)
+        ps = [x[3][0] for x in legs]
+        if both <= 0 or alone <= 0:
+            continue
+        out.append((shape, legs, [], min(both / alone * math.prod(ps), min(ps))))
     return out
 
 
@@ -2329,7 +2447,7 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
         return m["p"][k] if m["p"] and m["width"] <= novig.MAX_SPREAD + 1e-9 else None
 
     out = []
-    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own):
+    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own) + soccer_goal_triples(game, fside, fav, dog, find, own):
         Ls = []
         for spec, line, (m, k), (p, price), sharp in legs:
             Ls.append({"stat": spec[0], "side": "over" if spec[2] in ("over", "yes") else "under", "line": line, "p": p,
