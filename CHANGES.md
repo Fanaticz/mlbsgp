@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-12 session (the fair value's logo on every college leg)
+
+(Max, 12-12: "No FV logo", Novig's CBB tab, Georgia Tech @ Florida "Florida TT u89.5 · u155.5": the total had Novig's
+logo beside its fair, the team total none; then "Another example", Florida Atlantic @ VCU "1H Under 73.5 · u157.5",
+priced 1m ago, neither leg with one.) A college leg (CBB, CFB) carried no record of the books its fair came from: no
+`src`, no `fvb`. `server.js nvLegBooks` could only name them once the one-minute leg refresh had priced the leg
+(`leg_fv.json`'s src), so a leg on a slip a pass had just found, or one the refresh had not read, showed no logo.
+Now the pass writes them on the leg, as the NBA and NFL game lines have done since 12-10:
+- `scan.two_way` gives `fvb` for each side: `["novig"]`, or the books `line_fair` counted where Kalshi's or Polymarket's
+  feed was weighed in (`college_feed`, `feed_blend`).
+- `scan.cfb_candidates` puts it on each leg. A three-way 1H winner (Kalshi's, Polymarket's college boards) adds the
+  book whose own three-way book counted (`curve_blend` not "curve"); so does a curve leg on a Kalshi rung
+  (`curve_legs`).
+- `scan.refair` (↻ on a Novig board) writes the books it counted again on a game-line leg (`ex_p` gives them).
+The refresh's own answer still wins where it has one (`nvLegBooks` reads it first). No price, EV or stake changes.
+
+Checked: `python3 scripts/builders_snapshot_check.py` (164 differences, every one a college leg's new `fvb`, all
+`["novig"]` on the made-up slate with no feeds; rewritten with `--update`), `python3 scripts/cbb_lines_check.py`,
+`python3 scripts/kalshi_curve_check.py`, `python3 scripts/h1_ml_check.py`, `python3 scripts/leg_fair_check.py`,
+`python3 scripts/feed_lines_check.py`, `python3 scripts/requote_price_only_check.py`, `python3 scripts/depth_check.py`,
+`python3 scripts/scanner_main_check.py`, `python3 scripts/scope_check.py`, `node scripts/fv_books_check.js`,
+`node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`: all PASS.
+Not checked: a live CBB pass (no network to Novig from here), so a leg's logo with Kalshi's or Polymarket's feed
+counted is unverified on real data. Why the refresh had no read of the Florida team total is not known: if a team
+total's logo is ever Novig's alone while Kalshi lists the line, that is the place to look.
+
 ## 2026-12-12 session (a card's Rescan with no search: only the slips it shows)
 
 (Max, 12-12, the Novig CBB tab with no search, Wisconsin @ Villanova's card showing two slips and its Rescan at "7/9":

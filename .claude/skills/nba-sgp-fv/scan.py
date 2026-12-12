@@ -1390,13 +1390,15 @@ def two_way(m):
     f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
     out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-           "volume": m["volume"], "bids": (b0, b1), "qty": qty}
+           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"])}
     fd = m.get("_feed")
     if fd:
         # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
         # same rule; "ex": the market each side was read off, for the leg (ex_leg)
-        ps = [line_fair([nv_side(out, i)] + fd[i][0], 1.0, KALSHI["spread"]) for i in (0, 1)]
+        nm = ([], [])
+        ps = [line_fair([nv_side(out, i)] + fd[i][0], 1.0, KALSHI["spread"], nm[i]) for i in (0, 1)]
         out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
+        out["fvb"] = tuple(sorted(n) if f and n else ["novig"] for f, n in zip(ps, nm))   # the books each side counted, for the page's logos
         out["w"] = tuple(f[2] if f else out["spread"] for f in ps)   # each side's width as the books priced it (a tight exchange's where it carried the weight)
         out["ex"] = (fd[0][1], fd[1][1])
     return out
@@ -1477,11 +1479,15 @@ def ex_leg(L, t, i):
     return L
 
 
-def ex_p(L, t, i):
+def ex_p(L, t, i, names=None):
     """The fair value of side i of two_way's t for leg L now: Novig's book weighed with the exchanges' it was priced
-    with on the pass (L["ex"], off their feeds), by the one rule. Novig's alone (t's own) where no feed has one."""
+    with on the pass (L["ex"], off their feeds), by the one rule. Novig's alone (t's own) where no feed has one.
+    names, a list, is given the books counted (["novig"] where it is Novig's alone)."""
     xb = ex_books(L) if L.get("ex") else []
-    f = line_fair([nv_side(t, i)] + xb, 1.0, KALSHI["spread"]) if xb else None
+    got = []
+    f = line_fair([nv_side(t, i)] + xb, 1.0, KALSHI["spread"], got) if xb else None
+    if names is not None:
+        names[:] = sorted(got) if f and got else ["novig"]
     return f[0] if f else t["p"][i]
 
 
@@ -2842,11 +2848,14 @@ def curve_legs(legs, lines, league, spread, max_spread, books=None):
             if abs(A["line"] - x) > CURVE_MAX + 1e-9:
                 continue
             p = curve_p(A["p"], stat, side, A["line"], x, sd)
-            p, w, src = curve_blend(p, A["width"], (books(stat, team, side, x) if books else None) or [])
+            xb = (books(stat, team, side, x) if books else None) or []
+            p, w, src = curve_blend(p, A["width"], xb)
             text = f"{team} {'+' if x > 0 else ''}{x:g}" if stat == "cover" else f"{'Over' if side == 'over' else 'Under'} {x:g}"
             C = {k: v for k, v in A.items() if k != "ex"}
             C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text, width=w, curve_src=src,
                      curve={"nv": A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"), "text": A["text"]})
+            if src != "curve":   # the book's own book on the rung counted (the page's logos)
+                C["fvb"] = sorted(set(A.get("fvb") or ["novig"]) | {b[0] for b in xb if b and b[0] in book_util.LINE_BOOKS})
             out.append(C)
     return out
 
@@ -3017,7 +3026,12 @@ def cfb_candidates(a, listed=None):
                     # shouldnt dictate kalshi's board"): Kalshi's tight book on a line Novig is wide on makes it a leg
                     # (two_way's "w", off the live feeds). Every other board: Novig's own width, as before.
                     w = t["w"][i] if own_w and t.get("w") else t["spread"]
-                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=w)
+                    # fvb: the books the leg's fair came from (Novig's, and Kalshi's or Polymarket's where their feeds
+                    # counted), for the page's logos (server.js nvLegBooks). Until 12-12 a college leg carried none, so
+                    # its logo showed only once the one-minute refresh had priced it: a leg on a slip a pass had just
+                    # found, or one the refresh had no read of, showed no logo (Max, 12-12: "No FV logo", Florida TT
+                    # u89.5; FAU @ VCU 1H Under 73.5 and u157.5)
+                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=w, fvb=list(t["fvb"][i]))
                     ex_leg(L, t, i)
                 else:
                     continue
@@ -3031,7 +3045,10 @@ def cfb_candidates(a, listed=None):
             for L in legs:
                 if L["stat"] == "ml" and L["half"]:
                     p3 = L["p"] * (1 - TIE_1H[a.league])
-                    p3, w, _ = curve_blend(p3, L["width"], (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or [])
+                    wb = (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or []
+                    p3, w, src = curve_blend(p3, L["width"], wb)
+                    if src != "curve":   # the book's own three-way book counted: its logo beside Novig's
+                        L["fvb"] = sorted(set(L.get("fvb") or ["novig"]) | {b[0] for b in wb if b and b[0] in book_util.LINE_BOOKS})
                     L.update(p=p3, fair=sgp.american(p3), width=w, tie_loses=True, text=L["text"].replace("1H ML", "1H winner"),
                              **{"from": f"Novig's 1H ML less a tied half ({TIE_1H[a.league]:.1%})"})
         fit = [L for L in legs if L["width"] <= 0.05 + 1e-9 and not L["half"] and not L.get("sharp")]   # the ladders the model is fitted to
@@ -4099,10 +4116,16 @@ def refair(c, league, max_spread, where=None, read=None):
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:
                 t = dict(t, p=(b[0], b[1]), spread=b[2])
+        fvb = None
         if t and not b and L.get("ex"):   # a game line priced with Kalshi's or Polymarket's book on the pass (feed_blend): the same books again
-            t = dict(t, p=tuple(ex_p(L, t, k) if k == i else t["p"][k] for k in (0, 1)))
+            fvb = []
+            t = dict(t, p=tuple(ex_p(L, t, k, fvb) if k == i else t["p"][k] for k in (0, 1)))
+        elif t and not b and "fvb" in L:   # a game line on Novig's book alone (a college leg's logo, 12-12)
+            fvb = ["novig"]
         if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
             L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
+            if fvb:
+                L["fvb"] = fvb
             L.pop("sharp", None)   # (a row saved before 12-9 carried the sportsbooks' note on the leg: not its price now)
             if read is not None:
                 read.append(n)
