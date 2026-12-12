@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-12 session (the book tabs' ticket says the game too)
+
+(Max, 12-12, a screenshot of the Novig tab's ticket: "Bryce Young · CAR · Sun 12:00 PM · NFL".) Compare's ticket said
+"Saints @ Panthers" since the change above; the book tabs' ticket still said the team. `public/nba_scan.html` (the
+ticket's `who`) now uses `utils/fmt.js gameLine` as the cards do.
+
+Checked: `node scripts/search_below_check.js`, `node scripts/tab_line_cards_check.js`: PASS. Not checked: live.
+
 ## 2026-12-12 session (the ticket's four boxes one width)
 
 (Max, 12-12, a phone's ticket on Compare: "Squares at top are different sizes. 11% doesn't fit".) The Fair, price, EV and

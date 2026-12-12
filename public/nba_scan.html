@@ -2076,7 +2076,7 @@ function ticketOf(t) {
   const g = growTag(c);
   return ticketHtml({
     name: teamLegs(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
-    who: [gameFull(c, LEAGUE), c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
+    who: [gameFull(c, LEAGUE), gameLine(c, LEAGUE), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
     stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
