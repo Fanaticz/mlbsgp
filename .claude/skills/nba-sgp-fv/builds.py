@@ -501,7 +501,8 @@ def nfl_candidates(a):
             continue
         qb, _, ql = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
         who = qb["name"].split()[-1] + " "
-        qleg = lambda s, side, ql=ql, who=who: dict(ql[s][0 if side > 0 else 1], text=who + ql[s][0 if side > 0 else 1]["text"])   # noqa: E731
+        # pl: the QB's full name, so the minute refresh knows whose leg it is on his receiver's slip (legFair.legPlayer; 12-12)
+        qleg = lambda s, side, ql=ql, who=who, qb=qb: dict(ql[s][0 if side > 0 else 1], text=who + ql[s][0 if side > 0 else 1]["text"], pl=qb["name"])   # noqa: E731
         for p, info, legs in ps:
             if p["group"] == "QB":
                 continue
@@ -516,8 +517,8 @@ def nfl_candidates(a):
             continue
         oq, _, ol = other
         who, owho = qb["name"].split()[-1] + " ", oq["name"].split()[-1] + " "
-        named = lambda ls, w: (lambda s, side: dict(ls[s][0 if side > 0 else 1], text=w + ls[s][0 if side > 0 else 1]["text"]))   # noqa: E731
-        out += nfl_versus(have_of(ql), named(ql, who), have_of(ol), named(ol, owho), S, a,
+        named = lambda ls, w, nm: (lambda s, side: dict(ls[s][0 if side > 0 else 1], text=w + ls[s][0 if side > 0 else 1]["text"], pl=nm))   # noqa: E731
+        out += nfl_versus(have_of(ql), named(ql, who, qb["name"]), have_of(ol), named(ol, owho, oq["name"]), S, a,
                           lambda la, lb, r, qb=qb, info=info: nfl_row(a, qb, info, la, lb, r, "stack", order_r=0.5))
     out.sort(key=nfl_order)
     return (out[:a.max] if a.max else out), d
@@ -1313,7 +1314,7 @@ def nfltri_candidates(a):
         qbs = [x for x in ps if x[0]["group"] == "QB"]
         qb, _, ql = max(qbs, key=lambda x: x[0].get("att_mean") or 0) if qbs else (None, None, {})
         who = qb["name"].split()[-1] + " " if qb else ""
-        Q = {s: dict(v[0], text=who + v[0]["text"]) for s, v in ql.items()}
+        Q = {s: dict(v[0], text=who + v[0]["text"], pl=qb["name"]) for s, v in ql.items()}   # pl: legFair.legPlayer (12-12)
         for p, info, legs in ps:
             if g:
                 info["starts"] = g["starts"]

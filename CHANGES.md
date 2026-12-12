@@ -1,6 +1,33 @@
 # Changes
 
 
+
+## 2026-12-12 session (more legs on the live refresh: QB legs on a stack, double-doubles; Rescan attaches the other exchange)
+
+(Max, 12-12, after the quarters fix below: "Any OTHER legs don't do this???", then "No poly now??" and "I did a rescan.
+Didn't work" on TEN wins 1Q, now off Kalshi alone.) Every leg the builders make on the made-up slate was keyed as
+`legFair.legKey` keys it, with Novig's ids standing for real ones; these had no key, so the minute refresh never priced them:
+- A QB's leg on his receiver's or runner's slip ("Prescott 260+ passing yards" on CeeDee Lamb's), and each QB's on a
+  versus stack: `legPlayer` reads the last name off the text and found no such player on the row. The builders now put
+  his full name on the leg (`pl`): `builds.nfl_candidates`' `qleg` and `named`, `builds.nfl_prop_lines`' `Q`
+  (Kalshi, Polymarket, ProphetX), `scan.prop_leg` with a `who` (Novig). About 600 legs on the slate.
+- A double-double (Kalshi's and ProphetX's NBA): `dd` was not in `legFair.STATS`. `leg_refresh.price_prop` prices it off
+  Kalshi's feed index (Novig lists no double-double ladder, so Kalshi's book alone, as the pass).
+- `server.js nvPriceOnly`: a ↻ on a slip whose quarter / first-TD leg has no other exchange's market on it (`L.ex`; every
+  row built before the fix below) reads the legs again instead of price only, so the builder attaches Polymarket's (or
+  Kalshi's) market and the refresh reads both books.
+Still not live (they are worked out from another price, not read off a book): a leg with `L.from` (a Kalshi rung shifted
+off Novig's next line, a Novig milestone off another, a CBB / CFB 1H winner off Novig's two-way less the tie, a rung on
+the curve, Polymarket's race-to-X model), college lines with no Novig outcome, soccer (Pinnacle's, re-read on ↻), tennis
+(the model).
+
+**Checked:** `leg_fair_check.js` (a double-double keyed), `leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`,
+`price_prop` by hand on a double-double off a made-up Kalshi feed book, `builders_snapshot_check.py --update` (32
+differences, each a QB leg's new `pl`; with the slate's keys, no NFL QB leg is left unkeyed), `nfl_versus_check.py`,
+`nfl_compare_e2e.js`, `requote_price_only_check.py`, `bet_seen_check.js`, `scanner_main_check.py`, `px_builds_check.py`,
+`scope_check.py`, `py_compile`.
+**Not checked:** live: rows built before this deploy have no `pl` and no `ex` until their board's next pass or a ↻.
+
 ## 2026-12-12 session (every game-line leg on the live refresh: NFL quarters and first TD, lines Novig doesn't list, NHL)
 
 (Max, 12-12, on "TEN wins 1Q · TEN scores first TD" on Kalshi, its 1Q leg off Polymarket alone: "Why does it not use FV

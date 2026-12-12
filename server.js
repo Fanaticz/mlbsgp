@@ -875,6 +875,10 @@ function nvPriceOnly(league, wide, row, opt) {
     if (!k) continue;
     const line = k.includes('|o|');
     if (!(line ? LEG_LIVE_LINES : LEG_LIVE_PROPS).includes(sport)) return { on: false, why: `the live leg refresh does not price ${sport.toUpperCase()} ${line ? 'game lines' : 'props'}` };
+    // A line keyed by its exchange market (no Novig outcome: an NFL quarter, the first TD) with no other exchange's
+    // market on it (L.ex): read again, so the builder puts the other book's market on it and the refresh reads both
+    // (12-12, Max on TEN wins 1Q off Kalshi alone after the fix: "I did a rescan. Didn't work")
+    if (line && /\|o\|[kp]:/.test(k) && !(L.ex && typeof L.ex === 'object' && Object.keys(L.ex).length)) return { on: false, why: `${String(L.text || k)} has no other exchange's market on it yet` };
     // A leg the refresh could not price (no tight book on it now) has no live read: priced only, it kept the pass's
     // read however old, and each ↻ stamped the slip "priced just now" (12-10: Embiid U29.5 PRA held at -107 for
     // hours while Polymarket's 30+ sat at 86%, its No side empty, and Novig's book on 29.5 was wide). Past

@@ -215,6 +215,6 @@ ok(F.legKey('nfl', { stat: 'q1cov', line: 0.5, yes: false, id: 'KXNFL1QSPREAD-26
 ok(F.legKey('nfl', { stat: 'ftd', line: 0, sell: true, id: 'pm-ftd-ten' }, {}, 0) === 'nfl|o|p:pm-ftd-ten:n', '... Polymarket alone: its slug, a sold side n');
 ok(F.legKey('nfl', { stat: 'cover', line: 2.5, nv: '0a1b2c3d-0000-4000-8000-000000000001', id: 'KXNFLSPREAD-X' }, {}, 0) === 'nfl|o|0a1b2c3d-0000-4000-8000-000000000001', '... a line with a Novig outcome keeps Novig\'s key');
 ok(F.legKey('cbb', { stat: 'cover', line: 9.5, yes: true, id: 'KXNCAAMBSPREAD-X' }, {}, 0) === '', '... not a college line (its refresh reads only the pass\'s books)');
-ok(F.legKey('nba', { stat: 'dd', line: 0.5, yes: true, id: 'KXNBADD-X' }, {}, 0) === '', '... not a prop kind the key doesn\'t know (a double-double)');
+ok(F.legKey('nba', { stat: 'dd', line: 0.5, yes: true, id: 'KXNBA2D-X' }, { player: 'Jalen Johnson' }, 0) === 'nba|jalen johnson|dd|0.5', 'a double-double is a prop like the rest (12-12)');
 
 console.log(`leg_fair_check: ${n} checks · PASS`);

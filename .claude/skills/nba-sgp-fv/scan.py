@@ -1673,6 +1673,8 @@ def nfl_slate(a, game):
 def prop_leg(p, s, main, who="", side=1):
     L = leg(s, main[s], side)
     L["text"] = f"{who}{leg_text(L)}"
+    if who and p:   # a QB's leg on his receiver's slip: his full name, so the minute refresh knows whose it is (legFair.legPlayer; 12-12)
+        L["pl"] = p["name"]
     return L
 
 
