@@ -101,7 +101,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
         if b:
             fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
-                priced.append((k, fo, width, src))
+                priced.append((k, fo, width, src, scan.books_of(src)))
                 unders[k["line"]] = fu
     if not priced and not p:
         return None
@@ -125,9 +125,11 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
             return shift_leg(stat, kal, nv_rows, a, p, scan.main_line(quoted), near) if p else None
     if not priced or (skip and main is None):
         return None
-    k, fo, width, src = min(priced, key=lambda x: (abs(x[0]["line"] - main) if main is not None else 0, abs(x[1] - 0.5)))
+    k, fo, width, src, fvb = min(priced, key=lambda x: (abs(x[0]["line"] - main) if main is not None else 0, abs(x[1] - 0.5)))
     L = {"stat": stat, "side": "over", "line": k["line"], "p": fo, "fair": sgp.american(fo), "width": width,
          "id": k["ticker"], "event": k["event"], "src": src}
+    if fvb:
+        L["fvb"] = fvb   # the books counted, for the page's logos (scan.books_of)
     fu = unders.get(k["line"])
     if fu is not None and 0 < fu < 1:
         # The Under (a No leg) is its own worst-case fair value off the same books, as the Novig boards' Under is
@@ -185,7 +187,8 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         if not a.lo <= po <= a.hi:
             continue
         L = {"stat": stat, "side": "over", "line": k["line"], "p": po, "fair": sgp.american(po), "width": src["spread"],
-             "id": k["ticker"], "event": k["event"], "src": f"Novig {src['line']:g}", "from": src["line"]}
+             "id": k["ticker"], "event": k["event"], "src": f"Novig {src['line']:g}", "from": src["line"],
+             "fvb": ["novig"]}   # moved off Novig's line: Novig's logo on the page (12-12)
         if k["line"] in nv and nv[k["line"]]["ids"].get("over"):
             L["nv"] = nv[k["line"]]["ids"]["over"]
         return L
@@ -2047,17 +2050,21 @@ def stock_candidates(a):
             for k in info["stats"].get(stat, []):
                 b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"),
                                    kname=k.get("book") or BOOK.book_of_ev, sport="nba")
+                fvb = scan.books_of(b[3]) if b else []
                 o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
                 if o:   # Kalshi's (BOOK.stock_other)
                     b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"),
                                        kname=o.get("book") or "kalshi", sport="nba")
                     if b:
                         ok = lambda x: x if 0 < x < 1 else None   # noqa: E731
+                        fvb = scan.books_of(b[3])
                         b = (scan.inside(b[0], ok(k["bid"]), ok(k["ask"])), None, b[2], "Kalshi's book")
                 if not b or not a.leg_min - 1e-9 <= b[0] <= a.hi:
                     continue
                 L = {"stat": stat, "side": "over", "line": k["line"], "p": b[0], "fair": sgp.american(b[0]), "width": b[2],
                      "id": k["ticker"], "event": k["event"], "src": b[3]}
+                if fvb:
+                    L["fvb"] = fvb   # the books counted, for the page's logos (scan.books_of)
                 if k["line"] in nv and nv[k["line"]]["ids"].get("over"):   # Novig's Over on the same line, for its price on the slip
                     L["nv"] = nv[k["line"]]["ids"]["over"]
                 stocks.setdefault(stat, []).append(L)

@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-12 session (the fair value's logo on every board's legs)
+
+(Max, 12-12, after the college fix below: "Can you check for other bugs like this".) Every leg of every slip the
+builders make on the made-up slate (`scripts/fixtures/builders/golden.json`, 9,299 legs) was read as
+`server.js nvLegBooks` reads it with no live refresh behind it: 2,332 had no logo to show. They showed one only once
+the one-minute refresh had priced the leg, and never where it doesn't (NHL game lines: `LEG_LIVE_LINES` has no NHL).
+- Kalshi's, Polymarket's and ProphetX's props priced off two or more books (`two_books`' src "both", which names none):
+  `builds.pick_leg` and the NBA stocks legs (`builds.py`, the `two_books` calls) now write `fvb`, the books counted
+  (`scan.books_of`, off `scan.LAST`). Kalshi's ↻ (`scan_kalshi` NFL / NHL and NBA props, `both_books`, which clears
+  `LAST` first) and Polymarket's (`scan_polymarket` NBA and NFL) write it again (`scan.put_books`).
+- Novig's NFL and NHL game lines (and the NBA Team board's, NHL lines, saves' lines): `scan.ex_leg` now puts the
+  side's `fvb` from `two_way` on every leg it is called for.
+- A leg moved off Novig's line (`builds` shift leg, "Novig 20.5"; `scan.shifted`, the double-double board's): Novig's
+  logo (the main line's books).
+Left with none, on purpose: Polymarket's race to X legs (the race model's, no book).
+After: 0 legs of 9,299 without a source but those 20. No price, EV or stake changes (`fvb` is read only by the page).
+
+Checked: `python3 scripts/builders_snapshot_check.py` (rewritten with `--update`: every difference a leg's new `fvb`),
+`scanner_main_check.py`, `scope_check.py`, `leg_fair_check.py`, `feed_lines_check.py`, `requote_price_only_check.py`,
+`depth_check.py`, `slip_rank_check.py`, `nfl_q1_check.py`, `nhl_saves_check.py`, `px_builds_check.py`,
+`poly_held_check.py`, `nba_unders_check.py`, `nba_astpts_check.py`, `nfl_versus_check.py`, `kalshi_ask_size_check.py`,
+`cbb_lines_check.py`, `kalshi_curve_check.py`, `h1_ml_check.py`; `node scripts/fv_books_check.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`: all PASS.
+Not checked: live boards (no network to the books from here). The made-up slate has no feeds, so every new list there
+is ["novig"] or two_books' own; Kalshi's or Polymarket's logo beside Novig's on a real leg is unverified.
+
 ## 2026-12-12 session (the fair value's logo on every college leg)
 
 (Max, 12-12: "No FV logo", Novig's CBB tab, Georgia Tech @ Florida "Florida TT u89.5 · u155.5": the total had Novig's

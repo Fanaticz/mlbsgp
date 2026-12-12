@@ -1134,6 +1134,7 @@ def reprice(c, a):
             # src is two_books' own: it names each exchange ("kalshi" is Kalshi's book, no longer this one's).
             q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3], read_at=time.time())
+            scan.put_books(L, b[3])   # the books counted, for the page's logos
             L.pop("sharp", None)   # (a row saved before 12-9: the sportsbooks' note on the leg)
         else:
             lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
@@ -1249,6 +1250,7 @@ def reprice_nfl(c, a):
             # A sold leg (an Under) is the Under's own worst-case fair value, not 1 - the Over.
             p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
+            scan.put_books(L, b[3])   # the books counted, for the page's logos
             scan.noted(L)
             continue
         fvb = []

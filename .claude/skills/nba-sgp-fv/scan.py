@@ -981,7 +981,8 @@ def shifted(p, stat, row, main):
     if row is not main:
         po = inside(po, row.get("bid"), row.get("ask"))
     out = {"stat": stat, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po),
-           "width": main["spread"], "id": row["ids"]["over"], "from": None if row is main else main["line"]}
+           "width": main["spread"], "id": row["ids"]["over"], "from": None if row is main else main["line"],
+           "fvb": list(main.get("fvb") or ["novig"])}   # the main line's books (moved off it where not main): the page's logos (12-12)
     if row is main and row.get("kal"):
         out["kal"] = row["kal"]
     return out
@@ -1117,6 +1118,27 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
         return None
     LAST["names"] = list(got[4])   # the books counted, by name: the refresh hands them to the pages (leg_refresh.price_prop)
     return got[0], got[1], got[2], got[3]
+
+
+def books_of(src=None, names=None):
+    """The books a prop's fair came from, for the page's logos (L["fvb"]; server.js nvLegBooks): names given, else the
+    books two_books counted on the line it priced last (LAST), else src where it names one book. [] where none is known.
+    Until 12-12 only the Novig boards' props carried it: a Kalshi, Polymarket or ProphetX leg two books priced ("both")
+    showed no logo until the one-minute refresh had read it (Max, 12-12: "Can you check for other bugs like this")."""
+    got = names if names is not None else LAST.get("names")
+    if got:
+        return sorted(x for x in got if x in book_util.LINE_BOOKS)
+    return [src] if src in book_util.LINE_BOOKS else []
+
+
+def put_books(L, src=None, names=None):
+    """L["fvb"] = books_of(...), or taken off where none is known (an old list is not the leg's books now)."""
+    b = books_of(src, names)
+    if b:
+        L["fvb"] = b
+    else:
+        L.pop("fvb", None)
+    return L
 
 
 def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
@@ -1476,6 +1498,8 @@ def ex_leg(L, t, i):
     ("ex": {book: {"id", "yes"}}; none: L as it is). The refresh and ↻ read those books again (ex_books)."""
     if t and t.get("ex") and t["ex"][i]:
         L["ex"] = t["ex"][i]
+    if t and t.get("fvb") and not L.get("fvb"):
+        L["fvb"] = list(t["fvb"][i])   # the books the side's fair came from, for the page's logos (12-12)
     return L
 
 

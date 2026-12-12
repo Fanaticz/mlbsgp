@@ -1387,6 +1387,7 @@ def novig_leg(c, i, L, m, a, memo):
             return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
         p = p if L.get("yes", True) else no
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        scan.put_books(L, src)   # the books both_books counted, for the page's logos
         L.pop("sharp", None)   # (a row saved before 12-9: the sportsbooks' note on the leg)
         return None
     if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
@@ -1563,6 +1564,7 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     (returned fifth: the chance of the leg's other side, for a No leg)
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
     (read once a stat, kept in memo) and Kalshi's as it is now. A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    scan.LAST["names"] = None   # (a return before two_books: no books of an earlier leg on this one)
     live = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
     if live:   # Kalshi's book off its live feed while it is fresh, else as REST read it (bid, offer and m)
         bid, offer, size = live
@@ -1673,6 +1675,7 @@ def reprice(c, a, read=None, memo=None):
         p, width, src, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
         p = p if L.get("yes", True) else no   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        scan.put_books(L, src)   # the books both_books counted, for the page's logos
         L.pop("sharp", None)
     new = [L["p"] for L in c["legs"]]
     # A double-double row, and a plain row with a 10+ leg held to his double-double, are always rebuilt:
