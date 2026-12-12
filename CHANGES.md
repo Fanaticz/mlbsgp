@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-12 session (a searched game's Rescan takes every slip, not only those at −1% or better)
+
+(Max, 12-12, Compare's Soccer tab searched "PSG", Rescan on the PSG v Paris FC card showing "2 left…": "Didn't work".) The
+game's Rescan kept the −1% rule (12-9, `rescanWorth`), so of the game's slips only the two at +2.7% and +1.7% were asked.
+With a name searched, a card's Rescan now takes every slip of the game, best EV first (`public/best.html gameOf`,
+`public/nba_scan.html gameKeys`). With no search a card's Rescan keeps the −1% rule. The server took 40 slips a rescan
+at most; now 100 (`server.js NV_RESCAN_MAX`, `RESCAN_MAX` sets it). About 15 seconds a slip on Compare.
+
+Checked: `node scripts/rescan_game_check.js` (Tatum's game: the −6% slip now in), `rescan_floor_check.js`,
+`compare_speed_check.js`: PASS. Not checked: live, and how long a 100-slip rescan holds the scans back.
+
 ## 2026-12-12 session (a soccer ↻ reads Pinnacle again)
 
 (Max, 12-12: "Wrong lines?", then "Another example".) Compare showed Barcelona win · Both teams score: No at +10.2%,

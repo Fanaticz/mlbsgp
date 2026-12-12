@@ -7247,7 +7247,8 @@ app.post('/api/nba/books-fetch', (req, res) => {
 // fetched one after another as Fetch PM does each (nvBooksFetch), so a run goes on with the phone locked. A second rescan
 // while one runs is added to its end; slips already queued are not asked twice. /api/nba/best shows its progress.
 let NV_RESCAN = null;   // { label, items: [{ league, key, who }], i, ok, fail, why: [], started, done, cur }
-const NV_RESCAN_MAX = 40;
+// (40 until 12-12; a searched game's Rescan sends every slip of the game, Max: "rescan the whole game". RESCAN_MAX sets it.)
+const NV_RESCAN_MAX = Number(process.env.RESCAN_MAX) > 0 ? Number(process.env.RESCAN_MAX) : 100;
 function nvRescanState() {
   const R = NV_RESCAN;
   if (!R || (R.done && Date.now() - R.done > 10 * 60000)) return null;

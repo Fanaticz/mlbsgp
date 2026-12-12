@@ -611,12 +611,12 @@ function rsLine() {
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = cs.filter(c => rsWhere(rk(c))).length;
-  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="${GAME_ALL ? `Prices every slip of ${esc(n)}'s game at −1% EV or better again, those the search hides too,` : `Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is),`} each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="${GAME_ALL ? `Prices every slip of ${esc(n)}'s game again, those the search hides too,` : `Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is),`} each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
 }
 // Searching, a card's Rescan prices its whole game (Max, 12-12: "make rescan rescan the whole game when i search a
-// team/player and hit rescan"): every slip of the sport on that game at −1% EV or better, best first; the server takes
-// the first NV_RESCAN_MAX of them.
-const gameOf = cs => rescanWorth(gameSlips(cs, GAME_ALL), c => c._best.ev).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
+// team/player and hit rescan"): every slip of the sport on that game, best first, under −1% too (12-12, "Didn't work":
+// the −1% rule left 2 of the PSG game's slips); the server takes the first NV_RESCAN_MAX of them.
+const gameOf = cs => gameSlips(cs, GAME_ALL).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
 async function rescan(cs, label) {
   const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
   if (!items.length) return;

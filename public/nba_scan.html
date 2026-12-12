@@ -1522,20 +1522,20 @@ function pcEv(slips) {
 // Refresh the player (Max, 12-2): ↻ on the header prices every slip on the card again, one after another, as
 // Rescan top 10 does; pressed again while it runs, it stops.
 // With a name in the search box, a card's Rescan prices its whole game (Max, 12-12: "make rescan rescan the whole game
-// when i search a team/player and hit rescan"): every slip of the tab on that game, those the search hides too, at −1% EV
-// or better (utils/slipview.js gameSlips, rescanWorth), best EV first. GAME_ALL: the tab's rows before the search (render),
+// when i search a team/player and hit rescan"): every slip of the tab on that game, those the search hides too, best EV
+// first (utils/slipview.js gameSlips); not only those at −1% or better (12-12, "Didn't work": that left 2 of a game's). GAME_ALL: the tab's rows before the search (render),
 // null with no search; RPCARDS: each card's slips, for the press. Worked out on the press, not on every redraw.
 let GAME_ALL = null;
 const RPCARDS = new Map();
 const gameKeys = card => { const mine = RPCARDS.get(card) || [];
-  return pcKeys(rescanWorth(gameSlips(mine, GAME_ALL)).sort((a, b) => (Number.isFinite(b.ev) ? b.ev : 1) - (Number.isFinite(a.ev) ? a.ev : 1))); };
+  return pcKeys(gameSlips(mine, GAME_ALL).sort((a, b) => (Number.isFinite(b.ev) ? b.ev : 1) - (Number.isFinite(a.ev) ? a.ev : 1))); };
 const pcKeys = slips => { if (!S) return []; const keys = tickIdx().keys; return slips.filter(c => c.book !== "prophetx" && keys.has(rk(c))).map(rk); };
 function pcRe(card, slips) {
   const keys = pcKeys(slips), mine = PRUN && PRUN.card === card;
   if (!keys.length) return "";
   // Compare's Rescan button (Max, 12-4: "Make all the tabs look like the main one", "Main is combined"): "2/5…" in amber while it runs
   return `<button type="button" class="prf${mine ? " on" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
-    ` title="${mine ? "Stop pricing his slips" : GAME_ALL ? "Price every slip of this game at −1% EV or better again, those the search hides too: today’s leg prices and a new quote for each" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
+    ` title="${mine ? "Stop pricing his slips" : GAME_ALL ? "Price every slip of this game again, those the search hides too: today’s leg prices and a new quote for each" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
 // (the Rescan prices every slip of the card, those under Min EV too: Max, 12-8, "a rescan should scan the whole player";

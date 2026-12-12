@@ -25,12 +25,12 @@ const ROWS = [
   row('Jayson Tatum', 'BOS', 0.06, tonight),                                  // k1
   row('Jalen Brunson', 'NYK', 0.04, tonight),                                 // k2
   row('Josh Hart', 'NYK', -0.005, tonight),                                   // k3
-  row('Josh Hart', 'NYK', -0.06, tonight),                                    // k4 (under −1%: left alone)
+  row('Josh Hart', 'NYK', -0.06, tonight),                                    // k4 (under −1%: in the game's Rescan all the same)
   row('NYK @ BOS', 'NBA', 0.02, tonight, { kind: 'game' }),                   // k5 (the game's line)
   row('Nikola Jokic', 'DEN', 0.09, tonight),                                  // k6 (another game)
   row('Jalen Brunson', 'NYK', 0.05, tomorrow),                                // k7 (tomorrow's game)
 ];
-const want = ['k1', 'k2', 'k3', 'k5'];
+const want = ['k1', 'k2', 'k3', 'k4', 'k5'];   // (the −6% slip too since 12-12, "Didn't work": the whole game, no −1% rule)
 const requoted = [], rescans = [];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -89,7 +89,7 @@ const srv = http.createServer((req, res) => {
     ok(/every slip of this game/.test(title), 'its title says the whole game: ' + title);
     await page.click('button[data-rp="n|jayson tatum"]');
     await page.waitForTimeout(2500);
-    ok(JSON.stringify(requoted.slice().sort()) === JSON.stringify(want), "searching, Tatum's Rescan prices his game at −1% or better: " + JSON.stringify(requoted));
+    ok(JSON.stringify(requoted.slice().sort()) === JSON.stringify(want), "searching, Tatum's Rescan prices his whole game: " + JSON.stringify(requoted));
     ok(requoted[0] === 'k1', 'best EV first: ' + JSON.stringify(requoted));
     await page.close();
 
