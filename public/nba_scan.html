@@ -2521,9 +2521,11 @@ async function poll() {
     // whatever its EV. Asked that way only while there is money on these boards (a note of a bet here, or a
     // position Kalshi holds; or the first poll, before the notes are read): four boards' every row is a large
     // answer to read every four seconds for nothing.
-    // The All tab still asks at Min EV: it gathers fourteen boards.
+    // The All tab still asks at Min EV: it gathers fourteen boards. With a name in the search box it sends it (q), and the
+    // server adds that name's rows under Min EV (Max, 12-12: "Search should always show that game/player, even if less
+    // than max EV"; server.js nvNameHit): the single-board tabs have every row already.
     const every = GROUP() && (!BETS_AT || liveBets().some(b => GROUP().boards.includes(b.board)) || KPOS.some(h => h.contracts > 0));
-    const r = await fetch(ALL() ? `/api/nba/novig-scan?league=${LEAGUE}&min=${every ? -100 : MINEV}${WIDE ? "&wide=1" : ""}${GROUP() && stop ? "&stop=1" : ""}${GROUP() && NOW ? "&now=1" : ""}` : `/api/nba/novig-scan?league=${LEAGUE}${WIDE ? "&wide=1" : ""}${stop ? "&stop=1" : ""}${NOW ? "&now=1" + (document.getElementById("game").value ? "&events=" + document.getElementById("game").value : "") : ""}`, { cache: "no-store", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}) });
+    const r = await fetch(ALL() ? `/api/nba/novig-scan?league=${LEAGUE}&min=${every ? -100 : MINEV}${SEARCHING() ? "&q=" + encodeURIComponent(document.getElementById("search").value.trim()) : ""}${WIDE ? "&wide=1" : ""}${GROUP() && stop ? "&stop=1" : ""}${GROUP() && NOW ? "&now=1" : ""}` : `/api/nba/novig-scan?league=${LEAGUE}${WIDE ? "&wide=1" : ""}${stop ? "&stop=1" : ""}${NOW ? "&now=1" + (document.getElementById("game").value ? "&events=" + document.getElementById("game").value : "") : ""}`, { cache: "no-store", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}) });
     if (r.status === 423 || r.status === 429) {
       const j = await r.json().catch(() => ({}));
       if (r.status === 429 && j.kind !== "kalshi") {
@@ -2569,7 +2571,9 @@ async function poll() {
   }
 }
 
-document.getElementById("search").oninput = render;
+// (on the All tab and a group tab the server sends the name's rows under Min EV only when asked: asked again as the typing stops)
+let SEARCH_T = 0;
+document.getElementById("search").oninput = () => { render(); if (ALL()) { clearTimeout(SEARCH_T); SEARCH_T = setTimeout(poll, 400); } };
 // Auto-scan is switched on the Scanner tab only (Max, 12-4: "we can remove auto scan from individual pages").
 document.getElementById("now").onclick = () => {
   unstay();

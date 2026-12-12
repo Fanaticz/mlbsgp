@@ -2141,6 +2141,28 @@ function nvGroupBits(keys, R, acct, stopRefused, ownerOnly) {
   if (ownerOnly) out.ownerOnly = ownerOnly;
   return out;
 }
+// A row's names, small letters, for the All tab's name filter (q): its player or game, label, team, the legs' words, the
+// game's name, and each team code's names in full and city (utils/teamnames.js). More than the page's slipFind reads,
+// never less, so the page's own filter finds nothing the server left out.
+const NV_TEAMS = require('./public/utils/teamnames.js');
+const NV_CODE_NAMES = (() => { const m = new Map();
+  for (const lg of Object.keys(NV_TEAMS)) { if (typeof NV_TEAMS[lg] !== 'object' || lg === 'TEAM_CITY') continue;
+    for (const [codes, name] of Object.entries(NV_TEAMS[lg])) for (const c of codes.split(' ')) {
+      const city = (NV_TEAMS.TEAM_CITY || {})[String(name).split(' ')[0]] || '';
+      m.set(c, (m.get(c) || '') + ' ' + name + ' ' + city); } }
+  return m; })();
+function nvNameHit(league, r, q) {
+  let hay = r._names;
+  if (hay == null) {
+    const legs = Array.isArray(r.legs) ? r.legs.map(L => [L && L.text, L && L.name, L && L.player, L && L.team].join(' ')).join(' ') : '';
+    const base = [r.player, r.label, r.team, r.game, legs, Array.isArray(r.teams) ? r.teams.join(' ') : '', Object.values(r.team_names || {}).join(' '),
+      (() => { try { return nvGameName(league, r); } catch (_) { return ''; } })()].join(' ');
+    const codes = new Set(base.match(/\b[A-Z]{2,4}\b/g) || []);
+    hay = (base + ' ' + [...codes].map(c => NV_CODE_NAMES.get(c) || '').join(' ')).toLowerCase();
+    try { Object.defineProperty(r, '_names', { value: hay, enumerable: false, writable: true, configurable: true }); } catch (_) {}
+  }
+  return q.split(/\s+/).filter(Boolean).every(w => hay.includes(w));
+}
 app.get('/api/nba/novig-scan', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -2196,6 +2218,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
       startKalshiGroup(req.query.league, wide, false, { by: acct && KA.count() ? acct : null });   // one pass over all of them, player by player (it was one board after another)
     }
     const floor = Number.isFinite(parseFloat(req.query.min)) ? parseFloat(req.query.min) / 100 : 0;
+    // q: the page's name filter (Max, 12-12: "Search should always show that game/player, even if less than max EV"):
+    // a row under the floor is sent too where its names hold every word of q (nvNameHit). The page filters again by its
+    // own rule (utils/fmt.js slipHit); this only keeps the answer small.
+    const q = String(req.query.q || '').trim().toLowerCase().slice(0, 80);
     const boards = [], rows = [];
     let out = 0;
     for (const league of group || NV_ALL_BOARDS) {
@@ -2210,7 +2236,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
         // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
         // refresh has moved above the floor was left off All while Compare showed it (Max, 12-8: "Slip gets lost on
         // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3).
-        if (nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
+        if (nvLegFresh(league, r).ev >= floor || (q && nvNameHit(league, r, q))) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,

@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-12 session (a name search on the All tab shows the name's slips under Min EV)
+
+(Max, 12-12, a screenshot of the Novig All tab: "PSG" with Min EV 4, "No combo for that name.": "Search should always
+show that game/player, even if less than max EV".) A single board's tab already showed a searched name's slips under Min
+EV (12-10). The All tab (and a Kalshi or Polymarket group tab) is sent only the rows at Min EV by the server, so there
+was nothing under it to show.
+
+- `server.js`: the All and group answer of `/api/nba/novig-scan` takes `q`, the page's search. A row under the floor is
+  sent too where its names hold every word of `q` (`nvNameHit`: player or game, label, team, the legs' words, the game's
+  name, and each team code's name in full and city off `utils/teamnames.js`; more than the page's `slipFind` reads, so
+  the page's own filter loses nothing). Kept on the row (`_names`, not sent).
+- `public/nba_scan.html`: the All and group tabs send `q` while the search box has a name, and ask again 0.4 s after the
+  typing stops. The page draws them as before: a card with no slip at Min EV only while searching.
+- Not changed: a slip last priced over an hour ago still drops off every tab and Compare (`COMPARE_MAX_AGE_H`), searched
+  or not.
+
+Checked: new `node scripts/search_below_check.js` (`nvNameHit` lifted out of `server.js`: a soccer game by its team, a
+player by his team in full and by its city, every word; the All tab at Min EV 4 in Chromium: "PSG" brings its +1% and
+−3% slips), `rescan_game_check.js`, `rescan_floor_check.js`, `name_filter_check.js`, `bet_seen_check.js`,
+`tab_line_cards_check.js`, `kalshi_group_e2e.js`, `fetch_pm_check.js`, `flag_carry_check.js`: all PASS.
+Not checked: on the live site (how large the All tab's answer gets for a short search like "a").
+
 ## 2026-12-12 session (a card's Rescan with a name searched: the whole game)
 
 (Max, 12-12: "make rescan rescan the whole game when i search a team/player and hit rescan".) With a name in the search
