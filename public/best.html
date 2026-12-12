@@ -371,14 +371,15 @@ const pmBtn = c => { const k = rk(c), busy = BUSY.has(k);
 const pkBtn = c => { const k = rk(c), busy = PKBUSY.has(k);
   return `<button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${busy ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>`; };
 // Each card tapped open or folded, [1 open or 0 folded, when], by sport and name, on this device for a day. A card never
-// tapped comes up folded (Max, 12-12: "populate it auto folded"), or open while a search is typed; cardsOpen=all on the
+// tapped comes up folded (Max, 12-12: "populate it auto folded"), or open where a search finds a few cards (FEW); cardsOpen=all on the
 // device opens them by default (the checks under scripts/ use it). One is open at a time (wire). (Until 12-12 the folded
 // ones were kept, in "compareShut", and a card came up open.)
 let CARDSTATE = new Map();
 try { CARDSTATE = new Map(Object.entries(JSON.parse(localStorage.getItem("compareCards") || "{}")).filter(([, v]) => Array.isArray(v) && v[1] > Date.now() - 86400000)); } catch (_) {}
 let OPEN_ALL = false;
 try { OPEN_ALL = localStorage.getItem("cardsOpen") === "all"; } catch (_) {}
-const shutKey = n => SPORT + "|" + n, isShut = n => { const v = CARDSTATE.get(shutKey(n)); return v ? !v[0] : !(OPEN_ALL || SEARCHING()); };
+const shutKey = n => SPORT + "|" + n, isShut = n => { const v = CARDSTATE.get(shutKey(n)); return v ? !v[0] : !(OPEN_ALL || FEW.has(n)); };
+let FEW = new Set();   // the cards a search's name is on, where they are few (render; utils/slipview.js fewCards): they come up open
 const shutSave = () => { try { localStorage.setItem("compareCards", JSON.stringify(Object.fromEntries(CARDSTATE))); } catch (_) {} };
 let CARDS = [], TOP = [], RSCARDS = new Map(), GAME_ALL = null;
 // What is on a player, counted as the main tab counts it (Max, 12-3: "make sure my bet amounts from all books end up on
@@ -876,7 +877,8 @@ function render1() {
     .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday));
   // a team by its name, nickname or city too (utils/fmt.js); and every slip of the game it finds, old prices too (the
   // server keeps them for a search: Max, 12-12, "Always show game"; utils/slipview.js gameSlips)
-  const rows = q ? gameSlips(base.filter(c => slipHit(c, q, SPORT)), base) : base;
+  const hits = q ? base.filter(c => slipHit(c, q, SPORT)) : null;
+  const rows = q ? gameSlips(hits, base) : base;
   // a card's Rescan with a name in the search box: the whole game, those the search hides too (Max, 12-12; utils/slipview.js
   // gameSlips). The sport's rows as the list reads them, before the search; null with no search.
   GAME_ALL = q ? base : null;
@@ -911,6 +913,7 @@ function render1() {
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
   const shown = list.concat(SEARCHING() ? low : []);
+  FEW = fewCards(hits, shown.map(d => [d.n, d.slips.concat(d.below)]));
   // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
   // one picked is gone from the list (Max: "On load, select the top slip").
   if (DESK()) {
@@ -934,10 +937,11 @@ function render1() {
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
   // player below min EV hidden: … · Show", is gone: Max, 12-10)
   // the first cards only, the rest as the list is scrolled down to them (Max, 12-12, as on the book tabs: utils/slipview.js cardsUpTo)
-  const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], d => d.slips.concat(d.below)), rest = list.length - upTo;
-  el.innerHTML = SHEAD() + list.slice(0, upTo).map(card).join("") + (rest > 0 ? moreCardsHtml(rest) : SEARCHING() ? low.map(card).join("") : "");
+  const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], d => d.slips.concat(d.below), d => FEW.has(d.n)), rest = list.length - upTo;
+  // a card at a time: only the cards that changed are written into the page (utils/slipview.js patchCards)
+  patchCards(el, [["\u0001head", SHEAD()]].concat(list.slice(0, upTo).map(d => ["c\u0001" + d.n, card(d)]),
+    rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : SEARCHING() ? low.map(d => ["l\u0001" + d.n, card(d)]) : []), wire);
   CARDS = shown.map(d => d.n);
-  wire(el);
   moreCards(render);
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
   drawTicket();
@@ -949,7 +953,7 @@ function wire(root) {
   // one card open at a time (Max, 12-12): opening one folds the others, and it holds its place (utils/slipview.js keepPlace)
   root.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const n = h.dataset.n, k = shutKey(n);
     const now = Date.now();
-    if (isShut(n)) { for (const o of CARDS) CARDSTATE.set(shutKey(o), [0, now]); CARDSTATE.set(k, [1, now]); } else CARDSTATE.set(k, [0, now]);
+    if (isShut(n)) { for (const o of CARDS) if (!isShut(o)) CARDSTATE.set(shutKey(o), [0, now]); CARDSTATE.set(k, [1, now]); } else CARDSTATE.set(k, [0, now]);
     shutSave(); keepPlace(`.pc[data-n="${CSS.escape(n)}"]`, render); });
   // the whole slip row is the tap target (Max, 12-8): a PC picks it for the ticket (no inline accordion), a phone opens it
   root.querySelectorAll(".row.slip").forEach(r => r.onclick = e => {
@@ -1215,7 +1219,9 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
   poll(); }; });
 // (a search asks again as the typing stops: the server keeps the old prices of the game it finds)
 let SEARCH_T = 0;
-document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); clearTimeout(SEARCH_T); SEARCH_T = setTimeout(() => poll(), 400); };
+// (drawn a moment after the last letter, not once a letter: Max, 12-12, "Should be instant")
+let TYPE_T = 0;
+document.getElementById("search").oninput = e => { Q = e.target.value.trim(); clearTimeout(TYPE_T); TYPE_T = setTimeout(render, 120); clearTimeout(SEARCH_T); SEARCH_T = setTimeout(() => poll(), 400); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 const sortEl = document.getElementById("sort");
 sortEl.value = SORT;

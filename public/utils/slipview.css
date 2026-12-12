@@ -229,3 +229,6 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 
 /* the foot of a long list: the cards not drawn yet (slipview.js moreCards) */
 .morecards { display:block; width:100%; margin:8px 0 24px; padding:12px; background:none; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font:inherit; cursor:pointer; }
+
+/* a card's own box in the list (slipview.js patchCards): no box of its own in the layout */
+.cw { display:contents; }

@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-12 session (taps and typing quick with 4,450 slips)
+
+(Max, 12-12, a second recording, the Kalshi NFL tab with 4,450 slips priced and a pass running: "Still a little slow.
+Should be instant like all sites. What do we need to do to make it better".) Measured with 4,500 made-up slips and
+Chromium's CPU slowed 4x (about a phone): a redraw took 265 ms, a card tapped 333 ms, a letter typed 1,427 ms, a
+4-second read 750 ms. Three things were left:
+- A redraw wrote the whole list into the page again though a tap changes two cards and most reads none. Now each card
+  is in a box of its own and only a box whose HTML changed is written and wired (`utils/slipview.js patchCards`,
+  `.cw` in `slipview.css`; `nba_scan.html render`, `best.html render`).
+- The book tabs drew every slip of a folded card (for the ticket's pieces): half of a redraw now that cards come up
+  folded. A folded card's slips are not drawn, but the card holding the slip in the ticket or on the slip's page
+  (`nba_scan.html cardBody`). `stayed` returns at once when nothing is held.
+- A letter in the search box drew every card it found, open: "a" finds nearly all of them. A search is now drawn 30
+  cards at a time like the rest, 120 ms after the last letter (not once a letter), and its cards come up open only
+  where the name itself is on three cards or fewer (`fewCards`, `FEW`; the rest of his game's cards stay folded); his
+  card is drawn however far down the list it is (`cardsUpTo`'s `opened`).
+Also: opening a card folds only the cards that were open (it wrote "folded" on every card, which kept a searched
+name's card shut afterwards).
+
+Now, same measure: a redraw 72 ms, a card tapped 118 ms, a letter 165 ms, a read 193 ms.
+
+**Checked:** `node scripts/kalshi_tab_speed_check.js` (a redraw with nothing new writes no card; a card opened writes
+one, the next two; CPU slowed 4x, the three times under their bars; a search finding many: 30 folded cards; a name
+typed out: his card open), `compare_speed_check.js`, `tab_line_cards_check.js`, `flag_carry_check.js`,
+`bet_seen_check.js`, `search_below_check.js`, `notes_sync_check.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`,
+`rescan_floor_check.js`, `rescan_game_check.js`, `compare_unders_check.js`, `compare_switch_check.js`,
+`compare_line_cap_check.js`, `page_top_check.js`, `price_link_check.js`, `nfl_slate_check.js`,
+`soccer_compare_e2e.js`, `nfl_compare_e2e.js`, `bet_refused_check.js`, `name_filter_check.js`,
+`leg_refresh_e2e.js`, `fetch_pm_check.js`: all PASS.
+**Not checked:** on an iPhone. What is left of a read every 4 seconds is the phone parsing the board (about 3 MB for
+4,500 slips) and sorting it; the next step, if it is still felt, is the server sending only what changed.
+
 ## 2026-12-12 session (every card comes up folded; no Fold all)
 
 (Max, 12-12: "when a slip is made (like pops up on screen), populate it auto folded", "Every tab", then "Remove fold

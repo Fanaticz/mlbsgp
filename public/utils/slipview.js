@@ -272,13 +272,15 @@ function sheetDraw(html, wire) {
 // A long list draws its first 30 cards only, 30 more each time its foot comes within a screen or two, or is tapped
 // (Max, 12-12: "Should we hide some unless you scroll down?"; the Kalshi NBA tab drew about 1,700 slip rows each tap,
 // letter and read). The page's render: upTo = cardsUpTo(cards, searching, keep) cards, then moreCardsHtml(rest), then
-// after the list is in, moreCards(redraw). A search draws all it finds; the card of a slip in keep (the ticket's, the
+// after the list is in, moreCards(redraw). The card of a slip in keep (the ticket's, the
 // slip page's) is always drawn. LAZY.reset() on a new tab or sport.
 const LAZY = { step: 30, n: 30, io: null, reset() { this.n = this.step; } };
-function cardsUpTo(cards, searching, keep, slipsOf) {
-  if (searching) return cards.length;
+function cardsUpTo(cards, searching, keep, slipsOf, opened) {
+  // (a search is drawn 30 at a time too since the second 12-12 pass: one letter, "a", finds most of the list)
   const want = new Set((keep || []).filter(Boolean));
-  const must = want.size ? cards.findIndex(d => slipsOf(d).some(c => want.has(rk(c)))) + 1 : 0;
+  let must = want.size ? cards.findIndex(d => slipsOf(d).some(c => want.has(rk(c)))) + 1 : 0;
+  // (and down to the last card a search opens, fewCards: a name typed out is drawn however far down its card is)
+  if (opened) cards.forEach((d, i) => { if (opened(d)) must = Math.max(must, i + 1); });
   return Math.min(cards.length, Math.max(LAZY.n, must));
 }
 const moreCardsHtml = rest => (rest > 0 ? `<button type="button" class="morecards" id="morecards">${rest} more ${rest === 1 ? "card" : "cards"}</button>` : "");
@@ -307,4 +309,33 @@ function keepPlace(sel, redraw) {
   let box = el.parentElement;
   while (box && box !== document.body && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
   if (box && box !== document.body) box.scrollTop += after - before; else window.scrollBy(0, after - before);
+}
+
+// The list drawn a card at a time (Max, 12-12, a second recording, the Kalshi NFL tab with 4,450 slips: "Still a little
+// slow. Should be instant like all sites"). A redraw wrote the whole list into the page again, on every tap, letter and
+// 4-second read, though a tap changes two cards and most reads change none. Now each card sits in a box of its own
+// (.cw, display:contents: the layout is as before) and only a box whose HTML is not what it holds is written and wired.
+// parts: [[key, html], ...] in order (the column heads, each card, the foot); wire(box): the handlers of what was written.
+function patchCards(el, parts, wire) {
+  let by = el._cw;
+  if (!by || el.children.length !== by.size || [...el.children].some(n => n._ck === undefined)) { el.innerHTML = ""; by = el._cw = new Map(); }
+  const want = new Set(parts.map(p => p[0]));
+  for (const [k, n] of by) if (!want.has(k)) { n.remove(); by.delete(k); }
+  let at = el.firstChild;
+  for (const [k, h] of parts) {
+    let n = by.get(k);
+    if (!n) { n = document.createElement("div"); n.className = "cw"; n._ck = k; by.set(k, n); }
+    if (n._h !== h) { n.innerHTML = h; n._h = h; wire(n); }
+    if (n === at) at = at.nextSibling; else el.insertBefore(n, at);
+  }
+}
+
+// A search's cards come up open when the name itself is on a few of them (a name typed out), folded when on many (its
+// first letter). The rest of the game's cards, which a search also lists, stay folded. hits: the slips the name is on;
+// cards: [[key, its slips], ...]. Returns the keys of the cards to open.
+const FEW_CARDS = 3;
+function fewCards(hits, cards) {
+  if (!hits || !hits.length) return new Set();
+  const on = new Set(hits), keys = cards.filter(([, cs]) => cs.some(c => on.has(c))).map(([k]) => k);
+  return new Set(keys.length <= FEW_CARDS ? keys : []);
 }

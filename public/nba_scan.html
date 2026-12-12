@@ -1209,9 +1209,12 @@ const playable = c => isPlayable(c, MINEV);
 // (pcBest), so the header's EV is the first slip's (Max, 12-10, "Why isn't this consistent across boards": a searched
 // card's header said −0.5%, the best fresh slip, over a list that started with +2.3% priced 33 minutes ago).
 const belowOrder = (a, b) => +pcStale(a) - +pcStale(b) || b.ev - a.ev;
+// (A folded card's slips are no longer drawn, 12-12: with every card folded that was half of a redraw. The one holding
+// the slip in the ticket or on the slip's page still is, for its pieces.)
 function cardBody(card, slips, below, draw) {
-  const open = !slips.length || SEARCHING();
-  return belowFold(card, slips, below, draw, { open, shut: isShut(card), order: belowOrder });
+  const open = !slips.length || SEARCHING(), shut = isShut(card);
+  const lazy = shut && !((SEL || SHEET.k) && slips.concat(below).some(c => rk(c) === SEL || rk(c) === SHEET.k));
+  return belowFold(card, slips, below, draw, { open, shut, lazy, order: belowOrder });
 }
 // "2 playable · 5 below min" beside the name, where some are below
 const pcCount = (slips, below) => below.length && slips.length ? `<small class="pcnt">${slips.length} playable · ${below.length} below min</small>` : "";
@@ -1512,7 +1515,7 @@ const koff = c => { if (!KNBA() || c.id == null || String(c.id).includes("+") ||
 // opened"): each card's state is kept (CARDSTATE), on this device for a day, by page and name. (Until 12-12 the folded
 // ones were kept, in "nbaScanShut", and a new card came up open.)
 // Each card tapped open or folded: [1 open or 0 folded, when], by page and name. A card never tapped is folded, or open
-// while a search is typed (its cards are what was looked for). cardsOpen=all on the device opens them by default (the
+// where a search finds a few cards (FEW: they are what was looked for). cardsOpen=all on the device opens them by default (the
 // checks under scripts/ use it: their pages were written with every card open).
 const OPENLS = "nbaScanCards";
 let CARDSTATE = new Map();
@@ -1520,12 +1523,13 @@ try { CARDSTATE = new Map(Object.entries(JSON.parse(localStorage.getItem(OPENLS)
 let OPEN_ALL = false;
 try { OPEN_ALL = localStorage.getItem("cardsOpen") === "all"; } catch (_) {}
 const shutKey = card => PAGE + "|" + card;
-const isShut = card => { const v = CARDSTATE.get(shutKey(card)); return v ? !v[0] : !(OPEN_ALL || SEARCHING()); };
+let FEW = new Set();   // the cards a search's name is on, where they are few (render; utils/slipview.js fewCards): they come up open
+const isShut = card => { const v = CARDSTATE.get(shutKey(card)); return v ? !v[0] : !(OPEN_ALL || FEW.has(card)); };
 const openSave = () => { try { localStorage.setItem(OPENLS, JSON.stringify(Object.fromEntries(CARDSTATE))); } catch (_) {} };
 function shutToggle(card) {
   const now = Date.now();
   if (isShut(card)) {   // opened: the others fold, and this one holds its place on the screen (utils/slipview.js keepPlace)
-    for (const o of CARDKEYS) CARDSTATE.set(shutKey(o), [0, now]);
+    for (const o of CARDKEYS) if (!isShut(o)) CARDSTATE.set(shutKey(o), [0, now]);   // (only the open ones: a card never tapped keeps its default)
     CARDSTATE.set(shutKey(card), [1, now]);
   } else CARDSTATE.set(shutKey(card), [0, now]);
   openSave();
@@ -1680,7 +1684,7 @@ let KBETTING = false;
 const STAY = new Map();   // rk -> { worth, ev, at }
 const STAY_MS = 15 * 60 * 1000;
 function stay(c) { const k = rk(c); if (!STAY.has(k)) STAY.set(k, { worth: c.qk > 0 && c.ev > 0 ? growth(c) : 0, ev: c.ev, old: stale(c), at: Date.now() }); }
-const stayed = c => { const v = STAY.get(rk(c)); if (v && Date.now() - v.at > STAY_MS) { STAY.delete(rk(c)); return null; } return v || null; };
+const stayed = c => { if (!STAY.size) return null; const v = STAY.get(rk(c)); if (v && Date.now() - v.at > STAY_MS) { STAY.delete(rk(c)); return null; } return v || null; };
 const unstay = () => STAY.clear();
 // Two presses to buy (Max, 12-2: "make the bet button on Kalshi also need to confirm it. Same place. I
 // accidentally have hit it while scrolling"). The first press buys nothing: it arms the button where it is
@@ -2238,7 +2242,8 @@ function render() {
   GAME_ALL = q ? all : null; RPCARDS.clear();   // (a card's Rescan, searching: its whole game)
   // a team by its name, nickname or city too, as Compare (utils/fmt.js); and every slip of the game it finds (Max, 12-12:
   // "Always show game", "I like the whole game"; utils/slipview.js gameSlips): "Tatum" shows both teams' slips and the lines
-  if (q) rows = gameSlips(rows.filter(c => slipHit(c, q, LEAGUE)), all);
+  const hits = q ? rows.filter(c => slipHit(c, q, LEAGUE)) : null;
+  if (q) rows = gameSlips(hits, all);
   // (No kind filter: Max, 12-8, "Don't care about pairs drop down. Never use".)
   // One card per player (or match). Its head is his main-line Points + Threes
   // row, the price everything else hangs off; his other rows fold under a
@@ -2419,6 +2424,7 @@ function render() {
     let maxed = 0;
     const drawn = cards.filter(({ head, others }) => !(isCard(head) && cardMaxed(head, [head].concat(others)) && ++maxed && HIDEMAX));
     const lows = SEARCHING() ? low : [];   // a card with no slip at Min EV: only when the name filter finds it (Max, 12-10)
+    FEW = fewCards(hits, drawn.concat(lows).map(d => [cardOf(d.head), [d.head].concat(d.others || [], d.below || [])]));
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
     // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
@@ -2435,10 +2441,11 @@ function render() {
     // The line at the foot that showed them, "1 game below min EV hidden: HOF @ COLU −1.5% · Show", is gone: Max, 12-10)
     // The first cards only, the rest as the list is scrolled down to them (Max, 12-12: "Should we hide some unless you
     // scroll down?"; utils/slipview.js cardsUpTo). A search draws every card it finds.
-    const upTo = cardsUpTo(drawn, SEARCHING(), [SEL, SHEET.k], d => [d.head].concat(d.others || [])), rest = drawn.length - upTo;
-    rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.slice(0, upTo).map(draw).join("") +
-      (rest > 0 ? moreCardsHtml(rest) : lows.map(d => draw(Object.assign({}, d, { others: null }))).join(""));
-    wire(rowsEl);
+    const upTo = cardsUpTo(drawn, SEARCHING(), [SEL, SHEET.k], d => [d.head].concat(d.others || []), d => FEW.has(cardOf(d.head))), rest = drawn.length - upTo;
+    // a card at a time: only the cards that changed are written into the page (utils/slipview.js patchCards)
+    const parts = [["\u0001head", NC() || KNBA() ? SHEAD() : ""]].concat(drawn.slice(0, upTo).map(d => ["c\u0001" + cardOf(d.head), draw(d)]),
+      rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : lows.map(d => ["l\u0001" + cardOf(d.head), draw(Object.assign({}, d, { others: null }))]));
+    patchCards(rowsEl, parts, wire);
     moreCards(render);
   }
   drawTicket();
@@ -2618,7 +2625,9 @@ async function poll() {
 
 // (on the All tab and a group tab the server sends the name's rows under Min EV only when asked: asked again as the typing stops)
 let SEARCH_T = 0;
-document.getElementById("search").oninput = () => { render(); if (ALL()) { clearTimeout(SEARCH_T); SEARCH_T = setTimeout(poll, 400); } };
+// (drawn a moment after the last letter, not once a letter: fast typing waited on each redraw. Max, 12-12: "Should be instant")
+let TYPE_T = 0;
+document.getElementById("search").oninput = () => { clearTimeout(TYPE_T); TYPE_T = setTimeout(render, 120); if (ALL()) { clearTimeout(SEARCH_T); SEARCH_T = setTimeout(poll, 400); } };
 // Auto-scan is switched on the Scanner tab only (Max, 12-4: "we can remove auto scan from individual pages").
 document.getElementById("now").onclick = () => {
   unstay();

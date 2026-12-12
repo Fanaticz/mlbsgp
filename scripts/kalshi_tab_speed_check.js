@@ -20,7 +20,7 @@ for (let p = 0; p < NP; p++) for (let s = 0; s < PER; s++) {
   n++;
   const a = STATS[s % 5], b = STATS[(s + 1 + (s / 5 | 0)) % 5], la = 5 + s, lb = 2 + (s % 7);
   const x = 2.2 + (s % 9) * 0.3 + (p % 7) * 0.05, ev = -0.05 + ((n * 37) % 30) / 100;
-  const player = 'Player Number' + p + ' Lastname' + p;
+  const player = p === 117 ? 'Zebulon Quartermaine' : 'Player Number' + p + ' Lastname' + p;   // (one name the filter can tell apart: it reads letters only)
   rows.push({ board: 'kalshinba', book: 'kalshi', key: 'k' + n, id: 'pl' + p, player, team: 'T' + (p % 30), game: 'T' + (p % 30) + ' @ T' + ((p + 1) % 30),
     label: `${la}+ ${a} · ${lb}+ ${b}`, tier: 1, kind: 'b:pa', ev, qk: Math.max(0, ev) * 3, slip_x: x, kalshi_x: x, j: (1 + ev) / x, r: 0.3, starts, at: now / 1000 - (n % 50) * 60,
     same: n % 6 === 0 ? 'same' + p + '_' + (s % 3) : undefined,
@@ -90,10 +90,34 @@ const srv = http.createServer((req, res) => {
   ok(place.open.length === 1 && place.open[0] === place.key, `a card opened: the only one open (${place.open.length} open)`);
   ok(Math.abs(place.after - place.before) <= 1, `it stays in its place on the screen (${place.before}px from the top, then ${place.after}px)`);
   await page.evaluate(() => { CARDSTATE.clear(); render(); });   // (every card open again)
+  // a redraw writes only the cards that changed (utils/slipview.js patchCards): none where nothing did, and a tap two
+  await page.evaluate(() => { OPEN_ALL = false; CARDSTATE.clear(); LAZY.reset(); render(); window.scrollTo(0, 0); });   // (folded, as the page comes up)
+  const wrote = await page.evaluate(() => { let n = 0; const w0 = wire; wire = function (b) { n++; return w0(b); };
+    render(); const idle = n; n = 0;
+    const pcs = [...document.querySelectorAll('.pc')].filter(e => e.classList.contains('shut')); pcs[5].click(); const one = n; n = 0;
+    [...document.querySelectorAll('.pc')].filter(e => e.classList.contains('shut'))[9].click(); const two = n; wire = w0; return { idle, one, two }; });
+  ok(wrote.idle === 0, `a redraw with nothing new writes no card (${wrote.idle})`);
+  ok(wrote.one === 1 && wrote.two === 2, `a card opened writes itself (${wrote.one}); the next, itself and the one it folds (${wrote.two})`);
+  // every card folded, as the page comes up, at a phone's speed (Chromium's CPU slowed 4x): a redraw, a tap, a letter
+  await page.evaluate(() => { OPEN_ALL = false; CARDSTATE.clear(); LAZY.reset(); render(); window.scrollTo(0, 0); });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const slow = await page.evaluate(() => { const t = f => { const a = []; for (let i = 0; i < 3; i++) { const t0 = performance.now(); f(i); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[1]); };
+    const s = document.getElementById('search');
+    return { redraw: t(() => render()), tap: t(i => document.querySelectorAll('.pc')[i + 2].click()), letter: t(i => { s.value = 'a'.repeat(i % 2 + 1); render(); }) }; });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  ok(slow.redraw < 250 && slow.tap < 300 && slow.letter < 400, `CPU slowed 4x, cards folded: a redraw ${slow.redraw} ms, a card tapped ${slow.tap} ms, a letter typed ${slow.letter} ms (under 250, 300, 400; they were 265, 333 and 1,427 for 4,500 slips)`);
+  // a search: its first 30 cards, folded where it finds many; a name typed out, its few cards open
   await page.evaluate(() => { const i = document.getElementById('search'); i.value = 'Lastname1'; i.oninput(); });
+  await page.waitForTimeout(400);
   c = await count();
-  ok(c.cards > 1 && !c.more, `a search draws every card it finds (${c.cards})`);
-  if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, await page.evaluate(() => document.getElementById('rows').innerHTML));
+  const openOf = () => page.evaluate(() => [...document.querySelectorAll('.pc')].filter(e => !e.classList.contains('shut')).length);
+  ok(c.cards === 30 && /more cards/.test(c.more) && await openOf() <= 1, `a search that finds many: 30 cards drawn, folded ("${c.more}")`);
+  await page.evaluate(() => { const i = document.getElementById('search'); i.value = 'Quartermaine'; i.oninput(); });
+  await page.waitForTimeout(400);
+  c = await count();
+  const his = await page.evaluate(() => { const e = [...document.querySelectorAll('.pc')].find(e => /Quartermaine/.test(e.textContent)); return !!e && !e.classList.contains('shut'); });
+  ok(c.cards > 1 && his && c.slips > 0, `a name typed out: his game's cards (${c.cards}), his own open (${c.slips} slip rows)`);
   ok(!errs.length, 'no page error ' + errs.slice(0, 3).join(' '));
   await browser.close(); srv.close();
   console.log(fails ? `${fails} FAILED` : 'ALL KALSHI TAB SPEED CHECKS PASS');
