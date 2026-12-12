@@ -2903,6 +2903,32 @@ def curve_blend(p, width, books):
     return got[0], got[2], "curve" if got[3] == "novig" else got[3]
 
 
+# The Novig CBB board's three-leg slips (Max, 12-12: "Let's go add 3 leg SGPs for cbb. Let's gets on novig"): legs that
+# all lean the same way, near the main lines, the shape's name its three legs. Each is priced in a Gaussian copula at its
+# three pairs' r's as measured on past games (cbb_line_correlations.json: "triples" names the pairs, every pair is a
+# shape there, read for tonight's spread as a pair slip's is), times the triple's measured "fix": how often all three hit
+# over how often the copula on those pairs says. A triple with a pair the file doesn't have is not made. Not
+# both team totals with the game total (the total is all but their sum), nor a moneyline with its own spread (a cover
+# is a win). Novig's board only: the other books' college boards (builds.cfb_candidates) build no triples.
+# CBB_TRIPLES=0 turns them off.
+CBB_TRIPLES = os.environ.get("CBB_TRIPLES", "1") != "0"
+CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", "1h_over+over+dog_tt_over",
+                     "1h_under+under+dog_tt_under", "fav_1h_cover+fav_cover+fav_tt_over",
+                     "dog_1h_cover+dog_cover+fav_tt_under", "fav_1h_ml+fav_ml+fav_tt_over", "dog_1h_ml+dog_ml+dog_tt_over")
+
+
+def cbb_tri(measured, shape, spread):
+    """(rs, fix, n) of a CBB triple at this size of spread: its three pair r's (legs a, b, c: ab, ac, bc; cbb_r of each
+    pair's shape) and its measured fix; None where the file lacks the triple or one of its pairs."""
+    t = (measured.get("triples") or {}).get(shape)
+    if not t or not t.get("fix"):
+        return None
+    got = [cbb_r(measured, pr, spread) for pr in t["pairs"]]
+    if any(g is None for g in got):
+        return None
+    return [g["r"] for g in got], t["fix"], min(g["n"] for g in got)
+
+
 def cbb_r(measured, shape, spread):
     """A CBB shape's measured r at this size of spread ({"r", "n"}), or None
     for a shape that wasn't measured. Its curve by spread where the curve is
@@ -3194,6 +3220,20 @@ def cfb_candidates(a, listed=None):
                        ("half", "dog_1h_cover+dog_cover", [pick("cover", dog, half=True), pick("cover", dog)]),
                        ("half", "1h_under+under", [pick("tot", side="under", half=True), under]),
                        ("half", "1h_over+over", [pick("tot", half=True), over])]
+            if CBB_TRIPLES and listed is None and a.league == "cbb":
+                # three legs each (CBB_TRIPLE_SHAPES), each the same leg the pair slips above take: Novig's board only
+                h1o, h1u = pick("tot", half=True), pick("tot", side="under", half=True)
+                fav_c, dog_c = pick("cover", fav), pick("cover", dog)
+                fav_h1c, dog_h1c = pick("cover", fav, half=True), pick("cover", dog, half=True)
+                fav_h1m, dog_h1m = pick("ml", fav, within=0.5, half=True), pick("ml", dog, within=0.5, half=True)
+                shapes += [("triple", "1h_over+over+fav_tt_over", [h1o, over, fav_tto]),
+                           ("triple", "1h_under+under+fav_tt_under", [h1u, under, fav_ttu]),
+                           ("triple", "1h_over+over+dog_tt_over", [h1o, over, dog_tto]),
+                           ("triple", "1h_under+under+dog_tt_under", [h1u, under, dog_ttu]),
+                           ("triple", "fav_1h_cover+fav_cover+fav_tt_over", [fav_h1c, fav_c, fav_tto]),
+                           ("triple", "dog_1h_cover+dog_cover+fav_tt_under", [dog_h1c, dog_c, fav_ttu]),
+                           ("triple", "fav_1h_ml+fav_ml+fav_tt_over", [fav_h1m, ml_fav, fav_tto]),
+                           ("triple", "dog_1h_ml+dog_ml+dog_tt_over", [dog_h1m, ml_dog, dog_tto])]
         for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
             # each team's race with its own first-half spread, and with its own first-half moneyline where the board
             # has that leg (Max, 12-9: "combo it w/ 1H ML and 1H spread")
@@ -3236,7 +3276,15 @@ def cfb_candidates(a, listed=None):
             seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 and not rc else None
             if seen:
                 R[0][1] = R[1][0] = seen["r"]
-            j = rc[1] if rc else sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else both_scores(ls)
+            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" else None
+            if kind == "triple":
+                if not tri:
+                    return None   # a triple the file has no r's for: not made
+                rs, fix, n3 = tri
+                R = [[1.0, rs[0], rs[1]], [rs[0], 1.0, rs[2]], [rs[1], rs[2], 1.0]]
+                seen = {"n": n3}
+            j = (rc[1] if rc else sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2
+                 else min(tri_safe([L["p"] for L in ls], rs) * fix, min(L["p"] for L in ls)) if tri else both_scores(ls))
             return {"key": ",".join(L["id"] for L in ls), "tier": 9, "player": name, "id": eid, "team": board["league"],
                     "starts": ms[0]["startsTs"], "legs": [dict(L) for L in ls], "kind": kind, "shape": shape,
                     "label": " · ".join(L["text"] for L in ls), "forced": False,
@@ -3245,7 +3293,10 @@ def cfb_candidates(a, listed=None):
                     "sharp": sum(1 for L in ls if L.get("sharp")), **({"games": seen["n"]} if seen else {}),
                     "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls if not L.get("sharp")),
                     **({"team_names": team_names} if team_names else {}),
-                    **({"model": True, "curve": True} if any(L.get("curve") for L in ls) else {})}   # a leg off the curve: marked *
+                    **({"model": True, "curve": True} if any(L.get("curve") for L in ls) else {}),   # a leg off the curve: marked *
+                    # a triple's pair r's and fix: every refresh prices it again the same way (refair's tri_safe x tri_fix,
+                    # legFair.js moveJoint's three-leg rule)
+                    **({"rs": [round(r, 3) for r in tri[0]], "tri_fix": tri[1]} if tri else {})}
 
         def beside(L):
             """The same leg on the next line each way (one easier, one

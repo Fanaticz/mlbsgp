@@ -100,5 +100,25 @@ finally:
     builds.scan.cfb_candidates = real
     K.use(Book("kalshi"))
 
+# Three-leg slips (12-12, Max: "Let's go add 3 leg SGPs for cbb. Let's gets on novig"): every triple the board asks has
+# its three pair r's and its fix in the data; the copula on those pairs is within 2% of how often all three hit
+for t in scan.CBB_TRIPLE_SHAPES:
+    got = scan.cbb_tri(data, t, 10.0)
+    check(got is not None and len(got[0]) == 3, f"{t}: three pair r's in cbb_line_correlations.json ({got and got[0]})")
+    v = data.get("triples", {}).get(t, {})
+    check(v.get("fix") and abs(v["fix"] - 1) < 0.02 and abs(v["hit"] - v["copula"]) < 0.01,
+          f"{t}: the copula on its pairs {v.get('copula')} against all three hitting {v.get('hit')} (fix {v.get('fix')})")
+check(f'"{scan.CBB_TRIPLE_SHAPES[0]}"' in part and "listed is None" in part, "the triples are built on Novig's board only (listed is None)")
+gold = json.load(open(os.path.join(HERE, "fixtures", "builders", "golden.json")))
+tri = {run: [c for c in v.get("rows", []) if c.get("kind") == "triple"] for run, v in gold["runs"].items()}
+check(len(tri.get("novig:cbb", [])) >= 6 and all(len(c["legs"]) == 3 and len(c["rs"]) == 3 and c["tri_fix"] for c in tri["novig:cbb"]),
+      f"the snapshot's Novig CBB board has its triples, each with three legs, rs and tri_fix ({len(tri.get('novig:cbb', []))})")
+check(not any(v for k, v in tri.items() if k != "novig:cbb"), "no other board has a CBB triple")
+for c in tri.get("novig:cbb", []):
+    ps = [L["p"] for L in c["legs"]]
+    want = min(scan.tri_safe(ps, c["rs"]) * c["tri_fix"], min(ps))
+    check(abs(c["j"] - want) < 1e-5 and all(L.get("fvb") for L in c["legs"]),
+          f"{c['shape']}: joint {c['j']:.4f} is the copula's on its rs x tri_fix ({want:.4f}), as refair prices it again; every leg names its books")
+
 print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

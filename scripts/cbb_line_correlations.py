@@ -45,6 +45,17 @@ sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  joint
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _write import write_json  # noqa: E402  keeps the old file when only the date it was built changed
+sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
+
+
+def tri(ps, rs):
+    """Three legs' Gaussian-copula joint at their pair r's (scan.tri_safe's rule, without importing the scanner)."""
+    import price  # noqa: E402  tri_joint
+    rab, rac, rbc = rs
+    while 1 + 2 * rab * rac * rbc - rab ** 2 - rac ** 2 - rbc ** 2 < 0.02:
+        rab, rac, rbc = 0.97 * rab, 0.97 * rac, 0.97 * rbc
+    j = price.tri_joint(ps, [[1, rab, rac], [rab, 1, rbc], [rac, rbc, 1]])
+    return min(j, sgp.joint(rab, ps[0], ps[1]), sgp.joint(rac, ps[0], ps[2]), sgp.joint(rbc, ps[1], ps[2]))
 
 GAMES = os.path.join(ROOT, "public", "data", "cbb_game_lines.json")
 OUT = os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")
@@ -52,6 +63,7 @@ SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-colleg
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college-basketball/events"
 BUCKETS = [(0, 6), (6, 12), (12, 20), (20, 99)]   # by the closing spread, points
 CUTS = (-4, -2, 0, 2, 4)   # each leg's line and the lines this many points off it
+CUTS3 = (-2, 0, 2)         # the same for a three-leg slip's fix (measure3)
 BLOCKS = 20                # jackknife blocks for a correlation's range
 FINE = [(0, 3), (3, 6), (6, 9), (9, 12), (12, 16), (16, 20), (20, 25), (25, 30), (30, 99)]   # the bands the curve by spread is drawn through
 CURVE_AT = tuple(range(0, 41))   # the spreads the curve is written out at
@@ -167,6 +179,25 @@ def build():
         # three-way first-half winner (Kalshi's: a tied half loses the leg, so the game is kept and counts as a miss).
         "fav_1h_ml+fav_ml": (("w1", 1), ("w", 1)), "dog_1h_ml+dog_ml": (("w1", -1), ("w", -1)),
         "fav_1h_win+fav_ml": (("w1t", 1), ("w", 1)), "dog_1h_win+dog_ml": (("w1t", -1), ("w", -1)),
+        # 12-12 (Max: "Let's go add 3 leg SGPs for cbb. Let's gets on novig"): the pairs inside TRIPLES the shapes above
+        # don't measure, so each three-leg slip has all three of its r's
+        "1h_over+fav_tt_over": (("t1", 1), ("ef", 1)), "1h_under+fav_tt_under": (("t1", -1), ("ef", -1)),
+        "1h_over+dog_tt_over": (("t1", 1), ("eu", 1)), "1h_under+dog_tt_under": (("t1", -1), ("eu", -1)),
+        "fav_1h_cover+fav_tt_over": (("h", 1), ("ef", 1)),
+        "dog_cover+fav_tt_under": (("m", -1), ("ef", -1)), "dog_1h_cover+fav_tt_under": (("h", -1), ("ef", -1)),
+        "fav_1h_ml+fav_tt_over": (("w1", 1), ("ef", 1)), "dog_1h_ml+dog_tt_over": (("w1", -1), ("eu", 1)),
+    }
+    # The Novig CBB board's three-leg slips (scan.CBB_TRIPLES), each as its three pairs' shapes (legs a, b, c: ab, ac,
+    # bc): the board prices one at those three r's in a Gaussian copula, times the triple's "fix" here.
+    TRIPLES = {
+        "1h_over+over+fav_tt_over": ("1h_over+over", "1h_over+fav_tt_over", "fav_tt_over+over"),
+        "1h_under+under+fav_tt_under": ("1h_under+under", "1h_under+fav_tt_under", "fav_tt_under+under"),
+        "1h_over+over+dog_tt_over": ("1h_over+over", "1h_over+dog_tt_over", "dog_tt_over+over"),
+        "1h_under+under+dog_tt_under": ("1h_under+under", "1h_under+dog_tt_under", "dog_tt_under+under"),
+        "fav_1h_cover+fav_cover+fav_tt_over": ("fav_1h_cover+fav_cover", "fav_1h_cover+fav_tt_over", "fav_cover+fav_tt_over"),
+        "dog_1h_cover+dog_cover+fav_tt_under": ("dog_1h_cover+dog_cover", "dog_1h_cover+fav_tt_under", "dog_cover+fav_tt_under"),
+        "fav_1h_ml+fav_ml+fav_tt_over": ("fav_1h_ml+fav_ml", "fav_1h_ml+fav_tt_over", "fav_ml+fav_tt_over"),
+        "dog_1h_ml+dog_ml+dog_tt_over": ("dog_1h_ml+dog_ml", "dog_1h_ml+dog_tt_over", "dog_ml+dog_tt_over"),
     }
     WITHIN = {"fav_1h_ml+fav_ml", "dog_1h_ml+dog_ml", "fav_1h_win+fav_ml", "dog_1h_win+dog_ml"}
     THREE_WAY = {"w1t"}   # a tie on the line loses the leg (counted), not a push (left out)
@@ -246,6 +277,53 @@ def build():
         lo, hi = CURVE_AT.index(5), CURVE_AT.index(30)
         z = (full[hi] - full[lo]) / (jse(0, [jk[hi] - jk[lo] for jk in jack]) or 1e-9)
         return {"z": round(z, 2), "used": abs(z) >= CURVE_Z, "at": list(CURVE_AT), "r": [round(v, 3) for v in full], "se": [round(v, 4) for v in se]}
+    def measure3(la, lb, lc):
+        """A three-leg slip against the copula on its three pair r's, over each leg's line and the lines 2 points
+        either side of it (27 sets of lines, CUTS3; a copula joint takes a while, so not CUTS' 125): fix is how often all three hit over how often the copula
+        at that set's own pair r's says they do, summed over the sets, with a jackknife range. Above 1, the three legs
+        hit together more than their pairs say; the board multiplies the copula's joint by it. hit / copula: the line alone."""
+        keys = (la, lb, lc)
+        cells3 = [(x, y, z) for x in CUTS3 for y in CUTS3 for z in CUTS3]
+        t = [[[0] * 8 for _ in cells3] for _ in range(BLOCKS)]   # games, a, b, c, ab, ac, bc, abc
+        for g in G:
+            if any(g.get(k) is None for k, _ in keys):
+                continue
+            v = [s * g[k] for k, s in keys]
+            for c, cut in zip(t[g["b"]], cells3):
+                if any(x == q and k not in THREE_WAY for x, q, (k, _) in zip(v, cut, keys)):
+                    continue
+                h = [x > q for x, q in zip(v, cut)]
+                c[0] += 1
+                c[1] += h[0]
+                c[2] += h[1]
+                c[3] += h[2]
+                c[4] += h[0] and h[1]
+                c[5] += h[0] and h[2]
+                c[6] += h[1] and h[2]
+                c[7] += h[0] and h[1] and h[2]
+        tot = [[sum(b[k][q] for b in t) for q in range(8)] for k in range(len(cells3))]
+
+        def fix(less=None):
+            hit = cop = 0.0
+            for k, c in enumerate(tot):
+                n, a, b, cc, ab, ac, bc, abc = (c[q] - (t[less][k][q] if less is not None else 0) for q in range(8))
+                if n < 150 or min(a, b, cc) == 0 or max(a, b, cc) == n:
+                    continue
+                pa, pb, pc = a / n, b / n, cc / n
+                rs = [copula_r(ab / n, pa, pb), copula_r(ac / n, pa, pc), copula_r(bc / n, pb, pc)]
+                hit += abc
+                cop += n * tri([pa, pb, pc], rs)
+            return hit / cop if cop else None
+        full = fix()
+        if full is None:
+            return None
+        se = jse(full, [fix(i) for i in range(BLOCKS)])
+        n, a, b, cc, ab, ac, bc, abc = tot[cells3.index((0, 0, 0))]
+        pa, pb, pc = a / n, b / n, cc / n
+        cop = tri([pa, pb, pc], [copula_r(ab / n, pa, pb), copula_r(ac / n, pa, pc), copula_r(bc / n, pb, pc)])
+        return {"n": n, "p": [round(pa, 4), round(pb, 4), round(pc, 4)], "hit": round(abc / n, 4), "copula": round(cop, 4),
+                "fix": round(full, 3), "se": round(se, 4)}
+
     out = {"generated_at": time.strftime("%Y-%m-%d"), "games": len(G), "first_half_slope": round(slope, 3), "first_half_share": round(share, 3),
            "days": [rows[0][0], max(r[0] for r in rows)], "buckets": BUCKETS, "shapes": {}}
     for name, legs in shapes.items():
@@ -259,6 +337,11 @@ def build():
             a = out["shapes"][name]["all"]
             a["r_pooled"] = a["r"]
             a["r"] = round(sum(m["r"] * m["n"] for m in bs) / sum(m["n"] for m in bs), 3)
+    for name, (ab, ac, bc) in TRIPLES.items():
+        # the three legs: ab's two, then the one ac and bc share that ab lacks
+        la, lb = shapes[ab]
+        lc = next(x for x in shapes[ac] + shapes[bc] if x not in (la, lb))
+        out.setdefault("triples", {})[name] = {"pairs": [ab, ac, bc], **(measure3(la, lb, lc) or {})}
     # These r's price real slips, and this runs unattended every day: a build that does not look like
     # yesterday's with a day's games added is not written. A day adds about 0.5% of the games, which cannot
     # lose 2% of them, drop a shape, or move a shape's r by 0.03.
@@ -280,6 +363,9 @@ def build():
             if wrong:
                 sys.exit("cbb_line_correlations.json left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
     write_json(OUT, out, indent=1)
+    for name, v in out.get("triples", {}).items():
+        if v.get("fix"):
+            print(f"{name:40s} n {v['n']:6d}  all three {v['hit']:.3f}, the copula {v['copula']:.3f}  fix {v['fix']:.3f} +/- {2 * v['se']:.3f}")
     print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread, 1H total = {share:.3f} x total")
     for name, v in out["shapes"].items():
         a = v["all"]

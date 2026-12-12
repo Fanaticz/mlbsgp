@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-12 session (three-leg CBB slips on Novig)
+
+(Max, 12-12: "Let's go add 3 leg SGPs for cbb. Let's gets on novig".) The Novig CBB board now builds eight three-leg
+slips a game beside its pairs, each leg the same main-line leg the pair slips take (`scan.pick`), all three leaning
+the same way:
+- `1h_over+over+fav_tt_over`, `1h_under+under+fav_tt_under`, and the same two with the underdog's team total;
+- `fav_1h_cover+fav_cover+fav_tt_over` and `dog_1h_cover+dog_cover+fav_tt_under`;
+- `fav_1h_ml+fav_ml+fav_tt_over` and `dog_1h_ml+dog_ml+dog_tt_over` (an underdog moneyline under `CFB_MIN_DOG` is
+  left out, as on the pairs).
+Not made: both team totals with the game total (the total is all but their sum), and a moneyline with its own spread
+(a cover is a win).
+
+Priced in a Gaussian copula at the three pairs' r's (`scan.tri_safe`), each pair's r measured on past games for
+tonight's spread as a pair slip's is (`scan.cbb_tri`, `cbb_r`), times the triple's measured fix. A triple the data
+lacks a pair for is not made. `scripts/cbb_line_correlations.py` measures the nine pairs it didn't before
+(`1h_over+fav_tt_over`, `fav_1h_cover+fav_tt_over`, `dog_cover+fav_tt_under`, `fav_1h_ml+fav_tt_over` ...) and a new
+`triples` section (`measure3`): on 18,600 games, how often all three hit against what the copula on the pairs says,
+over each leg's line and 2 points either side. The copula is within 1% everywhere (fix 0.993 to 1.007), e.g. the
+Overs with the favourite's team total: 31.4% all three hit, the copula 31.5%. That part adds about 4 minutes to the
+daily data job. The existing pairs' r's did not move.
+
+The row carries `rs` and `tri_fix`, so `scan.refair` and `legFair.js moveJoint` price it again the same way on every
+refresh; every leg keeps its `fvb` (the logo, 12-12). `scan.CBB_TRIPLES` / `CBB_TRIPLE_SHAPES`; Novig's board only
+(`listed is None`): Kalshi's, Polymarket's and ProphetX's CBB boards (`builds.cfb_candidates`) build none.
+`CBB_TRIPLES=0` turns them off. Up to 8 more Novig asks a game, at about 1 a second.
+
+**Checked:** `scripts/builders_snapshot_check.py --update` (novig:cbb 66 -> 72 slips, 6 new, nothing else moved;
+the frozen `fixtures/builders/cbb_lines.json` got the nine new pairs and the triples, not the 1H moneyline pairs it
+never had, so the two moneyline triples are not on the made-up slate), `cbb_lines_check.py` (new: every triple has
+its pairs and a fix within 2% of 1, built on Novig's board only, each snapshot triple's joint is `tri_safe` x
+`tri_fix`, every leg names its books), `kalshi_curve_check.py`, `h1_ml_check.py`, `leg_fair_check.py`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `requote_price_only_check.py`,
+`slip_rank_check.py`, `scanner_main_check.py`, `scope_check.py`, `py_compile`.
+**Not checked:** Novig's live quotes on these triples (this container can't reach Novig): whether Novig takes every
+one of these three-leg combos, and what it pays.
+
 ## 2026-12-12 session (the fair value's logo on every board's legs)
 
 (Max, 12-12, after the college fix below: "Can you check for other bugs like this".) Every leg of every slip the
