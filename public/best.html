@@ -376,7 +376,7 @@ let SHUT = new Map();
 try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
 const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
 const shutSave = () => { try { localStorage.setItem("compareShut", JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {} };
-let CARDS = [], TOP = [], RSCARDS = new Map();
+let CARDS = [], TOP = [], RSCARDS = new Map(), GAME_ALL = null;
 // What is on a player, counted as the main tab counts it (Max, 12-3: "make sure my bet amounts from all books end up on
 // the main tab", and the main tab's "Nothing in yet · QK $162" here too): the Kalshi and Polymarket accounts' positions,
 // this device's notes of Novig and ProphetX bets (the main tab's list, nbaScanMyBets), and the tracker's imported
@@ -611,8 +611,12 @@ function rsLine() {
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = cs.filter(c => rsWhere(rk(c))).length;
-  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is), each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="${GAME_ALL ? `Prices every slip of ${esc(n)}'s game at −1% EV or better again, those the search hides too,` : `Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is),`} each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
 }
+// Searching, a card's Rescan prices its whole game (Max, 12-12: "make rescan rescan the whole game when i search a
+// team/player and hit rescan"): every slip of the sport on that game at −1% EV or better, best first; the server takes
+// the first NV_RESCAN_MAX of them.
+const gameOf = cs => rescanWorth(gameSlips(cs, GAME_ALL), c => c._best.ev).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
 async function rescan(cs, label) {
   const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
   if (!items.length) return;
@@ -864,6 +868,9 @@ function render1() {
   SLATE_OFF = sday == null ? 0 : S.rows.filter(c => !onSlate(c, sday)).length;
   const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
     .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday) && slipHit(c, q, SPORT));   // a team by its name, nickname or city too (utils/fmt.js)
+  // a card's Rescan with a name in the search box: the whole game, those the search hides too (Max, 12-12; utils/slipview.js
+  // gameSlips). The sport's rows as the list reads them, before the search; null with no search.
+  GAME_ALL = q ? S.rows.filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday)) : null;
   const pass = c => c._best.ev * 100 >= MINEV;
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
@@ -936,7 +943,7 @@ function wire(root) {
     if (DESK()) { if (SEL !== k) { SEL = k; render(); } return; }
     sheetOpen(k);   // a phone or a narrow window: the slip's own page (utils/slipview.js; Max, 12-10)
   });
-  root.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
+  root.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(GAME_ALL ? gameOf(cs) : cs, b.dataset.rs + (GAME_ALL ? " game" : "")); });
   root.querySelectorAll("[data-rsk]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.rsk); if (c && !rsWhere(b.dataset.rsk)) rescan([c], c.player || legText(c.label)); });
   root.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
   root.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });

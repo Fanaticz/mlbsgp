@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-12 session (a card's Rescan with a name searched: the whole game)
+
+(Max, 12-12: "make rescan rescan the whole game when i search a team/player and hit rescan".) With a name in the search
+box, a card's Rescan now prices every slip of the tab on that card's game, those the search hides too, not only the
+slips the search found. The −1% rule stays (Max, 12-9: `rescanWorth`): slips at −1% EV or better, all of them if none
+is; best EV first. With the search box empty, Rescan is the card's own slips, as before. Rescan top 10 is unchanged.
+
+- `public/utils/slipview.js`: `slipTeams(c)` (a slip's game's teams, "NYK @ BOS", "PSG v Lyon", `row.teams`, else its
+  player's team) and `gameSlips(found, all)`: every slip of `all` that shares a team with `found` and starts within 6
+  hours of it. A player's slips find the other team through the game's own rows (a game line, a pair across the two
+  teams), so "Tatum" takes the Knicks' slips too. Where the tab has no such row for the game (a props-only board), only
+  his own team's slips are taken.
+- `public/nba_scan.html`: `GAME_ALL` (the tab's rows before the search, set in `render`), `RPCARDS` (each card's slips),
+  `gameKeys`; the card's Rescan works out the game's keys on the press, not on every redraw. Its title says "every slip
+  of this game" while searching. ProphetX's slips stay out of a card's Rescan, as before (`pcKeys`).
+- `public/best.html` (Compare): `GAME_ALL` in `render`, `gameOf`; the rescan is labelled "<name> game". The server
+  still takes at most `NV_RESCAN_MAX` (40) slips a run, the best EV first; a bigger game is not all asked.
+
+Checked: new `node scripts/rescan_game_check.js` (Chromium, no server: Tatum's game with the Knicks through its line,
+not Jokic's game at the same time nor tomorrow's Knicks game, nor a −6% slip; both pages, with and without a search),
+`node scripts/rescan_floor_check.js`, `compare_speed_check.js`, `compare_switch_check.js`, `name_filter_check.js`,
+`tab_line_cards_check.js`, `bet_seen_check.js`, `compare_line_cap_check.js`, `page_top_check.js`: all PASS.
+Not checked: on the live site with real boards (how many slips a real game sends, and soccer's and tennis's row names).
 ## 2026-12-12 session (three goals legs on Novig's soccer board, the PSG game)
 
 (Max, 12-12, after Novig paid 4.41x to 17x on Paris FC at PSG slips of PSG win + PSG Over 1.5 + a third leg: "make

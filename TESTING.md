@@ -208,6 +208,7 @@ node scripts/notes_sync_check.js
 #     (one player's props, and since 12-10 a slip of one game's lines).
 #   kalshi_game_lookup_check: an NBA game-line slip's Kalshi markets found by each leg's line key (scan_books.kalshi_nba_lines).
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
+#   rescan_game_check: with a name in the search box, a card's Rescan carries its whole game at −1% EV or better.
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 #   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
 #     box, not just its number); a Kalshi or stale price stays part of the row.
@@ -223,6 +224,7 @@ node scripts/poly_adopt_e2e.js
 node scripts/kalshi_adopt_e2e.js
 python3 scripts/kalshi_game_lookup_check.py
 node scripts/rescan_floor_check.js
+node scripts/rescan_game_check.js
 node scripts/page_top_check.js
 node scripts/price_link_check.js
 

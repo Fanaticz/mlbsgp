@@ -55,6 +55,36 @@ function rescanWorth(slips, ev) {
   const near = slips.filter(c => { const v = ev(c); return !Number.isFinite(v) || v >= RESCAN_FLOOR; });
   return near.length ? near : slips;
 }
+// A name search's Rescan prices the whole game (Max, 12-12: "make rescan rescan the whole game when i search a
+// team/player and hit rescan"). gameSlips(found, all): every slip in all on the same game as any slip in found. A slip's
+// teams are its game's ("LAL @ BOS", "PSG v Lyon", row.teams), else its player's team; two slips are on one game when they
+// share a team and start within GAME_SAME_MS. A player's slips find his opponent's through the game's own rows (a game
+// line, a pair across the two teams), so "Jokic" takes the Nuggets' and the other team's slips both. all is the tab's
+// rows before the search, so the slips the search hides are in it; the caller keeps the −1% rule (rescanWorth).
+const GAME_SAME_MS = 6 * 3600e3;
+const GAME_SPLIT = / @ | v | vs\.? /;
+const TEAMS_OF = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+function slipTeams(c) {
+  if (TEAMS_OF && TEAMS_OF.has(c)) return TEAMS_OF.get(c);
+  const out = new Set(), add = t => { t = String(t == null ? "" : t).trim(); if (t) out.add(t.toUpperCase()); };
+  const g = [c.game, c.gameName, c.player].map(x => String(x || "")).find(x => GAME_SPLIT.test(x));
+  if (g) g.split(GAME_SPLIT).forEach(add);
+  if (Array.isArray(c.teams)) c.teams.forEach(add);
+  if (!out.size) add(c.team);   // (a game row's team is its league, "NBA": only a player's own team counts)
+  if (TEAMS_OF) TEAMS_OF.set(c, out);
+  return out;
+}
+function gameSlips(found, all) {
+  const at = new Map();   // team -> the start times it was found at
+  const note = c => { for (const t of slipTeams(c)) (at.get(t) || at.set(t, []).get(t)).push(c.starts || 0); };
+  const near = (t, s) => (at.get(t) || []).some(x => !x || !s || Math.abs(x - s) < GAME_SAME_MS);
+  const inGame = c => { const s = c.starts || 0; for (const t of slipTeams(c)) if (near(t, s)) return true; return false; };
+  (found || []).forEach(note);
+  for (const c of all || []) if (slipTeams(c).size > 1 && inGame(c)) note(c);   // the game's rows bring the other team in
+  const out = (all || []).filter(inGame), have = new Set(out);
+  for (const c of found || []) if (!have.has(c)) out.push(c);
+  return out;
+}
 // (The line at the foot of the list, "1 player below min EV hidden: … · Show", is gone since 12-10, with the button
 // above: a card with no slip at Min EV is drawn only when the name filter finds it. Max: "only show all the legs if i
 // search that player".)
