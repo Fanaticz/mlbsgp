@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-12 session (a soccer ↻ reads Pinnacle again)
+
+(Max, 12-12: "Wrong lines?", then "Another example".) Compare showed Barcelona win · Both teams score: No at +10.2%,
+BTTS No fair +111 off Pinnacle, while Pinnacle's page said Yes -166 / No +139 (+153 devigged worst case). The second:
+Villarreal U6.5 corners · U10.5 total corners at +8.1%, legs -125 and -103, where Pinnacle said -134 / +102 and
+-117 / -103 (-116 and +107 fair). Not a wrong market and not a home / away swap: the match is matched by names and
+kickoff either way round. The fair values were the soccer pass's, read off Pinnacle about an hour before
+(the whole-window pass at 05:53 UTC; both matches are past Auto-scan's 8-hour near window, so only the 90-minute
+whole pass reads them). A ↻ and the server's requote round asked Novig's price again and kept every soccer leg as it
+was ("Soccer rows keep theirs: only the quote is new"), so the card said "Priced 10m ago" on an hour-old fair. The
+market moved in that hour (Kalshi's BTTS Yes on the match: 55c at 05:00 UTC, 57c at 06:00, 60c at 07:00), and the
+slips that look best are the ones whose stale legs moved the right way.
+
+- `scan.soccer_repin(c)`: a soccer row's Pinnacle legs (`sharp` true or `src` "pinnacle") read off Pinnacle again.
+  The match is found by the row's "Fav v Dog" and kickoff (`pinnacle.match`; the 3-way check where the row has the
+  favourite's win leg, none where it has not: `p_fav` None now skips it). Each leg's market is told from its stat,
+  side and words (`scan.soccer_spec`) and priced by `soccer_sharp`, BTTS by `pinnacle.btts`. Two legs: the joint at
+  the r the row had (`scan.joint_again`, the same as `refair`'s); more: moved with the legs. `fv_at` stamped. A leg
+  off the book's own price (`sharp` false) is left as it was. A line or match Pinnacle no longer lists fails the ↻
+  with the reason, instead of keeping the old fair.
+- `scan.requote` (Novig's soccer ↻) and `scan_kalshi.reprice` (Kalshi's) call it. ProphetX's soccer ↻ already built
+  the slip again off a new pass (`scan_prophetx.requote`), so it read Pinnacle again before.
+- `pinnacle.board_kept()`: `board()` kept in a temp file for 60 s, as a ↻ is one Python a slip.
+
+Not changed: how often a pass reads a match more than 8 hours out (every `NV_FAR_MIN`, 90). A row nobody ↻s still
+carries its pass's fair until the next whole pass.
+
+Checked: `python3 scripts/soccer_goals_check.py` (new part 9: the Barcelona row, Malaga at home at Pinnacle, read
+again to Pinnacle's prices with the same r; a corners row with no win leg; a line taken down; a match not listed;
+a Novig-own leg kept), `python3 scripts/builders_snapshot_check.py`, `python3 scripts/scanner_main_check.py`,
+`python3 scripts/requote_price_only_check.py`, `python3 scripts/leg_fair_check.py`, `node scripts/soccer_compare_e2e.js`,
+`node scripts/kalshi_group_e2e.js`, `python3 scripts/scope_check.py`, py_compile: PASS. Not checked: live Pinnacle
+(this container can't reach it); the prices quoted above are Max's screenshots.
+
 ## 2026-12-12 session (the book tabs' ticket says the game too)
 
 (Max, 12-12, a screenshot of the Novig tab's ticket: "Bryce Young · CAR · Sun 12:00 PM · NFL".) Compare's ticket said

@@ -134,6 +134,32 @@ def board():
     return [g for g in games.values() if g["ml"]]
 
 
+BOARD_KEEP_S = 60   # board_kept: a ↻ asks one slip after another, and the board is two large reads
+
+
+def board_kept():
+    """board(), kept in a file for BOARD_KEEP_S: the soccer ↻ (scan.soccer_repin) reads it once a slip, and the
+    server asks several slips a minute. A pass reads board() itself, live."""
+    import pickle
+    import tempfile
+    path = os.path.join(tempfile.gettempdir(), "pinnacle_soccer_board.pkl")
+    try:
+        if time.time() - os.path.getmtime(path) < BOARD_KEEP_S:
+            with open(path, "rb") as f:
+                return pickle.load(f)
+    except Exception:  # noqa: BLE001  no file, or one cut short: read it again
+        pass
+    out = board()
+    try:
+        tmp = path + f".{os.getpid()}"
+        with open(tmp, "wb") as f:
+            pickle.dump(out, f)
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001  not kept: the next ↻ reads it again
+        pass
+    return out
+
+
 BTTS = "Both Teams To Score?"
 BTTS_KEEP_S = 300   # a league's prices are read once in this long: a pass asks for one match after another
 _BTTS = {}          # Pinnacle's league id -> (when read, {(home, away, start): {"yes" / "no": (fair, price)}})
@@ -317,7 +343,8 @@ def match(games, fav, dog, start, p_fav):
             if s > best[0]:
                 best = (s, g, side)
     s, g, side = best
-    if g is None or s < 1.3 or abs(g["ml"][side][0] - p_fav) > ML_GAP:
+    # p_fav None: no 3-way check (a ↻ of a row with no win leg; the names and the kickoff still have to agree)
+    if g is None or s < 1.3 or (p_fav is not None and abs(g["ml"][side][0] - p_fav) > ML_GAP):
         return None, None
     return g, side
 

@@ -1608,6 +1608,8 @@ def reprice(c, a, read=None, memo=None):
         return college_again(c, a, read, memo)
     if NFL_Q1_SHAPE(c):   # NFL quarters and halves: both exchanges' books again, combined
         return q1_again(c, a)
+    if a.league == "soccer":   # the Pinnacle legs read off Pinnacle again (scan.soccer_repin, 12-12: they were kept)
+        return scan.soccer_repin(c)
     if a.league in OUTSIDE:
         return None
     _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 10}, signed=False)
@@ -1929,7 +1931,7 @@ def requote(c, a):
     an NBA prop with no tight Kalshi book
     is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
-    theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
+    theirs (priced off Novig; Kalshi's college books are too wide). Soccer legs are Pinnacle's, read again (scan.soccer_repin)."""
     if started(c, a.league):
         return None, "not priced again: the game has started"
     # --price-only (server.js nvPriceOnly): the row came at the live refresh's reads; only Kalshi's price is asked,

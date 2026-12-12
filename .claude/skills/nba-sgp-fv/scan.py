@@ -2403,6 +2403,92 @@ def soccer_leg_text(spec, line, names):
             "crn": f"{t} {o}{line:g} corners", "ctot": f"{o}{line:g} total corners"}[kind]
 
 
+def joint_again(j, old2, new2):
+    """Two legs' joint at their new prices, with the r that gave the joint j at the old ones."""
+    lo, hi = -0.99, 0.99
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, *old2) < j else (lo, mid)
+    return sgp.joint((lo + hi) / 2, *new2)
+
+
+def soccer_spec(L, names):
+    """A soccer row's leg as soccer_sharp reads it: ((kind, who, way, line), line), or None. Told from the leg's
+    stat, side and words (soccer_leg_text, and the corners slips' "<team> win" / "<team> U4.5 corners"): who is the
+    team its words start with, of names {"fav", "dog"}, the longer name first."""
+    kind, text, over = L.get("stat"), str(L.get("text") or ""), L.get("side") != "under"
+    line = float(L.get("line") or 0)
+    who = None
+    for k in sorted(names, key=lambda k: -len(names[k])):
+        if names[k] and text.startswith(names[k] + " "):
+            who = k
+            break
+    if kind == "ml":
+        return ((kind, who, "no" if text.endswith(" not to win") else "yes", 0.0), 0.0) if who else None
+    if kind == "dr":
+        return (("dr", None, "yes", 0.0), 0.0)
+    if kind == "btts":
+        return (("btts", None, "yes" if over else "no", 0.0), 0.0)
+    if kind == "spr":
+        return (("spr", who, "yes", line), line) if who else None
+    if kind in ("tt", "crn"):
+        return ((kind, who, "over" if over else "under", line), line) if who else None
+    if kind in ("tot", "h1", "ctot"):
+        return ((kind, None, "over" if over else "under", line), line)
+    return None
+
+
+def soccer_repin(c):
+    """A soccer row's Pinnacle legs read again off Pinnacle now, and its joint rebuilt as refair rebuilds one (two
+    legs: the r that gave the row's joint; more: the joint moved with the legs). None, or why it can't be done.
+    Max, 12-12 ("Wrong lines?"): a ↻ asked only the book's price again and kept the pass's fair values, an hour
+    old and more on a match past Auto-scan's near window. Barcelona win + BTTS No showed BTTS No at +111 while
+    Pinnacle said +149 (Kalshi's BTTS went 55c to 60c in that hour), and Villarreal U6.5 corners + U10.5 total
+    corners -125 and -103 where Pinnacle said -116 and +107: the slips that look best are the ones whose fair
+    went stale the right way. A leg off the book's own price (sharp False) is left as it was."""
+    import pinnacle
+    pins = [n for n, L in enumerate(c["legs"]) if L.get("sharp") is True or L.get("src") == "pinnacle"]
+    if not pins:
+        return None
+    fav, _, dog = str(c.get("player") or "").partition(" v ")
+    if not fav or not dog:
+        return "its match could not be told from the row"
+    names = {"fav": fav, "dog": dog}
+    specs = {n: soccer_spec(c["legs"][n], names) for n in pins}
+    if any(v is None for v in specs.values()):
+        return "a leg's market could not be told from its words"
+    win = next((c["legs"][n]["p"] for n, v in specs.items() if v[0][:3] == ("ml", "fav", "yes")), None)
+    try:
+        games = pinnacle.board_kept()
+    except Exception as e:  # noqa: BLE001
+        return f"Pinnacle didn't answer ({type(e).__name__}): its fair values were not read again"
+    game, fside = pinnacle.match(games, fav, dog, float(c.get("starts") or 0) / 1000, win)
+    if not game:
+        return "Pinnacle no longer lists this match as it was (names, kickoff or 3-way price)"
+    if any(v[0][0] == "btts" for v in specs.values()):
+        try:
+            pinnacle.btts(game)
+        except Exception:  # noqa: BLE001
+            game.setdefault("btts", None)
+    side = {"fav": fside, "dog": "away" if fside == "home" else "home"}
+    old = [L["p"] for L in c["legs"]]
+    for n, (spec, line) in specs.items():
+        sh = soccer_sharp(game, side, spec, line)
+        if not sh or not 0 < sh[0] < 1:
+            return f"Pinnacle no longer prices {c['legs'][n].get('text') or 'a leg'}"
+        c["legs"][n].update(p=sh[0], fair=sgp.american(sh[0]))
+    new = [L["p"] for L in c["legs"]]
+    if new != old:
+        j = c["j"]
+        j = joint_again(j, old, new) if len(new) == 2 else j * math.prod(new) / math.prod(old)
+        c["j"] = min(j, 0.99, min(new))
+        unrelated = math.prod(new)
+        c.update(lift=c["j"] / unrelated, unrelated_x=1 / unrelated)
+        if "legs_x" in c:
+            c["legs_x"] = 1 / unrelated
+    c["fv_at"] = time.time()
+    return None
+
 # Novig's markets the goals slips read, beside the corners slips' (one catalog call a league, as before)
 SOCCER_GOAL_TYPES = "BOTH_TEAMS_TO_SCORE,SPREAD,TEAM_TOTAL,TOTAL_1H,TOTAL_CORNERS,MONEYLINE_3_WAY_DRAW"
 SOCCER_NV_TYPE = {"dr": "MONEYLINE_3_WAY_DRAW", "tot": "TOTAL", "btts": "BOTH_TEAMS_TO_SCORE", "tt": "TEAM_TOTAL", "spr": "SPREAD", "h1": "TOTAL_1H",
@@ -3905,11 +3991,7 @@ def refair(c, league, max_spread, where=None, read=None):
 
     def again(old2, new2):
         """Two legs' joint at their new prices, with the r that gave this row's joint at the old ones."""
-        lo, hi = -0.99, 0.99
-        for _ in range(30):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if sgp.joint(mid, *old2) < c["j"] else (lo, mid)
-        return sgp.joint((lo + hi) / 2, *new2)
+        return joint_again(c["j"], old2, new2)
 
     if new != old:
         if c.get("forced"):
@@ -4101,7 +4183,8 @@ def requote(c, league, max_spread, unit, kelly, price_only_=False):
     same three-way joint, otherwise the joint scaled by the legs' move. A
     leg modelled from another line, or whose book has gone wider than it
     was (and than --max-spread), keeps its fair value, as does a college
-    leg priced off Pinnacle (a row saved before 12-9; none since). Soccer rows keep theirs: only the quote is new.
+    leg priced off Pinnacle (a row saved before 12-9; none since). A soccer row's Pinnacle legs are read off
+    Pinnacle again (soccer_repin, 12-12; before, only the quote was new).
     price_only_ (--price-only): the legs as they came, only the quote is new (price_only)."""
     if price_only_:
         price_only(c)
@@ -4112,6 +4195,10 @@ def requote(c, league, max_spread, unit, kelly, price_only_=False):
             return None, why
         if len(read) == len(c["legs"]):   # every leg read again: the row says so (fv_at, as a pass stamps it)
             c["fv_at"] = t
+    elif league == "soccer":   # the Pinnacle legs read again (soccer_repin): before 12-12 only the quote was new
+        why = soccer_repin(c)
+        if why:
+            return None, why
     if not priceable(c.get("j")):
         return None, "its fair value could not be worked out from its legs' prices"
     quote, why = novig.parlay([L["id"] for L in c["legs"]])

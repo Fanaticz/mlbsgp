@@ -244,5 +244,44 @@ got_c = {s for s, *_ in scan.soccer_goal_slips(gc, "away", find2, own=tight)}
 ok(not {"fo_to", "fu_tu", "do_to", "du_tu"} & got_c and "fnc" in got_c,
    "Pinnacle has the teams' corners but no total: the total-corners slips are not asked, not to win + corners is")
 
+# 9. A ↻ reads the Pinnacle legs again (scan.soccer_repin; Max, 12-12, "Wrong lines?": Barcelona win + BTTS No kept
+# the pass's +111 for BTTS No an hour later, when Pinnacle said +149). Pinnacle lists Malaga at home; the row says
+# "Barcelona v Malaga" (favourite first).
+two2 = lambda o, u: {"over": (o, None), "under": (u, None)}   # noqa: E731
+pg = {"home": "Malaga", "away": "Barcelona", "start": 1797096600, "league": 2196, "ml": {"home": (0.06, 1300), "away": (0.83, -500)},
+      "draw": (0.10, 900), "nowin": {"home": 0.94, "away": 0.17}, "goals": {2.5: two2(0.70, 0.30)}, "spread": {}, "h1": {},
+      "tt": {}, "corners": {("away", 6.5): two2(0.46, 0.536), ("home", 4.5): two2(0.40, 0.58)}, "ctot": {10.5: two2(0.515, 0.484)},
+      "btts": {"yes": (0.599, -166), "no": (0.395, 139)}}
+pinnacle.board_kept = lambda: [dict(pg)]
+row = {"player": "Barcelona v Malaga", "starts": 1797096600 * 1000, "j": 0.4348,
+       "legs": [{"stat": "ml", "side": "over", "line": 0.0, "p": 0.853, "text": "Barcelona win", "sharp": True},
+                {"stat": "btts", "side": "under", "line": 0.0, "p": 0.474, "text": "Both teams score: No", "sharp": True}]}
+r0 = next(x for x in [i / 1000 for i in range(-990, 990)] if sgp.joint(x, 0.853, 0.474) >= 0.4348)
+ok(scan.soccer_repin(row) is None, "soccer_repin: the row's match found at Pinnacle (Malaga at home there)")
+ok(abs(row["legs"][0]["p"] - 0.83) < 1e-9 and abs(row["legs"][1]["p"] - 0.395) < 1e-9 and row["legs"][1]["fair"] == sgp.american(0.395),
+   f"both legs at Pinnacle's price now: Barcelona win {sgp.american(0.83)}, BTTS No {sgp.american(0.395)} (was +111)")
+ok(abs(row["j"] - sgp.joint(r0, 0.83, 0.395)) < 2e-3 and row.get("fv_at"), f"the joint at the r the row had (r {r0:.2f}): {row['j']:.4f}, fv_at stamped")
+crow = {"player": "Villarreal v Rayo Vallecano", "starts": 0, "j": 0.30,
+        "legs": [{"stat": "crn", "side": "under", "line": 6.5, "p": 0.556, "text": "Villarreal U6.5 corners", "sharp": True},
+                 {"stat": "ctot", "side": "under", "line": 10.5, "p": 0.507, "text": "U10.5 total corners", "sharp": True}]}
+pg2 = dict(pg, home="Villarreal", away="Rayo Vallecano", start=0, ml={"home": (0.55, -130), "away": (0.2, 400)},
+           corners={("home", 6.5): two2(0.464, 0.536)})
+pinnacle.board_kept = lambda: [dict(pg2)]
+ok(scan.soccer_repin(crow) is None and abs(crow["legs"][0]["p"] - 0.536) < 1e-9 and abs(crow["legs"][1]["p"] - 0.484) < 1e-9,
+   "a corners slip with no win leg: matched by names and kickoff, his corners Under and the total's Under read again")
+gone = {"player": "Villarreal v Rayo Vallecano", "starts": 0, "j": 0.3,
+        "legs": [{"stat": "crn", "side": "under", "line": 5.5, "p": 0.5, "text": "Villarreal U5.5 corners", "sharp": True},
+                 {"stat": "ctot", "side": "under", "line": 10.5, "p": 0.5, "text": "U10.5 total corners", "sharp": True}]}
+ok("no longer prices" in (scan.soccer_repin(gone) or ""), "a line Pinnacle has taken down: the ↻ says so, no old fair value kept")
+other = dict(crow, player="Getafe v Celta Vigo", legs=[dict(crow["legs"][1]), dict(crow["legs"][1], line=9.5, text="U9.5 total corners")])
+why_o = scan.soccer_repin(other)
+ok("no longer lists" in (why_o or ""), f"a match Pinnacle doesn't list: the ↻ says so ({why_o})")
+own = {"player": "Barcelona v Malaga", "starts": 0, "j": 0.3,
+       "legs": [{"stat": "h1", "side": "over", "line": 0.5, "p": 0.7, "text": "1H Over 0.5", "sharp": False},
+                {"stat": "tot", "side": "over", "line": 2.5, "p": 0.6, "text": "Over 2.5", "sharp": True}]}
+pinnacle.board_kept = lambda: [dict(pg, start=0)]
+ok(scan.soccer_repin(own) is None and own["legs"][0]["p"] == 0.7 and abs(own["legs"][1]["p"] - 0.70) < 1e-9,
+   "a leg off the book's own price stays; the Pinnacle leg beside it is read again")
+
 print("PASS" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)
