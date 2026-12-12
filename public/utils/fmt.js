@@ -55,6 +55,15 @@ const teamName = (L, code) => { const T = typeof window !== "undefined" && windo
 // the game in full ("NY Knicks @ CHA Hornets"), else as it is
 const gameFull = (c, lg) => { const n = (c && c.team_names) || {}, g = String((c && c.player) || ""); if (!/ @ /.test(g)) return g;
   const L = teamLg(c, lg); return g.split(/( @ )/).map(p => n[p.trim()] || teamName(L, p.trim()) || p).join(""); };
+// The line under a player's name: his game (Max, 12-12: "Always show game"), each team by its nickname in the NBA, NFL
+// and NHL, "Panthers @ Chiefs", and by its school in college, "LSU @ Florida" (Max: "For NFL and NBA, you can just say
+// Panthers @ Chiefs. For college, say LSU @ Florida"; the school is the row's team_names, Novig's own name), off the game
+// the server names for his row (server.js nvServeGame). His team alone where no game is known; a game's own card, as before.
+const nickName = (L, code) => { const f = teamName(L, code); return f ? f.split(" ").slice(1).join(" ") : ""; };
+const gameLine = (c, lg) => { const g = String((c && c.game) || "");
+  if (!/ @ | v /.test(g) || / @ | v /.test(String(c.player || ""))) return String((c && c.team) || "");
+  const n = c.team_names || {}, L = teamLg(c, lg);
+  return g.split(/( @ | v )/).map(p => / @ | v /.test(p) ? p : (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(""); };
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);

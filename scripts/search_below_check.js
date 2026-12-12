@@ -16,15 +16,23 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const a = src.indexOf("const NV_TEAMS = require('./public/utils/teamnames.js');"), b = src.indexOf("app.get('/api/nba/novig-scan'", a);
 ok(a > 0 && b > a, 'nvNameHit found in server.js');
-const ctx = { require: m => require(m.startsWith('./') ? path.join(__dirname, '..', m) : m), nvGameName: () => '', Object, Set, Map, String, Array };
+const ctx = { require: m => require(m.startsWith('./') ? path.join(__dirname, '..', m) : m), nvGameName: () => '', nvServeGame: (lg, r) => r.game || '', Object, Set, Map, String, Array, Math };
 vm.createContext(ctx);
-vm.runInContext(src.slice(a, b) + '\nthis.nvNameHit = nvNameHit;', ctx);
+vm.runInContext(src.slice(a, b) + '\nthis.nvNameHit = nvNameHit; this.nvGameRows = nvGameRows;', ctx);
 const hit = (r, q) => ctx.nvNameHit('nba', r, q);
 ok(hit({ player: 'Paris FC v PSG', label: 'PSG win · Over 2.5' }, 'psg'), 'a soccer game by its team');
 ok(hit({ player: 'Jayson Tatum', team: 'BOS', label: '25+ PTS · 3+ 3PM' }, 'celtics'), 'a player by his team in full');
 ok(hit({ player: 'Kevin Fiala', team: 'LAK', label: '1+ PTS' }, 'los angeles'), 'by the city');
 ok(hit({ player: 'Jayson Tatum', team: 'BOS', label: '25+ PTS' }, 'tatum bos'), 'every word');
 ok(!hit({ player: 'Jayson Tatum', team: 'BOS', label: '25+ PTS' }, 'tatum knicks'), 'not where a word is missing');
+{ // the whole game (12-12: "Always show game"): Young finds his game, Kelce through it; not another game at the same time
+  const t = Date.now() + 3600e3, L = [{ league: 'nfl', r: { player: 'Bryce Young', team: 'CAR', game: 'CAR @ KC', starts: t } },
+    { league: 'nfl', r: { player: 'Travis Kelce', team: 'KC', game: 'CAR @ KC', starts: t } },
+    { league: 'nfl', r: { player: 'CAR @ KC', team: 'NFL', starts: t } },
+    { league: 'nfl', r: { player: 'Baker Mayfield', team: 'TB', game: 'TB @ NO', starts: t } }];
+  const g = ctx.nvGameRows(L, 'young');
+  ok(g.size === 3 && !g.has(L[3].r), 'nvGameRows: Young\'s game, three rows, not Mayfield\'s');
+}
 
 // 2. The All tab
 const now = Date.now(), starts = now + 3 * 3600e3;
@@ -41,6 +49,8 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === '/api/nba/novig-scan') {
     const lg = u.searchParams.get('league'), min = parseFloat(u.searchParams.get('min')) / 100, q = (u.searchParams.get('q') || '').toLowerCase();
     asked.push(lg + '|' + (u.searchParams.get('q') || ''));
+    if (lg === 'nfl') return json({ now, league: 'nfl', wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 2, done: 2, out: 0, events: [], why: {}, oldH: 1,
+      rows: [Object.assign(row('nfl', 'Bryce Young', 'CAR', 0.11), { game: 'CAR @ KC' }), Object.assign(row('nfl', 'Travis Kelce', 'KC', 0.06), { key: 'old1', game: 'CAR @ KC', at: now / 1000 - 7200 })] });
     if (lg !== 'all') return json({ now, league: lg, wide: false, rows: [], boards: [], events: [], why: {} });
     const rows = ROWS.filter(r => r.ev >= min || (q && hit(r, q)));
     return json({ now, league: 'all', wide: false, scanning: false, busy: null, rows, out: 0, oldH: 1,
@@ -78,6 +88,26 @@ const srv = http.createServer((req, res) => {
     const k1 = await keys();
     ok(k1.some(k => /k1$/.test(k)) && k1.some(k => /k2$/.test(k)) && !k1.some(k => /k3$/.test(k)), 'PSG\'s +1% and −3% slips shown, under Min EV 4: ' + JSON.stringify(k1));
     await page.close();
+
+    // 3. The NFL tab: a player's card says his game in full; a slip priced over an hour ago only while searching
+    const p3 = await browser.newPage({ viewport: { width: 900, height: 1400 } });
+    await p3.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'nfl', minev: 3 })); });
+    p3.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
+    await p3.goto(base + '/nba_scan.html');
+    await p3.waitForSelector('.pc', { timeout: 15000 }).catch(() => {});
+    await p3.waitForTimeout(1000);
+    const who = await p3.$$eval('.pc .pwho', els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
+    ok(who.some(w => /Bryce Young/.test(w) && /Panthers @ Chiefs/.test(w)), 'Young\'s card: "Panthers @ Chiefs": ' + JSON.stringify(who));
+    const has = async k => (await p3.$$eval('[data-k]', els => els.map(e => e.dataset.k))).some(x => x.endsWith('|' + k));
+    const cbb = await p3.evaluate(() => gameLine({ game: 'LSU @ FLA', player: 'Jane Doe', team: 'FLA', team_names: { FLA: 'Florida' }, board: 'cbb' }, 'cbb'));
+    ok(cbb === 'LSU @ Florida', 'college by its school: ' + cbb);
+    ok(await p3.evaluate(() => gameLine({ player: 'Jane Doe', team: 'NYK' }, 'nba')) === 'NYK', 'no game known: his team, as before');
+    ok(!(await has('old1')), 'no search: the 2-hour-old Kelce slip is hidden');
+    await p3.fill('#search', 'Young');
+    await p3.waitForTimeout(800);
+    ok(await has('old1'), 'searching Young: his game, the 2-hour-old Kelce slip too');
+    ok(!errs.length, 'no page error ' + errs.join(' '));
+    await p3.close();
   } finally { await browser.close(); srv.close(); }
   console.log(fails ? `${fails} SEARCH BELOW CHECK(S) FAILED` : 'ALL SEARCH BELOW CHECKS PASS');
   process.exit(fails ? 1 : 0);

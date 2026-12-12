@@ -1009,7 +1009,14 @@ function nvLegNotes(league, row) {
 // A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
 function nvServe(league, row, all) {
   const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvLegFresh(league, nvSeenCap(league, nvFlag(league, row)))))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
-  return Object.keys(b).length || pk ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}) : f;
+  // game: a player's game, "CAR @ KC" (Max, 12-12: "Always show game. CAR panthers @ KC Chiefs"), for the card's line
+  // under his name (nvGameName: Novig's games as last read, else the row's own Kalshi or Polymarket game code)
+  const gm = nvServeGame(league, row);
+  return Object.keys(b).length || pk || gm ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}, gm ? { game: gm } : {}) : f;
+}
+function nvServeGame(league, row) {
+  if (!row || row.game || / @ | v /.test(String(row.player || ''))) return '';
+  try { return nvGameName(league, row) || ''; } catch (_) { return ''; }
 }
 // ---- The price a Bet was offered, over the price the scans were offered (Max, 12-10: "Not consistent", Panarin 2+ PTS ·
 // Laferriere 1+ PTS on Compare at Kalshi +286 and +31.4%, $685, while his Bet had been refused twice that evening at
@@ -2163,6 +2170,31 @@ function nvNameHit(league, r, q) {
   }
   return q.split(/\s+/).filter(Boolean).every(w => hay.includes(w));
 }
+// A search shows the whole game (Max, 12-12: "Always show game", "I like the whole game"): the rows on the same game as
+// any row the name finds. The same rule as the pages' utils/slipview.js slipTeams / gameSlips: a row's teams are its game's
+// ("LAL @ BOS", "PSG v Paris FC", row.teams, the game nvServeGame names), else its player's team; one game where they share
+// a team and start within 6 hours. list: [{ league, r }]; the answer, a Set of r.
+const NV_GAME_SPLIT = / @ | v | vs\.? /;
+function nvSlipTeams(league, r) {
+  const out = new Set(), add = t => { t = String(t == null ? '' : t).trim(); if (t) out.add(t.toUpperCase()); };
+  const g = [r.game, r.player, nvServeGame(league, r)].map(x => String(x || '')).find(x => NV_GAME_SPLIT.test(x));
+  if (g) g.split(NV_GAME_SPLIT).forEach(add);
+  if (Array.isArray(r.teams)) r.teams.forEach(add);
+  if (!out.size) add(r.team);
+  return out;
+}
+function nvGameRows(list, q) {
+  const at = new Map(), T = new Map(), teams = o => { if (!T.has(o.r)) T.set(o.r, nvSlipTeams(o.league, o.r)); return T.get(o.r); };
+  const note = o => { for (const t of teams(o)) (at.get(t) || at.set(t, []).get(t)).push(o.r.starts || 0); };
+  const near = (t, s) => (at.get(t) || []).some(x => !x || !s || Math.abs(x - s) < 6 * 3600e3);
+  const inGame = o => { for (const t of teams(o)) if (near(t, o.r.starts || 0)) return true; return false; };
+  const hits = list.filter(o => nvNameHit(o.league, o.r, q));
+  hits.forEach(note);
+  for (const o of list) if (teams(o).size > 1 && inGame(o)) note(o);
+  const out = new Set(list.filter(inGame).map(o => o.r));
+  for (const o of hits) out.add(o.r);
+  return out;
+}
 app.get('/api/nba/novig-scan', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -2220,10 +2252,22 @@ app.get('/api/nba/novig-scan', (req, res) => {
     const floor = Number.isFinite(parseFloat(req.query.min)) ? parseFloat(req.query.min) / 100 : 0;
     // q: the page's name filter (Max, 12-12: "Search should always show that game/player, even if less than max EV"):
     // a row under the floor is sent too where its names hold every word of q (nvNameHit). The page filters again by its
-    // own rule (utils/fmt.js slipHit); this only keeps the answer small.
+    // own rule (utils/fmt.js slipHit); this only keeps the answer small. Every row of that game is sent too (nvGameRows;
+    // 12-12: "Always show game").
     const q = String(req.query.q || '').trim().toLowerCase().slice(0, 80);
     const boards = [], rows = [];
     let out = 0;
+    // q: the whole game of every row the name finds (nvGameRows), worked out over every board's rows first
+    let game = null;
+    if (q) {
+      const list = [];
+      for (const league of group || NV_ALL_BOARDS) {
+        if (nvKalshi(league) && !kalshiOk) continue;
+        const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`) || {};
+        for (const r of (B.rows ? B.rows.values() : [])) if (!(r.starts && r.starts <= now) && !nvLong(league, r) && !nvOut(league, r)) list.push({ league, r });
+      }
+      game = nvGameRows(list, q);
+    }
     for (const league of group || NV_ALL_BOARDS) {
       if (nvKalshi(league) && !kalshiOk) continue;
       const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k) || {};
@@ -2236,7 +2280,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
         // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
         // refresh has moved above the floor was left off All while Compare showed it (Max, 12-8: "Slip gets lost on
         // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3).
-        if (nvLegFresh(league, r).ev >= floor || (q && nvNameHit(league, r, q))) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
+        if ((game && game.has(r)) || nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
@@ -2363,7 +2407,7 @@ app.post('/api/nba/clear-rows', (req, res) => {
 });
 // Every live row of a sport's Compare boards, one line a slip, each with every book's price (Compare's list; also what
 // the NHL lines' caps are worked out from: nvLineCaps). out: rows of a player out; old: slips with no price under NV_BEST_OLD_H.
-function nvBestRows(sport, wide, now) {
+function nvBestRows(sport, wide, now, q) {
   const sp = NV_BEST[sport];
   const groups = [], bySig = new Map();
   let out = 0, old = 0;
@@ -2382,9 +2426,13 @@ function nvBestRows(sport, wide, now) {
       for (const x of sigs) bySig.set(x, g);
     }
   }
+  // q, Compare's search: the game of every slip it finds keeps its prices over NV_BEST_OLD_H old (Max, 12-12: "Always show
+  // game"; nvGameRows). The page marks them stale, as any price over 30 minutes old.
+  const baseOf = g => g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
+  const game = q ? nvGameRows(groups.map(baseOf), q) : null;
   const rows = groups.map(g => {
     // the fair value: the Novig board's row's where there is one (the Novig scanner's model), else the first's
-    const base = g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
+    const base = baseOf(g);
     const books = {};
     // the prices kept for these legs, then each board's own row (newer wins)
     for (const o of g.rows) {
@@ -2407,7 +2455,7 @@ function nvBestRows(sport, wide, now) {
         b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
     }
     // a price over NV_BEST_OLD_H hours old is not given, and a slip left with none is not listed
-    for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
+    if (!(game && game.has(base.r))) for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
     nvSeenBooks(nvSigs(base.league, base.r), books);   // a Bet's own price held over the scans' (nvSeenCap)
     if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
     const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
@@ -2459,7 +2507,7 @@ app.get('/api/nba/best', (req, res) => {
     if (has('prophetx') && !runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
     nvSaveBoards();
   }
-  const { rows, out, old } = nvBestRows(sport, wide, now);
+  const { rows, out, old } = nvBestRows(sport, wide, now, String(req.query.q || '').trim().toLowerCase().slice(0, 80));
   const status = NV_BOOKS4.filter(has).map(b => {
     const boards = nvBestOf(sp, b);
     const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});

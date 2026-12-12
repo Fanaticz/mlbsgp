@@ -761,7 +761,7 @@ function ticketOf(c) {
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
     name: teamLegs(legText(c.label), c),
-    who: [gameFull(c), c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    who: [gameFull(c), gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -866,11 +866,14 @@ function render1() {
   sb.style.visibility = nfl ? "" : "hidden";
   sb.classList.toggle("on", nfl && SLATE); sb.textContent = nfl ? slateText(sday) : "Slate";
   SLATE_OFF = sday == null ? 0 : S.rows.filter(c => !onSlate(c, sday)).length;
-  const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
-    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday) && slipHit(c, q, SPORT));   // a team by its name, nickname or city too (utils/fmt.js)
+  const base = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
+    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday));
+  // a team by its name, nickname or city too (utils/fmt.js); and every slip of the game it finds, old prices too (the
+  // server keeps them for a search: Max, 12-12, "Always show game"; utils/slipview.js gameSlips)
+  const rows = q ? gameSlips(base.filter(c => slipHit(c, q, SPORT)), base) : base;
   // a card's Rescan with a name in the search box: the whole game, those the search hides too (Max, 12-12; utils/slipview.js
   // gameSlips). The sport's rows as the list reads them, before the search; null with no search.
-  GAME_ALL = q ? S.rows.filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday)) : null;
+  GAME_ALL = q ? base : null;
   const pass = c => c._best.ev * 100 >= MINEV;
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
@@ -918,7 +921,7 @@ function render1() {
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(gameLine(cs.find(c => c.game) || h, SPORT))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
@@ -984,7 +987,7 @@ async function poll(extra) {
   if (!KEY || !KKEY) return lock("");
   pullNotes(hdr()).then(ch => { if (ch) render(); });   // the flags made or taken off on the login's other devices
   try {
-    const r = await fetch(`/api/nba/best?sport=${SPORT}${extra || ""}`, { cache: "no-store", headers: hdr() });
+    const r = await fetch(`/api/nba/best?sport=${SPORT}${Q ? "&q=" + encodeURIComponent(Q) : ""}${extra || ""}`, { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
     if (!r.ok) { document.getElementById("status").textContent = j.error || `error ${r.status}`; }
@@ -1203,7 +1206,9 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
     drawTicket();
   }
   poll(); }; });
-document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
+// (a search asks again as the typing stops: the server keeps the old prices of the game it finds)
+let SEARCH_T = 0;
+document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); clearTimeout(SEARCH_T); SEARCH_T = setTimeout(() => poll(), 400); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 const sortEl = document.getElementById("sort");
 sortEl.value = SORT;

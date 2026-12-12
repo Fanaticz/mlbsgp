@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-12 session (a player's card says his game; a search shows the whole game, old prices too)
+
+(Max, 12-12, a screenshot of the Novig NFL tab, cards "Bryce Young · CAR · Sun 12:00 PM": "Always show game. CAR panthers
+@ KC Chiefs"; "For NFL and NBA, you can just say Panthers @ Chiefs. For college, say LSU @ Florida"; "Like curry on
+should say Warriors @ Nuggets. Bottom one is fine"; and "I like the whole game".)
+
+- The line under a player's name is his game: "Warriors @ Nuggets · Sat 7:05 PM". Nicknames in the NBA, NFL and NHL
+  (`utils/teamnames.js` less its code), the school in college (the row's `team_names`, Novig's own name: "LSU @ Florida").
+  A game's own card ("MIL Bucks @ MEM Grizzlies") is as it was. `server.js nvServeGame` puts the game on every row it
+  serves (`nvGameName`: Novig's games as last read, else the row's Kalshi or Polymarket game code); `utils/fmt.js
+  gameLine`, `nickName`; `public/nba_scan.html` (ncard, kcard) and `public/best.html` (the card and the ticket's line).
+  Where no game is known, his team alone, as before.
+- A name search shows the whole game: every slip of every game it finds, both teams' players and the game's lines, and
+  slips last priced over an hour ago too (their age in amber; "Rescan first" on them). `utils/slipview.js gameSlips` on
+  the book tabs and Compare; the All tab's and Compare's answers carry the game's rows (`server.js nvGameRows`,
+  `nvSlipTeams`; Compare's `/api/nba/best?q=` keeps the old prices of the game it finds). With no search, nothing changes.
+
+Checked: `node scripts/search_below_check.js` (new parts: `nvGameRows` finds Young's game and not another at the same time;
+Young's card says "Panthers @ Chiefs"; college "LSU @ Florida"; a 2-hour-old slip of his game shown only while
+searching), `rescan_game_check.js` (the search now shows Tatum's whole game), `compare_speed_check.js` (a name typed
+shows his game's four cards, was his card alone), `rescan_floor_check.js`, `name_filter_check.js`, `bet_seen_check.js`,
+`tab_line_cards_check.js`, `kalshi_group_e2e.js`, `fetch_pm_check.js`, `compare_switch_check.js`,
+`compare_unders_check.js`, `soccer_compare_e2e.js`, `nfl_compare_e2e.js`, `novig_alerts_check.js`: all PASS.
+Not checked: on the live site. Whether every board's player rows get a game (Novig's games list must have been read;
+ProphetX's rows have no game code of their own), and college player rows' school names.
+
 ## 2026-12-12 session (a name search on the All tab shows the name's slips under Min EV)
 
 (Max, 12-12, a screenshot of the Novig All tab: "PSG" with Min EV 4, "No combo for that name.": "Search should always

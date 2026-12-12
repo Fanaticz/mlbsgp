@@ -83,7 +83,8 @@ const srv = http.createServer((req, res) => {
     // the name filter still finds a folded player's slips, the below-min ones too
     await page.fill('#search', 'Number77 ');
     await page.waitForTimeout(200);
-    ok(await page.$$eval('#rows .pc', e => e.length) === 1, 'a name typed: his card alone');
+    // (his whole game since 12-12, "Always show game": his team T17's four players, 17, 47, 77 and 107)
+    ok(await page.$$eval('#rows .pc', e => e.length) === 4, 'a name typed: his game\'s cards, his team\'s four players');
     await page.evaluate(() => { const h = document.querySelector('#rows .pc'); if (h.classList.contains('shut')) h.click(); });
     ok(await page.$$eval('#rows .row.slip', e => e.length) === 20, 'open, it lists his 20 slips, those under Min EV too');
     ok(!errs.length, `no page error (${errs.join('; ') || 'none'})`);

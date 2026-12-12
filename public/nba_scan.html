@@ -1224,7 +1224,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(gameLine(head, LEAGUE))}${head.starts ? (gameLine(head, LEAGUE) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.on, last, lo));
@@ -1590,7 +1590,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(gameLine(head, LEAGUE))}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -2165,8 +2165,10 @@ function render() {
   // A row last priced over OLD_H hours ago falls off the board completely (Max, 12-03: dimmed 7 h old plays still sat
   // on the board). The limit is Compare's (Max, 12-8: "One app. One rule"): the server's COMPARE_MAX_AGE_H, sent as oldH; an hour, as before, while the server sends none.
   const OLD_H = S.oldH > 0 ? S.oldH : 1;
-  const live = S.rows.filter(c => !(c.at && nowMs / 1000 - c.at > OLD_H * 3600));
-  const aged = S.rows.length - live.length;
+  // A search shows them all, old ones too, with their age in amber (Max, 12-12: "Always show game. CAR panthers @ KC Chiefs").
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const fresh = S.rows.filter(c => !(c.at && nowMs / 1000 - c.at > OLD_H * 3600));
+  const aged = q ? 0 : S.rows.length - fresh.length, live = q ? S.rows : fresh;
   // A bet whose slip the board does not price now is not drawn here (Max, 12-8: "I don't think I care to show my slips
   // if they aren't priced out. It clogs up the board"). It is on My bets; the card of its name still says what is in.
   const onBoard = new Set(S.rows.filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
@@ -2194,10 +2196,11 @@ function render() {
   un.style.display = gone ? "" : "none";
   un.textContent = `Unhide ${gone}`;
   const plays = all.filter(c => c.ev * 100 >= MINEV);
-  const q = document.getElementById("search").value.trim().toLowerCase();
   let rows = all;
   GAME_ALL = q ? all : null; RPCARDS.clear();   // (a card's Rescan, searching: its whole game)
-  if (q) rows = rows.filter(c => slipHit(c, q, LEAGUE));   // a team by its name, nickname or city too, as Compare (utils/fmt.js)
+  // a team by its name, nickname or city too, as Compare (utils/fmt.js); and every slip of the game it finds (Max, 12-12:
+  // "Always show game", "I like the whole game"; utils/slipview.js gameSlips): "Tatum" shows both teams' slips and the lines
+  if (q) rows = gameSlips(rows.filter(c => slipHit(c, q, LEAGUE)), all);
   // (No kind filter: Max, 12-8, "Don't care about pairs drop down. Never use".)
   // One card per player (or match). Its head is his main-line Points + Threes
   // row, the price everything else hangs off; his other rows fold under a

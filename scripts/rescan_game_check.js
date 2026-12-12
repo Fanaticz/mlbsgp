@@ -84,8 +84,8 @@ const srv = http.createServer((req, res) => {
     await page.fill('#search', 'Tatum');
     await page.waitForTimeout(600);
     const cards = await page.$$eval('button[data-rp]', els => els.map(e => e.dataset.rp));
-    ok(JSON.stringify(cards) === JSON.stringify(['n|jayson tatum']), 'the search shows Tatum alone: ' + JSON.stringify(cards));
-    const title = await page.$eval('button[data-rp]', e => e.title);
+    ok(cards.includes('n|jayson tatum') && !cards.includes('n|nikola jokic'), 'the search shows Tatum\'s game, not Jokic\'s (12-12: "Always show game"): ' + JSON.stringify(cards));
+    const title = await page.$eval('button[data-rp="n|jayson tatum"]', e => e.title);
     ok(/every slip of this game/.test(title), 'its title says the whole game: ' + title);
     await page.click('button[data-rp="n|jayson tatum"]');
     await page.waitForTimeout(2500);
