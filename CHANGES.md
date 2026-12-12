@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-12 session (the ticket's four boxes one width)
+
+(Max, 12-12, a phone's ticket on Compare: "Squares at top are different sizes. 11% doesn't fit".) The Fair, price, EV and
+Stake boxes were 1 : 1.4 : 1 : 1 wide, and "+11.0%" ran out of the EV box. Now four of one width, and on a phone the
+number is sized to the box (`public/utils/slipview.css .tkst`: every tab's ticket and Compare's).
+
+Checked: Compare at 390 px in Chromium, an NFL slip at +11.0% and $441: the four boxes 81 px each, every number inside its
+box; `node scripts/compare_speed_check.js`, `node scripts/page_top_check.js`: PASS. Not checked: on an iPhone.
+
 ## 2026-12-12 session (a player's card says his game; a search shows the whole game, old prices too)
 
 (Max, 12-12, a screenshot of the Novig NFL tab, cards "Bryce Young · CAR · Sun 12:00 PM": "Always show game. CAR panthers

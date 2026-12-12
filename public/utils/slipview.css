@@ -74,11 +74,14 @@
 .tk .tkn { font-size:20px; font-weight:700; line-height:1.25; margin-top:4px; }
 .tk .tks { color:var(--muted); font-size:13px; margin-top:2px; }
 /* the book's box is the widest: its logo and name stay on one line (Max, 12-8, of ProphetX on two: "make Px on one line") */
-.tk .tkst { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:14px; }
+/* four boxes of one width (Max, 12-12, a phone's ticket: "Squares at top are different sizes. 11% doesn't fit"); the number
+   is sized to the box, so "+11.0%" and "$1,234" fit on a phone */
+.tk .tkst { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:14px; }
 .tk .tkst > div { background:var(--panel); border-radius:8px; padding:9px 9px 10px; min-width:0; }
 .tk .tkst .k { display:block; color:var(--muted); font-size:10px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tk .tkst .k .logo.vlg { width:13px; height:13px; margin-right:4px; }
-.tk .tkst b { display:block; font-size:18px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tk .tkst b { display:block; font-size:18px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:clip; }
+@media (max-width:760px) { .tk .tkst { gap:6px; } .tk .tkst > div { padding:8px 7px 9px; } .tk .tkst b { font-size:clamp(13px, 4.1vw, 18px); letter-spacing:-.01em; } }
 .tk .tkst small { display:block; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tk .tkst .pos { color:var(--pos); } .tk .tkst .neg { color:var(--neg); }
 .tk .tkp { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; color:var(--muted); font-size:13px; }
