@@ -1538,9 +1538,10 @@ function pcRe(card, slips) {
     ` title="${mine ? "Stop pricing his slips" : GAME_ALL ? "Price every slip of this game again, those the search hides too: today’s leg prices and a new quote for each" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
-// (the Rescan prices every slip of the card, those under Min EV too: Max, 12-8, "a rescan should scan the whole player";
-// but only those at −1% or better: Max, 12-9, utils/slipview.js rescanWorth)
-const pcChev = (card, slips, every) => (slips && RPCARDS.set(card, every || slips), `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, rescanWorth(every || slips)) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`);
+// (the Rescan prices the slips the card shows, at −1% or better (Max, 12-9, utils/slipview.js rescanWorth): not its folded
+// slips under Min EV, since 12-12 (Max, a card rescanning 7/9 with two shown: "Don't always rescan everything. Just when
+// game is searched"; it was every slip of the card, 12-8). With a name searched, its whole game (gameKeys).)
+const pcChev = (card, slips, every) => (slips && RPCARDS.set(card, every || slips), `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, rescanWorth(slips)) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`);
 let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
 async function requoteCard(card, keys) {
   if (PRUN) { PRUN.stop = true; return; }

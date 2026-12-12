@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-12 session (a card's Rescan with no search: only the slips it shows)
+
+(Max, 12-12, the Novig CBB tab with no search, Wisconsin @ Villanova's card showing two slips and its Rescan at "7/9":
+"Don't always rescan everything. Just when game is searched.") With no search a card's Rescan took every slip of the
+card, those folded under Min EV too (12-8, "a rescan should scan the whole player"), at −1% or better. Now it takes only
+the slips the card shows (those under Min EV where it shows nothing else), still at −1% or better. With a name searched
+it is the whole game, as before. `public/nba_scan.html pcChev` (`rescanWorth(slips)`, not `every`), `public/best.html`
+(`rsBtn` gets `d.slips`, else `d.below`).
+
+Checked: `node scripts/rescan_floor_check.js` (Brunson at Min EV 3: his one shown slip, not the folded +0.5% and −0.8%),
+`rescan_game_check.js`, `compare_speed_check.js`, `search_below_check.js`, `tab_line_cards_check.js`: PASS. Not checked: live.
+
 ## 2026-12-12 session (a stopped whole Novig pass no longer counts as one)
 
 (Max, 12-12, Novig NBA tab, "Curr" searched: Curry's Warriors @ Cavaliers slips at "65m ago" and "6h ago" while the

@@ -63,7 +63,8 @@ const srv = http.createServer((req, res) => {
     await page.waitForTimeout(500);
     const keys2 = await page.$$eval('button[data-rp]', els => Object.fromEntries(els.map(e => [e.dataset.rp, JSON.parse(e.dataset.keys)])));
     const bk = keys2[card('Jalen Brunson')] || [];
-    ok(bk.join(',') === 'nba|k1,nba|k2,nba|k3', "Brunson's Rescan: his three slips at −1% or better, not −3% and −12%: " + JSON.stringify(keys2));
+    // (12-12, "Don't always rescan everything": the slips the card shows, at Min EV 3 his 8% one; not the folded +0.5% and −0.8%)
+    ok(bk.join(',') === 'nba|k1', "Brunson's Rescan: the slip his card shows, not those folded under Min EV: " + JSON.stringify(keys2));
     await page.close();
   } finally { await browser.close(); srv.close(); }
   console.log(fails ? `${fails} RESCAN FLOOR CHECK(S) FAILED` : 'ALL RESCAN FLOOR CHECKS PASS');

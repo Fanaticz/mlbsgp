@@ -608,6 +608,8 @@ function rsLine() {
   if (R.done) return `<span class="rsl"${why}>${esc(R.label)}: ${R.ok} rescanned${R.fail ? `, ${R.fail} not` : ""} · ${ago(serverNow() - R.done, "ago")}</span>`;
   return `<span class="rsl"${why}><b>${esc(R.label)} ${Math.min(R.i + 1, R.total)}/${R.total}</b>${R.cwho ? " · " + esc(R.cwho) : ""}${R.fail ? ` · ${R.fail} not` : ""}</span>`;
 }
+// (cs: the slips the card shows, not its folded ones under Min EV: Max, 12-12, "Don't always rescan everything. Just when
+// game is searched"; with a name searched the press takes the whole game, gameOf)
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = cs.filter(c => rsWhere(rk(c))).length;
@@ -922,7 +924,7 @@ function render1() {
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(gameLine(cs.find(c => c.game) || h, SPORT))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
-      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
