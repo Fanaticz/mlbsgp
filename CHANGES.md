@@ -1,5 +1,38 @@
 # Changes
 
+
+## 2026-12-12 session (every game-line leg on the live refresh: NFL quarters and first TD, lines Novig doesn't list, NHL)
+
+(Max, 12-12, on "TEN wins 1Q · TEN scores first TD" on Kalshi, its 1Q leg off Polymarket alone: "Why does it not use FV
+from Kalshi for q1", "I though the FV always updates based on websocket", "It should cover ALL FVs".) The one-minute
+refresh keyed a game line only by Novig's outcome id (`legFair.legKey`). Novig lists no quarter and no first TD, so every
+NFL 1Q / 1H / first-TD leg on Kalshi's and Polymarket's boards (and the NBA's 1Q, and any exchange line with no Novig
+outcome) was never priced again: its fair was the pass's read, and the 20-minute stale rule (`nvStaleLeg`) skipped it.
+- `legFair.js` `exMarket`, `legKey`: such a leg (NBA, NFL, NHL; game-line kinds only) is keyed `sport|o|k:<ticker>:y|n`,
+  else `sport|o|p:<slug>:y|n`, Kalshi's first, so the same leg on both boards is one key. `leg_refresh.price_line`
+  already priced a line with no Novig id off the exchanges' feeds (`line_fair`). College lines are left as they are: their
+  refresh reads only the pass's books, and a rung on the curve has `L.from`.
+- `builds.q1_options`: the other exchange's market goes on the leg (`L.ex`) whether or not Novig has the line, so the
+  refresh reads Kalshi's and Polymarket's books on it together.
+- `kalshi_live.py` `LINES`: the feed now watches `NFL_Q1_SERIES` (1Q winner, spread, total, first TD team, 1H team
+  total; they were read by REST only). `poly_live.py` `LINES["nfl"]`: Polymarket's quarter, half and first-TD markets,
+  watched only where a board holds the leg (`LINES_ALWAYS["nfl"]` stays the full-game and 1H lines).
+- `server.js` `LEG_LIVE_LINES` gains NHL (leg_refresh already priced NHL lines): a price-only ↻ and the stale rule now
+  cover them.
+- What this means on the boards: these legs now move with the books every minute, and a slip whose leg has had no tight
+  book for 20 minutes is hidden until one comes back, as every other leg is.
+
+**Checked:** `leg_fair_check.js` (7 new: one key for a 1Q leg on both boards, a No its own key, Polymarket alone, a Novig
+line unchanged, no college or double-double key), `leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`,
+`price_line` by hand on a 1Q leg with made-up feed books (priced off kalshi+polymarket), `kalshi_live_check.py`,
+`poly_live_check.py`, `book_lists_check.py`, `nfl_q1_check.py`, `requote_price_only_check.py`, `fv_books_check.js`,
+`bet_seen_check.js`, `scanner_main_check.py`, `px_builds_check.py`, `builders_snapshot_check.py --update` (166
+differences, every one a leg's new `ex` on an NFL quarter / half / first-TD leg; nothing else moved), `scope_check.py`,
+`py_compile`.
+**Not checked:** the live feeds (this container can't reach Kalshi or Polymarket): whether Kalshi takes the extra
+series on its subscription, whether Polymarket's quarter markets' slugs on the boards are the ones its feed names, and how
+many NFL quarter slips the stale rule hides on a real Sunday.
+
 ## 2026-12-12 session (taps and typing quick with 4,450 slips)
 
 (Max, 12-12, a second recording, the Kalshi NFL tab with 4,450 slips priced and a pass running: "Still a little slow.

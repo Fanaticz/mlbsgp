@@ -59,7 +59,10 @@ URL = os.environ.get("POLY_WS_URL") or "wss://api.polymarket.us/v1/ws/markets"
 LEAGUES = ("nba", "nfl", "nhl", "cbb", "cfb")   # nhl since 12-9 (Max: "Add Polymarket websocket for nhl")
 # The props the scanners read, by sport, and the game lines (watched, not indexed: the boards' legs carry their slugs).
 PROPS = {"nba": dict(P.TYPES, **P.STOCK_TYPES), "nfl": P.NFL_TYPES, "nhl": P.NHL_TYPES}
-LINES = {"nba": P.NBA_LINES, "nfl": P.NFL_LINES, "nhl": P.NHL_LINES, "cbb": P.CBB_LINES, "cfb": P.CFB_LINES}
+# The NFL's quarters, halves and first TD (Q1_TYPES' game markets, not its player ones) are read too, but watched only
+# where a board holds the leg (12-12, Max: "It should cover ALL FVs"): LINES_ALWAYS keeps the NFL's to NFL_LINES.
+NFL_Q1_LINES = {t: k for t, k in P.Q1_TYPES.items() if not t.startswith("football_player_") and t not in P.NFL_LINES}
+LINES = {"nba": P.NBA_LINES, "nfl": dict(P.NFL_LINES, **NFL_Q1_LINES), "nhl": P.NHL_LINES, "cbb": P.CBB_LINES, "cfb": P.CFB_LINES}
 SPORTS = ("nba", "nfl", "nhl")   # the index's sports
 # Game lines watched whether or not a board holds them (Max, 12-9: "All FVs should be the same way. Use the
 # websockets live feed and a blend based on liquidity"; "For CBB main lines, use the other 3"): every board prices a
@@ -67,7 +70,7 @@ SPORTS = ("nba", "nfl", "nhl")   # the index's sports
 # book has to be here before a leg is. Only a line near even money, which is where the boards put a leg (the far
 # alternates are most of a game's markets: 12-5, 12,500 markets watched and the connection closed every minute),
 # College basketball's and football's too ("Fix cfb too"), every kind the college boards read ("Let's add those").
-LINES_ALWAYS = {"nba": None, "nfl": None, "nhl": None, "cbb": None, "cfb": None}   # league -> its kinds (None: all)
+LINES_ALWAYS = {"nba": None, "nfl": set(P.NFL_LINES.values()), "nhl": None, "cbb": None, "cfb": None}   # league -> its kinds (None: all)
 NEAR = (0.15, 0.85)   # a line's listed bid and ask must both be there, with their middle inside this
 
 

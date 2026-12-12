@@ -16,8 +16,8 @@ upgrade is signed as a REST call is: timestamp + "GET" + "/trade-api/ws/v2". KAL
 
 What it watches: the open markets, on games not started, of every series the scanners read. Player props (NBA,
 NFL, NHL) are indexed by player, stat and line; game lines (NBA, NFL, NHL, college football and basketball: every series a college board reads, since 12-9) are
-watched but not indexed, since the boards' legs carry their tickers. Not watched (LINES), so read by REST: the NFL's
-first quarter, first-touchdown team and first-half team total (NFL_Q1_SERIES but the first-half winner).
+watched but not indexed, since the boards' legs carry their tickers. The NFL's first quarter, first-touchdown team and
+first-half team total (NFL_Q1_SERIES) too since 12-12, so the one-minute refresh prices those legs live.
 The list is read again from Kalshi's REST listing (no
 key) every KALSHI_LIVE_REFRESH_S (60): new markets are added to the subscription, closed or started ones dropped.
 
@@ -64,7 +64,8 @@ PROPS = {"nba": dict(sk.SERIES, **sk.STOCK_SERIES, **sk.NEST_SERIES, **sk.DD_SER
 # The game lines they read: watched, not indexed.
 LINES = list(dict.fromkeys(list(sk.NBA_GAME_SERIES) + list(sk.LINE_SERIES) + list(sk.NFL_LINE_SERIES)
                            + list(sk.CBB_SERIES) + list(sk.CFB_SERIES)
-                           + list(sk.NHL_LINE_SERIES)))   # NHL's since 12-9: every book's NHL line is priced off this feed (game_lines.feed_lines)
+                           + list(sk.NHL_LINE_SERIES)   # NHL's since 12-9: every book's NHL line is priced off this feed (game_lines.feed_lines)
+                           + list(sk.NFL_Q1_SERIES)))   # the NFL's quarters, first TD team, 1H team total (12-12: "It should cover ALL FVs")
 PROP_OF = {s: (sport, stat) for sport, ss in PROPS.items() for s, stat in ss.items()}
 ALL_SERIES = list(PROP_OF) + [s for s in LINES if s not in PROP_OF]
 

@@ -856,7 +856,7 @@ function nvBetRow(league, row) {
 //     every page.
 // opt.reread (the Pikkit button: Max, 12-3, "i think pikkit button should do that") always reads the legs again.
 const LEG_LIVE_MAX_S = Number(process.env.LEG_LIVE_MAX_S) > 0 ? Number(process.env.LEG_LIVE_MAX_S) : Math.max(180, 3 * LEG_REFRESH_MS / 1000);
-const LEG_LIVE_PROPS = ['nba', 'nfl', 'nhl'], LEG_LIVE_LINES = ['nba', 'nfl', 'cbb', 'cfb'];   // leg_refresh.py: LEAGUE; EXCHANGE_LINES + COLLEGE
+const LEG_LIVE_PROPS = ['nba', 'nfl', 'nhl'], LEG_LIVE_LINES = ['nba', 'nfl', 'nhl', 'cbb', 'cfb'];   // leg_refresh.py: LEAGUE; EXCHANGE_LINES + COLLEGE (NHL's lines since 12-12)
 // A leg's own last read (seconds): its read_at, else the row's "at" (legFair's legAt).
 const NV_LEG_STALE_S = Math.max(60, Number(process.env.LEG_STALE_S) || 20 * 60);
 const nvLegReadAt = (L, row) => Number(L && L.read_at) || Number(row && row.at) || 0;

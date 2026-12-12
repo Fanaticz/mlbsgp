@@ -205,4 +205,16 @@ ok(F.legPlayer(hh.legs[0], hh, 0) === 'Jack Hughes' && F.legPlayer(hh.legs[1], h
 ok(F.legKey('nhl', hh.legs[1], hh, 1) === 'nhl|luke hughes|pts|0.5', '... Luke\'s leg is kept under Luke');
 ok(F.legPlayer(hh.legs[1], Object.assign({}, hh, { legs: hh.legs.concat([{ stat: 'g', line: 0.5, text: 'Hughes 1+ G' }]) }), 1) === null, '... three legs on the two: not told, so not priced again');
 
+// a game line Novig doesn't list (12-12, Max: "It should cover ALL FVs"; TEN wins 1Q sat at its pass's read): keyed by
+// the exchange's market and side, Kalshi's first, so the refresh prices it and a leg on both boards is one key
+const kq = { stat: 'q1win', line: 0, yes: true, id: 'KXNFL1Q-26DEC14TENDET-TEN', ex: { polymarket: { id: 'pm-q1-ten', yes: true } } };
+const pq = { stat: 'q1win', line: 0, sell: false, yes: true, id: 'pm-q1-ten', ex: { kalshi: { id: 'KXNFL1Q-26DEC14TENDET-TEN', yes: true } } };
+ok(F.legKey('nfl', kq, {}, 0) === 'nfl|o|k:KXNFL1Q-26DEC14TENDET-TEN:y' && F.legKey('nfl', pq, {}, 0) === F.legKey('nfl', kq, {}, 0), 'a 1Q winner on Kalshi\'s and Polymarket\'s boards: one key, Kalshi\'s ticker');
+ok(F.keySide(F.legKey('nfl', kq, {}, 0), kq) === 'x', '... kept as a game line (side x)');
+ok(F.legKey('nfl', { stat: 'q1cov', line: 0.5, yes: false, id: 'KXNFL1QSPREAD-26DEC14TENDET-DET0' }, {}, 0) === 'nfl|o|k:KXNFL1QSPREAD-26DEC14TENDET-DET0:n', '... a No on Kalshi\'s market is its own key');
+ok(F.legKey('nfl', { stat: 'ftd', line: 0, sell: true, id: 'pm-ftd-ten' }, {}, 0) === 'nfl|o|p:pm-ftd-ten:n', '... Polymarket alone: its slug, a sold side n');
+ok(F.legKey('nfl', { stat: 'cover', line: 2.5, nv: '0a1b2c3d-0000-4000-8000-000000000001', id: 'KXNFLSPREAD-X' }, {}, 0) === 'nfl|o|0a1b2c3d-0000-4000-8000-000000000001', '... a line with a Novig outcome keeps Novig\'s key');
+ok(F.legKey('cbb', { stat: 'cover', line: 9.5, yes: true, id: 'KXNCAAMBSPREAD-X' }, {}, 0) === '', '... not a college line (its refresh reads only the pass\'s books)');
+ok(F.legKey('nba', { stat: 'dd', line: 0.5, yes: true, id: 'KXNBADD-X' }, {}, 0) === '', '... not a prop kind the key doesn\'t know (a double-double)');
+
 console.log(`leg_fair_check: ${n} checks · PASS`);

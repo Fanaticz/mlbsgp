@@ -54,10 +54,32 @@ const outcome = L => (typeof L.nv === 'string' && UUID.test(L.nv) ? L.nv : typeo
 // A leg's key ('' where it isn't kept), and the side it is kept under. A player's prop: sport|player|stat|line, its
 // side over or under. A game line, every sport (Max, 12-5: "And cbb. And cfb. Stop saying just one sport"):
 // sport|o|Novig's outcome id, which is one side of one line, kept as side "x".
+// A game line Novig doesn't list (the NFL's quarters, first touchdown team and first-half team total; the NBA's first
+// quarter; a Kalshi or Polymarket line on no Novig outcome) is keyed by the exchange's own market and side instead:
+// sport|o|k:<Kalshi ticker>:y|n, else sport|o|p:<Polymarket slug>:y|n, Kalshi's first so a leg on both boards is one key
+// (Max, 12-12: "I though the FV always updates based on websocket", "It should cover ALL FVs": TEN wins 1Q sat at the
+// pass's read). NBA, NFL and NHL only: a college leg's refresh reads only the books its pass attached (L.ex), and a
+// rung priced along the curve has L.from, so it is never keyed.
+const EX_SPORTS = new Set(['nba', 'nfl', 'nhl']);
+const EX_KINDS = /^(cover|tot|over|tt|ml|win|ftd|h[12][a-z]*|q[1-4][a-z]*)$/;
+const exYN = y => (y === false ? 'n' : 'y');
+function exMarket(L) {
+  const id = typeof L.id === 'string' ? L.id : '', ex = L.ex && typeof L.ex === 'object' ? L.ex : {};
+  if (/^KX[A-Z0-9]/.test(id)) return `k:${id}:${exYN(L.yes)}`;
+  if (ex.kalshi && typeof ex.kalshi.id === 'string' && ex.kalshi.id) return `k:${ex.kalshi.id}:${exYN(ex.kalshi.yes)}`;
+  if (id && typeof L.sell === 'boolean' && !UUID.test(id)) return `p:${id}:${L.sell ? 'n' : 'y'}`;
+  if (ex.polymarket && typeof ex.polymarket.id === 'string' && ex.polymarket.id) return `p:${ex.polymarket.id}:${exYN(ex.polymarket.yes)}`;
+  return '';
+}
 function legKey(sport, L, row, i) {
   const st = String(L.stat || ''), ln = Number(L.line);
   if (!sport || L.line == null || !Number.isFinite(ln)) return '';
-  if (!STATS.has(st)) { const o = outcome(L); return o ? `${sport}|o|${o}` : ''; }
+  if (!STATS.has(st)) {
+    const o = outcome(L);
+    if (o) return `${sport}|o|${o}`;
+    const m = EX_SPORTS.has(sport) && EX_KINDS.test(st) ? exMarket(L) : '';
+    return m ? `${sport}|o|${m}` : '';
+  }
   const who = legPlayer(L, row, i);
   return who ? `${sport}|${norm(who)}|${st}|${ln}` : '';
 }

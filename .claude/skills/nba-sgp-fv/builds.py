@@ -870,10 +870,12 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
              "id": r["ticker"], "event": r["event"], "src": f[2], "fvb": names, "text": text}
         if n and n[1 if yes else 2]:
             L["nv"] = n[1 if yes else 2]
-            ob = (books or BOOK.nfl_q1_books)[1]
-            if orow and orow.get("ticker") and BOOK.name in ("kalshi", "polymarket") and ob in ("kalshi", "polymarket"):
-                import game_lines
-                L["ex"] = {ob: game_lines.feed_id(ob, orow, yes)}
+        # the other exchange's market, with or without Novig's (a quarter, the first TD: Novig lists neither), so the
+        # one-minute refresh reads both books off their feeds (legFair keys such a leg by its Kalshi ticker; 12-12)
+        ob = (books or BOOK.nfl_q1_books)[1]
+        if orow and orow.get("ticker") and BOOK.name in ("kalshi", "polymarket") and ob in ("kalshi", "polymarket"):
+            import game_lines
+            L["ex"] = {ob: game_lines.feed_id(ob, orow, yes)}
         opts.append(L)
     if kind == "ftd":
         add(team, True, f"{team} scores first TD", 0.0)
