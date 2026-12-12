@@ -1230,6 +1230,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     live = false;
     clearTimeout(timer);
     if (own) kSet(league, null); else { NV_RUN = null; NV_LAST_END = Date.now(); }
+    nvFarEnd(B, ok);   // a whole Auto-scan pass counts only if it ran to its end
     if (onKalshi && !nvPoly(league) && stopped) NV_KQUEUE = [];   // Stop ends the boards still queued behind this one
     if (stopped && !ok) {
       // Stopped from the page: rows it priced are kept, and rows it didn't
@@ -1912,6 +1913,12 @@ const nvCycleLast = B => Math.max(B.started || 0, B.finished || 0, B.stopped || 
 // (no game that near, and its whole pass not due). farAt: when its last whole pass began; games: Novig's open games
 // ({ starts } in ms), null when they could not be read (then the whole window, as before). Checked by
 // scripts/novig_near_check.js.
+// A Novig board's pass has ended (ok: ran to its end): a whole pass (B.farTry, its start) now counts as the board's
+// last whole pass. Stopped, killed or failed, it doesn't, and the board's next Auto-scan turn prices the whole window.
+function nvFarEnd(B, ok) {
+  if (B.farTry && ok) B.farAt = B.farTry;
+  B.farTry = 0;
+}
 function nvNearPlan(farAt, games, end, now, nearMs, farMs) {
   const near = now + nearMs;
   if (!games || now - (Number(farAt) || 0) >= farMs || (end && end <= near)) return { whole: true, before: end };
@@ -1952,7 +1959,11 @@ function nvCycleTick(first) {
     // boards that have. Rows past the near cut are left as they are by a near pass (startNovigScan's `before`).
     const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, NV_FAR_MS);
     if (plan.rest) { B.idle = now2; return; }
-    if (plan.whole) B.farAt = now2;
+    // A whole pass counts (B.farAt) only once it has run to its end (nvFarEnd). It used to count at its start, so one
+    // stopped part-way (Stop, a change of Auto-scan's sports, a redeploy) left the slips it hadn't reached at their
+    // last whole pass's prices for 90 more minutes: near passes don't reach a game 8+ hours out (Max, 12-12, Curry's
+    // 7 PM slips "6h ago" while NBA said "3m ago": the 13:06 UTC whole pass was stopped at 638 of 1,243 slips).
+    B.farTry = plan.whole ? now2 : 0;
     startNovigScan(league, C.wide, [], true, plan.before, NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, now2) + 86400000 : 0);
   });
 }

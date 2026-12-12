@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-12 session (a stopped whole Novig pass no longer counts as one)
+
+(Max, 12-12, Novig NBA tab, "Curr" searched: Curry's Warriors @ Cavaliers slips at "65m ago" and "6h ago" while the
+Scanner said NBA "3m ago": "Why nba scan happened by these 65 minutes".) Railway's log: a whole NBA pass ran to its end at
+08:09 UTC; the next whole one started 13:06 and was stopped at 13:17 with 638 of 1,243 slips asked (it asks the last
+pass's best rows first, so Curry's +EV 26+ slips were among them: "65m ago"); the rest kept their 08:09 prices ("6h
+ago"). Auto-scan's NBA turns at 14:05 were near passes (games in the next 8 hours, 233 slips), which don't reach a
+7 PM tip-off, because `B.farAt` (the last whole pass) was set when the stopped pass started, so the next whole one was
+not due until 14:36. The slips under 1 hour old are the only ones on the board unless a name is searched (12-12's
+search shows old ones in amber), which is why the 6h rows showed.
+
+- `server.js nvCycleTick`: a whole pass is marked `B.farTry` (its start) instead of setting `B.farAt`.
+- `server.js nvFarEnd` (new), called from `startNovigScan`'s `end`: `B.farAt = B.farTry` only when the pass ran to its
+  end. Stopped, killed (a redeploy), or failed, it doesn't count, and the board's next Auto-scan turn is a whole pass.
+
+Checked: `node scripts/novig_near_check.js` (four new lines: a stopped whole pass leaves the old `farAt` and the next
+turn is whole; a finished one counts from its start; a near pass leaves it alone), `node scripts/novig_live_server_check.js`.
+Not checked: on the live server. A whole pass that is stopped every time (a redeploy every few minutes) now runs whole
+each turn, as before 12-10's near passes.
+
 ## 2026-12-12 session (a college team's school name where Novig lists no team total for it)
 
 (Max, 12-12, the Novig CBB tab: "Siena @ ALB", "Why just ALB".) A college game's school names (`team_names`) were read off
