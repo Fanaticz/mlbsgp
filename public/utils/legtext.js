@@ -68,12 +68,20 @@
     return mate + (i < 0 ? 50 : i);
   }
   window.legRank = function (t) { return rank(part(t)); };
+  // Kept by its words (a page's redraw asks for the same slips' words many times over; Max, 12-12: "Slow today")
+  var SEEN = new Map();
   window.legText = function (s) {
     if (s == null) return "";
+    s = String(s);
+    var v = SEEN.get(s);
+    if (v === undefined) { if (SEEN.size > 20000) SEEN.clear(); v = legText0(s); SEEN.set(s, v); }
+    return v;
+  };
+  function legText0(s) {
     var ps = String(s).split(" · ").map(part);
     return ps.map(function (t, i) { return [rank(t), i, t]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
       .map(function (x) { return x[2]; }).join(" · ");
-  };
+  }
   // An NHL teammates slip's note on tonight's lines (row.tonight, written by nhl_tonight.py: "F2 tonight · Daily Faceoff,
   // 5h ago (Andre Leal)"; Max, 12-5: "They play together?"). {text, full, ok}: text is short for under the slip, full
   // the whole note for its title (with the r moved to tonight's share of ice time together, scan.nhl_share_r:

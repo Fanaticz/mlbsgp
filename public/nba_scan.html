@@ -1030,15 +1030,30 @@ const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Da
 const btnShown = b => { const r = b.row || {}, e = r.books && r.books[POLY(b.board) ? "polymarket" : "kalshi"];
   const mine = new Set(b.row ? held(b.row) : []);
   return (POLY(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && (mine.has(x) || inTitle(x, b.player) ||
-    (!!e && ((!!e.combo && e.combo === x.ticker) || (!!e.lk && Array.isArray(x.legs) && x.legs.length > 0 && legKey(x.legs) === e.lk))))); };
+    (!!e && ((!!e.combo && e.combo === x.ticker) || (!!e.lk && Array.isArray(x.legs) && x.legs.length > 0 && posKey(x) === e.lk))))); };
 const pendingBtn = b => b.via === "button" && KALSHI(b.board) && (b.at > (POLY(b.board) ? PPOS_AT : KPOS_AT) || !btnShown(b));
 // the notes a header counts: Novig's, Polymarket's and ProphetX's, and a Bet button's until its account is read (pendingBtn)
 const COUNTED = b => (b.via === "button" && KALSHI(b.board) ? pendingBtn(b) : NOTED(b));
-const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
+// Each slip's and each holding's leg key is worked out once, kept by its legs list (a read of the board or of the account
+// brings new lists, so a key is never older than its legs). A redraw asked for them again for every slip against every
+// holding and every note against every holding: with 2,400 slips on the Kalshi NBA tab a redraw took seconds on a phone,
+// and every tap and letter typed waited for it (Max, 12-12, a screen recording: "Slow today").
+const LKS = { pos: new WeakMap(), row: new WeakMap(), poly: new WeakMap() };
+const keyBy = (m, legs, f) => { if (!legs || typeof legs !== "object") return f(); let v = m.get(legs); if (v === undefined) { v = f(); m.set(legs, v); } return v; };
+const posKey = h => keyBy(LKS.pos, h.legs, () => legKey(h.legs || []));
+const rowLegKey = c => keyBy(LKS.row, c.legs, () => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" }))));
 // A Polymarket row is held through its combo (the symbol the pass priced it on), or the same markets on the same sides.
-const polyRowKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.sell ? "no" : "yes" })));
-const held = c => (c.book === "polymarket" ? PPOS.filter(h => (c.combo && h.ticker === c.combo) || (h.legs.length && legKey(h.legs) === polyRowKey(c))) :
-  c.book === "kalshi" ? KPOS.filter(h => h.legs.length && legKey(h.legs) === rowLegKey(c)) : []);
+const polyRowKey = c => keyBy(LKS.poly, c.legs, () => legKey((c.legs || []).map(L => ({ id: L.id, side: L.sell ? "no" : "yes" }))));
+// The account's holdings by their leg key, made again when the account is read again (KPOS, PPOS are replaced, never changed).
+const POSBY = { of: null, by: null };
+const posBy = list => { if (POSBY.of !== list) { POSBY.of = list; POSBY.by = new Map();
+  for (const h of list) if (h.legs && h.legs.length) { const k = posKey(h); (POSBY.by.get(k) || POSBY.by.set(k, []).get(k)).push(h); } } return POSBY.by; };
+const PPOSBY = { of: null, by: null };
+const pposBy = () => { if (PPOSBY.of !== PPOS) { PPOSBY.of = PPOS; PPOSBY.by = new Map();
+  for (const h of PPOS) if (h.legs && h.legs.length) { const k = posKey(h); (PPOSBY.by.get(k) || PPOSBY.by.set(k, []).get(k)).push(h); } } return PPOSBY.by; };
+const held = c => (c.book === "polymarket" ? (() => { const on = new Set(pposBy().get(polyRowKey(c)) || []);
+    return PPOS.filter(h => (c.combo && h.ticker === c.combo) || on.has(h)); })() :
+  c.book === "kalshi" ? (posBy(KPOS).get(rowLegKey(c)) || []).slice() : []);
 function heldLine(c) {
   const h = held(c);
   if (!h.length) return "";
@@ -1086,7 +1101,11 @@ const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
 // name taken out ("Zaccharie Risacher 10+ points" is "10+ PTS"; a Kalshi holding's words come from its markets' tickers,
 // kposLabel, as Kalshi's own titles have no stat).
 const KMINE = new Map();
-const sigOf = (s, who) => { const n = String(who || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// (kept by its words and name: a redraw asked for the same ones for every holding against every slip of the card)
+const SIGS = new Map();
+const sigOf = (s, who) => { const k = String(s || "") + "\u0001" + String(who || ""); let v = SIGS.get(k);
+  if (v === undefined) { if (SIGS.size > 20000) SIGS.clear(); v = sigOf0(s, who); SIGS.set(k, v); } return v; };
+const sigOf0 = (s, who) => { const n = String(who || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   return String(window.legText(s || "")).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (n) x = x.split(n).join(" ");
     return x.replace(/[^a-z0-9.+ ]/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean).sort().join("|"); };
@@ -1916,9 +1935,17 @@ const rowBy = k => (S && S.rows.find(r => rk(r) === k));
 // two slips "$100 in", "I have no open Luka bets": the maker never confirmed the accepted price). Once the
 // account has been read, such a note over five minutes old is not counted, as on the Open bets page.
 const noPos = b => (KPOS_OK && KALSHI(b.board) && !POLY(b.board) && b.at < Date.now() - 5 * 60000 &&
-  !(b.row && Array.isArray(b.row.legs) && KPOS.some(h => h.legs.length && legKey(h.legs) === rowLegKey(b.row)))) ||
+  !(b.row && Array.isArray(b.row.legs) && posBy(KPOS).has(rowLegKey(b.row)))) ||
   (PPOS_OK && POLY(b.board) && b.via === "button" && b.at < Date.now() - 5 * 60000 && !(b.row && Array.isArray(b.row.legs) && held(Object.assign({}, b.row, { book: "polymarket" })).length));
-const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b))
+// Worked out once a task (a redraw, a read) and again when the notes, the sync or the accounts are read again: a redraw
+// asked for it for every slip, each time every note against the accounts (Max, 12-12: "Slow today"). Read only.
+const LIVE = { v: null };
+const liveBets = () => { const L = LIVE;
+  if (L.v && L.bets === BETS && L.synced === SYNCED && L.kpos === KPOS && L.ppos === PPOS && L.kok === KPOS_OK && L.pok === PPOS_OK) return L.v;
+  Object.assign(L, { v: liveBets0(), bets: BETS, synced: SYNCED, kpos: KPOS, ppos: PPOS, kok: KPOS_OK, pok: PPOS_OK });
+  setTimeout(() => { L.v = null; }, 0);
+  return L.v; };
+const liveBets0 = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b))
   .map(b => (SYNCED[b.id] && SYNCED[b.id].stake > 0 ? Object.assign({}, b, { stake: SYNCED[b.id].stake, x: SYNCED[b.id].x || b.x, synced: true }, SYNCED[b.id].book ? { book: SYNCED[b.id].book } : {}) : b));
 const total = list => list.reduce((s, b) => s + b.stake, 0);
 // A row's own line for what I have down: on this slip (green, with a green
@@ -2176,8 +2203,8 @@ function render() {
   const onPoly = new Set(S.rows.filter(o => o.book === "polymarket" && (o.legs || []).length).map(polyRowKey));
   const pmOn = new Set(S.rows.map(o => o.combo).filter(Boolean));
   // Each book's holdings no row on the board is: on the Polymarket tab every Kalshi combo, and the other way round.
-  KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(legKey(h.legs)))
-    .concat(PPOS.filter(h => h.contracts > 0 && !pmOn.has(h.ticker) && !(h.legs.length && onPoly.has(legKey(h.legs)))));
+  KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(posKey(h)))
+    .concat(PPOS.filter(h => h.contracts > 0 && !pmOn.has(h.ticker) && !(h.legs.length && onPoly.has(posKey(h)))));
   KMINE.clear();   // the other books' bets each card puts on its slips (kcard), drawn again below
   document.body.classList.toggle("kn", KNBA() || NC());
   document.body.classList.toggle("ncp", NC());

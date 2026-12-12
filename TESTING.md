@@ -162,6 +162,10 @@ node scripts/compare_switch_check.js
 # card's slips are not drawn. Chromium, a stand-in server. Expected final line: "ALL COMPARE SPEED CHECKS PASS"
 node scripts/compare_speed_check.js
 
+# The Kalshi NBA tab with 2,400 slips (nba_scan.html): a redraw stays quick, the holdings still found on their slips.
+# Chromium, a stand-in server. Expected final line: "ALL KALSHI TAB SPEED CHECKS PASS"
+node scripts/kalshi_tab_speed_check.js
+
 # The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth, Paper bets): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.
 # Expected final line: "ALL NAME FILTER CHECKS PASS"

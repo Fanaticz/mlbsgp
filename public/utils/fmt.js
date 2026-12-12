@@ -185,7 +185,9 @@ const noteBook = b => BOOK_OF[b && b.book] || bookOfBoard(b && b.board);
 const SLIP_STAT = { points: "pts", rebounds: "reb", assists: "ast", threes: "tpm", PRA: "pra", "pts + reb": "pr", "pts + ast": "pa", "reb + ast": "ra",
   steals: "stl", blocks: "blk", "steals + blocks": "stk", "double-double": "dd" };
 const SLIP_ALIAS = { alexandresarr: "alexsarr", kevinconcepcion: "kcconcepcion", kennethgainwell: "kennygainwell", irvincharles: "irvcharles" };   // (server.js NV_ALIAS)
-const slipName = n => { const k = String(n || "").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/['.]/g, "").replace(/[^a-z0-9 ]/g, " ")
+const SLIPNAMES = new Map();   // (kept by name: a redraw asks for each player's many times)
+const slipName = n => { n = String(n || ""); let v = SLIPNAMES.get(n); if (v === undefined) { if (SLIPNAMES.size > 20000) SLIPNAMES.clear(); v = slipName0(n); SLIPNAMES.set(n, v); } return v; };
+const slipName0 = n => { const k = String(n || "").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/['.]/g, "").replace(/[^a-z0-9 ]/g, " ")
   .split(/\s+/).filter(w => w && !["jr", "sr", "ii", "iii", "iv", "v"].includes(w)).join(""); return SLIP_ALIAS[k] || k; };
 function slipSig(r) {
   const legs = r && Array.isArray(r.legs) ? r.legs : [];

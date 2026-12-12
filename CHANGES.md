@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-12 session (the Kalshi tab slow to the touch)
+
+(Max, 12-12, a screen recording of the Kalshi NBA tab on his phone, 2,380 slips priced: "Slow today".) A tap on the
+name box took seconds to bring up the keyboard, and each letter as long. The server was not the cause: Railway showed
+its CPU near idle and `/api/nba/novig-scan` answering in about the time it did on 12-10 and 12-11. The page was: every
+tap, every letter and every read of the board (every 4 seconds) redraws the list, and a redraw matched every slip
+against every Kalshi holding (`held`), and every note against every holding (`noPos`, inside `liveBets`, which was
+itself asked for once a slip), sorting each one's legs into a key again each time. The cost grows with slips x
+holdings x notes, so a big slate and a full account made it seconds.
+
+`public/nba_scan.html`:
+- `posKey`, `rowLegKey`, `polyRowKey`: each holding's and each slip's leg key is worked out once, kept by its legs list
+  (a read of the board or the account brings new lists, so a key is never older than its legs).
+- `posBy`, `pposBy`: the account's holdings by leg key, made again when the account is read again. `held`, `noPos`,
+  `btnShown` and the off-board holdings (`KOFF`) look a slip up there in place of going through every holding.
+- `liveBets`: worked out once a task (a redraw, a read) and again whenever the notes, the sync or the accounts change.
+- `sigOf` (a holding's words matched to a slip's): kept by its words and name.
+`public/utils/legtext.js legText` and `public/utils/fmt.js slipName`: kept by their words (every page gets this).
+
+Nothing a slip shows changes: the list drawn off the same made-up board before and after is the same, byte for byte.
+
+**Checked:** new `node scripts/kalshi_tab_speed_check.js` (2,400 made-up slips, 300 notes, 80 Kalshi holdings): a
+redraw went from about 14 s for 800 slips to about 0.45 s for 2,400 (Chromium on this machine; a phone is slower,
+about 4x by Chromium's own slow-CPU setting). The `#rows` HTML off 300 slips before and after: identical. Also
+`tab_line_cards_check.js`, `compare_speed_check.js`, `flag_carry_check.js`, `bet_seen_check.js`,
+`name_filter_check.js`, `search_below_check.js`, `notes_sync_check.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`,
+`rescan_floor_check.js`, `rescan_game_check.js`: all PASS.
+**Not checked:** on Max's phone with his real account. Most of what is left of a redraw is the browser drawing about
+1,700 open slip rows; with every card open on a phone that may still take a moment. Folding cards makes it lighter.
+
 ## 2026-12-12 session (three-leg CBB slips on Novig)
 
 (Max, 12-12: "Let's go add 3 leg SGPs for cbb. Let's gets on novig".) The Novig CBB board now builds eight three-leg
