@@ -56,7 +56,7 @@ const srv = http.createServer((req, res) => {
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k'); localStorage.setItem('nvFlagged1', '1');
+      localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k'); localStorage.setItem('nvFlagged1', '1');
       localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'nba', minev: 0 })); localStorage.setItem('nbaPxScan', JSON.stringify({ league: 'pxnba', minev: 0 })); localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 0 })); });
     const flags = p => p.evaluate(() => JSON.parse(localStorage.getItem('nbaScanMyBets') || '[]').filter(b => b.flag));
     // the Novig tab, its slip opened (its own page on a phone since 12-10: #sheet)

@@ -37,7 +37,7 @@ const srv = http.createServer((req, res) => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+    await page.addInitScript(() => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
       localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 0 })); });
     const errs = [];
     page.on('pageerror', e => errs.push(String(e)));

@@ -40,7 +40,7 @@ const srv = http.createServer((req, res) => {
   try {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+    await page.addInitScript(() => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
       localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: -100 })); });
     const errs = [];
     page.on('pageerror', e => errs.push(String(e)));

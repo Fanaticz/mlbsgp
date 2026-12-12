@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-12 session (every card comes up folded; no Fold all)
+
+(Max, 12-12: "when a slip is made (like pops up on screen), populate it auto folded", "Every tab", then "Remove fold
+all button. Not needed".) On every book tab and Compare a card comes up folded: its header and money line, its slips
+under a tap. A tap opens it and folds the others (the entry below). While a name is typed in the search box the cards
+it finds come up open. The Fold all / Open all button is gone from both pages (and from the phone's line beside More).
+
+What is kept: each card tapped open or folded, `[1 or 0, when]`, for a day on the device (`CARDSTATE`; localStorage
+`nbaScanCards`, `compareCards`). The old `nbaScanShut` / `compareShut` (the cards folded, under the old rule that a card
+came up open) are no longer read. `cardsOpen=all` in a device's localStorage opens the cards by default: the page
+checks under `scripts/` set it, as they were written with every card open.
+
+`public/nba_scan.html` (`isShut`, `shutToggle`, `toolCards`, `placeMore`), `public/best.html` (`isShut`, `wire`, the
+More line). Checks: `kalshi_tab_speed_check.js` and `compare_speed_check.js` (every card folded on the first draw; the
+heavy redraw measured with every card open); `cardsOpen=all` added to `tab_line_cards_check.js`,
+`flag_carry_check.js`, `bet_seen_check.js`, `search_below_check.js`, `compare_unders_check.js`,
+`compare_line_cap_check.js`, `price_link_check.js`, `bet_refused_check.js`; `#foldall` out of
+`compare_switch_check.js`.
+
+**Checked:** all of those, and `notes_sync_check.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`,
+`rescan_floor_check.js`, `rescan_game_check.js`, `page_top_check.js`, `nfl_slate_check.js`, `soccer_compare_e2e.js`,
+`nfl_compare_e2e.js`, `bet_books_e2e.js`, `name_filter_check.js`: all PASS.
+**Not checked:** on an iPhone. A device that had cards folded under the old rule starts over: every card folded.
+
 ## 2026-12-12 session (one card open at a time)
 
 (Max, 12-12: "Let's also add an auto collapse when another card is opened. But can't do a weird shift when the one you

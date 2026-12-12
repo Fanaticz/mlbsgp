@@ -82,7 +82,6 @@
   #tbr button:hover { border-color:var(--muted); }
   #fetch { width:112px; font-weight:600; border-color:var(--muted) !important; overflow:hidden; text-overflow:ellipsis; }
   #fetch.stop, #rescan.stop { color:var(--accent) !important; border-color:var(--accent) !important; }
-  #foldall { width:84px; }
   #slate { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 10px; width:104px; font-size:13px; cursor:pointer; white-space:nowrap; }   /* (one width, "Slate" or "Slate: today": nothing beside it moves) */
   #slate.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #rescan { min-width:118px; }
@@ -173,7 +172,7 @@
     #tbr { display:contents; }
     #tbr button { height:32px; padding:0 11px; font-size:12px; }
     #fetch { width:84px; padding:0 4px !important; }
-    #foldall, #rescan { width:auto; min-width:0; }
+    #rescan { width:auto; min-width:0; }
     #more { display:inline-block; }
     #more[aria-expanded=true] { border-color:var(--txt); }
     #morebox { display:none; position:absolute; right:8px; top:calc(100% - 2px); z-index:20; background:var(--panel); border:1px solid var(--line);
@@ -277,7 +276,6 @@
     <button type="button" id="more" aria-expanded="false" title="Rescan top 10, Fold all, Clear all and the rest">More</button>
     <div id="morebox">
       <button type="button" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
-      <button type="button" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
       <button type="button" id="clearall" title="Removes every priced slip of this sport, on every book, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
     </div>
   </div>
@@ -372,10 +370,16 @@ const pmBtn = c => { const k = rk(c), busy = BUSY.has(k);
   return `<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>`; };
 const pkBtn = c => { const k = rk(c), busy = PKBUSY.has(k);
   return `<button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${busy ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>`; };
-let SHUT = new Map();
-try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
-const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
-const shutSave = () => { try { localStorage.setItem("compareShut", JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {} };
+// Each card tapped open or folded, [1 open or 0 folded, when], by sport and name, on this device for a day. A card never
+// tapped comes up folded (Max, 12-12: "populate it auto folded"), or open while a search is typed; cardsOpen=all on the
+// device opens them by default (the checks under scripts/ use it). One is open at a time (wire). (Until 12-12 the folded
+// ones were kept, in "compareShut", and a card came up open.)
+let CARDSTATE = new Map();
+try { CARDSTATE = new Map(Object.entries(JSON.parse(localStorage.getItem("compareCards") || "{}")).filter(([, v]) => Array.isArray(v) && v[1] > Date.now() - 86400000)); } catch (_) {}
+let OPEN_ALL = false;
+try { OPEN_ALL = localStorage.getItem("cardsOpen") === "all"; } catch (_) {}
+const shutKey = n => SPORT + "|" + n, isShut = n => { const v = CARDSTATE.get(shutKey(n)); return v ? !v[0] : !(OPEN_ALL || SEARCHING()); };
+const shutSave = () => { try { localStorage.setItem("compareCards", JSON.stringify(Object.fromEntries(CARDSTATE))); } catch (_) {} };
 let CARDS = [], TOP = [], RSCARDS = new Map(), GAME_ALL = null;
 // What is on a player, counted as the main tab counts it (Max, 12-3: "make sure my bet amounts from all books end up on
 // the main tab", and the main tab's "Nothing in yet · QK $162" here too): the Kalshi and Polymarket accounts' positions,
@@ -933,7 +937,6 @@ function render1() {
   const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], d => d.slips.concat(d.below)), rest = list.length - upTo;
   el.innerHTML = SHEAD() + list.slice(0, upTo).map(card).join("") + (rest > 0 ? moreCardsHtml(rest) : SEARCHING() ? low.map(card).join("") : "");
   CARDS = shown.map(d => d.n);
-  const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   wire(el);
   moreCards(render);
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
@@ -945,7 +948,8 @@ function render1() {
 function wire(root) {
   // one card open at a time (Max, 12-12): opening one folds the others, and it holds its place (utils/slipview.js keepPlace)
   root.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const n = h.dataset.n, k = shutKey(n);
-    if (SHUT.has(k)) { SHUT.delete(k); for (const o of CARDS) if (o !== n) SHUT.set(shutKey(o), Date.now()); } else SHUT.set(k, Date.now());
+    const now = Date.now();
+    if (isShut(n)) { for (const o of CARDS) CARDSTATE.set(shutKey(o), [0, now]); CARDSTATE.set(k, [1, now]); } else CARDSTATE.set(k, [0, now]);
     shutSave(); keepPlace(`.pc[data-n="${CSS.escape(n)}"]`, render); });
   // the whole slip row is the tap target (Max, 12-8): a PC picks it for the ticket (no inline accordion), a phone opens it
   root.querySelectorAll(".row.slip").forEach(r => r.onclick = e => {
@@ -1189,11 +1193,6 @@ document.getElementById("hidebets").onchange = () => {
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
   render();
 };
-document.getElementById("foldall").onclick = () => {
-  const fold = CARDS.some(n => !isShut(n));
-  for (const n of CARDS) fold ? SHUT.set(shutKey(n), Date.now()) : SHUT.delete(shutKey(n));
-  shutSave(); render();
-};
 document.getElementById("rescan").onclick = async () => {
   if (rsRunning()) {
     try { await fetch("/api/nba/rescan", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ stop: true }) }); } catch (_) {}
@@ -1229,11 +1228,11 @@ function placeMore() {
   if (PHONEQ.matches) {
     for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); }
     // On the line More has to itself (Max, 12-10: "Since we can fit more buttons next to more, let's add some"): Rescan
-    // top 10, Fold all, then NFL's Slate (12-10, a screenshot of More: "Where"). Clear all stays in the panel.
-    more.after(document.getElementById("rescan"), document.getElementById("foldall"), sl);
+    // top 10, then NFL's Slate (Fold all is gone, 12-12: every card comes up folded) (12-10, a screenshot of More: "Where"). Clear all stays in the panel.
+    more.after(document.getElementById("rescan"), sl);
   } else {
     for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); }
-    box.prepend(document.getElementById("rescan"), document.getElementById("foldall"));   // (in the row on a PC: the panel is display:contents there)
+    box.prepend(document.getElementById("rescan"));   // (in the row on a PC: the panel is display:contents there)
     if (sl.previousElementSibling !== mv) mv.after(sl);
     moreOpen(false);
   }

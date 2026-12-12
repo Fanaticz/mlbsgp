@@ -70,7 +70,7 @@ const srv = http.createServer((req, res) => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 1400 } });
-    await page.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'all', minev: 4 })); });
+    await page.addInitScript(() => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'all', minev: 4 })); });
     const errs = [];
     page.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
     await page.goto(base + '/nba_scan.html');
@@ -91,7 +91,7 @@ const srv = http.createServer((req, res) => {
 
     // 3. The NFL tab: a player's card says his game in full; a slip priced over an hour ago only while searching
     const p3 = await browser.newPage({ viewport: { width: 900, height: 1400 } });
-    await p3.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'nfl', minev: 3 })); });
+    await p3.addInitScript(() => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaNovigScan', JSON.stringify({ league: 'nfl', minev: 3 })); });
     p3.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
     await p3.goto(base + '/nba_scan.html');
     await p3.waitForSelector('.pc', { timeout: 15000 }).catch(() => {});

@@ -136,7 +136,7 @@
   .betform .x { padding:1px 7px; color:var(--muted); margin-left:2px; }
   #top10 { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #top10.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  #foldall, #hidemax { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  #hidemax { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #hidemax.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #slate { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 8px; width:104px; font-size:13px; cursor:pointer; white-space:nowrap; }   /* (one width, "Slate" or "Slate: today": nothing beside it moves) */
   #slate.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
@@ -511,7 +511,6 @@
       <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
       <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
       <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
-      <button type="button" id="foldall" hidden title="Fold every card on this tab to its header, or open them all again.">Fold all</button>
       <button type="button" id="clearall" title="Removes every priced slip on this tab, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
       <a id="ktier" href="#" hidden title="This Kalshi key's API tier: how many requests for quote a second a pass can make. Basic can be raised to Advanced here.">Kalshi API tier</a>
     </div>
@@ -1508,19 +1507,28 @@ const koff = c => { if (!KNBA() || c.id == null || String(c.id).includes("+") ||
 // Every dollar figure here is the one the button counts (kbetOn, kbetOther), so in + to go = QK $.
 // A card folds to its header when the header is tapped (Max, 11-28: let me collapse a player by clicking on
 // them), and opens again the same way. Folded, the header keeps his money line and says how many slips are
-// under it and the best EV among them. Kept on this device for a day, by page and name.
-const SHUTLS = "nbaScanShut";
-let SHUT = new Map();
-try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem(SHUTLS) || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
+// under it and the best EV among them. Every card comes up folded (Max, 12-12: "when a slip is made (like pops up on
+// screen), populate it auto folded"), and one is open at a time (Max, 12-12: "add an auto collapse when another card is
+// opened"): each card's state is kept (CARDSTATE), on this device for a day, by page and name. (Until 12-12 the folded
+// ones were kept, in "nbaScanShut", and a new card came up open.)
+// Each card tapped open or folded: [1 open or 0 folded, when], by page and name. A card never tapped is folded, or open
+// while a search is typed (its cards are what was looked for). cardsOpen=all on the device opens them by default (the
+// checks under scripts/ use it: their pages were written with every card open).
+const OPENLS = "nbaScanCards";
+let CARDSTATE = new Map();
+try { CARDSTATE = new Map(Object.entries(JSON.parse(localStorage.getItem(OPENLS) || "{}")).filter(([, v]) => Array.isArray(v) && v[1] > Date.now() - 86400000)); } catch (_) {}
+let OPEN_ALL = false;
+try { OPEN_ALL = localStorage.getItem("cardsOpen") === "all"; } catch (_) {}
 const shutKey = card => PAGE + "|" + card;
-const isShut = card => SHUT.has(shutKey(card));
+const isShut = card => { const v = CARDSTATE.get(shutKey(card)); return v ? !v[0] : !(OPEN_ALL || SEARCHING()); };
+const openSave = () => { try { localStorage.setItem(OPENLS, JSON.stringify(Object.fromEntries(CARDSTATE))); } catch (_) {} };
 function shutToggle(card) {
-  const k = shutKey(card), opening = SHUT.has(k);
-  if (opening) {   // one card open at a time (Max, 12-12): the others fold, this one holds its place (utils/slipview.js keepPlace)
-    SHUT.delete(k);
-    for (const o of CARDKEYS) if (o !== card) SHUT.set(shutKey(o), Date.now());
-  } else SHUT.set(k, Date.now());
-  try { localStorage.setItem(SHUTLS, JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {}
+  const now = Date.now();
+  if (isShut(card)) {   // opened: the others fold, and this one holds its place on the screen (utils/slipview.js keepPlace)
+    for (const o of CARDKEYS) CARDSTATE.set(shutKey(o), [0, now]);
+    CARDSTATE.set(shutKey(card), [1, now]);
+  } else CARDSTATE.set(shutKey(card), [0, now]);
+  openSave();
   keepPlace(`.pc[data-c="${CSS.escape(card)}"]`, render);
 }
 const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
@@ -1585,9 +1593,8 @@ let HIDEMAX = false;
 try { HIDEMAX = localStorage.getItem("nbaScanHideMax") === "1"; } catch (_) {}
 let CARDKEYS = [];
 function toolCards(maxed) {
-  const fa = document.getElementById("foldall"), hm = document.getElementById("hidemax"), on = NC() || KNBA();
-  fa.hidden = !on || !CARDKEYS.length;
-  fa.textContent = CARDKEYS.some(k => !isShut(k)) ? "Fold all" : "Open all";
+  // (no Fold all since 12-12: every card comes up folded and one is open at a time; Max: "Remove fold all button. Not needed")
+  const hm = document.getElementById("hidemax"), on = NC() || KNBA();
   hm.hidden = !on || (!maxed && !HIDEMAX);
   hm.classList.toggle("on", HIDEMAX);
   hm.textContent = HIDEMAX ? `${maxed} maxed hidden · show` : `Hide maxed${maxed ? ` (${maxed})` : ""}`;
@@ -2710,14 +2717,14 @@ function placeMore() {
   const box = document.getElementById("morebox"), wide = document.getElementById("widel"), more = document.getElementById("more");
   for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id);
     if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) wide.parentNode.insertBefore(el, wide); }
-  const sl = document.getElementById("slate"), mv = document.getElementById("minevl"), t10 = document.getElementById("top10"), fa = document.getElementById("foldall");
+  const sl = document.getElementById("slate"), mv = document.getElementById("minevl"), t10 = document.getElementById("top10");
   if (PHONEQ.matches) {
     // On a line of their own after More, as Compare's (Max, 12-10: "Since we can fit more buttons next to more, let's add
-    // some"): Rescan top 10, Fold all where the tab has cards, then NFL's Slate (12-10, a screenshot of More: "Where": it
+    // some"): Rescan top 10, then NFL's Slate (12-10, a screenshot of More: "Where": it
     // was in the panel). Clear all and the rest stay in the panel.
-    more.after(t10, fa, sl);
+    more.after(t10, sl);
   } else {
-    if (t10.parentNode !== box) { document.getElementById("hidemax").after(t10, fa); }   // (back in the panel's order: Hide maxed, Rescan top 10, Fold all)
+    if (t10.parentNode !== box) { document.getElementById("hidemax").after(t10); }   // (back in the panel's order: Hide maxed, Rescan top 10)
     if (sl.previousElementSibling !== mv) mv.after(sl);
     moreOpen(false);
   }
@@ -2734,12 +2741,6 @@ sheetInit(render);   // a slip's own page on a phone (utils/slipview.js)
 const sortEl = document.getElementById("sort");
 sortEl.value = SORT;
 sortEl.onchange = () => { SORT = sortEl.value; save(); render(); };
-document.getElementById("foldall").onclick = () => {
-  const open = CARDKEYS.some(k => !isShut(k));
-  for (const k of CARDKEYS) open ? SHUT.set(shutKey(k), Date.now()) : SHUT.delete(shutKey(k));
-  try { localStorage.setItem(SHUTLS, JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {}
-  render();
-};
 document.getElementById("hidemax").onclick = () => {
   HIDEMAX = !HIDEMAX;
   try { localStorage.setItem("nbaScanHideMax", HIDEMAX ? "1" : "0"); } catch (_) {}

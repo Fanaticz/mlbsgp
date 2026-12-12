@@ -83,7 +83,7 @@ const slip = rs => (rs || []).find(x => x.player === 'Jayden Daniels');
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
-      await page.addInitScript(([s, o]) => { localStorage.setItem('nbaScanKey', s); localStorage.setItem('nbaScanKalshiKey', o);
+      await page.addInitScript(([s, o]) => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', s); localStorage.setItem('nbaScanKalshiKey', o);
         localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nfl', minev: -100 })); }, [SCAN, OWNER]);
       await page.goto(`http://127.0.0.1:${PORT}/best.html`);
       await page.waitForSelector('.slip');

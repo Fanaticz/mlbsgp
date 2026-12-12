@@ -67,7 +67,7 @@ const srv = http.createServer((req, res) => {
     const open = async (sport, pos) => {
       POS = pos;
       const page = await browser.newPage();
-      await page.addInitScript(s => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+      await page.addInitScript(s => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
         localStorage.setItem('bestBoard', JSON.stringify({ sport: s, minev: 0 })); }, sport);
       const errs = [];
       page.on('pageerror', e => errs.push(String(e)));

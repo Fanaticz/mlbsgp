@@ -66,7 +66,7 @@ const srv = http.createServer((req, res) => {
     const open = async (q, ls, league, pos, mine) => {
       POS = pos || [];
       const page = await browser.newPage({ viewport: { width: 900, height: 1400 } });
-      await page.addInitScript(([ls, league, mine]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+      await page.addInitScript(([ls, league, mine]) => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
         localStorage.setItem(ls, JSON.stringify({ league, minev: 3 }));
         if (mine) { localStorage.setItem('nbaScanMyBets', JSON.stringify(mine)); localStorage.setItem('nvFlagged1', '1'); } }, [ls, league, mine || null]);
       const errs = [];
@@ -145,7 +145,7 @@ const srv = http.createServer((req, res) => {
     // long status line (a board with no price, its reason on the count line) and a long line card's names
     for (const [q, ls, league] of [['?kalshi', 'nbaKalshiScan', 'kalshinhl'], ['?kalshi', 'nbaKalshiScan', 'kalshicbb']]) {
       const ph = await browser.newPage({ viewport: { width: 390, height: 844 } });
-      await ph.addInitScript(([ls, league]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+      await ph.addInitScript(([ls, league]) => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
         localStorage.setItem(ls, JSON.stringify({ league, minev: 3 })); }, [ls, league]);
       await ph.goto(base + '/nba_scan.html' + q);
       await ph.waitForTimeout(2500);

@@ -61,7 +61,8 @@ const srv = http.createServer((req, res) => {
     // card, for the checks below
     const lazy = await page.evaluate(() => ({ n: document.querySelectorAll('#rows .pc').length, more: (document.getElementById('morecards') || {}).textContent }));
     ok(lazy.n === 30 && lazy.more === '80 more cards', `first draw: 30 of the 110 cards, "${lazy.more}" at the foot`);
-    await page.evaluate(() => { LAZY.n = 1000; render(); });
+    ok(await page.$$eval('#rows .row.slip', e => e.length) === 0, 'every card comes up folded (Max, 12-12: "populate it auto folded")');
+    await page.evaluate(() => { LAZY.n = 1000; OPEN_ALL = true; render(); });   // (every card open, for the heavy redraw)
     const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 7; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[3]); });
     const money = () => page.$$eval('#rows .p2', es => es.map(e => e.dataset.n + ': ' + e.textContent).join('\n'));
 
@@ -75,9 +76,9 @@ const srv = http.createServer((req, res) => {
     ok(open < 600, `every card open (${await page.$$eval('#rows .row.slip', e => e.length)} slip rows): a redraw takes ${open} ms (under 600; it was about 340 here)`);
 
     // folded, as on the phone in the recording: one card open
-    await page.evaluate(() => document.getElementById('foldall').click());
+    await page.evaluate(() => { OPEN_ALL = false; render(); });   // (folded again, as they come up)
     await page.waitForTimeout(300);
-    ok(await page.$$eval('#rows .row.slip', e => e.length) === 0 && await page.$$eval('#rows .pc', e => e.length) === 110, 'Fold all: 110 cards, no slip row');
+    ok(await page.$$eval('#rows .row.slip', e => e.length) === 0 && await page.$$eval('#rows .pc', e => e.length) === 110, 'folded: 110 cards, no slip row');
     await page.evaluate(() => document.querySelectorAll('#rows .pc')[3].click());
     const n1 = await page.$$eval('#rows .row.slip', e => e.length);
     ok(n1 > 0 && n1 <= 20, `a card tapped opens its own slips only (${n1} rows)`);

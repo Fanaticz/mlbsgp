@@ -111,7 +111,7 @@ const srv = http.createServer((req, res) => {
     ph.on('pageerror', e => errs.push(String(e)));
     await ph.goto(base + '/best.html');
     await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && document.getElementById('kaltBtn'), null, { timeout: 10000 });
-    const at = () => ph.evaluate(() => ['#sport', '#search', '#fetch', '#rescan', '#clearall', '#foldall', '#hidebets', '#minevl', '#rows'].map(q => document.querySelector(q).getBoundingClientRect()).map(r => [r.left, r.top, r.width].map(Math.round).join('/')).join(','));
+    const at = () => ph.evaluate(() => ['#sport', '#search', '#fetch', '#rescan', '#clearall', '#hidebets', '#minevl', '#rows'].map(q => document.querySelector(q).getBoundingClientRect()).map(r => [r.left, r.top, r.width].map(Math.round).join('/')).join(','));
     const a0 = await at(), seen = [];
     for (const sp of ['nfl', 'nhl', 'cbb', 'soccer', 'nba', 'nhl', 'nfl']) {
       await ph.click(`#sport button[data-sport="${sp}"]`);

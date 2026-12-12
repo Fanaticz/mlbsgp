@@ -145,7 +145,7 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
         const page = await browser.newPage();
         const errs = [];
         page.on('pageerror', e => errs.push(e.message));
-        await page.addInitScript(([sk, ok_, k, v]) => { localStorage.setItem('nbaScanKey', sk); localStorage.setItem('nbaScanKalshiKey', ok_);
+        await page.addInitScript(([sk, ok_, k, v]) => { localStorage.setItem('cardsOpen', 'all'); localStorage.setItem('nbaScanKey', sk); localStorage.setItem('nbaScanKalshiKey', ok_);
           localStorage.setItem(k, JSON.stringify(v)); }, [SCAN, OWNER, ls[0], ls[1]]);
         await page.goto(`http://127.0.0.1:${PORT}${url}`);
         await page.waitForFunction(() => /line max/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});

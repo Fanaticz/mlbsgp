@@ -60,7 +60,10 @@ const srv = http.createServer((req, res) => {
   const count = () => page.evaluate(() => ({ cards: document.querySelectorAll('.pc').length, slips: document.querySelectorAll('.row.slip').length,
     more: (document.getElementById('morecards') || {}).textContent || '' }));
   let c = await count();
-  ok(c.cards === 30 && c.more === `${NP - 30} more cards`, `first draw: 30 cards (${c.slips} slip rows), "${c.more}" at the foot`);
+  ok(c.cards === 30 && c.more === `${NP - 30} more cards`, `first draw: 30 cards, "${c.more}" at the foot`);
+  ok(c.slips === 0, `every card comes up folded (Max, 12-12: "populate it auto folded"): ${c.slips} slip rows`);
+  await page.evaluate(() => { OPEN_ALL = true; render(); });   // (every card open, for the heavy redraws below)
+  c = await count();
   ok(/In:/.test(await page.evaluate(() => document.getElementById('rows').innerHTML)), 'the holdings are still found on their slips (In:)');
   const ms = await time();
   ok(ms < 400, `a redraw takes ${ms} ms (under 400; it was about 14 s for a third of these slips before the 12-12 fixes)`);
@@ -86,7 +89,7 @@ const srv = http.createServer((req, res) => {
   });
   ok(place.open.length === 1 && place.open[0] === place.key, `a card opened: the only one open (${place.open.length} open)`);
   ok(Math.abs(place.after - place.before) <= 1, `it stays in its place on the screen (${place.before}px from the top, then ${place.after}px)`);
-  await page.evaluate(() => document.getElementById('foldall').click());   // Open all again
+  await page.evaluate(() => { CARDSTATE.clear(); render(); });   // (every card open again)
   await page.evaluate(() => { const i = document.getElementById('search'); i.value = 'Lastname1'; i.oninput(); });
   c = await count();
   ok(c.cards > 1 && !c.more, `a search draws every card it finds (${c.cards})`);
