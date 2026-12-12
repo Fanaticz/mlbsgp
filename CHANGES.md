@@ -2,6 +2,19 @@
 
 
 
+
+## 2026-12-12 session (Polymarket's feed full: the boards' own legs first)
+
+(Max, 12-12, on TEN wins 1Q: "Just want to make sure the FV is right", "Like from both books".) The server's log shows
+Polymarket's feed watching 12,000 to 14,000 markets with room for 10,000 (10 connections x 10 subscriptions x 100): 2,000
+to 4,000 left out on every relist, since before today's changes, and which ones was the slug's alphabetical order. A leg
+on a board could be one of them, and its fair then had no Polymarket book in it. `poly_live.Feed.assign`: when there are
+more markets than room, the boards' own legs' markets (`board_slugs`, off leg_watch.json) are kept first, then the rest by
+slug as before.
+
+**Checked:** `poly_live_check.py`. **Not checked:** live (the next deploy's log line "markets left out" still shows the
+count; the left-out ones are now never a board's leg unless the boards alone hold over 10,000).
+
 ## 2026-12-12 session (more legs on the live refresh: QB legs on a stack, double-doubles; Rescan attaches the other exchange)
 
 (Max, 12-12, after the quarters fix below: "Any OTHER legs don't do this???", then "No poly now??" and "I did a rescan.

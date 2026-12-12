@@ -178,6 +178,17 @@ def wanted(d):
     return {"props": props if seen else None, "slugs": slugs, "sports": sports}
 
 
+def board_slugs(d):
+    """The Polymarket markets the boards' legs are on (leg_watch.json), read first when the connections are full."""
+    lw = _load(os.path.join(d, "leg_watch.json"))
+    out = set()
+    for L in ((lw or {}).get("legs") or {}).values() if isinstance(lw, dict) else ():
+        pm = (L or {}).get("polymarket") or {}
+        if pm.get("id"):
+            out.add(pm["id"])
+    return out
+
+
 def listing(leagues, gap=None, want=None, every=None, save=False):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
@@ -413,9 +424,15 @@ class Feed:
         """Every watched market to one connection: a connection keeps what it has that is still watched, the new ones
         go where there is room (its subscriptions x 100), and a new connection is opened for the rest. A connection
         left with nothing is closed."""
+        board = board_slugs(self.dir)
         with self.lock:
             self.reassign = False
             want = {s for s in self.watch if s not in self.bad}
+            # More markets than the connections hold (12-12: 14,029 watched, 4,029 left out, cut by slug order, so a
+            # leg on a board could go unread: TEN wins 1Q priced off Kalshi alone). The boards' own legs go first.
+            room_all = self.max_conns * self.subs_cap * MAX_SUB
+            if len(want) > room_all:
+                want = set(sorted(want, key=lambda s: (s not in board, s))[:room_all])
             for c in self.conns:
                 n = len(c.want)
                 c.want &= want
