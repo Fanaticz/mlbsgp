@@ -429,8 +429,11 @@ CORNER_PAIRS = {"fo_to": 3, "do_to": 4}
 # and shrunk the same way; "check" is the slip's scale, fitted as the corners slips' file fits theirs: the mean over
 # those lines of the counted share / the copula's joint at the r's (price.tri_joint, quad_joint), which the boards
 # multiply the joint by. The pairs of goal legs (fnw_u25, dr_u25) are GOAL_PAIRS'.
-CORNER_LEGS = {"fo": (3, True), "du": (4, False)}
-MULTI_PAIRS = [("fnw", "fo"), ("fnw", "du"), ("fo", "du"), ("fo", "u25"), ("du", "u25"), ("dr", "fo")]
+CORNER_LEGS = {"fo": (3, True), "du": (4, False), "fu": (3, False)}
+# f2_fu: the favourite -1.5 with his own corners Under (Max, 12-12: spreads on the soccer board). Measured +0.15 to
+# +0.20 by band: a side two goals up sits back. His corners Over with the spread is the same r with its sign flipped,
+# so that slip (Novig paid 3.59x on PSG -1.5 + his goals O1.5 + his corners O5.5) goes the wrong way and is not asked.
+MULTI_PAIRS = [("fnw", "fo"), ("fnw", "du"), ("fo", "du"), ("fo", "u25"), ("du", "u25"), ("dr", "fo"), ("f2", "fu")]
 MULTI_SHAPES = {"fnc": ("fnw", "fo", "du"), "fnc_u25": ("fnw", "u25", "fo", "du"), "dr_u25_fo": ("dr", "u25", "fo")}
 
 

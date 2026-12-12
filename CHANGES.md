@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-12 session (soccer: the favourite's spread with his own goals and corners)
+
+(Max, 12-12, with Novig slips on Paris FC at PSG: PSG −1.5 + PSG team total O1.5 at 2.33x, + O2.5 at 2.92x, and
+−1.5 + O1.5 + PSG O5.5 team corners at 3.59x: "Add spreads and these type of bets to soccer scanner. Stay around
+mainlines. Don't get to crazy".)
+
+New on Novig's soccer board, every match (not gated like the 12-12 triples): `scan.soccer_spread_slips`, called
+from `soccer_novig_goals` beside the goals slips and triples. At most four slips a match, all on main lines:
+- the favourite's spread at −1.5 or −2.5, whichever Pinnacle has nearer 50/50 (`SOCCER_SPREAD_LINES`);
+- `s_tt`: that spread + his goals Over the same line (−1.5 + O1.5: nested, a win by two is two goals, so the
+  joint is the spread's own chance; Novig pays it as two legs);
+- `s_tt1`: the spread + his goals Over one more (−1.5 + O2.5);
+- `s_fu`: −1.5 + his corners Under at the line Pinnacle has nearest 50/50;
+- `s_tt_fu`: −1.5 + his O1.5 + his corners Under.
+The goals legs are joined by the triples' score model (`soccer_score_fit`, a Poisson fit to the match's Pinnacle
+lines; its lift times the legs' Pinnacle fairs). The corners leg is joined by a copula at a new measured r,
+`f2_fu` (favourite −1.5 with his corners Under): +0.13 to +0.18 by strength of favourite on 19,760 matches
+(`scripts/soccer_corner_correlations.py`: `CORNER_LEGS["fu"]`, `MULTI_PAIRS`; `soccer_goal_correlations.json`
+rebuilt off the matches on disk with `--goals`, every other r and scale unchanged). A side two goals up sits back,
+so his corners Over with the spread goes the other way (the same r, negative): the screenshot's O5.5 corners slip
+is not asked. Every leg's fair is Pinnacle's, as all soccer; a ↻ reads them again (`soccer_repin` knows `spr`,
+`tt`, `crn`). Kalshi and ProphetX are left as they were.
+
+Checked: `python3 scripts/soccer_goals_check.py` (new part 10: a PSG-like match built off a Poisson score: four
+slips, −1.5 picked as the main line, the nested joint equals the spread's chance, −1.5 + O2.5 equals the score's
+count, the corners r from the file, no corners Over, a big favourite moves to −2.5 with O2.5 / O3.5, no spread
+no slips); `python3 scripts/builders_snapshot_check.py` (one new Novig soccer slip on the made-up slate, Arsenal
+−1.5 + O1.5; golden rewritten with `--update`); `python3 scripts/scanner_main_check.py`; `tennis_board_check.py`;
+`py_compile`; `scope_check.py`.
+Not checked: Novig's or Pinnacle's live API (this container can't reach them), so not how many matches get
+each slip, nor whether Novig's catalog names every spread "<team> −1.5" as the find expects (it did for the
+−1.5 + Over slips since 12-8).
+
 ## 2026-12-12 session (a searched game's Rescan takes every slip, not only those at −1% or better)
 
 (Max, 12-12, Compare's Soccer tab searched "PSG", Rescan on the PSG v Paris FC card showing "2 left…": "Didn't work".) The

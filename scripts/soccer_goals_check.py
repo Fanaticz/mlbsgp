@@ -283,5 +283,44 @@ pinnacle.board_kept = lambda: [dict(pg, start=0)]
 ok(scan.soccer_repin(own) is None and own["legs"][0]["p"] == 0.7 and abs(own["legs"][1]["p"] - 0.70) < 1e-9,
    "a leg off the book's own price stays; the Pinnacle leg beside it is read again")
 
+# 10. The spread slips (scan.soccer_spread_slips; Max, 12-12: "Add spreads and these type of bets to soccer scanner.
+# Stay around mainlines"). A PSG-like match built off a Poisson score (2.4 to 0.8 goals), so the model fits it.
+import math as _m  # noqa: E402
+pz = lambda l: [_m.exp(-l) * l ** k / _m.factorial(k) for k in range(11)]   # noqa: E731
+F, D = pz(2.4), pz(0.8)
+P = lambda f: sum(F[a] * D[b] for a in range(11) for b in range(11) if f(a, b))   # noqa: E731
+tw = lambda p: {"over": (p, 100), "under": (1 - p, -120)}   # noqa: E731
+pw, pdw, pdr = P(lambda a, b: a > b), P(lambda a, b: b > a), P(lambda a, b: a == b)
+s15, s25 = P(lambda a, b: a - b >= 2), P(lambda a, b: a - b >= 3)
+gs = {"home": "PSG", "away": "Paris FC", "ml": {"home": (pw, -300), "away": (pdw, 600)}, "draw": (pdr, 400),
+      "goals": {L: tw(P(lambda a, b, L=L: a + b > L)) for L in (2.5, 3.5)},
+      "tt": {("home", L): tw(P(lambda a, b, L=L: a > L)) for L in (1.5, 2.5, 3.5)},
+      "spread": {-1.5: {"home": (s15, 110), "away": (1 - s15, -130)}, -2.5: {"home": (s25, 250), "away": (1 - s25, -300)}},
+      "corners": {("home", 6.5): two(0.48), ("home", 7.5): two(0.36)}, "h1": {}, "ctot": {}}
+sbook = {"spr": [(1.5, "S15"), (2.5, "S25")], "tt": [(1.5, "T15"), (2.5, "T25"), (3.5, "T35")]}
+sfind = lambda spec: ([(6.5, "C65"), (7.5, "C75")] if spec[1] == "fav" else []) if spec[0] == "crn" else \
+    [x for x in sbook.get(spec[0], []) if spec[3] is None or abs(x[0] - spec[3]) < 1e-9]   # noqa: E731
+sp = {s_: (legs, r, j) for s_, legs, r, j in scan.soccer_spread_slips(gs, "home", sfind)}
+ok(set(sp) == {"s_tt", "s_tt1", "s_fu", "s_tt_fu"}, f"four slips a match, no more: {sorted(sp)}")
+legs, _, j = sp["s_tt"]
+ok([x[1] for x in legs] == [1.5, 1.5] and abs(j - s15) < 2e-3,
+   f"-1.5 (the line nearer 50/50: {s15:.3f} vs -2.5 {s25:.3f}) + his O1.5: nested, the joint is the spread's own {j:.4f}")
+legs, _, j = sp["s_tt1"]
+t25 = P(lambda a, b: a > 2.5)
+ok([x[1] for x in legs] == [1.5, 2.5] and abs(j - P(lambda a, b: a - b >= 2 and a >= 3)) < 2e-3 and j > s15 * t25,
+   f"-1.5 + his O2.5: the score's joint {j:.4f} (legs alone {s15 * t25:.4f}); Novig's 2.92x is fair at {1 / j:.2f}x")
+legs, r, j = sp["s_fu"]
+bd = scan.soccer_goal_band(pw)
+ok(legs[1][0] == ("crn", "fav", "under", None) and legs[1][1] == 6.5 and r == bd["r"]["f2_fu"] > 0
+   and abs(j - sgp.joint(r, s15, 0.52)) < 1e-12, f"-1.5 + his corners Under 6.5 (the line nearest 50/50), r {r} from the file")
+legs, _, j = sp["s_tt_fu"]
+ok(len(legs) == 3 and abs(j - sgp.joint(r, sp["s_tt"][2], 0.52)) < 2e-3, f"-1.5 + his O1.5 + his corners Under: {j:.4f}, about -1.5 + corners")
+ok(not any(x[0][2] == "over" for s_ in sp.values() for x in s_[0] if x[0][0] == "crn"), "no slip with his corners Over (the r goes the other way)")
+big = dict(gs, spread={-1.5: {"home": (0.75, -300), "away": (0.25, 300)}, -2.5: {"home": (0.52, -105), "away": (0.48, -105)}})
+spb = {s_: legs for s_, legs, *_ in scan.soccer_spread_slips(big, "home", sfind)}
+ok([x[1] for x in spb.get("s_tt", [])] == [2.5, 2.5] and [x[1] for x in spb.get("s_tt1", [])] == [2.5, 3.5] and "s_fu" in spb,
+   "a big favourite: -2.5 is the main line (with O2.5 and O3.5); the corners slip stays on -1.5")
+ok(scan.soccer_spread_slips(gs, "home", lambda spec: []) == [], "a book with no spread: nothing")
+
 print("PASS" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)

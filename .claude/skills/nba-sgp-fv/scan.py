@@ -2392,6 +2392,60 @@ def soccer_goal_triples(game, fside, fav, dog, find, own=None):
     return out
 
 
+# The spread with the favourite's own goals and corners (Max, 12-12: "Add spreads and these type of bets to soccer
+# scanner. Stay around mainlines. Don't get to crazy", with Novig's PSG -1.5 + PSG O1.5 at 2.33x, + PSG O2.5 at
+# 2.92x, and + PSG O5.5 corners at 3.59x). Every match, Novig's board. Four slips a match at most, all on the main
+# lines: the favourite's spread at -1.5 or -2.5, whichever Pinnacle has nearer 50/50 (SOCCER_SPREAD_LINES), and
+#   s_tt   his spread + his goals Over the same line (nested: a win by two is two goals; Novig pays it as two legs)
+#   s_tt1  his spread + his goals Over one goal more (-1.5 + O2.5)
+#   s_fu   his -1.5 + his corners Under at its line nearest 50/50 (r f2_fu, +0.13 to +0.18 by band: a side two up sits
+#          back). The screenshot's corners Over goes the other way (the same r, negative) and is not asked.
+#   s_tt_fu  -1.5 + his O1.5 + his corners Under: the first two as one leg (the score model's joint), then the copula
+#          at f2_fu with the corners leg.
+# The goals legs' joint is the score model's (soccer_score_fit, the triples' Poisson fit to the match's Pinnacle
+# lines): its lift over the legs alone times the legs' own fair values, as soccer_goal_triples. A match the model
+# can't fit within SOCCER_FIT_MAX asks only s_fu.
+SOCCER_SPREAD_LINES = (1.5, 2.5)
+
+
+def soccer_spread_slips(game, fside, find, own=None):
+    """The spread slips on one match: [(shape, legs, r's, j)] as soccer_goal_slips gives them."""
+    side = {"fav": fside, "dog": "away" if fside == "home" else "home"}
+    band = soccer_goal_band(game["ml"][fside][0])
+    spr = [x for x in (soccer_pick(game, side, find, own, [("spr", "fav", "yes", L)]) for L in SOCCER_SPREAD_LINES) if x]
+    if not spr:
+        return []
+    main = min(spr, key=lambda x: abs(x[0][3][0] - 0.5))[0]
+    L = main[1]
+    G = soccer_score_fit(game, fside)
+
+    def model(legs):
+        specs = [(x[0][0], x[0][1], x[0][2], x[1]) for x in legs]
+        both = sum(v for (f, d), v in G.items() if all(soccer_leg_hit(sp, f, d) for sp in specs))
+        alone = math.prod(sum(v for (f, d), v in G.items() if soccer_leg_hit(sp, f, d)) for sp in specs)
+        ps = [x[3][0] for x in legs]
+        return min(both / alone * math.prod(ps), min(ps)) if both > 0 and alone > 0 else None
+    out = []
+    if G:
+        for shape, tl in (("s_tt", L), ("s_tt1", L + 1)):
+            tt = soccer_pick(game, side, find, own, [("tt", "fav", "over", tl)])
+            if tt:
+                j = model([main] + tt)
+                if j:
+                    out.append((shape, [main] + tt, [], j))
+    r = ((band or {}).get("r") or {}).get("f2_fu")
+    s15 = next((x[0] for x in spr if abs(x[0][1] - 1.5) < 1e-9), None)
+    fu = soccer_pick(game, side, find, own, [("crn", "fav", "under", None)]) if r and r > 0 and s15 else None
+    if fu:
+        out.append(("s_fu", [s15] + fu, r, sgp.joint(r, s15[3][0], fu[0][3][0])))
+        tt = soccer_pick(game, side, find, own, [("tt", "fav", "over", 1.5)]) if G else None
+        q = model([s15] + tt) if tt else None
+        if q:
+            ps = [s15[3][0], tt[0][3][0], fu[0][3][0]]
+            out.append(("s_tt_fu", [s15] + tt + fu, [r], min(sgp.joint(r, q, ps[2]), min(ps))))
+    return out
+
+
 def soccer_leg_text(spec, line, names):
     """The words for a goals slip's leg. names: {"fav": ..., "dog": ...}."""
     kind, who, way, _ = spec
@@ -2533,7 +2587,8 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
         return m["p"][k] if m["p"] and m["width"] <= novig.MAX_SPREAD + 1e-9 else None
 
     out = []
-    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own) + soccer_goal_triples(game, fside, fav, dog, find, own):
+    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own) + soccer_goal_triples(game, fside, fav, dog, find, own) \
+            + soccer_spread_slips(game, fside, find, own):
         Ls = []
         for spec, line, (m, k), (p, price), sharp in legs:
             Ls.append({"stat": spec[0], "side": "over" if spec[2] in ("over", "yes") else "under", "line": line, "p": p,
