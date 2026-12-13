@@ -3,6 +3,31 @@
 
 
 
+## 2026-12-13 session (Novig's live feed watches college basketball and football)
+
+(Max, 12-13: "Can you double check Novig has no live cbb? Seems ofd".) He was right to doubt it. Novig lists NCAAB
+and NCAAF in the same public catalog the scanners read, and its websocket subscribes any market by its id. The feed
+never asked for them: `novig_live.py` watched `NOVIG_STREAM_LEAGUES`, default `NBA,NHL,NFL`. So a CBB or CFB leg's
+Novig book moved only on the once-a-minute full leg refresh and at a pass's catalog read.
+
+- `novig_live.py`: `DEFAULT_LEAGUES` is now `NBA,NHL,NFL,NCAAB,NCAAF`. The college leagues come last, so `Feed.plan`
+  gives them only the room under the watch cap (8,192) the pro leagues leave, whole (league, market type) groups,
+  larger first. Nothing watched before is dropped for them. On an NFL Sunday that room is small (the Scanner showed
+  7,478 markets watched), so only some CBB groups fit and the rest stay on the catalog as before; on other nights all of it should fit.
+- Nothing else had to change: `novig.live_catalog` answers a CBB read when the feed covers its types, and
+  `leg_refresh` finds a college leg's outcome through `novig.live_where`, so a fast run now prices it with Novig's book
+  in it (`price_line` keeps the last read only when the outcome is not on the feed). Comments in `leg_refresh.py`
+  that said a college line is never on the feed now say "past the watch cap". `docs/novig_live_feed.md` and the
+  comment in `server.js` give the new default.
+- Costs: two more catalog reads a minute by the feed (NCAAB, NCAAF), and the subscribes for those markets.
+
+**Checked**: `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js`,
+`python3 scripts/leg_refresh_check.py`, `python3 scripts/scope_check.py`, all PASS; `Feed.plan` on a made-up catalog
+(NBA 2,700 + NHL 1,700 + NFL 3,078 + NCAAB 1,500 under 8,192): the pro groups as before, NCAAB's groups that fit after them.
+**Not checked**: against Novig's real websocket (no network to Novig from here). Not seen yet: whether Novig's
+websocket accepts NCAAB markets (a refused market is skipped for 10 minutes, as any other), or how many CBB markets
+fit on a full night. The Scanner panel's league list should show NCAAB once a whole group of it is live.
+
 
 ## 2026-12-13 session (Kalshi's feed: smaller subscriptions, a lighter reader, a quiet guard)
 

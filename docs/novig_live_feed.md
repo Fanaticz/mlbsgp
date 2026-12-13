@@ -49,7 +49,7 @@ Novig's location checks apply: no VPN or proxy, not AZ, MI or NV, and the key ho
 
 ## What it watches
 
-- Open pregame markets of `NOVIG_STREAM_LEAGUES` (default `NBA,NHL,NFL`, in that order), limited to the market types the scanners read.
+- Open pregame markets of `NOVIG_STREAM_LEAGUES` (default `NBA,NHL,NFL,NCAAB,NCAAF`, in that order), limited to the market types the scanners read.
 - It takes a whole (league, market type) group at a time, so a board is either all live or read from the catalog.
 - Larger groups go first within a league, up to the connection's cap (`GET /v3/limits` `maxWatchedMarkets`: 8,192 at the base tier).
 - Today's catalog at those sizes:
@@ -81,7 +81,7 @@ A reader uses the feed only when its state is `live` and it is under `NOVIG_LIVE
 |-|-|-|
 | `NOVIG_READ_KEY_ID`, `NOVIG_READ_KEY` / `NOVIG_READ_KEY_FILE` | none | The key. The PEM can be given as is, as one line of base64, or with `\n` for newlines. |
 | `NOVIG_LIVE` | on | `0` turns off both the feed and the reading of it. |
-| `NOVIG_STREAM_LEAGUES` | `NBA,NHL,NFL` | What it watches, in this order. |
+| `NOVIG_STREAM_LEAGUES` | `NBA,NHL,NFL,NCAAB,NCAAF` | What it watches, in this order. |
 | `NOVIG_STREAM_TYPES` | none | Extra market types to watch. |
 | `NOVIG_STREAM_REFRESH_S` | 60 | How often the market list is re-read. |
 | `NOVIG_STREAM_CHUNK` | 2000 | Markets per subscribe. |

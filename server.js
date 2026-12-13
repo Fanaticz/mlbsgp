@@ -215,7 +215,7 @@ function nvFeedRun(F, script, env, again) {
 // novig.catalog() answers from it, so a pass's legs are Novig's as of a second ago and no catalog request is made
 // for them. It does not make slip quotes faster (Novig's keyless parlay quote, 10 then 1 a second, per IP).
 //   NOVIG_READ_KEY_ID, NOVIG_READ_KEY (a `trading::read` key: scripts/novig_read_key.py makes one)
-//   NOVIG_LIVE=0 turns it off; NOVIG_STREAM_LEAGUES (NBA,NHL,NFL) says what it watches, in that order.
+//   NOVIG_LIVE=0 turns it off; NOVIG_STREAM_LEAGUES (NBA,NHL,NFL,NCAAB,NCAAF) says what it watches, in that order.
 // The private half is kept here and given to that process alone: the other scripts never see it.
 const NV_LIVE_PY = path.join(NV_PY_DIR, NV_BOOKS.novig.feed.py);
 const NV_LIVE_KEY = { id: (process.env.NOVIG_READ_KEY_ID || '').trim(), pem: process.env.NOVIG_READ_KEY || '', file: process.env.NOVIG_READ_KEY_FILE || '' };

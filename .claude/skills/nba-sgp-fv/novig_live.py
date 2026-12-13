@@ -15,8 +15,8 @@ read key can watch books but never place or cancel. scripts/novig_read_key.py ma
   NOVIG_READ_KEY_ID   the key's UUID (Novig-Key-Id)
   NOVIG_READ_KEY      its private half: the PKCS#8 PEM, or that PEM in base64 on one line (NOVIG_READ_KEY_FILE: a path)
 
-What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL), the market types the
-scanners use, a whole (league, market type) at a time so a board is either all live or read from the catalog,
+What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL,NCAAB,NCAAF; the two
+college leagues since 12-13, in whatever room the pro leagues leave), the market types the scanners use, a whole (league, market type) at a time so a board is either all live or read from the catalog,
 the leagues in that order, up to the connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier).
 The `book` channel since 12-10 (every resting order, 16 tokens a market; NOVIG_BOOK=0: `bbo`, the best bid of each
 outcome, which is what the catalog gives, 8 tokens): a leg is priced off each side walked to $1,000 (depth.py; Max,
@@ -53,6 +53,12 @@ HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
 # Market types the scanners read (novig.ALL_TYPES and the game lines in scan.py, scan_kalshi.py, scan_books.py).
 GAME_LINES = ("MONEY", "SPREAD", "TOTAL", "TEAM_TOTAL", "MONEY_1H", "SPREAD_1H", "TOTAL_1H", "TEAM_TOTAL_1H")
 GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}   # lifecycle kinds after which a market is not open pregame
+# The leagues watched, in this order (NOVIG_STREAM_LEAGUES overrides). The college leagues came last on 12-13 (Max:
+# "Can you double check Novig has no live cbb?"): Novig lists them in the same catalog and its websocket takes any
+# market by id, the feed simply never asked for them, so a CBB or CFB leg moved only on the once-a-minute refresh.
+# Last, they take only the room under the cap the pro leagues leave (whole groups, larger first), so nothing that
+# was watched before is dropped for them.
+DEFAULT_LEAGUES = "NBA,NHL,NFL,NCAAB,NCAAF"
 BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long
 
 
@@ -905,7 +911,7 @@ def main():
     if not kid:
         print("novig_live: NOVIG_READ_KEY_ID and NOVIG_READ_KEY are not both set", file=sys.stderr)
         return 2
-    leagues = [x.strip().upper() for x in (os.environ.get("NOVIG_STREAM_LEAGUES") or "NBA,NHL,NFL").split(",") if x.strip()]
+    leagues = [x.strip().upper() for x in (os.environ.get("NOVIG_STREAM_LEAGUES") or DEFAULT_LEAGUES).split(",") if x.strip()]
     feed = Feed(kid, key, leagues, d)
     import signal
 

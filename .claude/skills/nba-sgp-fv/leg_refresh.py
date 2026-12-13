@@ -73,7 +73,7 @@ class Run:
         self.max_spread, self.deadline = max_spread, deadline
         self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
         self.off = set()   # sports whose Novig props a fast run could not read off the feed: their props keep their last read
-        self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: Novig's feed doesn't watch them)
+        self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: a group past the feed's watch cap)
 
     def err(self, what):
         if LIVE_ONLY_WHY in str(what):   # a fast run's leg off the feed: kept at its last read, not an error
@@ -188,7 +188,7 @@ def price_line(leg, run, kalshi_spread):
         return None
     hit = run.outcome(sport, nv) if nv else None
     if nv and not hit and sport in run.lines_off:
-        # A fast run, and Novig's book on the line is not on its feed (a college line always): the leg keeps its last
+        # A fast run, and Novig's book on the line is not on its feed (a college line past the feed's watch cap): the leg keeps its last
         # read, as a prop does. Priced on, it was the exchanges' books alone with no Novig in it, written over the
         # minute's full read every few seconds: o164.5 in Utah State at BYU read Polymarket's alone, then Novig and
         # Polymarket, then Polymarket's again, Novig's book 51 / 50 (Max, 12-9: "why are we just using poly for the
@@ -238,7 +238,7 @@ def once(a):
     http_catalog = novig.http_catalog   # put back after the legs (a --loop's next run is a full one)
     if a.live_only:
         # A fast run (server.js nvLegFastTick, every few seconds): only what Novig's live feed and the exchanges'
-        # feeds hold. A league or market type the feed doesn't watch (CBB, CFB, one past the watch cap) would read
+        # feeds hold. A league or market type the feed doesn't watch (one past the watch cap, often a college one) would read
         # Novig's catalog, which is rate limited per IP and shared with the scans: not on a fast run. Those legs
         # keep their last read below, and the next full run (once a minute) reads them.
         novig.http_catalog = _live_only
