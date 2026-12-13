@@ -22,8 +22,17 @@ const STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl
   'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog',
   'dd']);   // dd: a double-double, Kalshi's and ProphetX's (12-12: "It should cover ALL FVs"); leg_refresh reads Kalshi's feed index for it
 
-const norm = name => String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '')
+// What a memo keeps: the newest `max` answers, the oldest dropped first (a Map keeps the order they went in).
+function memo(max) {
+  const m = new Map();
+  return { get: k => m.get(k), has: k => m.has(k), size: () => m.size,
+           set(k, v) { if (m.size >= max) { let n = max >> 3; for (const o of m.keys()) { m.delete(o); if (--n <= 0) break; } } m.set(k, v); return v; } };
+}
+const norm0 = name => String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '')
   .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !/^(jr|sr|ii|iii|iv|v)$/.test(w)).join(' ');
+// (kept by name: every read of a board asks for each leg's key, and a name's answer never changes)
+const NORM_MEMO = memo(20000);
+const norm = name => { if (typeof name !== 'string') return norm0(name); const v = NORM_MEMO.get(name); return v !== undefined ? v : NORM_MEMO.set(name, norm0(name)); };
 const last = name => { const w = norm(name).split(' '); return w[w.length - 1] || ''; };
 const side = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
 
@@ -186,11 +195,18 @@ function ncdf(x) {   // Abramowitz-Stegun 7.1.26 erfc, to about 1e-7
 }
 function nppf(p) {
   let lo = -10, hi = 10;
-  for (let n = 0; n < 100; n++) { const mid = (lo + hi) / 2; if (ncdf(mid) < p) lo = mid; else hi = mid; }
+  for (let n = 0; n < 100; n++) {
+    const mid = (lo + hi) / 2, end = mid === lo || mid === hi;
+    if (ncdf(mid) < p) lo = mid; else hi = mid;
+    if (end) break;   // lo and hi are next to each other: the steps left would change neither (about 57 of the 100 are needed)
+  }
   return (lo + hi) / 2;
 }
-function joint(r, a, b) {
-  const x = nppf(a), y = nppf(b), n = 200, h = r / n;
+// joint() with the two legs' normal points given (x = nppf(a), y = nppf(b)): the same sum, for a caller that asks it
+// many times at the same legs (moveJoint's search for r)
+function joint(r, a, b) { return jointAt(r, a, b, nppf(a), nppf(b)); }
+function jointAt(r, a, b, x, y) {
+  const n = 200, h = r / n;
   let tot = 0;
   for (let i = 0; i <= n; i++) {
     const rho = i * h, q = 1 - rho * rho;
@@ -218,17 +234,36 @@ function triJoint(ps, rab, rac, rbc) {
 }
 // scan.tri_safe: three pair r's shrunk together until they are a possible set; never above the tightest pair's joint.
 // Kept by legs and r's (a page asks for the same rows every few seconds; the legs move once a minute at most).
-const TRI_MEMO = new Map();
+// The newest 60,000 are kept (5,000 until 12-13, and all dropped when full: an NFL Sunday has over 3,000 three-leg
+// slips on the boards, each asked at its old legs and its new, so the memo emptied itself every read).
+const TRI_MEMO = memo(60000);
+// WANT: while triWanted runs, a joint not kept yet is noted there (its key, legs and r's) and not worked out.
+let WANT = null;
 function triSafe(ps, rs) {
   const key = ps.join(',') + '|' + rs.join(',');
   if (TRI_MEMO.has(key)) return TRI_MEMO.get(key);
+  if (WANT) { WANT.set(key, [key, ps.map(Number), rs.map(Number)]); return 0; }
   let [rab, rac, rbc] = rs.map(Number);
   while (1 + 2 * rab * rac * rbc - rab * rab - rac * rac - rbc * rbc < 0.02) { rab *= 0.97; rac *= 0.97; rbc *= 0.97; }
   const j = Math.min(triJoint(ps, rab, rac, rbc), joint(rab, ps[0], ps[1]), joint(rac, ps[0], ps[2]), joint(rbc, ps[1], ps[2]));
-  if (TRI_MEMO.size > 5000) TRI_MEMO.clear();
   TRI_MEMO.set(key, j);
   return j;
 }
+
+// The three-leg joints these rows need at the index's reads that are not kept yet: [[key, legs, r's]]. A three-way
+// joint is about a millisecond of sums, and thousands are new after each refresh of the legs; the server has them
+// worked out on another thread (legFairWorker.js: triSafe there, the answers put back with triPut) so a read of a board
+// does not hold everything else while it does them. Nothing here changes a number: a joint not put back in time is
+// worked out by triSafe as before.
+function triWanted(items, idx) {
+  const want = new Map();
+  WANT = want;
+  // (only a three-leg slip with its pair r's asks for one: moveJoint)
+  try { for (const it of items) { if (!it.row || !Array.isArray(it.row.legs) || it.row.legs.length !== 3 || !Array.isArray(it.row.rs)) continue; try { reprice(it.sport, it.row, idx); } catch (_) { /* a row reprice can't read */ } } }
+  finally { WANT = null; }
+  return [...want.values()];
+}
+const triPut = (key, j) => { if (typeof key === 'string' && Number.isFinite(j)) TRI_MEMO.set(key, j); };
 
 // A forced slip's leg the pass priced it without (book_util.IMPLIED, implied_leg): [the implied stat, the stat that
 // decides it]. Keep the two tables the same.
@@ -237,6 +272,28 @@ function impliedLeg(legs) {
   const stats = (legs || []).map(L => L && L.stat);
   for (const [implied, by] of IMPLIED) if (stats.includes(implied) && stats.includes(by)) return stats.indexOf(implied);
   return -1;
+}
+
+// Two legs moved: the r that gives the slip's joint j at its old legs (30 halvings), then the joint at that r and the
+// new legs. Both are kept (Max, 12-13, a full NFL slate: "Very slow this morning"): every read of a board asked this
+// for every slip whose legs had moved, 31 joints each, and with 5,250 slips on the Kalshi NFL tab one read held the
+// server for 2 to 4 seconds, every page waiting behind it. r depends only on the slip's own stored numbers, so it is
+// worked out once a slip; the joint at the new legs once for each new pair of leg values (the legs move once a
+// refresh, the pages ask every 4 seconds). The numbers are the same to the last digit: the same sums, kept.
+const NPPF_MEMO = memo(100000), R_MEMO = memo(100000), MOVE_MEMO = memo(150000);
+const nppfKept = p => { const v = NPPF_MEMO.get(p); return v !== undefined ? v : NPPF_MEMO.set(p, nppf(p)); };
+function impliedR(oa, ob, j) {
+  const k = oa + ',' + ob + ',' + j, v = R_MEMO.get(k);
+  if (v !== undefined) return v;
+  const x = nppfKept(oa), y = nppfKept(ob);
+  let a = -0.99, b = 0.99;
+  for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (jointAt(mid, oa, ob, x, y) < j) a = mid; else b = mid; }
+  return R_MEMO.set(k, (a + b) / 2);
+}
+function movedPair(oa, ob, j, na, nb) {
+  const k = oa + ',' + ob + ',' + j + ',' + na + ',' + nb, v = MOVE_MEMO.get(k);
+  if (v !== undefined) return v;
+  return MOVE_MEMO.set(k, jointAt(impliedR(oa, ob, j), na, nb, nppfKept(na), nppfKept(nb)));
 }
 
 // The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
@@ -251,17 +308,11 @@ function moveJoint(row, old, now) {
     // though nothing it is priced on had moved (found 12-9), and the Bet's stake was sized on that.
     const drop = impliedLeg(row.legs), rest = [0, 1, 2].filter(n => n !== drop);
     if (drop >= 0 && rest.length === 2) {
-      let a = -0.99, b = 0.99;
-      for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[rest[0]], old[rest[1]]) < j) a = mid; else b = mid; }
-      const at = joint((a + b) / 2, now[rest[0]], now[rest[1]]);
+      const at = movedPair(old[rest[0]], old[rest[1]], j, now[rest[0]], now[rest[1]]);
       return row.legs[drop].stat === 'pts' ? at : Math.min(at, lo);
     }
   }
-  if (now.length === 2) {
-    let a = -0.99, b = 0.99;
-    for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[0], old[1]) < j) a = mid; else b = mid; }
-    return joint((a + b) / 2, now[0], now[1]);
-  }
+  if (now.length === 2) return movedPair(old[0], old[1], j, now[0], now[1]);
   // Three legs with their pair r's (rs): the same three-way joint at the new legs, times whatever cut the row carried
   // over it (its joint over the three-way joint at its old legs: tri_fix, a stackline's 0.95). Max, 12-6, on Isaiah
   // Likely 5+ rec, 50+ yds, TD at +362 on Compare: "Can we check FV. Looks high". Scaling the joint by the legs' move
@@ -333,4 +384,4 @@ function reprice(sport, row, idx, opt) {
   return { row: out, moved };
 }
 
-module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, moveJoint, IMPLIED };
+module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };

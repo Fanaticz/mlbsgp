@@ -4,6 +4,18 @@
 // A phone: its links open the apps, not the sites.
 const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 
+// On screen: the browser's tab is visible and, inside the site's tab bar (index.html), this page's frame is the one
+// displayed. A page reads its board only while it is (Max, 12-13, a full NFL slate: "Very slow this morning"): Compare,
+// Synth and the Scanner page went on reading after their tab was left, Compare its whole list every 4 seconds through a
+// scan, on every device that had opened it once.
+const frameShown = () => {
+  if (document.visibilityState !== "visible") return false;
+  try { return !window.frameElement || window.frameElement.offsetParent !== null; } catch (_) { return true; }
+};
+// fn is called when the page comes back on screen (looked at four times a second: a tab tapped reads its board at
+// once, where the book tabs waited for their next 4-second turn).
+const onShown = fn => { let was = frameShown(); setInterval(() => { const s = frameShown(); if (s && !was) fn(); was = s; }, 250); };
+
 // A percent with its sign: "+4.5%".
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 // Dollars, to the cent, with commas.

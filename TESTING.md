@@ -167,6 +167,13 @@ node scripts/compare_speed_check.js
 # Chromium, a stand-in server. Expected final line: "ALL KALSHI TAB SPEED CHECKS PASS"
 node scripts/kalshi_tab_speed_check.js
 
+# The server with a full NFL slate (12-13): legFair's kept joints are the sums themselves, to the last digit; a real
+# server.js with 5,250 slips on the Kalshi NFL boards and three devices reading every 4 s answers a small request
+# beside them without a wait and is never held a second; the same numbers with TRI_WORKERS=0; Compare, Synth and the
+# Scanner page do not read while not on screen; a book tab sends no second read behind one on its way. Chromium, the
+# Python stand-in, no network. About a minute and a half. Expected final line: "ALL SERVER SPEED CHECKS PASS"
+node scripts/server_speed_check.js
+
 # The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth, Paper bets): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.
 # Expected final line: "ALL NAME FILTER CHECKS PASS"
