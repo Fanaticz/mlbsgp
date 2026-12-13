@@ -1104,6 +1104,65 @@ def shard_args(ap):
     ap.add_argument("--shard-id", default=None, help="the token the N passes of one Fetch share")
 
 
+# Each game on one key, pass after pass (Max, 12-12: "A rescan should use whatever key was used last time so we don't
+# go through them", "see who ask what. And then lock that scan to that key so we can make a full pass later tonight").
+# Before, every pass shared the games out afresh by the keys' speeds, so a game moved from key to key. Now the key a
+# game went to is kept beside the boards ({book}_game_key.json: {game code: [account, when]}, 8 days), and a game
+# with no note yet goes to the key that made the most of its combos (the combo cache says whose key made each).
+# The owner's key is "". KALSHI_GAME_LOCK=0 shares every pass out by speed again.
+GAME_LOCK = os.environ.get("KALSHI_GAME_LOCK", "1") != "0"
+
+
+def _game_key_file():
+    return os.path.join(os.path.dirname(_combo_file()), f"{BOOK.book_of_ev}_game_key.json")
+
+
+def game_keys():
+    """{game code (25DEC03LALBOS): the account its slips are asked on}: the note, else who made its combos."""
+    if not GAME_LOCK:
+        return {}
+    import collections
+    made = collections.defaultdict(collections.Counter)
+    if BOOK.book_of_ev == "kalshi":
+        for k, v in combos().items():
+            code = str(k).split(":", 1)[0].split("-")
+            if len(code) > 1 and isinstance(v, list):
+                made[code[1]][v[2] if len(v) > 2 and isinstance(v[2], str) else ""] += 1
+    out = {g: max(sorted(c), key=lambda x: c[x]) for g, c in made.items()}
+    try:
+        with open(_game_key_file()) as h:
+            for g, v in json.load(h).items():
+                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and time.time() - float(v[1]) < 8 * 86400:
+                    out[g] = v[0]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return out
+
+
+def game_keys_note(owners):
+    """Keep which account each game went to. Every part of a pass writes the same answer."""
+    if not GAME_LOCK or not owners:
+        return
+    f = _game_key_file()
+    try:
+        try:
+            with open(f) as h:
+                old = json.load(h)
+            old = {g: v for g, v in old.items() if isinstance(v, list) and len(v) == 2 and time.time() - float(v[1]) < 8 * 86400}
+        except (OSError, ValueError, TypeError, AttributeError):
+            old = {}
+        now = time.time()
+        for g, acct in owners.items():
+            if isinstance(acct, str) and (g not in old or old[g][0] != acct):
+                old[g] = [acct, now]
+        tmp = f + f".{os.getpid()}"
+        with open(tmp, "w") as h:
+            json.dump(old, h)
+        os.replace(tmp, f)
+    except OSError:
+        pass
+
+
 def shard_take(a, cands, boards):
     """(cands, boards) cut to this pass's games under --shard i/n, or as given."""
     m = re.fullmatch(r"(\d+)/(\d+)", str(getattr(a, "shard", None) or ""))
@@ -1121,7 +1180,7 @@ def shard_take(a, cands, boards):
     try:
         tmp = path_of(i) + f".{os.getpid()}"
         with open(tmp, "w") as h:
-            json.dump({"games": mine, "speed": shard_speed()}, h)   # its games, and how fast its key asks
+            json.dump({"games": mine, "speed": shard_speed(), "acct": ACCOUNT}, h)   # its games, how fast its key asks, whose key
         os.replace(tmp, path_of(i))
     except OSError:
         pass
@@ -1151,11 +1210,25 @@ def shard_take(a, cands, boards):
         # that listed it (a game one part's slate read late is not given to a part that has no slips for it, which
         # would leave it unasked). All at one speed: the part with the fewest slips so far, as before.
         load, owner = [0] * n, {}
+        # A game stays on the key that asked it before (game_keys), while that key has a part in this pass and
+        # listed the game. Only the games no key holds yet are shared out by speed.
+        acct_of = {k: v.get("acct") for k, v in lists.items()}
+        part_of = {v: k for k, v in acct_of.items() if isinstance(v, str)}
+        held = game_keys() if len(part_of) == n else {}
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
+            k = part_of.get(held.get(g.split("|", 1)[-1]))
+            if k and g in of[k]:
+                owner[g] = k
+                load[k - 1] += cnt
+        for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
+            if g in owner:
+                continue
             have = [k - 1 for k in range(1, n + 1) if g in of[k]] or list(range(n))
             j = min(have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
             owner[g] = j + 1
             load[j] += cnt
+        if len(part_of) == n:
+            game_keys_note({g.split("|", 1)[-1]: acct_of[k] for g, k in owner.items()})
     else:
         owner = {g: int(hashlib.sha1(g.encode()).hexdigest(), 16) % n + 1 for g in mine}
     keep = [c for c in cands if owner.get(shard_game(c)) == i]

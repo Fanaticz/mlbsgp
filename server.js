@@ -1375,6 +1375,8 @@ function startKalshiGroup(name, wide, auto, who) {
     if (stopped && !poly) NV_KQUEUE = [];
     const okAll = parts.every(P => P.ok), okSome = parts.some(P => P.ok);
     const failed = parts.filter(P => !P.ok).map(P => (n > 1 ? `${P.acct.name}'s share: ` : '') + (why || P.err.trim().split('\n').pop() || 'scan stopped early')).join(' · ');
+    // (12-12: two keys' shares of the NFL pass went unfinished for an hour and the log said nothing)
+    if (failed) console.log(`[${book}] pass ${name} not finished${stopped ? ' (stopped)' : ''}: ${failed.slice(0, 400)}`);
     for (const [l, B] of Bs) {
       if (stopped && !okAll) B.stopped = Date.now();   // the rows it reached are kept
       else if (okAll) {
@@ -2103,9 +2105,12 @@ const nvPassAcct = (room, book) => (!KA.count() ? KA.owner : book === 'polymarke
 // the pooled key with the most of its week left, Polymarket's from the pooled Polymarket key with the most left (a
 // combo any key made is never made again). acct: the caller, when the pool has none. With no member: the owner's.
 // { env, k, p } (k, p: the accounts asked; p null when no key of the group has Polymarket), or null (no key reads).
-function nvPriceEnv(acct) {
+// via: the account whose key priced the row last (row.via). While it is still in the pool a ↻ of a Kalshi row asks
+// on it again (Max, 12-12: "A rescan should use whatever key was used last time so we don't go through them").
+function nvPriceEnv(acct, via) {
   if (!KA.count()) return { env: nvAcctEnv(KA.owner), k: KA.owner, p: nvPolyKeyed() ? KA.owner : null };
-  const k = nvPassAcct(0, 'kalshi') || acct || KA.owner, p = nvPassAcct(0, 'polymarket') || (KA.hasPoly(acct) ? acct : null);
+  const same = via ? nvPassAccts('kalshi', -Infinity).find(a => a.id === via) : null;
+  const k = same || nvPassAcct(0, 'kalshi') || acct || KA.owner, p = nvPassAcct(0, 'polymarket') || (KA.hasPoly(acct) ? acct : null);
   const env = nvAcctEnv(k);
   if (!env) return null;
   const pe = p ? nvAcctEnv(p) : null;
@@ -2965,7 +2970,7 @@ function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
   let done = false;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; cb(why, r, code); };
   // (a price-only ask: the group's pooled keys, nvPriceEnv)
-  const PE = onKalshi ? nvPriceEnv(acct) : null, env = PE ? PE.env : process.env;
+  const PE = onKalshi ? nvPriceEnv(acct, nvPoly(league) ? null : row.via) : null, env = PE ? PE.env : process.env;
   if (!env) return finish('no key of the group can be read: add one again on the Group page', null, 409);
   if (KA.count() && nvPoly(league) && !PE.p) return finish('nobody in the group has added a Polymarket key', null, 409);
   // price only: the row as the Bet would get it (nvBetRow: its legs' newest reads, read_at stamped). What comes back is

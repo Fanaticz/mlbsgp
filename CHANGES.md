@@ -4,6 +4,37 @@
 
 
 
+## 2026-12-12 session (each game on one Kalshi key, pass after pass; a ↻ on the key that priced the row)
+
+Max, 12-12: "A rescan should use whatever key was used last time so we don't go through them", "See if you can look at
+today and see who ask what. And then lock that scan to that key so we can make a full pass later tonight", "For today,
+just lock it to previous asked and answered ask. And after that, one key=one game".
+
+- Why: every group pass shared the games out afresh by the keys' speeds (`scan_kalshi.shard_take`), so a game moved
+  from key to key, and a row's ↻ ran on the pooled key with the most of its week left, not the one that priced it.
+- `scan_kalshi.py`: `game_keys`, `game_keys_note`, `_game_key_file`. The key a game went to is kept beside the boards
+  (`kalshi_game_key.json`, `polymarket_game_key.json`: {game code: [account, when]}, 8 days). `shard_take` gives a game
+  to that key first, while the key has a part in the pass and listed the game; only games no key holds are shared out
+  by speed, as before. A game with no note yet (today's) goes to the key that made the most of its combos
+  (`kalshi_combos.json` says whose key made each). Each part's list now says whose key it is (`acct`).
+  `KALSHI_GAME_LOCK=0` shares every pass out by speed again.
+- `server.js`: `nvPriceEnv(acct, via)`: a Kalshi row's ↻ (`nvRequote`; the row's own ask in Fetch PM and the rescans)
+  runs on `row.via` while that key is still pooled; else the key with the most left, as before. The other books'
+  asks in Fetch PM are unchanged. `startKalshiGroup`: a share that does not finish is now a line in the log
+  (`[kalshi] pass kalshinflall not finished: ...`).
+- Found on the way, not changed: Kalshi's docs say creating an RFQ costs more tokens for an account that creates many
+  and rarely accepts (Ninja's cost went 10, 50, 100 tonight), and the combo 429s with the bucket full are the 5,000
+  new combos a user in 7 days. A combo that exists is given back to any key and is not counted.
+
+**Checked:** `python3 scripts/kalshi_shard_check.py` (new: a second pass keeps every game on its key whatever the
+speeds; one key fewer; no note, the combos' maker), `node scripts/kalshi_group_e2e.js` (the ↻ on the row's key; its
+old line said the key with the most left), `kalshi_group_check.js`, `kalshi_adopt_e2e.js`, `fetch_pm_check.js`,
+`kalshi_owner_pool_check.js`, `kalshi_wife_check.js`, `leg_refresh_e2e.js`, `scanner_main_check.py`,
+`poly_week_check.py`, `builders_snapshot_check.py`, `scope_check.py`: all pass.
+
+**Not checked:** the live server. A locked key that Kalshi has slowed keeps its games and its share takes longer;
+whether tonight's full pass finishes on the slowed keys is not known.
+
 ## 2026-12-13 session (NFL 1Q slips back on the boards; a ↻ attaches the other exchange)
 
 (Max, 12-12 evening: "Now they aren't showing up at all. Those builds", "All of the 1st q".) Once the quarters' legs were

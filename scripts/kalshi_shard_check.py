@@ -68,8 +68,12 @@ def slate_part(i, n, token, d, mode, q):
         q.put((i, ("failed",)))
 
 
-def run(n, miss_of=None, only=None, wait=20, speeds=None):
-    d = tempfile.mkdtemp(prefix="kshard-")
+LOCK_DIR = {}
+
+
+def run(n, miss_of=None, only=None, wait=20, speeds=None, keep=None):
+    # keep: a name (the same data directory on every run of that name, so the games' keys are remembered) or a directory
+    d = keep if keep and os.path.isdir(keep) else LOCK_DIR.setdefault(keep, tempfile.mkdtemp(prefix="kshard-")) if keep else tempfile.mkdtemp(prefix="kshard-")
     import json, time
     for i, rate in (speeds or {}).items():   # each key's note, as its last passes left it
         with open(os.path.join(d, f"kalshi_speed.acct{i:02d}.json"), "w") as h:
@@ -132,6 +136,27 @@ if __name__ == "__main__":
     ok(max(secs.values()) <= 1.25 * min(secs.values()), f"the parts finish near together: {[round(secs[i]) for i in (1, 2, 3)]} s")
     # the slowest part now: before, the slips split evenly, the slow keys took 26 each at 0.4 a second
     ok(max(secs.values()) < 26 / 0.4, f"the pass is shorter than an even split's {26 / 0.4:.0f} s: {max(secs.values()):.0f} s")
+
+    # the lock (Max, 12-12: "lock that scan to that key"): the same keys the next pass, each game on the key it was on
+    r1 = run(3, speeds={1: 0.4, 2: 0.4, 3: 1.0}, keep="lock")
+    r2 = run(3, speeds={1: 1.0, 2: 0.4, 3: 0.4}, keep="lock")   # the speeds turned round: the games still stay
+    ok(all(r1[i][0] == r2[i][0] for i in (1, 2, 3)), "a second pass: every game on the key that asked it before, whatever the speeds")
+    games = [g for v in r2.values() for g in v[0]]
+    ok(sorted(games) == sorted(every) and len(games) == len(set(games)), "locked: every game still asked once")
+    # a key gone from the pool: its games are shared out, the others' stay
+    r3 = run(2, keep="lock")
+    games = [g for v in r3.values() for g in v[0]]
+    ok(sorted(games) == sorted(every) and len(games) == len(set(games)), "one key fewer: every game asked once")
+    ok(set(r1[1][0]) <= set(r3[1][0]) and set(r1[2][0]) <= set(r3[2][0]), "and the two keys left keep their own games")
+    # no note yet: a game goes to the key that made its combos
+    import json as _j, time as _t
+    d0 = tempfile.mkdtemp(prefix="kseed-")
+    g0 = K.shard_game(biggest()).split("|", 1)[1]
+    with open(os.path.join(d0, "kalshi_combos.json"), "w") as h:
+        _j.dump({f"KXNBAPTS-{g0}-A:yes|KXNBAREB-{g0}-B:yes": ["T1", _t.time(), "acct01"], f"KXNBAPTS-{g0}-C:yes|KXNBAAST-{g0}-B:no": ["T2", _t.time(), "acct01"],
+                 f"KXNBAPTS-{g0}-D:yes|KXNBAAST-{g0}-B:no": ["T3", _t.time(), "acct02"]}, h)
+    r = run(3, speeds={1: 0.4, 2: 0.4, 3: 1.0}, keep=d0)
+    ok(K.shard_game(biggest()) in r[1][0], "no note: the biggest game goes to the key that made most of its combos (part 1), not the fastest")
 
     # one key noted, the others not: they count as it, so the split is even
     r = run(3, speeds={2: 0.7})
