@@ -4,6 +4,37 @@
 
 
 
+## 2026-12-13 session (Kalshi's feed: smaller subscriptions, a lighter reader, a quiet guard)
+
+(Max, 12-13, after the frozen Kalshi books below: "Why does that happen", then "Yes" to splitting the markets across
+subscriptions, and "This is a huge error".) Kalshi's docs on code 25: "The subscription's event buffer overflowed
+during a message burst. Subscribe to a smaller subset of data, or ensure that your connection read throughput is
+optimized." The feed had all 12,750 markets on one subscription, and its reader worked out each book's walked top
+(`depth.two_sided`, four walks) on every delta, under the lock the writer also held while it built the whole file.
+The second overflow came at noon CT, the 1 PM ET kickoffs.
+
+Done (`.claude/skills/nba-sgp-fv/kalshi_live.py`):
+- Several subscriptions of up to `KALSHI_LIVE_SUB_MAX` (2,000; `SUB_MAX`) markets each, on the one connection:
+  `Feed.subs` {sid: seq, tickers, gapped, last}, `Feed.where` {ticker: sid}. `sync` adds a chunk to a subscription
+  with room, else subscribes a new one; deletes from each ticker's own (a subscription left empty is unsubscribed).
+  A gap, an error on a sid (code 25) or "Unknown subscription ID" makes that one again (`resub(sid)`), its books held
+  back till their snapshots; the others are left alone.
+- The reader only files a change (`snapshot`, `delta`: the levels and `chg`). The writer works out the changed
+  books' tops once a second off its thread (`tops`), and builds the file outside the lock (`write_live`). A book's
+  changed time is now when the writer saw it move (within the second).
+- `quiet`: a subscription with markets and no message for `KALSHI_LIVE_QUIET_S` (300; 0 = never) is made again,
+  whatever ended it: a guard for an end the feed never hears of.
+
+Checked: `python3 scripts/kalshi_live_check.py` (ALL KALSHI LIVE CHECKS PASS) with `KALSHI_LIVE_SUB_MAX=8`: the markets
+split across subscriptions; one ended with code 25 is made again alone, a market on another still moves; a second
+feed with `KALSHI_LIVE_QUIET_S=3` finds a subscription ended with no error by its silence. The fake Kalshi
+(`scripts/fixtures/fake_kalshi.py`) now keeps several subscriptions a connection, `overflow(ticker, silent)`,
+`sid_sizes()`, and answers an unsubscribe of an unknown sid with code 7. Also `depth_check.py`, `feed_wait_check.py`,
+`book_lists_check.py`, `leg_refresh_check.py`, `feed_lines_check.py`, `scope_check.py`, py_compile: PASS.
+Not checked: Kalshi's real websocket with 7 subscriptions on one connection (its docs set no limit that I found);
+the log should show "live, N markets subscribed on 7 subscriptions" after the redeploy. Whether this stops the
+overflows, only the next busy kickoff will show; "Kalshi ended subscription" in the log says one happened.
+
 ## 2026-12-13 session (Kalshi's feed frozen after Kalshi ended its subscription)
 
 (Max, 12-13, 1:26 PM CT, a Kalshi slip on Aday Mara U14.5 PTS + U7.5 REB, fair +161, +274 offered, EV +43%, stake

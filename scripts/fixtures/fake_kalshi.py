@@ -54,31 +54,42 @@ class FakeKalshi:
                 b[price] = f"{q:.2f}"
             else:
                 b.pop(price, None)
-            conns = [c for c in self.conns if ticker in c["subs"]]
+            conns = list(self.conns)
         for c in conns:
             with c["sl"]:
-                c["seq"] += 1 + skip   # skip: that many messages lost on the way
-                self.send(c, {"type": "orderbook_delta", "sid": c["sid"], "seq": c["seq"],
-                              "msg": {"market_id": "x", "market_ticker": ticker, "price_dollars": price,
-                                      "delta_fp": f"{delta:.2f}", "side": side, "ts": "2026-12-05T00:00:00Z"}})
+                for sid, S in list(c["sids"].items()):
+                    if ticker not in S["subs"]:
+                        continue
+                    S["seq"] += 1 + skip   # skip: that many messages lost on the way
+                    self.send(c, {"type": "orderbook_delta", "sid": sid, "seq": S["seq"],
+                                  "msg": {"market_id": "x", "market_ticker": ticker, "price_dollars": price,
+                                          "delta_fp": f"{delta:.2f}", "side": side, "ts": "2026-12-05T00:00:00Z"}})
 
     def gap(self, ticker, side, price, delta):
         self.move(ticker, side, price, delta, skip=1)
 
-    def overflow(self):
-        """Kalshi ends every subscription as it did on 12-13 ("Subscription buffer overflow", code 25): an error on
-        the sid, then nothing more on it, and an update naming it is "Unknown subscription ID"."""
+    def overflow(self, ticker=None, silent=False):
+        """Kalshi ends a subscription as it did on 12-13 ("Subscription buffer overflow", code 25): an error on the
+        sid, then nothing more on it, and an update naming it is "Unknown subscription ID". The one holding `ticker`,
+        else every one. silent: no error sent (an end the feed never hears of)."""
         with self.lock:
             conns = list(self.conns)
         for c in conns:
             with c["sl"]:
-                if c["sid"] is None:
-                    continue
-                c["seq"] += 1
-                self.send(c, {"type": "error", "sid": c["sid"], "seq": c["seq"],
-                              "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
-                c["sid"], c["subs"] = None, set()
+                for sid, S in list(c["sids"].items()):
+                    if ticker is not None and ticker not in S["subs"]:
+                        continue
+                    S["seq"] += 1
+                    if not silent:
+                        self.send(c, {"type": "error", "sid": sid, "seq": S["seq"],
+                                      "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
+                    del c["sids"][sid]
         self.stats["overflows"] = self.stats.get("overflows", 0) + 1
+
+    def sid_sizes(self):
+        """The markets on each subscription, every connection."""
+        with self.lock:
+            return [len(S["subs"]) for c in self.conns for S in c["sids"].values()]
 
     def add(self, series, market):
         with self.lock:
@@ -100,7 +111,7 @@ class FakeKalshi:
 
     def subs(self):
         with self.lock:
-            return set().union(*[c["subs"] for c in self.conns]) if self.conns else set()
+            return set().union(*[S["subs"] for c in self.conns for S in c["sids"].values()])
 
     # -- server
     def start(self):
@@ -189,7 +200,7 @@ class FakeKalshi:
         acc = base64.b64encode(hashlib.sha1((h["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
         c.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                    f"Sec-WebSocket-Accept: {acc}\r\n\r\n").encode())
-        conn = {"sock": c, "subs": set(), "sid": None, "seq": 0, "next_sid": 0, "wl": threading.Lock(), "sl": threading.Lock(),
+        conn = {"sock": c, "sids": {}, "next_sid": 0, "wl": threading.Lock(), "sl": threading.Lock(),
                 "alive": True, "pong": time.time()}
         with self.lock:
             self.conns.append(conn)
@@ -260,7 +271,7 @@ class FakeKalshi:
         except OSError:
             conn["alive"] = False
 
-    def snapshots(self, conn, tickers):
+    def snapshots(self, conn, sid, tickers):
         for t in tickers:
             with self.lock:
                 b = self.book.get(t, {"yes": {}, "no": {}})
@@ -269,8 +280,11 @@ class FakeKalshi:
                     if b[side]:
                         msg[f"{side}_dollars_fp"] = sorted([p, q] for p, q in b[side].items())
                 self.stats["snapshots"] += 1
-            conn["seq"] += 1
-            self.send(conn, {"type": "orderbook_snapshot", "sid": conn["sid"], "seq": conn["seq"], "msg": msg})
+            S = conn["sids"].get(sid)
+            if S is None:
+                return
+            S["seq"] += 1
+            self.send(conn, {"type": "orderbook_snapshot", "sid": sid, "seq": S["seq"], "msg": msg})
 
     def command(self, conn, msg):
         n, cmd, p = msg.get("id"), msg.get("cmd"), msg.get("params") or {}
@@ -285,28 +299,34 @@ class FakeKalshi:
                 if p.get("channels") != ["orderbook_delta"]:
                     return self.send(conn, {"id": n, "type": "error", "msg": {"code": 8, "msg": "Unknown channel name"}})
                 conn["next_sid"] += 1
-                conn["sid"], conn["seq"], conn["subs"] = conn["next_sid"], 0, set(tickers)
+                sid = conn["next_sid"]
+                conn["sids"][sid] = {"seq": 0, "subs": set(tickers)}
                 self.stats["subscribe"] += 1
-                self.send(conn, {"id": n, "type": "subscribed", "msg": {"channel": "orderbook_delta", "sid": conn["sid"]}})
-                return self.snapshots(conn, tickers)
+                self.send(conn, {"id": n, "type": "subscribed", "msg": {"channel": "orderbook_delta", "sid": sid}})
+                return self.snapshots(conn, sid, tickers)
             if cmd == "update_subscription":
-                if p.get("sids") != [conn["sid"]]:
+                sids = p.get("sids") or []
+                S = conn["sids"].get(sids[0]) if len(sids) == 1 else None
+                if S is None:
                     return self.send(conn, {"id": n, "type": "error", "msg": {"code": 7, "msg": "Unknown subscription ID"}})
-                conn["seq"] += 1   # (the reply takes a seq too, as Kalshi's update reply carries one)
+                sid = sids[0]
+                S["seq"] += 1   # (the reply takes a seq too, as Kalshi's update reply carries one)
                 if p.get("action") == "add_markets":
                     self.stats["add"].append(len(tickers))
-                    conn["subs"] |= set(tickers)
-                    self.send(conn, {"id": n, "sid": conn["sid"], "seq": conn["seq"], "type": "ok", "msg": {"market_tickers": sorted(conn["subs"])}})
-                    return self.snapshots(conn, tickers)
+                    S["subs"] |= set(tickers)
+                    self.send(conn, {"id": n, "sid": sid, "seq": S["seq"], "type": "ok", "msg": {"market_tickers": sorted(S["subs"])}})
+                    return self.snapshots(conn, sid, tickers)
                 if p.get("action") == "delete_markets":
                     self.stats["delete"].append(list(tickers))
-                    conn["subs"] -= set(tickers)
-                    return self.send(conn, {"id": n, "sid": conn["sid"], "seq": conn["seq"], "type": "ok", "msg": {"market_tickers": sorted(conn["subs"])}})
+                    S["subs"] -= set(tickers)
+                    return self.send(conn, {"id": n, "sid": sid, "seq": S["seq"], "type": "ok", "msg": {"market_tickers": sorted(S["subs"])}})
                 return self.send(conn, {"id": n, "type": "error", "msg": {"code": 13, "msg": "Unsupported action"}})
             if cmd == "unsubscribe":
                 self.stats["unsubscribe"] += 1
-                old = conn["sid"]
-                if old in (p.get("sids") or []):
-                    conn["sid"], conn["subs"] = None, set()
-                return self.send(conn, {"id": n, "sid": old, "seq": conn["seq"] + 1, "type": "unsubscribed"})
+                gone = [(old, conn["sids"].pop(old)) for old in p.get("sids") or [] if old in conn["sids"]]
+                if not gone:
+                    return self.send(conn, {"id": n, "type": "error", "msg": {"code": 7, "msg": "Unknown subscription ID"}})
+                for old, S in gone:
+                    self.send(conn, {"id": n, "sid": old, "seq": S["seq"] + 1, "type": "unsubscribed"})
+                return None
             return self.send(conn, {"id": n, "type": "error", "msg": {"code": 5, "msg": "Unknown command"}})
