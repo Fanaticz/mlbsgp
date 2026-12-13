@@ -4,6 +4,33 @@
 
 
 
+## 2026-12-13 session (Kalshi's feed on four connections)
+
+(Max, 12-13, after the frozen Kalshi books: "This is a huge error", then on splitting the feed: "Whatever you think.
+We can push tonight".) Kalshi's docs on code 25: "Subscribe to a smaller subset of data, or ensure that your
+connection read throughput is optimized." Kalshi keeps one orderbook_delta subscription a connection (a second
+subscribe is answered "ok" on sid 1: seen on Railway 12-13, the try that took the feed down), and allows 200
+connections a key (docs.kalshi.com, rate limits). So the split is by connection.
+
+Done (`.claude/skills/nba-sgp-fv/kalshi_live.py`):
+- `Feed` keeps the listing, the index and the files; `Conn` is one connection with its one subscription. The markets
+  go to `KALSHI_LIVE_CONNS` (4) connections by `part_of` (a crc of the ticker: the same one every relist). Each is
+  mended on its own (a gap, code 25, "Unknown subscription ID", a dropped connection); the others go on. The feed is
+  live while any connection is; a market on one that is down is left out of the file. Logs say `kalshi_live[i]`.
+- The reader only files a change (`Conn.snapshot`, `Conn.delta`); the writer works out the changed books' walked tops
+  once a second (`Conn.tops`), off the reader's thread and outside the file's build. A book's changed time is when
+  the writer saw it move (within the second).
+- `Conn.quiet`: a subscription with markets and nothing on it for `KALSHI_LIVE_QUIET_S` (300; 0 = never) is made
+  again, whatever ended it.
+
+Checked: `python3 scripts/kalshi_live_check.py` (ALL KALSHI LIVE CHECKS PASS, three runs) with two connections: the
+markets split, one subscription each; a code 25 on one connection mended alone; a dropped pair comes back; a second
+feed with `KALSHI_LIVE_QUIET_S=3` finds a subscription ended with no error by its silence. The fake Kalshi now answers
+a second subscribe as Kalshi does ("ok" on the one sid), `overflow(ticker, silent)`, `per_conn()`. Also
+`depth_check.py`, `feed_wait_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `feed_lines_check.py`,
+`scope_check.py`: PASS. Not checked: the real websocket with four connections (pushed at night, after the games, so a
+fault costs no slate; watch the log for four "kalshi_live[i]: live" lines).
+
 ## 2026-12-13 session (Kalshi's feed: smaller subscriptions, a lighter reader, a quiet guard)
 
 **Taken back out at once (19:47 UTC).** On Railway the feed's connection closed a second or two after it opened,

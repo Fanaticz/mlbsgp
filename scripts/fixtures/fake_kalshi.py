@@ -7,7 +7,7 @@ key the check makes at run time (never a real one).
 
   FakeKalshi(series, key_id, public_pem, page=3, ping_s=1.0).start() -> port
   .move(ticker, side, price, delta)    a book change, sent as a delta     .gap(...)  the same, one seq skipped
-  .overflow()                          Kalshi ends the subscription (code 25), as on 12-13
+  .overflow(ticker, silent)            Kalshi ends a subscription (code 25), as on 12-13; per_conn() the markets a connection
   .add(series, market) / .close(ticker)   a market listed / no longer listed (closed)
   .drop()                              every connection cut, no Close frame
   .stats                               counters: listing calls, connections, bad signatures, commands, pongs
@@ -65,20 +65,27 @@ class FakeKalshi:
     def gap(self, ticker, side, price, delta):
         self.move(ticker, side, price, delta, skip=1)
 
-    def overflow(self):
-        """Kalshi ends every subscription as it did on 12-13 ("Subscription buffer overflow", code 25): an error on
-        the sid, then nothing more on it, and an update naming it is "Unknown subscription ID"."""
+    def overflow(self, ticker=None, silent=False):
+        """Kalshi ends a subscription as it did on 12-13 ("Subscription buffer overflow", code 25): an error on the
+        sid, then nothing more on it, and an update naming it is "Unknown subscription ID". The connection's whose
+        subscription holds `ticker`, else every one. silent: no error sent (an end the feed never hears of)."""
         with self.lock:
             conns = list(self.conns)
         for c in conns:
             with c["sl"]:
-                if c["sid"] is None:
+                if c["sid"] is None or (ticker is not None and ticker not in c["subs"]):
                     continue
                 c["seq"] += 1
-                self.send(c, {"type": "error", "sid": c["sid"], "seq": c["seq"],
-                              "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
+                if not silent:
+                    self.send(c, {"type": "error", "sid": c["sid"], "seq": c["seq"],
+                                  "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
                 c["sid"], c["subs"] = None, set()
         self.stats["overflows"] = self.stats.get("overflows", 0) + 1
+
+    def per_conn(self):
+        """The markets on each live connection's subscription."""
+        with self.lock:
+            return [len(c["subs"]) for c in self.conns if c["sid"] is not None]
 
     def add(self, series, market):
         with self.lock:
@@ -284,6 +291,14 @@ class FakeKalshi:
             if cmd == "subscribe":
                 if p.get("channels") != ["orderbook_delta"]:
                     return self.send(conn, {"id": n, "type": "error", "msg": {"code": 8, "msg": "Unknown channel name"}})
+                if conn["sid"] is not None:
+                    # As Kalshi does (seen 12-13): a second subscribe on the channel is the one it has, the markets
+                    # added to it, answered "ok" on its sid. One subscription a channel a connection.
+                    conn["seq"] += 1
+                    conn["subs"] |= set(tickers)
+                    self.stats["subscribe_again"] = self.stats.get("subscribe_again", 0) + 1
+                    self.send(conn, {"id": n, "sid": conn["sid"], "seq": conn["seq"], "type": "ok", "msg": {"market_tickers": sorted(conn["subs"])}})
+                    return self.snapshots(conn, tickers)
                 conn["next_sid"] += 1
                 conn["sid"], conn["seq"], conn["subs"] = conn["next_sid"], 0, set(tickers)
                 self.stats["subscribe"] += 1
