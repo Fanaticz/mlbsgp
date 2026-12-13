@@ -4,6 +4,34 @@
 
 
 
+## 2026-12-13 session (the Polymarket NBA board's empty line said "Novig")
+
+Max, 12-12, on the empty Polymarket NBA board: "Why does this say novig", then "Polymarket should use Kalshi since they
+have the same step up 10/15/20 thing".
+
+What the board already does (read in the code, not changed): its legs are Polymarket's own milestones (`poly_props`,
+"20+ points" is Over 19.5), built by the shared `builds.candidates` / `pick_leg`, and each rung is priced by
+`scan.two_books` off every exchange's book on that same rung: Polymarket's own, Kalshi's (off Kalshi's live feed,
+`feed_books` -> `live_books.find`, keyed by player, stat and line) and Novig's where Novig lists the line, each counted
+inside 5c and weighed by size over width. So a Polymarket rung with no Novig line, or a wide one, is already priced off
+Kalshi's same rung. Novig's ladder only picks which rung sits beside the player's main line (nearest even money where
+Novig lists nothing).
+
+Why it was empty at 03:05 UTC: every 12-12 game had tipped, and Polymarket listed no player props on the 12-13 games
+(the "Save Polymarket markets" read at 22:12 UTC: 0 player markets on BOS@BKN ... NO@SAC, against ~300-350 a game on
+12-12's). Kalshi lists them earlier: its 12-13 NBA passes were pricing NOP@SAC, DET@IND, LAC@SAS at the same minute.
+The page then fell through to the Novig boards' line.
+
+- `public/nba_scan.html` (the empty board's line): a Kalshi or Polymarket tab shows its own pass's reason where it gave
+  one (e.g. "No slip to ask: ..."), else "no player has a Polymarket milestone with a tight book on its rung (Novig's,
+  Kalshi's or Polymarket's, inside 5c)", and on Polymarket that it lists props later than Kalshi. Novig's boards and
+  ProphetX keep their lines.
+
+Checked: the page's script parses; `scan.two_books(None, 0.30, 0.60, ..., kname="polymarket", more=[kalshi 48/51])`
+gives Kalshi's fair with `fvb` ["kalshi"], and with a tight Polymarket book both; `python3 scripts/leg_fair_check.py`
+(PASS), `python3 scripts/feed_lines_check.py` (PASS).
+Not checked: the page on the server; Polymarket's 12-13 listing at the minute it was empty (read 5 hours before).
+
 ## 2026-12-13 session (ProphetX NBA refused 429 right after another pass)
 
 (Max, 12-12 evening: two phone screenshots of the ProphetX NBA tab: "NBA failed — ProphetX is refusing this server's

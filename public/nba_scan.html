@@ -2436,6 +2436,12 @@ function render() {
         LEAGUE === "nbateam" ? `No open game has a tight spread book and a player whose prop goes with it strongly enough right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
         SOC() ? "No open match has its lines on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
         LEAGUE === "tennis" ? "No open best-of-three singles match has its games lines on Novig and priced by Pinnacle right now. The server log names each match left out and why." :
+        // A Kalshi or Polymarket board's legs are that book's own milestones (10+, 15+, 20+), each priced off
+        // every exchange's book on the same rung (Novig's, Kalshi's, Polymarket's; scan.two_books): it never needed
+        // "two Novig books" (Max, 12-12: "Why does this say novig", then "Polymarket should use Kalshi since they have
+        // the same step up 10/15/20 thing"). Its own pass's reason first, where it gave one.
+        KALSHI(LEAGUE) ? (S.error ? esc(S.error) :
+          `Nothing to price right now: no player has a ${VEN()} milestone with a tight book on its rung (Novig’s, Kalshi’s or Polymarket’s, inside 5c).${POLY(LEAGUE) ? " Polymarket lists a game’s props some hours before tip, later than Kalshi." : ""}`) :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
       `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(shortLegs(best.label))} at ${pct(best.ev)}. ${
         // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos
