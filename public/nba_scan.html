@@ -2442,6 +2442,10 @@ function render() {
         // the same step up 10/15/20 thing"). Its own pass's reason first, where it gave one.
         KALSHI(LEAGUE) ? (S.error ? esc(S.error) :
           `Nothing to price right now: no player has a ${VEN()} milestone with a tight book on its rung (Novig’s, Kalshi’s or Polymarket’s, inside 5c).${POLY(LEAGUE) ? " Polymarket lists a game’s props some hours before tip, later than Kalshi." : ""}`) :
+        // A ProphetX board's legs are ProphetX's own lines, each priced off the exchanges' books on the same line
+        // (scan_prophetx.px_nba_props, scan.two_books), not two Novig books (Max, 12-12, the ProphetX NBA tab).
+        PX(LEAGUE) ? (S.error ? esc(S.error) :
+          `Nothing to price right now: none of ProphetX’s open lines has a tight book on it (Novig’s, Kalshi’s or Polymarket’s, inside 5c).${/^px(nba|nfl|nhl)$/.test(LEAGUE) ? " ProphetX lists a game’s player props some hours before it starts and takes them down once it does." : ""}`) :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
       `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(shortLegs(best.label))} at ${pct(best.ev)}. ${
         // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos

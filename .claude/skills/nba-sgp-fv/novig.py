@@ -103,17 +103,23 @@ def http_catalog(query):
             q["after"] = after
         url = f"{HOST}/v3/public/catalog/markets?{urllib.parse.urlencode(q)}"
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "nba-sgp-fv"})
-        for attempt in range(5):
+        for attempt in range(6):
             try:
                 with keepalive.urlopen(req, timeout=30) as r:
                     page = json.load(r)
                 break
             except urllib.error.HTTPError as e:
-                if e.code != 429 and e.code < 500 or attempt == 4:
+                if e.code != 429 and e.code < 500 or attempt == 5:
                     raise
-                time.sleep(min(20.0, float(e.headers.get("Retry-After") or 2 + 2 * attempt)))
+                # At least 2, 4, 8, 16, 20 s whatever Retry-After says: on 12-12 a redeploy's feeds and the first
+                # NFL pass read the catalog in the same seconds, the five tries all came inside 9 s and the pass died.
+                try:
+                    ra = float(e.headers.get("Retry-After") or 0)
+                except ValueError:
+                    ra = 0.0
+                time.sleep(min(20.0, max(ra, 2.0 * 2 ** attempt)))
             except OSError:
-                if attempt == 4:
+                if attempt == 5:
                     raise
                 time.sleep(2 + 2 * attempt)
         out += page.get("items", [])

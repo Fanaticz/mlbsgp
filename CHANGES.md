@@ -4,6 +4,42 @@
 
 
 
+## 2026-12-13 session (a redeploy's errors: a Novig pass killed by a 429, Polymarket's feed refused; ProphetX's empty line)
+
+Max, 12-12, on the Novig Soccer tab stuck at "Soccer: pricing, 0 of ?": "Novig soccer not working", then "Working now.
+Look at errors though". And the ProphetX NBA tab's empty line still said "two Novig books".
+
+What the logs showed (Railway, 12-13 00:00 to 03:16 UTC):
+- Soccer was not broken. Its passes ran all evening (25 slips in ~95 s near passes; a whole pass at 02:59, 590 slips,
+  217 priced in 646 s). The screenshot came a minute after the 03:13 redeploy restarted the pass; "0 of ?" is the
+  ~65-75 s before a soccer pass knows its count (Pinnacle read, the builds).
+- At the 01:04 redeploy the Novig feed's first catalog read and the first NFL pass met: Novig answered
+  RATE_LIMIT_EXCEEDED, `novig.http_catalog`'s five tries all came inside 9 s (Retry-After small or none) and the NFL
+  pass died on "HTTP Error 429".
+- At the 01:04 and 01:38 redeploys all ten Polymarket feed connections were refused at once: "429 error code: 1015"
+  (Cloudflare's rate limit). Their backoffs were equal, so they came back together.
+- Not ours to fix, said for the record: Novig's websocket refused with "423 SYSTEM_LOCKED" and a 502 around
+  02:31-02:35 (Novig's side; it came back). Kalshi's 429 on making a combo "not the token bucket" (known since 12-1)
+  took 55 of one key's NBA game-line slips at 03:06. ProphetX's 429 at 02:44 came before the pacing fix (cf09834)
+  went live at 03:03. Pikkit 500s on a few players' odds.
+
+Changed:
+- `novig.py http_catalog`: a 429 or 5xx waits at least 2, 4, 8, 16, 20 s (or Retry-After, if longer), six tries in
+  all, so a catalog read rides out about 50 s of Novig's per-IP limit instead of 9.
+- `poly_live.py Conn.run`: the connections open one after another, `POLY_LIVE_OPEN_GAP_S` (1) apart, and a 429 adds a
+  random 0-30 s to each one's wait so they don't meet again.
+- `public/nba_scan.html`: the ProphetX boards' empty line names their own lines and the exchanges' books on them
+  (Novig's, Kalshi's or Polymarket's, inside 5c), or the pass's own error; on NBA, NFL and NHL it adds that ProphetX
+  lists a game's props some hours before it starts and takes them down once it does. Tonight's `px_list` read 0-1
+  NBA prop lines, so that was the reason.
+
+Checked: `python3 scripts/poly_live_check.py`, `python3 scripts/novig_live_check.py`, `python3 scripts/novig_cache_check.py`,
+`python3 scripts/novig_gate_check.py`, `python3 scripts/scope_check.py`, `python3 scripts/book_lists_check.py`,
+`node scripts/kalshi_tab_speed_check.js` (all PASS); `http_catalog` against a stand-in that answers 429 three times
+(waits 2, 4, 8 s, then reads the page); the page's script parses.
+Not checked: Novig's and Polymarket's real limits after a redeploy (the next deploy will show it in the log); the
+ProphetX line on a phone.
+
 ## 2026-12-13 session (the Polymarket NBA board's empty line said "Novig")
 
 Max, 12-12, on the empty Polymarket NBA board: "Why does this say novig", then "Polymarket should use Kalshi since they

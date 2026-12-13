@@ -42,6 +42,7 @@ import base64
 import glob
 import json
 import os
+import random
 import sys
 import threading
 import time
@@ -743,6 +744,11 @@ class Conn:
     def run(self):
         base = _num("POLY_LIVE_RETRY_S", 5)
         wait = base
+        # The connections open one after another, not all ten in the same second: after a redeploy (several on
+        # 12-12) all ten at once drew Cloudflare's 429 "error code: 1015" on every one, and their equal backoffs
+        # brought them back together each time.
+        if self.stop.wait(self.n * _num("POLY_LIVE_OPEN_GAP_S", 1.0)) or self.feed.stop.is_set():
+            return
         while not self.halted():
             t0 = time.time()
             try:
@@ -758,6 +764,8 @@ class Conn:
                 self.say(why)
                 # a key Polymarket doesn't take (401/403) or a location check (451): no point asking every few seconds
                 wait = 300.0 if e.code in (401, 403, 451) else max(wait, 30.0)
+                if e.code == 429:   # (rate limited: each connection back at its own moment, so they don't meet again)
+                    wait += random.uniform(0, 30.0)
             except (Closed, OSError) as e:
                 if self.halted():   # stopped: the socket was closed under the reader, nothing to say
                     break
