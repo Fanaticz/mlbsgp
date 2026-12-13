@@ -4,6 +4,38 @@
 
 
 
+## 2026-12-13 session (ProphetX NBA refused 429 right after another pass)
+
+(Max, 12-12 evening: two phone screenshots of the ProphetX NBA tab: "NBA failed — ProphetX is refusing this server's
+price requests (429: not JSON). It is rate-limiting: wait a few minutes and Fetch again." and "0 slips priced".)
+
+**What the log said.** 02:43:23 UTC the NFL Fetch (5,834 slips, 8 workers) stopped after 244 s with 4 refused; 02:44:25
+the NBA Fetch started straight after it ended at 60 s: 282 slips, 0 priced, 8 refused, all 429. "not JSON": the 429 is
+an HTML page, so ProphetX's public quote (`www.prophetx.co/parlay/...`) is limited by address in front of its API. The
+same shape on 12-11 (00:43, 00:49, 01:24, 03:05, 06:50 UTC): every pass that failed this way started right after
+another ProphetX pass, and passes that ran clear still had 10 to 36 refused. Two things in `scan_prophetx` made it worse:
+- after a 429 hold, all 8 workers asked again in the same instant, so the next ask was a burst and drew another 429;
+- a pass stopped at 4 refusals with no row priced. Each refusal was one worker's 5 / 15 / 30 s waits, so a pass that
+  started inside the last one's limit gave up in about a minute, before the limit had reset.
+
+**Change** (`scan_prophetx.py`):
+- `_turn`, `_answered`: one send at a time, `GAP` apart across the workers (`PX_QUOTE_GAP_S`, 0.25 s). A 429 holds every
+  worker as before and doubles the gap (once a burst, to 6 s); each answer eases it back by a tenth.
+- `pace_load`, `_pace_save`: a pass keeps its gap and any hold in `px_quote_pace.json` (the state directory), and the next
+  pass starts from them (eased with age; older than 15 minutes is not read). Only passes use the file: a Fetch PM, ↻
+  and Bet call `ask` without it and never wait on another pass's hold.
+- `main`: a refused slip is put aside and asked once more at the end of the pass (not shown as a miss in between). The
+  pass stops only when ProphetX has answered nothing but 429s for `PX_GIVE_UP_S` (240 s); then the same error as before.
+
+**Checked**: `python3 scripts/px_pace_check.py` (new; in `CLAUDE.md`, `TESTING.md`: after a hold the asks come GAP
+apart; the gap doubles once a burst, eases back, never past 6 s; a Fetch PM writes no pace file, a pass does and the next
+pass starts held; a pass with 22 429s at the start prices all 10 slips with none left refused; only 429s for
+GIVE_UP_S stops it with the rate-limit error). Also `scanner_main_check.py`, `builders_snapshot_check.py`,
+`px_builds_check.py`, `px_event_check.py`, `px_partner_check.py`, `books_busy_check.py`, `nba_unders_check.py`,
+`scope_check.py`, `node scripts/px_pass_log_check.js`: all pass.
+**Not checked**: ProphetX's real limit (how many asks a minute, how long it lasts) is not published and was not
+measured; 0.25 s and 240 s are guesses the gap adjusts around. Not run against the live quote.
+
 ## 2026-12-13 session (a game's card adds up its bets)
 
 (Max, 12-12: "Not adding", a phone screenshot of the Kalshi NFL tab: the Rams @ 49ers card said "No bets · QK $485"

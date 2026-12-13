@@ -187,6 +187,11 @@ python3 scripts/book_lists_check.py
 # stand-in that counts calls. Expected final line: "ALL PX LIST CHECKS PASS"
 python3 scripts/px_list_check.py
 
+# ProphetX's public quote paced across a pass's workers (12-13): GAP apart after a 429 hold, the gap doubled by a 429
+# and eased by answers, the pace file carried to the next pass, refused slips asked again, the pass stopping only after
+# PX_GIVE_UP_S of nothing but 429s. The quote is a stand-in; about 40 s. Expected final line: "ALL PX PACE CHECKS PASS"
+python3 scripts/px_pace_check.py
+
 # Fetch PM turning down a line Kalshi or Polymarket do not list, at once (books_ladder_check), and their market lists
 # kept between asks (books_cache_check). Stand-ins, no network.
 # Expected final lines: "ALL BOOKS LADDER CHECKS PASS", "ALL BOOKS CACHE CHECKS PASS"

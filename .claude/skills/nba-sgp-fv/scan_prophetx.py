@@ -122,6 +122,76 @@ _SAID = {}              # the last quote answered with no price (a 400, ...): it
 WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 8)))
 _HOLD = [0.0]           # no quote is sent before this time (a 429 sets it for every worker)
 _LOCK = threading.Lock()
+# The quote's pace (12-13: an NBA Fetch right after an NFL pass was refused 429 from its first ask and gave up in 60 s,
+# "0 slips priced"). ProphetX's public quote is limited by address (its 429 is an HTML page, not JSON). Two things made
+# it worse: when a hold ran out, all 8 workers asked again in the same instant, and the next pass started at full speed
+# into a limit the last one had just hit. Now every send waits its turn GAP apart; a 429 doubles the gap (to GAP_MAX)
+# and an answer eases it back. A pass keeps its gap and hold in a file (PACE_FILE), so the next pass starts where this
+# one left off. Only passes use the file (main sets _PACE["shared"]); a Fetch PM, a Bet, a ↻ never wait on it.
+GAP_MIN = max(0.0, float(os.environ.get("PX_QUOTE_GAP_S") or 0.25))   # the least time between two quote sends, all workers
+GAP_MAX = 6.0
+GIVE_UP_S = float(os.environ.get("PX_GIVE_UP_S") or 240)   # a pass stops when nothing but 429s has come back this long
+_PACE = {"gap": GAP_MIN, "next": 0.0, "ok": 0.0, "shared": False}
+
+
+def _pace_path():
+    d = os.environ.get("NBA_DATA_DIR") or "/data/nba"
+    if not os.path.isdir(d):
+        import tempfile
+        d = tempfile.gettempdir()
+    return os.path.join(d, "px_quote_pace.json")
+
+
+def pace_load():
+    """A pass starts at the last pass's gap (eased by half a minute's answers it didn't see) and waits out its hold."""
+    _PACE["shared"] = True
+    try:
+        with open(_pace_path()) as f:
+            j = json.load(f)
+        age = time.time() - float(j.get("at") or 0)
+        if 0 <= age < 900:
+            _HOLD[0] = max(_HOLD[0], float(j.get("hold") or 0))
+            _PACE["gap"] = min(GAP_MAX, max(GAP_MIN, float(j.get("gap") or GAP_MIN) * 0.5 ** (age / 120)))
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _pace_save():
+    if not _PACE["shared"]:
+        return
+    try:
+        tmp = _pace_path() + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"hold": _HOLD[0], "gap": _PACE["gap"], "at": time.time()}, f)
+        os.replace(tmp, _pace_path())
+    except OSError:
+        pass
+
+
+def _turn():
+    """Wait for this worker's turn at the quote: after any 429 hold, and GAP after the last send."""
+    with _LOCK:
+        start = max(time.time(), _HOLD[0], _PACE["next"])
+        _PACE["next"] = start + _PACE["gap"]
+    left = start - time.time()
+    if left > 0:
+        time.sleep(left)
+
+
+def _answered(st, wait=0):
+    """After a send: a 429 holds every worker `wait` s and doubles the gap; any other answer eases it."""
+    with _LOCK:
+        if st == 429:
+            _HOLD[0] = max(_HOLD[0], time.time() + wait)
+            if time.time() - _PACE.get("bumped", 0.0) > 2.0:   # the 8 workers' 429s of one burst double it once
+                _PACE["gap"] = min(GAP_MAX, max(0.5, _PACE["gap"] * 2))
+                _PACE["bumped"] = time.time()
+            _PACE["next"] = max(_PACE["next"], _HOLD[0])
+        else:
+            _PACE["ok"] = time.time()
+            _PACE["gap"] = max(GAP_MIN, _PACE["gap"] * 0.9)
+    if st == 429:
+        _pace_save()
 
 
 
@@ -1414,14 +1484,11 @@ def ask(c, stake):
         if n:
             time.sleep(AGAIN_S)
         for wait in WAIT_429 + (None,):
-            hold = _HOLD[0] - time.time()
-            if hold > 0:
-                time.sleep(hold)
+            _turn()   # after any hold, one send every GAP across the workers (they used to all go at once)
             st, j = _http(QUOTE, body, timeout=20)
+            _answered(st, wait or WAIT_429[-1])
             if st != 429 or wait is None:
                 break
-            with _LOCK:
-                _HOLD[0] = max(_HOLD[0], time.time() + wait)
         if st in (403, 429):
             _LAST.update(st=st, body=str(j)[:120] if j is not None else "not JSON")
             why = "refused"
@@ -1934,9 +2001,11 @@ def main():
                   + " / ".join(f"{L['p']:.2f} ({L['src']})" for L in c["legs"]) + ("  ~" if c["rough"] else ""))
         print(f"{len(cands)} slips, {sum(1 for c in cands if c['rough'])} rough")
         return
-    rows, refused, stop = [], [0], threading.Event()
+    rows, refused, stop, again = [], [0], threading.Event(), []
+    pace_load()   # the last pass's gap and any 429 hold still running (12-13)
+    _PACE["ok"] = max(_PACE["ok"], time.time())
 
-    def one(c):
+    def one(c, last=False):
         if stop.is_set():
             return
         if box.over():   # past the pass's time box: not asked (the next pass starts from the top of the list)
@@ -1944,6 +2013,16 @@ def main():
                 box.skipped += 1
             return
         got, why = ask(c, a.stake)
+        if not got and why == "refused" and not last:
+            with _LOCK:
+                again.append(c)   # asked once more at the end of the pass, when the limit has had time to reset
+                refused[0] += 1
+                # The pass gives up only when ProphetX has answered nothing but 429s for GIVE_UP_S (it gave up at 4
+                # refusals with no row, which a 429 right after another pass meant 60 s in).
+                if time.time() - _PACE["ok"] > GIVE_UP_S:
+                    stop.set()
+            time.sleep(PACE_S)
+            return
         if got:
             finish(c, got, a)
             # Novig's price for the same legs, on the row (Max, 12-2: always show Novig, those scans are free): one
@@ -1955,16 +2034,20 @@ def main():
                 emit(dict(c, type="row"))
         else:
             with _LOCK:
-                refused[0] += why == "refused"
                 emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
-                if not rows and refused[0] >= 4:
-                    stop.set()
         time.sleep(PACE_S)
 
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         list(pool.map(one, cands))
-    if stop.is_set():
+    if again and not stop.is_set():
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            list(pool.map(lambda c: one(c, True), again))
+    elif again:
+        for c in again:
+            emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": "refused"})
+    _pace_save()
+    if stop.is_set() and not rows:
         # Its own line on stderr: server.js shows the last one as the board's error.
         raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
                          + ("It is rate-limiting: wait a few minutes and Fetch again." if _LAST.get("st") == 429 else
