@@ -4,6 +4,27 @@
 
 
 
+## 2026-12-12 session (the first TD leg priced off a book up to 10c wide)
+
+Max, 12-12: "Are we asking score 1st TD? Is it something to do with that line not tight enough?", and on the card
+"Let the first TD leg price off a book up to 8c wide?": "Yes, 8c for first TD only". Then: "Let's change 1st TD to a
+10c. I think these are good enough it'll be okay. Make sure their FV is calced that way".
+
+- Why: a first TD leg was built only where Kalshi's or Polymarket's first TD book was within 5c (`--kalshi-spread`).
+  That evening Kalshi's sat 6 to 8c wide (CLE: Yes 1.70x, No 2.05x, so 51.2 bid and 58.8 ask), and the build was left
+  with one game (his rule, 12-8: "no floor should ever take out a full build").
+- `book_util.py`: `FTD_SPREAD` (0.10), `ftd_spread(kind, spread)`. `builds.q1_price` takes the leg's kind and
+  `q1_options` gives it, so a pass, a ↻ and a Bet (`scan_kalshi.q1_again`) read the first TD the same way, on Kalshi's
+  and Polymarket's boards. `leg_refresh.price_line`: the minute's read of a first TD leg at 10c too. Every other
+  quarter and half leg stays at 5c. A slip with a first TD leg over `--max-spread` wide is marked rough (~), as before.
+
+**Checked:** `python3 scripts/nfl_q1_check.py`, `python3 scripts/builders_snapshot_check.py` (no slip changed: the
+made-up slate's first TD books are tight), `python3 scripts/scanner_main_check.py`, `python3 scripts/leg_refresh_check.py`,
+`python3 scripts/leg_fair_check.py`, `python3 scripts/px_builds_check.py`, `python3 scripts/scope_check.py`, and by
+hand `q1_price` on a 51.2 / 58.8 book: None for a quarter winner, priced for the first TD.
+
+**Not checked:** the live boards. A fair value off a 6 to 10c book is rougher than one off a tight book.
+
 ## 2026-12-12 session (the log says which games each key asked)
 
 Max, 12-12: "And you have them all assigned? List the matches for those".

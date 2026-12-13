@@ -46,6 +46,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import novig  # noqa: E402
 import scan  # noqa: E402
+import book_util  # noqa: E402  ftd_spread
 
 try:   # the exchanges' feeds (kalshi_live.py, poly_live.py); without them a leg is priced off Novig's book alone
     import live_books  # noqa: E402
@@ -209,7 +210,7 @@ def price_line(leg, run, kalshi_spread):
             if got:
                 books.append((src,) + ((got[0], got[1]) if e.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],))   # size: weighed, as a prop's
     names = []
-    f = scan.line_fair(books, run.max_spread, kalshi_spread, names)
+    f = scan.line_fair(books, run.max_spread, book_util.ftd_spread(leg.get("stat"), kalshi_spread), names)   # (the first TD: 10c, as the pass)
     if not f or not 0 < f[0] < 1:
         return None
     return {"x": round(f[0], 6)}, "+".join(sorted(names))   # the books averaged, by name ("kalshi+novig")

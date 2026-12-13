@@ -39,6 +39,7 @@ import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
 from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
+import book_util  # noqa: E402  ftd_spread
 from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py's per and the like: 0 since 12-8)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
@@ -764,7 +765,7 @@ def q1_norm(kind, key):
     return q1_code(key) if kind in NFL_Q1_THREE else (q1_code(key[0]), key[1]) if isinstance(key, tuple) else key
 
 
-def q1_price(a, books, mine, other, yes, nv=None, names=None):
+def q1_price(a, books, mine, other, yes, nv=None, names=None, kind=None):
     """(chance, width, src) of a Yes (or, yes False, a No) on a market, by the one rule for a game line
     (book_util.line_fair): this exchange's book and the other's, each inside --kalshi-spread and devigged worst case,
     each weighed by its size over its width (Max, 12-7: "can you use the FV of the 2 books
@@ -772,7 +773,7 @@ def q1_price(a, books, mine, other, yes, nv=None, names=None):
     market's Yes (q1_novig: a first half's spread, total or team total; it lists no quarter), inside --max-spread.
     None where no book is tight. names, a list, is given the books counted (the leg's fvb)."""
     f = line_fair([nv] + [(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))],
-                  getattr(a, "max_spread", 0.0) if nv else 0.0, a.kalshi_spread, names)
+                  getattr(a, "max_spread", 0.0) if nv else 0.0, book_util.ftd_spread(kind, a.kalshi_spread), names)
     if not f:
         return None
     return f[0 if yes else 1], f[2], f[3]
@@ -864,7 +865,7 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
             return
         n, orow = (nv or {}).get((kind, q1_norm(kind, key))), orows.get(q1_norm(kind, key))
         names = []
-        f = q1_price(a, books, r, orow, yes, n and n[0], names)
+        f = q1_price(a, books, r, orow, yes, n and n[0], names, kind)   # (the first TD: a book up to 10c, book_util.FTD_SPREAD)
         if not f or not 0 < f[0] < 1:
             return
         L = {"stat": kind, "side": side, "yes": yes, "line": line, "p": f[0], "fair": sgp.american(f[0]), "width": f[1],

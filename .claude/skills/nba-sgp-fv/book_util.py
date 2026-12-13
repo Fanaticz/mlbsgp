@@ -164,6 +164,21 @@ def cut_long(cs, max_fair):
     return [c for c in cs if c["j"] >= 100 / (max_fair + 100) - 1e-9]
 
 
+# The first touchdown team's leg may be priced off an exchange's book up to this wide, where every other game line
+# needs --kalshi-spread (5c). Max, 12-12, on the card "Let the first TD leg price off a book up to 8c wide?": "Yes, 8c
+# for first TD only". On the evening of 12-12 Kalshi's first TD books sat 6 to 8c wide (CLE: 51.2 bid, 58.8 ask) and
+# the 5c rule left the whole build with one game (his rule, 12-8: "no floor should ever take out a full build").
+# Such a slip is marked rough (~), its leg's width being over --max-spread. 8c at first, then 10c the same evening
+# (Max: "Let's change 1st TD to a 10c. I think these are good enough it'll be okay. Make sure their FV is calced that
+# way": the pass, a ↻, a Bet and the minute's refresh all read the leg by this one number).
+FTD_SPREAD = 0.10
+
+
+def ftd_spread(kind, spread):
+    """The widest exchange book a leg of this kind is priced off: FTD_SPREAD for the first TD, else `spread`."""
+    return max(spread, FTD_SPREAD) if kind == "ftd" else spread
+
+
 def shard_game(c):
     """A slip's game, the same on every board and book: its start (ms) and its game's id (a Kalshi event ticker
     without its series, KXNBAPTS-25DEC03LALBOS -> 25DEC03LALBOS; a Polymarket game's slug)."""
