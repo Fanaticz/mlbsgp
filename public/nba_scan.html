@@ -1716,9 +1716,10 @@ const tooGood = c => c.too_good ? `<span class="rough" style="color:var(--neg,#e
 let KBETTING = false;
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
 // button. Don't move it up or down yet. So it doesn't jump and I can't find my spot"). STAY keeps, by slip,
-// what the row and its card were ranked by before the press; the board sorts it by that, lists it under Min EV
-// too, and where the Bet button was, a slip no longer above fair has a "Below fair · refresh" button in the same
-// place. Let go by Fetch, Rescan, a change of tab, or after 15 minutes.
+// what the row and its card were ranked by before the press; the board sorts it by that, and where the Bet button
+// was, a slip no longer above fair has a "Below fair · refresh" button in the same place. Under Min EV it is listed
+// only while it is the slip open (render's held; Max, 12-13: a rescanned −6.3% card stayed on the board).
+// Let go by Fetch, Rescan, a change of tab, or after 15 minutes.
 const STAY = new Map();   // rk -> { worth, ev, at }
 const STAY_MS = 15 * 60 * 1000;
 function stay(c) { const k = rk(c); if (!STAY.has(k)) STAY.set(k, { worth: c.qk > 0 && c.ev > 0 ? growth(c) : 0, ev: c.ev, old: stale(c), at: Date.now() }); }
@@ -2318,7 +2319,12 @@ function render() {
     // A Min EV set under zero lists them down to it (Max, 12-01: Min EV -10 on All combos, "278 at -10% or
     // better" over one card: "why is just one play showing").
     const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && liveBets().some(b => b.key === c.key));
-    let shown = g.filter(c => (pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV))) || money(c) || stayed(c));
+    // A slip held in place by its ↻ (STAY) keeps its place, but one that came back under Min EV comes off the list with its
+    // card (Max, 12-13, Isaiah Jackson's card at −6.3% on a Min EV of 3: "I did a rescan and Jackson is still on my board").
+    // Only the slip open in a PC's ticket or a phone's page is still listed, so it does not go from under the finger; on
+    // Back it goes. (Its page keeps it anyway, SHEET.row.)
+    const held = c => stayed(c) && (rk(c) === SHEET.k || (DESK() && rk(c) === SEL));
+    let shown = g.filter(c => (pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV))) || money(c) || held(c));
     // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
     // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
     // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card

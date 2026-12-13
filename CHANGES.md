@@ -3,6 +3,28 @@
 
 
 
+## 2026-12-13 session (a slip rescanned under Min EV comes off the board)
+
+Max, 12-13, two phone screenshots of the Novig NBA tab at Min EV 3: Isaiah Jackson's card at −6.3% (later −2.2%) and
+Pelicans @ Kings at −6.9% still listed, and Wembanyama's card listing a −2.6% slip among his plays: "I did a rescan and
+Jackson is still on my board", "Another example".
+
+- Why: a slip's ↻ (and its page's Rescan, the same button) holds it in its place for 15 minutes (STAY, Max, 12-3: "Don't
+  move it up or down yet"). `render` also listed every held slip whatever its EV, so one rescanned under Min EV stayed on
+  its card, and kept the card on the board, in its old place. The cards' order in the screenshots fits that: each
+  negative card sat where its old EV put it.
+- `public/nba_scan.html render`: a held slip still keeps its place, but is listed under Min EV only while it is the slip
+  open (a phone's page, `SHEET.k`, or a PC's ticket, `SEL`). On Back it goes, and a card with nothing left at Min EV
+  goes with it. The page itself keeps the slip anyway (`sheetOf`, `SHEET.row`). The card's Rescan and Rescan 10 never
+  held slips; they are unchanged. Every book tab is this page (Novig, Kalshi, Polymarket, ProphetX); Compare has no STAY.
+- New `scripts/stay_drop_check.js` (Chromium, no server): a card's slip at +6% priced again at −6.3% takes the card off,
+  on a phone and a PC; with its page open it is listed until Back.
+
+Checked: `node scripts/stay_drop_check.js`, `rescan_floor_check.js`, `rescan_game_check.js`, `search_below_check.js`,
+`kalshi_tab_speed_check.js`, `bet_refused_check.js`, all PASS.
+Not checked: on Max's phone against the live board. The cause is read off the code and the cards' order in the
+screenshots, not seen happen.
+
 ## 2026-12-13 session (Discord: a Kalshi Under said as its half-point line)
 
 Max, 12-13, of a Kalshi Scan card reading "Under 6 │ Kenrich Williams Rebounds" and "Under 2 │ Kenrich Williams
