@@ -1299,6 +1299,130 @@ def combos_save():
         pass
 
 
+# A key Kalshi will make no new combo for (the 5,000 new combos a user in 7 days: 429 with the bucket full) hands its
+# refused combos to the keys of the same pass that are still making them (Max, 12-12: "So why are these not getting
+# priced???": on 12-12 Gordon's, Kshock's and Johnny's keys were refused hundreds a pass while Jimmy's made every one,
+# and the NFL 1Q slips of their games were never made). A combo is one market for everyone: made by any key, it is
+# given back to every key and counts for none of them again. So: a part with refusals writes what it wanted
+# (kalshi_combo_wanted.json) and marks its asks done; a part with none makes them, a few a second, until every other
+# part has marked; the part that wanted them then prices the ones made, on its own key. KALSHI_COMBO_HELP=0 turns it off.
+COMBO_HELP = os.environ.get("KALSHI_COMBO_HELP", "1") != "0"
+HELP_S, HELP_WAIT_S, HELP_QUIET_S, HELP_MAX = 600, 240, 45, 600   # the helper's longest stay; the asker's longest wait, and with nothing new made; combos a helper makes a pass
+
+
+def _wanted_file():
+    return os.path.join(os.path.dirname(_combo_file()), "kalshi_combo_wanted.json")
+
+
+def _wanted(change=None):
+    """The combos asked for, {combo key: [body, when]} (a day). change(d) edits them under the lock."""
+    f = _wanted_file()
+    try:
+        import fcntl
+        with open(f + ".lock", "w") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            try:
+                with open(f) as h:
+                    d = json.load(h)
+                d = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == 2 and time.time() - float(v[1]) < 86400}
+            except (OSError, ValueError, TypeError, AttributeError):
+                d = {}
+            if change:
+                change(d)
+                tmp = f + f".{os.getpid()}"
+                with open(tmp, "w") as h:
+                    json.dump(d, h)
+                os.replace(tmp, f)
+            return d
+    except (OSError, ImportError):
+        return {}
+
+
+def _asked_mark(a, i=None):
+    return os.path.join(os.path.dirname(_combo_file()), f"shard_{a.shard_id}_{i or SHARD['i']}.asked")
+
+
+def combos_reload():
+    """The combo cache read off the disk again: what the other parts have made since this one began."""
+    global _COMBOS
+    mine = _COMBOS or {}
+    _COMBOS = None
+    for k, v in mine.items():
+        combos().setdefault(k, v)
+    return combos()
+
+
+def help_wanted(a, again):
+    """This part's combos Kalshi would not make, for the other parts; then wait for them. Returns the slips whose
+    combo another part made."""
+    if not COMBO_HELP or SHARD["n"] < 2 or not again:
+        return []
+    def body(c):
+        return {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
+    want = {combo_key(c): c for c in again}
+    _wanted(lambda d: d.update({k: [body(c), time.time()] for k, c in want.items()}))
+    try:
+        open(_asked_mark(a), "w").close()
+    except OSError:
+        pass
+    t, last, n = time.time(), time.time(), 0
+    while time.time() - t < HELP_WAIT_S and time.time() - last < HELP_QUIET_S:
+        time.sleep(3)
+        have = combos_reload()
+        m = sum(1 for k in want if k in have)
+        if m > n:
+            n, last = m, time.time()
+        if m == len(want):
+            break
+    have = combos_reload()
+    return [c for k, c in want.items() if k in have]
+
+
+def help_make(a):
+    """This part made every combo it asked: it makes the other parts' refused ones until they have all finished
+    asking. Returns how many it made."""
+    if not COMBO_HELP or SHARD["n"] < 2 or CREATED["refused"]:
+        if COMBO_HELP and SHARD["n"] > 1:
+            return 0
+        return 0
+    try:
+        open(_asked_mark(a), "w").close()
+    except OSError:
+        pass
+    t, made, row = time.time(), 0, 0
+    while time.time() - t < HELP_S and made < HELP_MAX and row < 5:
+        over = all(os.path.exists(_asked_mark(a, k)) for k in range(1, SHARD["n"] + 1))
+        todo = [(k, v[0]) for k, v in _wanted().items() if k not in combos_reload()]
+        for k, bd in todo:
+            if made >= HELP_MAX or row >= 5 or time.time() - t > HELP_S:
+                break
+            ticker = None
+            for coll in COLLECTIONS:
+                st, d = call("POST", f"/multivariate_event_collections/{coll}", bd)
+                if st in (200, 201) and d.get("market_ticker"):
+                    ticker = d["market_ticker"]
+                    break
+                if d.get("code") in ("conflicting_leg_outcomes", "duplicated_legs"):
+                    break
+            if ticker:
+                combos()[k] = [ticker, time.time(), ACCOUNT] if ACCOUNT else [ticker, time.time()]
+                note_created("kalshi", ticker)
+                CREATED["made"] += 1
+                made, row = made + 1, 0
+                if made % 10 == 0:
+                    combos_save()
+            elif st == 429:
+                row += 1   # this key is being refused too: five in a row and it stops
+            else:
+                _wanted(lambda d_, k=k: d_.pop(k, None))   # Kalshi won't combine these legs: not asked of anyone again
+        combos_save()
+        _wanted(lambda d_: [d_.pop(k, None) for k in list(d_) if k in combos()])
+        if over and not todo:
+            break
+        time.sleep(3)
+    return made
+
+
 def ask(c, a, fresh=False):
     """(Yes price a contract before the fee, None) for the slip, or (None, why). Also puts on c how many makers
     answered with a price (c["makers"]), from the last read of the answers, the one the price is from, and each
@@ -2578,6 +2702,24 @@ def main():
     # combo made is kept for good (combos), so each one got here is a slip priced on every later pass.
     # Ten refusals in a row and it stops: then spacing is not what Kalshi wants. The log's "second" line
     # says how many were tried, made and priced, which is how this is to be judged.
+    HELP = {"wanted": len(again) if COMBO_HELP and SHARD["n"] > 1 else 0, "got": 0, "priced": 0, "made_for_others": 0}
+    if COMBO_HELP and SHARD["n"] > 1:
+        if again:
+            got = help_wanted(a, again)
+            HELP["got"] = len(got)
+            ids = {id(c) for c in got}
+            again = [c for c in again if id(c) not in ids]
+            with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
+                for c, yes, why, ref in pool.map(one, got):
+                    if yes:
+                        HELP["priced"] += 1
+                        rows.append(c)
+                        emit(dict(c, type="row"))
+                        if c["ev"] > 0:
+                            nv_put(c)
+        else:
+            HELP["made_for_others"] = help_make(a)
+        SECOND["help"] = HELP
     t2, row2 = time.time(), 0
     for c in again:
         if time.time() - t2 > SECOND_S or row2 >= SECOND_ROW:
