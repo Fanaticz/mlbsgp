@@ -11,6 +11,13 @@ five times in two minutes, and never came up ("kalshi_live: connection closed", 
 books. The code below is reverted to the one-subscription feed (with the 12-13 resubscribe on code 25, which is
 kept) until it is found what Kalshi closed it for. The fake Kalshi passed it; the real one did not.
 
+**Put back (19:52 UTC).** The closes were the redeploy's overlap, not the split: the old container's connection was
+still open (the 15:43 UTC redeploy, with the one-subscription feed, had the same three closes before it came up). The
+split feed did come up at 19:46:26 ("live, 7905 markets subscribed on 2 subscriptions"), just before the revert landed.
+But 7,905 markets at 2,000 a subscription should be 4, so: where Kalshi's subscribe reply has no sid, the feed now takes the
+subscription the reader saw made (and says so in the log if there is none), and the "live" line lists each
+subscription's markets, to see on Railway how they are split.
+
 (Max, 12-13, after the frozen Kalshi books below: "Why does that happen", then "Yes" to splitting the markets across
 subscriptions, and "This is a huge error".) Kalshi's docs on code 25: "The subscription's event buffer overflowed
 during a message burst. Subscribe to a smaller subset of data, or ensure that your connection read throughput is
