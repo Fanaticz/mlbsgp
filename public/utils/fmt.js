@@ -64,6 +64,22 @@ const gameLine = (c, lg) => { const g = String((c && c.game) || "");
   if (!/ @ | v /.test(g) || / @ | v /.test(String(c.player || ""))) return String((c && c.team) || "");
   const n = c.team_names || {}, L = teamLg(c, lg);
   return g.split(/( @ | v )/).map(p => / @ | v /.test(p) ? p : (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(""); };
+// One card a game, one name for it (Max, 12-12: "Inconsistent naming. Falcons etc", the Kalshi NFL tab with Falcons @
+// Browns as three cards: "CLE vs ATL", "ATL vs CLE" and "ATL Falcons @ CLE Browns · game"). rowGame(c): a game's own row
+// (a game line, "ATL @ CLE"; a team's quarter and half lines, "CLE vs ATL", builds.nflq1_candidates) is its game, away @
+// home; "" for a player's row, a pair of players, soccer and tennis. gameCard(c): the card that game's rows share, by its
+// game and day. gameNick(c, lg): its title, "Falcons @ Browns" in the NBA, NFL and NHL, the schools in college ("LSU @
+// Florida"), as under a player's name (Max: "For NFL and NBA, you can just say Panthers @ Chiefs. For college, say LSU @
+// Florida").
+const rowGame = c => { const p = String((c && c.player) || ""), g = String((c && c.game) || "");
+  if (/ @ /.test(p)) return p.trim();
+  return / vs /.test(p) && / @ /.test(g) ? g.trim() : ""; };
+const gameCard = c => { const g = rowGame(c); if (!g) return "";
+  const t = c.starts ? new Date(typeof c.starts === "number" && c.starts < 1e12 ? c.starts * 1000 : c.starts) : null;
+  return "g|" + g + "|" + (t && !isNaN(t) ? new Date(t.getTime() - 5 * 3600e3).toISOString().slice(0, 10) : ""); };
+const gameNick = (c, lg) => { const g = rowGame(c); if (!g) return "";
+  const n = c.team_names || {}, L = teamLg(c, lg);
+  return g.split(" @ ").map(p => (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(" @ "); };
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);

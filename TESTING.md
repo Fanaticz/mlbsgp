@@ -231,6 +231,7 @@ python3 scripts/kalshi_game_lookup_check.py
 node scripts/rescan_floor_check.js
 node scripts/rescan_game_check.js
 node scripts/search_below_check.js   # ALL SEARCH BELOW CHECKS PASS
+node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
 node scripts/page_top_check.js
 node scripts/price_link_check.js
 

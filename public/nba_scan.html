@@ -1147,7 +1147,7 @@ function nameOn(c) {
   if (name.length < 5) return none;
   // also what one of his slips here holds (held): a game card's name ("MIA @ IND") is never in Kalshi's title for a
   // game-line combo (Max, 12-7, Compare: "Missing bet. Says not in yet")
-  const mine = new Set(S ? S.rows.filter(r => r.player === c.player).flatMap(held) : []);
+  const mine = new Set(S ? S.rows.filter(r => r.player === c.player || (rowGame(c) && rowGame(r) === rowGame(c))).flatMap(held) : []);
   const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (inTitle(x, c.player) || mine.has(x))).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
   // (a Polymarket Bet button's note is that position once the account has been read: not counted twice)
   const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => COUNTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
@@ -1224,6 +1224,11 @@ const pcCount = (slips, below) => below.length && slips.length ? `<small class="
 // Kalshi tab's kbetLeft already took both).
 const slipOn = c => liveBets().filter(b => b.key === c.key && b.stake > 0).reduce((t, b) => t + b.stake, 0) +
   (KMINE.get(rk(c)) || []).reduce((t, l) => t + (Number(l[0]) || 0), 0);
+// A card's title and the line under it: a game's card (a game line, a team's quarter and half lines: utils/fmt.js gameCard)
+// is "Falcons @ Browns" over its start time (Max, 12-12: "Inconsistent naming. Falcons etc"); a player's is his name over
+// his game.
+const cardName = h => gameNick(h, LEAGUE) || gameFull(h, LEAGUE);
+const cardSub = h => (rowGame(h) ? "" : gameLine(h, LEAGUE));
 function ncard(head, slips, card, below) {
   below = below || [];
   const L = LINECARD.get(card), every = slips.concat(below), top = slips.length ? slips : below;
@@ -1245,7 +1250,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(gameLine(head, LEAGUE))}${head.starts ? (gameLine(head, LEAGUE) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.on, last, lo));
@@ -1624,7 +1629,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(gameLine(head, LEAGUE))}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -2118,7 +2123,7 @@ function ticketOf(t) {
   const g = growTag(c);
   return ticketHtml({
     name: teamLegs(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
-    who: [gameFull(c, LEAGUE), gameLine(c, LEAGUE), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
+    who: [cardName(c), cardSub(c), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
     stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -2270,7 +2275,7 @@ function render() {
   const rankO = c => +(stayed(c) ? stayed(c).old : stale(c));
   const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
   const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
-  const cardOf = LASTCARD = c => lineKeyOf(c) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
+  const cardOf = LASTCARD = c => lineKeyOf(c) || ((NC() || KNBA()) && gameCard(c)) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   setLineCards(byId, c => (!(c.ev > 0) ? 0 : NC() ? nqk(c) : kbetFull(c)));
   const mainOf = g => g.find(c => c.main) ||

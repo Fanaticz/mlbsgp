@@ -468,7 +468,7 @@ function onName1(n, names) {
   // never in Kalshi's words for a game-line combo ("no IND Pacers over 116.5 points, no Over 232.5 points"), so its bet
   // counted only until the account was read again, then the header said "Nothing in yet" (Max, 12-7: "Missing bet. Says
   // not in yet", $424 bought at +207 on IND team total Under 116.5 + Under 232.5)
-  const own = ps || !S ? [] : S.rows.filter(c => c.player === n);
+  const own = ps || !S ? [] : S.rows.filter(c => c.player === n || rowGame(c) === n);
   const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n) || own.some(c => posHit(x, c))));
   // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
   // been read since (pending): from then the bet is its position
@@ -768,7 +768,7 @@ function ticketOf(c) {
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
     name: teamLegs(legText(c.label), c),
-    who: [gameFull(c), gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -887,7 +887,7 @@ function render1() {
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
   const cards = new Map();
-  for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
+  for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : rowGame(c) || c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   // The order (Sort; Max, 12-8: "Groups sort by best EV by default"). A slip with no fresh price goes under the fresh
   // ones, and a card headed by one under the fresh cards (Max, 12-3: an NFL pass running, and 7-hour-old prices at the
   // top), on Best EV and Growth $; the pass that reaches it brings it back up. Start time: the cards by their game.
@@ -927,10 +927,12 @@ function render1() {
   }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
+    // (a game's card: its start time alone under "Falcons @ Browns", Max, 12-12: "Inconsistent naming"; utils/fmt.js rowGame)
+    const sub = rowGame(h) && n === rowGame(h) ? "" : gameLine(cs.find(c => c.game) || h, SPORT);
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(gameLine(cs.find(c => c.game) || h, SPORT))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(sub)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };

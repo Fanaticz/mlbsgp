@@ -4,6 +4,33 @@
 
 
 
+## 2026-12-12 session (one card a game, "Falcons @ Browns")
+
+(Max, 12-12, two screenshots of the Kalshi NFL tab: "Inconsistent naming. Falcons etc".) Falcons @ Browns was three
+cards: "CLE vs ATL · Falcons @ Browns", "ATL vs CLE" and "ATL Falcons @ CLE Browns · game"; Broncos @ Jets the same. A
+team's quarter and half slips (`builds.nflq1_candidates`, player "CLE vs ATL") were a card per team, and the game's own
+slips (player "ATL @ CLE") a card of their own, each named its own way. Max's naming of 12-12 ("For NFL and NBA, you can
+just say Panthers @ Chiefs. For college, say LSU @ Florida") was only on the line under a player's name.
+
+- `public/utils/fmt.js`: `rowGame(c)` (a game's own row, a game line or a team's quarter and half lines, is its game,
+  away @ home; "" for a player, a pair of players, soccer and tennis), `gameCard(c)` (the card key: the game and its day),
+  `gameNick(c, lg)` ("Falcons @ Browns" off `utils/teamnames.js`; a college's own school names).
+- `public/nba_scan.html`: on the card tabs (Novig, ProphetX, Kalshi, Polymarket) `cardOf` puts every row of a game on one
+  card, `gameCard`; `cardName` / `cardSub`: a game card is "Falcons @ Browns" over its start time (no "game", no "vs"), the
+  same on the ticket. A player's card is unchanged. `nameOn` counts the account's holdings on any of the game's slips.
+- `public/best.html` (Compare): the same: a game's rows are one card by `rowGame`, titled `gameNick`, its start time under
+  it; `onName1` counts holdings on any of its slips.
+- Not changed: a player's card, NHL line cards, soccer ("PSG v Lyon") and tennis, the old row list (All tab). A slip's
+  own stake room is still worked out on its own name (a team's "CLE vs ATL"), as before; only the card's header counts
+  the whole game.
+
+Checked: new `node scripts/game_card_check.js` (the Kalshi NFL tab and Compare off Max's screenshot's rows: seven cards
+before, now "Falcons @ Browns", "Broncos @ Jets" and Bijan Robinson's; it fails on the code before this),
+`search_below_check.js`, `name_filter_check.js`, `kalshi_tab_speed_check.js`, `compare_speed_check.js`,
+`tab_line_cards_check.js`, `rescan_game_check.js`, `rescan_floor_check.js`, `nfl_compare_e2e.js`, `kalshi_group_e2e.js`,
+`flag_carry_check.js`, `bet_seen_check.js`, `compare_switch_check.js`, `compare_unders_check.js`, `soccer_compare_e2e.js`,
+`compare_line_cap_check.js`, `notes_sync_check.js`, `fv_books_check.js`, `page_top_check.js`, `book_prices_check.js`: all
+PASS. Not checked: on the live site or an iPhone; the NBA and college team boards' game cards off real rows.
 ## 2026-12-12 session (the first TD leg priced off a book up to 10c wide)
 
 Max, 12-12: "Are we asking score 1st TD? Is it something to do with that line not tight enough?", and on the card
