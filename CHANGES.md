@@ -18,6 +18,13 @@ But 7,905 markets at 2,000 a subscription should be 4, so: where Kalshi's subscr
 subscription the reader saw made (and says so in the log if there is none), and the "live" line lists each
 subscription's markets, to see on Railway how they are split.
 
+**Taken out again (19:56 UTC), and why it can't work on one connection.** Railway's log then showed Kalshi's answer to
+a second `subscribe` on orderbook_delta: `{'type': 'ok', 'id': 11, 'sid': 1, ...}`. Kalshi does not make a second
+subscription on a connection: it adds the markets to the one it has (sid 1). The feed waited for a new sid that never
+came and the connection closed. `kalshi_live.py`, `scripts/kalshi_live_check.py` and `scripts/fixtures/fake_kalshi.py`
+are back to commit e18b0e4 (one subscription; the resubscribe on code 25 and "Unknown subscription ID" kept).
+Splitting the markets needs several connections (as `poly_live.py` has), not several subscriptions.
+
 (Max, 12-13, after the frozen Kalshi books below: "Why does that happen", then "Yes" to splitting the markets across
 subscriptions, and "This is a huge error".) Kalshi's docs on code 25: "The subscription's event buffer overflowed
 during a message burst. Subscribe to a smaller subset of data, or ensure that your connection read throughput is
