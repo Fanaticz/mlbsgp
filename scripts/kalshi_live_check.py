@@ -6,8 +6,7 @@ no real key: the check makes an RSA key at run time and gives the fake its publi
      and a ticker the websocket doesn't know left out
   2. a snapshot gives the right Yes bid, Yes ask and size; deltas move them; a side emptied is 0.0 / 1.0, size null
   3. a missed message (a seq gap) is mended on the same connection; Pings are answered; a subscription Kalshi ends
-     (a buffer overflow, 12-13) is made again, that one alone; the markets split across subscriptions
-  9. a subscription that goes quiet (ended with nothing said) is made again
+     (a buffer overflow, 12-13) is made again
   4. a relist adds a new market and drops a closed one, with a new index file
   5. a dropped connection comes back
   6. the index has the right sport / name / stat / line keys, one game a player (the soonest), no game lines
@@ -118,7 +117,6 @@ d = tempfile.mkdtemp(prefix="kslive-")
 open(os.path.join(d, "kalshi_live_index.3.json"), "w").write("{}")   # a file of an earlier run: never reused, cleared
 env = dict(os.environ, KALSHI_HOST=f"http://127.0.0.1:{port}", KALSHI_WS_URL=f"ws://127.0.0.1:{port}/trade-api/ws/v2",
            KALSHI_KEY_ID=kid, KALSHI_PRIVATE_KEY=priv, NOVIG_LIVE_DIR=d, KALSHI_LIVE_REFRESH_S="3", KALSHI_LIVE_CHUNK="4",
-           KALSHI_LIVE_SUB_MAX="8", KALSHI_LIVE_QUIET_S="0",
            PYTHONUNBUFFERED="1")
 for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NV_QUOTES"):
     env.pop(k, None)
@@ -150,9 +148,6 @@ try:
     ok(fake.subs() == WANT, "the listing becomes the subscription: props and game lines, a started game's market left out")
     ok(fake.stats["cursor_pages"] >= 1 and set(SERIES) <= set(fake.stats["listing"]), "every series the scanners read is listed, cursor pages followed")
     ok(all(n <= 4 for n in fake.stats["add"]) and len(fake.stats["add"]) >= 2, f"tickers added in chunks of KALSHI_LIVE_CHUNK ({fake.stats['add']})")
-    sz = fake.sid_sizes()
-    ok(len(sz) >= 2 and all(n <= 8 for n in sz) and sum(sz) == len(WANT),
-       f"the markets split across subscriptions of up to KALSHI_LIVE_SUB_MAX (12-13; sizes {sz})")
     ok(GHOST["ticker"] not in live()["m"] and fake.stats["refused"] >= 1, "a ticker the websocket doesn't know is found and left out")
     BLh = json.load(open(os.path.join(d, "kalshi_list.json")))
     BLs = json.load(open(os.path.join(d, "kalshi_list.KXNBAPTS.json")))
@@ -195,19 +190,13 @@ try:
     ok(fake.stats["pongs"] >= 2, f"Kalshi's Pings are answered ({fake.stats['pongs']} Pongs)")
     # Kalshi ends the subscription (12-13, "Subscription buffer overflow"): the books were left frozen and written as
     # live for an hour and a half, every update after it "Unknown subscription ID"
-    s0, n0 = fake.stats["subscribe"], len(fake.sid_sizes())
-    fake.overflow(T3["ticker"])
+    s0 = fake.stats["subscribe"]
+    fake.overflow()
     fake.set_book(T3["ticker"], [["0.6300", "30.00"]], [["0.3500", "20.00"]])   # the market moves while no deltas come
     r = wait(lambda: fake.stats["subscribe"] > s0 and row(T3["ticker"]) and row(T3["ticker"])[0] == 0.63
              and live()["n"] == len(WANT) and row(T3["ticker"]), 10)
     ok(bool(r) and r[:3] == [0.63, 0.65, 20.0] and fake.stats["connections"] == 1 and fake.subs() == WANT,
-       f"Kalshi ends a subscription (code 25): made again on the same connection, the book as Kalshi has it now ({r and r[:3]})")
-    ok(fake.stats["subscribe"] == s0 + 1 and len(fake.sid_sizes()) == n0 and all(n <= 8 for n in fake.sid_sizes()),
-       f"... that one alone, the others left as they were ({fake.sid_sizes()})")
-    fake.move(T1["ticker"], "yes", "0.4700", 5)
-    r = wait(lambda: row(T1["ticker"])[2] is None and row(T1["ticker"])[3] > 0 and row(T1["ticker"]), 5)   # (the No side is empty: size null)
-    t1 = row(T1["ticker"])
-    ok(t1[0] == 0.47, f"... and a market on another subscription still moves ({t1[:3]})")
+       f"Kalshi ends the subscription (code 25): made again on the same connection, the book as Kalshi has it now ({r and r[:3]})")
 
     # ------------------------------------------------------------------------------------------- 4. relist
     g0 = live()["gen"]
@@ -275,23 +264,6 @@ try:
     ok(S["state"] == "down" and S["why"] == "stopped" and live()["m"] == {}, "a stopped feed says so, with no markets")
     log = open(os.path.join(d, "feed.log")).read()
     ok(priv.split("\n")[1] not in log and "PRIVATE" not in log, "the key is never in the feed's log")
-
-    # ------------------------------------------------------------------------------------------- 9. a quiet subscription
-    # A second guard (12-13): a subscription that ends with nothing said (no error read) is found by its silence.
-    d3 = tempfile.mkdtemp(prefix="kslive-quiet-")
-    q = subprocess.Popen([sys.executable, os.path.join(SKILL, "kalshi_live.py"), "--stream"],
-                         env=dict(env, NOVIG_LIVE_DIR=d3, KALSHI_LIVE_QUIET_S="3"), stderr=open(os.path.join(d3, "feed.log"), "w"))
-    try:
-        lq = lambda: json.load(open(os.path.join(d3, "kalshi_live.json")))   # noqa: E731
-        ok(bool(wait(lambda: lq()["state"] == "live" and lq()["n"] == len(WANT2), 30)), "a second feed (KALSHI_LIVE_QUIET_S=3) comes up")
-        fake.overflow(NEW["ticker"], silent=True)
-        fake.set_book(NEW["ticker"], [["0.4100", "30.00"]], [["0.5500", "20.00"]])
-        r = wait(lambda: (lq()["m"].get(NEW["ticker"]) or [None])[0] == 0.41 and lq()["m"][NEW["ticker"]], 20)
-        ok(bool(r) and r[:3] == [0.41, 0.45, 20.0], f"a subscription ended with nothing said: found by its silence and made again ({r and r[:3]})")
-        ok("nothing on subscription" in open(os.path.join(d3, "feed.log")).read(), "... and the log says so")
-    finally:
-        q.terminate()
-        q.wait(10)
 finally:
     for p in (feed,):
         if p.poll() is None:

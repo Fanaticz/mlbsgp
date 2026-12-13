@@ -6,6 +6,11 @@
 
 ## 2026-12-13 session (Kalshi's feed: smaller subscriptions, a lighter reader, a quiet guard)
 
+**Taken back out at once (19:47 UTC).** On Railway the feed's connection closed a second or two after it opened,
+five times in two minutes, and never came up ("kalshi_live: connection closed", no reason given), so the Kalshi boards had no
+books. The code below is reverted to the one-subscription feed (with the 12-13 resubscribe on code 25, which is
+kept) until it is found what Kalshi closed it for. The fake Kalshi passed it; the real one did not.
+
 (Max, 12-13, after the frozen Kalshi books below: "Why does that happen", then "Yes" to splitting the markets across
 subscriptions, and "This is a huge error".) Kalshi's docs on code 25: "The subscription's event buffer overflowed
 during a message burst. Subscribe to a smaller subset of data, or ensure that your connection read throughput is

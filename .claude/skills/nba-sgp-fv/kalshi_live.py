@@ -56,12 +56,6 @@ from novig_live import WS, Closed, UpgradeRefused, now_ms, _num  # noqa: E402  (
 URL = os.environ.get("KALSHI_WS_URL") or "wss://external-api-ws.kalshi.com/trade-api/ws/v2"
 BOOK = "kalshi"
 BAD_S = 600   # a ticker the websocket said it doesn't know: not asked for again for this long
-# The most markets on one subscription (KALSHI_LIVE_SUB_MAX). Kalshi keeps a buffer a subscription and ends one that
-# overflows in a burst (code 25, "Subscribe to a smaller subset of data, or ensure that your connection read
-# throughput is optimized": docs.kalshi.com). 12-13 at noon CT, the 1 PM ET kickoffs: the one subscription of 12,750
-# markets overflowed. 2,000 a subscription is 7 of them.
-SUB_MAX = 2000
-QUIET_S = 300.0   # a subscription with nothing on it this long is made again (KALSHI_LIVE_QUIET_S; quiet())
 
 # The player props the scanners read, by sport, each series with its stat (the scanners' own names).
 PROPS = {"nba": dict(sk.SERIES, **sk.STOCK_SERIES, **sk.NEST_SERIES, **sk.DD_SERIES),
@@ -130,14 +124,9 @@ class Feed:
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.ws, self.id, self.replies, self.rcv = None, 0, {}, threading.Condition()
         self.rt = None        # the reader thread of this connection
-        # The orderbook_delta subscriptions, several of up to KALSHI_LIVE_SUB_MAX markets each (12-13: one of 12,750
-        # overflowed in a burst and Kalshi ended it): sid -> {"seq": its last seq, "tickers": set, "gapped": when a
-        # message was missed or Kalshi ended it, else None}. where: ticker -> the sid it is on.
-        self.subs, self.where = {}, {}
-        self.sub_max = max(1, int(_num("KALSHI_LIVE_SUB_MAX", SUB_MAX)))
-        # ticker -> {"yes": {price: qty}, "no": {...}, "top": (bid, ask, size) or None, "t": ms, "ok": bool,
-        # "chg": levels changed since top was worked out (by the writer, off the reader's thread: tops())}
-        self.books = {}
+        self.sid, self.seq, self.gapped = None, None, None   # the orderbook_delta subscription and its last seq
+        self.books = {}       # ticker -> {"yes": {price: qty}, "no": {...}, "top": (bid, ask, size), "t": ms, "ok": bool}
+        self.subbed = set()   # tickers on the subscription
         self.mk = {}          # ticker -> starts ms: the markets listed (the ones to watch)
         self.rows = {}        # series -> its markets as last listed (a series not read keeps its last list)
         self.bad = {}         # ticker -> when the websocket said it doesn't know it
@@ -172,42 +161,17 @@ class Feed:
                     pass
         self.dirty = True
 
-    def tops(self):
-        """Each changed book's (Yes bid, Yes ask, size) worked out (top: each side walked to $1,000), and its changed
-        time moved where that changed. Here, on the writer's thread, and not on each delta as the reader read it
-        (until 12-13): the reader only files the change, so it keeps up with Kalshi in a burst."""
-        with self.lock:
-            todo = [(t, dict(b["yes"]), dict(b["no"])) for t, b in self.books.items() if b.get("chg")]
-            for t, _, _ in todo:
-                self.books[t]["chg"] = False
-        if not todo:
-            return
-        got = [(t, top(y, n)) for t, y, n in todo]
-        now = now_ms()
-        with self.lock:
-            for t, tp in got:
-                b = self.books.get(t)
-                if b is not None and tp != b["top"]:
-                    b["top"], b["t"] = tp, now
-            self.dirty = True
-
     def write_live(self):
-        self.tops()
         with self.lock:
             live, now = self.state == "live", now_ms()
-            books = [(t, b["top"], b["t"]) for t, b in self.books.items()
-                     if b["ok"] and b["top"] is not None and self.mk.get(t, 0) > now] if live else []
+            # [bid, ask, size, changed, top bid, top ask]: each side walked to LEG_DEPTH_USD, and its best price (depth.py)
+            m = {t: depth.row(b["top"])[:3] + [b["t"]] + depth.row(b["top"])[3:] for t, b in self.books.items()
+                 if b["ok"] and self.mk.get(t, 0) > now} if live else {}
             mine = self.gen > self.gen0
-            head = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"kalshi_live_index.{self.gen}.json" if mine else None,
-                    "at": round(time.time(), 2), "state": self.state, "why": self.why,
-                    "watched": len(self.where), "up": self.up, "pid": os.getpid()}
+            obj = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"kalshi_live_index.{self.gen}.json" if mine else None,
+                   "at": round(time.time(), 2), "state": self.state, "why": self.why, "n": len(m),
+                   "watched": len(self.subbed), "up": self.up, "pid": os.getpid(), "m": m}
             self.dirty = False
-        # [bid, ask, size, changed, top bid, top ask]: each side walked to LEG_DEPTH_USD, and its best price (depth.py)
-        m = {}
-        for t, tp, at in books:
-            r = depth.row(tp)
-            m[t] = r[:3] + [at] + r[3:]
-        obj = dict(head, n=len(m), m=m)
         self._write("kalshi_live.json", obj)
         self._write("kalshi_live_status.json", {k: v for k, v in obj.items() if k != "m"})
         self.written = time.time()
@@ -291,88 +255,56 @@ class Feed:
             return msg, msg.get("msg") if isinstance(msg.get("msg"), dict) else {"code": None, "msg": str(msg.get("msg"))}
         return msg, None
 
-    def gap(self, sid):
-        """The subscription `sid` to be made again (resub, from the main loop)."""
-        with self.lock:
-            S = self.subs.get(sid)
-            if S is not None and not S["gapped"]:
-                S["gapped"] = time.time()
-
     def sync(self):
-        """The subscriptions made to match the market list: gone tickers deleted from theirs (a subscription left
-        empty unsubscribed), new ones added a chunk at a time to a subscription with room, else to a new one."""
+        """The subscription made to match the market list: new tickers added, gone ones deleted, a chunk at a time."""
         self.need_sync = False
         now = now_ms()
         with self.lock:
             self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
             want = {t for t, s in self.mk.items() if s > now and t not in self.bad}
-            add, drop = sorted(want - set(self.where)), sorted(set(self.where) - want)
-            by = {}
-            for t in drop:
-                by.setdefault(self.where[t], []).append(t)
-        for sid, ts in by.items():
+            add, drop = sorted(want - self.subbed), sorted(self.subbed - want)
+        if drop and not want and self.sid is not None:
+            self.request("unsubscribe", {"sids": [self.sid]}, timeout=10)
             with self.lock:
-                S = self.subs.get(sid)
-                whole = S is not None and set(ts) >= S["tickers"]
-            if S is None or S["gapped"]:
-                continue
-            if whole:
-                with self.lock:
-                    self.subs.pop(sid, None)
-                _, err = self.request("unsubscribe", {"sids": [sid]}, timeout=10)
+                self.sid, self.seq = None, None
+        elif drop and self.sid is not None:
+            for i in range(0, len(drop), self.chunk):
+                _, err = self.request("update_subscription", {"sids": [self.sid], "market_tickers": drop[i:i + self.chunk],
+                                                              "action": "delete_markets"})
                 if err and err.get("code") == "NO_REPLY":
-                    raise Closed(self.why_closed or "no reply from Kalshi to an unsubscribe")
-            else:
-                for i in range(0, len(ts), self.chunk):
-                    _, err = self.request("update_subscription", {"sids": [sid], "market_tickers": ts[i:i + self.chunk],
-                                                                  "action": "delete_markets"})
-                    if err and err.get("code") == "NO_REPLY":
-                        raise Closed(self.why_closed or "no reply from Kalshi to a delete_markets")
-                    if err:
-                        print(f"kalshi_live: delete_markets refused: {err}", file=sys.stderr, flush=True)
-                        if err.get("code") == 7 or "unknown subscription" in str(err.get("msg") or "").lower():
-                            self.gap(sid)   # (ended on Kalshi's side unseen: made again)
-                            break
-            with self.lock:
-                for t in ts:
-                    self.where.pop(t, None)
-                    if S is not None:
-                        S["tickers"].discard(t)
+                    raise Closed(self.why_closed or "no reply from Kalshi to a delete_markets")
+                if err:
+                    print(f"kalshi_live: delete_markets refused: {err}", file=sys.stderr, flush=True)
+                    if err.get("code") == 7 or "unknown subscription" in str(err.get("msg") or "").lower():
+                        with self.lock:
+                            self.gapped = self.gapped or time.time()
+                        return
         with self.lock:
+            self.subbed -= set(drop)
             for t in [t for t in self.books if t not in want]:   # (gone, or held back since a resubscribe)
                 self.books.pop(t, None)
             self.dirty = True
         todo = [add[i:i + self.chunk] for i in range(0, len(add), self.chunk)]
         while todo and not self.stop.is_set():
             part = todo.pop(0)
-            with self.lock:
-                sid = next((k for k, S in sorted(self.subs.items(), key=lambda x: str(x[0]))
-                            if not S["gapped"] and len(S["tickers"]) + len(part) <= self.sub_max), None)
-            if sid is None:
-                reply, err = self.request("subscribe", {"channels": ["orderbook_delta"], "market_tickers": part})
-                if err is None:
-                    sid = ((reply or {}).get("msg") or {}).get("sid")
+            if self.sid is None:
+                _, err = self.request("subscribe", {"channels": ["orderbook_delta"], "market_tickers": part})
             else:
-                _, err = self.request("update_subscription", {"sids": [sid], "market_tickers": part, "action": "add_markets"})
+                _, err = self.request("update_subscription", {"sids": [self.sid], "market_tickers": part, "action": "add_markets"})
             if err is None:
                 with self.lock:
-                    S = self.subs.setdefault(sid, {"seq": None, "tickers": set(), "gapped": None, "last": time.time()})
-                    S["tickers"] |= set(part)
-                    for t in part:
-                        self.where[t] = sid
+                    self.subbed |= set(part)
                 continue
             if err.get("code") == "NO_REPLY":
                 raise Closed(self.why_closed or "no reply from Kalshi to a subscribe")
             text = str(err.get("msg") or "").lower()
             if err.get("code") == 7 or "unknown subscription" in text:
                 # The subscription is gone on Kalshi's side (an error that ended it went unseen): its books are
-                # frozen. Made again from nothing, its books held back till their fresh snapshots (resub); this part
-                # goes on another subscription.
+                # frozen. Made again from nothing, every book held back till its fresh snapshot (resub).
                 print(f"kalshi_live: subscribe refused: {err}: subscribing again", file=sys.stderr, flush=True)
-                if sid is not None:
-                    self.gap(sid)
-                todo.insert(0, part)
-                continue
+                with self.lock:
+                    self.gapped = self.gapped or time.time()
+                return
             if err.get("code") == 16 or "not found" in text:   # a ticker it doesn't know: find it, leave it out a while
                 if len(part) > 1:
                     h = len(part) // 2
@@ -383,37 +315,16 @@ class Feed:
                 continue
             print(f"kalshi_live: subscribe refused: {err}", file=sys.stderr, flush=True)
 
-    def quiet(self):
-        """A subscription with markets on it and no message for KALSHI_LIVE_QUIET_S (300; 0: never) is made again,
-        whatever stopped it: a second guard after 12-13, when an end Kalshi sent went unread and the books stayed
-        frozen, written as live, for an hour and a half. Thousands of markets with nothing for five minutes is not a
-        quiet market."""
-        q = _num("KALSHI_LIVE_QUIET_S", QUIET_S)
-        if q <= 0:
-            return
-        now = time.time()
+    def resub(self):
+        """A missed message: the subscription made again, every book held back till its fresh snapshot comes."""
         with self.lock:
-            dead = [(k, len(S["tickers"]), now - S["last"]) for k, S in self.subs.items()
-                    if S["tickers"] and not S["gapped"] and now - S["last"] > q]
-            for k, _, _ in dead:
-                self.subs[k]["gapped"] = now
-        for k, n, gap in dead:
-            print(f"kalshi_live: nothing on subscription {k} ({n} markets) for {gap:.0f} s: subscribing again",
-                  file=sys.stderr, flush=True)
-
-    def resub(self, sid):
-        """A subscription with a missed message, or one Kalshi ended: unsubscribed, its books held back till their
-        fresh snapshots come, its tickers subscribed again by the next sync (the other subscriptions untouched)."""
-        with self.lock:
-            S = self.subs.pop(sid, None)
-            for t in (S or {}).get("tickers", ()):
-                self.where.pop(t, None)
-                b = self.books.get(t)
-                if b is not None:
-                    b["ok"] = False
+            old = self.sid
+            self.sid, self.seq, self.gapped, self.subbed = None, None, None, set()
+            for b in self.books.values():
+                b["ok"] = False
             self.dirty = True
-        if S is not None:
-            _, err = self.request("unsubscribe", {"sids": [sid]}, timeout=10)
+        if old is not None:
+            _, err = self.request("unsubscribe", {"sids": [old]}, timeout=10)
             if err and err.get("code") == "NO_REPLY":
                 raise Closed("no reply from Kalshi to an unsubscribe")
         self.need_sync = True
@@ -424,12 +335,11 @@ class Feed:
         if not t:
             return
         yes, no = levels(msg, "yes"), levels(msg, "no")
+        tp = top(yes, no)
         with self.lock:
             cur = self.books.get(t)
-            # (its top and changed time worked out by tops(): kept from the book before until then, the file leaving
-            # out a book with none yet)
-            self.books[t] = {"yes": yes, "no": no, "top": cur["top"] if cur else None, "ok": True,
-                             "t": cur["t"] if cur else now_ms(), "chg": True}
+            self.books[t] = {"yes": yes, "no": no, "top": tp, "ok": True,
+                             "t": cur["t"] if cur and cur["top"] == tp else now_ms()}
             self.dirty = True
 
     def delta(self, msg):
@@ -451,7 +361,10 @@ class Feed:
                 side[p] = q
             else:
                 side.pop(p, None)
-            b["chg"] = self.dirty = True
+            tp = top(b["yes"], b["no"])
+            if tp != b["top"]:
+                b["top"], b["t"] = tp, now_ms()
+            self.dirty = True
 
     def reader(self, ws):
         """Read every message until the connection ends (Pings answered inside recv)."""
@@ -465,29 +378,24 @@ class Feed:
                 body = msg.get("msg") if isinstance(msg.get("msg"), dict) else {}
                 take = False
                 with self.lock:
-                    S = self.subs.get(sid) if sid is not None else None
                     if typ == "subscribed" and body.get("channel") == "orderbook_delta":
-                        self.subs.setdefault(body.get("sid"), {"seq": None, "tickers": set(), "gapped": None, "last": time.time()})
-                    elif S is not None and S["gapped"]:
-                        pass   # (being made again: nothing on it is read)
-                    elif S is not None and typ == "error":
+                        self.sid, self.seq, self.gapped = body.get("sid"), None, None
+                    elif typ == "error" and sid is not None and sid == self.sid and not self.gapped:
                         # Kalshi ended the subscription ("Subscription buffer overflow", code 25): no more deltas
                         # come on it, and every update to it is "Unknown subscription ID". 12-13: the feed kept
                         # writing its books as live, frozen from 18:00 UTC, and they priced legs for an hour and a
                         # half (Aday Mara U7.5 rebounds at +122, the books near +195). Made again, as after a gap.
-                        S["gapped"] = time.time()
-                        print(f"kalshi_live: Kalshi ended subscription {sid} ({body.get('code')} {body.get('msg')}, "
-                              f"{len(S['tickers'])} markets): subscribing again", file=sys.stderr, flush=True)
-                    elif S is not None:
-                        if isinstance(seq, int) and S["seq"] is not None and seq != S["seq"] + 1:
-                            # a message missed: some book on it is wrong; the main loop makes it again
-                            S["gapped"] = time.time()
-                            print(f"kalshi_live: seq {S['seq']} then {seq} on subscription {sid}: subscribing again",
-                                  file=sys.stderr, flush=True)
+                        self.gapped = time.time()
+                        print(f"kalshi_live: Kalshi ended the subscription ({body.get('code')} {body.get('msg')}): "
+                              f"subscribing again", file=sys.stderr, flush=True)
+                    elif sid is not None and sid == self.sid and not self.gapped:
+                        if isinstance(seq, int) and self.seq is not None and seq != self.seq + 1:
+                            # a message missed: some book is wrong; the main loop makes the subscription again
+                            self.gapped = time.time()
+                            print(f"kalshi_live: seq {self.seq} then {seq}: subscribing again", file=sys.stderr, flush=True)
                         else:
                             if isinstance(seq, int):
-                                S["seq"] = seq
-                            S["last"] = time.time()
+                                self.seq = seq
                             take = True
                 if take and typ == "orderbook_snapshot":
                     self.snapshot(body)
@@ -524,7 +432,7 @@ class Feed:
         ws = WS(self.url, self.headers())
         with self.lock:
             self.ws, self.id, self.replies, self.why_closed, self.odd = ws, 0, {}, None, 0
-            self.subs, self.where, self.books = {}, {}, {}
+            self.sid, self.seq, self.gapped, self.books, self.subbed = None, None, None, {}, set()
         self.need_sync = True
         rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
         self.rt = rt
@@ -548,16 +456,14 @@ class Feed:
             while not self.stop.is_set() and rt.is_alive():
                 if not self.listed or time.time() - self.listed >= refresh:
                     self.relist()
-                self.quiet()
-                for sid in [k for k, S in list(self.subs.items()) if S["gapped"]]:
-                    self.resub(sid)
+                if self.gapped:
+                    self.resub()
                 if self.need_sync and rt.is_alive():
                     self.sync()
                 if self.state != "live" and rt.is_alive():
                     self.set_state("live")
                     # (once a connection: the logs show it came up)
-                    print(f"kalshi_live: live, {len(self.where)} markets subscribed on {len(self.subs)} subscriptions",
-                          file=sys.stderr, flush=True)
+                    print(f"kalshi_live: live, {len(self.subbed)} markets subscribed", file=sys.stderr, flush=True)
                 time.sleep(0.25)
         finally:
             self.ws = None
