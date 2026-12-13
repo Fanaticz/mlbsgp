@@ -4,6 +4,19 @@
 
 
 
+## 2026-12-12 session (NFL 1Q / 1H / first TD slips asked first on every key)
+
+Max, 12-12: "Can you move these builds to the top of the key and we'll do another run".
+
+- `scan_kalshi.queue` (Kalshi's and Polymarket's NFL passes): the NFL quarter, half and first TD slips (`NFL_Q1_SHAPE`)
+  come first in the ranking, so a pass's new combos go to them first, and first in the asking, ahead of every other
+  slip of the key's games. Among themselves and after them the order is as before. Other sports: no change.
+
+**Checked:** `python3 scripts/scanner_main_check.py`, `python3 scripts/slip_rank_check.py`,
+`python3 scripts/nfl_q1_check.py`, `python3 scripts/kalshi_shard_check.py`, `python3 scripts/scope_check.py`.
+
+**Not checked:** the live pass.
+
 ## 2026-12-12 session (each game on one Kalshi key, pass after pass; a ↻ on the key that priced the row)
 
 Max, 12-12: "A rescan should use whatever key was used last time so we don't go through them", "See if you can look at

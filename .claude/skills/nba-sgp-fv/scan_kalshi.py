@@ -1015,6 +1015,11 @@ def queue(a, cands, book, emit, is_new, allowed, in_order=False):
         for c in cands:
             nba_builds.tag(c)
     order = book_util.rank_slips(cands, seen_ev, kind)
+    # The NFL quarter, half and first TD slips first: in the ranking (the pass's new combos go to them first) and in
+    # the asking, ahead of every other slip of the key's games (Max, 12-12: "Can you move these builds to the top of
+    # the key"). Among themselves and after them, the order is as before.
+    q1_first = (lambda c: 0 if NFL_Q1_SHAPE(c) else 1) if sport == "nfl" else (lambda c: 0)
+    order = sorted(order, key=q1_first)
     kept, n_new = book_util.take(order, allowed, is_new, a.allow)
     counts = {}
     for c in cands:
@@ -1031,7 +1036,7 @@ def queue(a, cands, book, emit, is_new, allowed, in_order=False):
     for i, c in enumerate(kept):
         first.setdefault(c["id"], i)
         tip[c["id"]] = min(tip.get(c["id"], float("inf")), c.get("starts") or float("inf"))
-    return sorted(kept, key=lambda c: (tip[c["id"]], first[c["id"]]))
+    return sorted(kept, key=lambda c: (q1_first(c), tip[c["id"]], first[c["id"]]))
 
 
 # Every part of a split pass built the whole slate before cutting it to its own games: the same 2 to 3 minutes of work
