@@ -202,7 +202,14 @@ function slipPairs(row, board) {
     // "anytime touchdown" -> Anytime TD, "no touchdown" -> No TD, each with the player's name.
     // (a name's letters are any language's: "Fenerbahçe U4.5 corners" was left as it came, Max 12-9: "lets fix this")
     let m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)(under|over) (\d+(?:\.\d+)?) (.+)$/u.exec(leg);
-    if (m) { const nm = whoOf(m[1].trim()) || lead; return [`${m[2] === 'under' ? 'Under' : 'Over'} ${m[3]}`, `${nm ? nm + ' ' : ''}${title(m[4])}`]; }
+    // A whole-number Under is Kalshi's "N+" rung sold, fewer than N: it is said as the half-point line, Under N-0.5,
+    // as Kalshi's app and our pages say it (Max, 12-13, of "Under 6 │ Kenrich Williams Rebounds": "Make this say
+    // under 5.5 vs 6"; utils/legtext.js does the same). "N+" Overs stay as they are, as on the pages.
+    if (m) {
+      const nm = whoOf(m[1].trim()) || lead, x = Number(m[3]);
+      const n = m[2] === 'under' && Number.isInteger(x) && x > 0 ? String(x - 0.5) : m[3];
+      return [`${m[2] === 'under' ? 'Under' : 'Over'} ${n}`, `${nm ? nm + ' ' : ''}${title(m[4])}`];
+    }
     if ((m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)(anytime|no) (touchdown|TD|goal|goalscorer)s?$/iu.exec(leg))) {
       const nm = whoOf(m[1].trim()) || lead, td = /^(touchdown|TD)$/i.test(m[3]);
       return [`${/^no$/i.test(m[2]) ? 'No' : 'Anytime'} ${td ? 'TD' : 'Goal'}`, nm || ''];

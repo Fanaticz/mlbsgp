@@ -3,6 +3,21 @@
 
 
 
+## 2026-12-13 session (Discord: a Kalshi Under said as its half-point line)
+
+Max, 12-13, of a Kalshi Scan card reading "Under 6 │ Kenrich Williams Rebounds" and "Under 2 │ Kenrich Williams
+Assists" where Kalshi's app has "Under 5.5" and "Under 1.5": "Make this say under 5.5 vs 6".
+
+- `novigAlerts.js slipPairs`: a whole-number Under in Kalshi's and Polymarket's words ("under 6 rebounds") is the
+  N+ rung sold, fewer than N, so the card (the picture from `slip_image.py` and the text fallback) now says Under
+  N−0.5. A half-point Under ("under 4.5 assists") is left as it is. The pages already said it this way
+  (`public/utils/legtext.js`). Overs stay "6+", as on the pages. Display only: no price, EV or stake moves.
+- `scripts/novig_alerts_check.js`: "under 50 rushing yards" is now Under 49.5, "under 22 points" Under 21.5; the
+  Kenrich Williams slip added, and a half-point Under that must not move.
+
+**Checked:** `node scripts/novig_alerts_check.js`, `node scripts/discord_push_price_check.js`.
+**Not checked:** a real alert posted to Discord.
+
 ## 2026-12-13 session (Novig's live feed watches college basketball and football)
 
 (Max, 12-13: "Can you double check Novig has no live cbb? Seems ofd".) He was right to doubt it. Novig lists NCAAB

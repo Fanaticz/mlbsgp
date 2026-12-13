@@ -86,10 +86,13 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['**-3.5** │ TA&M Spread', '**Under 150.5** │ Game Total']);
   // Kalshi's and Polymarket's words (Max, 12-8: "Looks weird"), and a last name made full from the row's players
   const pm = (b, p, l) => A.embed(A.settings({}), b, row({ player: p, label: l })).spec.legs;
-  assert.deepStrictEqual(pm('kalshipolynfl', 'Rhamondre Stevenson', 'under 50 rushing yards · no touchdown'), [['Under 50', 'Rhamondre Stevenson Rushing Yards'], ['No TD', 'Rhamondre Stevenson']]);
+  assert.deepStrictEqual(pm('kalshipolynfl', 'Rhamondre Stevenson', 'under 50 rushing yards · no touchdown'), [['Under 49.5', 'Rhamondre Stevenson Rushing Yards'], ['No TD', 'Rhamondre Stevenson']]);
   assert.deepStrictEqual(pm('kalshinfl', 'Jaylen Warren', 'anytime touchdown · 3+ receptions'), [['Anytime TD', 'Jaylen Warren'], ['3+', 'Jaylen Warren Receptions']]);
   assert.deepStrictEqual(pm('kalshinhl', 'Alex Tuch + Tom Wilson', 'Tuch 2+ points · WSH -1.5'), [['2+', 'Alex Tuch Points'], ['-1.5', 'WSH Capitals Spread']]);
-  assert.deepStrictEqual(pm('kalshinba', 'Nikola Jokic + Jamal Murray', 'Jokic 27+ points · Murray under 22 points'), [['27+', 'Nikola Jokic Points'], ['Under 22', 'Jamal Murray Points']]);
+  assert.deepStrictEqual(pm('kalshinba', 'Nikola Jokic + Jamal Murray', 'Jokic 27+ points · Murray under 22 points'), [['27+', 'Nikola Jokic Points'], ['Under 21.5', 'Jamal Murray Points']]);
+  // a whole-number Under is Kalshi's N+ rung sold: the half-point line, as Kalshi's app says it (Max, 12-13: "Make this say under 5.5 vs 6")
+  assert.deepStrictEqual(pm('kalshinba', 'Kenrich Williams', 'under 6 rebounds · under 2 assists'), [['Under 5.5', 'Kenrich Williams Rebounds'], ['Under 1.5', 'Kenrich Williams Assists']]);
+  assert.deepStrictEqual(pm('nba', 'Trae Young', 'under 4.5 assists'), [['Under 4.5', 'Trae Young Assists']]);
   // always four boxes: a slip with no bet-down price or no QK has a dash there
   assert.deepStrictEqual(A.embed(A.settings({}), 'nba', row({ ev: 0.005, qk: 0, slip_x: 2.9, fair_x: 2.89 })).spec.stats.map(x => x[1]), ['+0.5%', '—', '—', '+250']);
   // soccer (Max, 12-8, a Galatasaray slip): the win, goals and each side's corners in the same shape
