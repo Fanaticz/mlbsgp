@@ -4,6 +4,36 @@
 
 
 
+## 2026-12-13 session (Sunday mornings: Novig's NFL Auto-scan one kickoff window a pass)
+
+Max, 12-13, 9:56 AM ET: "Just on Sunday mornings, change the scans to focus on the 3 game windows. To many scans this
+morning."
+
+What the logs showed (Railway, 12-13 09:00 to 14:57 UTC): Novig's NFL pass was 5,311 slips, every Sunday game at once
+(by 10 AM the 8-hour near cut takes in the 1 PM and 4:05 / 4:25 PM games), about 90 minutes at Novig's one quote a
+second. It was stopped at 536. Novig's NBA passes took 21 and 25 minutes, CBB 11, while the NFL waited its turn.
+
+Read as: on a Sunday morning, an NFL pass prices one window (the 1 PM games, the 4 PM games, or the night game), and
+the NFL comes first. If Max meant something else by "the 3 game windows", this is the part to change.
+
+- `server.js nvSundayMorning`, `nvKickWindows`, `nvWindowTurn`, in `nvCycleTick`: from midnight to `NV_SUNDAY_END_H`
+  (13, the first kickoff) in Auto-scan's time zone, Novig's NFL Auto-scan pass prices one window's games (the pass's
+  `--events`). Kickoffs under 90 minutes apart are one window (4:05 and 4:25). The earliest window comes round every
+  other pass (early, late, early, night, ...); `B.sunTurn` counts them. Monday night is left to after 1 PM. The NFL
+  board goes ahead of the other boards whenever its ten minutes' rest is over, so the boards alternate NFL window,
+  another sport, NFL window. A window pass is not a whole pass (`B.farTry` 0), so the first turn after 1 PM is a
+  whole pass, as before. Rows of the other windows are kept as they are (the pass's events: `startNovigScan`'s end).
+  The `[novig] pass` log line names the window and its games. `nvCycleState` says NFL is next while it is.
+- `NV_SUNDAY_NFL=0` turns it off. Fetch is not changed (the whole board, or the game picked). Kalshi's, Polymarket's
+  and ProphetX's NFL tabs are not changed: each runs on its own slot beside Novig's and doesn't hold the others up
+  (Polymarket and ProphetX have their time boxes; Kalshi's is split between the pooled keys).
+
+Checked: `node scripts/sunday_windows_check.js` (new: Sunday morning in Eastern time and not in UTC, the 12-13 slate
+in three windows with Monday night out, the turn order, the tick wired to them), `node scripts/novig_near_check.js`,
+`node scripts/novig_live_server_check.js`, `node scripts/kalshi_group_e2e.js`.
+Not checked: a real Sunday morning on the server (next Sunday, 12-20); how long a 1 PM window pass takes on Novig
+(nine games would be about 3,700 of the 5,311 slips, about an hour).
+
 ## 2026-12-13 session (a redeploy's errors: a Novig pass killed by a 429, Polymarket's feed refused; ProphetX's empty line)
 
 Max, 12-12, on the Novig Soccer tab stuck at "Soccer: pricing, 0 of ?": "Novig soccer not working", then "Working now.

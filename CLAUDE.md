@@ -81,6 +81,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   a price is reused by every script until its expiry, about 30 s (`novig.parlay`, `novig_quote_cache.json`; `NOVIG_QUOTE_CACHE=0` turns that off).
   `NV_CYCLE_GAP_S` (5): Auto-scan's pause between two Novig passes. `NV_NEAR_H` (8) / `NV_FAR_MIN` (90): a Novig Auto-scan pass prices
   only the games starting in the next 8 hours, and the board's whole window every 90 minutes (`server.js nvNearPlan`).
+  Sunday mornings to `NV_SUNDAY_END_H` (13, 1 PM) a Novig NFL pass prices one kickoff window, the earliest every other
+  pass, and NFL goes first (`server.js nvKickWindows`, 12-13); `NV_SUNDAY_NFL=0` turns that off.
 - `LEG_DEPTH_USD` (1000): each side of a leg's book is walked until this many dollars of a taker's stake are filled,
   and priced at their average (`depth.py`); 0 prices off the top again. `LEG_DEPTH_RANGE` (0.15): only levels within
   this far of a side's best price are walked (orders far out are not the market's price; 0 = no limit). `NOVIG_BOOK=0` puts Novig's feed back on the
@@ -153,7 +155,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Polymarket's combo fee and the API rebate (`scan_polymarket.fee`, `rebate`, `net_fee`, `slip_x`) | `python3 scripts/poly_fee_check.py` |
 | Polymarket's Bet and ↻ on an old fair value (the 20-minute hold) | `python3 scripts/poly_held_check.py` |
 | ↻ on any book (a new price only, where the leg refresh is live) | `python3 scripts/requote_price_only_check.py`, `node scripts/leg_refresh_e2e.js` |
-| Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_cache_check.py` (a price reused until it expires), `node scripts/novig_near_check.js` (Auto-scan's near and whole passes), `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
+| Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_cache_check.py` (a price reused until it expires), `node scripts/novig_near_check.js` (Auto-scan's near and whole passes), `node scripts/sunday_windows_check.js` (Sunday mornings: one NFL kickoff window a Novig pass), `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | The NFL 1Q / 1H board (`nflq1`: quarters, halves, team to score first) | `python3 scripts/nfl_q1_check.py` |
 | NBA first quarter and half on the game-line boards (Kalshi's 1Q winner, spread, total, 1H winner; the two-way 1H moneyline; `line_key.json` kinds `q1*`, `h1win`, `h1ml`) | `python3 scripts/nba_q1_check.py`, `python3 scripts/line_key_check.py` |
 | Soccer's goals slips (`scan.soccer_goal_slips`, Novig's and Kalshi's soccer boards, `pinnacle.board` / `.btts`, `soccer_corner_correlations.py --goals`) | `python3 scripts/soccer_goals_check.py` |

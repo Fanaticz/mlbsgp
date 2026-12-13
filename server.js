@@ -1268,6 +1268,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
       const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
       console.log('[novig] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
         seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null, novig_cache: cache,
+        ...(B.window && events.length ? { window: new Date(B.window).toISOString(), games: events.length } : {}),
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
     }
     if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced
@@ -1938,6 +1939,41 @@ function nvNearPlan(farAt, games, end, now, nearMs, farMs) {
   if (!games.some(g => g.starts < near)) return { rest: true };
   return { before: near };
 }
+// Sunday mornings: the NFL's kickoff windows (Max, 12-13: "Just on Sunday mornings, change the scans to focus on the 3
+// game windows. To many scans this morning."). That morning Novig's NFL pass was 5,311 slips, every Sunday game at
+// once (the 8-hour near cut takes in the 1 PM and 4 PM games by 10 AM), about 90 minutes at Novig's one quote a second,
+// and the other boards waited behind it. From midnight to NV_SUNDAY_END_H (13: 1 PM, the first kickoff) in Auto-scan's
+// time zone, a Novig NFL pass prices one window: the early games, the late afternoon's, or the night game. The earliest
+// comes round every other pass (1 PM, 4 PM, 1 PM, night, ...), and the NFL board goes ahead of the other boards
+// whenever its ten minutes' rest is over, so a smaller pass on each window in turn takes the slot. After the morning
+// it is as before (the near and whole passes). NV_SUNDAY_NFL=0 turns it off. Fetch is not changed: it prices the
+// whole board, or the game picked. Checked by scripts/sunday_windows_check.js.
+const NV_SUNDAY_NFL = process.env.NV_SUNDAY_NFL !== '0';
+const NV_SUNDAY_END_H = Math.min(24, Math.max(0, Number(process.env.NV_SUNDAY_END_H ?? 13) || 0));
+const NV_WINDOW_GAP_MS = 90 * 60e3;   // kickoffs closer than this are one window (4:05 and 4:25 PM)
+function nvSundayMorning(tz, now) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hourCycle: 'h23', hour: 'numeric' }).formatToParts(now)) p[x.type] = x.value;
+  return p.weekday === 'Sun' && Number(p.hour) < NV_SUNDAY_END_H;
+}
+// The day's kickoff windows: the games ({ id, starts }) not yet started and starting before end, in groups of kickoffs
+// less than NV_WINDOW_GAP_MS apart, soonest first.
+function nvKickWindows(games, now, end) {
+  const out = [];
+  for (const g of (games || []).filter(g => g.starts > now && g.starts < end).sort((a, b) => a.starts - b.starts)) {
+    const w = out[out.length - 1];
+    if (w && g.starts - w.last < NV_WINDOW_GAP_MS) { w.ids.push(g.id); w.last = g.starts; } else out.push({ starts: g.starts, last: g.starts, ids: [g.id] });
+  }
+  return out;
+}
+// Which window a pass takes (turn: the board's count of Sunday passes): the earliest every other turn, the later ones
+// in order between (three windows: 0, 1, 0, 2).
+function nvWindowTurn(n, turn) {
+  if (n <= 1) return 0;
+  const seq = [];
+  for (let k = 1; k < n; k++) seq.push(0, k);
+  return seq[((turn % seq.length) + seq.length) % seq.length];
+}
 function nvCycleTick(first) {
   nvResume();
   if (!nvAnyAuto()) return;
@@ -1955,6 +1991,9 @@ function nvCycleTick(first) {
     .map(x => Object.assign(x, { last: nvCycleLast(x.B) })).filter(x => now - x.last >= NV_CYCLE_REST_MS)
     .sort((a, b) => a.last - b.last);
   if (!due.length) return;
+  // Sunday mornings the NFL board goes first once it has rested (nvSundayMorning, above).
+  const sun = NV_SUNDAY_NFL && nvSundayMorning(C.tz, now);
+  if (sun) due.sort((a, b) => (b.league === 'nfl') - (a.league === 'nfl'));
   const { league, B } = due[0];
   NV_CYCLE_ASK = true;
   nvGames(NV_PY_LEAGUE(league), games => {
@@ -1965,6 +2004,19 @@ function nvCycleTick(first) {
     if (games && !games.length) { B.idle = Date.now(); return; }
     const now2 = Date.now(), first = games ? games.find(g => g.starts > now2) || games[0] : null;
     const end = NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(now2, first ? first.starts : 0));
+    // Sunday morning: one NFL kickoff window a pass (nvKickWindows, nvWindowTurn). B.sunTurn counts them.
+    if (league === 'nfl' && sun && games && nvSundayMorning(C.tz, now2)) {
+      const wins = nvKickWindows(games, now2, nvDayEnd(C.tz, now2));
+      if (wins.length) {
+        const w = wins[nvWindowTurn(wins.length, B.sunTurn || 0)];
+        B.sunTurn = (B.sunTurn || 0) + 1;
+        B.farTry = 0;   // not a whole pass
+        B.window = w.starts;
+        startNovigScan(league, C.wide, w.ids, true, 0, 0);
+        return;
+      }
+    }
+    B.window = 0;
     // Sooner games more often (Max, 12-10, picked "Scan sooner games more often": tonight's games get rounds more
     // often, later games such as soccer 48 hours out less often). A pass prices only the games starting in the next
     // NV_NEAR_H hours; the whole window as before once every NV_FAR_MIN minutes (B.farAt: when the last whole pass
@@ -2051,6 +2103,8 @@ function nvCycleState() {
     const last = nvCycleLast(NV_BOARDS.get(`${league}:${A.wide ? 1 : 0}`) || {});
     if (last < oldest) { oldest = last; next = league; }
   }
+  // Sunday mornings the NFL board is next whenever it has rested (nvCycleTick)
+  if (NV_SUNDAY_NFL && CB.includes('nfl') && nvSundayMorning(A.tz, now) && now - nvCycleLast(NV_BOARDS.get(`nfl:${A.wide ? 1 : 0}`) || {}) >= NV_CYCLE_REST_MS) { next = 'nfl'; oldest = 0; }
   if (CB.length) wait = Math.max(oldest + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
   // sports: Novig's while it runs (the chips beside a scanner tab's Auto-scan button), else every sport a book runs
   const sports = nvAutoOn('novig') ? A.books.novig.sports : NV_CYCLE_SPORTS.filter(sp => NV_AUTO_BOOKS.some(b => nvAutoOn(b) && A.books[b].sports.includes(sp)));
