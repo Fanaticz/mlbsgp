@@ -5,7 +5,8 @@ no real key: the check makes an RSA key at run time and gives the fake its publi
   1. the upgrade is signed with the key; the listing (paged) becomes the subscription, in chunks, started markets
      and a ticker the websocket doesn't know left out
   2. a snapshot gives the right Yes bid, Yes ask and size; deltas move them; a side emptied is 0.0 / 1.0, size null
-  3. a missed message (a seq gap) is mended on the same connection; Pings are answered
+  3. a missed message (a seq gap) is mended on the same connection; Pings are answered; a subscription Kalshi ends
+     (a buffer overflow, 12-13) is made again
   4. a relist adds a new market and drops a closed one, with a new index file
   5. a dropped connection comes back
   6. the index has the right sport / name / stat / line keys, one game a player (the soonest), no game lines
@@ -187,6 +188,15 @@ try:
     r = wait(lambda: row(T3["ticker"])[1] == 0.55 and row(T3["ticker"]), 5)
     ok(bool(r) and r[:3] == [0.6, 0.55, 25.0], f"... and deltas are read again after it ({r and r[:3]})")
     ok(fake.stats["pongs"] >= 2, f"Kalshi's Pings are answered ({fake.stats['pongs']} Pongs)")
+    # Kalshi ends the subscription (12-13, "Subscription buffer overflow"): the books were left frozen and written as
+    # live for an hour and a half, every update after it "Unknown subscription ID"
+    s0 = fake.stats["subscribe"]
+    fake.overflow()
+    fake.set_book(T3["ticker"], [["0.6300", "30.00"]], [["0.3500", "20.00"]])   # the market moves while no deltas come
+    r = wait(lambda: fake.stats["subscribe"] > s0 and row(T3["ticker"]) and row(T3["ticker"])[0] == 0.63
+             and live()["n"] == len(WANT) and row(T3["ticker"]), 10)
+    ok(bool(r) and r[:3] == [0.63, 0.65, 20.0] and fake.stats["connections"] == 1 and fake.subs() == WANT,
+       f"Kalshi ends the subscription (code 25): made again on the same connection, the book as Kalshi has it now ({r and r[:3]})")
 
     # ------------------------------------------------------------------------------------------- 4. relist
     g0 = live()["gen"]

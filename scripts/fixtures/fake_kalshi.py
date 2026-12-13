@@ -7,6 +7,7 @@ key the check makes at run time (never a real one).
 
   FakeKalshi(series, key_id, public_pem, page=3, ping_s=1.0).start() -> port
   .move(ticker, side, price, delta)    a book change, sent as a delta     .gap(...)  the same, one seq skipped
+  .overflow()                          Kalshi ends the subscription (code 25), as on 12-13
   .add(series, market) / .close(ticker)   a market listed / no longer listed (closed)
   .drop()                              every connection cut, no Close frame
   .stats                               counters: listing calls, connections, bad signatures, commands, pongs
@@ -63,6 +64,21 @@ class FakeKalshi:
 
     def gap(self, ticker, side, price, delta):
         self.move(ticker, side, price, delta, skip=1)
+
+    def overflow(self):
+        """Kalshi ends every subscription as it did on 12-13 ("Subscription buffer overflow", code 25): an error on
+        the sid, then nothing more on it, and an update naming it is "Unknown subscription ID"."""
+        with self.lock:
+            conns = list(self.conns)
+        for c in conns:
+            with c["sl"]:
+                if c["sid"] is None:
+                    continue
+                c["seq"] += 1
+                self.send(c, {"type": "error", "sid": c["sid"], "seq": c["seq"],
+                              "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
+                c["sid"], c["subs"] = None, set()
+        self.stats["overflows"] = self.stats.get("overflows", 0) + 1
 
     def add(self, series, market):
         with self.lock:

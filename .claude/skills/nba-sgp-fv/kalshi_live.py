@@ -275,6 +275,10 @@ class Feed:
                     raise Closed(self.why_closed or "no reply from Kalshi to a delete_markets")
                 if err:
                     print(f"kalshi_live: delete_markets refused: {err}", file=sys.stderr, flush=True)
+                    if err.get("code") == 7 or "unknown subscription" in str(err.get("msg") or "").lower():
+                        with self.lock:
+                            self.gapped = self.gapped or time.time()
+                        return
         with self.lock:
             self.subbed -= set(drop)
             for t in [t for t in self.books if t not in want]:   # (gone, or held back since a resubscribe)
@@ -294,6 +298,13 @@ class Feed:
             if err.get("code") == "NO_REPLY":
                 raise Closed(self.why_closed or "no reply from Kalshi to a subscribe")
             text = str(err.get("msg") or "").lower()
+            if err.get("code") == 7 or "unknown subscription" in text:
+                # The subscription is gone on Kalshi's side (an error that ended it went unseen): its books are
+                # frozen. Made again from nothing, every book held back till its fresh snapshot (resub).
+                print(f"kalshi_live: subscribe refused: {err}: subscribing again", file=sys.stderr, flush=True)
+                with self.lock:
+                    self.gapped = self.gapped or time.time()
+                return
             if err.get("code") == 16 or "not found" in text:   # a ticker it doesn't know: find it, leave it out a while
                 if len(part) > 1:
                     h = len(part) // 2
@@ -369,6 +380,14 @@ class Feed:
                 with self.lock:
                     if typ == "subscribed" and body.get("channel") == "orderbook_delta":
                         self.sid, self.seq, self.gapped = body.get("sid"), None, None
+                    elif typ == "error" and sid is not None and sid == self.sid and not self.gapped:
+                        # Kalshi ended the subscription ("Subscription buffer overflow", code 25): no more deltas
+                        # come on it, and every update to it is "Unknown subscription ID". 12-13: the feed kept
+                        # writing its books as live, frozen from 18:00 UTC, and they priced legs for an hour and a
+                        # half (Aday Mara U7.5 rebounds at +122, the books near +195). Made again, as after a gap.
+                        self.gapped = time.time()
+                        print(f"kalshi_live: Kalshi ended the subscription ({body.get('code')} {body.get('msg')}): "
+                              f"subscribing again", file=sys.stderr, flush=True)
                     elif sid is not None and sid == self.sid and not self.gapped:
                         if isinstance(seq, int) and self.seq is not None and seq != self.seq + 1:
                             # a message missed: some book is wrong; the main loop makes the subscription again

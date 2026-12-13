@@ -4,6 +4,38 @@
 
 
 
+## 2026-12-13 session (Kalshi's feed frozen after Kalshi ended its subscription)
+
+(Max, 12-13, 1:26 PM CT, a Kalshi slip on Aday Mara U14.5 PTS + U7.5 REB, fair +161, +274 offered, EV +43%, stake
+$988, the rebounds leg "fair +122" off Novig and Kalshi, and Novig's 8+ order book beside it: "Did that FV seem right".)
+It was not. Read at 1:33 PM CT: Novig's 7.5 was 65 bid on the Over, 32.5 on the Under (walked to $1,000 and through
+the bot's own `scan.two_books`: Under 33.7%, +197); Kalshi's 8+ 66 / 67; Polymarket's 8+ 67 / 68. Every book had the
+Under near 33 to 34%; the board had it at 45%, then 42% (+136).
+
+Why. Railway's log, 18:00:05 UTC: `Kalshi said {"type":"error","sid":1,...,"msg":{"code":25,"msg":"Subscription buffer
+overflow"}}`. Kalshi ended the feed's orderbook subscription. `kalshi_live.reader` only printed it: the feed kept its
+books, marked them ok and wrote them as live every second, and every minute's `add_markets` came back
+`{'code': 7, 'msg': 'Unknown subscription ID'}` (printed, nothing done). So from 18:00 UTC every Kalshi book the
+scanners and the minute refresh read was the book at noon CT. Kalshi's books are a cent wide and deep, so by
+`book_util.depth_fair`'s size over width they carried most of the weight on any leg they were on; Mara's rebounds had
+moved since noon. The same error came at 12:58 UTC and lasted until the 15:05 redeploy.
+
+Done (`.claude/skills/nba-sgp-fv/kalshi_live.py`):
+- `Feed.reader`: an `error` on the feed's own sid sets `gapped`, as a missed seq does: the main loop's `resub` holds
+  every book back (not written) until its fresh snapshot, and subscribes again on the same connection.
+- `Feed.sync`: an `update_subscription` (add or delete) answered "Unknown subscription ID" (code 7) does the same,
+  for an end the reader did not see.
+
+Not done: why Kalshi's buffer overflowed (the feed reads 12,750 markets on one subscription; Kalshi drops a
+subscription whose reader falls behind). It has happened twice today; each now costs one resubscribe, not hours.
+
+Checked: `python3 scripts/kalshi_live_check.py` (ALL KALSHI LIVE CHECKS PASS), with a new step: the fake Kalshi
+(`scripts/fixtures/fake_kalshi.py overflow()`) ends the subscription and moves a book; the feed subscribes again on
+the same connection and writes the new book. Without the fix that step fails (the book stays as it was).
+`python3 scripts/feed_wait_check.py`, `python3 scripts/book_lists_check.py`, `python3 scripts/scope_check.py`: PASS.
+Not checked: the live Kalshi websocket (the overflow can't be made to happen on purpose); watch the log for
+"Kalshi ended the subscription" followed by no more "Unknown subscription ID" lines.
+
 ## 2026-12-13 session (the server slow with a full NFL slate)
 
 (Max, 12-13, a screen recording at 8:58 AM: Compare on "Starting…" for 4 s, the Novig NFL tab blank for 5 s, the Kalshi
