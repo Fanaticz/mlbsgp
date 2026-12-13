@@ -351,6 +351,11 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
         return "a leg is no longer open, or neither book is tight on it, or its line is no longer the one nearest even"
     for L, N in zip(c["legs"], hit["legs"]):
         L.update(p=N["p"], fair=N["fair"], width=N["width"], src=N["src"], read_at=time.time())
+        # the books it was read off, and the other exchange's market and Novig's outcome where the builder found them,
+        # so the minute refresh reads the same books after a ↻ (12-12: a row built before L.ex stayed Kalshi's alone)
+        for k in ("fvb", "ex", "nv"):
+            if N.get(k):
+                L[k] = N[k]
     ps = [L["p"] for L in c["legs"]]
     c["j"] = sgp.joint(c["r"], *ps)
     c.update(devig_r=sgp.devig_r(c["j"], *ps), legs_x=1 / math.prod(ps), rough=hit["rough"])

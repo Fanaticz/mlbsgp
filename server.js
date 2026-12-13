@@ -1553,6 +1553,10 @@ function nvStaleLeg(league, row, wide) {
     let k = null;
     try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { return false; }
     if (!k || !(k.includes('|o|') ? LEG_LIVE_LINES : LEG_LIVE_PROPS).includes(sport)) return false;
+    // A line keyed by its exchange market (an NFL quarter, the first TD: no Novig outcome) is not hidden for want of a
+    // read: on 12-12 every NFL 1Q slip went off the boards within 20 minutes of the refresh taking them on (Max: "All of
+    // the 1st q"). It is priced live where a book is tight, and keeps its last read where none is, as before 12-12.
+    if (/\|o\|[kp]:/.test(k)) return false;
     if (!NV_LEGLIVE.watched || !NV_LEGLIVE.watched.has(k)) return false;
     idx = idx || nvLegIdx();
     const e = (idx.get(k) || {})[LEG_FAIR.keySide(k, L)];

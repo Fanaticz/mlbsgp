@@ -3,6 +3,22 @@
 
 
 
+
+## 2026-12-13 session (NFL 1Q slips back on the boards; a ↻ attaches the other exchange)
+
+(Max, 12-12 evening: "Now they aren't showing up at all. Those builds", "All of the 1st q".) Once the quarters' legs were
+keyed for the minute refresh (below), `server.js nvStaleLeg` hid any slip with such a leg that had no tight read for 20
+minutes, and every NFL 1Q slip went off the boards. Their rows were built before `L.ex`, so the refresh read Kalshi's book
+alone, and a ↻ did not fix that: `scan_kalshi.q1_again` copied the new `p` onto the legs but not the other exchange's
+market.
+- `server.js nvStaleLeg`: a line keyed by its exchange market (`|o|k:` / `|o|p:`) is never hidden for want of a read. It
+  is priced live where a book is tight and keeps its last read where none is, as before 12-12.
+- `scan_kalshi.q1_again` (Kalshi's and Polymarket's ↻ and Bet): the leg also takes the builder's `fvb`, `ex` and `nv`.
+
+**Checked:** `nfl_q1_check.py`, `requote_price_only_check.py`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`,
+`bet_seen_check.js`, `scope_check.py`, `py_compile`. **Not checked:** live: why the refresh found no tight book on these
+legs for 20 minutes (Kalshi's book alone too wide, or not read); this container can't reach Kalshi or Polymarket.
+
 ## 2026-12-12 session (Polymarket's feed full: the boards' own legs first)
 
 (Max, 12-12, on TEN wins 1Q: "Just want to make sure the FV is right", "Like from both books".) The server's log shows
