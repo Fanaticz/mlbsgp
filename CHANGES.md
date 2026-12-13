@@ -4,6 +4,16 @@
 
 
 
+## 2026-12-12 session (the log says which games each key asked)
+
+Max, 12-12: "And you have them all assigned? List the matches for those".
+
+- `scan_kalshi.main`: the pass's "done" event carries `games`, {game: [slips priced, asked, 1Q / 1H / first TD priced,
+  asked]}. `server.js startKalshiGroup` writes it on each part's `[kalshi] pass` line, beside the key's name.
+
+**Checked:** `python3 scripts/scanner_main_check.py`, `node scripts/kalshi_group_e2e.js`, `node -c server.js`.
+**Not checked:** the live log.
+
 ## 2026-12-12 session (NFL 1Q / 1H / first TD slips asked first on every key)
 
 Max, 12-12: "Can you move these builds to the top of the key and we'll do another run".

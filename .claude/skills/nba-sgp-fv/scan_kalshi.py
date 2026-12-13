@@ -2613,7 +2613,12 @@ def main():
             continue
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     nba_builds.save_ev(BOOK.book_of_ev, rows, sport_of(a.league))   # what each priced slip paid, for the next scan's queue (every board since 12-8)
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
+    import collections as _c
+    g_all, g_ok = _c.Counter(shard_game(c).split("|", 1)[-1] for c in cands), _c.Counter(shard_game(c).split("|", 1)[-1] for c in rows)
+    q_all = _c.Counter(shard_game(c).split("|", 1)[-1] for c in cands if NFL_Q1_SHAPE(c))
+    q_ok = _c.Counter(shard_game(c).split("|", 1)[-1] for c in rows if NFL_Q1_SHAPE(c))
+    # this key's games, for the server's log: {game: [slips priced, asked, 1Q / 1H / first TD priced, asked]}
+    emit({"type": "done", "games": {g: [g_ok[g], n, q_ok[g], q_all[g]] for g, n in sorted(g_all.items())}, "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:
