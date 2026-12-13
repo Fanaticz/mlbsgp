@@ -1015,6 +1015,8 @@ let TIMER = null;
 const CACHE = new Map(), CACHE_MS = 5 * 60 * 1000;
 async function poll(extra) {
   clearTimeout(TIMER);
+  // not read while its tab is not the one on screen (utils/fmt.js frameShown); onShown, below, reads it at once on the way back
+  if (!frameShown() && typeof extra !== "string") return;
   KALT.change = render; KALT.load(KEY, KKEY);
   if (!KEY || !KKEY) return lock("");
   pullNotes(hdr()).then(ch => { if (ch) render(); });   // the flags made or taken off on the login's other devices
@@ -1268,6 +1270,7 @@ PHONEQ.addEventListener("change", placeMore);
 DESKQ.addEventListener("change", render);   // a window made wider or narrower: the two panes, or the list alone
 sheetInit(render);   // a slip's own page on a phone (utils/slipview.js)
 poll();
+onShown(poll);   // (utils/fmt.js: the tab tapped again, or the phone opened: read at once)
 setTimeout(posLoad, 1500);
 </script>
 </body>

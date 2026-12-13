@@ -2040,10 +2040,7 @@ function betStrip() {
 
 // Shown on screen: the tab is visible and, inside the site's tab frame, that
 // frame is the one displayed.
-function shown() {
-  if (document.visibilityState !== "visible") return false;
-  try { return !window.frameElement || window.frameElement.offsetParent !== null; } catch (_) { return true; }
-}
+function shown() { return frameShown(); }   // (utils/fmt.js)
 
 // How long since a row was priced, short ("10m"; utils/fmt.js ago). The server's clock stamps both `now` and each row,
 // so the phone's clock doesn't matter.
@@ -2604,8 +2601,14 @@ const noStop = () => !!(S && S.run && S.run.canStop === false && (S.scanning || 
 const nowText = () => noStop() ? `Scanning (${S.run.byName || "someone"})…` :
   S.scanning ? "Stop" : S.busy ? `Stop ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} and fetch` : "Fetch";
 
-async function poll() {
+// READ: the read of this tab's board that is on its way. The 4-second turn does not start another behind it (30 s at
+// most): with the server slow, eight reads of a 1 MB board were on their way from one phone at once, each making the
+// rest slower (Max, 12-13: "Very slow this morning"; Railway's log). A press (Fetch, Stop, a tab, Min EV) still asks at once.
+let READ = null;
+async function poll(turn) {
   if (!shown()) return;
+  if (turn === true && READ && READ.tab === LEAGUE && Date.now() - READ.at < 30000) return;
+  let mine = null;
   KALT.change = render; KALT.load(KEY, KKEY);
   if ((KPAGE || XPAGE) && KEY && !KKEY) return kalshiNote();
   if (!KEY) {   // keep a "Wrong passcode" message up until the next try
@@ -2625,6 +2628,7 @@ async function poll() {
     // server adds that name's rows under Min EV (Max, 12-12: "Search should always show that game/player, even if less
     // than max EV"; server.js nvNameHit): the single-board tabs have every row already.
     const every = GROUP() && (!BETS_AT || liveBets().some(b => GROUP().boards.includes(b.board)) || KPOS.some(h => h.contracts > 0));
+    mine = READ = { tab, at: Date.now() };
     const r = await fetch(ALL() ? `/api/nba/novig-scan?league=${LEAGUE}&min=${every ? -100 : MINEV}${SEARCHING() ? "&q=" + encodeURIComponent(document.getElementById("search").value.trim()) : ""}${WIDE ? "&wide=1" : ""}${GROUP() && stop ? "&stop=1" : ""}${GROUP() && NOW ? "&now=1" : ""}` : `/api/nba/novig-scan?league=${LEAGUE}${WIDE ? "&wide=1" : ""}${stop ? "&stop=1" : ""}${NOW ? "&now=1" + (document.getElementById("game").value ? "&events=" + document.getElementById("game").value : "") : ""}`, { cache: "no-store", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}) });
     if (r.status === 423 || r.status === 429) {
       const j = await r.json().catch(() => ({}));
@@ -2668,7 +2672,7 @@ async function poll() {
     const st = document.getElementById("status");
     st.classList.add("err");
     st.textContent = `Couldn’t reach the scanner (${e.message}).`;
-  }
+  } finally { if (mine && READ === mine) READ = null; }
 }
 
 // (on the All tab and a group tab the server sends the name's rows under Min EV only when asked: asked again as the typing stops)
@@ -2840,8 +2844,8 @@ wide.checked = WIDE;
 wide.onchange = () => { WIDE = wide.checked; save(); OPEN.clear(); poll(); };
 
 poll();
-setInterval(poll, 4000);
-document.addEventListener("visibilitychange", poll);
+setInterval(() => poll(true), 4000);
+onShown(poll);   // (utils/fmt.js: the tab tapped, or the phone opened again: read at once)
 </script>
 </body>
 </html>

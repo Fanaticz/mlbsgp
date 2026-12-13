@@ -427,8 +427,11 @@ function nvRowOf(league, wide, key) {
 // board is slow today. Esp nba"; Railway's log at 18:42 UTC: a dozen requests answered together after 4–6 s). Now a
 // call asks for a save, and one is made at most every NV_SAVE_MS (2 s). The boards in memory are as before; only the
 // copy on disk can be up to 2 s behind, and a redeploy's SIGTERM saves first (nvSaveBoardsNow).
+// A save is also never made sooner than 20 times as long as the last one took (15 s at most): on an NFL Sunday the file
+// is 19 MB and a save holds the server 0.3 to 0.6 s, which every 2 s through a pass was a fifth of its time (Max, 12-13:
+// "Very slow this morning"). So a save of 0.3 s is made every 6 s; a small file every 2 s as before.
 const NV_SAVE_MS = 2000;
-let NV_SAVE_T = null;
+let NV_SAVE_T = null, NV_SAVE_TOOK = 0;
 function nvSaveBoardsNow(sync) {
   if (NV_SAVE_T) { clearTimeout(NV_SAVE_T); NV_SAVE_T = null; }
   if (!NV_SCAN_FILE) return;
@@ -436,13 +439,14 @@ function nvSaveBoardsNow(sync) {
   for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined });
   const text = JSON.stringify(out);
   const ms = Date.now() - t0;
+  NV_SAVE_TOOK = ms;
   if (ms > 250) console.log(`[boards] saved: ${(text.length / 1e6).toFixed(1)} MB in ${ms} ms`);
   if (sync) { try { const fsx = require('fs'); fsx.writeFileSync(NV_SCAN_FILE + '.tmp', text); fsx.renameSync(NV_SCAN_FILE + '.tmp', NV_SCAN_FILE); } catch (_) {} }
   else nvWriteWhole(NV_SCAN_FILE, text);
 }
 function nvSaveBoards() {
   if (!NV_SCAN_FILE || NV_SAVE_T) return;
-  NV_SAVE_T = setTimeout(() => { NV_SAVE_T = null; nvSaveBoardsNow(false); }, NV_SAVE_MS);
+  NV_SAVE_T = setTimeout(() => { NV_SAVE_T = null; nvSaveBoardsNow(false); }, Math.min(15000, Math.max(NV_SAVE_MS, 20 * NV_SAVE_TOOK)));
 }
 // Railway stops the old server with SIGTERM on a redeploy: a save still waiting is made first.
 for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (NV_SAVE_T) nvSaveBoardsNow(true); process.exit(0); });
@@ -789,6 +793,7 @@ function nvLegRefresh(fast) {
       Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), read: fv.read && typeof fv.read === 'object' ? fv.read : null, starts,
                                   src: fv.src && typeof fv.src === 'object' ? fv.src : null });
       NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
+      setImmediate(() => { try { nvTriWarm(); } catch (_) { /* a read works them out */ } });
     }
   });
 }
@@ -831,6 +836,62 @@ function nvLegFresh(league, row, opt) {
   if (!sport || !row) return row;
   try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
+// The three-leg joints, worked out before a board is read and off this thread (Max, 12-13, a full NFL slate: "Very
+// slow this morning"; Railway's log: the server held 2 to 4 s at a time, every page waiting behind one read). A read of
+// a board prices each three-leg slip at its legs' newest reads (legFair.moveJoint: triSafe, about a millisecond each),
+// and an NFL Sunday has thousands, new after every refresh of the legs. Here the joints the boards' rows need at the
+// current index (legFair.triWanted) are sent to two worker threads (legFairWorker.js) and their answers put back
+// (triPut); the board routes wait for that (below), and meanwhile the server answers everything else. The numbers are
+// triSafe's own, so nothing a page shows changes; with no worker (TRI_WORKERS=0, a thread that fails, 20 s without an
+// answer) a read works them out itself, as it always did.
+const NV_TRI = { idx: null, wait: null, pool: null, off: process.env.TRI_WORKERS === '0', n: 0, jobs: new Map() };
+function nvTriPool() {
+  if (NV_TRI.off) return null;
+  if (NV_TRI.pool) return NV_TRI.pool;
+  try {
+    const { Worker } = require('worker_threads');
+    const size = Math.max(1, Math.min(4, Number(process.env.TRI_WORKERS) || 2));
+    NV_TRI.pool = Array.from({ length: size }, () => {
+      const w = new Worker(path.join(__dirname, 'legFairWorker.js'));
+      w.unref();
+      w.on('message', m => { const done = NV_TRI.jobs.get(m && m.id); if (done) { NV_TRI.jobs.delete(m.id); done(m.out || []); } });
+      const fail = e => { if (!NV_TRI.off) console.log('[tri] the worker stopped, a read works its joints out itself: ' + (e && e.message ? e.message : e)); NV_TRI.off = true; NV_TRI.pool = null; for (const d of NV_TRI.jobs.values()) d([]); NV_TRI.jobs.clear(); };
+      w.on('error', fail);
+      w.on('exit', code => { if (code !== 0) fail('exit ' + code); });
+      return w;
+    });
+  } catch (e) { console.log('[tri] no worker thread: ' + e.message); NV_TRI.off = true; NV_TRI.pool = null; }
+  return NV_TRI.pool;
+}
+// Resolves once the current index's three-leg joints are kept (at once where they are). Never rejects.
+function nvTriWarm() {
+  let idx = null;
+  try { idx = nvLegIdx(); } catch (_) { return Promise.resolve(); }
+  if (NV_TRI.off || !idx || NV_TRI.idx === idx) return NV_TRI.wait || Promise.resolve();
+  NV_TRI.idx = idx;
+  let jobs = [];
+  try { jobs = LEG_FAIR.triWanted(nvLegItems(Date.now()), idx); } catch (e) { console.log('[tri] ' + e.message); }
+  const pool = jobs.length ? nvTriPool() : null;
+  if (!pool) return NV_TRI.wait || Promise.resolve();
+  const t0 = Date.now(), per = Math.ceil(jobs.length / pool.length);
+  const parts = pool.map((w, i) => new Promise(done => {
+    const mine = jobs.slice(i * per, (i + 1) * per);
+    if (!mine.length) return done();
+    const id = ++NV_TRI.n, t = setTimeout(() => { NV_TRI.jobs.delete(id); done(); }, 20000);
+    NV_TRI.jobs.set(id, out => { clearTimeout(t); for (const [k, j] of out) LEG_FAIR.triPut(k, j); done(); });
+    try { w.postMessage({ id, jobs: mine }); } catch (_) { clearTimeout(t); NV_TRI.jobs.delete(id); done(); }
+  }));
+  const prev = NV_TRI.wait || Promise.resolve();
+  const mine = NV_TRI.wait = Promise.all(parts.concat(prev)).then(() => {
+    if (NV_TRI.wait === mine) NV_TRI.wait = null;
+    const ms = Date.now() - t0;
+    if (ms > 1500) console.log(`[tri] ${jobs.length} three-leg joints in ${ms} ms, off the server's thread`);
+  }, () => {});
+  return mine;
+}
+// The routes that read a whole board wait for them; a timer (the alerts, the leg refresh) does not, and works out what it finds missing.
+app.use(['/api/nba/novig-scan', '/api/nba/best', '/api/nba/synth'], (req, res, next) => { nvTriWarm().then(() => next(), () => next()); });
+// ... and they are started as soon as a refresh of the legs is in (nvLegRefresh's close), before a page asks.
 // A slip as a bet process gets it: at its legs' newest reads, without the page's notes on what moved. A leg the live
 // refresh read since the row's own read carries that read's time as read_at, so the Bet's hold (HELD_S, where no book
 // is tight at the press) counts from it, not from the pass (Max, 12-8: "I thought FV was updated all the time with

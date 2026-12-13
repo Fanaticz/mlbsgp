@@ -4,6 +4,86 @@
 
 
 
+## 2026-12-13 session (the server slow with a full NFL slate) — on branch `claude/magical-archimedes-ujcd0o`, not on main
+
+(Max, 12-13, a screen recording at 8:58 AM: Compare on "Starting…" for 4 s, the Novig NFL tab blank for 5 s, the Kalshi
+NFL tab on "Starting…" for 21 s. "Need to figure this out. Very slow this morning with a full NFL slate. Don't push
+anything to main but work on an optimization project to speed up site. We add some things yesterday to help but not
+enough".) Yesterday's work was the page's own redraw. This was the server. Railway's log for that minute:
+- `[lag] the server was held` 1,000 to 6,775 ms, 36 times in the 3 minutes of the recording (311 in that hour; none in the hours before the slate filled).
+- Every request answered late, the small ones too: `/sw.js` (688 bytes) 6.9 s, `poly-positions` (68 bytes) 5.7 s,
+  `nba_scan.html` (not changed, nothing sent) 6.1 s. They came back in batches, 4 s apart.
+- Eight reads of the Kalshi NFL tab (`/api/nba/novig-scan`, 1.1 MB each) on their way from the one phone at once, answered
+  after 4, 8, 12 ... 36 s; Compare's read (`/api/nba/best`, 1.3 MB) 32 s. Compare was not the tab on screen.
+
+What held it. A read of a board prices every slip again at its legs' newest reads (`nvServe`, `legFair.reprice`,
+`moveJoint`): for a two-leg slip a 30-step search for r, 31 joints of 200 terms and 200 more to turn each leg's chance
+into its normal point; for a three-leg slip two three-way joints, about 40,000 terms each. Done for every slip on every
+read: 5,250 slips on the Kalshi NFL tab, 7,000 on Compare NFL, every 4 seconds a device. One read was 2 to 3 s of the
+server's one thread on this machine (4 s on Railway), nothing else answered meanwhile, the page asked again before the
+answer came, and the reads piled up. The three-leg joints were kept (5,000 of them), but an NFL Sunday needs more, and
+the memo emptied itself when full, so it never held.
+
+Done, in the order of what it bought:
+- `legFair.js`: the answers are kept. `impliedR` (the r that gives a slip's joint at its stored legs: once a slip),
+  `movedPair` (the joint at that r and the new legs: once for each new pair of leg values), `nppfKept`; `jointAt` is
+  `joint` with the legs' normal points given, so the search does not work them out 30 times. `nppf` stops when its two
+  ends meet (about 57 of its 100 steps; the rest changed nothing). `TRI_MEMO` keeps the newest 60,000, dropping the
+  oldest eighth when full (`memo`), not everything. `norm` (a player's name as a key) kept by name.
+  **No number changes**: the same sums in the same order. Checked against the file as it was on 175,024 repricings of
+  the made-up slate's slips (two legs, forced, three legs; with and without the Bet's stamp): the JSON the same, every one.
+- `legFairWorker.js` (new), `server.js nvTriWarm`, `nvTriPool`: the three-leg joints the boards' rows need at the
+  current reads (`legFair.triWanted` lists them, without working them out) go to two worker threads, their answers are
+  put back (`triPut`), and the routes that read a whole board (`/api/nba/novig-scan`, `/api/nba/best`,
+  `/api/nba/synth`) wait for that, while the server answers everything else. They are started as each refresh of the
+  legs comes in, before a page asks. `TRI_WORKERS` (2; 0 = none). A worker that fails, or 20 s with no answer: the read
+  works its joints out itself, as before. Either way the numbers are `triSafe`'s own.
+- `public/nba_scan.html poll` (`READ`): the 4-second turn does not send a read behind one still on its way (30 s at
+  most). A press (Fetch, Stop, a tab, Min EV, a search) still asks at once.
+- `public/utils/fmt.js frameShown`, `onShown`; `best.html`, `synth.html`, `scanner.html`: a page reads only while its
+  tab is the one on screen. Compare, Synth and Scanner went on reading after their tab was left (their frames stay
+  loaded): Compare its whole list every 4 s through a scan, on every device that had opened it once. Coming back, each
+  reads at once; the book tabs too (they waited for their next 4-second turn: the blank seconds after a tab's tap).
+- `server.js nvSaveBoards`: a save of the boards file is not made sooner than 20 times as long as the last one took
+  (15 s at most; 2 s as before for a small file). The file was 18.8 MB this morning, 0.3 to 0.56 s a save with nothing
+  else answered, every 2 s through a pass. A redeploy still saves first (SIGTERM); a crash can lose up to 15 s of a
+  pass's rows, which the next pass prices again.
+
+Measured, this machine, the made-up slate (5,250 Kalshi NFL slips, 770 Novig, 2,700 Polymarket, 1,500 ProphetX, every
+leg moved by a stand-in refresh), three devices reading every 4 s and a small request every 100 ms for 40 s:
+
+| | before | now |
+| --- | --- | --- |
+| a small request, median / worst | 5.7 s / 23 s | 2 ms / 0.5 s |
+| the Kalshi NFL tab's read | not answered in the 40 s | 0.36 s |
+| Compare NFL's read | not answered in the 40 s | 0.62 s |
+| the Novig NFL tab's read | 24 s | 0.05 s |
+| `[lag]` lines (held over 1 s) | 12, worst 7.2 s | none |
+
+Left as it is, for Max to say: each read still sends every slip (5,250 on the Kalshi NFL tab where there is money on it,
+about 7,000 on Compare NFL: 1.1 and 1.3 MB zipped, every 4 s) though a page shows the hundred or two at Min EV. Sending
+only those needs the server to know a card's other slips ("Show N below min EV"), the slips with money on them and the
+NHL lines' caps: a change to what the pages are given, not done here.
+
+**Checked:** new `node scripts/server_speed_check.js` (the numbers against the sums written out in full; a real
+server.js on the made-up slate under three devices: a small request median under 100 ms and worst under 1.5 s, no
+`[lag]` line, the workers used; the same joint, fair value, EV, stake and legs for every slip with `TRI_WORKERS=0`;
+Chromium: Compare, Synth and Scanner silent while not on screen and read at once when shown, the Kalshi tab read at
+once when tapped, no second read behind one 11 s on its way).
+Also, all PASS: `leg_fair_check.js`, `leg_fair_check.py`, `leg_fair_e2e`, `leg_refresh_e2e`, `fv_books_check`,
+`kalshi_tab_speed_check`, `compare_speed_check`, `compare_switch_check`, `page_top_check`, `bet_seen_check`,
+`flag_carry_check`, `notes_sync_check`, `fetch_pm_check`, `kalshi_group_e2e`, `kalshi_group_check`, `nfl_compare_e2e`,
+`soccer_compare_e2e`, `novig_live_server_check`, `tab_line_cards_check`, `search_below_check`, `synth_check`,
+`rescan_floor_check`, `rescan_game_check`, `name_filter_check`, `game_card_check`, `nfl_slate_check`,
+`compare_unders_check`, `compare_line_cap_check`, `bet_refused_check`, `kalshi_adopt_e2e`, `poly_adopt_e2e`,
+`bet_books_e2e`, `price_link_check`, `novig_near_check`, `px_pass_log_check`, `discord_push_price_check`,
+`push_alerts_check`, `novig_alerts_check`, `kalshi_wife_check`, `kalshi_owner_pool_check`, `soccer_bets_check`,
+`pk_game_lines_check`.
+**Not checked:** on Railway (nothing is deployed: this is on the branch), on an iPhone, or with a real pass running
+(the stand-in scans price two slips; what a pass's own rows cost the server as they come in was not measured).
+Railway's machine is slower than this one and shares its cores with the scans, so its times will be higher than the
+table's; the `[lag]` lines in its log are the measure once this is live.
+
 ## 2026-12-13 session (a redeploy's errors: a Novig pass killed by a 429, Polymarket's feed refused; ProphetX's empty line)
 
 Max, 12-12, on the Novig Soccer tab stuck at "Soccer: pricing, 0 of ?": "Novig soccer not working", then "Working now.

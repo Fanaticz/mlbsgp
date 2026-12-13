@@ -184,6 +184,7 @@ function legsLine() {
 
 async function poll() {
   clearTimeout(TIMER);
+  if (!frameShown()) return;   // not read while its tab is not on screen (utils/fmt.js); onShown, below, reads it on the way back
   if (!KEY || !KKEY) return lock("");
   try {
     const r = await fetch("/api/nba/scanner", { cache: "no-store", headers: hdr() });
@@ -233,8 +234,8 @@ document.getElementById("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   poll();
 };
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
 poll();
+onShown(poll);
 </script>
 </body>
 </html>
