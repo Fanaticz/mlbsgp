@@ -34,7 +34,9 @@ const srv = http.createServer((req, res) => {
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
   if (u.pathname === '/api/nba/novig-scan') return json(nv);
   if (u.pathname === '/api/nba/best') return json({ sport: 'nfl', now, books: ['novig', 'kalshi', 'polymarket', 'prophetx'], status: [{ book: 'kalshi', finished: now - 60000 }], old: 0, oldH: 1, out: 0, rows });
-  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: {}, at: now, now });
+  // $20 on ATL's slip (row 2), not the card's top slip (CLE's): the card's header adds it up (Max, 12-12: "Not adding")
+  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [{ ticker: 'KX2', title: 'ATL wins 1Q, ATL wins 1H', contracts: 60, cost: 20,
+    legs: [{ id: 'KXL20', side: 'yes' }, { id: 'KXL21', side: 'yes' }] }], file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
   if (u.pathname.startsWith('/api/')) return json({});
   const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/nba_scan.html' : u.pathname));
@@ -64,6 +66,11 @@ const srv = http.createServer((req, res) => {
   const fal = await page.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
     return c ? c.dataset.c : ''; });
   ok(/^g\|ATL @ CLE\|/.test(fal), 'the card is keyed by its game: ' + fal);
+  const money = await page.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
+    const p2 = c && c.querySelector('.p2'); return p2 ? p2.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  console.log('     Falcons @ Browns header: ' + money);
+  ok(/\$20/.test(money) && !/No bets/.test(money), 'Kalshi tab: the game card adds up the $20 on ATL\'s slip (not "No bets")');
+  ok(/left/.test(money), 'Kalshi tab: room left on the card (CLE\'s side has none in)');
   ok(!errs.length, 'Kalshi tab: no page errors ' + errs.join(' / '));
   // Compare
   const p2 = await browser.newPage({ viewport: { width: 402, height: 874 } });
@@ -72,11 +79,16 @@ const srv = http.createServer((req, res) => {
   await p2.goto(base + '/best.html?sport=nfl');
   const got = await p2.waitForFunction(() => document.querySelectorAll('.pc').length > 0, null, { timeout: 30000 }).then(() => true, () => false);
   if (got) {
-    await p2.waitForTimeout(1000);
+    await p2.waitForFunction(() => KPOS.length > 0, null, { timeout: 8000 }).catch(() => {});   // (posLoad runs 1.5 s in, then draws again)
+    await p2.waitForTimeout(500);
     const t2 = await p2.evaluate(() => [...document.querySelectorAll('.pc .who')].map(e => ({ b: e.querySelector('b').textContent, s: e.querySelector('small').textContent })));
     console.log('     Compare cards: ' + t2.map(t => t.b + ' [' + t.s + ']').join(' | '));
     ok(t2.filter(t => t.b === 'Falcons @ Browns').length === 1 && t2.filter(t => t.b === 'Broncos @ Jets').length === 1 && t2.length === 3, 'Compare: one card a game, the same names');
     ok(t2.filter(t => / vs |game/.test(t.b + t.s)).length === 0, 'Compare: no "vs" title and no "game" under one');
+    const m2 = await p2.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
+      const x = c && c.nextElementSibling; return x && x.classList.contains('p2') ? x.textContent.replace(/\s+/g, ' ').trim() : ''; });
+    console.log('     Compare Falcons @ Browns header: ' + m2);
+    ok(/\$20/.test(m2) && !/No bets/.test(m2), 'Compare: the game card adds up the $20 on ATL\'s slip');
   } else ok(false, 'Compare drew no card');
   ok(!e2.length, 'Compare: no page errors ' + e2.join(' / '));
   await browser.close(); srv.close();

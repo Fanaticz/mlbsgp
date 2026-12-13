@@ -4,6 +4,35 @@
 
 
 
+## 2026-12-13 session (a game's card adds up its bets)
+
+(Max, 12-12: "Not adding", a phone screenshot of the Kalshi NFL tab: the Rams @ 49ers card said "No bets · QK $485"
+over SF wins 1Q + SF scores first TD with "In: $500 at +189 · Kalshi" and "$163 left".)
+
+Since one card a game (fea2535), a game's card holds both teams' slips and the game's own. Its header read the money
+on the card's top slip alone: here LAR's, whose side had nothing in, so the $500 on SF's slip was not counted. Each
+side is its own stake (the Bet button already holds SF's slips to one QK $ and LAR's to another), so the header now
+adds the sides up: money in, each side's QK $, each side's room. Rams @ 49ers would read "$500 / QK $1,148 · $648 left"
+(LAR $485 + SF $663; $163 left on SF, $485 on LAR).
+
+- `public/nba_scan.html kcardMoney` (Kalshi and Polymarket tabs): a game card's sides by slip id ("KXG:SF"), each read
+  as before (`kbetOn`, `kbetOther`, `kbetStake`), summed. A player's card is unchanged.
+- `ncardMoney` (Novig and ProphetX): the same by side name ("SF vs LAR"); each slip's room is its side's
+  (`nslip` gets the side's money in, not the whole game's). `nameOn` again reads one side's rows only (fea2535 had it
+  take the whole game's, which a game-line slip's room then counted against).
+- `public/best.html moneyLine` (Compare): the same; `onName1` reads one side's rows only, so a game-line slip's
+  room (`roomOf`) is not cut by the teams' bets.
+
+The bet itself was counted (the slip said "In: $500"); only the header missed it.
+
+**Checked:** `node scripts/game_card_check.js` now puts $20 on ATL's slip (not the card's top slip) and wants it in the
+Falcons @ Browns header on the Kalshi tab and Compare: before this change the Kalshi tab said "No bets"; after, "$20 /
+QK $91 · $71 left". Also `bet_seen_check`, `flag_carry_check`, `compare_speed_check`, `kalshi_tab_speed_check`,
+`tab_line_cards_check`, `compare_line_cap_check`, `name_filter_check`, `bet_refused_check`, `kalshi_adopt_e2e`,
+`poly_adopt_e2e`, `nfl_compare_e2e`, `soccer_compare_e2e`, `kalshi_group_e2e`, `bet_books_e2e`: all PASS.
+**Not checked:** the live boards with Max's real positions; the Novig and ProphetX game cards have no check of their
+own (no made-up Novig game rows with bets).
+
 ## 2026-12-12 session (one card a game, "Falcons @ Browns")
 
 (Max, 12-12, two screenshots of the Kalshi NFL tab: "Inconsistent naming. Falcons etc".) Falcons @ Browns was three

@@ -468,7 +468,8 @@ function onName1(n, names) {
   // never in Kalshi's words for a game-line combo ("no IND Pacers over 116.5 points, no Over 232.5 points"), so its bet
   // counted only until the account was read again, then the header said "Nothing in yet" (Max, 12-7: "Missing bet. Says
   // not in yet", $424 bought at +207 on IND team total Under 116.5 + Under 232.5)
-  const own = ps || !S ? [] : S.rows.filter(c => c.player === n || rowGame(c) === n);
+  // (one side of a game alone, "SF vs LAR" or the game's own "LAR @ SF": a game's card adds its sides up, moneyLine)
+  const own = ps || !S ? [] : S.rows.filter(c => c.player === n);
   const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n) || own.some(c => posHit(x, c))));
   // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
   // been read since (pending): from then the bet is its position
@@ -586,6 +587,19 @@ function moneyLine(n, cs, every) {
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
     t = moneyText(k.on, L.cap, L.cap - k.on, { line: true, label: lineMax(L.cards.length, L.line ? L.line + " tonight" : "one line (shared skaters)", L.cap) });
+  } else if ((every || cs).length && rowGame((every || cs)[0]) === n) {
+    // a game's card (one card a game since 12-12): both teams' slips and the game's own, each side ("SF vs LAR") its
+    // own stake, so the header adds the sides up: money in, QK $, room (Max, 12-12: "Not adding", the Rams @ 49ers
+    // card saying "No bets" over a $500 bet on SF's slip). The book tabs the same (nba_scan.html kcardMoney, ncardMoney).
+    const sides = new Map(); let cap = 0, togo = 0;
+    for (const c of every || cs) if (!sides.has(c.player)) sides.set(c.player, onName(c.player));
+    k = { on: 0, lines: [] };
+    for (const [p, kp] of sides) {
+      const g = cs.filter(c => c.player === p), first = g.find(c => sizeOf(c) - kp.on >= 1);
+      k.on += kp.on; k.lines = k.lines.concat(kp.lines);
+      cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.round(sizeOf(first) - kp.on) : 0;
+    }
+    t = moneyText(k.on, cap, k.on > 0 ? togo : 0);
   } else {
     k = onName(n);
     const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
