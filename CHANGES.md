@@ -14,6 +14,8 @@ market.
 - `server.js nvStaleLeg`: a line keyed by its exchange market (`|o|k:` / `|o|p:`) is never hidden for want of a read. It
   is priced live where a book is tight and keeps its last read where none is, as before 12-12.
 - `scan_kalshi.q1_again` (Kalshi's and Polymarket's ↻ and Bet): the leg also takes the builder's `fvb`, `ex` and `nv`.
+- (Max: "Would hate to hide other really good plays") The other legs first priced live on 12-12 are not hidden either: NHL
+  game lines, a double-double, a QB's leg on another player's NFL slip (`L.pl`). They were never hidden before.
 
 **Checked:** `nfl_q1_check.py`, `requote_price_only_check.py`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`,
 `bet_seen_check.js`, `scope_check.py`, `py_compile`. **Not checked:** live: why the refresh found no tight book on these

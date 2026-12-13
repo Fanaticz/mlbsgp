@@ -1557,6 +1557,9 @@ function nvStaleLeg(league, row, wide) {
     // read: on 12-12 every NFL 1Q slip went off the boards within 20 minutes of the refresh taking them on (Max: "All of
     // the 1st q"). It is priced live where a book is tight, and keeps its last read where none is, as before 12-12.
     if (/\|o\|[kp]:/.test(k)) return false;
+    // The same for the other legs first priced live on 12-12 (Max: "Would hate to hide other really good plays"):
+    // NHL game lines, a double-double, and a QB's leg on another player's slip (L.pl on an NFL row) were never hidden before.
+    if ((sport === 'nhl' && k.includes('|o|')) || L.stat === 'dd' || (sport === 'nfl' && L.pl)) return false;
     if (!NV_LEGLIVE.watched || !NV_LEGLIVE.watched.has(k)) return false;
     idx = idx || nvLegIdx();
     const e = (idx.get(k) || {})[LEG_FAIR.keySide(k, L)];
