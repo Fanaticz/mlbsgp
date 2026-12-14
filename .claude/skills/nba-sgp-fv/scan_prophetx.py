@@ -1283,7 +1283,7 @@ def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
     board = px_lines(a.before)
-    markets = novig.fetch("NBA", scan.STATS + (() if a.no_nest else tuple(kal.NEST_SERIES.values())))
+    markets = builds.nv_fetch("NBA", scan.STATS + (() if a.no_nest else tuple(kal.NEST_SERIES.values())))
     try:   # Kalshi's books on the same lines (public data, no key): a second book beside Novig's
         kprops = kal.kalshi_props(a.before, dict(kal.SERIES, **({} if a.no_nest else kal.NEST_SERIES)))
     except (SystemExit, Exception) as e:  # noqa: BLE001
@@ -1592,6 +1592,7 @@ def px_cfb_games(a, tid=CFB, ahead_s=CFB_AHEAD_S, cache=_CFBD):
                 team = None if CFB_KIND[kind].endswith("tot") else r.get("team")
                 mk[(CFB_KIND[kind], team, 0.0 if kind in ("win", "h1ml") else float(r["line"]))] = {"ticker": r["ticker"], "event": str(eid)}
         out[str(eid)] = {"day": time.strftime("%y%b%d", time.gmtime(starts / 1000 - 5 * 3600)).upper(),
+                         "starts": starts,   # for a game Novig doesn't list (scan.college_stubs)
                          "teams": {code: name for name, code in names.items() if code}, "mk": mk}
     return out
 

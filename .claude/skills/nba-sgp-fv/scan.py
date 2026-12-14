@@ -1604,7 +1604,50 @@ def college_feed(a, sport="cbb"):
                             fd[i][1][b] = game_lines.feed_id(b, r, yes)
                             break
         return names
+    feed.books = books   # each exchange's games, for the games Novig doesn't list (college_stubs)
     return feed
+
+
+def college_stubs(games, sources):
+    """{event id: markets}: a stand-in, in the shape of Novig's markets and with no bid on anything, for each college
+    game a book lists and Novig doesn't, so the other books' boards build it off Kalshi's and Polymarket's own lines
+    (college_own_legs) like any game (Max, 12-14: "Making everything consistent"). Until then the builder walked
+    Novig's catalog, and a game not in it was on no board. games: Novig's, {event id: markets}. sources: books' games
+    in cfb_games' shape, the board's own first; only a game with a start time ("starts": ProphetX's and Polymarket's
+    carry one, Kalshi's ticker has the day alone) can stand in. The teams are named by that book's codes, away first
+    as it lists them."""
+    import builds
+    named = []
+    for ms in games.values():
+        name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
+        if name:
+            named.append((name, ms))
+    out = {}
+    for src in sources:
+        src = {c: g for c, g in (src or {}).items() if g.get("starts") and len(g.get("teams") or {}) == 2}
+        if not src:
+            continue
+        taken = set()
+        for name, ms in named + [(st["name"], st["ms"]) for st in out.values()]:
+            try:
+                hit = builds.college_match(name, ms, src)
+            except Exception:  # noqa: BLE001
+                hit = None
+            if hit:
+                taken.add(hit[0])
+        for code, g in src.items():
+            if code in taken:
+                continue
+            (c0, n0), (c1, n1) = g["teams"].items()
+            eid, name = f"x:{code}", f"{c0} @ {c1}"
+            side = lambda i, nm: {"outcomeId": f"{eid}:{i}", "name": nm, "subjectId": f"{eid}:s{i % 2}"}   # noqa: E731
+            base = {"eventId": eid, "startsTs": g["starts"], "strike": 0, "volume": 0, "stub": True}
+            ms = [dict(base, marketType="MONEY", description=name, outcomes=[side(0, c0), side(1, c1)]),
+                  dict(base, marketType="TOTAL", description=f"{name} t0", outcomes=[dict(side(2, "Over"), subjectId=None), dict(side(3, "Under"), subjectId=None)])]
+            ms += [dict(base, marketType="TEAM_TOTAL", description=f"{nm} 0 TEAM_TOTAL", outcomes=[side(4 + i, "Over"), side(4 + i, "Under")])
+                   for i, nm in enumerate((n0, n1)) if nm]
+            out[eid] = {"name": name, "ms": ms}
+    return {eid: st["ms"] for eid, st in out.items()}
 
 
 # The exchanges' kinds (cfb_games' mk) a college leg can be read off with no Novig market (college_lines)
@@ -3112,6 +3155,9 @@ def cfb_candidates(a, listed=None):
         games.setdefault(m["eventId"], []).append(m)
     out, alts, seen_alt = [], [], set()
     feed = college_feed(a, a.league) if a.league in ("cbb", "cfb") else None   # Kalshi's and Polymarket's books on each line beside Novig's (12-9)
+    if listed is not None and feed:
+        # the games a book lists and Novig doesn't (12-14): the board's own where it has a start time, then Polymarket's
+        games.update(college_stubs(games, [getattr(listed, "games", None), (getattr(feed, "books", None) or {}).get("polymarket")]))
     for eid, ms in games.items():
         money = next((m for m in ms if m["marketType"] == "MONEY"), None)
         name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)

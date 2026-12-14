@@ -12,6 +12,7 @@ has deep tight books on a spread ladder and a total ladder. Checks:
   - Novig's own board is as before: no slip from this game (it has no tight Novig spread or total);
   - another book's board makes slips on it, every spread and total leg off Kalshi's book, no Novig outcome;
   - a rung of that book's that Kalshi doesn't list is moved along the curve from Kalshi's line;
+  - a game Novig doesn't list at all is built off the board's own game (scan.college_stubs), on the other books only;
   - ↻ (scan_kalshi.college_again) reads Kalshi's book again, and leaves the leg where the book has gone.
 No network, no key. Ends with ALL COLLEGE OWN LINES CHECKS PASS.
 """
@@ -103,10 +104,21 @@ ITEMS = [mkt("MONEY", "UNC @ Duke", 0, ("Duke", 0.68, "s1"), ("UNC", 0.30, "s2")
 scan.novig.catalog = lambda q: [dict(m) for m in ITEMS]
 
 
+import builds  # noqa: E402
+
+GAMES = {"KXG": {"day": time.strftime("%y%b%d", time.gmtime(START / 1000 - 5 * 3600)).upper(), "starts": START,
+                 "teams": {"UNC": "North Carolina", "DUKE": "Duke"}, "mk": MK}}
+
+
 def feed(name, ms):
     feed.lines = {}
-    scan.college_lines("kalshi", MK, ABBR, feed.lines, GL)
+    hit = builds.college_match(name, ms, GAMES)
+    if hit:
+        scan.college_lines("kalshi", MK, hit[1], feed.lines, GL)
     return {}
+
+
+feed.books = {}
 
 
 scan.college_feed = lambda a, sport="cbb": feed
@@ -140,6 +152,20 @@ d = next((L for L in cv if L["team"] == "Duke"), None)
 check(d is not None and 0.42 < d["p"] < 0.49, f"Duke -6.5 reads between Kalshi's -5.5 (0.50) and -8.5 (0.40): {d and round(d['p'], 3)}")
 tot = [L for L in ls if L["stat"] == "tot"]
 check(tot and all(L.get("xonly") and L["fvb"] == ["kalshi"] for L in tot), "a total leg sits on Kalshi's own line, its logo Kalshi's")
+
+# 3b. a game Novig doesn't list at all: a stand-in off the board's own game
+st = scan.college_stubs({"E1": ITEMS}, [GAMES])
+check(st == {}, "a game Novig lists gets no stand-in")
+scan.novig.catalog = lambda q: []
+listed.games = GAMES
+rows2, _ = scan.cfb_candidates(a, listed)
+check(len(rows2) > 0 and all(c["player"] == "UNC @ DUKE" and c["starts"] == START and str(c["id"]).startswith("x:") for c in rows2),
+      f"a game Novig doesn't list is built off the board's own game and Kalshi's lines: {len(rows2)} slips, {rows2 and rows2[0]['label']}")
+check(all(L.get("xonly") or (L.get("curve") and L["curve"]["nv"] is None) for c in rows2 for L in c["legs"]), "none of its legs has a Novig outcome")
+rows3, _ = scan.cfb_candidates(a)
+check(not rows3, "and Novig's own board has nothing from it")
+no_start = {"KXG": {k: v for k, v in GAMES["KXG"].items() if k != "starts"}}
+check(scan.college_stubs({}, [no_start]) == {}, "a game with no start time (Kalshi's ticker has the day alone) can't stand in")
 
 # 4. the refresh
 scan.open_outcomes = lambda league: {}
