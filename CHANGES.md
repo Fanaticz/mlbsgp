@@ -3,6 +3,26 @@
 
 
 
+## 2026-12-14 session (Novig Auto-scan: later games aged off the board)
+
+(Max, 12-13, 10:35 PM ET, Novig board showing Monday's Steelers @ Jaguars, Espanyol v Celta and Atalanta v Genoa slips
+36-42m old, the Scanner saying "no games" for NFL, CBB, CFB, NHL and soccer: "Why time out")
+
+- Cause: a Novig Auto-scan pass prices only games starting in the next 8 hours; the whole window comes every
+  `NV_FAR_MIN` (90) minutes (12-10, `nvNearPlan`). At night nothing is within 8 hours, so the boards rest. But slips
+  come off the board after `COMPARE_MAX_AGE_H` (1 hour, also 12-10), so every game 8+ hours out was gone for 30 of
+  every 90 minutes, all night and in the day too. Nothing was wrong with the game window or the dates; the 12-13
+  Sunday-morning NFL windows were not involved (they run midnight to 1 PM Sunday only).
+- `server.js nvFarMs`: unless `NV_FAR_MIN` is set, a whole pass is due `NV_FAR_SPARE_MIN` (20) minutes before the age
+  limit: every 40 minutes at 1 hour (still 90 at 3 hours or more). `nvCycleTick` uses it. Costs: later games take more
+  of Novig's one quote a second in the day than before; near passes come round a little less often.
+- Scanner page: a board that rests because nothing starts within 8 hours said "no games". It now shows its last pass's
+  age and "none in 8h" (`B.rest`, sent in `nvCycleState`); "no games" is kept for a board with no open game at all.
+
+Checked: `node scripts/novig_near_check.js` (four new lines: 40 minutes at 1 hour, 90 at 3, `NV_FAR_MIN` honoured, the
+10:35 PM case goes whole), `node scripts/sunday_windows_check.js`. Not checked: a live night on Railway; whether
+`NV_FAR_MIN` is set there (if it is, it still wins and the fix does nothing); the Scanner page's new line in a browser.
+
 ## 2026-12-13 session (a slip rescanned under Min EV comes off the board)
 
 Max, 12-13, two phone screenshots of the Novig NBA tab at Min EV 3: Isaiah Jackson's card at −6.3% (later −2.2%) and

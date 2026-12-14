@@ -1886,6 +1886,13 @@ const NV_CYCLE_GAP_MS = Math.max(0, Number(process.env.NV_CYCLE_GAP_S ?? 5)) * 1
 // window every NV_FAR_MIN minutes (90).
 const NV_NEAR_MS = Math.max(1, Number(process.env.NV_NEAR_H) || 8) * 3600e3;
 const NV_FAR_MS = Math.max(1, Number(process.env.NV_FAR_MIN) || 90) * 60e3;
+// The whole pass must come round before the board's slips age off it (COMPARE_MAX_AGE_H, 1 hour since 12-10). At 90
+// minutes it did not: a game 8+ hours out was priced by a whole pass, came off the board an hour later, and waited half
+// an hour for the next (Max, 12-13, 10:35 PM, Monday's Steelers @ Jaguars and Serie A slips 42m old, the boards saying
+// "no games": "Why time out"). So, unless NV_FAR_MIN is set, a whole pass is due NV_FAR_SPARE_MIN (20) minutes before
+// the age limit (40 minutes at 1 hour), which leaves room for the ten minutes' rest and the pass's own length.
+const NV_FAR_SPARE_MS = Math.max(0, Number(process.env.NV_FAR_SPARE_MIN ?? 20) || 0) * 60e3;
+const nvFarMs = oldH => (Number(process.env.NV_FAR_MIN) > 0 ? NV_FAR_MS : Math.min(NV_FAR_MS, Math.max(10 * 60e3, oldH * 3600e3 - NV_FAR_SPARE_MS)));
 const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again sooner than this after its last pass began or ended
 // It runs until it is switched off: no time limit and no hours it rests (Max, 11-14).
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
@@ -2062,7 +2069,7 @@ function nvCycleTick(first) {
     if (C.gen !== gen || NV_RUN || NV_RESUME.novig.length) return;
     // No open game at all: the board rests like one just priced. Novig not
     // read: today's games, as before.
-    if (games && !games.length) { B.idle = Date.now(); return; }
+    if (games && !games.length) { B.idle = Date.now(); B.rest = false; return; }
     const now2 = Date.now(), first = games ? games.find(g => g.starts > now2) || games[0] : null;
     const end = NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(now2, first ? first.starts : 0));
     // Sunday morning: one NFL kickoff window a pass (nvKickWindows, nvWindowTurn). B.sunTurn counts them.
@@ -2083,8 +2090,8 @@ function nvCycleTick(first) {
     // NV_NEAR_H hours; the whole window as before once every NV_FAR_MIN minutes (B.farAt: when the last whole pass
     // began). A board with nothing that near and its whole pass not due rests (B.idle), so the quotes go to the
     // boards that have. Rows past the near cut are left as they are by a near pass (startNovigScan's `before`).
-    const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, NV_FAR_MS);
-    if (plan.rest) { B.idle = now2; return; }
+    const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, nvFarMs(NV_BEST_OLD_H));
+    if (plan.rest) { B.idle = now2; B.rest = true; return; }
     // A whole pass counts (B.farAt) only once it has run to its end (nvFarEnd). It used to count at its start, so one
     // stopped part-way (Stop, a change of Auto-scan's sports, a redeploy) left the slips it hadn't reached at their
     // last whole pass's prices for 90 more minutes: near passes don't reach a game 8+ hours out (Max, 12-12, Curry's
@@ -2907,7 +2914,7 @@ function nvScannerState(acct) {
       const leagues = book === 'novig' ? NV_CYCLE_BOARDS.filter(b => NV_CYCLE_SPORT[b] === sp) : nvTabBoards(NV_CYCLE_MARKETS[book][sp]);
       return { sport: sp, picked: A.books[book].sports.includes(sp), tab: book === 'novig' ? null : NV_CYCLE_MARKETS[book][sp],
                boards: leagues.map(l => { const B = NV_BOARDS.get(`${l}:${w}`) || {};
-                 return { league: l, started: B.started || 0, finished: B.finished || 0, stopped: B.stopped || 0, idle: B.idle || 0, error: B.error || null }; }) };
+                 return { league: l, started: B.started || 0, finished: B.finished || 0, stopped: B.stopped || 0, idle: B.idle || 0, rest: !!B.rest, error: B.error || null }; }) };
     });
     let next = null;
     if (on && !R && !NV_RESUME[book].length) {
