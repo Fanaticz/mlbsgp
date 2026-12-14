@@ -40,6 +40,31 @@ triple's fix widened from 2% to 3% for the spread ones' 1.02), `kalshi_curve_che
 
 **Not checked:** against Novig live: that it quotes these on every game, and what it pays against the fair value. The
 team-total lines in the measurement are (total -/+ spread) / 2, not posted lines, as for every CBB shape.
+## 2026-12-14 session (an alert for a slip the Wide books tab did not list)
+
+(Max, 12-13, 11:24 PM CT, a phone alert "+11.8% EV · Novig NBA — Cooper Flagg: 28+ PTS, 7+ REB, 8+ AST, MIL @ DAL ·
++489 · QK 0.60u" and his Novig NBA tab at Min EV 3 without it: "Notification but no play")
+
+- Cause, from Railway's log: the alert was right. Auto-scan's NBA pass (05:14 to 05:23:40 UTC, 495 slips, 17 +EV) ran
+  on the tight board and the push went at 05:23:45. His tab read "NBA 27m · 401 slips priced": that is his own Fetch at
+  04:57 UTC (401 slips), which went to the wide board. So his phone had Wide books ticked (tried after the 12c change
+  that evening; the box is in the More panel, so nothing on screen said so), and a wide read showed the wide board
+  alone, which fills only from a Fetch with the box ticked. Auto-scan, and the alerts, are on the tight board.
+- `server.js nvViewRows`, `nvViewServe`: a wide read is now the wide board and the tight board together. A slip on both
+  is the one priced last; a tight board's row goes out with `tight: true`. Used by the single board's read and the All
+  tab's (its search too). A tight read is unchanged. The stored rows are not copied (legFair's kept joints are found
+  by the row).
+- `public/nba_scan.html wideOf`: a tight row's ↻, Fetch PM, Pikkit, Discord button and Bet ask with `wide: false`, where
+  the row is kept; a row swapped in after a ↻ / Fetch PM keeps its tight mark. The header's first line says "wide books
+  on" while the box is ticked. The Auto-scan tooltip's "untick Wide books to see its rows" is gone (they show now).
+- Wide-board slips still send no alert, as before.
+
+Checked: `node scripts/wide_view_check.js` (new: nvViewRows lifted out of server.js, and the page in Chromium with Wide
+ticked; PASS), `stay_drop_check.js`, `rescan_floor_check.js`, `rescan_game_check.js`, `page_top_check.js`,
+`search_below_check.js`, `name_filter_check.js`, `kalshi_tab_speed_check.js`, `bet_seen_check.js`, `fetch_pm_check.js`,
+`flag_carry_check.js`, `push_alerts_check.js`, `game_card_check.js`, `server_speed_check.js` (all PASS). Not checked:
+on Railway with the real boards; that Max's phone had Wide ticked is worked out from the log (the 401 and the 27 minutes
+match only his 04:57 Fetch), not seen.
 
 ## 2026-12-14 session (Novig: Wide books at 12c, under More)
 
@@ -152,6 +177,33 @@ Novig book moved only on the once-a-minute full leg refresh and at a pass's cata
 websocket accepts NCAAB markets (a refused market is skipped for 10 minutes, as any other), or how many CBB markets
 fit on a full night. The Scanner panel's league list should show NCAAB once a whole group of it is live.
 
+
+## 2026-12-13 session (Kalshi's feed on four connections)
+
+(Max, 12-13, after the frozen Kalshi books: "This is a huge error", then on splitting the feed: "Whatever you think.
+We can push tonight".) Kalshi's docs on code 25: "Subscribe to a smaller subset of data, or ensure that your
+connection read throughput is optimized." Kalshi keeps one orderbook_delta subscription a connection (a second
+subscribe is answered "ok" on sid 1: seen on Railway 12-13, the try that took the feed down), and allows 200
+connections a key (docs.kalshi.com, rate limits). So the split is by connection.
+
+Done (`.claude/skills/nba-sgp-fv/kalshi_live.py`):
+- `Feed` keeps the listing, the index and the files; `Conn` is one connection with its one subscription. The markets
+  go to `KALSHI_LIVE_CONNS` (4) connections by `part_of` (a crc of the ticker: the same one every relist). Each is
+  mended on its own (a gap, code 25, "Unknown subscription ID", a dropped connection); the others go on. The feed is
+  live while any connection is; a market on one that is down is left out of the file. Logs say `kalshi_live[i]`.
+- The reader only files a change (`Conn.snapshot`, `Conn.delta`); the writer works out the changed books' walked tops
+  once a second (`Conn.tops`), off the reader's thread and outside the file's build. A book's changed time is when
+  the writer saw it move (within the second).
+- `Conn.quiet`: a subscription with markets and nothing on it for `KALSHI_LIVE_QUIET_S` (300; 0 = never) is made
+  again, whatever ended it.
+
+Checked: `python3 scripts/kalshi_live_check.py` (ALL KALSHI LIVE CHECKS PASS, three runs) with two connections: the
+markets split, one subscription each; a code 25 on one connection mended alone; a dropped pair comes back; a second
+feed with `KALSHI_LIVE_QUIET_S=3` finds a subscription ended with no error by its silence. The fake Kalshi now answers
+a second subscribe as Kalshi does ("ok" on the one sid), `overflow(ticker, silent)`, `per_conn()`. Also
+`depth_check.py`, `feed_wait_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `feed_lines_check.py`,
+`scope_check.py`: PASS. Not checked: the real websocket with four connections (pushed at night, after the games, so a
+fault costs no slate; watch the log for four "kalshi_live[i]: live" lines).
 
 ## 2026-12-13 session (Kalshi's feed: smaller subscriptions, a lighter reader, a quiet guard)
 
