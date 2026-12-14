@@ -3,6 +3,32 @@
 
 
 
+
+## 2026-12-14 session (tennis: the tournament on each match card, Challengers out)
+
+Max, 12-14, with a screenshot of the Novig Tennis tab (cards read "WTA · Mon 11:05 AM"): "Can we add what tournament
+these are? And let's remove challenger".
+
+- `tennis.py tournament(league)`: the tournament's name out of Pinnacle's league name ("ATP Brisbane - R1" ->
+  "Brisbane"; the tour and the round dropped, qualifying kept). `matches()` puts it on each match (`tournament`).
+- `scan.py tennis_rows`: a row's `team` is now "ATP · Brisbane" (Novig's tour, then the tournament), so the card's
+  line on the book tab and Compare reads "ATP · Brisbane · Mon 12:00 PM". The row also carries `tournament`. A match
+  Pinnacle names no tournament for keeps "ATP" as before. A bet noted from a card keeps that `team` text.
+- `tennis.py challenger(*leagues)`, used in `matches()`: a match whose Novig or Pinnacle league name says Challenger
+  (or WTA 125, the women's level that was called WTA Challenger) is left out of the scan, said on stderr like the
+  other matches left out. `scan.py games()` leaves them out of the game picker too, where Novig's own league says so.
+  Novig's league alone may read just "ATP" for a Challenger: it is Pinnacle's name that catches those, so the match
+  is dropped at pairing, before anything is asked. ITF events are not touched.
+- Rows already on the board from before stay until the next tennis pass replaces them.
+
+**Checked:** `tennis_board_check.py` (PASS; new checks for the card line, `tournament()` on five names and
+`challenger()`), a one-off run of the real `matches()` on stand-in Novig and Pinnacle data (a Challenger match left
+out with its reason, the tour match kept as "Brisbane"), `builders_snapshot_check.py`, `scope_check.py`, py_compile:
+all PASS.
+**Not checked:** Pinnacle's real league names. Novig and Pinnacle are blocked from the sandbox; the name format
+("ATP Brisbane - R1", "ATP Challenger Noumea - R1") is what Pinnacle uses as far as I know. If a card shows an odd
+tournament name, `tournament()` is the one place to fix it.
+
 ## 2026-12-14 session (ProphetX NHL game lines and saves: from ProphetX's own lines, off all three books)
 
 (Max, 12-14: "matching vs Novig is wrong and isn't what we want. Rather just always go back to the live feed we

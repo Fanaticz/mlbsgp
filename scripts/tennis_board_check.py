@@ -59,7 +59,7 @@ def game(eid, fav, dog, p_fav, tl, sl, starts):
         pc = 0.5 - 0.08 * k
         spreads[sl + k] = {"fav": (oid(), pc, am(pc)), "dog": (oid(), 1 - pc, am(1 - pc))}
     ml = {fav: (oid(), p_fav, am(p_fav)), dog: (oid(), 1 - p_fav, am(1 - p_fav))}
-    return {"id": eid, "league": "ATP Challenger", "starts": starts, "fav": fav, "dog": dog, "ml": ml, "totals": totals,
+    return {"id": eid, "league": "ATP", "tournament": "Brisbane", "starts": starts, "fav": fav, "dog": dog, "ml": ml, "totals": totals,
             "spreads": spreads, "tl": tl, "sl": sl, "fits": {}, "pinnacle": f"{fav} v {dog}, made up"}
 
 
@@ -130,6 +130,13 @@ check(dgu and all(r["lift"] < 1 for r in dgu), f"underdog + games with the Under
 check(tennis.best_of_five("ATP Australian Open") and not tennis.best_of_five("WTA Australian Open")
       and not tennis.best_of_five("ATP Challenger Yokkaichi", "ATP Challenger") and tennis.odd_format("Next Gen ATP Finals"),
       "a men's Slam main draw is taken as best of five (left out), the women's and the tour's as best of three; Next Gen left out")
+check(all(r["team"] == "ATP · Brisbane" and r["tournament"] == "Brisbane" for r in rows),
+      "every row's card line names the tour and the tournament (ATP · Brisbane)")
+check([tennis.tournament(x) for x in ("ATP Brisbane - R1", "WTA Auckland", "ATP Brisbane - Qualifiers", "ITF Men Monastir - QF", "")]
+      == ["Brisbane", "Auckland", "Brisbane - Qualifiers", "Monastir", ""], "the tournament out of Pinnacle's league name")
+check(tennis.challenger("ATP", "ATP Challenger Noumea - R1") and tennis.challenger("WTA 125 Limoges")
+      and not tennis.challenger("ATP", "ATP Brisbane - R1") and not tennis.challenger("WTA", "WTA Auckland"),
+      "a Challenger (or a WTA 125) is told apart from a tour event, and left out")
 # the page's game picker
 out = io.StringIO()
 sys.argv = ["scan.py", "--league", "tennis", "--games"]

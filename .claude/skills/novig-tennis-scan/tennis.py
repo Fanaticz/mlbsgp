@@ -51,6 +51,7 @@ import functools
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -241,6 +242,25 @@ def odd_format(*leagues):
     return any(x in t for x in ("next gen", "nextgen", "uts", "ultimate tennis", "exhibition"))
 
 
+def challenger(*leagues):
+    """A Challenger match, by Novig's or Pinnacle's league name: left out of the scan (Max, 12-14: "let's remove
+    challenger"). The women's WTA 125 events (the old "WTA Challenger" level) go with them."""
+    t = " ".join(str(x) for x in leagues).lower()
+    return "challenger" in t or "wta 125" in t or "125k" in t
+
+
+ROUND = re.compile(r"\s+-\s+(r\d+|round\b.*|qf|sf|f|final.*|quarter.*|semi.*|1/\d+.*|last \d+.*)$", re.I)
+TOUR = re.compile(r"^(atp|wta|itf)(\s+(men|women|men's|women's))?\s+", re.I)
+
+
+def tournament(league):
+    """The tournament's name out of Pinnacle's league name, for the match's card (Max, 12-14: "Can we add what
+    tournament these are?"): "ATP Brisbane - R1" -> "Brisbane", "WTA Auckland" -> "Auckland". The tour is Novig's
+    league name and is already on the card; the round is dropped. "" when there is nothing left."""
+    t = ROUND.sub("", str(league or "").strip())
+    return TOUR.sub("", t).strip(" -")
+
+
 def mid(m, i):
     """The middle of Novig's own book on outcome i, or None: only a check
     that Pinnacle's match is the same match."""
@@ -283,6 +303,9 @@ def matches(want):
         if not g:
             skipped.append(e["description"] + " (not on Pinnacle)")
             continue
+        if challenger(e.get("league", ""), g.get("league", "")):
+            skipped.append(e["description"] + f" (a Challenger: {g.get('league') or e.get('league')}, not scanned)")
+            continue
         own = mid(m0, 0)
         if own is not None and abs(own - g["ml"][side[names[0]]][0]) > 0.08:
             skipped.append(e["description"] + " (Pinnacle's moneyline is not near Novig's: not taken as the same match)")
@@ -321,7 +344,8 @@ def matches(want):
             skipped.append(e["description"] + " (best of five: not modelled)")
             continue
         out.append({"id": eid, "league": e["league"], "starts": e["startsTs"], "fav": fav, "dog": dog, "ml": ml,
-                    "totals": totals, "spreads": spreads, "tl": tl, "sl": sl, "fits": {}, "pinnacle": f"{g['home']} v {g['away']}, {g['league']}"})
+                    "totals": totals, "spreads": spreads, "tl": tl, "sl": sl, "fits": {},
+                    "tournament": tournament(g.get("league", "")), "pinnacle": f"{g['home']} v {g['away']}, {g['league']}"})
     return sorted(out, key=lambda g: g["starts"]), skipped
 
 

@@ -2888,7 +2888,8 @@ def tennis_rows(g, rows, tier):
         unrelated = math.prod(L["p"] for L in legs)
         j = r["fair"]
         out.append({"key": ",".join(L["id"] for L in legs), "tier": tier, "player": r["match"], "id": g["id"], "event": g["id"],
-                    "team": g["league"], "starts": g["starts"], "legs": legs, "label": " · ".join(L["text"] for L in legs),
+                    "team": " · ".join(x for x in (g["league"], g.get("tournament")) if x),   # "ATP · Brisbane": the card's line
+                    "tournament": g.get("tournament") or "", "starts": g["starts"], "legs": legs, "label": " · ".join(L["text"] for L in legs),
                     "kind": r["shape"], "r": None, "j": j, "j_hi": r["fair_hi"], "fair_hi": sgp.american(r["fair_hi"]) if priceable(r["fair_hi"]) else None,
                     "forced": False, "devig_r": None, "pair_rs": None, "lift": j / unrelated, "unrelated_x": 1 / unrelated,
                     "sharp": len(legs), "rough": False, "trim": r["trim"], "fit_miss": r["fit_miss"],
@@ -4252,7 +4253,8 @@ def games(league):
     if league == "tennis":   # Novig files tennis under many tour names: its events by sport
         ev = tennis_mod().events()
         return sorted(({"id": k, "name": e["description"].replace(" @ ", " v "), "starts": e["startsTs"]} for k, e in ev.items()
-                       if "/" not in e["description"]), key=lambda g: (g["starts"], g["name"]))
+                       if "/" not in e["description"] and not tennis_mod().challenger(e.get("league", ""))),
+                      key=lambda g: (g["starts"], g["name"]))
     out = {}
     for lg in catalog_leagues(league):
         for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "TOTAL,MONEY"}):
