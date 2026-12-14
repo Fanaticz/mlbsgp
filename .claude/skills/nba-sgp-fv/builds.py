@@ -2157,6 +2157,39 @@ def college_match(name, ms, games):
 RACE_CONFERENCES = {"Atlantic Coast", "Big Ten", "Big 12", "Southeastern", "Big East"}
 
 
+_COLLEGE_EX = {}   # (sport) -> {book: its college games}, read once a run (college_exchanges)
+
+
+def college_exchanges(sport, a):
+    """{book: games in cfb_games' shape}: Kalshi's and Polymarket's college games off their feeds' lists (as
+    scan.college_feed reads them), for ProphetX's rungs (builds.cfb_candidates' ex_books). A book whose feed is not live,
+    or whose list can't be read, is left out."""
+    if sport in _COLLEGE_EX:
+        return _COLLEGE_EX[sport]
+    import types
+    got = {}
+    try:
+        import game_lines
+        import live_books
+        aa = types.SimpleNamespace(before=getattr(a, "before", None))
+        for b in game_lines.PRICED:
+            if live_books.wait_live(b) is None:
+                continue
+            try:
+                if b == "kalshi":
+                    import scan_kalshi as K
+                    got[b] = K.cfb_games(aa, K.CBB_SERIES if sport == "cbb" else K.CFB_SERIES)
+                else:
+                    import scan_polymarket as P
+                    got[b] = P.cfb_rows(aa, sport)
+            except (Exception, SystemExit) as e:  # noqa: BLE001
+                print(f"{b}'s {sport} lines were not read for ProphetX's rungs ({type(e).__name__}: {e})", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"the exchanges' {sport} lines were not read for ProphetX's rungs ({type(e).__name__}: {e})", file=sys.stderr)
+    _COLLEGE_EX[sport] = got
+    return got
+
+
 def cfb_candidates(a, sport="cfb"):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
@@ -2254,7 +2287,34 @@ def cfb_candidates(a, sport="cfb"):
         # not Novig's book alone.
         kal = BOOK is not None and BOOK.name == "kalshi"
         px = BOOK is not None and BOOK.name == "prophetx"
-        on.lines, on.books = (lines, books) if kal else (lines, None) if px else (None, None)
+
+        def ex_books(stat, team, side, line):
+            """ProphetX's rung: Kalshi's and Polymarket's own books on that very line, off their live feeds (the fair
+            value list's books; Max, 12-14: "It shouldn't just use 'if Novig is tight'. We have a fair value list for
+            this very reason"), weighed with the curve by the one rule (scan.curve_blend): a tight exchange book on the
+            rung carries it."""
+            import game_lines
+            out = []
+            for b, xg in college_exchanges(sport, a).items():
+                hit = college_match(name, ms, xg)
+                if not hit:
+                    continue
+                xc, xa = hit
+                xmk = xg[xc]["mk"]
+                if stat == "tot":
+                    key, yes = ("tot", None, line), side == "over"
+                else:
+                    me, other = xa.get(team), next((v for t, v in xa.items() if t != team), None)
+                    key, yes = (("cover", me, -line), True) if line < 0 else (("cover", other, line), False)
+                r = xmk.get(key)
+                try:
+                    got = game_lines.feed_book(b, r) if r else None
+                except Exception:  # noqa: BLE001  no feed: that book adds nothing
+                    got = None
+                if got:
+                    out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
+            return out
+        on.lines, on.books = (lines, books) if kal else (lines, ex_books) if px else (None, None)
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
@@ -2320,7 +2380,7 @@ def cfb_candidates(a, sport="cfb"):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
                 # says where it came from, and college_again moves it again on ↻ and the Bet
                 own = L.get("curve_src") not in (None, "curve")   # Kalshi's own book on the rung carried the weight
-                legs[-1].update(nv=None, src="curve", **{"from": f"{BOOK.name.capitalize()}'s book, with Novig's {L['curve']['text']} on the curve" if own
+                legs[-1].update(nv=None, src="curve", **{"from": f"{' and '.join(b.capitalize() for b in (L.get('fvb') or []) if b != 'novig') or BOOK.name.capitalize()}'s book on the line, with Novig's {L['curve']['text']} on the curve" if own
                                                           else f"Novig's {L['curve']['text']} on the curve"})
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0

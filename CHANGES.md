@@ -3,6 +3,30 @@
 
 
 
+## 2026-12-14 session (ProphetX CBB: a rung's fair off Kalshi's and Polymarket's books on that line too)
+
+(Max, 12-14, on the curve fix below, which moved Novig's nearest tight line onto ProphetX's: "It shouldn't just use 'if
+Novig is tight'. We have a fair value list for this very reason") A ProphetX rung Novig doesn't list (or lists wide) is
+now priced off every exchange's book on that very line as well, not only Novig's line moved along the curve:
+- `builds.college_exchanges(sport, a)`: Kalshi's and Polymarket's college games off their feeds' lists (as
+  `scan.college_feed` reads them), once a run.
+- `builds.cfb_candidates` `ex_books`: ProphetX's `on.books`. On each ProphetX rung it finds Kalshi's and Polymarket's
+  market on the same line (by `college_match`) and reads its book off their live feeds (`game_lines.feed_book`).
+  `scan.curve_blend` weighs those with the curve by the one rule (`book_util.depth_fair`), so a tight, deep exchange
+  book on the line carries it. ProphetX's own book still never counts.
+- A leg on a line Novig lists was already priced off all three books (`scan.two_way` with `college_feed`), and with the
+  change below its width is the blended books', so a line Kalshi or Polymarket is tight on counts where Novig is wide.
+- A curve leg's "from" now names the books that priced the rung ("Kalshi's book on the line, with Novig's Duke -6.5 on
+  the curve"); before it named the board's book.
+- Still needs Novig: a rung is only made within 8 points of a Novig line with a tight blended book (the curve's base),
+  and a line where Novig has no bid on a side is not read at all (`scan.two_way`). First-half rungs are not made.
+
+**Checked:** the builders' made-up slate with ProphetX one point off Novig's spread and a fake tight Kalshi book on
+ProphetX's rung (a throwaway copy of `builders_snapshot_check.py`, not committed): Duke -5.5 went from 0.469 (curve
+alone) to 0.389 with Kalshi's 30/32 book, `fvb` kalshi and novig. `builders_snapshot_check.py` (unchanged),
+`kalshi_curve_check.py`, `cbb_lines_check.py`, `h1_ml_check.py`, `px_builds_check.py`, `scanner_main_check.py`,
+`scope_check.py`. **Not checked:** live feeds and a live ProphetX pass.
+
 ## 2026-12-14 session (ProphetX CBB: its own lines priced along the curve, as Kalshi's)
 
 (Max, 12-14, the ProphetX CBB tab with 3 slips priced: "Why only 3 slips priced?? Lines don't need to be tight on PX, we
