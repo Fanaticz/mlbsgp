@@ -388,6 +388,26 @@ function nvBoard(key) {
   }
   return NV_BOARDS.get(key);
 }
+// The rows a page sees on a board. With Wide books ticked it read the wide board alone, which fills only from a Fetch
+// with the box ticked, while Auto-scan and the phone alerts run on the tight board (Max, 12-13, 11:24 PM CT: a push for
+// Cooper Flagg 28+ PTS, 7+ REB, 8+ AST at +11.8% off the 11:14 Auto-scan pass, and his Novig NBA tab, Wide ticked,
+// showing the wide board's 27-minute-old Fetch without it: "Notification but no play"). Now a wide read is the wide
+// board and the tight board together: a slip on both is the one priced last, and a tight board's row goes out marked
+// tight, so its ↻, Bet and Fetch PM ask on the tight board where it is kept (nba_scan.html wideOf).
+// Each is { r, tight } (the stored row itself, not a copy: its kept joints are found by it).
+function nvViewRows(league, wide) {
+  const T = NV_BOARDS.get(`${league}:0`);
+  if (!wide) return T ? [...T.rows.values()].map(r => ({ r, tight: false })) : [];
+  const W = NV_BOARDS.get(`${league}:1`), out = new Map();
+  for (const r of (W ? W.rows.values() : [])) out.set(r.key, { r, tight: false });
+  for (const r of (T ? T.rows.values() : [])) {
+    const w = out.get(r.key);
+    if (!w || (Number(r.at) || 0) > (Number(w.r.at) || 0)) out.set(r.key, { r, tight: true });
+  }
+  return [...out.values()];
+}
+// A row as served, marked tight where it is the tight board's on a wide read (nvViewRows).
+const nvViewServe = (league, v, all) => (v.tight ? Object.assign({}, nvServe(league, v.r, all), { tight: true }) : nvServe(league, v.r, all));
 // Rows a pass took off a board (the board emptied at its start, a slip with no price this time, one not priced
 // again), kept 30 minutes by board and key: a member of the Kalshi group still reading the list from before another
 // member's Fetch (the page keeps it until they tap Show) can still bet on a row or refresh it. Memory only.
@@ -2409,8 +2429,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
       const list = [];
       for (const league of group || NV_ALL_BOARDS) {
         if (nvKalshi(league) && !kalshiOk) continue;
-        const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`) || {};
-        for (const r of (B.rows ? B.rows.values() : [])) if (!(r.starts && r.starts <= now) && !nvLong(league, r) && !nvOut(league, r)) list.push({ league, r });
+        for (const { r } of nvViewRows(league, wide)) if (!(r.starts && r.starts <= now) && !nvLong(league, r) && !nvOut(league, r)) list.push({ league, r });
       }
       game = nvGameRows(list, q);
     }
@@ -2418,7 +2437,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
       if (nvKalshi(league) && !kalshiOk) continue;
       const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k) || {};
       let priced = 0;
-      for (const r of (B.rows ? B.rows.values() : [])) {
+      for (const v of nvViewRows(league, wide)) {   // (a wide read: the tight board's rows too)
+        const r = v.r;
         if (r.starts && r.starts <= now) continue;
         if (nvLong(league, r)) continue;
         if (nvOut(league, r)) { out++; continue; }
@@ -2426,7 +2446,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
         // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
         // refresh has moved above the floor was left off All while Compare showed it (Max, 12-8: "Slip gets lost on
         // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3).
-        if ((game && game.has(r)) || nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
+        if ((game && game.has(r)) || nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
@@ -2454,13 +2474,14 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
-  const shown = [...B.rows.values()].filter(r => !nvLong(league, r) && !nvOut(league, r)).map(r => nvServe(league, r, booksAll));
+  const view = nvViewRows(league, wide);   // (a wide read: the tight board's rows too)
+  const shown = view.filter(v => !nvLong(league, v.r) && !nvOut(league, v.r)).map(v => nvViewServe(league, v, booksAll));
   res.json({
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, builds: B.builds && B.builds.at === B.started ? B.builds.counts : null, events: B.events || [], before: B.before || 0, rows: shown,
     // oldH: the hours a book's price is shown for (COMPARE_MAX_AGE_H), the one rule Compare and these tabs use
-    out: B.rows.size - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }),
+    out: view.length - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
     ...(nvKalshi(league) ? { tab: nvTabState(league, wide, acct) } : {}),
     ...(kalshiOk ? nvGroupBits([key], RUN, acct, stopRefused, ownerOnly) : {}),

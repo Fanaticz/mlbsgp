@@ -557,6 +557,10 @@ let NOW = false;           // Fetch was pressed: ask for a pass on the next poll
 let STOP = false;          // Stop was pressed: end the running pass on the next poll
 let GOT = 0;               // when it arrived (ms, this clock)
 let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
+// The board a slip is kept on: with Wide books ticked the page lists the tight board's slips too (server.js
+// nvViewRows, 12-13: an alert for a slip the wide board did not have), each marked tight, and its ↻, Bet and Fetch PM
+// ask there.
+const wideOf = c => WIDE && !(c && c.tight);
 const PAIR_OPTS = {
   all: [],   // every board's plays together
   pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
@@ -673,7 +677,7 @@ async function requote(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BUSY.size || !c) return;
   BUSY.add(key); render();
-  const tab = LEAGUE, wide = WIDE, league = c.board || tab;
+  const tab = LEAGUE, wide = wideOf(c), league = c.board || tab;
   const no = why => { NOTE = `Could not refresh that slip: ${why}.`; setTimeout(() => { NOTE = ""; render(); }, 6000); };
   let wait = false;
   try {
@@ -683,7 +687,7 @@ async function requote(key) {
     if (j.pending) wait = true;
     else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0) S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row;
+      if (i >= 0) S.rows[i] = Object.assign(j.row, c.board ? { board: c.board } : {}, c.tight ? { tight: true } : {});
       S.now = j.now; GOT = Date.now();
     } else if (!r.ok) no(j.error || r.status);
   } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
@@ -828,13 +832,13 @@ async function pkFetch(key) {
   let wait = false;
   try {
     const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
-                                                   body: JSON.stringify({ league, wide: WIDE, key: c.key, soon: true }) });
+                                                   body: JSON.stringify({ league, wide: wideOf(c), key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
     if (j.pending) wait = true;
     else if (r.ok && j.pikkit && S && tab === LEAGUE) {
       // the slip priced again beside it (its legs with every book Pikkit has), then Pikkit's sportsbooks on it
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0 && j.row) { S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row; S.now = j.now; GOT = Date.now(); }
+      if (i >= 0 && j.row) { S.rows[i] = Object.assign(j.row, c.board ? { board: c.board } : {}, c.tight ? { tight: true } : {}); S.now = j.now; GOT = Date.now(); }
       const x = S.rows.find(r => rk(r) === key); if (x) x.pikkit = j.pikkit;
       if (j.legsWhy) { PKMSG.set(key, "Legs not priced again: " + j.legsWhy); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
       if (j.seen) console.log("Pikkit's markets for this player:", j.seen);
@@ -852,7 +856,7 @@ async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
   BFETCH.add(key); BMSG.delete(key); render();
-  const tab = LEAGUE, wide = WIDE, league = c.board || tab;
+  const tab = LEAGUE, wide = wideOf(c), league = c.board || tab;
   const say = t => { BMSG.set(key, t); setTimeout(() => { if (BMSG.get(key) === t) { BMSG.delete(key); render(); } }, 15000); };
   let wait = false;
   try {
@@ -862,7 +866,7 @@ async function booksFetch(key) {
     if (j.pending) wait = true;
     else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0) S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row;
+      if (i >= 0) S.rows[i] = Object.assign(j.row, c.board ? { board: c.board } : {}, c.tight ? { tight: true } : {});
       S.now = j.now; GOT = Date.now();
       say(booksSaid(S.rows[i] || j.row) + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
     } else if (!r.ok) say(`Could not fetch: ${j.error || r.status}`);
@@ -892,7 +896,7 @@ async function pushDiscord(key) {
   let said;
   try {
     const r = await fetch("/api/nba/novig-push", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
-                                                   body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key }) });
+                                                   body: JSON.stringify({ league: c.board || LEAGUE, wide: wideOf(c), key: c.key }) });
     const j = await r.json().catch(() => ({}));
     said = r.ok ? (j.dry ? "dry run: not posted" : "sent ✓") : String(j.error || r.status);
   } catch (_) { said = "no connection"; }
@@ -1789,7 +1793,7 @@ async function kalshiBet(b) {
   let msg = "";
   try {
     const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }),
-                              { league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.slip_x },
+                              { league: c.board || LEAGUE, wide: wideOf(c), key: c.key, stake, x: shownX > 1 ? shownX : c.slip_x },
                               () => { KMSG.set(id, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
     if (got.lost) throw new Error(got.lost);
     const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
@@ -2112,7 +2116,7 @@ function autoLine() {
     `Auto-scan doesn’t price this tab (the Scanner tab switches it): press Fetch to price it`;
   const run = S.scanning ? LEAGUE : S.busy;
   return `Auto-scan is on, each board’s next day of games, the NFL through Sunday, soccer the next 48 hours (${c.boards.map(b => BOARD[b]).join(" → ")})` +
-    (run ? "" : ` · resting (no board more often than every ten minutes) · next: ${BOARD[c.next]}${c.wait > 20000 ? ` in ${c.wait < 90000 ? "about a minute" : Math.round(c.wait / 60000) + " min"}` : " now"}`) + (c.wide !== WIDE ? ` · on ${c.wide ? "wide" : "tight"} books: ${c.wide ? "tick" : "untick"} Wide books to see its rows` : "");
+    (run ? "" : ` · resting (no board more often than every ten minutes) · next: ${BOARD[c.next]}${c.wait > 20000 ? ` in ${c.wait < 90000 ? "about a minute" : Math.round(c.wait / 60000) + " min"}` : " now"}`) + (c.wide && !WIDE ? " · on wide books: tick Wide books to see its rows" : "");
 }
 // A Kalshi or Polymarket tab's header (Max, 12-3): "Combo creations (7d) 4131 / 5,000 · Last scan 1m ago · auto-scan in 8:35".
 // The countdown ticks every second (tabTick) from the server's figure and when it arrived.
@@ -2404,7 +2408,9 @@ function render() {
   const plain1 = h => String(h || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
   const tip1 = [hid.join(" · "), whys.length ? `No price for ${whys.reduce((t, w) => t + w[1], 0)} of ${S.done} asked:\n` + whys.map(w => `${w[1]} × ${w[0]}`).join("\n") : "",
     S.tab ? plain1(tabLine(false)) : "", autoLine() || ""].filter(Boolean).join("\n");
+  // Wide books ticked says so in the header: on a phone the box is in the More panel, out of sight (12-13).
   const line1 = `<b>${plays.length}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better · ${priced.toLocaleString()} slips priced` +
+    (WIDE ? ` · <span style="color:var(--accent)" title="Wide books is ticked (More): the wide board's slips (~) and the regular board's together">wide books on</span>` : "") +
     // (the slips past the age limit, in Compare's words: best.html's status)
     (aged ? ` · <span title="Their last price is over ${OLD_H} hours old. A Fetch or a pass that prices them again brings them back.">${aged} hidden (${OLD_H}h+ old)</span>` : "") + (whys.length && !priced && !aged ? ` · <span style="color:var(--accent)">no price: ${esc(String(whys[0][0]).replace(/\s+/g, " ").slice(0, 60))}</span>` : "");
   const line2 = boards.map(chip).join("");

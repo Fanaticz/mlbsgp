@@ -3,6 +3,32 @@
 
 
 
+## 2026-12-14 session (an alert for a slip the Wide books tab did not list)
+
+(Max, 12-13, 11:24 PM CT, a phone alert "+11.8% EV · Novig NBA — Cooper Flagg: 28+ PTS, 7+ REB, 8+ AST, MIL @ DAL ·
++489 · QK 0.60u" and his Novig NBA tab at Min EV 3 without it: "Notification but no play")
+
+- Cause, from Railway's log: the alert was right. Auto-scan's NBA pass (05:14 to 05:23:40 UTC, 495 slips, 17 +EV) ran
+  on the tight board and the push went at 05:23:45. His tab read "NBA 27m · 401 slips priced": that is his own Fetch at
+  04:57 UTC (401 slips), which went to the wide board. So his phone had Wide books ticked (tried after the 12c change
+  that evening; the box is in the More panel, so nothing on screen said so), and a wide read showed the wide board
+  alone, which fills only from a Fetch with the box ticked. Auto-scan, and the alerts, are on the tight board.
+- `server.js nvViewRows`, `nvViewServe`: a wide read is now the wide board and the tight board together. A slip on both
+  is the one priced last; a tight board's row goes out with `tight: true`. Used by the single board's read and the All
+  tab's (its search too). A tight read is unchanged. The stored rows are not copied (legFair's kept joints are found
+  by the row).
+- `public/nba_scan.html wideOf`: a tight row's ↻, Fetch PM, Pikkit, Discord button and Bet ask with `wide: false`, where
+  the row is kept; a row swapped in after a ↻ / Fetch PM keeps its tight mark. The header's first line says "wide books
+  on" while the box is ticked. The Auto-scan tooltip's "untick Wide books to see its rows" is gone (they show now).
+- Wide-board slips still send no alert, as before.
+
+Checked: `node scripts/wide_view_check.js` (new: nvViewRows lifted out of server.js, and the page in Chromium with Wide
+ticked; PASS), `stay_drop_check.js`, `rescan_floor_check.js`, `rescan_game_check.js`, `page_top_check.js`,
+`search_below_check.js`, `name_filter_check.js`, `kalshi_tab_speed_check.js`, `bet_seen_check.js`, `fetch_pm_check.js`,
+`flag_carry_check.js`, `push_alerts_check.js`, `game_card_check.js`, `server_speed_check.js` (all PASS). Not checked:
+on Railway with the real boards; that Max's phone had Wide ticked is worked out from the log (the 401 and the 27 minutes
+match only his 04:57 Fetch), not seen.
+
 ## 2026-12-14 session (Novig: Wide books at 12c, under More)
 
 (Max, 12-14: "Can we add a “wide” leg optic on novig? Maybe like 12", then "Make it under More")
