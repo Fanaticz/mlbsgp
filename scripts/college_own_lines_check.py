@@ -124,7 +124,8 @@ feed.books = {}
 scan.college_feed = lambda a, sport="cbb": feed
 a = argparse.Namespace(league="cbb", max_spread=0.05, alts=False, max=0)
 rows, _ = scan.cfb_candidates(a)
-check(not rows, f"Novig's own board: no slip from a game it has no tight spread or total on, as before ({len(rows)})")
+check(not any(L.get("xonly") or L.get("curve") for c in rows for L in c["legs"]),
+      f"Novig's own board takes only legs with a Novig outcome ({len(rows)} slips here: it lists no tight spread or total)")
 
 PX_SPREAD = 6.5   # the other book's one spread: a rung Kalshi doesn't list
 

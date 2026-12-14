@@ -3,6 +3,29 @@
 
 
 
+## 2026-12-14 session (college: one table of all three books' lines, not Novig's with the others matched to it)
+
+(Max, 12-14, on the two entries below: "Making sure you understand matching vs Novig is wrong and isn't what we want.
+Rather just always go back to the live feed we already make that combines all 3 books FVs") The entries below still
+treated Novig's lines as the table and a Kalshi or Polymarket line as the exception (added only on the other books'
+boards, the model fitted to it only where Novig had nothing). `scan.cfb_candidates` now builds one table a game: every
+line any of the three lists, each priced off whichever books are tight on it (`two_way` with `college_feed` for a line
+Novig lists, `college_own_legs` for one it doesn't). The model is fitted to the whole table on every board, the curve
+moves a rung from the nearest tight line whoever lists it, and each board then takes the legs it lists itself (`pick`:
+`on(L)`; Novig's own board, the legs with a Novig outcome).
+- Still Novig's list first: the GAMES are Novig's catalog plus a stand-in for a game only another book lists
+  (`college_stubs`), and a game on Kalshi alone has no start time to stand in with. A line needs a book with size
+  (500) where Novig has no book on it.
+- Not done the same way yet: ProphetX's NHL game-line and saves boards (Novig's list of games and lines), and Novig's
+  own NFL / NHL / NBA Team boards, which walk Novig's catalog because they are the lines Novig can be asked.
+  Props, and the NBA / NFL / NHL game-line boards on Kalshi, Polymarket and ProphetX, already start from the board's
+  own line and read all three books on it.
+
+**Checked:** `college_own_lines_check.py`, `builders_snapshot_check.py` (unchanged: the made-up slate has no feed),
+`kalshi_curve_check.py`, `cbb_lines_check.py`, `h1_ml_check.py`, `feed_lines_check.py`, `px_builds_check.py`,
+`scanner_main_check.py`, `leg_refresh_check.py`, `scope_check.py`. **Not checked:** anything live; how the fit moves
+on a real slate now that Kalshi's and Polymarket's lines are in it.
+
 ## 2026-12-14 session (one fair value rule on every board, Novig's own too: the deep dive)
 
 (Max, 12-14, on the list below of what was found and left: "Making everything consistent besides where we use pinny. I

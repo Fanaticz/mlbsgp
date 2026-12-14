@@ -1611,8 +1611,8 @@ def college_again(c, a, read=None, memo=None):
             # Polymarket's race to X points (scan.race_legs): the race model again at the favourite's moneyline read
             # now (Novig's book with the exchanges' the pass read on it), at the pass's total. Where the moneyline has
             # no tight book now, or the game had none, the fair value stands.
-            if not rc.get("ml"):
-                continue
+            if not rc.get("ml") or str(rc["ml"]).startswith("x:"):
+                continue   # (x: the moneyline was an exchange's own line, no Novig outcome: the fair value stands)
             if nv_down:
                 continue   # Novig not read: the fair value stands
             if rc["ml"] not in where:

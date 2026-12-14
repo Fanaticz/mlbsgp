@@ -3241,10 +3241,16 @@ def cfb_candidates(a, listed=None):
         three = bool(on is not None and getattr(on, "three_way", False))
         # The other books' boards: the lines Kalshi or Polymarket lists and Novig doesn't (or has one side of), off
         # those exchanges' own books (college_own_legs). Not Novig's board: it can't ask a line it doesn't list.
-        xl = college_own_legs(eid, getattr(feed, "lines", None), legs) if listed is not None and feed else []
+        # One table of the game's lines off all three books, whichever lists them (Max, 12-14: "matching vs Novig is
+        # wrong ... always go back to the live feed we already make that combines all 3 books FVs"): the lines Novig
+        # lists are already each book's on that line (two_way with college_feed); these are the lines only Kalshi or
+        # Polymarket lists. The model is fitted to the whole table on every board, and each board then takes the legs
+        # it lists itself (pick: on(L); Novig's own, the ones with a Novig outcome).
+        xl = college_own_legs(eid, getattr(feed, "lines", None), legs) if feed else []
         h1 = {L["team"] for L in legs if L["stat"] == "ml" and L["half"]}
         # (a three-way first-half winner only on a board that lists one, and only where Novig's two-way isn't its base)
         xl = [L for L in xl if not L.get("tie_loses") or (three and L["team"] not in h1)]
+        legs += xl
         if tw:
             f = 0 if tw["p"][0] >= 0.5 else 1
             fav, dog = tw["names"][f], tw["names"][1 - f]
@@ -3283,12 +3289,6 @@ def cfb_candidates(a, listed=None):
         fit = [L for L in legs if L["width"] <= 0.05 + 1e-9 and not L["half"] and not L.get("sharp")]   # the ladders the model is fitted to
         sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
         to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
-        if (not sp or not to) and xl:
-            # Novig has no tight spread or no tight total here: the model is fitted to the exchanges' own lines too
-            # (12-14). A game Novig is tight on is fitted to Novig's lines alone, as before.
-            fit += [L for L in xl if L["width"] <= 0.05 + 1e-9 and not L["half"]]
-            sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
-            to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
         if not sp or not to:
             continue
         (mu_m, sd_m), (mu_t, sd_t) = cfb_fit(sp, board["sd"][0]), cfb_fit(to, board["sd"][1])
@@ -3297,17 +3297,6 @@ def cfb_candidates(a, listed=None):
         if on is not None and getattr(on, "lines", None):
             # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
             legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
-        if xl:
-            # the exchanges' own lines, where neither Novig's book nor the curve off it made a tight leg
-            tight = {(L["stat"], L["team"], L["side"], L["line"], L["half"]) for L in legs if L.get("sharp") or L["width"] <= a.max_spread + 1e-9}
-            xl = [L for L in xl if (L["stat"], L["team"], L["side"], L["line"], L["half"]) not in tight]
-            legs += xl
-            if on is not None and getattr(on, "lines", None):
-                # and the book's rungs still with no leg, along the curve off those lines (ProphetX's one line a game
-                # is seldom a rung Kalshi lists)
-                tight |= {(L["stat"], L["team"], L["side"], L["line"], L["half"]) for L in xl}
-                legs += [L for L in curve_legs(xl, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
-                         if (L["stat"], L["team"], L["side"], L["line"], L["half"]) not in tight]
         if on is not None and getattr(on, "races", None) and a.league == "cbb":
             # Polymarket's race to X points (race.py; Max, 12-9: "so we'll do race to 10/15, etc, and then combo it w/
             # 1H ML and 1H spread"): each team's race on each X the book lists, priced and joined by the race model off
@@ -3368,7 +3357,7 @@ def cfb_candidates(a, listed=None):
 
         def pick(stat, team=None, side="over", target=0.5, within=0.12, half=False):
             v = [L for L in legs if L["stat"] == stat and L["team"] == team and L["side"] == side and L["half"] == half
-                 and (not on or on(L)) and (L.get("sharp") or L["width"] <= a.max_spread + 1e-9) and abs(L["p"] - target) <= within]
+                 and (on(L) if on else not L.get("xonly")) and (L.get("sharp") or L["width"] <= a.max_spread + 1e-9) and abs(L["p"] - target) <= within]
             return min(v, key=lambda L: abs(L["p"] - target) + (0 if L.get("sharp") else L["width"])
                        + (CURVE_RANK if L.get("curve") else 0)) if v else None
         dog_ml = pick("ml", dog, within=0.5) if board["dogml"] else None
@@ -3505,7 +3494,7 @@ def cfb_candidates(a, listed=None):
         def beside(L):
             """The same leg on the next line each way (one easier, one
             harder), where that line has a fair value too."""
-            v = [x for x in legs if x["id"] != L["id"] and all(x[k] == L[k] for k in ("stat", "team", "side", "half"))
+            v = [x for x in legs if x["id"] != L["id"] and not x.get("xonly") and all(x[k] == L[k] for k in ("stat", "team", "side", "half"))
                  and (x.get("sharp") or x["width"] <= a.max_spread + 1e-9) and ALT_P[0] <= x["p"] <= ALT_P[1]]
             near = lambda xs: [min(xs, key=lambda x: abs(x["line"] - L["line"]))] if xs else []   # noqa: E731
             return near([x for x in v if x["p"] > L["p"]]) + near([x for x in v if x["p"] < L["p"]])
