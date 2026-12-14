@@ -331,9 +331,14 @@ def novig_nv(m, i, two_way):
     t = two_way(m)
     if not t:
         return None
-    o = m["outcomes"]
-    b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
-    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1], "qty": t.get("qty")}
+    nb = t.get("nvb")
+    if nb:   # each side walked to $1,000 where the feed gave the levels (scan.two_way, 12-14), the top kept for the 5c rule
+        import depth
+        bid, ask = (nb[0], nb[1]) if i == 0 else depth.flip(nb[0], nb[1])
+    else:
+        o = m["outcomes"]
+        bid, ask = float(o[i]["bid"]["price"]), 1 - float(o[1 - i]["bid"]["price"])
+    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": bid, "ask": ask, "qty": t.get("qty")}
 
 
 def novig_games(items):

@@ -175,7 +175,11 @@ def devig_worst(po, pu):
     s = po + pu
     if s <= 1 + 1e-9:
         return po, pu
-    cands = [(po / s, pu / s), (po - (s - 1) / 2, pu - (s - 1) / 2)]
+    cands = [(po / s, pu / s)]
+    # The additive devig takes the same off each side: on a long shot at a wide price it goes to 0 or below (0.02 and
+    # 1.05: -0.015), which is no chance at all, and min() took it. It is left out there (12-14); the other three stand.
+    if min(po, pu) - (s - 1) / 2 > 0:
+        cands.append((po - (s - 1) / 2, pu - (s - 1) / 2))
     lo, hi = 1.0, 20.0
     for _ in range(100):
         k = (lo + hi) / 2
@@ -200,7 +204,9 @@ def devig_shares(qs):
     s = sum(qs)
     if s <= 1 + 1e-9:
         return [qs]
-    out = [[q / s for q in qs], [q - (s - 1) / len(qs) for q in qs]]
+    out = [[q / s for q in qs]]
+    if min(qs) - (s - 1) / len(qs) > 0:   # the additive devig, left out where it takes an outcome to 0 or below (12-14)
+        out.append([q - (s - 1) / len(qs) for q in qs])
     lo, hi = 1.0, 20.0
     for _ in range(100):
         k = (lo + hi) / 2

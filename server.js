@@ -1020,7 +1020,8 @@ function nvLegBooks(league, row) {
 function nvDevigWorst(po, pu) {   // sgp.devig_worst: each side the lowest of the multiplicative, additive, power and Shin devigs
   const s = po + pu;
   if (s <= 1 + 1e-9) return [po, pu];
-  const c = [[po / s, pu / s], [po - (s - 1) / 2, pu - (s - 1) / 2]];
+  const c = [[po / s, pu / s]];
+  if (Math.min(po, pu) - (s - 1) / 2 > 0) c.push([po - (s - 1) / 2, pu - (s - 1) / 2]);   // additive: not where it goes to 0 or below (12-14)
   let lo = 1, hi = 20, k = 1;
   for (let i = 0; i < 100; i++) { k = (lo + hi) / 2; if (Math.pow(po, k) + Math.pow(pu, k) > 1) lo = k; else hi = k; }
   c.push([Math.pow(po, k), Math.pow(pu, k)]);

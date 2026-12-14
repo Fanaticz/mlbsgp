@@ -1564,6 +1564,14 @@ def college_again(c, a, read=None, memo=None):
             return None
         f = scan.line_fair(xb, 1.0, scan.KALSHI["spread"])
         return (f[0], f[2]) if f else None
+    def rung_books(L, cv):
+        """[(book, bid, ask, size)] on a curve rung's own side now: the exchanges' markets the pass weighed on it
+        (curve "rx": Kalshi's on Kalshi's board, Kalshi's and Polymarket's on ProphetX's; 12-14), else, on a row from
+        before "rx", Kalshi's by the leg's own ticker as until then."""
+        if cv.get("rx"):
+            return scan.ex_books({"ex": cv["rx"]})
+        got = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
+        return [("kalshi",) + ((got[0], got[1]) if L.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],)] if got else []
     for i, L in enumerate(c["legs"]):
         cv = L.get("curve")
         if L.get("xonly") or (cv and not cv.get("nv") and cv.get("by")):
@@ -1577,9 +1585,7 @@ def college_again(c, a, read=None, memo=None):
                 # weighed with Kalshi's own book on the rung now, as the pass weighs it (scan.curve_legs, curve_blend) and as
                 # the Novig-anchored rung below is: until 12-14 a ↻ took the curve alone, so a rung Kalshi's book carried moved
                 # on a ↻ with nothing changed (a Duke -5.5 off -3.5: 36.3% on the pass, 42.8% on the ↻)
-                got = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
-                own = [("kalshi",) + ((got[0], got[1]) if L.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],)] if got else []
-                pk, w, _ = scan.curve_blend(scan.curve_p(pk, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), w, own)
+                pk, w, _ = scan.curve_blend(scan.curve_p(pk, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), w, rung_books(L, cv))
             L.update(p=pk, fair=sgp.american(pk), width=w, read_at=time.time())
             n += 1
             if read is not None:
@@ -1596,8 +1602,7 @@ def college_again(c, a, read=None, memo=None):
             m, k = where[cv["nv"]]
             t = scan.two_way(m)
             pa, wa = books_on(t, k, cv.get("ex")) if t else (None, None)
-            got = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
-            own = [("kalshi",) + ((got[0], got[1]) if L.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],)] if got else []
+            own = rung_books(L, cv)
             if pa is None or wa > max(a.max_spread, L.get("width") or 0) + 1e-9:
                 if not own:
                     continue   # no tight book on that line now: the fair value stands

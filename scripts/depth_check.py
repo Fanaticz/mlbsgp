@@ -174,5 +174,26 @@ ok(got and got[3] == "polymarket" and got[0] > 0.78 and got[1] < 0.22, f"two_boo
 ok(depth.levels_to([(0.84, 40), (0.10, 2000)]) == [[0.84, 40.0]], "levels_to: the far level not kept either")
 ok(len(depth.levels_to(bids_of(IJ_NO))) == 8, "... Isaiah Joe's No, 12.5c deep, all kept")
 
+# Novig's own book on a game line (scan.two_way, nv_side, game_lines.novig_nv; 12-14): walked to $1,000 as a prop's
+# row is (novig.deep), not its top alone at the top's qty; the 5c rule still off the top
+GL = [{"price": 0.50, "qty": 20}, {"price": 0.48, "qty": 20}]
+def gl_market(levels):
+    o = [{"outcomeId": "a", "name": "Over", "bid": GL[0]}, {"outcomeId": "b", "name": "Under", "bid": GL[1]}]
+    if levels:
+        o[0]["levels"], o[1]["levels"] = [[0.50, 20], [0.45, 3000]], [[0.48, 20], [0.40, 3000]]
+    return {"outcomes": o, "strike": "220.5", "description": "Total", "volume": 1}
+import game_lines  # noqa: E402
+row = novig.deep({"bid": 0.50, "ask": 0.52}, [[0.50, 20], [0.45, 3000]], [[0.48, 20], [0.40, 3000]])
+t = scan.two_way(gl_market(True))
+ok(t and near(t["p"][0], sgp.devig_worst(row["ask"], 1 - row["bid"])[0]) and t["qty"] == row["qty"] and near(t["spread"], 0.02),
+   f"two_way: Novig's game line walked, as a prop's row (Over {t and t['p'][0]:.4f}, qty {t and t['qty']}), its width the top's 2c")
+s0, s1 = scan.nv_side(t, 0), scan.nv_side(t, 1)
+ok(near(s0[1], row["bid"]) and near(s0[2], row["ask"]) and near(depth.width(s0[1], s0[2]), 0.02) and near(depth.width(s1[1], s1[2]), 0.02)
+   and near(s1[1], 1 - row["ask"]) and s0[3] == s1[3] == row["qty"], "nv_side: each side's walked bid and ask, the top kept (the 5c rule), the walked qty")
+nv = game_lines.novig_nv(gl_market(True), 1, scan.two_way)
+ok(near(nv["bid"], 1 - row["ask"]) and near(nv["ask"], 1 - row["bid"]) and nv["qty"] == row["qty"], "game_lines.novig_nv: the same walked book")
+t0 = scan.two_way(gl_market(False))
+ok(t0 and t0["qty"] == 20 and scan.nv_side(t0, 1)[1:3] == (0.48, 0.5), "no levels (the catalog, the feed down): the top, as before")
+
 print(f"\n{'ALL DEPTH CHECKS PASS' if not BAD else f'{len(BAD)} DEPTH CHECK(S) FAILED'}")
 sys.exit(1 if BAD else 0)

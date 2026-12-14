@@ -1408,12 +1408,30 @@ def two_way(m):
         qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
     except (KeyError, TypeError, ValueError):
         qty = None
+    # Each side walked to $1,000 where the feed's book channel gave its levels (depth.two_sided), as a prop's row is
+    # (novig.deep) and as Kalshi's and Polymarket's books on the same line are (Max, 12-10: "look at multiple price
+    # levels until at least $1,000 in liquidity has been accumulated"). Until 12-14 a game line took Novig's top
+    # alone, at the top's qty, so beside the exchanges' walked sizes Novig's book weighed next to nothing. The bid
+    # and ask are depth.Px: the 5c rule still reads the top. No levels (the catalog, the feed down): the top, as before.
+    nb = None
+    if o[0].get("levels") and o[1].get("levels"):
+        y, n = depth.walk(o[0]["levels"]), depth.walk(o[1]["levels"])
+        if y and n:
+            nb = (depth.Px(round(y[0], 4), b0), depth.Px(round(1 - n[0], 4), 1 - b1))
+            if not 0 < nb[0] < nb[1] < 1:
+                nb = None
+            else:
+                qty = round(min(y[1], n[1]), 2)
+    if nb is None:
+        nb = (b0, 1 - b1)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
-    f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
+    f0, f1, _, _ = line_fair([("novig", nb[0], nb[1])], 1.0, 0.0)
     out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"])}
+           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"]),
+           # outcome 0's (bid, ask) as line_fair takes it, walked where the levels were there (nv_side)
+           "nvb": nb}
     fd = m.get("_feed")
     if fd:
         # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
@@ -1704,10 +1722,17 @@ def college_lines(b, mk, abbr, out, game_lines):
             continue
         for key, yes in sides:
             v = out.setdefault(key, {"books": [], "ex": {}})
+            own = v.setdefault("own", set())   # the books read off the side's own market (its Yes)
             if b in v["ex"]:
-                continue   # a moneyline is tried both ways round: the team's own market first come
+                # A moneyline is tried both ways round: the team's own market wins, whichever comes first. Until 12-14
+                # the first come stayed, so the other team's No could price a team whose own market was listed.
+                if not yes or b in own:
+                    continue
+                v["books"] = [x for x in v["books"] if x[0] != b]
             v["books"].append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
             v["ex"][b] = game_lines.feed_id(b, r, yes)
+            if yes:
+                own.add(b)
 
 
 def college_own_legs(eid, lines, legs):
@@ -1768,7 +1793,12 @@ def line_width(t, a):
 def nv_side(t, i):
     """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask, what is
     bid on its thinner side), the ask being 1 - the other side's bid. None without t."""
-    return ("novig", t["bids"][i], 1 - t["bids"][1 - i], t.get("qty")) if t else None
+    if not t:
+        return None
+    nb = t.get("nvb")
+    if nb:   # walked to $1,000 (two_way); outcome 1's side is outcome 0's turned round, the top kept (depth.flip)
+        return ("novig",) + ((nb[0], nb[1]) if i == 0 else depth.flip(nb[0], nb[1])) + (t.get("qty"),)
+    return ("novig", t["bids"][i], 1 - t["bids"][1 - i], t.get("qty"))
 
 
 def nfl_slate(a, game):
@@ -3029,7 +3059,10 @@ def curve_legs(legs, lines, league, spread, max_spread, books=None):
             C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text, width=w, curve_src=src,
                      # nv None: the line it was moved from is an exchange's own (college_own_legs), read again off "ex"
                      curve={"nv": None if A.get("xonly") else A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"),
-                            "text": A["text"], **({"by": list(A.get("fvb") or [])} if A.get("xonly") else {})})
+                            "text": A["text"], **({"by": list(A.get("fvb") or [])} if A.get("xonly") else {}),
+                            # rx: the exchanges' own markets on the rung weighed here ({book: {"id", "yes"}}), read
+                            # again on a ↻ (scan_kalshi.college_again): ProphetX's rung has Polymarket's too (12-14)
+                            **({"rx": {b[0]: b[4] for b in xb if b and len(b) > 4 and b[4]}} if any(b and len(b) > 4 and b[4] for b in xb) else {})})
             if src != "curve":   # the book's own book on the rung counted (the page's logos)
                 C["fvb"] = sorted(set(A.get("fvb") or ["novig"]) | {b[0] for b in xb if b and b[0] in book_util.LINE_BOOKS})
             out.append(C)
@@ -4378,13 +4411,9 @@ def refair(c, league, max_spread, where=None, read=None):
             # 0.310 on the pass and 0.394 on the refresh). two_way checked both bids are there.
             # And what is bid on its thinner side, as novig.quote has it on the pass: without it Novig's book
             # counted in full on the refresh and by its depth on the pass (12-5, "I want everything to be the same").
-            o = m["outcomes"]
-            try:
-                qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
-            except (KeyError, TypeError, ValueError):
-                qty = None
-            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": qty,
-                  "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
+            # (12-14: the bid, ask and qty walked to $1,000 where the feed gave the levels, as two_way's p is; the top else)
+            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": t.get("qty"),
+                  "bid": t["nvb"][0], "ask": t["nvb"][1]}
             b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"]),
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:

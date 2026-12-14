@@ -161,6 +161,25 @@ def main():
     why = K.college_again(gone, a, memo={("where", "cbb"): others})
     check(bool(why) and "no longer open" in why, "↻ with its Novig line gone: the slip is not bet")
 
+    # ↻ on a rung moved off an exchange's own line (curve "by", no Novig line; 12-14): the pass weighs the curve with the
+    # rung's own books (curve_legs, curve_blend); the ↻ must too, or it moves with nothing changed (36.3% -> 42.8%)
+    feeds = {("kalshi", "K-A"): (0.49, 0.51, 5000), ("kalshi", "K-R"): (0.29, 0.31, 5000), ("polymarket", "P-R"): (0.30, 0.32, 5000)}
+    real_book, real_ex = scan.live_books.book, scan.ex_books
+    scan.live_books.book = lambda b, i: feeds.get((b, i))
+    try:
+        A = {"id": "x:e:cover:DUKE:over:-3.5:0", "stat": "cover", "team": "DUKE", "side": "over", "line": -3.5, "half": False, "p": 0.5,
+             "width": 0.02, "fvb": ["kalshi"], "ex": {"kalshi": {"id": "K-A", "yes": True}}, "xonly": True, "text": "DUKE -3.5"}
+        for name, rung in (("Kalshi's board", [("kalshi", 0.29, 0.31, 5000, {"id": "K-R", "yes": True})]),
+                           ("ProphetX's board", [("kalshi", 0.29, 0.31, 5000, {"id": "K-R", "yes": True}), ("polymarket", 0.30, 0.32, 5000, {"id": "P-R", "yes": True})])):
+            C = scan.curve_legs([A], lambda st, t: [-5.5] if st == "cover" else [], "cbb", 5.0, 0.05, lambda *x, r=rung: r)[0]
+            c = {"legs": [dict(C, id="RUNG", yes=True, nv=None, src="curve")], "book": "kalshi", "j": C["p"], "fair_x": 1 / C["p"]}
+            why = K.college_again(c, a, memo={("where", "cbb"): {}})
+            check(why is None and C["curve_src"] != "curve" and sorted(C["curve"].get("rx") or {}) == sorted(b[0] for b in rung)
+                  and abs(c["legs"][0]["p"] - C["p"]) < 1e-9,
+                  f"↻ on a rung off an exchange's own line, {name}: the rung's own books again ({C['p']:.4f} on the pass, {c['legs'][0]['p']:.4f} on the ↻)")
+    finally:
+        scan.live_books.book, scan.ex_books = real_book, real_ex
+
     print("ALL KALSHI CURVE CHECKS PASS" if not fails else f"{len(fails)} FAILED")
     sys.exit(1 if fails else 0)
 

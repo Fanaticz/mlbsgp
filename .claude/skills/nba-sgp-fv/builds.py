@@ -2303,7 +2303,8 @@ def cfb_candidates(a, sport="cfb"):
                 got = game_lines.feed_book(BOOK.name, r) if r else None
             except Exception:  # noqa: BLE001  no feed: the curve alone
                 got = None
-            return [(BOOK.name,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],)] if got else []
+            # (the market's feed id last: curve_legs keeps it on the rung, so a ↻ reads the same book again, 12-14)
+            return [(BOOK.name,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2], game_lines.feed_id(BOOK.name, r, yes))] if got else []
         def win_books(team):
             """[(book, bid, ask, size)]: the book's own three-way first-half winner for this team, off its live feed."""
             import game_lines
@@ -2346,8 +2347,8 @@ def cfb_candidates(a, sport="cfb"):
                     got = game_lines.feed_book(b, r) if r else None
                 except Exception:  # noqa: BLE001  no feed: that book adds nothing
                     got = None
-                if got:
-                    out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
+                if got:   # (its feed id last, kept on the rung for a ↻: curve_legs, scan_kalshi.college_again)
+                    out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2], game_lines.feed_id(b, r, yes)))
             return out
         on.lines, on.books = (lines, books) if kal else (lines, ex_books) if px else (None, None)
         # every book's board: a leg is as wide as the books that priced it, not Novig's book alone (Kalshi's and

@@ -153,7 +153,13 @@ def decimal_odds(text):
     signed = t.startswith(("+", "-"))
     written = not signed and s.endswith("x")
     if signed or (abs(v) >= 100 and not written):
+        # an American price is at least 100 either way: "-50" or "+0" is no price (12-14: "-50" read as 3.0x, "-1.5"
+        # as 67.7x, "+0" stopped on a division by zero)
+        if abs(v) < 100:
+            raise SystemExit(f"--payout {text!r}: an American price is +100 or more, or -100 or less (or give a decimal: 3.80x)")
         return 1 + v / 100 if v > 0 else 1 + 100 / abs(v)
+    if v <= 1:
+        raise SystemExit(f"--payout {text!r}: a decimal payout is above 1 (3.80x)")
     return v
 
 

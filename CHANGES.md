@@ -4,6 +4,44 @@
 
 
 
+## 2026-12-14 session (bug check, part 2: the findings left open, fixed)
+
+(Max, 12-14, on the bug check's open findings: "Yes. Fix all of this".)
+
+- **Novig's own book on a game line is walked to $1,000** (`scan.two_way`, `nv_side`; `game_lines.novig_nv`; the
+  Kalshi blend in `scan.refair`). Until now a game line took Novig's best bid on each side and the qty there, while
+  Kalshi's and Polymarket's books on the same line, and Novig's props (`novig.deep`), were walked (12-10: "look at
+  multiple price levels until at least $1,000 in liquidity has been accumulated"). With the top's qty, Novig weighed
+  next to nothing in `depth_fair` beside the exchanges' walked sizes. Now each side's `levels` from the feed's book
+  channel are walked (`depth.walk`), as `novig.deep` does a prop. The bid and ask are `depth.Px`, so the 5c rule still
+  reads the top. With no levels (the catalog, the feed down, `NOVIG_BOOK=0`), it is the top as before. The row
+  carries the walked book as `nvb`. This reaches the passes, the minute's refresh (`leg_refresh.price_line`), and ↻ on
+  a Novig leg (`scan.refair`, props too). Example: Over [50c x 20, 45c x 3,000] / Under [48c x 20, 40c x 3,000] was
+  0.5098 at qty 20. Now it is 0.5216 at qty 1,669, the same as a prop's row on those levels.
+  **This moves fair values on every Novig game line where the feed is live.**
+- **↻ on a college rung reads the rung's own books again, every board** (`scan.curve_legs` keeps the markets it
+  weighed as `curve.rx`; `builds.cfb_candidates`' `books` / `ex_books` return each market's feed id;
+  `scan_kalshi.college_again`'s `rung_books`, both branches). ProphetX's pass weighs Kalshi's and Polymarket's books
+  on a rung, but the ↻ read Kalshi's alone. A row from before `rx` falls back to Kalshi's by ticker, as before.
+- **College moneylines are read off each team's own market** (`scan.college_lines`). The first market listed used to
+  win, so team B could be priced off team A's No while B's own market was there.
+- **The worst-case devig leaves out the additive method where it goes to 0 or below** (`sgp.devig_worst`,
+  `devig_shares`; `server.js nvDevigWorst`, which shows the other books' prices). On a long shot at a wide price it
+  gave a negative chance, and `min()` took it. Exchange books could not reach this; Pinnacle's American prices
+  (soccer) could. `novig-kit/` is left alone (standalone, not used by the server).
+- **`--payout` refuses an impossible price** (`price.decimal_odds`, the `/nba-sgp-fv` skill). "-50" used to read as
+  3.0x and "-1.5" as 67.7x, and "+0" crashed. It now stops with a message. So does a decimal payout of 1 or less.
+
+New cases in the checks: `depth_check.py` (a game line walked: `two_way`, `nv_side`, `novig_nv`; no levels: the top),
+`kalshi_curve_check.py` (↻ on a rung off an exchange's own line, Kalshi's board and ProphetX's with Polymarket's book:
+the pass's value again; without the fix: 0.4279 against 0.3630 and 0.3447), `college_own_lines_check.py` (a
+moneyline off each team's own market, either listed first).
+
+**Checked:** all 104 check scripts and `nba_builds.py --check`: PASS. `notes_sync_check.js` and `server_speed_check.js`
+failed only when run six at a time (a shared port, timing under load), and pass alone. `python -m py_compile`.
+**Not checked:** the live feeds. How far game-line fair values move on real books is not measured;
+`python3 scripts/depth_report.py` on the server would show it.
+
 ## 2026-12-14 session (bug check: three checks failing, two off the live injury report)
 
 (Max, 12-14: "Run a full bug check, where things don't appear to be doing what we think they are.") Every

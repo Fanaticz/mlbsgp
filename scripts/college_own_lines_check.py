@@ -186,6 +186,23 @@ now = x["p"]
 err = scan_kalshi.college_again(c, argparse.Namespace(league="cbb", max_spread=0.05), [])
 check(err is None and x["p"] == now, "with that book gone wide the fair value stands, and nothing says the leg closed on Novig")
 
+# a moneyline is read off each team's own market, whichever the feed lists first (scan.college_lines; 12-14: the first
+# come stayed, so the other team's No priced a team whose own market was there)
+import game_lines  # noqa: E402
+ML_BOOKS = {"A-ML": (0.60, 0.62, 900), "B-ML": (0.36, 0.38, 900)}
+real_fb = game_lines.feed_book
+game_lines.feed_book = lambda b, r: ML_BOOKS[r["ticker"]]
+try:
+    mlk = next(k for k, v in scan.COLLEGE_OWN.items() if v[0] == "ml")
+    for order in (["A", "B"], ["B", "A"]):
+        got = {}
+        scan.college_lines("kalshi", {(mlk, x, None): {"ticker": x + "-ML"} for x in order}, {"Alpha": "A", "Beta": "B"}, got, game_lines)
+        ids = {k[1]: v["ex"]["kalshi"]["id"] for k, v in got.items()}
+        check(ids == {"Alpha": "A-ML", "Beta": "B-ML"} and all(len(v["books"]) == 1 for v in got.values()),
+              f"a moneyline off each team's own market, {order[0]}'s listed first ({ids})")
+finally:
+    game_lines.feed_book = real_fb
+
 print()
 if fails:
     print(f"{len(fails)} FAILED")
