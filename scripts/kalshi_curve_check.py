@@ -106,12 +106,12 @@ def main():
          "strike": 30.5, "description": "d", "volume": 1,
          "_feed": [([("kalshi", 0.56, 0.58, 3000)], {"kalshi": {"id": "K", "yes": True}}), ([("kalshi", 0.42, 0.44, 3000)], {"kalshi": {"id": "K", "yes": False}})]}
     t = scan.two_way(m)
-    check(abs(t["spread"] - 0.20) < 1e-9 and t["w"][0] <= 0.05 and 0.55 < t["p"][0] < 0.59,
-          f"Novig 45 / 65 on -30.5 with Kalshi 56 / 58: the leg's width on Kalshi's board is {t['w'][0]:.2f}, not Novig's {t['spread']:.2f}")
+    check(abs(t["nv_spread"] - 0.20) < 1e-9 and t["spread"] <= 0.05 and t["w"][0] <= 0.05 and 0.55 < t["p"][0] < 0.59,
+          f"Novig 45 / 65 on -30.5 with Kalshi 56 / 58: the leg's width is the books' {t['w'][0]:.2f} on every board, not Novig's {t['nv_spread']:.2f}")
     import inspect
     src_ = inspect.getsource(scan.cfb_candidates)
-    check('w = t["w"][i] if own_w and t.get("w") else t["spread"]' in src_ and 'getattr(on, "own_w", False)' in src_,
-          "the books' width is used on the other books' college boards (on.own_w); Novig's own keeps Novig's width")
+    check('w = t["w"][i] if t.get("w") else t["spread"]' in src_,
+          "a college leg is as wide as the books that priced it, on every board (12-14)")
 
     base, wide, poly = run("kalshi", False), run("kalshi", True), run("polymarket", True)
     curve = [c for c in wide if any(L.get("curve") for L in c["legs"])]

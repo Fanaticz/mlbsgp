@@ -2416,11 +2416,10 @@ def cfb_candidates(a, sport="cfb"):
                                 **{"from": "the race model, off the moneyline and total" + (f" (Polymarket's book {bk[0]:.0%} / {bk[1]:.0%})" if bk else "")})
             if L.get("xonly"):
                 # a line Novig doesn't list (or has one side of), off Kalshi's and Polymarket's own books on it
-                # (scan.college_own_legs): no Novig outcome (nv None, so the one-minute refresh and legFair leave it
-                # alone); college_again reads those books again on ↻ and the Bet
-                by = " and ".join(b.capitalize() for b in (L.get("fvb") or [])) or "the exchanges"
-                legs[-1].update(nv=None, src=(L.get("fvb") or ["kalshi"])[0] if len(L.get("fvb") or []) == 1 else "both",
-                                **{"from": f"{by}'s book on the line (no two-sided Novig book on it)"})
+                # (scan.college_own_legs): no Novig outcome (nv None). It carries no "from", so the one-minute refresh
+                # reads those books again by the markets in "ex" (legFair.js legKey, leg_refresh.price_line), as
+                # college_again does on ↻ and the Bet
+                legs[-1].update(nv=None, src=(L.get("fvb") or ["kalshi"])[0] if len(L.get("fvb") or []) == 1 else "both")
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"

@@ -101,7 +101,8 @@ ok(sp0["p"][1] > sp["p"][1] > 0.51, f"PHI -3.5: Novig alone {sp0['p'][1]:.4f}, w
 names = []
 f = scan.line_fair([scan.nv_side(sp0, 1), ("kalshi", 0.50, 0.52, 4000), ("polymarket", 0.51, 0.53, 2500)], 1.0, scan.KALSHI["spread"], names)
 ok(near(sp["p"][1], f[0]) and sorted(names) == ["kalshi", "novig", "polymarket"], "the one rule's own answer, all three counted")
-ok(sp["spread"] == sp0["spread"] and sp["ids"] == sp0["ids"] and sp["bids"] == sp0["bids"], "Novig's own book and ids are as they were")
+ok(sp["nv_spread"] == sp0["spread"] and sp["ids"] == sp0["ids"] and sp["bids"] == sp0["bids"], "Novig's own book and ids are as they were (its width kept as nv_spread)")
+ok(sp["spread"] == max(sp["w"]), "the line's width is the books' that priced it (12-14)")
 ml = got[0]
 ok(ml["ex"][1] == {"kalshi": {"id": "K-PHI", "yes": True}} and ml["ex"][0] == {"kalshi": {"id": "K-PHI", "yes": False}}, "the moneyline both ways round")
 ok(ml["p"][1] != plain[0]["p"][1] and ml["p"][0] != plain[0]["p"][0], "both sides of the moneyline priced with Kalshi's")
@@ -196,18 +197,21 @@ ok(fn == {"UNC": "North Carolina", "DUKE": "Duke"}, f"each team's name as Kalshi
 cg = [scan.two_way(m) for m in cms]
 ok(cg[1]["ex"][1] == {"kalshi": {"id": "KC-DUKE4", "yes": True}, "polymarket": {"id": "pc-unc-plus", "yes": False}}, f"DUKE -4.5 on both exchanges: {cg[1].get('ex')}")
 names = []
-f = scan.line_fair([scan.nv_side(base[1], 1), ("kalshi", 0.50, 0.52, 3000), ("polymarket", 0.51, 0.53, 2500)], 1.0, scan.KALSHI["spread"], names)
-ok(near(cg[1]["p"][1], f[0]) and len(names) == 3 and cg[1]["p"][1] != base[1]["p"][1], "the spread is the one rule's answer off all three")
+# Novig's book here is 6c wide: past the pass's 5c it does not count beside the exchanges (12-14; as a prop's, and the minute's refresh)
+f = scan.line_fair([scan.nv_side(base[1], 1), ("kalshi", 0.50, 0.52, 3000), ("polymarket", 0.51, 0.53, 2500)], scan.NV_LINE["max"], scan.KALSHI["spread"], names)
+ok(near(cg[1]["p"][1], f[0]) and sorted(names) == ["kalshi", "polymarket"] and cg[1]["p"][1] != base[1]["p"][1],
+   "the spread is the one rule's answer: the two exchanges', Novig's 6c book left out as on the refresh")
 ok(cg[0]["ex"][0] == {"kalshi": {"id": "KC-DUKE", "yes": False}} and cg[0]["p"] != base[0]["p"], "the moneyline with Kalshi's, UNC as Duke's No")
 ok(cg[2]["ex"][1] == {"kalshi": {"id": "KC-T150", "yes": False}} and cg[2]["p"] != base[2]["p"], "the total with Kalshi's")
 ok(cg[3]["ex"][0] == {"kalshi": {"id": "KC-TT", "yes": True}} and cg[3]["p"] != base[3]["p"], "Duke's team total with Kalshi's (the other lines, 12-9)")
 ok("ex" not in cg[4] and cg[4]["p"] == base[4]["p"], "a first-half total no exchange lists is Novig's alone")
 Lc = scan.ex_leg({}, cg[1], 1)
-ok(near(scan.ex_p(Lc, base[1], 1), f[0]), "a ↻ reads the same three (ex_p)")
+ok(near(scan.ex_p(Lc, base[1], 1), f[0]), "a ↻ reads the same books (ex_p)")
 import leg_refresh  # noqa: E402
-run = types.SimpleNamespace(max_spread=0.08, outcome=lambda sport, oid: (cms[1], 1))
+run = types.SimpleNamespace(max_spread=scan.NV_LINE["max"], outcome=lambda sport, oid: (cms[1], 1))   # the pass's limit on Novig's book, as the server runs both
 got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "ex": Lc["ex"], "kalshi": {"id": "KC-TT", "yes": True}}, run, 0.05)
-ok(got and near(got[0]["x"], f[0], 1e-5) and got[1] == "kalshi+novig+polymarket", f"the refresh reads the same three: {got}")
+ok(got and near(got[0]["x"], f[0], 1e-5) and got[1] == "kalshi+polymarket", f"the refresh reads the same books as the pass: {got}")
+run.max_spread = 0.08   # (the checks below read Novig's 6c book alone)
 got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "kalshi": {"id": "KC-DUKE4", "yes": True}}, run, 0.05)
 ok(got and got[1] == "novig", "a college leg with no ex is Novig's alone on the refresh, as on the pass")
 got = leg_refresh.price_line({"sport": "nhl", "nv": "SPREAD-1", "kalshi": {"id": "KC-DUKE4", "yes": True}}, run, 0.05)

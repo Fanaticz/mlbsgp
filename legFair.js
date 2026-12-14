@@ -87,7 +87,8 @@ function legKey(sport, L, row, i) {
   if (!STATS.has(st)) {
     const o = outcome(L);
     if (o) return `${sport}|o|${o}`;
-    const m = EX_SPORTS.has(sport) && EX_KINDS.test(st) ? exMarket(L) : '';
+    // (L.xonly: a college line with no Novig book, priced off the exchanges' own, 12-14: scan.college_own_legs)
+    const m = (EX_SPORTS.has(sport) || L.xonly === true) && EX_KINDS.test(st) ? exMarket(L) : '';
     return m ? `${sport}|o|${m}` : '';
   }
   const who = legPlayer(L, row, i);

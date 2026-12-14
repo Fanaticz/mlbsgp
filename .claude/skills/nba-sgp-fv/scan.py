@@ -533,6 +533,7 @@ def nhl_line_candidates(markets, d, a):
             continue
         opp = next(t for t in ev["teams"] if t != team)
         _, rows = novig.ladder(markets, nm)
+        kalshi_blend(nm, rows, a.max_spread, nhl=True)   # the one rule, as nhl_candidates (12-14: this board read Novig's book alone, so one skater leg had two fair values a pass)
         main = {s: main_line(v) for s in ("pts", "g", "ast")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
@@ -1418,12 +1419,23 @@ def two_way(m):
         # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
         # same rule; "ex": the market each side was read off, for the leg (ex_leg)
         nm = ([], [])
-        ps = [line_fair([nv_side(out, i)] + fd[i][0], 1.0, KALSHI["spread"], nm[i]) for i in (0, 1)]
+        # Novig's book counts inside the board's --max-spread, as on a prop (two_books) and on the minute's refresh
+        # (leg_refresh.price_line). Until 12-14 it counted here at any width, so a wide Novig book pulled a line the
+        # exchanges were tight on, on the pass and not a minute later.
+        ps = [line_fair([nv_side(out, i)] + fd[i][0], NV_LINE["max"], KALSHI["spread"], nm[i]) for i in (0, 1)]
         out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
         out["fvb"] = tuple(sorted(n) if f and n else ["novig"] for f, n in zip(ps, nm))   # the books each side counted, for the page's logos
         out["w"] = tuple(f[2] if f else out["spread"] for f in ps)   # each side's width as the books priced it (a tight exchange's where it carried the weight)
         out["ex"] = (fd[0][1], fd[1][1])
+        # "spread": the line's width as the books that priced it have it, the wider side's, on every board (Max, 12-14:
+        # "It shouldn't just use 'if Novig is tight'", "Making everything consistent"): a line Kalshi or Polymarket is
+        # tight on where Novig is wide is a leg on Novig's boards too. Novig's own width is kept as "nv_spread".
+        out["nv_spread"] = out["spread"]
+        out["spread"] = max(out["w"])
     return out
+
+
+NV_LINE = {"max": novig.MAX_SPREAD}   # how wide Novig's book may be to count beside the exchanges' on a game line: the pass's --max-spread (feed_blend, college_feed)
 
 
 FEED_KINDS = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over"}
@@ -1436,6 +1448,7 @@ def feed_blend(items, league, a, code=None):
     a game line on Novig's NFL and NHL boards was Novig's book alone. An exchange counts only while its feed is live
     and fresh and it lists the line itself (game_lines.feed_lines); with none, nothing is changed. code: Novig's
     team code as the exchanges' rows have it (NHL: NHL_TEAM). A game's teams are its moneyline's two names."""
+    NV_LINE["max"] = getattr(a, "max_spread", None) or novig.MAX_SPREAD
     try:
         import game_lines
         for b in game_lines.PRICED:   # a feed still starting (just after a redeploy) is waited for, as college_feed does
@@ -1503,15 +1516,17 @@ def ex_leg(L, t, i):
     return L
 
 
-def ex_p(L, t, i, names=None):
+def ex_p(L, t, i, names=None, width=None):
     """The fair value of side i of two_way's t for leg L now: Novig's book weighed with the exchanges' it was priced
     with on the pass (L["ex"], off their feeds), by the one rule. Novig's alone (t's own) where no feed has one.
     names, a list, is given the books counted (["novig"] where it is Novig's alone)."""
     xb = ex_books(L) if L.get("ex") else []
     got = []
-    f = line_fair([nv_side(t, i)] + xb, 1.0, KALSHI["spread"], got) if xb else None
+    f = line_fair([nv_side(t, i)] + xb, NV_LINE["max"], KALSHI["spread"], got) if xb else None
     if names is not None:
         names[:] = sorted(got) if f and got else ["novig"]
+    if width is not None:
+        width[:] = [f[2] if f else t["spread"]]   # the leg's width as those books have it (refair)
     return f[0] if f else t["p"][i]
 
 
@@ -1529,6 +1544,7 @@ def college_feed(a, sport="cbb"):
     An exchange counts only while its feed is live and fresh; its games are matched to Novig's by day and both
     teams (builds.college_match, as the exchanges' own college boards match them). None with no feed: nothing
     changes. A line an exchange does not list, or has no tight book on, is Novig's alone."""
+    NV_LINE["max"] = getattr(a, "max_spread", None) or novig.MAX_SPREAD
     try:
         import builds
         import game_lines
@@ -1746,7 +1762,7 @@ def line_width(t, a):
     book's board (a.own_w: ProphetX's NHL game lines, 12-14) the widest side as the books that priced it have it
     (two_way's "w": a tight Kalshi or Polymarket book on a line Novig is wide on makes it a leg, as on the college
     boards). Max, 12-14: "It shouldn't just use 'if Novig is tight'. We have a fair value list for this very reason"."""
-    return max(t["w"]) if getattr(a, "own_w", False) and t.get("w") else t["spread"]
+    return t["spread"]   # (two_way's: the books' width on every board since later on 12-14)
 
 
 def nv_side(t, i):
@@ -3211,7 +3227,7 @@ def cfb_candidates(a, listed=None):
                     # On Kalshi's college board a leg is as wide as the books that priced it (Max, 12-9: "novig's price
                     # shouldnt dictate kalshi's board"): Kalshi's tight book on a line Novig is wide on makes it a leg
                     # (two_way's "w", off the live feeds). Every other board: Novig's own width, as before.
-                    w = t["w"][i] if own_w and t.get("w") else t["spread"]
+                    w = t["w"][i] if t.get("w") else t["spread"]   # (every board since 12-14, Novig's own too)
                     # fvb: the books the leg's fair came from (Novig's, and Kalshi's or Polymarket's where their feeds
                     # counted), for the page's logos (server.js nvLegBooks). Until 12-12 a college leg carried none, so
                     # its logo showed only once the one-minute refresh had priced it: a leg on a slip a pass had just
@@ -3620,6 +3636,9 @@ def nba_team_candidates(d, by, a):
     ex = game_lines.exchanges(books=game_lines.PRICED) if items and os.environ.get("NBA_GAME_PM", "1") != "0" else []
     for b, why in game_lines.ERRORS.items():
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
+    # the moneyline and spread a game is admitted and sized by: off all three exchanges, as the legs are (12-14; a
+    # game with no tight Novig spread was left out whole though each leg is priced by the blend)
+    feed_blend(items, "nba", a)
     by_event = {}
     for m in items:
         by_event.setdefault(m["eventId"], []).append(m)
@@ -4381,8 +4400,12 @@ def refair(c, league, max_spread, where=None, read=None):
                 t = dict(t, p=(b[0], b[1]), spread=b[2])
         fvb = None
         if t and not b and L.get("ex"):   # a game line priced with Kalshi's or Polymarket's book on the pass (feed_blend): the same books again
-            fvb = []
-            t = dict(t, p=tuple(ex_p(L, t, k, fvb) if k == i else t["p"][k] for k in (0, 1)))
+            fvb, wd = [], []
+            NV_LINE["max"] = max(max_spread, NV_LINE["max"])
+            # the width too: the books' on the leg now, so a leg Novig has gone wide on is still read while an
+            # exchange is tight on it (12-14; it was held to Novig's own width and kept its old fair value)
+            t = dict(t, p=tuple(ex_p(L, t, k, fvb, wd) if k == i else t["p"][k] for k in (0, 1)))
+            t["spread"] = wd[0] if wd else t["spread"]
         elif t and not b and "fvb" in L:   # a game line on Novig's book alone (a college leg's logo, 12-12)
             fvb = ["novig"]
         if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:

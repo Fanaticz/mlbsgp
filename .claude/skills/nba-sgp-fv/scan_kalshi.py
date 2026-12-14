@@ -1541,8 +1541,12 @@ def college_again(c, a, read=None, memo=None):
     None, or why it can't be done."""
     memo = {} if memo is None else memo
     if ("where", a.league) not in memo:
-        memo[("where", a.league)] = scan.open_outcomes(a.league)
-    where = memo[("where", a.league)]
+        try:
+            memo[("where", a.league)] = scan.open_outcomes(a.league)
+        except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: the legs off the exchanges' own books still are (12-14)
+            print(f"Novig's {a.league} lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+            memo[("where", a.league)] = None
+    where, nv_down = memo[("where", a.league)] or {}, memo[("where", a.league)] is None
     old, n = [L["p"] for L in c["legs"]], 0
     kal = c.get("book") == "kalshi"   # Kalshi's board: a leg is as wide as the books that price it (Max, 12-9: "novig's price shouldnt dictate kalshi's board")
 
@@ -1550,8 +1554,8 @@ def college_again(c, a, read=None, memo=None):
         """(chance, width) of side k off Novig's book and the exchanges' (ex, off their feeds), by the one rule, as
         two_way prices it on the pass; Novig's alone (its own width) with no exchange book."""
         xb = scan.ex_books({"ex": ex}) if ex else []
-        f = scan.line_fair([scan.nv_side(t, k)] + xb, 1.0, scan.KALSHI["spread"]) if xb else None
-        return (f[0], f[2] if kal else t["spread"]) if f else (t["p"][k], t["spread"])
+        f = scan.line_fair([scan.nv_side(t, k)] + xb, max(a.max_spread, scan.NV_LINE["max"]), scan.KALSHI["spread"]) if xb else None
+        return (f[0], f[2]) if f else (t["p"][k], t["spread"])   # the books' width on every board (12-14), as the pass
     def own_now(ex):
         """(chance, width) of a line off the exchanges' own books it was read off on the pass (scan.college_own_legs),
         now; None where none is tight, or none has size."""
@@ -1580,6 +1584,8 @@ def college_again(c, a, read=None, memo=None):
             # a Kalshi rung Novig doesn't price (scan.curve_legs): Novig's line it was moved from, read again (with the
             # exchanges' books the pass read on it), moved along the same curve, and weighed with Kalshi's own book on
             # the rung now (scan.curve_blend)
+            if nv_down:
+                continue   # Novig not read: the fair value stands
             if cv["nv"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
             m, k = where[cv["nv"]]
@@ -1607,6 +1613,8 @@ def college_again(c, a, read=None, memo=None):
             # no tight book now, or the game had none, the fair value stands.
             if not rc.get("ml"):
                 continue
+            if nv_down:
+                continue   # Novig not read: the fair value stands
             if rc["ml"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
             m, k = where[rc["ml"]]
@@ -1626,11 +1634,22 @@ def college_again(c, a, read=None, memo=None):
             continue
         if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
             continue
-        if L["nv"] not in where:
+        if nv_down:
+            t = None
+        elif L["nv"] not in where:
             return "a leg is no longer open on Novig (the game has started or the line closed)"
-        m, k = where[L["nv"]]
-        t = scan.two_way(m)
+        else:
+            m, k = where[L["nv"]]
+            t = scan.two_way(m)
         if not t:
+            # Novig not read, or one side of its book empty: the exchanges' books the pass read on the leg, alone
+            # (12-14; the leg kept its old fair value, and the Bet was refused once that was 20 minutes old)
+            got = own_now(L.get("ex")) if not L.get("tie_loses") else None
+            if got and got[1] <= max(a.max_spread, L.get("width") or 0) + 1e-9:
+                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], read_at=time.time())
+                n += 1
+                if read is not None:
+                    read.append(i)
             continue
         pk, w = books_on(t, k, L.get("ex"))   # a CBB main line: Kalshi's and Polymarket's books again too (scan.college_feed)
         if L.get("tie_loses"):

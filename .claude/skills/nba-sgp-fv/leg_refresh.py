@@ -209,6 +209,8 @@ def price_line(leg, run, kalshi_spread):
                 got = None
             if got:
                 books.append((src,) + ((got[0], got[1]) if e.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],))   # size: weighed, as a prop's
+    if sport in COLLEGE and not nv and not any(x and len(x) > 3 and x[3] is not None and x[3] >= book_util.THIN for x in books):
+        return None   # a college line with no Novig book (scan.college_own_legs): only off a book with size, as the pass
     names = []
     f = scan.line_fair(books, run.max_spread, book_util.ftd_spread(leg.get("stat"), kalshi_spread), names)   # (the first TD: 10c, as the pass)
     if not f or not 0 < f[0] < 1:

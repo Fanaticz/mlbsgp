@@ -3,6 +3,76 @@
 
 
 
+## 2026-12-14 session (one fair value rule on every board, Novig's own too: the deep dive)
+
+(Max, 12-14, on the list below of what was found and left: "Making everything consistent besides where we use pinny. I
+feel like we have a lot of stuff like this. Do a deep dive.") Two more reads of the code: Novig's own boards, and
+every path that prices a leg again (the minute's refresh, ↻, the Bet). What was changed:
+
+Novig no longer needed on the other books' boards:
+- **A college game Novig doesn't list** is built (`scan.college_stubs`): a stand-in with no bid on anything, off the
+  board's own game (ProphetX's, Polymarket's: a start time is needed, and Kalshi's ticker has the day alone), so its
+  legs are the exchanges' own lines. `builds.cfb_candidates` drops a slip made twice. Teams are named by the book's codes.
+- **Novig's catalog not read** (`builds.nv_fetch`, `nv_catalog`): the NBA, NFL, NHL and game-line passes on Kalshi,
+  Polymarket and ProphetX go on off the other exchanges' books. They stopped whole before; only NHL teammates went on.
+- **`builds.pick_leg`**: a player Novig doesn't list gets his second (alt) line, the next priced milestone nearest even.
+- **`builds.shift_leg`**: Novig's line above is priced by the one rule (`two_books`, with Kalshi's and Polymarket's
+  feeds on that line), not Novig's book alone.
+- **`builds.candidates`**: a player with no Novig points ladder and no book on the board's points lines is ranked by
+  his own priced points leg, not left out whole (ProphetX's shared builds).
+- **`scan_kalshi.college_again`** (↻, the Bet): Novig's catalog not read, or one side of its book empty: the leg is
+  read off the exchanges' books the pass used. The width is the books' on Polymarket's board too.
+- A college leg with no Novig book carries no "from" now, so **the minute's refresh reads it** (`legFair.js legKey`
+  keys it by its exchange market; `leg_refresh.price_line` needs a book with size on it, as the pass).
+
+The same rule on Novig's own boards:
+- **A game line's width is the books' that priced it** (`scan.two_way`: "spread" is now the blend's, Novig's own kept
+  as "nv_spread"). Novig's NFL, NHL, college and NBA Team boards held a line to Novig's own width, so a line Kalshi or
+  Polymarket is tight on where Novig is wide was no leg. `own_w` is gone: every board reads one width.
+- **Novig's book counts in a game line's blend only inside --max-spread** (`scan.NV_LINE`), as on a prop and on the
+  minute's refresh. On the pass it counted at any width, so a wide Novig book pulled a line the exchanges were tight
+  on, and the same leg read differently a minute later.
+- **`scan.refair`** (Novig's ↻): a game line's width is the books' now, so a leg Novig has gone wide on is still read.
+- **Novig's NHL lines board** (`scan.nhl_line_candidates`): the skater's leg by the one rule (`kalshi_blend`). It was
+  Novig's book alone there and blended on the NHL board, so one leg had two fair values a pass.
+- **Novig's NBA Team board**: the moneyline and spread a game is admitted by are off all three exchanges (`feed_blend`).
+
+Found and NOT changed:
+- Double-doubles: the 10+ lines a double-double is held to are Novig's book alone on Novig's board (`scan.dd_hold`,
+  `price.dd_parts`), and Kalshi's top of book alone on ↻ (`scan_kalshi.dd_again`, `held_again`). The minute's refresh
+  writes the market's value over the pass's reconciled one.
+- A shifted leg ("from" a Novig line: `shift_leg`, `scan.shifted`) and a rung moved along the curve are never read by
+  the minute's refresh, only on ↻ or the Bet.
+- Novig's NBA Team game-line legs are not read again by `scan.refair` (they carry `src`).
+- The NFL first-half moneyline on Novig's board is Novig's alone (`FEED_KINDS` has no MONEY_1H; the exchanges' is
+  three-way). A Novig prop row with one side empty is skipped on Novig's boards (it can't be asked there anyway).
+- `feed_blend` and `college_feed` read the live feeds only: a feed down, a game line is Novig's alone, with no REST read.
+- A full refresh run with Novig unread prices legs off the exchanges alone, a thin book with nothing to hold it.
+- The second threes line allows a Novig book to 8c (`alt_spread`) and the refresh 5c, so it gets no live read.
+- Three-leg joints: `legFair.js` and the scanners differ on a slip with no `rs`, and on the cap at the least likely leg.
+- ProphetX's NHL game-line and saves slips are still Novig's list of games; its two-way 1H moneyline is Novig's only.
+- Width limits that differ by design or by accident, listed for a decision: first TD 10c, soccer three-way 8c, NFL
+  carries ladder 8c, the college model's fit a literal 5c, the wide boards 12c.
+- `rules.py`'s note on `book_spread` ("ProphetX's own book where Novig's is not tight") is out of date: it is how wide
+  Kalshi's and Polymarket's books may be on ProphetX's NFL and NHL boards. ProphetX's book prices nothing.
+- No sportsbook, Pinnacle or ProphetX book was found in any fair value outside soccer and tennis.
+
+**Checked:** `builders_snapshot_check.py` after `--update` (4,279 slips; the only change is Novig's NHL lines board,
+117 to 121 slips, each skater leg now Kalshi's book too), `college_own_lines_check.py` (a game Novig doesn't list:
+2 slips on another book, none on Novig's), `kalshi_curve_check.py` and `feed_lines_check.py` (three expectations
+changed to the new rule: the books' width; a 6c Novig book left out of the blend on the pass as on the refresh),
+`cbb_lines_check.py`, `h1_ml_check.py`, `px_builds_check.py`, `nba_feed_check.py`, `nba_unders_check.py`,
+`nba_astpts_check.py`, `nba_builds.py --check`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nba_q1_check.py`,
+`line_key_check.py`, `nhl_saves_check.py`, `nhl_tonight_check.py`, `soccer_goals_check.py`, `tennis_board_check.py`,
+`depth_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `requote_price_only_check.py`, `scanner_main_check.py`,
+`scope_check.py`; `leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `nfl_compare_e2e.js`,
+`soccer_compare_e2e.js`, `kalshi_group_e2e.js`, `fetch_pm_check.js`, `bet_books_e2e.js`, `notes_sync_check.js`,
+`flag_carry_check.js`, `server_speed_check.js`, `novig_live_server_check.js`. `book_prices_check.js` fails ("two
+players on a slip: each leg its own player's books") and fails the same on `main` before any of this.
+**Not checked:** anything live. No check drives a Novig outage through a whole pass, `shift_leg` with a feed up, the
+NBA Team board's `feed_blend` (whether Novig's team codes match the feeds' is not known: no match changes nothing), or
+how many more slips Novig's boards ask now that a line's width is the books'.
+
 ## 2026-12-14 session (a leg with no Novig book: off Kalshi's and Polymarket's own, on every board that had the gap)
 
 (Max, 12-14, on the two ProphetX CBB fixes below, which still needed a tight Novig line in the game: "We keep having
