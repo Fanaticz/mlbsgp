@@ -3748,6 +3748,37 @@ function nvCloseOf(entries) {
   return { p: had.reduce((t, b) => t + w(b) * b.close.p, 0) / had.reduce((t, b) => t + w(b), 0), at: last.close.at, legs };
 }
 const nvLegsOfRow = row => (row && Array.isArray(row.legs) ? [{ stake: 1, legs: row.legs.map(L => ({ text: nvLegText(L), p: L.p })) }] : []);
+// My bets' "now", leg by leg, at the same reads the boards show (Max, 12-14: "I'm getting a lot of bad Down EV movement").
+// The review (scan.py / scan_kalshi.py --review) reads each leg again itself: Novig's off its catalog, the top of its
+// book, where the boards and the Bet price a Novig leg off each side walked to $1,000 (depth.py, 12-10) and the
+// minute's refresh (leg_refresh.py) blends the three exchanges the same way. A bet's fair value when bet was the
+// board's, so its move to "now" was partly the change of ruler. Here each leg the boards have a read of in the last
+// LEG_LIVE_MAX_S (the minute's refresh, or a board's own newer read) takes that read, and the slip's joint is moved to
+// it as the boards move a row (legFair.moveJoint, at the r the review's joint implies). A leg with no such read keeps
+// the review's. The fair value when bet (j0) is the review's: the same r, so it stands. null: nothing to change.
+// LEG_REFRESH=0 or a stale refresh: the review alone, as before.
+function nvOpenLegsLive(league, row, got) {
+  if (process.env.LEG_REFRESH === '0' || !row || !Array.isArray(row.legs) || !got || !Array.isArray(got.legs) || got.legs.length !== row.legs.length) return null;
+  const sport = nvLegSport(league);
+  if (!sport) return null;
+  const nowS = Date.now() / 1000;
+  if (!NV_LEGLIVE.at || !(nowS - Number(NV_LEGLIVE.at) <= LEG_LIVE_MAX_S)) return null;
+  let idx;
+  try { idx = nvLegIdx(); } catch (_) { return null; }
+  const old = got.legs.map(g => Number(g && g.p)), now = old.slice(), took = [];
+  row.legs.forEach((L, i) => {
+    if (!L || L.from != null || L.src === 'held') return;
+    let k = '';
+    try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { return; }
+    const e = k && (idx.get(k) || {})[LEG_FAIR.keySide(k, L)];
+    if (!e || !(e.p > 0 && e.p < 1) || !(nowS - Number(e.at) <= LEG_LIVE_MAX_S)) return;
+    if (Math.abs(e.p - old[i]) > 1e-9) { now[i] = e.p; took.push(i); }
+  });
+  if (!took.length || !old.every(p => p > 0 && p < 1)) return null;
+  const j = LEG_FAIR.moveJoint(Object.assign({}, row, { j: got.j }), old, now);
+  if (!(j > 1e-6 && j < 1 - 1e-6)) return null;
+  return { j, legs: got.legs.map((g, i) => (took.includes(i) ? Object.assign({}, g, { p: now[i], read: true, live: true }) : g)), took };
+}
 async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcode's account (kalshiOk): its own positions, in its own book
   const now = Date.now(), items = [];
   // every board's rows, to find a bet's slip as the boards have it now
@@ -3907,6 +3938,9 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
   return { now, kalshi, poly, bets: items.map(it => {
     const got = it.got;
     const fresh = !it.begun && got && got.j >= 0 && got.j <= 1 && Array.isArray(got.legs);
+    // (the legs the boards have a newer read of: at that read, the joint moved with them)
+    const lv = fresh && !got.note && !got.held ? nvOpenLegsLive(it.board, it.row, got) : null;
+    const gj = lv ? lv.j : fresh ? got.j : null, gl = lv ? lv.legs : fresh ? got.legs : null;
     // not priced again: the newest copy of the same slip on any board, where it is ten minutes newer than this one's
     const nb = !fresh && !it.begun && it.row ? newestOf.get(slipSig(it.row)) : null;
     const newer = nb && nb.row !== it.row && (nb.row.at || 0) > (it.row.at || 0) + 600 ? nb : null;
@@ -3915,11 +3949,11 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const close = it.begun && row && !it.no ? it.close : null;
     // today's fair value, the close of a bet whose game has started, or the row's as it was last priced
     // (a note saved without its legs: the fair value it was bet at)
-    const p = fresh ? got.j : close ? close.p : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
+    const p = fresh ? gj : close ? close.p : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
     // (legs with the same words, two teammates' "25+ points": each is named as the label names it, "Maxey 25+ points")
     const parts = row && Array.isArray(row.legs) ? String(it.label || row.label || '').split(' · ') : [];
     const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
-    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
+    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && gl[i] ? gl[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && gl[i] && gl[i].read), live: !!(fresh && gl[i] && gl[i].live) || undefined }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
     const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? (it.pk ? 'synced from Pikkit' : 'from the tracker\'s ' + (it.pic ? 'picture' : 'export')) + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : (it.book === 'kalshi' || it.book === 'polymarket') && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'

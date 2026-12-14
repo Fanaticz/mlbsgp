@@ -153,6 +153,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
+| My bets' fair value now at the boards' live leg reads (`server.js nvOpenLegsLive`) | `node scripts/open_bets_live_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
 | The other books' prices under a leg (`server.js nvLegNotes`, `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkPace`'s read-ahead, `nvPkLineRound`; `public/utils/legbooks.js`) | `node scripts/pk_game_lines_check.js` (every sport's game lines: the words, shared slips, one pick a game, each side the right way round), `node scripts/book_prices_check.js` (no fair value, EV or stake moves with made-up book prices; the line on the page; `fvb` lists no sportsbook; the read-ahead's share of Pikkit's budget; fewer asks a player; one slip across players and its fallback; about a minute), `node scripts/pikkit_sync_check.js` |
 | Pikkit's soccer bets and NHL pairs matched to the boards' slips and flags (`server.js nvSoccerSame`, `nvPairSig`, `nvExportRowBy`) | `node scripts/soccer_bets_check.js` |

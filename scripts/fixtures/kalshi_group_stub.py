@@ -28,6 +28,8 @@
 #                                STUB_LEGFV (a file, {key: {side: p}}), leg_fv.json is written with those of its legs
 #                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait).
 #                                While STUB_LOG + ".leghang" is there, a run writes nothing and hangs (the refresh gone stale).
+#   --review (with STUB_REVIEW)  (scripts/open_bets_live_check.js) each row as sent: its joint and its legs as they came
+#                                (the catalog's read here is the row's own), and its fair value when bet at its r (j0)
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 # Every run logs the NV_HOLD_FILE it was given (hold), the NV_POLY_ROOM (room: an Auto-scan Polymarket pass) and when it began (t) (scripts/fetch_pm_check.js: the scans make
@@ -200,5 +202,15 @@ elif script == "leg_refresh.py" and "--once" in args:
     time.sleep(float(os.environ.get("STUB_LEGSECS") or 0))   # a slow run: the server must not start another meanwhile
     print(json.dumps({"type": "done", "legs": len(watch), "priced": len(legs), "props": len(legs), "lines": 0,
                       "left": len(watch) - len(legs), "started": 0, "seconds": 0.01, "timed_out": False, "errors": []}))
+elif "--review" in args and os.environ.get("STUB_REVIEW"):
+    rows = json.load(sys.stdin)
+    note(review=[c.get("key") for c in rows])
+    out = []
+    for c in rows:
+        o = {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": True} for L in c["legs"]], "at": time.time()}
+        if c.get("was"):   # the same r at the legs when bet: a two-leg row's joint scaled as scan.was_joint's own would be close enough here
+            o["j0"] = c["j"] * c["was"][0] * c["was"][1] / (c["legs"][0]["p"] * c["legs"][1]["p"])
+        out.append(o)
+    print(json.dumps(out))
 else:
     print("{}")

@@ -4,6 +4,35 @@
 
 
 
+## 2026-12-14 session (My bets: each leg at the boards' live read, not Novig's top of book)
+
+(Max, 12-14: "I'm getting a lot of bad Down EV movement", with My bets sorted by Biggest EV moves: Gafford 8+ REB ·
+2+ BLK +5.4% when bet to -7.0%, Kris Murray, Jaylen Warren, nearly every bet a point or two down.)
+
+**What was different.** My bets' "now" came from the review (`scan.py --review` → `refair`), which reads each Novig leg
+off Novig's catalog (`open_outcomes` asks with no market type, so it is always the REST catalog, never the feed) and
+prices it off the top of the book (`two_way`: the best bids). The boards, the minute's refresh (`leg_refresh.py`,
+`novig.ladder` → `novig.deep`) and the Bet price the same leg off each side walked to $1,000 (`depth.py`, 12-10). A
+bet's fair value when bet is the board's, so its move to "now" carried the change of ruler as well as the market's move.
+On a thin market (blocks, a low milestone) the top and the $1,000 walk can sit a few cents apart.
+
+**Now.** `server.js nvOpenLegsLive`: after the review, each leg the boards have a read of in the last `LEG_LIVE_MAX_S`
+(the minute's refresh, or a board's newer read: `nvLegIdx`) takes that read, and the joint is moved to it at the r the
+review's joint implies (`legFair.moveJoint`, as every board moves a row). A leg with no such read keeps the review's.
+The fair value when bet at today's r (`p0r`, the review's `j0`) is at the same r, so it stands. The leg carries
+`live: true`. A college or soccer Kalshi row (`held`, `note`), a started game, `LEG_REFRESH=0` or a stale refresh:
+the review alone, as before.
+
+`scripts/fixtures/kalshi_group_stub.py`: `--review` answers each row as sent, with `STUB_REVIEW` only (before, it
+answered `{}`, and the other checks rely on that). New check `scripts/open_bets_live_check.js`.
+
+**Checked**: `node scripts/open_bets_live_check.js` (PASS: a note's leg at the refresh's 0.30, not the review's
+0.410, the joint 0.2852 at r 0.87; `LEG_REFRESH=0` the review's alone), `node scripts/bet_books_e2e.js`,
+`node scripts/leg_refresh_e2e.js`, `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`,
+`node scripts/fetch_pm_check.js` (all PASS).
+**Not checked**: how much of tonight's drops this accounts for. This environment can't reach Novig or the server, so
+the size of the top-versus-$1,000 gap on Max's legs was not measured. The rest of a drop is the legs' own move.
+
 ## 2026-12-14 session (paper account: stakes on the edge the close confirms, props 12 h out, expected at the close)
 
 (Max, 12-14: "review the paper trader, update any rules you think to make it better. i would think ROI would be closer
