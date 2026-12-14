@@ -4,6 +4,39 @@
 
 
 
+## 2026-12-14 session (one rule for every leg: Novig's book walked to $1,000 on game lines and every re-read too)
+
+(Max, 12-14, after the My bets fix below: "Every. FV. Should. Always. Use. Same. Rule. (Besides pinny)".)
+
+Went through every place a Novig book becomes a leg's fair value. Props on a pass and on the minute's refresh
+(`novig.ladder` → `novig.deep`) were walked to $1,000; Kalshi's and Polymarket's books everywhere were too. Two places
+were still on the top of Novig's book:
+- `scan.two_way`: Novig's own book on every game line (every board's spreads, totals, team totals, moneylines,
+  quarters and halves, `game_lines.py`, `builds.py`, `leg_refresh.price_line`, `scan_kalshi`'s line reads), and every
+  leg `scan.refair` reads again (a ↻ that reads its legs, My bets' review). Now, where the outcomes carry the live
+  feed's levels (the book channel), each side is walked to $1,000 (`depth.walk`) and the bids are `depth.Px` with the
+  top kept: the fair value and the weight (the contracts walked) off the walk, "spread" and the 5c rule off the top,
+  as a prop's row has it. `nv_side` keeps the other side's top on its ask (it was a plain float, so `depth.width`
+  would have read a walked ask against a top bid). `refair`'s Novig book for `two_books` is two_way's own now (it
+  read the top bids off the outcomes itself).
+- `scan.review` (My bets): read the REST catalog (`open_outcomes` asks with no market type, which the feed can't
+  answer), so the top of the book only. Now each row's legs off the feed (`novig.live_where`, with levels) where it
+  watches them all, else the catalog as before.
+With the feed down, the catalog gives the top alone and those legs stay on the top: the boards' own fallback.
+
+Not changed: Pinnacle (soccer, tennis), as Max said. Kalshi's REST read with its feed stale (`scan_kalshi.kalshi_now`)
+is the top, the same fallback every book has.
+
+**Checked**: `python3 scripts/depth_check.py` (new: a Novig total with $10 at the top of its Over and $1,000+ 4c lower
+reads Over 0.495 walked, 0.515 at the top; width 3c off the top; `nv_side`'s ask keeps its top; no levels: the top as
+before), `feed_lines_check`, `leg_fair_check.py`, `leg_refresh_check`, `requote_price_only_check`,
+`builders_snapshot_check`, `cbb_lines_check`, `line_key_check`, `nba_q1_check`, `college_own_lines_check`,
+`h1_ml_check`, `kalshi_curve_check`, `scope_check`, `kalshi_game_lookup_check`, `px_builds_check`, `nhl_saves_check`,
+`soccer_goals_check`, `novig_live_check`, `scanner_main_check`, `open_bets_live_check.js`, `leg_refresh_e2e.js`,
+`leg_fair_e2e.js` (all PASS). `nfl_q1_check.py` hangs here on a Novig read the network blocks, on main as well.
+**Not checked**: against Novig's live book. Game lines on every board will move by however far the top and the $1,000
+walk sit apart on Novig's book; not measured.
+
 ## 2026-12-14 session (My bets: each leg at the boards' live read, not Novig's top of book)
 
 (Max, 12-14: "I'm getting a lot of bad Down EV movement", with My bets sorted by Biggest EV moves: Gafford 8+ REB ·

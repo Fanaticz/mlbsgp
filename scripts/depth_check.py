@@ -174,5 +174,21 @@ ok(got and got[3] == "polymarket" and got[0] > 0.78 and got[1] < 0.22, f"two_boo
 ok(depth.levels_to([(0.84, 40), (0.10, 2000)]) == [[0.84, 40.0]], "levels_to: the far level not kept either")
 ok(len(depth.levels_to(bids_of(IJ_NO))) == 8, "... Isaiah Joe's No, 12.5c deep, all kept")
 
+# --- one rule on every leg (Max, 12-14: "Every. FV. Should. Always. Use. Same. Rule."): a Novig game line, and a leg a
+# refresh or My bets reads again (scan.two_way, refair), walked to $1,000 where the feed gave the levels, as a prop is
+GL = {"description": "A @ B", "strike": "220.5", "volume": 0, "marketId": "m1",
+      "outcomes": [{"outcomeId": "o", "name": "Over", "bid": {"price": "0.50", "qty": 20}, "levels": [[0.50, 20], [0.46, 3000]]},
+                   {"outcomeId": "u", "name": "Under", "bid": {"price": "0.47", "qty": 3000}, "levels": [[0.47, 3000]]}]}
+t = scan.two_way(GL)
+y, n = depth.walk(GL["outcomes"][0]["levels"]), depth.walk(GL["outcomes"][1]["levels"])
+want = sgp.devig_worst(1 - n[0], 1 - y[0])
+ok(t and near(t["p"][0], want[0]) and near(t["p"][1], want[1]), f"two_way: each side walked to $1,000 as a prop's row is ({t and t['p']}, want {want})")
+ok(t and near(t["spread"], 0.03), f"... its width the top's, 3c, for the 5c rule ({t and t['spread']})")
+sd = scan.nv_side(t, 0)
+ok(sd and near(depth.width(sd[1], sd[2]), 0.03) and near(float(sd[2]), 1 - n[0]), f"nv_side: the ask walked, the top kept for width ({sd})")
+ok(t and near(t["qty"], min(y[1], n[1]), 0.01), f"... its weight the contracts walked ({t and t['qty']})")
+top = scan.two_way(dict(GL, outcomes=[{k: v for k, v in o.items() if k != "levels"} for o in GL["outcomes"]]))
+ok(top and near(top["p"][0], sgp.devig_worst(0.53, 0.50)[0]), f"two_way with no levels (the catalog, a feed down): the top, as before ({top and top['p']})")
+
 print(f"\n{'ALL DEPTH CHECKS PASS' if not BAD else f'{len(BAD)} DEPTH CHECK(S) FAILED'}")
 sys.exit(1 if BAD else 0)

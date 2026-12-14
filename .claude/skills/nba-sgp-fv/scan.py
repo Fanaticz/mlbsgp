@@ -1408,10 +1408,18 @@ def two_way(m):
         qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
     except (KeyError, TypeError, ValueError):
         qty = None
+    # One rule for every leg (Max, 12-14: "Every. FV. Should. Always. Use. Same. Rule."): where the live feed's book
+    # channel gave the outcomes' levels, each side is walked to $1,000 (depth.py), as a prop's row is (novig.deep) and
+    # as Kalshi's and Polymarket's books are. Until 12-14 a Novig game line, and every leg a refresh or My bets read
+    # again here, was the top of Novig's book alone. The bids are Px: the 5c rule and "spread" stay on the top.
+    w0, w1 = depth.walk(o[0].get("levels")), depth.walk(o[1].get("levels"))
+    if w0 and w1:
+        b0, b1 = depth.Px(round(w0[0], 4), b0), depth.Px(round(w1[0], 4), b1)
+        qty = round(min(w0[1], w1[1]), 2)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
-    f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
-    out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
+    f0, f1, _, _ = line_fair([nv_side({"bids": (b0, b1)}, 0)], 1.0, 0.0)
+    out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - depth.top(b1) - depth.top(b0),
            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
            "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"])}
     fd = m.get("_feed")
@@ -1768,7 +1776,8 @@ def line_width(t, a):
 def nv_side(t, i):
     """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask, what is
     bid on its thinner side), the ask being 1 - the other side's bid. None without t."""
-    return ("novig", t["bids"][i], 1 - t["bids"][1 - i], t.get("qty")) if t else None
+    # (the ask keeps the other side's top, turned round: the 5c rule reads the top of the book, depth.width)
+    return ("novig", t["bids"][i], depth.Px(1 - float(t["bids"][1 - i]), 1 - depth.top(t["bids"][1 - i])), t.get("qty")) if t else None
 
 
 def nfl_slate(a, game):
@@ -4378,13 +4387,10 @@ def refair(c, league, max_spread, where=None, read=None):
             # 0.310 on the pass and 0.394 on the refresh). two_way checked both bids are there.
             # And what is bid on its thinner side, as novig.quote has it on the pass: without it Novig's book
             # counted in full on the refresh and by its depth on the pass (12-5, "I want everything to be the same").
-            o = m["outcomes"]
-            try:
-                qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
-            except (KeyError, TypeError, ValueError):
-                qty = None
-            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": qty,
-                  "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
+            # (two_way's bids: each side walked to $1,000 where the feed gave the levels, the top kept for the 5c rule;
+            # its qty the contracts walked, else what is bid at the top: the same Novig book the boards price, 12-14)
+            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": t.get("qty"),
+                  "bid": t["bids"][0], "ask": nv_side(t, 0)[2]}
             b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"]),
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:
@@ -4470,13 +4476,28 @@ def review(rows, league, max_spread):
     and the joint rebuilt as a refresh would (refair). One answer a row, in order:
     {"key", "j", "legs": [{"p", "read"}], "at"}, or {"key", "why"} where it can't
     be priced now (its game has started, a line has closed)."""
-    try:
-        where = open_outcomes(league)
-    except Exception as e:  # noqa: BLE001  Novig not read: every row says so
-        return [{"key": c.get("key"), "why": f"Novig's lines could not be read: {e}"} for c in rows]
+    # Each row's legs off Novig's live feed where it watches them all, with each side's levels, so a leg is walked to
+    # $1,000 as the boards price it (12-14: the catalog gives the top of the book alone); else one catalog pull.
+    cat = {}
+
+    def where_of(c):
+        try:
+            w = novig.live_where([L["id"] for L in c["legs"]])
+        except Exception:  # noqa: BLE001  the feed not read: the catalog
+            w = None
+        if w:
+            return w
+        if "w" not in cat:
+            cat["w"] = open_outcomes(league)
+        return cat["w"]
     out = []
     for c in rows:
         read = []
+        try:
+            where = where_of(c)
+        except Exception as e:  # noqa: BLE001  Novig not read: the row says so
+            out.append({"key": c.get("key"), "why": f"Novig's lines could not be read: {e}"})
+            continue
         try:
             why = refair(c, league, max_spread, where, read)
         except Exception as e:  # noqa: BLE001  a saved row missing a field
