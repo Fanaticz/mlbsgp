@@ -42,14 +42,5 @@ ok(B.farAt === NOW - 11 * 60e3 && !B.farTry, 'a whole pass run to its end counts
 B = { farAt: NOW - 30 * 60e3, farTry: 0 };
 nvFarEnd(B, true);
 ok(B.farAt === NOW - 30 * 60e3, 'a near pass run to its end leaves the last whole pass alone');
-// The whole pass comes round before the slips age off the board (Max, 12-13: "Why time out", Monday's games 42m old).
-const NVF = src.match(/const NV_FAR_MS = [^\n]*\n/)[0] + src.match(/const NV_FAR_SPARE_MS = [^\n]*\n/)[0] + src.match(/const nvFarMs = [^\n]*\n/)[0];
-const farFor = (env, oldH) => { const save = { ...process.env }; Object.assign(process.env, env); for (const k of ['NV_FAR_MIN', 'NV_FAR_SPARE_MIN']) if (!(k in env)) delete process.env[k];
-  const f = new Function(NVF + '; return nvFarMs;')()(oldH); process.env = save; return f; };
-ok(farFor({}, 1) === 40 * 60e3, 'slips shown for 1 hour: a whole pass every 40 minutes, not 90');
-ok(farFor({}, 3) === 90 * 60e3, 'slips shown for 3 hours: every 90 minutes, as before');
-ok(farFor({ NV_FAR_MIN: '90' }, 1) === 90 * 60e3, 'NV_FAR_MIN set: it is used as it is');
-p = nvNearPlan(NOW - 41 * 60e3, g(13, 21), NOW + 48 * H, NOW, NEAR, farFor({}, 1));
-ok(p.whole, "Sunday 10:35 PM, Monday's games 13 and 21 hours out, whole pass 41 min ago: the whole window (it rested before)");
 console.log(fails ? `${fails} NOVIG NEAR CHECK(S) FAILED` : 'ALL NOVIG NEAR CHECKS PASS');
 process.exit(fails ? 1 : 0);

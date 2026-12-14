@@ -3,6 +3,16 @@
 
 
 
+## 2026-12-14 session (Novig Auto-scan: the 90-minute whole pass back)
+
+(Max, 12-14, on the 40-minute whole pass below: "I actually like the first rule")
+
+- `server.js`: `nvFarMs` and `NV_FAR_SPARE_MIN` taken out; a whole pass is every `NV_FAR_MIN` (90) minutes again, so
+  games 8+ hours out still come off the board for part of each 90 minutes (their slips age off at 1 hour). The Scanner's
+  "none in 8h" line stays. `scripts/novig_near_check.js`: the four lines for the 40 minutes taken out.
+
+Checked: `node scripts/novig_near_check.js`, `node scripts/sunday_windows_check.js`, server.js parses. Not checked: live.
+
 ## 2026-12-14 session (Novig Auto-scan: later games aged off the board)
 
 (Max, 12-13, 10:35 PM ET, Novig board showing Monday's Steelers @ Jaguars, Espanyol v Celta and Atalanta v Genoa slips
