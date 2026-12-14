@@ -31,6 +31,7 @@ not committed): ProphetX CBB 4 slips before, 8 after, the spread legs "Novig's D
 before, 9 after. `kalshi_curve_check.py`, `cbb_lines_check.py`, `h1_ml_check.py`, `px_builds_check.py`,
 `scanner_main_check.py`, `scope_check.py`, `py_compile`. **Not checked:** a live ProphetX CBB pass (prophetx.co is
 not reachable from here); how many slips the real slate makes.
+
 ## 2026-12-14 session (an All tab on Kalshi, Polymarket and ProphetX)
 
 (Max, 12-14: "Novig is a combined tab. Make the other 3 books have one as well".) Kalshi, Polymarket and ProphetX each
