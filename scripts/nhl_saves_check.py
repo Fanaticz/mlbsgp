@@ -153,5 +153,39 @@ ok(not off, "ProphetX: only the other day's game of the two teams: no slip")
 ok(all(L["nv"].startswith("o") and L["src"] == "novig" for c in px for L in c["legs"]), "ProphetX: every leg at Novig's fair value")
 ok(all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in px), "ProphetX: the key is its line ids")
 
+# 12-14 (Max: "matching vs Novig is wrong ... always go back to the live feed we already make that combines all 3 books
+# FVs", "fix prophetx nhl"): ProphetX's lines are its own, each priced off whichever of the three books is tight on it.
+# Novig lists the goalie's saves and none of the game's lines; Kalshi's feed has the moneyline, the total and a team total.
+X._NHLD["games"] = [one]
+novig.catalog = lambda q: [m for m in [SAVES] if m["marketType"] in set(q.get("marketType", "").split(","))]
+A = argparse.Namespace(max_spread=0.04, line_r=0.10, before=None, nhl_game_r=0.0)
+X._NHL_LINES.clear()
+ok(not X.px_nhl_game_candidates(A) and not X.px_nhl_saves_candidates(A), "ProphetX: no book of the three on a game's lines: no slip (its own book never prices one)")
+FEED = {("win", TEAM, 0.0): (0.54, 0.56), ("win", OPP, 0.0): (0.44, 0.46), ("over", None, 6.5): (0.44, 0.46), ("tt", OPP, 3.5): (0.34, 0.36)}
+
+
+def feed_more(league, a_):
+    def more(teams, starts, kind, team, line):
+        got = FEED.get((kind, team, line))
+        return ([("kalshi",) + got + (3000,)], {"kalshi": {"id": f"K-{kind}-{team}-{line:g}", "yes": True}}) if got else ([], {})
+    return more
+
+
+X.builds.feed_more = feed_more
+X._NHL_LINES.clear()
+gm = X.px_nhl_game_candidates(A)
+ok(len(gm) > 0 and all(c["event"] == 77 and c["book"] == "prophetx" and c["kind"] == "game" for c in gm),
+   f"ProphetX: a game Novig lists no line of is built off Kalshi's books on ProphetX's own lines: {len(gm)} slips")
+ok(all(L.get("fvb") == ["kalshi"] and "nv" not in L and L["ex"]["kalshi"]["id"].startswith("K-") for c in gm for L in c["legs"]),
+   "ProphetX: each leg is Kalshi's book, no Novig outcome, its Kalshi market kept for the refresh")
+w = next((L for c in gm for L in c["legs"] if L["text"] == f"{TEAM} ML"), None)
+ok(w is not None and abs(w["p"] - 0.55) < 0.011 and w["id"] == "3-a", f"ProphetX: {TEAM} ML reads Kalshi's 54 / 56 on ProphetX's own line id: {w and round(w['p'], 3)}")
+un = next((L for c in gm for L in c["legs"] if L["text"] == "Under 6.5"), None)
+ok(un is not None and abs(un["p"] - 0.55) < 0.011 and un["id"] == "2-u" and un["ex"]["kalshi"]["yes"] is False,
+   f"ProphetX: Under 6.5 is the No of Kalshi's Over, on ProphetX's Under id: {un and round(un['p'], 3)}")
+sv = X.px_nhl_saves_candidates(A)
+ok(len(sv) > 0 and all(c["legs"][0]["src"] == "novig" and c["legs"][0]["nv"].startswith("o") and c["legs"][1].get("fvb") == ["kalshi"] for c in sv),
+   f"ProphetX: a saves slip there: the saves leg Novig's book (the one book with saves), the game line Kalshi's: {len(sv)} slips")
+
 print("FAIL" if fails else "PASS")
 sys.exit(1 if fails else 0)

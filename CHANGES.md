@@ -3,6 +3,38 @@
 
 
 
+## 2026-12-14 session (ProphetX NHL game lines and saves: from ProphetX's own lines, off all three books)
+
+(Max, 12-14: "matching vs Novig is wrong and isn't what we want. Rather just always go back to the live feed we
+already make that combines all 3 books FVs", then "fix prophetx nhl") ProphetX's NHL game-line and saves boards were
+the Novig NHL board's slips, each leg looked up on ProphetX (`_px_line_leg`, taken out). A game or a line Novig
+didn't list, or was wide on, made nothing there.
+- `scan_prophetx.px_nhl_lines`: every moneyline, puck line (1.5), game total and team total ProphetX lists is a row,
+  priced by the one rule off Novig's, Kalshi's and Polymarket's books on that line (`builds.line_price`, the other
+  exchanges off their live feeds: `builds.feed_more`). Any one tight book is enough; ProphetX's own never counts.
+  Novig's game is found by both teams and the start (a home-and-home is two games), and is not needed.
+- `px_nhl_line_legs`: those rows as legs from a team's side, in the data's words (win, m15 / p15, over, tt / ott),
+  each with ProphetX's ids, Novig's outcome where it has the line, the exchanges' markets (`ex`) and `fvb`.
+- `px_nhl_game_candidates`: the slips are built from those legs by `builds.nhl_game_pairs`, the builder Novig's and
+  Kalshi's NHL boards run: the two totals and team totals nearest even money, one puck line, inside `NHL_GAME_BAND`.
+- `px_nhl_saves_candidates`: from ProphetX's own saves markets. The saves leg is Novig's book on the same line: the
+  one book of the fair value list with saves (Kalshi and Polymarket list none), so a goalie needs a tight Novig saves
+  line ProphetX also lists. The game line beside it is ProphetX's own, off all three. Still ML, the puck line and
+  the game total only (`PX_SAVES_WITH`).
+- On the made-up slate the board is the same 79 slips at the same fair values. What moved: a slip's `id` is
+  ProphetX's event (it was Novig's), each game-line leg carries `yes`, and three slips of both teams' totals list
+  their legs the other way round, so their keys changed: a ↻ on one of those from a board saved before this finds it
+  again after the next pass.
+
+**Checked:** `nhl_saves_check.py`, with new cases: no book of the three on a game's lines makes no slip; with Kalshi's
+feed on the moneyline, total and a team total and no Novig line at all, the game-line board and the saves board both
+make slips, each game-line leg Kalshi's book on ProphetX's own line id, Under 6.5 the No of Kalshi's Over.
+`builders_snapshot_check.py` after `--update` (prophetx:nhl only: 79 slips, no fair value changed),
+`scanner_main_check.py`, `px_builds_check.py`, `px_partner_check.py`, `px_list_check.py`, `nhl_tonight_check.py`,
+`requote_price_only_check.py`, `leg_refresh_check.py`, `scope_check.py`, `px_pass_log_check.js`,
+`leg_refresh_e2e.js`, `leg_fair_check.js`, `compare_line_cap_check.js`. **Not checked:** a live ProphetX pass; whether
+Kalshi's and Polymarket's feeds carry NHL team totals (where they don't, a team total is Novig's book alone, as before).
+
 ## 2026-12-14 session (college: one table of all three books' lines, not Novig's with the others matched to it)
 
 (Max, 12-14, on the two entries below: "Making sure you understand matching vs Novig is wrong and isn't what we want.

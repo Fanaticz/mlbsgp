@@ -900,96 +900,253 @@ def nhl_candidates(a):
     return cs, d
 
 
-def px_nhl_game_candidates(a):
-    """NHL game lines on ProphetX (Max, 12-7: "Make correlations and let's add to scans with players"): the Novig
-    NHL board's game-line slips (scan.nhl_game_candidates: a team's total with its moneyline or the game total, the
-    puck line with a team total, both teams' totals...) on ProphetX's markets for the same lines, each leg at
-    Novig's fair value (ProphetX's own book never prices a leg). ProphetX lists team totals, which Kalshi's combos
-    don't take. Its period markets (1P, 2P, 3P, the 60-minute line, overtime) are not asked: on 12-7 its parlay
-    makers answered none of them ("no_offers_found", with each other or with a full-game line), while full-game
-    pairs got prices."""
-    novig_rows = scan.nhl_game_candidates(argparse.Namespace(**dict(vars(a), own_w=True)))   # a line as wide as the books that priced it (scan.line_width)
-    games = {}
-    for starts, eid, teams, names, ms in px_nhl(a.before):
-        code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
-        full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
-        games.setdefault(frozenset(code.values()), []).append((starts, eid, code, full, ms))
-    out = []
-    for c in novig_rows:
-        # the same two teams AND the same start, as the saves slips below: a home-and-home inside the window is two
-        # games of one pair of teams, and one game's Novig fair value was set against the other's ProphetX price
-        g = next((g for g in games.get(frozenset(c.get("teams") or ()), [])
-                  if c.get("starts") and abs(g[0] - c["starts"]) <= kal.SAME_GAME_S * 1000), None)
-        if not g:
+# ProphetX's NHL game lines, from ProphetX's own lines (Max, 12-14: "matching vs Novig is wrong and isn't what we
+# want. Rather just always go back to the live feed we already make that combines all 3 books FVs", then "fix prophetx
+# nhl"). Until then the game-line and saves boards were the Novig NHL board's slips, each leg looked up on ProphetX:
+# a game or a line Novig didn't list, or was wide on, made nothing here. Now every moneyline, puck line (1.5), total
+# and team total ProphetX lists is a row, priced by the one rule off Novig's, Kalshi's and Polymarket's books on that
+# line (builds.line_price: any one tight book is enough; ProphetX's own never counts), and the slips are built from
+# those rows by the builder the other boards run (builds.nhl_game_pairs).
+NHL_GAME_SUB = {"moneyline": "win", "spread": "cover", "total": "over", "team_total_goals": "tt"}
+NHL_GAME_NOVIG = {"MONEY": "win", "SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt"}
+_NHL_LINES = {}   # one read a run
+
+
+def px_nhl_lines(a):
+    """{event id: {"starts", "teams" {code, code}, "away", "name", kind: [row]}}: ProphetX's NHL game lines, each row
+    (px_nfl_games' shape) given p, q, width, src, fvb, nv and ex where a book of the fair value list is tight on it.
+    Team codes are the data's (scan.NHL_TEAM). away: Novig's away team where it lists the game (a leg's text and the
+    side the r is read from, as on Novig's board), else the first code."""
+    ks = getattr(a, "px_spread", None)
+    ks = scan.KALSHI["spread"] if ks is None else ks   # how wide Kalshi's and Polymarket's books may be (rules.py's book_spread)
+    key = (a.before, a.max_spread, ks)
+    if key in _NHL_LINES:
+        return _NHL_LINES[key]
+    kal.use(px_book("nhl"))
+    T = json.load(open(scan.NHL_LINES))
+    full = {novig.norm(v): k for k, v in T["teams"].items()}
+    code = lambda v: scan.NHL_TEAM.get(v, v)   # noqa: E731
+    read = lambda before: [(s_, e, {k: code(v) for k, v in t.items()}, {n: code(v) for n, v in nm.items()}, ms)   # noqa: E731
+                           for s_, e, t, nm, ms in px_nhl(before)]
+    unkeyed = dict(UNKEYED)
+    games = px_nfl_games(a, read, NHL_GAME_SUB)
+    UNKEYED.clear()
+    UNKEYED.update(unkeyed)   # (its period markets are not asked: not the NFL key's to count)
+    b = argparse.Namespace(before=a.before, max_spread=a.max_spread, kalshi_spread=ks)
+    more = builds.feed_more("nhl", b)
+    nv = {}
+    for m in builds.nv_catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NHL_GAME_NOVIG)}):
+        o, kind = m.get("outcomes") or [], NHL_GAME_NOVIG.get(m.get("marketType"))
+        if not kind or len(o) != 2 or not all(x.get("outcomeId") for x in o):
             continue
-        _, eid, code, full, ms = g
-        legs = [_px_line_leg(L, ms, code, full) for L in c["legs"]]
-        if None in legs:
+        cd = lambda n: code(str(n).split()[0])   # noqa: E731
+        book = nv.setdefault(m["eventId"], {"teams": set(), "starts": m.get("startsTs"), "away": None, "ids": {}})
+        if kind == "over" and " @ " in str(m.get("description") or ""):
+            book["away"] = code(m["description"].rsplit(" t", 1)[0].split(" @ ")[0])
+        t = scan.two_way(m)
+        try:
+            if kind == "win":
+                book["teams"] |= {cd(x["name"]) for x in o}
+                keys = [((kind, cd(o[i]["name"]), 0.0), i) for i in (0, 1)]
+            elif kind == "cover":
+                keys = [((kind, cd(o[i]["name"]), 1.5), i) for i in (0, 1) if str(o[i]["name"]).endswith(" -1.5")]
+            elif kind == "over":
+                keys = [((kind, None, float(m["strike"])), 0)]
+            else:
+                tm = full.get(novig.norm(str(m.get("description") or "").rsplit(" ", 2)[0]))
+                keys = [((kind, tm, float(m["strike"])), 0)] if tm else []
+        except (KeyError, TypeError, ValueError):
             continue
-        out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=c["player"]))
-    print(f"NHL game lines: {len(novig_rows)} Novig game-line slips, {len(out)} on ProphetX's markets", file=sys.stderr)
+        for k, i in keys:
+            book["ids"][k] = (o[i]["outcomeId"], None if kind == "win" else o[1 - i]["outcomeId"])
+            if t:
+                book[k] = (scan.nv_side(t, i),) + book["ids"][k]
+    out = {}
+    for eid, g in games.items():
+        tms = {r["team"] for k in ("win", "cover", "tt") for r in g.get(k, []) if r.get("team")}
+        if len(tms) != 2:
+            continue
+        # Novig's game, where it lists one: the same two teams and the same start (a home-and-home is two games)
+        book = next((x for x in nv.values() if x["teams"] == tms and x["starts"] and abs(x["starts"] - g["starts"]) <= kal.SAME_GAME_S * 1000), {})
+        g["cover"] = [r for r in g.get("cover", []) if r["line"] == 1.5]   # the line the data measures
+        away = book.get("away") if book.get("away") in tms else sorted(tms)[0]
+        g.update(teams=tms, away=away, name=f"{away} @ {next(t for t in tms if t != away)}")
+        for kind in NHL_GAME_SUB.values():
+            for r in g.get(kind, []):
+                k = (kind, r.get("team"), r["line"])
+                builds.line_price(r, book.get(k), book.get("ids", {}).get(k), b, more(tms, g["starts"], kind, r.get("team"), r["line"]))
+        out[eid] = g
+    _NHL_LINES[key] = out
     return out
 
 
-def _px_line_leg(L, ms, code, full):
-    """A Novig NHL game-line leg (win, m15 / p15, over, tt; or a goalie's saves, "sv") on ProphetX's market for the same
-    line, at Novig's fair value: the leg with ProphetX's ids, or None where ProphetX doesn't list it."""
-    hit = None
-    for m in ms:
-        if m.get("status") != "active":
-            continue
-        sub, stat = m.get("subType"), L["stat"]
-        if stat == "win" and sub == "moneyline":
-            o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
-            hit = o and (m, o, 0.0)
-        elif stat in ("m15", "p15") and sub == "spread":
-            want = -1.5 if L["text"].endswith("-1.5") else 1.5
-            hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                        if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
-        elif (stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals")
-              or stat == "sv" and sub == "player_total_saves" and novig.norm((m.get("name") or "")[:-len(" Total Saves")]) == L["who"]):
-            if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
-                continue
-            oid = OVER if L["side"] == "over" else UNDER
-            hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                        if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
-        if hit:
-            break
-    if not hit:
-        return None
-    m, o, ln = hit
-    return dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig")
+def px_nhl_line_legs(g, me, per=None):
+    """A game's priced lines as legs, each read from team `me`'s side as (event in the data, strike, +1 the event /
+    -1 its complement, leg), in scan.nhl_game_legs' words: the moneyline (win), the puck line at 1.5 (m15 / p15), the
+    game total (over), a team's total (tt for me, ott for the other team). per: {kind: how many lines nearest even
+    money}; None, every line. Each leg carries ProphetX's ids (px_leg), Novig's outcome where it has the line (nv),
+    the exchanges' markets it was read off (ex) and the books that priced it (fvb)."""
+    other = next(t for t in g["teams"] if t != me)
+    out = []
+
+    def add(r, yes, ev, strike, sign, text, team, side):
+        p = r["p"] if yes else r["q"]
+        if not 0 < p < 1:
+            return
+        L = {"stat": "tt" if ev == "ott" else ev, "side": side, "line": r["line"], "p": p, "fair": sgp.american(p), "width": r["width"],
+             "id": r["ticker"], "yes": yes, "text": text, "team": team, "src": r.get("src")}
+        if r.get("fvb"):
+            L["fvb"] = list(r["fvb"])
+        nvid = (r.get("nv") or (None, None))[0 if yes else 1]
+        if nvid:
+            L["nv"] = nvid
+        builds.ex_side(L, r, yes)
+        out.append((ev, strike, sign, px_leg(L)))
+
+    def near(rows, n):
+        rows = sorted((r for r in rows if "p" in r), key=lambda r: abs(r["p"] - 0.5) + r["width"])
+        return rows[:n] if n else rows
+    per = per or {}
+    for r in near(g.get("win", []), 0):
+        add(r, True, "win", None, 1 if r["team"] == me else -1, f"{r['team']} ML", r["team"], "over")
+    for r in near(g.get("cover", []), per.get("cover")):
+        t, o = r["team"], next(x for x in g["teams"] if x != r["team"])
+        add(r, True, "m15" if t == me else "p15", None, 1 if t == me else -1, f"{t} -1.5", t, "over")
+        add(r, False, "p15" if o == me else "m15", None, 1 if o == me else -1, f"{o} +1.5", o, "under")
+    for r in near(g.get("over", []), per.get("over")):
+        add(r, True, "over", r["line"], 1, f"Over {r['line']:g}", None, "over")
+        add(r, False, "over", r["line"], -1, f"Under {r['line']:g}", None, "under")
+    for tm in (me, other):
+        for r in near([x for x in g.get("tt", []) if x.get("team") == tm], per.get("tt")):
+            add(r, True, "tt" if tm == me else "ott", r["line"], 1, f"{tm} team total Over {r['line']:g}", tm, "over")
+            add(r, False, "tt" if tm == me else "ott", r["line"], -1, f"{tm} team total Under {r['line']:g}", tm, "under")
+    return out
 
 
-# A goalie's saves on ProphetX (Max, 12-8: "add goalie saves where it is"): the Novig NHL board's saves slips
-# (scan.nhl_saves_candidates) on ProphetX's markets, at Novig's fair values. Asked of its public quote on 12-8: its
+def px_nhl_game_candidates(a):
+    """NHL game lines with each other on ProphetX (Max, 12-7: "Make correlations and let's add to scans with
+    players"): a team's total with its moneyline or the game total, the puck line with a team total, both teams'
+    totals..., on the sides that go together (nhl_line_correlations.json "lines"; builds.nhl_game_pairs, the builder
+    Novig's and Kalshi's NHL boards run). The lines are ProphetX's own (px_nhl_lines), each off the fair value list's
+    books, the two of each kind nearest even money (one puck line), inside scan.NHL_GAME_BAND. ProphetX lists team
+    totals, which Kalshi's combos don't take. Its period markets (1P, 2P, 3P, the 60-minute line, overtime) are not
+    asked: on 12-7 its parlay makers answered none of them ("no_offers_found")."""
+    min_r = getattr(a, "nhl_game_r", None)
+    min_r = a.line_r if min_r is None else min_r
+    T = json.load(open(scan.NHL_LINES))
+    rof, fam = scan.nhl_line_pair_r(T)
+    if not fam:
+        print("NHL game lines: the correlations file has no line pairs yet (scripts/nhl_fetch_correlations.py)", file=sys.stderr)
+        return []
+    lo, hi = scan.NHL_GAME_BAND
+    out, games = [], px_nhl_lines(a)
+    for eid, g in games.items():
+        away = g["away"]
+        home = next(t for t in g["teams"] if t != away)
+        legs = [x for x in px_nhl_line_legs(g, away, {"cover": 1, "over": 2, "tt": 2}) if lo <= x[3]["p"] <= hi]
+
+        def row(L1, L2, rr, shape, eid=eid, g=g, away=away, home=home):
+            ls = [dict(L1), dict(L2)]
+            j = sgp.joint(rr, ls[0]["p"], ls[1]["p"])
+            return {"key": ",".join(L["id"] for L in ls), "tier": 2, "player": g["name"], "id": str(eid), "team": "NHL",
+                    "teams": [away, home], "starts": g["starts"], "legs": ls, "kind": "game", "shape": shape,
+                    "label": " · ".join(L["text"] for L in ls), "r": rr, "j": j, "forced": False,
+                    "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]), "games": T["lines"][0]["n"], "role": True,
+                    "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls),
+                    "book": "prophetx", "event": int(eid), "game": g["name"]}
+        out += builds.nhl_game_pairs(legs, rof, fam, min_r, row, lambda c: c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    priced = sum(1 for g in games.values() for k in NHL_GAME_SUB.values() for r in g.get(k, []) if "p" in r)
+    print(f"NHL game lines: {len(games)} ProphetX games, {priced} of their lines priced, {len(out)} slips", file=sys.stderr)
+    return out
+
+
+# A goalie's saves on ProphetX (Max, 12-8: "add goalie saves where it is"). Asked of its public quote on 12-8: its
 # makers priced saves with the game total and with a moneyline (3 games of 3 and 2 of 3), and none answered saves with
 # a team's total or with a skater's shots on goal (no_offers_found, 3 games), so those two are not asked here.
+# 12-14: from ProphetX's own markets. The saves leg is Novig's book on the same line (the one book of the fair value
+# list with saves: Kalshi and Polymarket list none); the game line is ProphetX's own, off all three (px_nhl_lines).
+# Until then both legs were the Novig NHL board's slip, so the game line had to be one Novig listed with a tight book.
 PX_SAVES_WITH = ("win", "m15", "p15", "over")
 
 
 def px_nhl_saves_candidates(a):
-    novig_rows = scan.nhl_saves_candidates(novig.fetch("NHL", scan.NHL_STATS), json.load(open(scan.NHL_DATA)), argparse.Namespace(**dict(vars(a), own_w=True)))
-    games = {}
-    for starts, eid, teams, names, ms in px_nhl(a.before):
-        code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
-        full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
-        games.setdefault(frozenset(code.values()), []).append((starts, eid, code, full, ms))
-    out = []
-    for c in novig_rows:
-        # the same two teams AND the same start: a home-and-home inside the window is two games of one pair of teams
-        g = next((g for g in games.get(frozenset(c.get("teams") or ()), [])
-                  if c.get("starts") and abs(g[0] - c["starts"]) <= kal.SAME_GAME_S * 1000), None)
-        if not g or c["legs"][1]["stat"] not in PX_SAVES_WITH:
+    T = json.load(open(scan.NHL_LINES))
+    who = T.get("goalies") or {}
+    if not T.get("goalie") or not who:
+        print("NHL saves: the correlations file has no goalies yet (scripts/nhl_fetch_correlations.py --goalies)", file=sys.stderr)
+        return []
+    lo, hi = scan.NHL_GAME_BAND
+    games = px_nhl_lines(a)
+    nvs = {}   # goalie -> [(Novig's two-way saves book on a line, start)]
+    for m in builds.nv_catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES"}):
+        t = scan.two_way(m)
+        if t and t["spread"] <= a.max_spread + 1e-9 and scan.over_first(m):
+            nvs.setdefault(novig.norm(novig.player_name(m)), []).append((t, m.get("startsTs")))
+    out, goalies = [], 0
+    for starts, eid, _, _, ms in px_nhl(a.before):
+        g = games.get(str(eid))
+        if not g:
             continue
-        _, eid, code, full, ms = g
-        legs = [_px_line_leg(dict(L, who=novig.norm(c["player"])) if L["stat"] == "sv" else L, ms, code, full) for L in c["legs"]]
-        if None in legs:
-            continue
-        for L in legs:
-            L.pop("who", None)
-        out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=" @ ".join(c["teams"])))
-    print(f"NHL saves: {len(novig_rows)} Novig saves slips, {len(out)} on ProphetX's markets", file=sys.stderr)
+        for m in ms:
+            if m.get("subType") != "player_total_saves" or m.get("status") != "active" or not (m.get("name") or "").endswith(" Total Saves"):
+                continue
+            nm = m["name"][:-len(" Total Saves")].strip()
+            key = novig.norm(nm)
+            gl = who.get(scan.NHL_ALIAS.get(key, key))
+            if not gl or gl["team"] not in g["teams"]:
+                continue
+            team = gl["team"]
+            # the lines ProphetX lists that Novig has a tight book on, the one nearest even money
+            mine = []
+            for ml in m.get("marketLines") or []:
+                oc = {o["id"]: o for o in ml.get("outcomes") or []}
+                if OVER not in oc or UNDER not in oc:
+                    continue
+                ln = float(oc[OVER].get("line") or 0)
+                t = next((t for t, st in nvs.get(key, []) if t["strike"] == ln and st and abs(st - starts) <= kal.SAME_GAME_S * 1000), None)
+                if t:
+                    mine.append((t, oc))
+            if not mine:
+                continue
+            goalies += 1
+            sv, oc = min(mine, key=lambda x: (abs(x[0]["p"][0] - 0.5) + x[0]["spread"], -x[0]["volume"]))
+            # his team's side of each kind of line, the main one (nearest even money): ML, the puck line, the game total
+            main = {}
+            for ev, strike, sign, L in px_nhl_line_legs(g, team):
+                if ev not in PX_SAVES_WITH:
+                    continue
+                k = "spread" if ev in ("m15", "p15") else ev
+                main.setdefault(k, {}).setdefault((ev, strike), {})[sign] = L
+            for k, lines in main.items():
+                (ev, strike), sides = min(lines.items(), key=lambda kv: min(abs(L["p"] - 0.5) for L in kv[1].values()))
+                r = scan.nhl_saves_r(T, sv["p"][0], ev, strike)
+                if not r or abs(r) < scan.NHL_SAVES_R:
+                    continue
+                for s_ in (0, 1):   # saves Over with the side that goes with it; saves Under with the other
+                    lb = sides.get(1 if (r > 0) == (s_ == 0) else -1)
+                    if not lb:
+                        continue
+                    o = oc[OVER if s_ == 0 else UNDER]
+                    ls = {"stat": "sv", "side": ("over", "under")[s_], "line": sv["strike"], "p": sv["p"][s_], "fair": sgp.american(sv["p"][s_]),
+                          "width": sv["spread"], "id": o["lineID"], "market": m["id"], "outcome": o["id"], "qline": sv["strike"],
+                          "nv": sv["ids"][s_], "src": "novig", "fvb": ["novig"]}
+                    ls["text"] = scan.leg_text(ls)   # "25+ SV", "U24.5 SV": the slip's player is the goalie
+                    lb = dict(lb)
+                    if lb["stat"] == "over":   # the game named on a total beside a goalie's saves, as on Novig's board
+                        lb["text"] = f"{g['name']} {lb['text']}"
+                    if not all(lo <= L["p"] <= hi for L in (ls, lb)):
+                        continue
+                    j = sgp.joint(abs(r), ls["p"], lb["p"])
+                    away = g["away"]
+                    out.append({"key": f"{ls['id']},{lb['id']}", "tier": 2, "player": nm, "id": f"sv:{key}", "team": team,
+                                "teams": [away, next(t for t in g["teams"] if t != away)], "starts": g["starts"], "legs": [ls, lb],
+                                "kind": "saves", "shape": f"sv+{ev}", "label": f"{ls['text']} · {lb['text']}", "r": abs(r), "j": j,
+                                "forced": False, "devig_r": sgp.devig_r(j, ls["p"], lb["p"]), "games": 0, "role": True,
+                                "rough": max(ls["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9,
+                                "book": "prophetx", "event": int(eid), "game": g["name"]})
+    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    print(f"NHL saves: {goalies} goalies ProphetX and Novig both have a saves line on, {len(out)} slips", file=sys.stderr)
     return out
 
 
