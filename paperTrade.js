@@ -33,11 +33,22 @@ const RULES = {
   freshMin: 15,          // the quote is at most this many minutes old when the decision is made
   startMinMin: 10,       // the game starts at least this many minutes from now...
   startMaxH: 36,         // ...and at most this many hours
+  // A slip with a player's leg at most this many hours out (12-14; Max: "review the paper trader, update any rules you
+  // think to make it better"). On the first 494 tickets, our own fair value had moved against a player prop taken over
+  // 12 h out until it kept 58% of its edge by the start (76-89% nearer the game): the night before, a prop's fair value
+  // has not yet heard the morning's injury and lineup news. A game line's fair value held (89%), so it keeps 36 h.
+  propMaxH: 12,
   minX: 1.5, maxX: 12,   // the payout (after the fee) is in this window
   evBase: 0.05,          // the edge a two-leg slip needs
   evPerLeg: 0.02,        // more for each leg past two
   evLongX: 6, evLong: 0.03,   // more for a payout over 6x
   evMax: 0.35,           // over this, the likelier story is a wrong fair value (a stale leg, news), not the edge
+  // Stake on the edge the close confirms (12-14). On the first 494 tickets the edge left at the start, by our own fair
+  // value then, was about 4% + 0.36 x the edge taken: +5% held about +6%, +10% about +8%, +20% about +11%. A bigger
+  // edge is partly a fair value not yet caught up. So the edge past a slip's own floor counts at this share in its
+  // Kelly stake (the floor itself still reads the whole edge). The tickets' ROI barely moves; the money at risk for it
+  // falls about a fifth, and quarter Kelly is no longer sized on edge that is not there.
+  edgeKeep: 0.5,
   betterMin: 30,         // the other book paid more for the same slip within this many minutes: taken there, not here
   perPlayer: 2,          // open tickets on one player in one game
   // A game and a sport's day (Max, 12-7: "Update rules however you think", after the review of 12-6's NFL Sunday: 71
@@ -64,6 +75,7 @@ const WHY = {
   rough: 'a leg priced off a wide book or a shifted line',
   started: `starts in under ${RULES.startMinMin} min`,
   far: `starts over ${RULES.startMaxH} h away`,
+  farprop: `a player's slip starting over ${RULES.propMaxH} h away`,
   payout: `pays outside ${RULES.minX}x–${RULES.maxX}x`,
   edge: 'edge under its floor',
   toogood: `edge over ${RULES.evMax * 100}%`,
@@ -137,6 +149,7 @@ function create(opt) {
     const t = (row.starts || 0) - now;
     if (t < RULES.startMinMin * 60000) return 'started';
     if (t > RULES.startMaxH * 3600000) return 'far';
+    if (t > RULES.propMaxH * 3600000 && legsOf(row).some(L => !(box.GAME.has(box.canon(L.stat)) && !L.who))) return 'farprop';
     const x = row.slip_x;
     if (!(x >= RULES.minX && x <= RULES.maxX)) return 'payout';
     const n = (row.legs || []).length, ev = row.ev;
@@ -183,8 +196,10 @@ function create(opt) {
       if (owners.some(o => mine.some(k => k.game === game && ownersOf(k).includes(o)))) { skip(c, 'leg'); continue; }
       // quarter Kelly in RULES.unit units (the boards' QK, in this account's units), with no cap on a ticket (Max, 12-4:
       // "Don't do at most $100 ticket")
-      const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
-      const kelly = Math.max(0, (p * x - 1) / (x - 1)) * 0.25 * 100 * RULES.unit;
+      // (12-14: on the edge past the slip's own floor counted at RULES.edgeKeep; p stays the fair chance, kept on the ticket)
+      const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x, fl = need(legs.length, x);
+      const evK = Math.min(p * x - 1, fl + RULES.edgeKeep * (p * x - 1 - fl));
+      const kelly = Math.max(0, evK / (x - 1)) * 0.25 * 100 * RULES.unit;
       let stake = Math.round(kelly);
       if (stake < RULES.minStake) { skip(c, 'stake'); continue; }
       // A game, then a sport's day (12-7): a stake past either is cut to what is left, and passed if under $5. The game
@@ -240,16 +255,24 @@ function create(opt) {
   }
 
   function sum(list) {
-    const s = { n: list.length, staked: 0, open: 0, risk: 0, w: 0, l: 0, v: 0, pnl: 0, settled: 0, exp: 0, clvN: 0, clv: 0, clvBeat: 0 };
+    const s = { n: list.length, staked: 0, open: 0, risk: 0, w: 0, l: 0, v: 0, pnl: 0, settled: 0, exp: 0, expClose: 0, clvN: 0, clv: 0, clvBeat: 0 };
     for (const k of list) {
-      if (!k.res) { s.open++; s.risk += k.stake; } else { s[k.res[0]]++; if (k.res !== 'void') { s.settled += k.stake; s.pnl += k.pnl; s.exp += k.stake * k.ev; } }
+      if (!k.res) { s.open++; s.risk += k.stake; } else { s[k.res[0]]++; if (k.res !== 'void') { s.settled += k.stake; s.pnl += k.pnl; s.exp += k.stake * k.ev; const c = closeEv(k); s.expClose += k.stake * (c == null ? k.ev : c); } }
       s.staked += k.stake;
       if (k.last && k.last.x > 1) { s.clvN++; s.clv += k.x / k.last.x - 1; if (k.x > k.last.x) s.clvBeat++; }
     }
     s.roi = s.settled ? s.pnl / s.settled : null;
     s.clv = s.clvN ? s.clv / s.clvN : null;
-    s.pnl = r2(s.pnl); s.exp = r2(s.exp);
+    s.expRoi = s.settled ? s.exp / s.settled : null; s.closeRoi = s.settled ? s.expClose / s.settled : null;
+    s.pnl = r2(s.pnl); s.exp = r2(s.exp); s.expClose = r2(s.expClose);
     return s;
+  }
+  // Expected at the close (12-14): the ticket's own price against our fair value at the last price on its trail before
+  // the start, x / fair x - 1. The EV taken reads about 3 points high (a fair value still catching up); this is the
+  // honest expectation to hold the ROI against. null with no fair value on the trail.
+  function closeEv(k) {
+    const m = (k.marks || []).filter(m => m.fx > 1 && m.at < k.starts).pop();
+    return m ? k.x / m.fx - 1 : null;
   }
   // the row a ticket was taken off, kept to price it again once the board has moved on (without the other books' prices)
   function copyRow(row) {

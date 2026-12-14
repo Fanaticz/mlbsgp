@@ -33,7 +33,14 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   let t = one(row());
   ok(t.took === 1, 'a clean +12.5% two-leg slip is taken');
   const k = t.A.view(NOW).tickets[0];
-  ok(k.stake === 120 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake: quarter Kelly in $100 units, no cap ($120 on +12.5% at 3.6x); legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
+  ok(k.stake === 84 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake: quarter Kelly in $100 units on the edge past the 5% floor at half (+12.5% sized as +8.75% at 3.6x: $84); legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
+  { const k0 = P.RULES.edgeKeep; P.RULES.edgeKeep = 1;
+    ok(one(row()).A.view(NOW).tickets[0].stake === 120, 'with the whole edge counted (edgeKeep 1): $120, as before 12-14');
+    P.RULES.edgeKeep = k0; }
+  ok(one(row({ ev: 0.051, fair_x: 3.6 / 1.051 })).A.view(NOW).tickets[0].stake === 49, 'a slip just over its floor is sized on its whole edge ($49 at +5.1%)');
+  ok(one(row({ starts: NOW + 20 * 3600000 })).why === 'farprop', 'a player\'s slip 20 h off is passed (props: 12 h)');
+  ok(one(row({ starts: NOW + 11 * 3600000 })).took === 1, 'a player\'s slip 11 h off is taken');
+  ok(one(row({ player: 'PHI @ ATL', label: 'o220.5', starts: NOW + 20 * 3600000, legs: [{ stat: 'tot', line: 220.5, side: 'over', text: 'Over 220.5' }, { stat: 'tot', line: 111.5, side: 'over', text: 'ATL team total Over 111.5' }] }), { game: 'PHI @ ATL' }).took === 1, 'a game-line slip 20 h off is taken (game lines: 36 h)');
   ok(one(row({ ev: 0.04, slip_x: 3.6, fair_x: 3.6 / 1.04 })).why === 'edge', 'a two-leg slip at +4% is under the 5% floor');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.06 })).why === 'edge', 'a three-leg slip needs 7%: +6% is passed');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.08 })).took === 1, 'a three-leg slip at +8% is taken');
@@ -59,7 +66,8 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   const small = one(row({ ev: 0.051, slip_x: 11, fair_x: 11 / 1.051 }));
   ok(small.took === 0, 'a long slip just over its floor: passed (8% needed at 11x)');
 
-  // ---- 2. limits ----
+  // ---- 2. limits ---- (sized on the whole edge, and a prop's day ahead let in, so the limits are tested alone)
+  const keep0 = P.RULES.edgeKeep, prop0 = P.RULES.propMaxH; P.RULES.edgeKeep = 1; P.RULES.propMaxH = 36;
   let A = fresh();
   pass(A, [C(row({ key: 'same' }))]);
   let rec = pass(A, [C(row({ key: 'same' }))]);
@@ -161,6 +169,18 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     // 12-7: a file graded again for the team codes but not since the stack fix: its "leg not found" opens once more
     fs.writeFileSync(f, JSON.stringify(Object.assign(JSON.parse(saved), { regradedStacks: undefined, tickets: [Object.assign({ id: 'd', note: 'a push, or a leg not found' }, base)] })));
     ok(!P.create({ box, file: f }).view(NOW).tickets[0].res, 'a file from before the stack fix: its "leg not found" is open again, once'); GOT = {}; }
+
+  P.RULES.edgeKeep = keep0; P.RULES.propMaxH = prop0;
+  // ---- expected at the close: the ticket's price against the last fair value on its trail before the start ----
+  A = fresh();
+  pass(A, [C(row({ key: 'ec' }))]);
+  pass(A, [C(row({ key: 'ec', slip_x: 3.5, fair_x: 3.4, ev: 3.5 / 3.4 - 1, at: NOW / 1000 + 60 }))]);
+  GOT = { 'Ann Able': { got: [{ v: 25, hit: false }, { v: 3, hit: true }] } };
+  await A.grade(NOW + 7 * 3600000);
+  v = A.view(NOW).all;
+  ok(v.l === 1 && Math.abs(v.expClose - 84 * (3.6 / 3.4 - 1)) < 0.01 && Math.abs(v.closeRoi - (3.6 / 3.4 - 1)) < 1e-6 && Math.abs(v.expRoi - (3.6 / 3.2 - 1)) < 1e-6,
+    'expected at the close: taken 3.6x on fair 3.2x, fair 3.4x by the start: +5.9%, not +12.5%: ' + JSON.stringify([v.l, v.exp, v.expClose, v.closeRoi, v.expRoi]));
+  GOT = {};
 
   // ---- 4. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');

@@ -4,6 +4,51 @@
 
 
 
+## 2026-12-14 session (paper account: stakes on the edge the close confirms, props 12 h out, expected at the close)
+
+(Max, 12-14: "review the paper trader, update any rules you think to make it better. i would think ROI would be closer
+to 7%".) Read off the database (`/api/paper/history`): 494 tickets since 12-4, 471 settled.
+
+**The account so far**: $35,931 staked, +$1,613, ROI +4.5% against +11.0% expected at the take. 122 won where 126.7
+were expected. NBA +23% (77 won, 67 expected), NFL -18% (31, 41.9; most of it 12-6, before the game and slate limits),
+NHL -9% (12, 15.3). Kalshi +1.1% (433 tickets), Polymarket +32% (38).
+
+**What it says.**
+- The ROI's standard error on these tickets is about 9 points. +4.5% against +11% is under one of them: not a sign
+  the rules are wrong.
+- The +11% is too high. Each ticket's own price against our fair value at the last price on its trail before the
+  start (its "close") is worth +8.0%: our fair value moves about 2.5% (of the chance) against the ticket by the start.
+  Against that fair value the account won 122 where 123.3 were expected. Max's 7% is about right.
+- The drift is in the edge taken: the close keeps about 4% + 0.36 x it. +5-10% held +5.9%, +10-15% held +9.0%,
+  +15-20% +13.4%, +20-25% +16.8%, +25% and more +8.8% (7 tickets). A bigger edge is partly a fair value not yet
+  caught up.
+- And in player props taken the night before: a prop taken over 12 h out kept 58% of its edge (it closed at +5.6%;
+  ROI +1.1% on 82 tickets), 76-89% nearer the game. Game lines kept 89% at any hour.
+- Looked at and left alone: the 5% floor (the +5-6% tickets still closed at +5%), the 35% cap (7 tickets over 25%),
+  3-leg slips (-14.7% ROI on 47, but their edge drifted least), quote age, payout window, NFL. None is off by more
+  than chance once the close is the yardstick.
+
+**The rules** (`paperTrade.js`; the paper account only, every board, alert and Auto-scan unchanged):
+- `RULES.edgeKeep` 0.5, new: the Kelly stake counts the edge past the slip's own floor at half (+12.5% at 3.6x is sized
+  as +8.75%: $84, was $120). The floor still reads the whole edge. Re-run on the 471 tickets, the ROI is the same
+  (+4.5%) on about a fifth less money; quarter Kelly is no longer sized on edge the close takes back.
+- `RULES.propMaxH` 12, new: a slip with a player's leg is passed over 12 h before the start (`farprop`); a slip of
+  game lines alone keeps `startMaxH`'s 36 h. On the 471: the 389 left were expected at +8.6% at the close, the 82
+  passed +5.6%.
+- `sum()` (the page's totals, each book and sport): `expClose`, the settled tickets' expected profit at the close
+  (`closeEv`: price taken over the last fair value on the trail before the start, the EV taken where there is none);
+  `expRoi` and `closeRoi`, each over the settled stake. On today's tickets: +11.0% and +8.0%.
+- `public/paper.html`: an "Expected at close" card and column, the expected ROI beside each, the two rules in the
+  rules' text, `farprop` among the reasons passed.
+- `scripts/paper_check.js`: the $84 stake, $120 with `edgeKeep` 1, a slip just over its floor sized on its whole edge,
+  a prop 20 h out passed and 11 h out taken, a game-line slip 20 h out taken, the expected at the close (+5.9% where
+  +12.5% was taken). The limit tests run with the whole edge and 36 h, as they did.
+
+**Checked:** `node scripts/paper_check.js` (ALL PAPER CHECKS PASS; no database part), `node scripts/bet_books_e2e.js`
+(PASS); `paperTrade.js`'s `view()` on the 494 real tickets (ROI +4.5%, expected +11.0%, at the close +8.0%).
+**Not checked:** a live pass under the new rules; the database part of `paper_check.js` (no `PAPER_PG` here). The fit
+is on 471 tickets over ten days: the 0.36 and the 12 h are rough, to be read again as tickets come in.
+
 ## 2026-12-14 session (tennis: the tournament on each match card, Challengers out)
 
 Max, 12-14, with a screenshot of the Novig Tennis tab (cards read "WTA · Mon 11:05 AM"): "Can we add what tournament
