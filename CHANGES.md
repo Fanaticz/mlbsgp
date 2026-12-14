@@ -26,7 +26,20 @@
   served row's `wager` was. (`node scripts/leg_fair_check.js`, `leg_fair_e2e.js`, `bet_seen_check.js`,
   `bet_refused_check.js`: PASS.)
 
-**Found, not changed (for Max):** Novig's own book on a game line is read off its top (`scan.two_way`: the best bid
+- **A ↻ or Bet moved a college rung's fair value with nothing changed** (`scan_kalshi.college_again`, from today's
+  college commit). For a rung moved along the curve from an exchange's own line (`curve.by`, no Novig line), the pass
+  weighs the curve with Kalshi's own book on the rung (`scan.curve_legs`, `curve_blend`). The ↻ took the curve alone.
+  Example: Duke -5.5 off -3.5 was 36.3% on the pass and 42.8% on the ↻, off the same books. The ↻ now weighs Kalshi's
+  own rung book too, as the Novig-anchored branch beside it already did. Checked with a scratch script on the real
+  functions (books stubbed: 36.3% on the ↻ now), and `kalshi_curve_check`, `college_own_lines_check`,
+  `cbb_lines_check`, `h1_ml_check`, `requote_price_only_check`, `builders_snapshot_check`, `scanner_main_check`,
+  `scope_check`: PASS. No check holds this case yet. On ProphetX's board the pass also weighs Polymarket's rung book;
+  the ↻ (both branches) reads Kalshi's alone, as before.
+
+**Found, not changed (for Max):** college moneylines (`scan.college_lines`) are filled from whichever team's market
+comes first, not each team's own as its comment says. Two-way, the prices are nearly the same.
+
+**Found, not changed (for Max), also:** Novig's own book on a game line is read off its top (`scan.two_way`: the best bid
 and its qty), while Kalshi's and Polymarket's on the same line are walked to $1,000, as are Novig's props. Its qty
 off the top is small, so in `depth_fair` Novig's book weighs little beside the exchanges'. This reaches the passes,
 the minute's refresh (`leg_refresh.price_line`) and `scan.refair`.

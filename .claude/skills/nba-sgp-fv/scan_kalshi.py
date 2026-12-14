@@ -1574,7 +1574,12 @@ def college_again(c, a, read=None, memo=None):
                 continue
             pk, w = got
             if cv:
-                pk = scan.curve_p(pk, L["stat"], L["side"], cv["line"], L["line"], cv["sd"])
+                # weighed with Kalshi's own book on the rung now, as the pass weighs it (scan.curve_legs, curve_blend) and as
+                # the Novig-anchored rung below is: until 12-14 a ↻ took the curve alone, so a rung Kalshi's book carried moved
+                # on a ↻ with nothing changed (a Duke -5.5 off -3.5: 36.3% on the pass, 42.8% on the ↻)
+                got = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
+                own = [("kalshi",) + ((got[0], got[1]) if L.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],)] if got else []
+                pk, w, _ = scan.curve_blend(scan.curve_p(pk, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), w, own)
             L.update(p=pk, fair=sgp.american(pk), width=w, read_at=time.time())
             n += 1
             if read is not None:
