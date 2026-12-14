@@ -465,12 +465,15 @@
     <button data-league="tennis" title="Tennis (best of three singles): a player's games handicap or moneyline with the total games, both the pairs that go together (the underdog + games with the Over, the favourite - games with the Under) and the ones that pull apart (the underdog + games with the Under, the favourite - games with the Over). Every leg is Pinnacle's no-vig price; the joint is a tennis score model fitted to Pinnacle's moneyline, total and spread for that match. Novig only.">Tennis</button>
     <button data-league="cfb" title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total; team totals (with each other, the game total, his spread or the underdog's moneyline); the first half's spread or total with the game's">CBB</button>
+    <button data-league="pxall" title="Every ProphetX board's plays in one list, best first, as Novig's All is. Fetch is on each sport's tab.">ProphetX All</button>
     <button data-league="pxnba" title="NBA on ProphetX: every build, as on the other books' NBA tabs (a player's pairs, his combined stats, his double-double, three of his own legs, his steals and blocks, each team's top two scorers, a passer with the teammate he feeds, the best players with the spread or total, the game lines, the first half's moneyline among them), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
     <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs, and the quarters and halves: a period's winner, spread and total with a team's points), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
     <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), a game's lines with each other, and a goalie's saves with the moneyline, puck line or game total, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
     <button data-league="pxcfb" title="College football on ProphetX: the CFB tab's slips (a game's own lines with each other), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CFB</button>
     <button data-league="pxcbb" title="College basketball on ProphetX: the CBB tab's slips, asked as ProphetX parlays. ProphetX lists no college team totals, so it asks the spread with the total and the first half's spread or total with the game's. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CBB</button>
     <button data-league="pxsoccer" title="Soccer on ProphetX: the soccer tab's two-leg goals slips on the markets ProphetX lists (the favourite to win or not to win in 90 minutes with total goals, both teams to score with total goals or the favourite, and the draw with Under 2.5), matches in the next 48 hours. Every leg priced off Pinnacle. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX Soccer</button>
+    <button data-league="kalshiall" hidden title="Every Kalshi board's plays in one list, best first, as Novig's All is. Fetch is on each sport's tab.">Kalshi All</button>
+    <button data-league="kalshipolyall" hidden title="Every Polymarket board's plays in one list, best first, as Novig's All is. Fetch is on each sport's tab.">Polymarket All</button>
     <button data-league="kalshinbaall" hidden title="NBA: every build in one scan, asked as Kalshi combos, best expected value first up to the scan's allowance.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: every build in one scan, asked as Polymarket combos, best expected value first up to the scan's allowance (smaller than Kalshi's), each slip with Novig’s price for the same legs.">Polymarket NBA</button>
@@ -563,6 +566,7 @@ let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(locati
 const wideOf = c => WIDE && !(c && c.tight);
 const PAIR_OPTS = {
   all: [],   // every board's plays together
+  kalshiall: [], kalshipolyall: [], pxall: [],   // each other book's All tab (12-14)
   pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
   nfl: [["rec,yds", "REC + YDS"], ["rec,td", "REC + TD"], ["yds,td", "YDS + TD"],
         ["pyds,ptd", "QB: PASS YDS + PASS TD"], ["cmp,pyds", "QB: CMP + PASS YDS"], ["att,cmp", "QB: ATT + CMP"],
@@ -961,7 +965,7 @@ const PPAGE = KPAGE && new URLSearchParams(location.search).has("poly");
 const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
 // Which of the three pages a board's tab is on.
 const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : XPAGE ? "px" : "novig";
-const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb" || l === "pxsoccer";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4), soccer (12-8)
+const PX = l => l === "pxall" || l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb" || l === "pxsoccer";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4), soccer (12-8)
 const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : PX(l) ? "px" : "novig";
 function kalshiAsk() {
   const v = (prompt("Kalshi scanner passcode") || "").trim();
@@ -1868,7 +1872,11 @@ let JUMP = (() => { const v = new URLSearchParams(location.search).get("slip") |
   return i > 0 ? { board: v.slice(0, i), key: v.slice(i + 1), at: Date.now() } : null; })();
 if (JUMP && pageOf(JUMP.board) === PAGE) LEAGUE = tabOf(JUMP.board); else JUMP = null;
 const GROUP = () => KGROUPS[LEAGUE];
-const ALL = () => LEAGUE === "all" || !!GROUP();
+// A book's All tab: Novig's ("all"), and since 12-14 each other book's (Max: "Novig is a combined tab. Make the other 3
+// books have one as well"): its sport tabs' boards in one list, read only (Fetch is on each sport's tab), as the
+// server's NV_BOOK_ALLS. Drawn as the page's other tabs are (Kalshi's and Polymarket's as their cards, ProphetX's as Novig's).
+const BOOKALL = () => LEAGUE === "all" || LEAGUE === "kalshiall" || LEAGUE === "kalshipolyall" || LEAGUE === "pxall";
+const ALL = () => BOOKALL() || !!GROUP();
 const allClass = () => { document.body.classList.toggle("all", ALL()); document.body.classList.toggle("grp", !!GROUP()); };
 // A row's key on this page: on the All tab two boards can hold the same key.
 const rk = c => c.board ? c.board + "|" + c.key : c.key;
@@ -2111,6 +2119,10 @@ function autoLine() {
   if ((c.tabs || []).includes(LEAGUE)) return S.tab && S.tab.auto && S.tab.auto.held ?
     `Auto-scan is holding this tab: the week’s new combos are near ${VEN()}’s ${S.tab.cap.toLocaleString()}. Fetch still prices it.` :
     `Auto-scan prices this tab: the whole tab, then a rest of ten minutes, over and over`;
+  // (another book's All tab: Auto-scan runs its tabs, not Novig's boards; c.tabs are those it runs)
+  if (BOOKALL() && LEAGUE !== "all") { const tabs = [...new Set((S.boards || []).map(b => tabOf(b.league)))].filter(t => (c.tabs || []).includes(t));
+    return tabs.length ? `Auto-scan prices ${tabs.map(t => String(BOARD[t] || t).replace(/^(Kalshi|Polymarket|ProphetX) /, "")).join(", ")} here; the other tabs only on Fetch` :
+      `Auto-scan doesn’t price this book’s tabs (the Scanner tab switches it): press Fetch on a sport’s tab to price it`; }
   const mine = LEAGUE === "all" ? c.boards : (GROUP() ? GROUP().boards : [LEAGUE]).filter(b => c.boards.includes(b));
   if (!mine.length) return c.boards.length ? `Auto-scan doesn’t price this tab (on Novig it runs only ${c.boards.map(b => BOARD[b]).join(", ")}; the Scanner tab switches it): press Fetch to price it` :
     `Auto-scan doesn’t price this tab (the Scanner tab switches it): press Fetch to price it`;

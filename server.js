@@ -2375,7 +2375,9 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // On a plain Novig board the Kalshi passcode opens nothing, so a wrong one there is not counted as a guess:
   // a device holding an old Kalshi passcode was locked out by its own polls. Everywhere it does open
   // something (a Kalshi, ProphetX or group board, the All tab) a wrong one counts, as before.
-  const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
+  // combo: a book's own All tab (Kalshi's, Polymarket's, ProphetX's: NV_BOOK_ALLS), behind the Kalshi passcode as its boards are.
+  const combo = Object.prototype.hasOwnProperty.call(NV_BOOK_ALLS, req.query.league) ? NV_BOOK_ALLS[req.query.league] : null;
+  const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || !!combo || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
   const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok, acct = kc.ok ? kc.acct : null;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
   // The other books' prices on a row (row.books) are behind the Kalshi passcode, as their boards are. The Novig
@@ -2389,7 +2391,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // A Kalshi board looks at the Kalshi slot, a Polymarket board at Polymarket's, ProphetX NBA at its own, every other board at Novig's.
   // league=kalshinbaall or kalshinflall: the Kalshi NBA or NFL tab, its boards as one list with one Fetch.
   const group = Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league) ? NV_KGROUPS[req.query.league] : null;
-  if (group && !kalshiOk) return nvDeny(res, kc);
+  if ((group || combo) && !kalshiOk) return nvDeny(res, kc);
   let RUN = group ? kRun(req.query.league) : nvOwnSlot(league) && req.query.league !== 'all' ? kRun(league) : NV_RUN;
   const busyName = () => (RUN ? RUN.key.split(':')[0] : null);
   // One pass at a time (Novig's limit is per IP), and only when asked.
@@ -2405,7 +2407,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // league=all[&min=EV%]: the page's All tab. Every board's rows at that EV
   // or better whose game hasn't started, each tagged with its board, and
   // where each board's last pass stands. Never starts a pass.
-  if (req.query.league === 'all' || group) {
+  // A book's own All tab (combo: league=kalshiall, kalshipolyall or pxall) is the same over that book's boards alone.
+  if (req.query.league === 'all' || group || combo) {
     // A Kalshi NBA or NFL tab does start passes: all its boards, queued. It waits for a pass on
     // another Kalshi board unless that one was stopped just above.
     // Every board in it is emptied at the press, not when its turn comes (Max, 11-27: old ones
@@ -2427,13 +2430,13 @@ app.get('/api/nba/novig-scan', (req, res) => {
     let game = null;
     if (q) {
       const list = [];
-      for (const league of group || NV_ALL_BOARDS) {
+      for (const league of group || combo || NV_ALL_BOARDS) {
         if (nvKalshi(league) && !kalshiOk) continue;
         for (const { r } of nvViewRows(league, wide)) if (!(r.starts && r.starts <= now) && !nvLong(league, r) && !nvOut(league, r)) list.push({ league, r });
       }
       game = nvGameRows(list, q);
     }
-    for (const league of group || NV_ALL_BOARDS) {
+    for (const league of group || combo || NV_ALL_BOARDS) {
       if (nvKalshi(league) && !kalshiOk) continue;
       const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k) || {};
       let priced = 0;
@@ -2458,6 +2461,9 @@ app.get('/api/nba/novig-scan', (req, res) => {
       return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide, acct), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
                         boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), oldH: NV_BEST_OLD_H, ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
     }
+    // a book's All tab: busy is the board its book's slot is pricing now, if any (the tab itself never starts a pass)
+    if (combo) return res.json({ now, league: req.query.league, wide, scanning: false, busy: kRun(combo[0]) ? kRun(combo[0]).key.split(':')[0] : null,
+                                 boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), oldH: NV_BEST_OLD_H });
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
                       boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }) });
   }
@@ -2550,7 +2556,7 @@ app.post('/api/nba/clear-rows', (req, res) => {
     leagues = nvBestBoards(NV_BEST[b.sport]);
   } else {
     const l = String(b.league || '');
-    leagues = l === 'all' ? NV_ALL_BOARDS.filter(x => !nvKalshi(x)) : Object.prototype.hasOwnProperty.call(NV_KGROUPS, l) ? NV_KGROUPS[l] : l === 'nba' || NV_LEAGUES.includes(l) ? [l] : null;
+    leagues = l === 'all' ? NV_ALL_BOARDS.filter(x => !nvKalshi(x)) : Object.prototype.hasOwnProperty.call(NV_BOOK_ALLS, l) ? NV_BOOK_ALLS[l] : Object.prototype.hasOwnProperty.call(NV_KGROUPS, l) ? NV_KGROUPS[l] : l === 'nba' || NV_LEAGUES.includes(l) ? [l] : null;
     if (!leagues) return res.status(400).json({ error: 'unknown board' });
   }
   if (leagues.some(l => nvKalshi(l) || nvKGated(l))) {
@@ -2864,6 +2870,14 @@ app.post('/api/nba/synth-fetch', (req, res) => {
 // The boards the All tab gathers (NHL Lines is hidden and left out).
 // NHL is in since 12-7 (Max: "Add nhl to the Novig tab").
 const NV_ALL_BOARDS = ['nba', 'nfl', 'nhl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshinflq1', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
+// Each other book's All tab (Max, 12-14: "Novig is a combined tab. Make the other 3 books have one as well"): the
+// boards of that book's sport tabs in one list, as Novig's All is, in the order of its tabs. Like Novig's, it only
+// reads: Fetch is on each sport's tab. The Fetch-only boards with no tab (Stl + Blk, the old NBA boards) are left out.
+const NV_BOOK_ALLS = {
+  kalshiall: ['kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshinflq1', 'kalshicbb', 'kalshicfb', 'kalshinhl', 'kalshisoccer'],
+  kalshipolyall: ['kalshipolynbaall', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolynflq1', 'kalshipolycbb', 'kalshipolycfb'],
+  pxall: ['pxnba', 'pxnfl', 'pxnhl', 'pxcfb', 'pxcbb', 'pxsoccer'],
+};
 
 // GET /n/<outcome id,outcome id,...> — a slip's link into Novig, for the
 // scanner's rows (and for alerts sent off the page). Novig's own app routes

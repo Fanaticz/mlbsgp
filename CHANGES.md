@@ -3,6 +3,32 @@
 
 
 
+## 2026-12-14 session (an All tab on Kalshi, Polymarket and ProphetX)
+
+(Max, 12-14: "Novig is a combined tab. Make the other 3 books have one as well".) Kalshi, Polymarket and ProphetX each
+have an All tab now, first in their row of tabs, as Novig's is: every board of the book's sport tabs in one list, best
+first, cut at Min EV, each slip tagged with its board. Like Novig's All it only reads: there is no Fetch on it (Fetch
+is on each sport's tab), and its status chips show where each board's last pass stands.
+- `server.js`: `NV_BOOK_ALLS` (beside `NV_ALL_BOARDS`): `kalshiall` (Kalshi NBA, the four NFL boards, CBB, CFB, NHL,
+  Soccer), `kalshipolyall` (Polymarket NBA, its four NFL boards, CBB, CFB), `pxall` (ProphetX's six). The Fetch-only
+  boards with no tab (Stl + Blk, the old NBA boards) are left out, as Novig's All leaves out NBA Stl + Blk.
+  `/api/nba/novig-scan?league=<one of them>` is the All tab's answer over those boards (the same loop, `q` and `min`),
+  behind the Kalshi passcode as the boards are; `busy` names the board the book's slot is pricing. It never starts a
+  pass. `/api/nba/clear-rows` takes the three too (that book's boards only).
+- `public/nba_scan.html`: the three tab buttons (each shows as "All" on its page); `BOOKALL()` is any book's All, and
+  `ALL()` is that or a group tab, so they are drawn as Novig's All is (Kalshi's and Polymarket's slips as their cards,
+  ProphetX's as Novig's). `PX` lists `pxall` so the tab sits on the ProphetX page. `autoLine` on another book's All
+  names the tabs Auto-scan runs there. `PAIR_OPTS` and `utils/boardnames.js` have the three names. Novig's All is
+  unchanged.
+
+**Checked:** `node scripts/book_all_tab_check.js` (new: a real server with saved boards on all four books; each All
+lists its own book's rows alone, Novig's All as before, refused without the Kalshi passcode, Clear all empties only
+that book; each board has a tab on its page), and `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`leg_refresh_e2e.js`, `game_card_check.js`, `name_filter_check.js`, `search_below_check.js`, `wide_view_check.js`,
+`kalshi_tab_speed_check.js`, `tab_line_cards_check.js`, `flag_carry_check.js`: all PASS. The four pages opened in
+Chromium against that server with made-up slips: each All tab lists its book's slips, no page errors.
+**Not checked:** on the live site with a full slate (the All tab reads every board of the book, as Novig's does).
+
 ## 2026-12-14 session (CBB three-leg slips on Novig: a winner or a spread with the game total and a team total)
 
 (Max, 12-14, a Novig slip of Santa Clara to win, Over 153.5, Santa Clara Over 79.5: "Do we have 3 leg cbb like this on
