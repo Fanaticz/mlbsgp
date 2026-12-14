@@ -3,6 +3,34 @@
 
 
 
+## 2026-12-14 session (ProphetX CBB: its own lines priced along the curve, as Kalshi's)
+
+(Max, 12-14, the ProphetX CBB tab with 3 slips priced: "Why only 3 slips priced?? Lines don't need to be tight on PX, we
+just have to have a good FV") The 9 AM ET pass built 4 slips (server log `[prophetx] pass {"league":"pxcbb","total":4}`),
+while the Novig CBB board built 734. ProphetX's width was never the cut. The cut was the line: a ProphetX CBB leg was
+made only on a line Novig also lists with a tight book (`scan.cfb_candidates` `pick`: `on(L)` and Novig's width at
+`--max-spread`). ProphetX lists one spread and one total a game, and that line is seldom one Novig is tight on, so most
+games made no slip.
+- `builds.cfb_candidates` (`listed`): ProphetX's board now gets `on.lines`, as Kalshi's has since 12-9. A ProphetX rung
+  Novig doesn't list (or lists wide) is Novig's nearest tight line on the same side (its fair already weighs Kalshi's
+  and Polymarket's books on that line) moved along the CBB margin or total curve (`scan.curve_legs`, `CURVE_MAX` 8
+  points). ProphetX's own book never weighs in (`on.books` stays None for it): its book never prices a leg (12-5).
+  With `on.lines` on, a leg is also as wide as the books that priced it (`own_w`), so a line Kalshi or Polymarket is
+  tight on counts where Novig alone is wide.
+- The same goes for ProphetX CFB, which shares the builder (`px_cfb_games`).
+- A curve leg's "from" names the book (`BOOK.name`), not always Kalshi.
+- Not changed: ProphetX still lists no college team totals, so the CBB board's team-total slips and the triples have
+  no ProphetX price. First-half lines are not moved along a curve (no book does that): a 1H leg still needs Novig's
+  own line. ProphetX listed only 11 CBB games in the next 36 hours this morning (`px-list` log, `pub648 11`).
+- A ↻ on a ProphetX CBB slip builds the board again and finds it by key, so a curve leg is moved again there; the
+  minute leg refresh leaves a curve leg alone (no Novig outcome of its own), as on Kalshi.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (unchanged: the made-up slate's ProphetX lists every Novig
+line); the same slate with ProphetX given one spread and one total a point off Novig's middle rung (a throwaway copy,
+not committed): ProphetX CBB 4 slips before, 8 after, the spread legs "Novig's Duke -6.5 on the curve"; ProphetX CFB 3
+before, 9 after. `kalshi_curve_check.py`, `cbb_lines_check.py`, `h1_ml_check.py`, `px_builds_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `py_compile`. **Not checked:** a live ProphetX CBB pass (prophetx.co is
+not reachable from here); how many slips the real slate makes.
 ## 2026-12-14 session (an All tab on Kalshi, Polymarket and ProphetX)
 
 (Max, 12-14: "Novig is a combined tab. Make the other 3 books have one as well".) Kalshi, Polymarket and ProphetX each

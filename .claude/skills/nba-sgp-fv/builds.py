@@ -2245,8 +2245,16 @@ def cfb_candidates(a, sport="cfb"):
             except Exception:  # noqa: BLE001
                 got = None
             return [(BOOK.name,) + tuple(got[:3])] if got else []
-        kal = BOOK is not None and BOOK.name == "kalshi"   # Kalshi's ladder only (Max asked for Kalshi's)
-        on.lines, on.books = (lines, books) if kal else (None, None)
+        # The book's own rungs Novig doesn't list, priced along the curve: Kalshi's (Max asked for Kalshi's, 12-9) and
+        # ProphetX's (Max, 12-14, on 3 slips priced on the ProphetX CBB tab: "Lines don't need to be tight on PX, we just
+        # have to have a good FV"). ProphetX lists one line a game, seldom the one Novig is tight on, so a slip was made
+        # only where the two met. ProphetX's own book never weighs in on a leg (no feed, and its book never prices a
+        # leg, 12-5): its rung is Novig's nearest tight line (with Kalshi's and Polymarket's books on it) moved along
+        # the curve. With lines on, a leg is also as wide as the books that priced it (own_w in scan.cfb_candidates),
+        # not Novig's book alone.
+        kal = BOOK is not None and BOOK.name == "kalshi"
+        px = BOOK is not None and BOOK.name == "prophetx"
+        on.lines, on.books = (lines, books) if kal else (lines, None) if px else (None, None)
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
@@ -2312,7 +2320,7 @@ def cfb_candidates(a, sport="cfb"):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
                 # says where it came from, and college_again moves it again on ↻ and the Bet
                 own = L.get("curve_src") not in (None, "curve")   # Kalshi's own book on the rung carried the weight
-                legs[-1].update(nv=None, src="curve", **{"from": f"Kalshi's book, with Novig's {L['curve']['text']} on the curve" if own
+                legs[-1].update(nv=None, src="curve", **{"from": f"{BOOK.name.capitalize()}'s book, with Novig's {L['curve']['text']} on the curve" if own
                                                           else f"Novig's {L['curve']['text']} on the curve"})
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0
