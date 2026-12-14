@@ -1232,14 +1232,18 @@ function nvGames(lg, cb) {
 // full: games starting at or after this time (ms) get one slip only (scan.py --full-before).
 // who: { acct, by } with a Kalshi group: the account whose key a Kalshi pass runs on
 // (the pool's pick when not given), and the member who pressed Fetch (none for Auto-scan).
+// The Wide books option (the page's More panel): the widest Novig book a leg is priced off on a wide board, a pass's
+// and a ↻'s. 8c (10c for the second threes milestone) until 12-14, then 12c for both (Max, 12-14: "Can we add a
+// \"wide\" leg option on novig? Maybe like 12", "Make it under More"). NV_WIDE_SPREAD (in cents) changes it.
+const NV_WIDE_SPREAD = String((Number(process.env.NV_WIDE_SPREAD) || 12) / 100);
 function startNovigScan(league, wide, events, auto, before, full, who) {
   const onKalshi = String(league).startsWith('kalshi'), own = nvOwnSlot(league);
   if (own ? kRun(league) : NV_RUN) return;
   events = events || [];
   const key = `${league}:${wide ? 1 : 0}`, B = nvBoard(key);
-  // wide: also price legs on books up to 8c (10c for the second threes
-  // milestone); the page flags those rows as rough.
-  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvScanArgs(league)).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(nvScanArgs(league)).concat(wide ? ['--max-spread', '0.08', '--alt-spread', '0.10'] : [])
+  // wide: also price legs on Novig books up to NV_WIDE_SPREAD (12c; the second threes milestone too); the page
+  // flags those rows as rough.
+  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvScanArgs(league)).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(nvScanArgs(league)).concat(wide ? ['--max-spread', NV_WIDE_SPREAD, '--alt-spread', NV_WIDE_SPREAD] : [])
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   // the key it asks with: a Kalshi or Polymarket board's (the pool's pick for its book)
@@ -3078,7 +3082,7 @@ function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
   const po = nvPriceOnly(league, wide, row, opt);
   // the board's book's own script (NV_BOOKS: a Novig board's is scan.py)
   const BK = NV_BOOKS[nvBook4(league)];
-  const args = [BK.script, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
+  const args = [BK.script, '--requote', '--league', lg].concat(wide ? ['--max-spread', NV_WIDE_SPREAD] : [])
     .concat(po.on ? ['--price-only'] : []);
   console.log(`[requote] ${league} ${String(row.player || '')} · ${String(row.label || '')}: ` +
     (po.on ? `price only, the legs at the live refresh's reads (${Math.round(po.age)} s old)` : `legs read again (${po.why})`));

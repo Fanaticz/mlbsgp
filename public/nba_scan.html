@@ -259,10 +259,10 @@
        one line, swiped sideways if they don't fit. */
     body { font-size:12.5px; }
     /* Too much going on up top (Max, 12-1): no title (the tab above says which page this is), no line about
-       what Auto-scan is doing (the Scanner tab says), no Wide books, Open bets (a tab above) or
+       what Auto-scan is doing (the Scanner tab says), no Open bets (a tab above) or
        Correlations; Hide my bets and the Kalshi API tier link are under the list. */
     header { padding:7px 10px 5px; }
-    h1, .wd, #widel, .hlinks { display:none !important; }
+    h1, .wd, .hlinks { display:none !important; }
     .sub { font-size:11px; }
     .tools { padding:0 10px 10px; }
     #game { display:none !important; }
@@ -499,8 +499,6 @@
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
     <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="time">Start time</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
-  <label class="muted chk" id="widel" title="Also price legs on Novig books up to 8¢ wide (10¢ for the second threes milestone). Their fair values are rough: marked ~.">
-    <input type="checkbox" id="wide" /> Wide books</label>
   <select id="game" hidden title="Fetch one game or one slate instead of the whole board" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;max-width:230px">
     <option value="">All games</option>
   </select>
@@ -508,6 +506,9 @@
     <button type="button" id="now" title="Run one pass. Nothing is asked of Novig until you press this: each pass sends every combo to its pricers as a live auction. While a pass runs, this button stops it.">Fetch</button>
     <button type="button" id="more" aria-expanded="false" title="Rescan top 10, Fold all, Clear all and the rest">More</button>
     <div id="morebox">
+      <!-- Wide books, here since 12-14 (Max: "Make it under More"; it had been hidden on a phone since 12-1) -->
+      <label class="muted chk" id="widel" title="Also price legs on Novig books up to 12¢ wide. Those slips are on a board of their own, and their fair values are rough: marked ~.">
+        <input type="checkbox" id="wide" /> Wide books (12¢)</label>
       <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
       <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
       <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
@@ -1305,7 +1306,7 @@ function sizeSub(c, room) {
 }
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
-    tooGood(c) + (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
+    tooGood(c) + (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds.">~</span>` : "");
   const g = growTag(c);
   // The r the fair value was built with (Max, 12-1: list the r we used to calc FV, to spot check them), first
   // under the bet, as on Compare: one r for two legs, each pair's for three. None on a slip priced
@@ -2461,7 +2462,7 @@ function render() {
       `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${am(c.fair)}</div>` +
       `<div class="num">${`<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${nvLink(c, ax2(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, ax2(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</div>` +
@@ -2778,12 +2779,12 @@ document.getElementById("unhide").onclick = () => { HIDDEN.clear(); saveHidden()
 // A phone (Max, 12-1: too much going on up top; move Hide my bets): the button sits under the list.
 // A phone (Max, 12-8: "Move Rescan top 10, Fold all and Clear all behind one More button"): the sport tabs, the name
 // filter, Min EV and Fetch stay in view; Sort, Hide placed bets and the rest are in the More panel. On a wider screen
-// Sort and Hide placed bets go back into the row, before Wide books.
+// Sort and Hide placed bets go back into the row, before the game picker.
 const PHONEQ = matchMedia("(max-width:760px)");
 function placeMore() {
-  const box = document.getElementById("morebox"), wide = document.getElementById("widel"), more = document.getElementById("more");
+  const box = document.getElementById("morebox"), game = document.getElementById("game"), more = document.getElementById("more");
   for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id);
-    if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) wide.parentNode.insertBefore(el, wide); }
+    if (PHONEQ.matches) { if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } else if (el.parentNode === box) game.parentNode.insertBefore(el, game); }
   const sl = document.getElementById("slate"), mv = document.getElementById("minevl"), t10 = document.getElementById("top10");
   if (PHONEQ.matches) {
     // On a line of their own after More, as Compare's (Max, 12-10: "Since we can fit more buttons next to more, let's add

@@ -3,6 +3,25 @@
 
 
 
+## 2026-12-14 session (Novig: Wide books at 12c, under More)
+
+(Max, 12-14: "Can we add a “wide” leg optic on novig? Maybe like 12", then "Make it under More")
+
+The book tabs already had a Wide books box (8c, 10c for the second threes milestone), but a phone hid it (12-1).
+
+- `server.js`: `NV_WIDE_SPREAD` (12c; the environment variable of that name, in cents, changes it) is the widest Novig
+  book a leg is priced off on a wide board: `startNovigScan`'s `--max-spread` and `--alt-spread` (was 0.08 / 0.10) and a
+  ↻'s `--max-spread` (was 0.08). The tight boards are unchanged (5c, 8c for the second threes milestone).
+- `public/nba_scan.html`: the Wide books box is now in the More panel (`#morebox`), on a phone and a PC; its label says
+  12c. The phone's rule hiding `#widel` is gone; `placeMore` puts Sort and Hide my bet marks back before the game picker
+  on a PC (they went before Wide books). The ~ note says "wider than 5c" (it said 4c, the old `max_spread`).
+- As before, a wide board is its own board: it fills only from a Fetch with the box ticked (or Auto-scan set to wide),
+  its slips are marked ~, it sends no alerts, and the minute's leg refresh does not watch it.
+
+Checked: `node scripts/page_top_check.js`, `stay_drop_check.js`, `rescan_floor_check.js`, `kalshi_tab_speed_check.js`
+(all PASS); a throwaway Chromium run of the page off stand-in answers: on a phone the box shows only in the More panel,
+on a PC in the row, and ticking it asks for `wide=1`. Not checked: a real wide pass against Novig at 12c.
+
 ## 2026-12-14 session (Novig Auto-scan: the 90-minute whole pass back)
 
 (Max, 12-14, on the 40-minute whole pass below: "I actually like the first rule")
