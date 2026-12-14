@@ -1502,8 +1502,12 @@ const NV_OUT = { nfl: { at: 0, names: new Map(), last: new Map(), maybe: new Map
 const NV_OUT_EVERY_MS = 10 * 60 * 1000;
 const nvName = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').replace(/\s+/g, ' ').trim();
 let NV_OUT_BUSY = false;
+// INJURY_REPORTS=0: neither ESPN's lists nor the NBA's own report is read, and no row is hidden as a player out. The
+// checks that boot this server with real players' names set it: on 12-14 Jalen Johnson and Jalen Duren were on ESPN's
+// list, and pk_game_lines_check and book_prices_check failed off the live report, though a check needs no network.
+const NV_OUT_OFF = process.env.INJURY_REPORTS === '0';
 async function nvOutRefresh() {
-  if (NV_OUT_BUSY) return;
+  if (NV_OUT_BUSY || NV_OUT_OFF) return;
   NV_OUT_BUSY = true;
   for (const [lg, sport] of [['nfl', 'football/nfl'], ['nba', 'basketball/nba']]) {
     if (Date.now() - NV_OUT[lg].at < NV_OUT_EVERY_MS) continue;
@@ -1597,6 +1601,7 @@ async function nvNbaReport(newerThan) {
 }
 let NV_NBA_BUSY = false, NV_NBA_TRIED = 0, NV_NBA_WAIT_MS = 60000;
 async function nvNbaRefresh() {
+  if (NV_OUT_OFF) return;
   const now = Date.now(), slot = Math.floor(now / NV_NBA_SLOT_MS) * NV_NBA_SLOT_MS, held = NV_OUT.nba.league;
   if (NV_NBA_BUSY || now - NV_NBA_TRIED < NV_NBA_WAIT_MS) return;
   if (held && (held.slot >= slot || now - slot < 60000)) return;   // this quarter hour's is held, or it is not a minute old yet

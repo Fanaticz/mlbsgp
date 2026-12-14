@@ -148,7 +148,7 @@ function boot(sid, extra) {
   const files = { 'novig_scan_boards.json': BOARDS, 'pikkit_session.json': { sid, at: now, backfilled: now, lgv: 5, books: {}, leagues: {} }, 'pikkit_limits.json': { hold: 0, cap: 900, capAt: now, n429: 0, at429: 0, sent: [] } };
   for (const [f, v] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), JSON.stringify(v));
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(++PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
+  const env = Object.assign({}, process.env, { PORT: String(++PORT), NBA_DATA_DIR: dir, INJURY_REPORTS: '0', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '',
     DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', LEG_REFRESH: '0', PIKKIT_API: 'http://127.0.0.1:' + pk.address().port, PIKKIT_SYNC_MIN: '600',
     PIKKIT_AHEAD_MIN: '0.1', PIKKIT_MAX_5MIN: '900', PIKKIT_GAP_MS: '20', PIKKIT_BG_GAP_MS: '20', PIKKIT_LINES_TTL_MIN: '0.05' }, extra || {});

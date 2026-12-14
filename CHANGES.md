@@ -4,6 +4,25 @@
 
 
 
+## 2026-12-14 session (bug check: three checks failing, two off the live injury report)
+
+(Max, 12-14: "Run a full bug check, where things don't appear to be doing what we think they are.") Every
+`scripts/*_check.*` and `*_e2e.*` was run. Three failed:
+
+- **`scripts/rules_check.py`** still hooked `scan.nhl_game_candidates` for ProphetX's NHL board. Since this morning's
+  ProphetX NHL change, `scan_prophetx.main` builds those slips with its own `px_nhl_game_candidates` (the same rule:
+  `nhl_game_r`, else `--line-r`). The check now hooks that. The check was stale, not the scanner.
+- **`scripts/pk_game_lines_check.js`** and **`scripts/book_prices_check.js`** failed only because of today's news.
+  The server they boot reads ESPN's injury lists and the NBA's report (`server.js nvOutRefresh`, `nvNbaRefresh`).
+  Their made-up rows use real names (Jalen Johnson, Jalen Duren), both on today's list, so `nvOut` hid the rows
+  and the checks found none. Deleting the proxy variables did not keep Node's `fetch` off the network. New switch
+  **`INJURY_REPORTS=0`**: neither report is read, so no row is hidden as a player out (on unless 0). The two checks
+  and `scripts/bet_books_e2e.js` (also real names) set it.
+
+**Checked:** every check script; all end in PASS after these changes (`nba_nested_check.py` is research and prints a table).
+`python -m py_compile` on the scripts and skills. **Not checked:** the live server. With `INJURY_REPORTS` unset,
+nothing changes there.
+
 ## 2026-12-14 session (paper account: stakes on the edge the close confirms, props 12 h out, expected at the close)
 
 (Max, 12-14: "review the paper trader, update any rules you think to make it better. i would think ROI would be closer
