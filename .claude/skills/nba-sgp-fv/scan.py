@@ -2912,11 +2912,19 @@ def curve_blend(p, width, books):
 # over how often the copula on those pairs says. A triple with a pair the file doesn't have is not made. Not
 # both team totals with the game total (the total is all but their sum), nor a moneyline with its own spread (a cover
 # is a win). Novig's board only: the other books' college boards (builds.cfb_candidates) build no triples.
+# 12-14: eight more, all full game: a winner or a spread with the game total and a team total.
 # CBB_TRIPLES=0 turns them off.
 CBB_TRIPLES = os.environ.get("CBB_TRIPLES", "1") != "0"
 CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", "1h_over+over+dog_tt_over",
                      "1h_under+under+dog_tt_under", "fav_1h_cover+fav_cover+fav_tt_over",
-                     "dog_1h_cover+dog_cover+fav_tt_under", "fav_1h_ml+fav_ml+fav_tt_over", "dog_1h_ml+dog_ml+dog_tt_over")
+                     "dog_1h_cover+dog_cover+fav_tt_under", "fav_1h_ml+fav_ml+fav_tt_over", "dog_1h_ml+dog_ml+dog_tt_over",
+                     # 12-14 (Max, a Novig slip of Santa Clara to win, Over 153.5, Santa Clara Over 79.5: "Do we have 3 leg
+                     # cbb like this on novig", "Do it"): a team to win, the game total, a team total, all full game
+                     "fav_ml+over+fav_tt_over", "dog_ml+over+dog_tt_over", "fav_ml+under+dog_tt_under",
+                     "dog_ml+under+fav_tt_under",
+                     # the same day (QUOC -5.5, Over 167.5, Queens Over 85.5: "Like this too."): the spread in the moneyline's place
+                     "fav_cover+over+fav_tt_over", "dog_cover+over+dog_tt_over", "fav_cover+under+dog_tt_under",
+                     "dog_cover+under+fav_tt_under")
 
 
 def cbb_tri(measured, shape, spread):
@@ -3235,7 +3243,15 @@ def cfb_candidates(a, listed=None):
                            ("triple", "fav_1h_cover+fav_cover+fav_tt_over", [fav_h1c, fav_c, fav_tto]),
                            ("triple", "dog_1h_cover+dog_cover+fav_tt_under", [dog_h1c, dog_c, fav_ttu]),
                            ("triple", "fav_1h_ml+fav_ml+fav_tt_over", [fav_h1m, ml_fav, fav_tto]),
-                           ("triple", "dog_1h_ml+dog_ml+dog_tt_over", [dog_h1m, ml_dog, dog_tto])]
+                           ("triple", "dog_1h_ml+dog_ml+dog_tt_over", [dog_h1m, ml_dog, dog_tto]),
+                           ("triple", "fav_ml+over+fav_tt_over", [ml_fav, over, fav_tto]),
+                           ("triple", "dog_ml+over+dog_tt_over", [ml_dog, over, dog_tto]),
+                           ("triple", "fav_ml+under+dog_tt_under", [ml_fav, under, dog_ttu]),
+                           ("triple", "dog_ml+under+fav_tt_under", [ml_dog, under, fav_ttu]),
+                           ("triple", "fav_cover+over+fav_tt_over", [fav_c, over, fav_tto]),
+                           ("triple", "dog_cover+over+dog_tt_over", [dog_c, over, dog_tto]),
+                           ("triple", "fav_cover+under+dog_tt_under", [fav_c, under, dog_ttu]),
+                           ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
         for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
             # each team's race with its own first-half spread, and with its own first-half moneyline where the board
             # has that leg (Max, 12-9: "combo it w/ 1H ML and 1H spread")

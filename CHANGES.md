@@ -3,6 +3,44 @@
 
 
 
+## 2026-12-14 session (CBB three-leg slips on Novig: a winner or a spread with the game total and a team total)
+
+(Max, 12-14, a Novig slip of Santa Clara to win, Over 153.5, Santa Clara Over 79.5: "Do we have 3 leg cbb like this on
+novig", "Do it"; then QUOC -5.5, Over 167.5, Queens Over 85.5: "Like this too.") The Novig CBB board had eight
+three-leg shapes, each with a first-half leg. It now builds eight more a game, all full game, each leg the same
+main-line leg the pair slips take:
+- `fav_ml+over+fav_tt_over`, `dog_ml+over+dog_tt_over`: a team to win, the Over, its own team total Over;
+- `fav_ml+under+dog_tt_under`, `dog_ml+under+fav_tt_under`: a team to win, the Under, the other team's total Under;
+- the same four with the spread in the moneyline's place (`fav_cover+over+fav_tt_over` ...).
+An underdog moneyline under `CFB_MIN_DOG` is left out, as on the pairs.
+
+Priced as the 12-12 triples are: a Gaussian copula at the three pairs' measured r's, times the triple's measured fix
+(`scan.CBB_TRIPLE_SHAPES`, `cbb_tri`; the shapes list in `scan.cfb_candidates`). `scripts/cbb_line_correlations.py`
+measures the eight pairs it didn't before (`dog_ml+over`, `fav_ml+under`, `fav_ml+dog_tt_under`,
+`dog_ml+fav_tt_under`, `fav_cover+under`, `dog_cover+over`, `fav_cover+dog_tt_under`, `dog_cover+dog_tt_over`) and
+the eight triples. On 18,700 games: the moneyline ones' fix is 0.998 to 1.004 (the favourite to win, the Over, his
+team total Over: all three hit 34.3%, the copula 34.4%); the spread ones' is 1.018 to 1.022 (24.6% against 24.1%).
+The existing shapes' r's did not move; `public/data/cbb_line_correlations.json` was rebuilt by the script from the
+games on disk (lines added, none changed).
+
+What the numbers say about these slips: a winner or a spread is about unrelated to the game total (r -0.03 to +0.03),
+and strongly related to the team total (+0.52 to +0.60). With a spread, the third leg is all but given by the other
+two (a team that covers in a game that goes Over has gone over its own total, where the team total sits near
+(total + spread) / 2), so that slip's fair value is about the spread + total pair's. It is a play only where Novig
+pays more for three legs than for the two.
+
+Novig's board only, as the 12-12 triples. Up to 8 more Novig asks a game (16 triples a game in all).
+`CBB_TRIPLES=0` still turns every triple off.
+
+**Checked:** `scripts/builders_snapshot_check.py --update` (novig:cbb 72 -> 80 slips, 8 new, nothing gone or moved;
+`fixtures/builders/cbb_lines.json` got the eight pairs and eight triples), `cbb_lines_check.py` (its bound on a
+triple's fix widened from 2% to 3% for the spread ones' 1.02), `kalshi_curve_check.py`, `h1_ml_check.py`,
+`leg_fair_check.py`, `leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`,
+`requote_price_only_check.py`, `slip_rank_check.py`, `scanner_main_check.py`, `scope_check.py`, `py_compile`.
+
+**Not checked:** against Novig live: that it quotes these on every game, and what it pays against the fair value. The
+team-total lines in the measurement are (total -/+ spread) / 2, not posted lines, as for every CBB shape.
+
 ## 2026-12-14 session (Novig: Wide books at 12c, under More)
 
 (Max, 12-14: "Can we add a “wide” leg optic on novig? Maybe like 12", then "Make it under More")

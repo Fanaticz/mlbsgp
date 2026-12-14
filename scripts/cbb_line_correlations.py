@@ -186,6 +186,13 @@ def build():
         "fav_1h_cover+fav_tt_over": (("h", 1), ("ef", 1)),
         "dog_cover+fav_tt_under": (("m", -1), ("ef", -1)), "dog_1h_cover+fav_tt_under": (("h", -1), ("ef", -1)),
         "fav_1h_ml+fav_tt_over": (("w1", 1), ("ef", 1)), "dog_1h_ml+dog_tt_over": (("w1", -1), ("eu", 1)),
+        # 12-14 (Max, a Novig slip of Santa Clara to win, Over 153.5, Santa Clara Over 79.5: "Do we have 3 leg cbb like
+        # this on novig", "Do it"): the pairs the four moneyline + total + team total triples lack
+        "dog_ml+over": (("w", -1), ("t", 1)), "fav_ml+under": (("w", 1), ("t", -1)),
+        "fav_ml+dog_tt_under": (("w", 1), ("eu", -1)), "dog_ml+fav_tt_under": (("w", -1), ("ef", -1)),
+        # the same day (Max, QUOC -5.5, Over 167.5, Queens Over 85.5: "Like this too."): the spread in the moneyline's place
+        "fav_cover+under": (("m", 1), ("t", -1)), "dog_cover+over": (("m", -1), ("t", 1)),
+        "fav_cover+dog_tt_under": (("m", 1), ("eu", -1)), "dog_cover+dog_tt_over": (("m", -1), ("eu", 1)),
     }
     # The Novig CBB board's three-leg slips (scan.CBB_TRIPLES), each as its three pairs' shapes (legs a, b, c: ab, ac,
     # bc): the board prices one at those three r's in a Gaussian copula, times the triple's "fix" here.
@@ -198,6 +205,16 @@ def build():
         "dog_1h_cover+dog_cover+fav_tt_under": ("dog_1h_cover+dog_cover", "dog_1h_cover+fav_tt_under", "dog_cover+fav_tt_under"),
         "fav_1h_ml+fav_ml+fav_tt_over": ("fav_1h_ml+fav_ml", "fav_1h_ml+fav_tt_over", "fav_ml+fav_tt_over"),
         "dog_1h_ml+dog_ml+dog_tt_over": ("dog_1h_ml+dog_ml", "dog_1h_ml+dog_tt_over", "dog_ml+dog_tt_over"),
+        # 12-14: a team to win, the game total and a team total, all full game. Over: the winner's own team total.
+        # Under: the loser's (the winner scoring is what wins; the Under needs the other team held down).
+        "fav_ml+over+fav_tt_over": ("fav_ml+over", "fav_ml+fav_tt_over", "fav_tt_over+over"),
+        "dog_ml+over+dog_tt_over": ("dog_ml+over", "dog_ml+dog_tt_over", "dog_tt_over+over"),
+        "fav_ml+under+dog_tt_under": ("fav_ml+under", "fav_ml+dog_tt_under", "dog_tt_under+under"),
+        "dog_ml+under+fav_tt_under": ("dog_ml+under", "dog_ml+fav_tt_under", "fav_tt_under+under"),
+        "fav_cover+over+fav_tt_over": ("fav_cover+over", "fav_cover+fav_tt_over", "fav_tt_over+over"),
+        "dog_cover+over+dog_tt_over": ("dog_cover+over", "dog_cover+dog_tt_over", "dog_tt_over+over"),
+        "fav_cover+under+dog_tt_under": ("fav_cover+under", "fav_cover+dog_tt_under", "dog_tt_under+under"),
+        "dog_cover+under+fav_tt_under": ("dog_cover+under", "dog_cover+fav_tt_under", "fav_tt_under+under"),
     }
     WITHIN = {"fav_1h_ml+fav_ml", "dog_1h_ml+dog_ml", "fav_1h_win+fav_ml", "dog_1h_win+dog_ml"}
     THREE_WAY = {"w1t"}   # a tie on the line loses the leg (counted), not a push (left out)
