@@ -3,6 +3,64 @@
 
 
 
+## 2026-12-14 session (a leg with no Novig book: off Kalshi's and Polymarket's own, on every board that had the gap)
+
+(Max, 12-14, on the two ProphetX CBB fixes below, which still needed a tight Novig line in the game: "We keep having
+errors like this") The cause is one thing: the other books' boards are built off Novig's catalog, so wherever Novig
+has no two-sided book the leg is not made, whatever Kalshi and Polymarket have on it. The builders were read for
+every place that happens (NBA, NFL, NHL, college, soccer). Fixed here:
+- **College, every other book's board** (`scan.college_lines`, `scan.college_own_legs`, `scan.cfb_candidates`): a line
+  Kalshi or Polymarket lists and Novig doesn't (or has one side of) is now a leg, priced off those exchanges' own
+  books on it by the one rule (`line_fair`): spreads, totals, team totals, the moneyline, the first half's spread and
+  total, and the three-way first-half winner where Novig has no 1H moneyline. It needs a book with size on it
+  (`book_util.THIN`, 500): a thin book alone has no Novig bid and ask to be held inside. The leg carries `xonly`, `ex`
+  (the markets it was read off) and no Novig outcome; its "from" says "Kalshi's book on the line (no two-sided Novig
+  book on it)".
+- A game where Novig has no tight spread or total is fitted to the exchanges' lines (it was left out). A game Novig is
+  tight on is fitted to Novig's lines alone, as before. With no two-sided Novig moneyline or spread, the favourite is
+  read off the exchanges' lines.
+- A book's rung with no leg still (ProphetX's one line a game) is moved along the curve from an exchange's own line
+  too (`scan.curve_legs`, `curve.nv` None and `curve.by` the books), not only from Novig's.
+- `builds.cfb_candidates`: `on.own_w` on every book. Polymarket's college board now takes a leg as wide as the books
+  that priced it, as Kalshi's and ProphetX's do (a line Kalshi is tight on where Novig is wide was dropped there).
+- `scan_kalshi.college_again` (↻ and the Bet): an `xonly` leg, and a rung moved from one, read those exchanges' books
+  again; none tight now, the fair value stands. It no longer needs the leg open on Novig.
+- **ProphetX NHL game lines and saves** (`scan.line_width`, `scan.nhl_game_candidates`, `nhl_saves_candidates`;
+  `scan_prophetx.px_nhl_game_candidates`, `px_nhl_saves_candidates`): the same fault as ProphetX CBB. A game line
+  was held to Novig's own width though Kalshi's and Polymarket's books were already in its fair. On ProphetX it is
+  now as wide as the books that priced it. Novig's NHL board is unchanged.
+- **NBA steals and blocks** (`builds.stock_candidates`): `two_books` was not told the line's name, so with no Novig
+  row the other exchanges' feeds were never read (ProphetX's stocks legs most of all). It passes `who`, as `pick_leg` does.
+
+Found and NOT changed (each is a choice, or a larger change, for Max to call):
+- A college game Novig doesn't list at all is still not built: the builder walks Novig's catalog for the games.
+- First-half rungs are still not moved along a curve. ProphetX's two-way 1H moneyline is Novig's only (Kalshi and
+  Polymarket list the three-way).
+- `builds.pick_leg` (NBA and NFL props): once Novig quotes a player, the leg must sit beside Novig's main line (the
+  11-18 Murray rule), so a milestone an exchange is tight on further out is not taken; and a second (alt) line needs
+  Novig's main. `builds.shift_leg` needs a tight Novig line above.
+- `builds.candidates` (ProphetX's shared NBA builds): a player with no Novig points ladder and no Kalshi book on
+  ProphetX's points lines is skipped whole (`ten_plus`, rank None).
+- Novig's catalog down takes out whole passes on the other books: `builds.nfl_legs`, `nfl_games`, `nhl_games`,
+  `candidates`, `stock_candidates`, `nbaline_candidates` call `novig.fetch` / `novig.catalog` with no fallback
+  (`nhl_candidates` has one).
+- ProphetX's NBA star + line legs read the other exchanges off their feeds only: a feed down, they are Novig's alone.
+- ProphetX's NFL team codes are not put through the other books' code table (not seen to differ; not checked live).
+- The slips of ProphetX's NHL game-line and saves boards are still Novig's list of games and lines.
+Verified not gated on Novig: props through `scan.two_books` with no Novig row, NHL teammates, the NBA / NFL / NHL
+game-line boards (`line_price`), the NFL 1Q / 1H board. Soccer is Pinnacle's, by rule.
+
+**Checked:** new `python3 scripts/college_own_lines_check.py` (a made-up CBB game with a two-sided Novig moneyline
+only and Kalshi's ladders on a fake feed: Novig's board makes no slip, as before; another book's board makes 4, every
+spread and total leg off Kalshi's book; its 6.5 rung moved from Kalshi's 5.5; a thin or wide book makes no leg; ↻
+reads Kalshi's book again). `builders_snapshot_check.py` (4,271 slips, unchanged: the made-up slate has no feed),
+`kalshi_curve_check.py` (its wording for `own_w` updated), `cbb_lines_check.py`, `h1_ml_check.py`,
+`px_builds_check.py`, `scanner_main_check.py`, `requote_price_only_check.py`, `leg_refresh_check.py`,
+`leg_fair_check.py`, `feed_lines_check.py`, `nhl_saves_check.py`, `nhl_tonight_check.py`, `soccer_goals_check.py`,
+`scope_check.py`, `py_compile`. **Not checked:** anything live: the feeds, a real ProphetX, Kalshi or Polymarket college
+pass, how many slips a real slate gains, the ProphetX NHL change against real books, and the stocks change (no check
+drives a stocks line with no Novig row).
+
 ## 2026-12-14 session (ProphetX CBB: a rung's fair off Kalshi's and Polymarket's books on that line too)
 
 (Max, 12-14, on the curve fix below, which moved Novig's nearest tight line onto ProphetX's: "It shouldn't just use 'if

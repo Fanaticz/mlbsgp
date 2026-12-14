@@ -2052,13 +2052,14 @@ def stock_candidates(a):
         for stat in price.STOCKS:
             nv = {r["line"]: r for r in rows.get(stat, [])}
             for k in info["stats"].get(stat, []):
+                # who: the line by name, so the other exchanges' feeds price it where Novig has no row (12-14; pick_leg's rule)
                 b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"),
-                                   kname=k.get("book") or BOOK.book_of_ev, sport="nba")
+                                   who=k.get("who"), kname=k.get("book") or BOOK.book_of_ev, sport="nba")
                 fvb = scan.books_of(b[3]) if b else []
                 o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
                 if o:   # Kalshi's (BOOK.stock_other)
                     b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"),
-                                       kname=o.get("book") or "kalshi", sport="nba")
+                                       who=k.get("who"), kname=o.get("book") or "kalshi", sport="nba")
                     if b:
                         ok = lambda x: x if 0 < x < 1 else None   # noqa: E731
                         fvb = scan.books_of(b[3])
@@ -2315,6 +2316,9 @@ def cfb_candidates(a, sport="cfb"):
                     out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
             return out
         on.lines, on.books = (lines, books) if kal else (lines, ex_books) if px else (None, None)
+        # every book's board: a leg is as wide as the books that priced it, not Novig's book alone (Kalshi's and
+        # ProphetX's by on.lines; Polymarket's since 12-14: a line Kalshi is tight on where Novig is wide is a leg)
+        on.own_w = True
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
@@ -2375,6 +2379,13 @@ def cfb_candidates(a, sport="cfb"):
                 bk = L["race"].get("book")
                 legs[-1].update(nv=None, src="model", race={k: v for k, v in L["race"].items() if k != "cell"},
                                 **{"from": "the race model, off the moneyline and total" + (f" (Polymarket's book {bk[0]:.0%} / {bk[1]:.0%})" if bk else "")})
+            if L.get("xonly"):
+                # a line Novig doesn't list (or has one side of), off Kalshi's and Polymarket's own books on it
+                # (scan.college_own_legs): no Novig outcome (nv None, so the one-minute refresh and legFair leave it
+                # alone); college_again reads those books again on ↻ and the Bet
+                by = " and ".join(b.capitalize() for b in (L.get("fvb") or [])) or "the exchanges"
+                legs[-1].update(nv=None, src=(L.get("fvb") or ["kalshi"])[0] if len(L.get("fvb") or []) == 1 else "both",
+                                **{"from": f"{by}'s book on the line (no two-sided Novig book on it)"})
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
@@ -2382,6 +2393,9 @@ def cfb_candidates(a, sport="cfb"):
                 own = L.get("curve_src") not in (None, "curve")   # Kalshi's own book on the rung carried the weight
                 legs[-1].update(nv=None, src="curve", **{"from": f"{' and '.join(b.capitalize() for b in (L.get('fvb') or []) if b != 'novig') or BOOK.name.capitalize()}'s book on the line, with Novig's {L['curve']['text']} on the curve" if own
                                                           else f"Novig's {L['curve']['text']} on the curve"})
+                if L["curve"].get("by"):   # moved from an exchange's own line, not Novig's
+                    legs[-1]["from"] = legs[-1]["from"].replace("Novig's " + L["curve"]["text"],
+                                                                " and ".join(b.capitalize() for b in L["curve"]["by"]) + "'s " + L["curve"]["text"])
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0
         for L in legs:

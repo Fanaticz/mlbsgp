@@ -669,7 +669,7 @@ def nhl_game_candidates(a):
         mk = {}   # (kind, whose) -> [(two_way, sides)]
         for m in ev["ms"]:
             t = two_way(m)
-            if not t or t["spread"] > a.max_spread + 1e-9:
+            if not t or line_width(t, a) > a.max_spread + 1e-9:
                 continue
             sides = nhl_game_legs(m, t, away, full)
             if sides:
@@ -744,7 +744,7 @@ def nhl_saves_candidates(markets, d, a):
         if m["marketType"] == "TOTAL" and " @ " in m["description"]:
             ev["teams"] = tuple(NHL_TEAM.get(t, t) for t in m["description"].rsplit(" t", 1)[0].split(" @ "))
         t = two_way(m)
-        if not t or t["spread"] > a.max_spread + 1e-9 or not over_first(m):
+        if not t or line_width(t, a) > a.max_spread + 1e-9 or not over_first(m):
             continue
         if m["marketType"] == "SAVES":
             saves.setdefault((novig.player_name(m), m["eventId"]), []).append(t)
@@ -1551,6 +1551,7 @@ def college_feed(a, sport="cbb"):
         return None
 
     def feed(name, ms):
+        feed.lines = {}   # the exchanges' own books on every line of theirs in this game (college_lines)
         # names: each Novig team's name as the exchange writes it ({"ALB": "Albany"}), Kalshi's first, for the game's
         # team_names where Novig lists no team total to read it off (Max, 12-12, "Siena @ ALB": "Why just ALB")
         names = {}
@@ -1564,6 +1565,7 @@ def college_feed(a, sport="cbb"):
                 if nm and nm != t and t not in names:
                     names[t] = nm
             mk = games[code]["mk"]
+            college_lines(b, mk, abbr, feed.lines, game_lines)
             sub = {}   # Novig's subject id -> the team's short name (a team total names its team by it)
             for m in ms:
                 if m["marketType"] in ("MONEY", "SPREAD"):
@@ -1605,6 +1607,83 @@ def college_feed(a, sport="cbb"):
     return feed
 
 
+# The exchanges' kinds (cfb_games' mk) a college leg can be read off with no Novig market (college_lines)
+COLLEGE_OWN = {"ml": ("ml", False), "cover": ("cover", False), "tot": ("tot", False), "tt": ("tt", False),
+               "h1cover": ("cover", True), "h1tot": ("tot", True), "h1win": ("ml3", True)}
+
+
+def college_lines(b, mk, abbr, out, game_lines):
+    """One exchange's own book on each line it lists in a college game, both sides, into out: {(stat, Novig's team,
+    side, line in Novig's sign, half): {"books": [(book, bid, ask, size)], "ex": {book: {"id", "yes"}}}}, off its
+    live feed. For the lines Novig doesn't list or has one side of (college_own_legs): Max, 12-14, "It shouldn't just
+    use 'if Novig is tight'. We have a fair value list for this very reason". mk, abbr: the exchange's markets and
+    {Novig's team: its code} (builds.college_match). "ml3" is the first half's winner where a tie loses."""
+    inv = {bc: t for t, bc in abbr.items()}
+    if len(inv) != 2:
+        return
+    for (kind, bc, ln), r in mk.items():
+        if kind not in COLLEGE_OWN or (bc is not None and bc not in inv):
+            continue
+        stat, half = COLLEGE_OWN[kind]
+        tm = inv.get(bc)
+        other = next((t for t in abbr if t != tm), None)
+        if stat in ("ml", "ml3"):
+            sides = [((stat, tm, "over", 0.0, half), True)] + ([((stat, other, "over", 0.0, half), False)] if stat == "ml" else [])
+        elif stat == "cover":   # "X wins by over ln": X -ln its Yes, the other team +ln its No
+            if not ln:
+                continue
+            sides = [((stat, tm, "over", -float(ln), half), True), ((stat, other, "over", float(ln), half), False)]
+        elif stat == "tot":
+            sides = [((stat, None, "over", float(ln), half), True), ((stat, None, "under", float(ln), half), False)]
+        else:
+            sides = [((stat, tm, "over", float(ln), half), True), ((stat, tm, "under", float(ln), half), False)]
+        try:
+            got = game_lines.feed_book(b, r)
+        except Exception:  # noqa: BLE001  no feed: that book adds nothing
+            got = None
+        if not got:
+            continue
+        for key, yes in sides:
+            v = out.setdefault(key, {"books": [], "ex": {}})
+            if b in v["ex"]:
+                continue   # a moneyline is tried both ways round: the team's own market first come
+            v["books"].append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
+            v["ex"][b] = game_lines.feed_id(b, r, yes)
+
+
+def college_own_legs(eid, lines, legs):
+    """Legs on the lines Kalshi or Polymarket lists and Novig doesn't (or has one side of), each priced off those
+    exchanges' own books on the line by the one rule (line_fair), for the other books' college boards. Until 12-14 a
+    leg was made only on a line with a two-sided Novig book (two_way), whatever the other books of the fair value
+    list had on it (Max, 12-14: "We keep having errors like this"). A leg needs a book with size (book_util.THIN) on
+    it: a thin exchange book alone has no Novig bid and ask to be held inside here. The leg carries "xonly" and "ex"
+    (the markets it was read off, for the refresh: scan_kalshi.college_again), and no Novig outcome."""
+    have = {(L["stat"], L["team"], L["side"], L["line"], L["half"]) for L in legs}
+    out = []
+    for key, v in (lines or {}).items():
+        stat, team, side, line, half = key
+        if key in have or (stat != "tot" and team is None):
+            continue
+        if not any(len(x) > 3 and x[3] is not None and x[3] >= book_util.THIN for x in v["books"]):
+            continue
+        nm = []
+        f = line_fair(v["books"], 1.0, KALSHI["spread"], nm)
+        if not f:
+            continue
+        h = "1H " if half else ""
+        text = (f"{team} {h}ML" if stat == "ml" else f"{team} {h}winner" if stat == "ml3"
+                else f"{h}{team} {'+' if line > 0 else ''}{line:g}" if stat == "cover"
+                else f"{h}{'Over' if side == 'over' else 'Under'} {line:g}" if stat == "tot"
+                else f"{team} team total {'Over' if side == 'over' else 'Under'} {line:g}")
+        L = {"id": f"x:{eid}:{stat}:{team}:{side}:{line:g}:{int(half)}", "line": line, "side": side, "half": half,
+             "stat": "ml" if stat == "ml3" else stat, "team": team, "text": text, "p": f[0], "fair": sgp.american(f[0]),
+             "width": f[2], "fvb": sorted(nm), "ex": dict(v["ex"]), "xonly": True}
+        if stat == "ml3":
+            L["tie_loses"] = True
+        out.append(L)
+    return out
+
+
 def ex_books(L):
     """[(book, bid, ask, size)] on the leg's own side, off the live feeds of the exchanges it was priced with on the
     pass (L["ex"]), for line_fair beside Novig's book. A feed that is not fresh gives no book."""
@@ -1617,6 +1696,14 @@ def ex_books(L):
         if got:
             out.append((b,) + ((got[0], got[1]) if e.get("yes", True) else line_no(got[0], got[1])) + (got[2],))
     return out
+
+
+def line_width(t, a):
+    """How wide a two_way game line is for a board's --max-spread: Novig's own book on Novig's boards; on another
+    book's board (a.own_w: ProphetX's NHL game lines, 12-14) the widest side as the books that priced it have it
+    (two_way's "w": a tight Kalshi or Polymarket book on a line Novig is wide on makes it a leg, as on the college
+    boards). Max, 12-14: "It shouldn't just use 'if Novig is tight'. We have a fair value list for this very reason"."""
+    return max(t["w"]) if getattr(a, "own_w", False) and t.get("w") else t["spread"]
 
 
 def nv_side(t, i):
@@ -2878,8 +2965,11 @@ def curve_legs(legs, lines, league, spread, max_spread, books=None):
             p, w, src = curve_blend(p, A["width"], xb)
             text = f"{team} {'+' if x > 0 else ''}{x:g}" if stat == "cover" else f"{'Over' if side == 'over' else 'Under'} {x:g}"
             C = {k: v for k, v in A.items() if k != "ex"}
+            C = {k: v for k, v in C.items() if k != "xonly"}
             C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text, width=w, curve_src=src,
-                     curve={"nv": A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"), "text": A["text"]})
+                     # nv None: the line it was moved from is an exchange's own (college_own_legs), read again off "ex"
+                     curve={"nv": None if A.get("xonly") else A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"),
+                            "text": A["text"], **({"by": list(A.get("fvb") or [])} if A.get("xonly") else {})})
             if src != "curve":   # the book's own book on the rung counted (the page's logos)
                 C["fvb"] = sorted(set(A.get("fvb") or ["novig"]) | {b[0] for b in xb if b and b[0] in book_util.LINE_BOOKS})
             out.append(C)
@@ -3032,19 +3122,9 @@ def cfb_candidates(a, listed=None):
         on = listed(name, ms) if listed else None
         if listed and not on:
             continue
-        own_w = bool(on is not None and getattr(on, "lines", None))   # Kalshi's board (builds.cfb_candidates' on.lines)
-        if tw:
-            f = 0 if tw["p"][0] >= 0.5 else 1
-            fav, dog = tw["names"][f], tw["names"][1 - f]
-        else:
-            # No two-sided moneyline (a 30-point favourite): the favourite is
-            # the side giving points on the spread nearest even money.
-            sps = [t for t in (two_way(m) for m in ms if m["marketType"] == "SPREAD") if t]
-            if not sps:
-                continue
-            t = min(sps, key=lambda t: abs(t["p"][0] - 0.5) + t["spread"])
-            f = 0 if t["names"][0].rpartition(" ")[2].startswith("-") else 1
-            fav, dog = (t["names"][i].rpartition(" ")[0] for i in (f, 1 - f))
+        # the other books' boards: a leg is as wide as the books that priced it (Kalshi's since 12-9, ProphetX's and
+        # Polymarket's since 12-14: builds.cfb_candidates' on.own_w)
+        own_w = bool(on is not None and (getattr(on, "own_w", False) or getattr(on, "lines", None)))
         sub = {}   # Novig's subject id -> the team's short name, as the spread and moneyline spell it
         for m in ms:
             if m["marketType"] in ("MONEY", "SPREAD"):
@@ -3097,13 +3177,40 @@ def cfb_candidates(a, listed=None):
                     continue
                 legs.append(L)
         three = bool(on is not None and getattr(on, "three_way", False))
+        # The other books' boards: the lines Kalshi or Polymarket lists and Novig doesn't (or has one side of), off
+        # those exchanges' own books (college_own_legs). Not Novig's board: it can't ask a line it doesn't list.
+        xl = college_own_legs(eid, getattr(feed, "lines", None), legs) if listed is not None and feed else []
+        h1 = {L["team"] for L in legs if L["stat"] == "ml" and L["half"]}
+        # (a three-way first-half winner only on a board that lists one, and only where Novig's two-way isn't its base)
+        xl = [L for L in xl if not L.get("tie_loses") or (three and L["team"] not in h1)]
+        if tw:
+            f = 0 if tw["p"][0] >= 0.5 else 1
+            fav, dog = tw["names"][f], tw["names"][1 - f]
+        else:
+            # No two-sided moneyline (a 30-point favourite): the favourite is
+            # the side giving points on the spread nearest even money.
+            sps = [t for t in (two_way(m) for m in ms if m["marketType"] == "SPREAD") if t]
+            if sps:
+                t = min(sps, key=lambda t: abs(t["p"][0] - 0.5) + t["spread"])
+                f = 0 if t["names"][0].rpartition(" ")[2].startswith("-") else 1
+                fav, dog = (t["names"][i].rpartition(" ")[0] for i in (f, 1 - f))
+            else:
+                # No two-sided Novig moneyline or spread: the exchanges' own (12-14), the moneyline, else the side
+                # giving points on the spread nearest even money. None there either: no game.
+                xm = [L for L in xl if L["stat"] == "ml" and not L["half"]]
+                xs = [L for L in xl if L["stat"] == "cover" and not L["half"] and L["line"] < 0]
+                top = max(xm, key=lambda L: L["p"]) if xm else min(xs, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if xs else None
+                teams = sorted({t for t in sub.values() if t})
+                if top is None or top["team"] not in teams or len(teams) != 2:
+                    continue
+                fav, dog = top["team"], next(t for t in teams if t != top["team"])
         if three:
             # A book whose first-half winner has a tie that loses (Kalshi's, Polymarket's): Novig's two-way first-half
             # moneyline is the chance given no tied half, so the leg is that times (1 - TIE_1H), weighed with the
             # book's own three-way book where it is tight (on.win_books). The leg carries tie_loses, and "from" so the
             # one-minute refresh (which reads Novig's two-way book) leaves it to college_again.
             for L in legs:
-                if L["stat"] == "ml" and L["half"]:
+                if L["stat"] == "ml" and L["half"] and not L.get("xonly"):
                     p3 = L["p"] * (1 - TIE_1H[a.league])
                     wb = (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or []
                     p3, w, src = curve_blend(p3, L["width"], wb)
@@ -3114,6 +3221,12 @@ def cfb_candidates(a, listed=None):
         fit = [L for L in legs if L["width"] <= 0.05 + 1e-9 and not L["half"] and not L.get("sharp")]   # the ladders the model is fitted to
         sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
         to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
+        if (not sp or not to) and xl:
+            # Novig has no tight spread or no tight total here: the model is fitted to the exchanges' own lines too
+            # (12-14). A game Novig is tight on is fitted to Novig's lines alone, as before.
+            fit += [L for L in xl if L["width"] <= 0.05 + 1e-9 and not L["half"]]
+            sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
+            to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
         if not sp or not to:
             continue
         (mu_m, sd_m), (mu_t, sd_t) = cfb_fit(sp, board["sd"][0]), cfb_fit(to, board["sd"][1])
@@ -3122,6 +3235,17 @@ def cfb_candidates(a, listed=None):
         if on is not None and getattr(on, "lines", None):
             # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
             legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
+        if xl:
+            # the exchanges' own lines, where neither Novig's book nor the curve off it made a tight leg
+            tight = {(L["stat"], L["team"], L["side"], L["line"], L["half"]) for L in legs if L.get("sharp") or L["width"] <= a.max_spread + 1e-9}
+            xl = [L for L in xl if (L["stat"], L["team"], L["side"], L["line"], L["half"]) not in tight]
+            legs += xl
+            if on is not None and getattr(on, "lines", None):
+                # and the book's rungs still with no leg, along the curve off those lines (ProphetX's one line a game
+                # is seldom a rung Kalshi lists)
+                tight |= {(L["stat"], L["team"], L["side"], L["line"], L["half"]) for L in xl}
+                legs += [L for L in curve_legs(xl, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
+                         if (L["stat"], L["team"], L["side"], L["line"], L["half"]) not in tight]
         if on is not None and getattr(on, "races", None) and a.league == "cbb":
             # Polymarket's race to X points (race.py; Max, 12-9: "so we'll do race to 10/15, etc, and then combo it w/
             # 1H ML and 1H spread"): each team's race on each X the book lists, priced and joined by the race model off

@@ -908,7 +908,7 @@ def px_nhl_game_candidates(a):
     don't take. Its period markets (1P, 2P, 3P, the 60-minute line, overtime) are not asked: on 12-7 its parlay
     makers answered none of them ("no_offers_found", with each other or with a full-game line), while full-game
     pairs got prices."""
-    novig_rows = scan.nhl_game_candidates(a)
+    novig_rows = scan.nhl_game_candidates(argparse.Namespace(**dict(vars(a), own_w=True)))   # a line as wide as the books that priced it (scan.line_width)
     games = {}
     for starts, eid, teams, names, ms in px_nhl(a.before):
         code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
@@ -969,7 +969,7 @@ PX_SAVES_WITH = ("win", "m15", "p15", "over")
 
 
 def px_nhl_saves_candidates(a):
-    novig_rows = scan.nhl_saves_candidates(novig.fetch("NHL", scan.NHL_STATS), json.load(open(scan.NHL_DATA)), a)
+    novig_rows = scan.nhl_saves_candidates(novig.fetch("NHL", scan.NHL_STATS), json.load(open(scan.NHL_DATA)), argparse.Namespace(**dict(vars(a), own_w=True)))
     games = {}
     for starts, eid, teams, names, ms in px_nhl(a.before):
         code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}

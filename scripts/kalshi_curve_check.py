@@ -110,8 +110,8 @@ def main():
           f"Novig 45 / 65 on -30.5 with Kalshi 56 / 58: the leg's width on Kalshi's board is {t['w'][0]:.2f}, not Novig's {t['spread']:.2f}")
     import inspect
     src_ = inspect.getsource(scan.cfb_candidates)
-    check('w = t["w"][i] if own_w and t.get("w") else t["spread"]' in src_ and 'own_w = bool(on is not None and getattr(on, "lines", None))' in src_,
-          "the books' width is used on Kalshi's college board only (on.lines); every other board keeps Novig's width")
+    check('w = t["w"][i] if own_w and t.get("w") else t["spread"]' in src_ and 'getattr(on, "own_w", False)' in src_,
+          "the books' width is used on the other books' college boards (on.own_w); Novig's own keeps Novig's width")
 
     base, wide, poly = run("kalshi", False), run("kalshi", True), run("polymarket", True)
     curve = [c for c in wide if any(L.get("curve") for L in c["legs"])]

@@ -1552,8 +1552,30 @@ def college_again(c, a, read=None, memo=None):
         xb = scan.ex_books({"ex": ex}) if ex else []
         f = scan.line_fair([scan.nv_side(t, k)] + xb, 1.0, scan.KALSHI["spread"]) if xb else None
         return (f[0], f[2] if kal else t["spread"]) if f else (t["p"][k], t["spread"])
+    def own_now(ex):
+        """(chance, width) of a line off the exchanges' own books it was read off on the pass (scan.college_own_legs),
+        now; None where none is tight, or none has size."""
+        xb = scan.ex_books({"ex": ex}) if ex else []
+        if not any(x[3] is not None and x[3] >= scan.book_util.THIN for x in xb):
+            return None
+        f = scan.line_fair(xb, 1.0, scan.KALSHI["spread"])
+        return (f[0], f[2]) if f else None
     for i, L in enumerate(c["legs"]):
         cv = L.get("curve")
+        if L.get("xonly") or (cv and not cv.get("nv") and cv.get("by")):
+            # a line with no Novig book, off Kalshi's and Polymarket's own (12-14), or a rung moved from one along the
+            # curve: those books again. None tight now: the fair value stands.
+            got = own_now(cv.get("ex") if cv else L.get("ex"))
+            if not got:
+                continue
+            pk, w = got
+            if cv:
+                pk = scan.curve_p(pk, L["stat"], L["side"], cv["line"], L["line"], cv["sd"])
+            L.update(p=pk, fair=sgp.american(pk), width=w, read_at=time.time())
+            n += 1
+            if read is not None:
+                read.append(i)
+            continue
         if cv and cv.get("nv"):
             # a Kalshi rung Novig doesn't price (scan.curve_legs): Novig's line it was moved from, read again (with the
             # exchanges' books the pass read on it), moved along the same curve, and weighed with Kalshi's own book on
