@@ -19,6 +19,18 @@
   **`INJURY_REPORTS=0`**: neither report is read, so no row is hidden as a player out (on unless 0). The two checks
   and `scripts/bet_books_e2e.js` (also real names) set it.
 
+- **A repriced slip's `wager` was 100x too small when its old row had no stake.** `legFair.js` (the reprice) and
+  `server.js nvSeenCap` take the unit as the row's `wager / qk`, and fell back to 2.5 where `qk` was 0. `qk` is in
+  units and a unit is $250 (`scan.py a.unit`), so the fallback is now 250. A slip under 0% that moved to +25% got
+  `wager` $3.86 for 1.54u, not $385.75. The pages draw the stake as `qk` x $250, so no shown stake was wrong; the
+  served row's `wager` was. (`node scripts/leg_fair_check.js`, `leg_fair_e2e.js`, `bet_seen_check.js`,
+  `bet_refused_check.js`: PASS.)
+
+**Found, not changed (for Max):** Novig's own book on a game line is read off its top (`scan.two_way`: the best bid
+and its qty), while Kalshi's and Polymarket's on the same line are walked to $1,000, as are Novig's props. Its qty
+off the top is small, so in `depth_fair` Novig's book weighs little beside the exchanges'. This reaches the passes,
+the minute's refresh (`leg_refresh.price_line`) and `scan.refair`.
+
 **Checked:** every check script; all end in PASS after these changes (`nba_nested_check.py` is research and prints a table).
 `python -m py_compile` on the scripts and skills. **Not checked:** the live server. With `INJURY_REPORTS` unset,
 nothing changes there.

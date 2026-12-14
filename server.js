@@ -1173,7 +1173,7 @@ function nvSeenCap(league, row) {
   const out = Object.assign({}, row, { slip_x: best.x, at: best.at / 1000, price_from: best.from }, note || {});
   const p = row.j > 0 && row.j < 1 ? Number(row.j) : row.fair_x > 1 ? 1 / Number(row.fair_x) : null, b = best.x - 1;
   if (p && b > 0) {
-    const qk = Math.max(0, (p * b - (1 - p)) / b) * 0.25 * 100, unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
+    const qk = Math.max(0, (p * b - (1 - p)) / b) * 0.25 * 100, unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 250;   // qk in units of $250
     Object.assign(out, { ev: p * best.x - 1, qk, wager: qk * unit });
   }
   return out;

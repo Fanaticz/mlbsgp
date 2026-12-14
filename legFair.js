@@ -369,7 +369,7 @@ function reprice(sport, row, idx, opt) {
     return reads[i] ? Object.assign(M === L ? Object.assign({}, L) : M, { read_at: reads[i] }) : M;
   });
   Object.assign(out, { j, fair, fair_x: 1 / p });
-  const unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
+  const unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 250;   // qk is in units; a unit is $250 (scan.py a.unit)
   const at = x => { const b = x - 1; return b > 0 ? { ev: p * x - 1, qk: Math.max(0, (p * b - (1 - p)) / b) * KELLY * 100 } : null; };
   const own = row.slip_x > 1 ? at(Number(row.slip_x)) : null;
   if (own) Object.assign(out, own, { wager: own.qk * unit });
