@@ -92,6 +92,11 @@
   .board { padding:0 12px 24px; }
   #rows { --nb:1; display:flow-root; }   /* (flow-root: the first card's margin stays inside the list, so the list starts at one place) */
   .shead { top:var(--tb, 53px); }
+  /* a bet of his no slip on the card is (offLine): its legs over "Your bet · $300 at +442 · Novig", as on the book tabs */
+  .offbets { border-top:1px solid var(--line, rgba(127,127,127,.2)); }
+  .offbet { padding:8px 12px; font-size:13px; }
+  .offbet small { display:block; margin-top:2px; font-size:12px; color:var(--muted); }
+  .offbet small b { color:var(--pos); font-weight:700; }
   .pc:has(+ .p2 .mbar.full), .p2:has(.mbar.full) { box-shadow:inset 4px 0 0 var(--pos); }   /* in for max: a green stripe down the card's header, as on a slip with money on it (Max, 12-15) */
   .pc { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; padding:10px 12px;
     display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
@@ -587,7 +592,10 @@ function fileSig(s, who) {
   FSIGS.set(k, v);
   return v;
 }
-const fileHit = (b, c) => { const a = fileSig(b.label, c.player); return !!a && a === fileSig(c.label, c.player); };
+// (or the server named its slip, b.key: a game-line bet Pikkit words its own way, "BUFF -13.5 · Spread"; server.js
+// kalshi-positions' file)
+const fileHit = (b, c) => { if (b.key && (b.key === c.key || Object.values(c.books || {}).some(e => e && e.key === b.key))) return true;
+  const a = fileSig(b.label, c.player); return !!a && a === fileSig(c.label, c.player); };
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
 const ONSLIP = new Map();
 // A slip's bets on one line (Max, 12-5: "it's busy. To many bets. Looks bad": four "In:" lines on Clingan's slip):
@@ -639,9 +647,21 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
   // (every: the card's slips under Min EV too, where a bet on one of them shows when they are shown)
-  if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
+  // A bet no slip on the card is (not built, or no price kept for it) gets a line of its own under the card's slips, as on
+  // the book tabs (Max, 12-15: "Doesn't show bets I have on this game"; nba_scan.html offLine): its legs, dollars, price.
+  const off = [];
+  if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } else if (l[0] > 0 && l[3]) off.push(l); }
+  OFFBETS.set(n, force ? [] : off);
   // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) && !flag ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
+}
+// The card's bets no slip on it is (moneyLine), by card; drawn after its slips (offLine).
+const OFFBETS = new Map();
+function offLine(n) {
+  const off = OFFBETS.get(n) || [];
+  if (!off.length || isShut(n)) return "";
+  return `<div class="offbets" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. My bets has its fair value now.">` +
+    off.map(l => `<div class="offbet"><span>${esc(legText(l[3]))}</span><small>Your bet · <b>${usd(l[0])}</b>${l[1] > 1 ? " at " + esc(ax(l[1]).split(" · ")[0]) : ""} · ${esc(l[2])} · not on the board now</small></div>`).join("") + `</div>`;
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
@@ -982,7 +1002,7 @@ function render1() {
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(sub)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-      belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
+      belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
   // player below min EV hidden: … · Show", is gone: Max, 12-10)

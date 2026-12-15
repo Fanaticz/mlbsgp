@@ -26,7 +26,11 @@ const NBA = [
 ];
 // the tracker's bet, in the slip's words
 const FILE = [{ player: 'Donovan Clingan', label: '10+ PTS · 12+ REB', stake: 250, x: 3.43, book: 'novig' },
-  { player: 'Donovan Mitchell', label: '25+ PTS · 5+ AST', stake: 251, x: 3.2, book: 'novig' }];
+  { player: 'Donovan Mitchell', label: '25+ PTS · 5+ AST', stake: 251, x: 3.2, book: 'novig' },
+  // a bet the server named its slip for (its key; Pikkit's own words that no slip reads as), and a bet no slip on the card is
+  // (Max, 12-15: "Doesn't show bets I have on this game")
+  { player: 'Donovan Clingan', label: 'BUFF -13.5 · Spread', key: 'b', stake: 120, x: 3.5, book: 'novig' },
+  { player: 'Donovan Clingan', label: 'over 20.5 points · over 14.5 rebounds', stake: 100, x: 6, book: 'novig' }];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -57,12 +61,16 @@ const srv = http.createServer((req, res) => {
     const slips = await page.$$eval('.slip', els => els.map(e => ({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' })));
     ok(!errs.length, 'no page error ' + errs.join(' '));
     const keys = slips.map(s => s.k).sort();
-    ok(JSON.stringify(keys) === JSON.stringify(['kalshinbaall|a', 'nba|c']),
+    ok(JSON.stringify(keys) === JSON.stringify(['kalshinbaall|a', 'kalshinbaall|b', 'nba|c']),
       'at Min EV 5: the +5.5% play and the slip bet on, not the other PTS · REB slips under it; not Mitchell\'s bet slip, his card having no play: ' + JSON.stringify(keys));
     ok(slips[0] && slips[0].k === 'nba|c', 'the play first, the bet slip under it (Max, 12-15: "I want to know my play vs these")');
     const a = slips.find(s => s.k === 'kalshinbaall|a');
     ok(a && /\$250/.test(a.mine), 'the $250 is on 10+ PTS · 12+ REB: ' + (a && a.mine));
-    ok(/\$250/.test(await page.innerText('.p2')), "the card's header counts the $250");
+    ok(/\$470/.test(await page.innerText('.p2')), "the card's header counts his three bets, $470");
+    const b = slips.find(s => s.k === 'kalshinbaall|b');
+    ok(b && /\$120/.test(b.mine), 'the bet the server named by key is on 15+ PTS · 12+ REB: ' + (b && b.mine));
+    const offs = await page.$$eval('.offbet', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    ok(offs.length === 1 && /21\+ PTS/.test(offs[0]) && /15\+ REB/.test(offs[0]) && /\$100/.test(offs[0]), 'the bet no slip is: a line under the card: ' + JSON.stringify(offs));
   } finally {
     await browser.close();
     srv.close();

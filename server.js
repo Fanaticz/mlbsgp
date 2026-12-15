@@ -2717,6 +2717,7 @@ function nvBestRows(sport, wide, now, q) {
   // q, Compare's search: the game of every slip it finds keeps its prices over NV_BEST_OLD_H old (Max, 12-12: "Always show
   // game"; nvGameRows). The page marks them stale, as any price over 30 minutes old.
   const baseOf = g => g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
+  const bets = nvBetRowKeys();
   const game = q ? nvGameRows(groups.map(baseOf), q) : null;
   const rows = groups.map(g => {
     // the fair value: the Novig board's row's where there is one (the Novig scanner's model), else the first's
@@ -2743,7 +2744,9 @@ function nvBestRows(sport, wide, now, q) {
         b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
     }
     // a price over NV_BEST_OLD_H hours old is not given, and a slip left with none is not listed
-    if (!(game && game.has(base.r))) for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
+    // (nor of a slip with an open bet on it: Compare lists it under its card's plays, its age in amber; Max, 12-15,
+    // Clemson @ South Carolina with $250 in and no slip of his listed: "Doesn't show bets I have on this game")
+    if (!(game && game.has(base.r)) && !g.rows.some(o => bets.has(o.r.key))) for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
     nvSeenBooks(nvSigs(base.league, base.r), books);   // a Bet's own price held over the scans' (nvSeenCap)
     if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
     const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });

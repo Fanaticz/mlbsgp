@@ -33,10 +33,13 @@ const row = { key: 'nhl-g1', type: 'row', book: 'novig', kind: 'game', player: '
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
   'nhl:0': { started: now - 30 * 60e3, finished: 0, total: 300, done: 120, rows: [row,
     Object.assign({}, row, { key: 'nhl-g2', label: 'DET Red Wings TT u2.5 · LA Kings TT o3.5', slip_x: 3.1, ev: j * 3.1 - 1, legs: legs.map((L, i) => Object.assign({}, L, { id: U(3 + i) })) }),
+    Object.assign({}, row, { key: 'nhl-g4', label: 'DET Red Wings TT u1.5 · LA Kings TT o3.5', at: now / 1000 - 2 * 3600, legs: legs.map((L, i) => Object.assign({}, L, { id: U(7 + i), line: L.line + 1 + i })) }),
+    Object.assign({}, row, { key: 'nhl-g5', label: 'DET Red Wings TT u4.5 · LA Kings TT o4.5', at: now / 1000 - 2 * 3600, legs: legs.map((L, i) => Object.assign({}, L, { id: U(9 + i), line: L.line + 3 + i })) }),
     Object.assign({}, row, { key: 'nhl-g3', label: 'DET Red Wings TT u3.5 · LA Kings TT o3.5', slip_x: 3.1, ev: j * 3.1 - 1, legs: legs.map((L, i) => Object.assign({}, L, { id: U(5 + i) })) })] } }));
 // the owner's flag on nhl-g2 (an "I bet" note of the NHL board's slip)
 fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'n:1': { id: 'n:1', via: 'note', flag: true, book: 'novig', board: 'nhl', key: 'nhl-g2',
-  player: 'Kings @ Red Wings', label: 'DET Red Wings TT u2.5 · LA Kings TT o3.5', stake: 0, x: 3.1, at: now - 600e3, starts } }));
+  player: 'Kings @ Red Wings', label: 'DET Red Wings TT u2.5 · LA Kings TT o3.5', stake: 0, x: 3.1, at: now - 600e3, starts },
+  'n:2': { id: 'n:2', via: 'note', flag: true, book: 'novig', board: 'nhl', key: 'nhl-g4', player: 'Kings @ Red Wings', label: 'x', stake: 0, x: 3.55, at: now - 3 * 3600e3, starts } }));
 // the newer price kept for these legs on Novig (a Rescan of the slip after the pass priced it)
 fs.writeFileSync(path.join(dir, 'novig_books.json'), JSON.stringify({
   ['n:' + [U(1), U(2)].sort().join(',')]: { novig: { x: x1, at: now - 60e3, starts, league: 'nhl', key: 'nhl-g1' } } }));
@@ -44,7 +47,7 @@ fs.writeFileSync(path.join(dir, 'novig_books.json'), JSON.stringify({
 function boot() {
   fs.chmodSync(STUB, 0o755);
   const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
-    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: '', KALSHI_KEY_ID: '', KALSHI_PRIVATE_KEY: '', KALSHI_VAULT_KEY: '',
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: 'kalshi-tab-1', KALSHI_KEY_ID: '', KALSHI_PRIVATE_KEY: '', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', LEG_REFRESH: '0', PUSH: '0', BOOK_PRICES: '0' });
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.out = '';
@@ -53,7 +56,7 @@ function boot() {
 }
 async function up() { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); return; } catch (_) { await sleep(200); } } throw new Error('server did not start'); }
 async function get(url) {
-  const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { headers: { 'X-Scan-Key': SCAN } });
+  const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': 'kalshi-tab-1' } });
   return r.json();
 }
 
@@ -73,6 +76,10 @@ async function get(url) {
     ok(!(hi.rows || []).some(r => r.key === 'nhl-g1'), 'All tab, Min EV 6: not listed');
     ok((all.rows || []).some(r => r.key === 'nhl-g2'), 'All tab, Min EV 3: the slip flagged "I bet" at -12% is sent (the page lists it under a card with a play)');
     ok(!(all.rows || []).some(r => r.key === 'nhl-g3'), '... and not its unflagged neighbour');
+    const best = await get('/api/nba/best?sport=nhl');
+    const bk = (best.rows || []).map(r => r.key);
+    ok(bk.includes('nhl-g4'), 'Compare: a slip priced 2 h ago with a flag on it is listed (its price kept): ' + bk);
+    ok(!bk.includes('nhl-g5'), '... and not a 2 h old slip with no bet');
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-3000)); }
   finally { if (srv) srv.kill(); }
   console.log(fails ? `${fails} FAILED` : 'ALL TAB FLOOR CHECK PASS');

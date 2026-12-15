@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-15 session (Compare lists bet slips as the book tabs do)
+
+(Max, 12-15, Compare's CBB tab: Clemson @ South Carolina with $250 in, "In for max", and none of his bet slips under the
+plays: "Doesn't show bets I have on this game")
+
+- `server.js nvBestRows`: a slip with an open bet of the owner's on it (`nvBetRowKeys`) keeps its prices past
+  `NV_BEST_OLD_H`, so Compare gets it; the page marks it stale (amber age) and lists it under a card with a play.
+- `best.html fileHit`: a tracker bet the server named a slip for (`b.key`, a game-line bet in Pikkit's own words) is on
+  that slip, by the slip's own key or any book's row of it.
+- `best.html moneyLine`, `offLine`: a bet no slip on the card is gets a line under the card's slips, "Your bet · $100 at
+  +500 · Novig · not on the board now", as on the book tabs (`.offbets`).
+- Checks: `compare_file_bet_check.js` (a bet by key on its slip, a bet with no slip as a line; 4 fails on the old page),
+  `all_tab_floor_check.js` (Compare: a 2 h old slip with a flag listed, one with no bet not; now run with a Kalshi tab key).
+
+Checked: those two, and `compare_unders_check.js`, `compare_speed_check.js`, `compare_switch_check.js`,
+`flag_carry_check.js`, `feed_view_check.js`, `game_card_check.js`, `search_below_check.js`, `soccer_compare_e2e.js`,
+`nfl_compare_e2e.js`, `bet_seen_check.js`, `book_all_tab_check.js`: all PASS.
+Not checked: Max's Clemson bets themselves (which slips, and how Pikkit words them). A Kalshi or Polymarket holding with
+no slip on the card is listed as a line too, by its title.
+
 ## 2026-12-15 session (Novig Auto-scan: today's games in every pass)
 
 Max, 12-15: "For Novig, if auto run is on, keep it running. Don't do the 8 hour scan thing for games today."
