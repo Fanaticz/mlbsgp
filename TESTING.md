@@ -236,7 +236,7 @@ node scripts/notes_sync_check.js
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 #   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
 #     box, not just its number); a Kalshi or stale price stays part of the row.
-# Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
+# Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL BETS FIRST DRAW CHECKS PASS" (`scripts/bets_first_draw_check.js`), "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
 # "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL KALSHI ADOPT CHECKS PASS", "ALL KALSHI GAME LOOKUP CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS",
 # "ALL PRICE LINK CHECKS PASS", "ALL BET SEEN CHECKS PASS"
 node scripts/flag_carry_check.js

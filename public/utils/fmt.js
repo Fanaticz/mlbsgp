@@ -431,3 +431,25 @@ const onSlate = (c, day) => day == null || (c.starts > 0 && slateMidnight(c.star
 // the button's words: "Slate" off; on, the day it shows ("Slate: today", "Slate: Sun")
 const slateText = day => !SLATE ? "Slate" : day == null ? "Slate: none" :
   day === slateMidnight(Date.now()) ? "Slate: today" : "Slate: " + new Date(day).toLocaleDateString(undefined, { weekday: "short" });
+// The last account read kept on this device, so a page's first draw has the bets' dollars (Max, 12-15, two screenshots
+// of the Novig All tab the same minute, Kennesaw State @ Tulsa "$676.99 / QK $249" and then "✓ QK $249": "Takes a
+// second to load"). The cards were drawn from the board before /api/nba/kalshi-positions and /poly-positions came
+// back, so for a second or two every synced dollar (Pikkit's, Kalshi's, Polymarket's) was missing and a card said ✓ or
+// "No bets". The page now starts from the last answer it had (kind: "k" or "p"; who: the passcodes it was read with,
+// kept only as a hash) and the fresh read replaces it as before. at: the read's time on this device's clock (readAt),
+// so a Bet made after it is still counted from its note. Kept 12 hours.
+const POSKEEP_LS = "posKept1", POSKEEP_MS = 12 * 3600000;
+const posWho = (...keys) => { let h = 5381; for (const ch of keys.join("|")) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+function posKept(kind, who) {
+  try {
+    const all = JSON.parse(localStorage.getItem(POSKEEP_LS) || "{}"), v = all[kind];
+    return v && v.who === who && v.at > Date.now() - POSKEEP_MS && v.j && typeof v.j === "object" ? v : null;
+  } catch (_) { return null; }
+}
+function posKeep(kind, who, j, at) {
+  try {
+    const all = JSON.parse(localStorage.getItem(POSKEEP_LS) || "{}");
+    if (j) all[kind] = { who, at: at || Date.now(), j }; else delete all[kind];
+    localStorage.setItem(POSKEEP_LS, JSON.stringify(all));
+  } catch (_) { try { localStorage.removeItem(POSKEEP_LS); } catch (__) {} }   // (full: dropped, the page reads as before)
+}

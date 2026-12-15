@@ -447,16 +447,25 @@ async function posLoad() {
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
-      FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p])); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
-      KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
+    if (r.ok) { kposSet(j, readAt(j)); if (!j.error) posKeep("k", posWho(KEY, KKEY), j, readAt(j)); }
   } catch (_) {}
   try {
     const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; PPOS_AT = Math.max(PPOS_AT, readAt(j)); }
+    if (r.ok) { pposSet(j, readAt(j), true); if (!j.error) posKeep("p", posWho(KEY, KKEY), j, readAt(j)); }
   } catch (_) {}
   render();
+}
+// One account read put on the page, a fresh one or the last one this device kept (utils/fmt.js posKept), so the first
+// draw has the synced dollars, as the book tabs (Max, 12-15: "Takes a second to load"). A kept read leaves PPOS_OK false.
+function kposSet(j, at) {
+  KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
+  FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p])); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
+  KPOS_AT = Math.max(KPOS_AT, at || 0);
+}
+function pposSet(j, at, fresh) {
+  PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 }));
+  PPOS_AT = Math.max(PPOS_AT, at || 0); if (fresh) PPOS_OK = Array.isArray(j.positions) && !j.error;
 }
 setInterval(posLoad, 60 * 1000);
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
@@ -1406,6 +1415,11 @@ placeMore();
 PHONEQ.addEventListener("change", placeMore);
 DESKQ.addEventListener("change", render);   // a window made wider or narrower: the two panes, or the list alone
 sheetInit(render);   // a slip's own page on a phone (utils/slipview.js)
+if (KEY && KKEY) {   // (the last account read this device kept: the first draw has the synced dollars)
+  const k = posKept("k", posWho(KEY, KKEY)), p = posKept("p", posWho(KEY, KKEY));
+  if (k) kposSet(k.j, k.at);
+  if (p) pposSet(p.j, p.at, false);
+}
 poll();
 onShown(poll);   // (utils/fmt.js: the tab tapped again, or the phone opened: read at once)
 setTimeout(posLoad, 1500);

@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-15 session (bet dollars on a card's first draw)
+
+Max, 12-15, two screenshots of the Novig All tab taken the same minute: Kennesaw State @ Tulsa "$676.99 / QK $249" in
+one and "✓ QK $249" in the other, Scoot Henderson and Wembanyama the same, Jokic + Murray $349.78 then $75, Rangers @
+Devils $200 then "No bets". Then: "Takes a second to load". The second picture is the page's first draw: the book tabs
+and Compare drew the cards from the board before the account read (`/api/nba/kalshi-positions`, which carries Pikkit's
+synced dollars and the tracker's bets, and `/api/nba/poly-positions`) came back, 1.5 s after load and then however long
+the server took. Until then a card had only this device's notes: a ✓ for a flag, a Bet button's own dollars.
+
+- `public/utils/fmt.js` `posKept`, `posKeep`, `posWho`: the last good account read is kept on the device
+  (`localStorage` `posKept1`, 12 hours), under a hash of the passcodes it was read with (not the passcodes). A refused
+  read on the Novig page drops it.
+- `public/nba_scan.html` `kposSet`, `pposSet` (out of `kposLoad`): the page puts the kept read on before its first draw,
+  and every fresh read replaces it as before. A kept read leaves `KPOS_OK` / `PPOS_OK` false, so only a read made now
+  lets a Bet's note go for want of its position (`noPos`); its time (`KPOS_AT`, `PPOS_AT`) is the kept read's, so a
+  Bet made since is still counted from its note.
+- `public/best.html` the same (`kposSet`, `pposSet`, restored before the first `poll()`).
+- The cost: for the second or so before the fresh read, a card shows the last read's dollars. A bet synced since then
+  comes in with the read, as before.
+
+Checked: `node scripts/bets_first_draw_check.js` (new: the account read held 5 s, the Novig tab and Compare opened
+again show the card's $250 at once; nothing kept or another passcode, they do not; it fails 3 times on the pages before
+this change), `node scripts/flag_carry_check.js` (it now waits for the fresh read after it takes Pikkit's $250 away
+on its stand-in server: the tab first shows the kept $250, by design), `compare_file_bet_check`, `novig_bet_slip_check`,
+`kalshi_file_bet_check`, `swap_bets_check`, `notes_sync_check`, `kalshi_group_e2e`, `compare_speed_check`,
+`kalshi_tab_speed_check`, `bet_seen_check`, `open_bets_live_check`, `fetch_pm_check`, `kalshi_wife_header_check`,
+`stay_drop_check`: all PASS.
+Not checked: on Max's phone against the live server.
+
 ## 2026-12-15 session (open bets with no fair value kept: matched to the scans by bet time and odds)
 
 (Max, 12-15, a My bets screenshot of seven open bets marked "no fair value kept when bet": Novig's CAR · Moneyline ·

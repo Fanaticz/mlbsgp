@@ -143,7 +143,10 @@ const srv = http.createServer((req, res) => {
     ok(s.btn === 'I bet ✓', 'the ProphetX tab: the same: ' + JSON.stringify(s));
     await x.close();
     SYNC = {};
-    t = await tab(); s = await tabState(t);
+    // (the page starts from the last account read this device kept, the $250, until its own read comes in: Max, 12-15,
+    // "Takes a second to load". Waited for here.)
+    t = await tab(); await t.waitForFunction(() => !/\$250/.test((document.querySelector('.row.slip .mine') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    s = await tabState(t);
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the tab shows Compare\'s flag: ' + JSON.stringify(s));
     await t.click('#sheet [data-nadd]'); await t.waitForTimeout(400);
     ok(!(await flags(t)).length, 'the tab takes it off');

@@ -1478,17 +1478,36 @@ async function kposLoad() {
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p])); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
-    else if (!(KPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
+    if (r.ok) { kposSet(j, readAt(j), true); KPEEK = !(KPAGE || XPAGE) && !!KPKEY; if (!j.error) posKeep("k", kposWho(), j, readAt(j)); }
+    else if (!(KPAGE || XPAGE)) { KPKEY = ""; posKeep("k", "", null); }   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   // on every tab (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"): it was the Kalshi tab's only
   if (KKEY || KPKEY) try {
     const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     // (Polymarket's cost leaves its fee out, as Kalshi's does: added, so what is in is every dollar that left the account)
-    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; PPOS_AT = Math.max(PPOS_AT, readAt(j)); }
+    if (r.ok) { pposSet(j, readAt(j), true); if (!j.error) posKeep("p", kposWho(), j, readAt(j)); }
   } catch (_) { /* the next read will do */ }
   if (S) render();
+}
+// One account read put on the page: a fresh one (fresh), or the last one this device kept (utils/fmt.js posKept), so
+// the first draw has the synced dollars (Max, 12-15: "Takes a second to load"). A kept read leaves KPOS_OK and PPOS_OK
+// false: only a read made now lets a Bet's note go for want of its position (noPos).
+function kposSet(j, at, fresh) {
+  KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
+  FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p]));
+  SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPOS_AT = Math.max(KPOS_AT, at || 0);
+  if (fresh) { KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; }
+}
+function pposSet(j, at, fresh) {
+  PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 }));
+  PPOS_AT = Math.max(PPOS_AT, at || 0); if (fresh) PPOS_OK = Array.isArray(j.positions) && !j.error;
+}
+const kposWho = () => posWho(KEY, KKEY || KPKEY);
+if (KEY && (KPAGE || XPAGE ? KKEY : KPKEY)) {
+  const k = posKept("k", kposWho()), p = posKept("p", kposWho());
+  if (k) kposSet(k.j, k.at, false);
+  if (p) pposSet(p.j, p.at, false);
 }
 setTimeout(kposLoad, 1500);
 setInterval(kposLoad, 60 * 1000);
