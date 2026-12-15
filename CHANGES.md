@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (a wide tab's board age: the newer pass)
+
+Max, 12-15, 1:17 PM ET, the Scanner saying NBA 83m ago and his Novig NBA tab (Wide books ticked) saying "NBA 7h":
+"83 minutes? 7 hours?"
+
+- Both were right about different boards. Auto-scan prices the regular (tight) board: 83 minutes. With Wide books
+  ticked the tab lists the wide board's slips and the tight board's together (nvViewRows), but its chip read the wide
+  board's last pass alone: a Fetch 7 hours before.
+- `server.js nvViewEnd`: on a wide read, a board's finished / stopped / total / done are the newer of the two boards'
+  passes. Used by `/api/nba/novig-scan` for one board and for the All tabs' `boards`. A board pricing now still shows
+  its own pass.
+- Why NBA was 83 minutes old at all: a Fetch on CBB started at 1:10 PM ET (3,952 slips, every listed CBB game, not
+  Auto-scan's today) holds Novig's one quote a second for about 70 minutes, and Auto-scan waits behind it. Not changed here.
+
+Checked: `node scripts/wide_view_check.js` (three new cases on nvViewEnd), `node scripts/book_all_tab_check.js`,
+`node scripts/all_tab_floor_check.js`, `node scripts/feed_view_check.js`, `node --check server.js`.
+Not checked: the live tab on Railway.
+
 ## 2026-12-15 session (Compare: a bet's row the same however it shows, at the book it was bet on)
 
 (Max, 12-15, Compare NBA, his Spurs @ Cavaliers bet SA TT u115.5 · u225.5 ($250 at +146 on Novig) a full slip row at

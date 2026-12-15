@@ -406,6 +406,15 @@ function nvViewRows(league, wide) {
   }
   return [...out.values()];
 }
+// A board's last pass as a wide read shows it: the newer of the wide board's and the tight board's, since its rows are
+// both (Max, 12-15: "83 minutes? 7 hours?": with Wide books ticked the Novig NBA tab's chip said the wide board's 7 h
+// while Auto-scan, on the tight board, had priced NBA 83 minutes before, as the Scanner tab said).
+function nvViewEnd(league, wide, B) {
+  B = B || {};
+  const T = wide ? NV_BOARDS.get(`${league}:0`) : null, end = X => Math.max(X.finished || 0, X.stopped || 0);
+  const X = T && end(T) > end(B) ? T : B;
+  return { finished: X.finished || 0, stopped: X.stopped || 0, total: X.total || 0, done: X.done || 0 };
+}
 // A row as served, marked tight where it is the tight board's on a wide read (nvViewRows).
 const nvViewServe = (league, v, all) => (v.tight ? Object.assign({}, nvServe(league, v.r, all), { tight: true }) : nvServe(league, v.r, all));
 // Rows a pass took off a board (the board emptied at its start, a slip with no price this time, one not priced
@@ -2584,8 +2593,9 @@ app.get('/api/nba/novig-scan', (req, res) => {
         if ((game && game.has(r)) || (bets && bets.has(r.key)) || nvLegFresh(league, nvSeenCap(league, r)).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
-      boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
-                    stopped: B.stopped || 0, total: B.total || 0, done: B.done || 0, error: B.error || null, priced,
+      const scanning = !!R && (R.key === k || (R.keys || []).includes(k));
+      boards.push({ league, scanning, started: B.started || 0, ...(scanning ? { finished: B.finished || 0, stopped: B.stopped || 0, total: B.total || 0, done: B.done || 0 } : nvViewEnd(league, wide, B)),
+                    error: B.error || null, priced,
                     queued: !!group && NV_KQUEUE.some(q => q.league === league && q.wide === wide) });
     }
     if (group) {
@@ -2616,7 +2626,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   const shown = view.filter(v => !nvLong(league, v.r) && !nvOut(league, v.r)).map(v => nvViewServe(league, v, booksAll));
   res.json({
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
-    started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
+    started: B.started, ...(mine ? { finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done } : nvViewEnd(league, wide, B)), players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, builds: B.builds && B.builds.at === B.started ? B.builds.counts : null, events: B.events || [], before: B.before || 0, rows: shown,
     // oldH: the hours a book's price is shown for (COMPARE_MAX_AGE_H), the one rule Compare and these tabs use
     out: view.length - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }),

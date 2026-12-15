@@ -21,7 +21,7 @@ ok(a > 0 && b > a, 'nvViewRows found in server.js');
 const BOARDS = new Map();
 const ctx = { NV_BOARDS: BOARDS, nvServe: (lg, r) => Object.assign({}, r, { served: true }), Object, Map, Number };
 vm.createContext(ctx);
-vm.runInContext(src.slice(a, b) + '\nthis.nvViewRows = nvViewRows; this.nvViewServe = nvViewServe;', ctx);
+vm.runInContext(src.slice(a, b) + '\nthis.nvViewRows = nvViewRows; this.nvViewServe = nvViewServe; this.nvViewEnd = nvViewEnd;', ctx);
 const board = rows => ({ rows: new Map(rows.map(r => [r.key, r])) });
 const t0 = 1765690000;
 BOARDS.set('nba:0', board([{ key: 'flagg', ev: 0.118, at: t0 + 1600 }, { key: 'both', ev: 0.05, at: t0 + 1600 }, { key: 'oldboth', ev: 0.02, at: t0 }]));
@@ -39,6 +39,14 @@ BOARDS.set('nba:1', board([{ key: 'wideonly', ev: 0.04, at: t0 }, { key: 'both',
   ok(!('tight' in ctx.nvViewServe('nba', by.get('wideonly'))), 'a wide row served with no mark');
   const t = ctx.nvViewRows('nba', false);
   ok(t.length === 3 && t.every(x => !x.tight), 'tight read: the tight board alone, as before');
+  // The board's age on a wide read is the newer pass's (Max, 12-15: "83 minutes? 7 hours?")
+  BOARDS.get('nba:0').finished = t0 + 7 * 3600; BOARDS.get('nba:1').finished = t0;
+  ok(ctx.nvViewEnd('nba', true, BOARDS.get('nba:1')).finished === t0 + 7 * 3600, "wide read: the tight board's newer pass is the board's age");
+  BOARDS.get('nba:1').stopped = t0 + 8 * 3600;
+  const e = ctx.nvViewEnd('nba', true, BOARDS.get('nba:1'));
+  ok(e.finished === t0 && e.stopped === t0 + 8 * 3600, "wide read: the wide board's own pass where it is newer");
+  BOARDS.get('nba:1').stopped = 0;
+  ok(ctx.nvViewEnd('nba', false, BOARDS.get('nba:1')).finished === t0, 'tight read: its own board, as before');
   ok(ctx.nvViewRows('nhl', true).length === 0 && ctx.nvViewRows('nhl', false).length === 0, 'no board: nothing');
 }
 
