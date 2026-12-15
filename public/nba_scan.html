@@ -1550,14 +1550,17 @@ const tick = () => { const rows = S && S.rows;
 // the board's slips by book and by player id (a "+" slip under each of its players), and every slip's key
 const tickIdx = () => { const t = tick();
   if (!t.ids) { t.ids = new Map(); t.keys = new Set();
-    for (const o of t.rows || []) { t.keys.add(rk(o)); if (o.id == null) continue;
-      for (const i of String(o.id).split("+")) { const k = o.book + "\u0001" + i; if (!t.ids.has(k)) t.ids.set(k, []); t.ids.get(k).push(o); } } }
+    for (const o of t.rows || []) { t.keys.add(rk(o)); if (kidOf(o) == null) continue;
+      for (const i of kidOf(o).split("+")) { const k = o.book + "\u0001" + i; if (!t.ids.has(k)) t.ids.set(k, []); t.ids.get(k).push(o); } } }
   return t; };
 const kbetOnT = o => { const t = tick(); if (!t.on.has(o)) t.on.set(o, kbetOn(o)); return t.on.get(o); };
-const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
+// A slip's player id, or his name where the row has none (Max, 12-15, Wembanyama's Kalshi card: "No bets · QK $83" over a
+// slip that said "In: $200 at +599 · Novig", "why does it not have a bar": a row with no id counted nothing on him)
+const kidOf = o => (o.id != null ? String(o.id) : o.player ? "p:" + o.player : null);
+const kbetOther = c => { if (!KNBA() || !S || kidOf(c) == null) return 0;
   const t = tickIdx(), book = c.book === "polymarket" ? "polymarket" : "kalshi", me = rk(c), seen = new Set();
   let sum = 0;
-  for (const i of String(c.id).split("+")) for (const o of t.ids.get(book + "\u0001" + i) || []) {
+  for (const i of kidOf(c).split("+")) for (const o of t.ids.get(book + "\u0001" + i) || []) {
     if (o === c || seen.has(o) || rk(o) === me) continue;
     seen.add(o); sum += kbetOnT(o);
   }
@@ -1581,7 +1584,7 @@ function riskOn(c) {
 // What Kalshi holds that no row on the board matches (set by render), and those with this player's name in
 // Kalshi's title. They count toward what is on him, in his card's total and in what the Bet button offers.
 let KOFF = [];
-const koff = c => { if (!KNBA() || c.id == null || String(c.id).includes("+") || !c.player) return [];
+const koff = c => { if (!KNBA() || kidOf(c) == null || kidOf(c).includes("+") || !c.player) return [];
   const name = String(c.player).toLowerCase();
   return KOFF.filter(h => String(h.title || "").toLowerCase().includes(name)); };
 // A player's card on the Kalshi NBA and NFL tabs (Max, 11-28: rethink how a player's several bets, the

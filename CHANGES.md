@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (a Kalshi card's header counts a bet from another book on a row with no player id)
+
+(Max, 12-15, the Kalshi All tab: Wembanyama's card said "No bets · QK $83" with no bar over a slip that said "In: $200 at
++599 · Novig": "why does it not have a bar")
+
+- The header adds up what is on the player with `kbetOther`, which looked a slip's other slips up by its player id and
+  returned nothing at all for a row with no id, the Novig and ProphetX bets on him (`novigOn`) included. The slip's own
+  "In:" line comes from `placeBets`, which goes by name, so the two disagreed. `nba_scan.html kidOf`: the row's id, or
+  "p:" and the player's name where it has none; `tickIdx`, `kbetOther` and `koff` use it.
+- New check `scripts/kalshi_file_bet_check.js`: the Kalshi All and NBA tabs, a Wembanyama row with no id and a $200 Novig
+  bet from Pikkit on it: the slip says it and the header counts it. Fails on the old page (the header said No bets).
+
+Checked: `kalshi_file_bet_check.js`, `kalshi_tab_speed_check.js`, `kalshi_wife_header_check.js`, `kalshi_wife_check.js`,
+`tab_line_cards_check.js`, `novig_bet_slip_check.js`, `feed_view_check.js`, `game_card_check.js`, `flag_carry_check.js`,
+`bet_seen_check.js`, `stay_drop_check.js`: all PASS.
+Not checked: that Wembanyama's live Kalshi row is one with no id. It is the one way found here that gives that screen
+(the slip's line by name, the header by id); not seen on the live board.
+
 ## 2026-12-15 session (Novig's tied-half void on the NBA's and NFL's 1H moneyline slips too)
 
 (Max, 12-15, asked whether to do the NBA and NFL 1H ML slips on Novig as the college ones were done this morning:
