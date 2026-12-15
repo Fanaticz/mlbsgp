@@ -3902,6 +3902,9 @@ def candidates(markets, d, by, a):
             if got is not None and got < a.pts_floor - 1e-9:
                 continue
         ctx[p["athlete_id"]] = (p, main, starts)
+        # the Usage swap's two rungs a leg (nba_swap_candidates): his main line and the tight line nearest even on its
+        # other side (Max, 12-15: "Why didn't we also use [10+]?", Jokic's 9+ assists the main line at 54%, 10+ at 37%)
+        NBA_RUNGS[p["athlete_id"]] = {s_: two_rungs(tight[s_], main[s_], s_) for s_ in ("ast", "pts") if s_ in main}
 
         def combo(tier, r, la, lb):
             r = max(-0.95, min(0.95, r + price.line_shift(la, lb)))   # where the points line sits (price.PTS_TAIL)
@@ -4220,6 +4223,26 @@ def nba_feed_candidates(markets, ctx, pairs=None, unders=False):
     return out
 
 
+NBA_RUNGS = {}   # {player id: {"ast" | "pts": [main row, the other rung]}}, filled by candidates()
+
+
+def two_rungs(rows, main, stat=None):
+    """His main-line row and one more tight rung: the two lines a Usage swap leg is asked on. Points: the nearest of
+    Kalshi's milestones (20+, 25+, 30+: a line ending .5 a point under a five) within five points, where his main line
+    is not one (Max, 12-15: "a rung up [as] for Kalshi. Esp going from like 22 to 25? Don't really care about 7 to 10").
+    Otherwise the tight line nearest even on the other side of 50% from his main (the nearest where there is none),
+    as Kalshi's second milestone (Jokic's 9+ assists main at 54%, 10+ at 37%)."""
+    rest = [r for r in rows if r is not main and r["line"] != main["line"]]
+    if not rest:
+        return [main]
+    if stat == "pts":
+        five = [r for r in rest if abs((r["line"] + 0.5) % 5) < 1e-9 and abs(r["line"] - main["line"]) <= 5]
+        if five and abs((main["line"] + 0.5) % 5) > 1e-9:
+            return [main, min(five, key=lambda r: abs(r["line"] - main["line"]))]
+    other = [r for r in rest if (r["fo"] - 0.5) * (main["fo"] - 0.5) < 0] or rest
+    return [main, min(other, key=lambda r: abs(r["line"] - main["line"]))]
+
+
 def nba_swap_candidates(markets, ctx, pairs=None):
     """Usage swap (nba_builds "swap"; Max, 12-15: "Can you build this slip [just] for these 2. Add to bot"): A's
     assists Under and points Over with teammate B's assists Over and points Under, each at his main line, for the
@@ -4242,23 +4265,27 @@ def nba_swap_candidates(markets, ctx, pairs=None):
         if not all(st in m for m in (ma, mb) for st in ("ast", "pts")) or not ev or ev != event.get(novig.norm(pb["name"])):
             continue
         main = {"a": ma, "b": mb}
-        if not all(main[who][st]["ids"].get("under" if sd < 0 else "over") for who, st, sd in nba_builds.SWAP_LEGS):
-            continue   # a side Novig doesn't list
-        legs = [leg(st, main[who][st], sd) for who, st, sd in nba_builds.SWAP_LEGS]
+        ids = {"a": a_id, "b": b_id}
         R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(4)] for i in range(4)]
-        try:
-            j = price.quad_joint([L["p"] for L in legs], R)
-        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-            continue
-        if not 0 < j < min(L["p"] for L in legs):
-            continue
         who = {"a": pa, "b": pb}
-        out.append({"key": ",".join(L["id"] for L in legs), "tier": 4, "player": f"{pa['name']} + {pb['name']}",
-                    "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
-                    "legs": legs, "kind": "swap", "build": "swap", "swap_games": games,
-                    "label": " · ".join(f"{last(who[w])} {leg_text(L)}" for (w, _, _), L in zip(nba_builds.SWAP_LEGS, legs)),
-                    "r": min(rs.values()), "rs4": [rs[k] for k in sorted(rs)], "j": j, "forced": False, "devig_r": None,
-                    "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
+        # each leg on two rungs where Novig has them tight (NBA_RUNGS): his main line first, so the first slip is the
+        # main lines' (alt 0), the rest alt 1 (12-15: Max's own slip had Jokic's 10+ assists, the rung past his main)
+        opts = [[r for r in ((NBA_RUNGS.get(ids[w]) or {}).get(st) or [main[w][st]]) if r["ids"].get("under" if sd < 0 else "over")]
+                for w, st, sd in nba_builds.SWAP_LEGS]
+        for n, rows4 in enumerate(itertools.product(*opts)):
+            legs = [leg(st, r, sd) for (_, st, sd), r in zip(nba_builds.SWAP_LEGS, rows4)]
+            try:
+                j = price.quad_joint([L["p"] for L in legs], R)
+            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+                continue
+            if not 0 < j < min(L["p"] for L in legs):
+                continue
+            out.append({"key": ",".join(L["id"] for L in legs), "tier": 4, "player": f"{pa['name']} + {pb['name']}",
+                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
+                        "legs": legs, "kind": "swap", "build": "swap", "swap_games": games, "swap_alt": 0 if n == 0 else 1,
+                        "label": " · ".join(f"{last(who[w])} {leg_text(L)}" for (w, _, _), L in zip(nba_builds.SWAP_LEGS, legs)),
+                        "r": min(rs.values()), "rs4": [rs[k] for k in sorted(rs)], "j": j, "forced": False, "devig_r": None,
+                        "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
     return out
 
 

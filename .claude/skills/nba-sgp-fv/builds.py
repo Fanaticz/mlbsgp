@@ -1658,8 +1658,8 @@ def feed_rows(ps, feeds):
 
 def swap_rows(ps, under, text=None):
     """Usage swap (nba_builds "swap"; Max, 12-15: "Can you build this slip [just] for these 2", the two players, then
-    "Also do the other way"): A's assists Under and points Over with teammate B's assists Over and points Under, each
-    on his first (main) leg, for the pairs in nba_builds.SWAP_PAIRS, at the pair's six r's under the four-leg copula
+    "Also do the other way"): A's assists Under and points Over with teammate B's assists Over and points Under, on
+    every pairing of each leg's milestones (his main one and the second), for the pairs in nba_builds.SWAP_PAIRS, at the pair's six r's under the four-leg copula
     (price.quad_joint), as Novig's scan.nba_swap_candidates. Kalshi's board and ProphetX's (px_build_candidates); not
     Polymarket, which takes no Unders yet (nba_builds.CANT). ps: (player, points rank, his points legs, his row maker,
     his assists legs) a player of one team in one game; under(L): the book's Under of a leg, None where it has none;
@@ -1673,31 +1673,42 @@ def swap_rows(ps, under, text=None):
         A, B = by.get(a_id), by.get(b_id)
         if not A or not B or not A[2] or not A[4] or not B[2] or not B[4]:
             continue
-        legs = [under(A[4][0]), A[2][0], B[4][0], under(B[2][0])]
-        if not all(legs):
-            continue
         R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(4)] for i in range(4)]
-        ps4 = [L["p"] for L in legs]
-        try:
-            j = price.quad_joint(ps4, R)
-        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-            continue
-        if not 0 < j < min(ps4):
-            continue
         who, pid = f"{A[0]['name']} + {B[0]['name']}", f"{a_id}+{b_id}"
-        # the book's own fields (book, event, game, team, starts) off its row maker; the rest is the four legs'
-        c1 = A[3](4, 0.0, legs[0], legs[1], who=who, pid=pid, kind="swap")
-        c2 = A[3](4, 0.0, legs[2], legs[3], who=who, pid=pid, kind="swap")
-        c = dict(c1)
-        for k in ("dd_held", "dd_ref", "model", "devig_r"):
-            c.pop(k, None)
-        names = [A[0], A[0], B[0], B[0]]
-        c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in legs), legs=[dict(L) for L in legs],
-                 label=" · ".join(f"{last(q)} {text(L)}" for q, L in zip(names, legs)), r=min(rs.values()),
-                 rs4=[rs[k] for k in sorted(rs)], j=j, forced=False, devig_r=None, build="swap", swap_games=games,
-                 rough=bool(c1.get("rough") or c2.get("rough")), legs_x=1 / math.prod(ps4), alt=0)
-        out.append(c)
+        # every pairing of his milestones (the main one and the second, on the other side of his line: Max, 12-15, "Why
+        # didn't we also use [10+]?"); the main ones' slip first (alt 0)
+        for n, legs in enumerate(itertools.product([under(L) for L in A[4]], A[2], B[4], [under(L) for L in B[2]])):
+            legs = list(legs)
+            if not all(legs):
+                continue
+            row = swap_row(A, B, legs, rs, R, games, who, pid, text, last)
+            if row:
+                row["alt"] = 0 if n == 0 else 1
+                out.append(row)
     return out
+
+
+def swap_row(A, B, legs, rs, R, games, who, pid, text, last):
+    """One Usage swap slip (swap_rows) on four legs, or None where its chance is not a number under its legs'."""
+    ps4 = [L["p"] for L in legs]
+    try:
+        j = price.quad_joint(ps4, R)
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if not 0 < j < min(ps4):
+        return None
+    # the book's own fields (book, event, game, team, starts) off its row maker; the rest is the four legs'
+    c1 = A[3](4, 0.0, legs[0], legs[1], who=who, pid=pid, kind="swap")
+    c2 = A[3](4, 0.0, legs[2], legs[3], who=who, pid=pid, kind="swap")
+    c = dict(c1)
+    for k in ("dd_held", "dd_ref", "model", "devig_r"):
+        c.pop(k, None)
+    names = [A[0], A[0], B[0], B[0]]
+    c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in legs), legs=[dict(L) for L in legs],
+             label=" · ".join(f"{last(q)} {text(L)}" for q, L in zip(names, legs)), r=min(rs.values()),
+             rs4=[rs[k] for k in sorted(rs)], j=j, forced=False, devig_r=None, build="swap", swap_games=games,
+             rough=bool(c1.get("rough") or c2.get("rough")), legs_x=1 / math.prod(ps4), alt=0)
+    return c
 
 
 def nba_top_two(ps):

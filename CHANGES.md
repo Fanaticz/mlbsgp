@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-15 session (Usage swap on two rungs a leg)
+
+- Max, 12-15, on the Novig board's swap at Jokic's 9+ assists (his main line, 54%): "Why didn't we also use [10+]?",
+  then "For Novig, wouldn't mind a couple more general builds. Maybe like a rung up [as] for Kalshi. Esp going from
+  like 22 to 25? Don't really care about 7 to 10".
+- Each Usage swap leg is now asked on two rungs, and the slip on every pairing of them (up to 16 a way, the main lines'
+  first, alt 0; the rest alt 1). Novig (`scan.nba_swap_candidates`, `scan.two_rungs`, `scan.NBA_RUNGS` filled by
+  `candidates`): his main line and, for points, the nearest of Kalshi's milestones (a line .5 under a five, within five
+  points) where the main line is not one, so 22.5 adds 24.5 (25+); otherwise the tight line nearest even on the other
+  side of 50%, so Jokic's 9+ assists adds 10+. Kalshi and ProphetX (`builds.swap_rows`, `swap_row`): every pairing of
+  each player's main and second milestones (Kalshi's milestones are the fives already).
+- Checked: `python3 scripts/nba_swap_check.py` (new lines: `two_rungs` on points and assists, Novig's two assists
+  rungs, Kalshi's eight slips with a second milestone), `builders_snapshot_check`, `px_builds_check`,
+  `scanner_main_check`, `nba_feed_check`, `scope_check`, `py_compile`: PASS. Not checked: a live pass.
+
 ## 2026-12-15 session ("I bet ✓" stays once Pikkit's dollars are in)
 
 (Max, 12-15, screenshots of Julian Champagnie's 10+ PTS · 3+ 3PM on Compare and My bets: "Says not kept but pretty
