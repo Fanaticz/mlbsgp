@@ -22,6 +22,7 @@ Fair value is the same idea everywhere:
   them ahead and writes them on the row it sends a page (`server.js nvLegNotes`, `L.sharp`; the line is
   `public/utils/legbooks.js`: "other books (not in fair)"). No scanner reads them and there is no route for one to
   ask; `node scripts/book_prices_check.js` holds that. `BOOK_PRICES=0` turns the read and the line off.
+  A book more than `BOOK_PRICES_FAR` (0.15, in chance) off the leg's fair is left off the line: a wrong read (`nvNoteNear`).
   One thing still reads a book outside that rule: tennis is a score model fitted to Pinnacle's lines. FanDuel's cap
   on a shifted double-double leg was taken out 12-9 (Max: "remove"; `books.py` is gone). The Ladder boards
   were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.

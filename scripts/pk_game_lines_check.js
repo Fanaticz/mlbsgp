@@ -67,7 +67,7 @@ const nfl = row('Dak Prescott', [leg('ptd', 1.5, 'under', -120, undefined, 'U1.5
 // the NBA: Kalshi's player + line slip, its game only in the event ticker (BOS @ ATL); and a Novig game row by line keys
 const nbaline = row('Jalen Johnson', [leg('pra', 39.5, 'over', -110, undefined, '40+ pts + reb + ast'), leg('cover', 4.5, 'under', -110, undefined, 'ATL +4.5', { yes: false }),
   leg('tot', 227.5, 'over', -110, undefined, 'Over 227.5', { yes: true })], 0.04, { team: 'ATL', event: '26DEC08BOSATL', book: 'kalshi' });
-const nbagame = row('SAS @ DAL', [leg('tt', 108.5, 'over', -108, undefined, 'DAL over 108.5', { lk: 'tt|DAL|108.5' }), leg('ml', 0, 'over', -300, undefined, 'SAS wins', { lk: 'win|SAS|0' })], 0.02, { team: 'SAS @ DAL' });
+const nbagame = row('SAS @ DAL', [leg('tt', 108.5, 'over', -108, undefined, 'DAL over 108.5', { lk: 'tt|DAL|108.5' }), leg('ml', 0, 'over', 110, undefined, 'SAS wins', { lk: 'win|SAS|0' })], 0.02, { team: 'SAS @ DAL' });   // SAS at +110: the books' -100 / -122 within 0.15 of it (BOOK_PRICES_FAR)
 // the NHL: a game row
 const nhl = row('TB @ EDM', [leg('win', 0, 'over', 110, 'TB', 'TB ML'), leg('p15', 1.5, 'over', 160, 'EDM', 'EDM -1.5'), leg('tt', 3.5, 'over', -110, 'TB', 'TB team total Over 3.5')], 0.05, { team: 'TB @ EDM' });
 // soccer: "HOME v AWAY", Pinnacle's sharp mark on every leg

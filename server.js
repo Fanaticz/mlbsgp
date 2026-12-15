@@ -1129,6 +1129,22 @@ function nvNoteOf(got, names, at, flip) {
   }
   return n ? { bk: Math.round(bo / n * 1e4) / 1e4, bu: Math.round(bu / n * 1e4) / 1e4, fv, books, nm, at } : null;
 }
+// A book whose no-vig price on the leg's own line is this far (in chance) from the leg's fair value is left off the
+// note: that is a wrong read, not a price (Max, 12-15, North Texas @ Buffalo: FD +991 on "North Texas TT o35.5" at fair
+// +106, +280 on "North Texas -12.5" at -105. Pikkit has this game's two teams the wrong way round on some markets: the
+// same day it named his North Texas bets "BUFF -13.5 · Spread" and "Team Total - BUFF". +991 is Buffalo's o35.5.)
+// BOOK_PRICES_FAR (0.15); 0 keeps every book. A note of other lines (near) is not checked: another line, another price.
+const NV_NOTE_FAR = process.env.BOOK_PRICES_FAR != null && process.env.BOOK_PRICES_FAR !== '' && Number.isFinite(Number(process.env.BOOK_PRICES_FAR)) ? Math.max(0, Number(process.env.BOOK_PRICES_FAR)) : 0.15;
+function nvNoteNear(note, L) {
+  const p = Number(L && L.p);
+  if (!note || !note.fv || !NV_NOTE_FAR || !(p > 0 && p < 1)) return note;
+  const i = nvLegSide(L) === 'under' ? 1 : 0, keep = Object.keys(note.fv).filter(b => Math.abs(note.fv[b][i] - p) <= NV_NOTE_FAR);
+  if (keep.length === Object.keys(note.fv).length) return note;
+  if (!keep.length) return null;
+  const pick = o => Object.fromEntries(keep.map(b => [b, o[b]]));
+  const avg = j => Math.round(keep.reduce((a, b) => a + note.fv[b][j], 0) / keep.length * 1e4) / 1e4;
+  return Object.assign({}, note, { bk: avg(0), bu: avg(1), fv: pick(note.fv), books: pick(note.books), nm: pick(note.nm) });
+}
 function nvLegNote(league, L, row, i) {
   const now = Date.now();
   // a game line, any sport (nvPkLineKey): its game's books (NV_PKG, the line round's; an NBA game's under its old key
@@ -1138,7 +1154,7 @@ function nvLegNote(league, L, row, i) {
     if (!k) return null;
     const ok = e => e && e.lines && now - e.at <= NV_PKL_OLD && e.lines[k.key];
     const e = [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null].find(ok);
-    return e ? nvNoteOf(e.lines[k.key], e.names, e.at, k.no !== (nvLegSide(L) === 'under')) : null;
+    return e ? nvNoteNear(nvNoteOf(e.lines[k.key], e.names, e.at, k.no !== (nvLegSide(L) === 'under')), L) : null;
   }
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
   if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
@@ -1147,8 +1163,9 @@ function nvLegNote(league, L, row, i) {
   const e0 = who ? NV_PKL.get(nvNorm(who)) : null, e = e0 && (lg === 'nhl' ? e0.lg === 'nhl' : e0.lg !== 'nhl') ? e0 : null;   // a read of the leg's own league (one before 12-9 is the NBA's or NFL's)
   const ls = e && e.lines && now - e.at <= NV_PKL_OLD ? e.lines[st] : null;
   if (!ls) return null;
-  const own = nvNoteOf(ls[ln], e.names, e.at, false);
+  const own0 = nvNoteOf(ls[ln], e.names, e.at, false), own = nvNoteNear(own0, L);
   if (own) return own;
+  if (own0) return null;   // every book on the leg's own line was far off: no nearer line in its place
   const near = {}, nm = {};
   for (const [l2, bk] of Object.entries(ls)) {
     const d = Math.abs(Number(l2) - ln);

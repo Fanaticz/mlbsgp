@@ -13,6 +13,7 @@
 //      the right way round; the away team's moneyline off the home team's line; the nearest line where no book has the
 //      leg's own; none on an NHL "points" of the same name, none on soccer (its sharp: true is Pinnacle's mark, kept);
 //      an old blend's note on a saved row is taken off; the board file on disk is not changed.
+//      A book whose no-vig price is more than 0.15 off the leg's fair (BOOK_PRICES_FAR) is left out: a wrong read.
 //   4. fvb, the logos after "fair", lists the exchanges only (Pinnacle on soccer): never a sportsbook.
 //   5. The page (utils/legbooks.js in utils/slipview.js legList, run with a bare `window`): the line is drawn under
 //      the leg, says "other books (not in fair)", each book's logo and no-vig price, and nothing about a blend.
@@ -77,8 +78,13 @@ const cbb = row(`${U(17)},${U(18)},${U(19)},${U(20)}`, 'Utah State @ BYU', 'NCAA
   leg(18, 'tot', 164.5, 'under', 100, 'Under 164.5', { team: null, half: false }),
   leg(19, 'cover', 6.5, 'over', -110, 'Utah State +6.5', { team: 'Utah State', half: false }),
   leg(20, 'ml', 0, 'over', 200, 'Utah State ML', { team: 'Utah State', half: false })]);
+// a book far off the leg's own fair (Max, 12-15, North Texas @ Buffalo: FD +991 on a TT o35.5 at +106, Buffalo's price):
+// FD left out, DK kept beside it; a leg whose only book is far off has no line (BOOK_PRICES_FAR, 0.15)
+const cbbFar = row(`${U(23)},${U(24)}`, 'Utah State @ BYU', 'NCAAB', [
+  leg(23, 'tt', 70.5, 'over', 106, 'BYU team total Over 70.5', { team: 'BYU', half: false }),
+  leg(24, 'cover', 12.5, 'over', -105, 'BYU -12.5', { team: 'BYU', half: false })]);
 const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: rows.length, done: rows.length, rows });
-const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey, mcdavid]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb]) };
+const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey, mcdavid]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb, cbbFar]) };
 // the books' prices, as the read-ahead keeps them: [q Over, q Under] with the vig in (a game line: [q Yes, q No])
 const NM = { fd: 'FD', dk: 'DK', pin: 'Pinny', kalshi: 'Kalshi' };
 const LINES = {
@@ -90,7 +96,8 @@ const LINES = {
   'cadecunningham': { at: now - 7 * 3600e3, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 7 hours ago: past PIKKIT_LINES_SHOW_H (6), too old to show
 };
 const GAMES = { 'SAS@DAL': { at: now - 2 * 60000, names: NM, lines: { 'tt|DAL|108.5': { fd: [0.53, 0.51] }, 'win|DAL|0': { fd: [0.27, 0.76], dk: [0.28, 0.75] }, 'over||224.5': { pin: [0.5, 0.525] }, 'cover|SAS|8.5': { fd: [0.52, 0.52] } } },
-  'cbb:Utah State@BYU': { at: now - 2 * 60000, names: NM, lines: { 'tt|Utah State|79.5': { fd: [0.55, 0.5] }, 'over||164.5': { dk: [0.47, 0.57] }, 'cover|BYU|6.5': { fd: [0.56, 0.48] }, 'win|BYU|0': { fd: [0.74, 0.3] } } } };
+  'cbb:Utah State@BYU': { at: now - 2 * 60000, names: NM, lines: { 'tt|Utah State|79.5': { fd: [0.55, 0.5] }, 'over||164.5': { dk: [0.47, 0.57] }, 'cover|BYU|6.5': { fd: [0.56, 0.48] }, 'win|BYU|0': { fd: [0.74, 0.3] },
+    'tt|BYU|70.5': { fd: [0.09, 0.95], dk: [0.5, 0.54] }, 'cover|BYU|12.5': { fd: [0.27, 0.78] } } } };
 
 // ---- a stand-in Pikkit, for 6: one settled bet for the sync, and any other ask counted by session (a read-ahead's)
 const hex24 = (t, n) => Math.floor(t / 1000).toString(16).padStart(8, '0') + crypto.createHash('md5').update(String(n)).digest('hex').slice(0, 16);
@@ -238,6 +245,9 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     ok(cl[1] && cl[1].fv.dk[1] > cl[1].fv.dk[0] && cl[1].books.dk.join() === '113,-133', `CBB: an Under, the Over first and the Under second as the page reads it (${cl[1] && cl[1].books.dk})`);
     ok(cl[2] && cl[2].fv.fd[0] < cl[2].fv.fd[1] && cl[2].books.fd.join() === '108,-127', `CBB: "Utah State +6.5" is the No of "BYU -6.5", turned round to read first (${cl[2] && cl[2].books.fd})`);
     ok(cl[3] && cl[3].fv.fd[0] < 0.3 && cl[3].books.fd.join() === '233,-285', `CBB: the away team's moneyline off the home team's line (${cl[3] && cl[3].books.fd})`);
+    const cf = a['cbb|' + cbbFar.key], fl = cf ? cf.legs.map(L => L.sharp) : [];
+    ok(cf && fl[0] && fl[0].fv.dk && !fl[0].fv.fd && !fl[0].books.fd && !fl[0].nm.fd && near4(fl[0].bk, fl[0].fv.dk[0]) && !fl[1],
+      `a book far off the leg's fair (FD's o70.5 at +900-odd, the leg +106): left out, DK kept and the average DK's alone; a leg with only a far book: no note (${cf && JSON.stringify(fl[0] && fl[0].fv)}, ${cf && JSON.stringify(fl[1])})`);
     const mc = a['nhl|' + mcdavid.key];
     ok(mc && mc.legs[0].sharp && mc.legs[0].sharp.books.fd.join() === '113,-133' && mc.legs[1].sharp && mc.legs[1].sharp.fv.dk, `NHL props: McDavid's goal and shots off his NHL read (${mc && mc.legs[0].sharp && mc.legs[0].sharp.books.fd})`);
     ok(notes({ x: a['nhl|' + hockey.key] }) === 0, 'an NHL "points" on a player of the same name: no NBA books under it');

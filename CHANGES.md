@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-15 session (other books' prices far off a leg's fair: left off the line)
+
+(Max, 12-15, a screenshot of the Novig CFB slip 1H North Texas -9.5 · North Texas -12.5 · North Texas TT o35.5:
+"What's up with these FD FVs". Under the legs, "other books (not in fair)" read +280 on North Texas -12.5 (fair -105)
+and +991 on North Texas TT o35.5 (fair +106), off FanDuel's prices through Pikkit.)
+
+- Why: Pikkit has this game's two teams the wrong way round on some markets. The same day it named Max's North Texas
+  bets "BUFF -13.5 · Spread" and "Over 35.5 · Team Total - BUFF" (the 12-15 entry on Pikkit's wrong team). The line
+  round reads a team total by the team in Pikkit's market name, so FanDuel's "UNT" o35.5 was Buffalo's: Buffalo is the
+  13-point underdog and +991 fits its o35.5. The spread's +280 is a wrong read the same way (not traced pick by pick:
+  no Pikkit session here). Nothing priced off it; it is the display line only.
+- `server.js nvNoteNear`: a book whose no-vig price on the leg's own line is more than `BOOK_PRICES_FAR` (0.15, in
+  chance) from the leg's fair value is left off the note, and the average is of the books kept. Where every book is
+  that far off, the leg has no line (and no nearer line in its place). Game lines and props alike. A "near" note (other
+  lines) is not checked. `BOOK_PRICES_FAR=0` keeps every book.
+- Checked: `node scripts/book_prices_check.js` (new case: FanDuel's o70.5 at +900-odd beside a +106 leg is left out
+  and DraftKings kept, the average DraftKings' alone; a leg whose only book is far off has no line; every other note
+  as before), `node scripts/pk_game_lines_check.js` (its NBA "SAS wins" leg was at -300 against the books' -100 / -122:
+  now +110, so the read is still checked), `pikkit_sync_check.js`, `game_bets_check.js`, `open_bets_live_check.js`,
+  `live_fv_check.js`, `leg_fair_check.js`: all PASS.
+- Not checked: the live board. Pikkit's own answer for North Texas @ Buffalo was not read (the probe needs the
+  owner's passcodes), so which of its markets carry the wrong team is inferred from the bets' words and the prices.
+  A swapped game line that happens to sit near the leg's fair (a spread near even) would still show.
+
 ## 2026-12-15 session (Teammate correlations this season, and Teammates split for the biggest)
 
 - Max, 12-15: "lets build teammate correlation - example - teammates rebounds over/under, teammates assist over/under,
