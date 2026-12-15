@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-15 session (the card header's "over" bar grey, not red)
+
+Max, 12-15, on Compare's cards ("$274.89 / QK $94 · $181 over" with a red bar): "I don't like the red bar", then
+"Still see it" (it was the header's money bar he meant, not the Newest tag). A name over his QK $ now has a grey bar
+and a grey "$181 over"; under it stays green ("$239 left", "Full ✓"). Every page that draws the header (`utils/fmt.js
+moneyText`'s `.mbar.over`, `.pov`).
+
+- `public/utils/rows.css`: `.mbar.over i` grey (`--muted`).
+- `public/best.html`, `public/nba_scan.html`: `.pov` grey.
+
+Checked: `node scripts/game_card_check.js`, `node scripts/kalshi_wife_header_check.js` (PASS; neither reads the
+colour). Not checked: a screenshot of a real over card, or on Max's phone.
+
 ## 2026-12-15 session (Newest: "$250 on other slip" in place of Maxed)
 
 Max, 12-15, after the grey "maxed": "Make it more clear than that. Maybe just say like $xxx other slip". The Newest
