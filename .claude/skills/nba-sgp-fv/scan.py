@@ -3091,6 +3091,15 @@ def curve_blend(p, width, books):
 # 12-14: eight more, all full game: a winner or a spread with the game total and a team total.
 # CBB_TRIPLES=0 turns them off.
 CBB_TRIPLES = os.environ.get("CBB_TRIPLES", "1") != "0"
+# The Novig CFB board's three-leg slips (Max, 12-15: "Do we have 3 leg CFB? If not, let's add."): the eight full-game
+# shapes of CBB_TRIPLE_SHAPES (a team to win or cover, the game total, a team total, all leaning the same way). CFB has
+# no measured game-line correlations, so each is priced on the board's own score model, as its pairs are (cfb_candidates'
+# both_scores). No first-half legs: the model takes a half as unrelated to the other, too rough for three legs.
+# CFB_TRIPLES=0 turns them off.
+CFB_TRIPLES = os.environ.get("CFB_TRIPLES", "1") != "0"
+CFB_TRIPLE_SHAPES = ("fav_ml+over+fav_tt_over", "dog_ml+over+dog_tt_over", "fav_ml+under+dog_tt_under",
+                     "dog_ml+under+fav_tt_under", "fav_cover+over+fav_tt_over", "dog_cover+over+dog_tt_over",
+                     "fav_cover+under+dog_tt_under", "dog_cover+under+fav_tt_under")
 CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", "1h_over+over+dog_tt_over",
                      "1h_under+under+dog_tt_under", "fav_1h_cover+fav_cover+fav_tt_over",
                      "dog_1h_cover+dog_cover+fav_tt_under", "fav_1h_ml+fav_ml+fav_tt_over", "dog_1h_ml+dog_ml+dog_tt_over",
@@ -3461,6 +3470,20 @@ def cfb_candidates(a, listed=None, drop=None):
                            ("triple", "dog_cover+over+dog_tt_over", [dog_c, over, dog_tto]),
                            ("triple", "fav_cover+under+dog_tt_under", [fav_c, under, dog_ttu]),
                            ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
+        if CFB_TRIPLES and listed is None and a.league == "cfb":
+            # Three legs each (CFB_TRIPLE_SHAPES), full game: a team to win or cover, the game total, a team total,
+            # each the same leg the pair slips above take. Novig's board only, as CBB's triples.
+            fav_tto, dog_tto, over = pick("tt", fav), pick("tt", dog), pick("tot")
+            fav_ttu, dog_ttu = pick("tt", fav, "under"), pick("tt", dog, "under")
+            fav_c, dog_c = pick("cover", fav), pick("cover", dog)
+            shapes += [("triple", "fav_ml+over+fav_tt_over", [ml_fav, over, fav_tto]),
+                       ("triple", "dog_ml+over+dog_tt_over", [ml_dog2, over, dog_tto]),
+                       ("triple", "fav_ml+under+dog_tt_under", [ml_fav, under, dog_ttu]),
+                       ("triple", "dog_ml+under+fav_tt_under", [ml_dog2, under, fav_ttu]),
+                       ("triple", "fav_cover+over+fav_tt_over", [fav_c, over, fav_tto]),
+                       ("triple", "dog_cover+over+dog_tt_over", [dog_c, over, dog_tto]),
+                       ("triple", "fav_cover+under+dog_tt_under", [fav_c, under, dog_ttu]),
+                       ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
         gone = COLLEGE_DROP.get(("novig", a.league), ()) if drop is None and listed is None else (drop or ())
         shapes = [s for s in shapes if s[0] not in gone]
         for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
@@ -3505,13 +3528,22 @@ def cfb_candidates(a, listed=None, drop=None):
             seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 and not rc else None
             if seen:
                 R[0][1] = R[1][0] = seen["r"]
-            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" else None
+            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" and a.league == "cbb" else None
+            if kind == "triple" and a.league == "cfb":
+                # CFB has no measured triples: the board's own score model, where all three full-game legs are cuts of
+                # the same two scores (both_scores, exact on the model). Carried as the model's three pair r's and the
+                # fix that takes the copula on them to the model's joint, so every refresh prices it as CBB's.
+                rs = [round(corr(ls[0], ls[1]), 3), round(corr(ls[0], ls[2]), 3), round(corr(ls[1], ls[2]), 3)]
+                jm, cop = both_scores(ls), tri_safe([L["p"] for L in ls], rs)
+                if not (priceable(jm) and priceable(cop)):
+                    return None
+                tri = (rs, jm / cop, None)   # (the r's as the row keeps them: a refresh at the same legs gives jm again)
             if kind == "triple":
                 if not tri:
                     return None   # a triple the file has no r's for: not made
                 rs, fix, n3 = tri
                 R = [[1.0, rs[0], rs[1]], [rs[0], 1.0, rs[2]], [rs[1], rs[2], 1.0]]
-                seen = {"n": n3}
+                seen = {"n": n3} if n3 else None
             j = (rc[1] if rc else sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2
                  else min(tri_safe([L["p"] for L in ls], rs) * fix, min(L["p"] for L in ls)) if tri else both_scores(ls))
             return {"key": ",".join(L["id"] for L in ls), "tier": 9, "player": name, "id": eid, "team": board["league"],

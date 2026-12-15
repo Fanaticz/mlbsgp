@@ -115,12 +115,25 @@ gold = json.load(open(os.path.join(HERE, "fixtures", "builders", "golden.json"))
 tri = {run: [c for c in v.get("rows", []) if c.get("kind") == "triple"] for run, v in gold["runs"].items()}
 check(len(tri.get("novig:cbb", [])) >= 6 and all(len(c["legs"]) == 3 and len(c["rs"]) == 3 and c["tri_fix"] for c in tri["novig:cbb"]),
       f"the snapshot's Novig CBB board has its triples, each with three legs, rs and tri_fix ({len(tri.get('novig:cbb', []))})")
-check(not any(v for k, v in tri.items() if k != "novig:cbb"), "no other board has a CBB triple")
+check(not any(v for k, v in tri.items() if k not in ("novig:cbb", "novig:cfb")), "no other board has a college triple (Novig's CBB and CFB only)")
 for c in tri.get("novig:cbb", []):
     ps = [L["p"] for L in c["legs"]]
     want = min(scan.tri_safe(ps, c["rs"]) * c["tri_fix"], min(ps))
     check(abs(c["j"] - want) < 1e-5 and all(L.get("fvb") for L in c["legs"]),
           f"{c['shape']}: joint {c['j']:.4f} is the copula's on its rs x tri_fix ({want:.4f}), as refair prices it again; every leg names its books")
+
+# CFB's triples (12-15; Max: "Do we have 3 leg CFB? If not, let's add."): the eight full-game shapes, Novig's board
+# only, priced on the board's own score model (both_scores) and carried as its pair r's and the fix to that joint.
+cfb = tri.get("novig:cfb", [])
+check(sorted(c["shape"] for c in cfb) == sorted(scan.CFB_TRIPLE_SHAPES) and set(scan.CFB_TRIPLE_SHAPES) <= set(scan.CBB_TRIPLE_SHAPES),
+      f"the snapshot's Novig CFB board has each of CFB_TRIPLE_SHAPES once ({len(cfb)}), every one a CBB shape too")
+for c in cfb:
+    ps = [L["p"] for L in c["legs"]]
+    want = min(scan.tri_safe(ps, c["rs"]) * c["tri_fix"], min(ps))
+    check(len(c["legs"]) == 3 and not any(L.get("half") for L in c["legs"]) and abs(c["j"] - want) < 1e-5
+          and 0.95 < c["tri_fix"] < 1.06 and c["j"] > 1.5 * ps[0] * ps[1] * ps[2],
+          f"CFB {c['shape']}: full game, joint {c['j']:.4f} is the copula's on its rs x tri_fix ({c['tri_fix']:.3f}), "
+          f"as refair prices it again; above the legs taken alone")
 
 print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

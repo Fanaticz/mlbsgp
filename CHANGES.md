@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-15 session (three-leg CFB slips on Novig)
+
+(Max, 12-15: "Do we have 3 leg CFB? If not, let's add.") There were none being asked: the CFB board's only three-leg
+slip, the underdog's moneyline with the Under and his team total Under, is of kind `dogml`, which Novig's CFB board no
+longer asks since the morning's cut (`scan.COLLEGE_DROP`). The CBB triples (12-12, 12-14) were CBB only.
+
+- `scan.py`: `CFB_TRIPLES` / `CFB_TRIPLE_SHAPES`, the eight full-game shapes of `CBB_TRIPLE_SHAPES`: a team to win or
+  cover, the game total and a team total, all leaning the same way (`fav_ml+over+fav_tt_over`,
+  `dog_cover+under+fav_tt_under`, ...). Built in `cfb_candidates` on Novig's board only (`listed is None`), each leg
+  the same one the pair slips take. Up to 8 more Novig asks a CFB game.
+- Priced: CFB has no measured game-line correlations (no `cfb_line_correlations.json`), so each is priced on the
+  board's own score model, as its pairs are: the three legs are cuts of the same two scores, and `both_scores` gives
+  the model's exact chance of all three. The row carries the model's three pair r's (`rs`, `corr`) and the fix that takes
+  the copula on them to that chance (`tri_fix`, 1.00 to 1.03 on the made-up game), so the minute's refresh, ↻ and the
+  pages (`refair`, `legFair.js moveJoint`) price it again as they do a CBB triple.
+- No first-half legs: the model takes the two halves as unrelated, which is too rough for three legs.
+- The +500 cut (`CFB_MAX_FAIR`) and the underdog floor (`CFB_MIN_DOG`) apply as on the pairs. Kind `triple` is not in
+  `COLLEGE_DROP`. `CFB_TRIPLES=0` turns them off.
+
+**Checked:** `builders_snapshot_check.py` (Novig CFB 6 slips to 14, the 8 new triples on Army @ Navy, nothing else
+moved; golden updated), `cbb_lines_check.py` (now also: the eight CFB shapes on Novig's board only, full game, the joint
+equal to `tri_safe` on its rs x tri_fix, above the legs taken alone), `scanner_main_check.py`, `college_own_lines_check.py`,
+`h1_ml_check.py`, `kalshi_curve_check.py`, `leg_refresh_check.py`, `leg_fair_check.js`, `scope_check.py`, py_compile.
+**Not checked:** Novig's live quotes on these (this container can't reach Novig): whether Novig takes each combo, and
+what it pays. The model's r's are not measured on real CFB games; on CBB's real games the same shapes' copula matched
+within 1%. Novig CFB team-total pairs made no +3% play in 30 days (12-15 study), so these may price tight too.
+
 ## 2026-12-15 session (the flagged card's check: no word)
 
 - Max, 12-15, on the "✓ Flagged" chip just added: "Don't say flagged. Just a small little check". The card header now
