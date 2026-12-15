@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-15 session (Newest: "$160 on other slips" on a line of its own)
+
+Max, 12-15: "$160 other slips doesn't stand out" (grey-white, inside the small line with "new 47m ago"). It is now a
+line of its own under the bet, above the green "In:" line, the same size and weight: amber where his name is maxed,
+grey where there is room. Not red (Max, 12-15: "I don't like the red bar").
+
+- `public/nba_scan.html`: `feedTag` returns the money line only, drawn after the bet's sub line (`FEEDOTH`, `feedOth`,
+  still worked out after `placeBets`); "new 2m ago" is `feedNew` (`FEEDSUB`, a string again).
+- `public/best.html`: `feedMoney` into `FEEDOTH`, drawn in the same place.
+
+Checked: `node scripts/feed_view_check.js` (PASS), Chromium screenshots of Compare's and the Novig tab's Newest feeds.
+Not checked: on Max's phone.
+
 ## 2026-12-15 session (an NHL play on the Novig NHL tab missing from the All tab)
 
 (Max, 12-15: "Why is hockey play not on newest tab"; screenshots: DET Red Wings TT u2.5 · LA Kings TT o2.5 at +273,
