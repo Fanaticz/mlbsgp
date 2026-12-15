@@ -28,6 +28,19 @@ p = nvNearPlan(NOW - 10 * 60e3, null, NOW + 48 * H, NOW, NEAR, FAR);
 ok(p.whole, "Novig's games not read: the whole window, as before");
 p = nvNearPlan(NOW - 10 * 60e3, g(-1, 30), NOW + 48 * H, NOW, NEAR, FAR);
 ok(p.before === NOW + NEAR, 'a game already started counts as near');
+// Today's games in every pass (Max, 12-15: "Don't do the 8 hour scan thing for games today"): today is Auto-scan's
+// midnight; the near cut is the later of it and now + 8 hours.
+const MID = NOW + 8 * H + 4 * H;   // 4 PM ET now (20:00 UTC), midnight ET 8 hours on; made 12 hours out to clear the 8
+p = nvNearPlan(NOW - 10 * 60e3, g(2, 10, 30), NOW + 48 * H, NOW, NEAR, FAR, MID);
+ok(!p.whole && !p.rest && p.before === MID, "a game today 10 hours out: in the near pass (the cut is today's midnight)");
+p = nvNearPlan(NOW - 10 * 60e3, g(11, 30), NOW + 48 * H, NOW, NEAR, FAR, MID);
+ok(!p.rest && p.before === MID, '... and a board whose only near game is today but past 8 hours does not rest');
+p = nvNearPlan(NOW - 10 * 60e3, g(13, 30), NOW + 48 * H, NOW, NEAR, FAR, MID);
+ok(p.rest, "nothing today or in 8 hours (tomorrow's games): the board rests as before");
+p = nvNearPlan(NOW - 10 * 60e3, g(2, 30), NOW + 48 * H, NOW, NEAR, FAR, NOW + 1 * H);
+ok(p.before === NOW + NEAR, 'late at night (midnight 1 hour out): the 8 hours still reach tomorrow');
+p = nvNearPlan(NOW - 10 * 60e3, g(1, 3), NOW + 10 * H, NOW, NEAR, FAR, NOW + 10 * H);
+ok(p.whole && p.before === NOW + 10 * H, "a window that ends at today's midnight: the whole window");
 // A whole pass counts only once it has run to its end (Max, 12-12: Curry's slips "6h ago" after a whole pass was stopped).
 const mf = src.match(/function nvFarEnd\([\s\S]*?\n}\n/);
 const nvFarEnd = new Function(mf[0] + '; return nvFarEnd;')();

@@ -123,7 +123,7 @@ function render() {
         const t = scanning ? `<b style="color:var(--pos)">scanning</b>` :
           B.error && /^Nothing listed yet/.test(B.error) ? `<span class="muted" title="${esc(B.error)}">no props listed yet</span>` :
           B.error ? `<span class="err" title="${esc(B.error)}">failed</span>` :
-          B.idle > end && B.idle > B.started && B.rest && end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${agoS(age)}</span> <span class="muted" title="No game starts in the next 8 hours: the later games are priced by a whole pass, due before they age off the board">· none in 8h</span>` :
+          B.idle > end && B.idle > B.started && B.rest && end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${agoS(age)}</span> <span class="muted" title="No game today or in the next 8 hours: the later games are priced by a whole pass every 90 minutes">· none today</span>` :
           B.idle > end && B.idle > B.started ? `<span class="muted">no games ${agoS(now - B.idle)}</span>` :
           end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${agoS(age)}</span>${B.stopped > B.finished ? " (stopped)" : ""}` : `<span class="muted">never</span>`;
         return (sp.boards.length > 1 ? `${name(B.league)} ` : "") + t;

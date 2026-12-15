@@ -80,7 +80,7 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `NOVIG_READ_KEY_ID` / `NOVIG_READ_KEY` turn on the live websocket feed. `NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE` set the quote budget. Novig keeps its keyless quote at a burst of 10, then 1 a second an IP, and will not raise it (12-10);
   a price is reused by every script until its expiry, about 30 s (`novig.parlay`, `novig_quote_cache.json`; `NOVIG_QUOTE_CACHE=0` turns that off).
   `NV_CYCLE_GAP_S` (5): Auto-scan's pause between two Novig passes. `NV_NEAR_H` (8) / `NV_FAR_MIN` (90): a Novig Auto-scan pass prices
-  only the games starting in the next 8 hours, and the board's whole window every 90 minutes (`server.js nvNearPlan`).
+  only today's games (to Auto-scan's midnight) and those starting in the next 8 hours, and the board's whole window every 90 minutes (`server.js nvNearPlan`; `NV_NEAR_TODAY=0` drops today's later games back to the 8 hours).
   Sunday mornings to `NV_SUNDAY_END_H` (13, 1 PM) a Novig NFL pass prices one kickoff window, the earliest every other
   pass, and NFL goes first (`server.js nvKickWindows`, 12-13); `NV_SUNDAY_NFL=0` turns that off.
 - `LEG_DEPTH_USD` (1000): each side of a leg's book is walked until this many dollars of a taker's stake are filled,

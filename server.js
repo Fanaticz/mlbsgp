@@ -2014,6 +2014,11 @@ const NV_CYCLE_GAP_MS = Math.max(0, Number(process.env.NV_CYCLE_GAP_S ?? 5)) * 1
 // window every NV_FAR_MIN minutes (90).
 const NV_NEAR_MS = Math.max(1, Number(process.env.NV_NEAR_H) || 8) * 3600e3;
 const NV_FAR_MS = Math.max(1, Number(process.env.NV_FAR_MIN) || 90) * 60e3;
+// Today's games are in every pass, however far past the 8 hours they start (Max, 12-15: "For Novig, if auto run is
+// on, keep it running. Don't do the 8 hour scan thing for games today."): the near cut is the later of now + NV_NEAR_H
+// and Auto-scan's midnight (nvDayEnd), so a board with a game today never rests and its later games are not left to
+// the 90-minute whole pass. Tomorrow's games and later keep the 8-hour rule. NV_NEAR_TODAY=0 turns this off.
+const NV_NEAR_TODAY = process.env.NV_NEAR_TODAY !== '0';
 const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again sooner than this after its last pass began or ended
 // It runs until it is switched off: no time limit and no hours it rests (Max, 11-14).
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
@@ -2122,8 +2127,8 @@ function nvFarEnd(B, ok) {
   if (B.farTry && ok) B.farAt = B.farTry;
   B.farTry = 0;
 }
-function nvNearPlan(farAt, games, end, now, nearMs, farMs) {
-  const near = now + nearMs;
+function nvNearPlan(farAt, games, end, now, nearMs, farMs, today) {
+  const near = Math.max(now + nearMs, Number(today) || 0);   // today: Auto-scan's midnight (NV_NEAR_TODAY), else 0
   if (!games || now - (Number(farAt) || 0) >= farMs || (end && end <= near)) return { whole: true, before: end };
   if (!games.some(g => g.starts < near)) return { rest: true };
   return { before: near };
@@ -2211,7 +2216,8 @@ function nvCycleTick(first) {
     // NV_NEAR_H hours; the whole window as before once every NV_FAR_MIN minutes (B.farAt: when the last whole pass
     // began). A board with nothing that near and its whole pass not due rests (B.idle), so the quotes go to the
     // boards that have. Rows past the near cut are left as they are by a near pass (startNovigScan's `before`).
-    const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, NV_FAR_MS);
+    // Today's games are near whatever their hour (NV_NEAR_TODAY, Max 12-15).
+    const plan = nvNearPlan(B.farAt, games, end, now2, NV_NEAR_MS, NV_FAR_MS, NV_NEAR_TODAY ? nvDayEnd(C.tz, now2) : 0);
     if (plan.rest) { B.idle = now2; B.rest = true; return; }
     // A whole pass counts (B.farAt) only once it has run to its end (nvFarEnd). It used to count at its start, so one
     // stopped part-way (Stop, a change of Auto-scan's sports, a redeploy) left the slips it hadn't reached at their

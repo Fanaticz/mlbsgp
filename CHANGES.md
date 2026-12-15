@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (Novig Auto-scan: today's games in every pass)
+
+Max, 12-15: "For Novig, if auto run is on, keep it running. Don't do the 8 hour scan thing for games today."
+
+- `server.js nvNearPlan` takes `today` (Auto-scan's midnight, `nvDayEnd`): the near cut is now the later of now + 8 hours
+  and that midnight. Every Novig Auto-scan pass prices all of today's games, not only those starting in the next 8
+  hours, so tonight's late games are no longer left to the 90-minute whole pass, and a board with any game today
+  never rests. Tomorrow's games and later keep the 8-hour rule and the 90-minute whole pass. `NV_NEAR_TODAY=0` turns
+  this off. Sunday mornings' NFL kickoff windows (`nvKickWindows`) are unchanged.
+- `public/scanner.html`: a resting board says "none today" (was "none in 8h").
+- Kalshi, Polymarket, ProphetX and Fetch are unchanged.
+
+Checked: `node scripts/novig_near_check.js` (five new cases: a game today 10 hours out is in the near pass; a board whose
+only game today is past 8 hours does not rest; tomorrow-only rests; near midnight the 8 hours still reach tomorrow),
+`node scripts/sunday_windows_check.js`, `node --check server.js`.
+Not checked: a live Auto-scan day on Railway. A pass on a big NBA night now asks every game of the evening each round,
+so a round of the boards takes longer at Novig's one quote a second.
+
 ## 2026-12-15 session (bet slips on the All tabs; Pikkit's wrong team on Novig alt lines)
 
 (Max, 12-15, the Novig All tab: Wembanyama's card with $500 in and neither slip he bet on it, "Again. Not showing plays
