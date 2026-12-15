@@ -1,7 +1,8 @@
 // A tracker's bet on Compare sits on its own slip only (Max, 12-15: "This looks weird. 5% min but shows all of
 // them?"). Compare read a tracker bet's legs with plain(), which drops digits, so Clingan's $250 on 10+ PTS · 12+ REB
 // matched every PTS · REB slip of his, and each stayed on the card under Min EV as a slip with money on it. Now the
-// legs are read with their lines (best.html fileSig, the book tabs' nba_scan.html sigOf).
+// legs are read with their lines (best.html fileSig, the book tabs' nba_scan.html sigOf). And a bet slip under Min EV
+// is listed only under a card that still has a play (Max, 12-15: "Unless [it's] like this. I want to know my play vs these").
 // public/best.html in Chromium, served from public/, every /api/ call answered here: no server.js, no network, no key.
 // Expected final line: "ALL COMPARE FILE BET CHECKS PASS"
 'use strict';
@@ -20,9 +21,12 @@ const NBA = [
   row('b', '15+ PTS · 12+ REB', [leg('P15', 'pts', 14.5), leg('R12', 'reb', 11.5)], 0.237, 3.56, 'kalshi'),      // −15.6%
   row('c', '13+ PTS · 12+ REB · 3+ AST', [leg('P13', 'pts', 12.5), leg('R12', 'reb', 11.5), leg('A3', 'ast', 2.5)], 0.169, 6.24, 'novig'),  // +5.5%
   row('d', '13+ PTS · 12+ REB', [leg('P13', 'pts', 12.5), leg('R12', 'reb', 11.5)], 0.33, 3.0, 'novig'),         // −1%
+  // a card with no play: his bet slip under Min EV is not listed (Max, 12-15: "I don't care to show my plays after I play them")
+  Object.assign(row('m', '25+ PTS · 5+ AST', [leg('MP', 'pts', 24.5), leg('MA', 'ast', 4.5)], 0.3, 3.0, 'novig'), { player: 'Donovan Mitchell', team: 'CLE' }),  // −10%
 ];
 // the tracker's bet, in the slip's words
-const FILE = [{ player: 'Donovan Clingan', label: '10+ PTS · 12+ REB', stake: 250, x: 3.43, book: 'novig' }];
+const FILE = [{ player: 'Donovan Clingan', label: '10+ PTS · 12+ REB', stake: 250, x: 3.43, book: 'novig' },
+  { player: 'Donovan Mitchell', label: '25+ PTS · 5+ AST', stake: 251, x: 3.2, book: 'novig' }];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -48,13 +52,14 @@ const srv = http.createServer((req, res) => {
     await page.goto(base + '/best.html');
     await page.waitForSelector('.pc');
     await page.waitForTimeout(2500);   // (the bets are read 1.5 s after load, posLoad)
-    await page.click('.pc .who');   // open the card (every card comes up folded)
+    for (const el of await page.$$('.pc .who')) await el.click().catch(() => {});   // open the cards (every card comes up folded)
     await page.waitForTimeout(500);
     const slips = await page.$$eval('.slip', els => els.map(e => ({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' })));
     ok(!errs.length, 'no page error ' + errs.join(' '));
     const keys = slips.map(s => s.k).sort();
     ok(JSON.stringify(keys) === JSON.stringify(['kalshinbaall|a', 'nba|c']),
-      'at Min EV 5: the +5.5% play and the slip bet on, not the other PTS · REB slips under it: ' + JSON.stringify(keys));
+      'at Min EV 5: the +5.5% play and the slip bet on, not the other PTS · REB slips under it; not Mitchell\'s bet slip, his card having no play: ' + JSON.stringify(keys));
+    ok(slips[0] && slips[0].k === 'nba|c', 'the play first, the bet slip under it (Max, 12-15: "I want to know my play vs these")');
     const a = slips.find(s => s.k === 'kalshinbaall|a');
     ok(a && /\$250/.test(a.mine), 'the $250 is on 10+ PTS · 12+ REB: ' + (a && a.mine));
     ok(/\$250/.test(await page.innerText('.p2')), "the card's header counts the $250");

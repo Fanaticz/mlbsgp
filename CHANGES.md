@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-15 session (a bet slip under Min EV: under the plays, or off the board)
+
+(Max, 12-15, after the fix below: "idk what to do about showing old slips I bet?"; then "Hide them" on the choice of
+how a bet slip under Min EV shows, "I don't care to show my plays after I play them", and with a screenshot of North
+Carolina @ NC State's two plays over his $405: "Unless [it's] like this. I want to know my play vs these")
+
+- Since 12-10 a slip with money on it stayed on its card under Min EV, whatever else was on the card, so cards like
+  Stony Brook @ Ohio State ($666 in, −4.1%) and Iona @ Charlotte sat on the board with no play.
+- Now a bet's slip under Min EV is listed only while its card has a play at Min EV, and under the plays, never as the
+  card's head. A card with no play is off the board as any card under Min EV is (a name searched still finds it).
+  The header counts what is in, listed or not.
+- `public/best.html` (Compare): the card loop's `up`: `pass(c) || (live && hasMoney(c))`, `live` the card having a
+  play; the plays sorted first, the bet slips after them.
+- `public/nba_scan.html` (every book tab): the card loop's `shown`: `play(c) || (live && money(c)) || held(c)`, and the
+  bet slips under Min EV moved after the plays.
+- Checks: `scripts/feed_view_check.js` gets a Kalshi Best EV case (Gillespie's −2.4% with $249.91 in, no play on his
+  card: not listed; fails on the old page). `scripts/compare_file_bet_check.js` gets Mitchell's card (a bet slip at
+  −10%, no play: not listed) and the play listed above Clingan's bet slip. `scripts/bet_seen_check.js` keeps the
+  $99.96 slip on LA's card (it has plays).
+
+Checked: `compare_file_bet_check.js`, `feed_view_check.js`, `bet_seen_check.js`, `flag_carry_check.js`,
+`search_below_check.js`, `stay_drop_check.js`, `name_filter_check.js`, `game_card_check.js`, `tab_line_cards_check.js`,
+`kalshi_tab_speed_check.js`, `compare_speed_check.js`, `compare_unders_check.js`, `bet_books_e2e.js`,
+`kalshi_group_e2e.js`: all PASS.
+Not checked: Max's live board. On the Novig tab a bet counts as on a slip only by its note's key (`money`), so a bet
+made elsewhere (Pikkit, another book) is in the header but its slip may not be listed under the plays there.
+
 ## 2026-12-15 session (Compare: a tracker bet held every slip of the player on the card)
 
 (Max, 12-15, a phone screenshot of Compare at Min EV 5, Clingan's card listing 10+ PTS · 12+ REB at −7.8% with $250

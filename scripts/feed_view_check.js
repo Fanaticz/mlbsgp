@@ -42,7 +42,7 @@ const BOARDS = {
     row('nba', 'novig', 'Jaylen Brown', 'BOS', 'Brown 20+ PTS · Brown 5+ REB', 0.5, 3, 0.01, 1)],   // under Min EV 3
   kalshinbaall: () => [row('kalshinbaall', 'kalshi', 'Jalen Brunson', 'NYK', 'Brunson 25+ PTS · Brunson 6+ AST', 0.6, 4, 0.10, 10),
     Object.assign(row('kalshinbaall', 'kalshi', 'Jayson Tatum', 'BOS', 'Tatum 25+ PTS · Tatum 8+ REB', 0.5, 4.5, 0.08, 5), { gtd: 'Questionable: ankle' }),
-    // under fair with money on it: kept on his card, not a play for the feed (Max: "A negative?")
+    // under fair with money on it: off his card and the feed (12-15) (Max: "A negative?")
     Object.assign(row('kalshinbaall', 'kalshi', 'Collin Gillespie', 'PHX', 'Gillespie 10+ PTS · Gillespie 4+ AST', 0.4, 3.17, -0.024, null), { legs: [{ id: 'KXG1', text: '10+ PTS', p: 0.5, fair: 100 }, { id: 'KXG2', text: '4+ AST', p: 0.5, fair: 100 }] })],
 };
 let POS = [];
@@ -140,6 +140,16 @@ const srv = http.createServer((req, res) => {
     const kb = cards.find(c => c.c.endsWith('|k5'));
     ok(kb && kb.mx, 'Kalshi: Brunson maxed: ' + JSON.stringify(kb));
     ok(!cards.find(c => c.c.endsWith('|k6')).mx, 'Kalshi: Tatum not');
+    await page.close();
+
+    // 5. Kalshi NBA, Best EV, the same bets: Gillespie's −2.4% slip with money on it, on a card with no play, is not
+    // listed (Max, 12-15: "I don't care to show my plays after I play them"); Brunson's card lists its plays
+    ({ page, cards, errs } = await open('?kalshi', 'nbaKalshiScan', 'kalshinbaall', 'ev',
+      [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 40, cost: 150, fees: 0, ticker: 'KX1', legs: [{ id: 'KXB1', side: 'yes' }, { id: 'KXB2', side: 'yes' }] },
+       { title: 'yes Collin Gillespie: 10+ points,yes Collin Gillespie: 4+ assists', contracts: 80, cost: 249.91, fees: 0, ticker: 'KX2', legs: [{ id: 'KXG1', side: 'yes' }, { id: 'KXG2', side: 'yes' }] }]));
+    ok(!errs.length, 'Kalshi Best EV: no page error ' + errs.join(' '));
+    const whos = cards.map(c => c.who).join();
+    ok(!/Gillespie/.test(whos) && /Brunson/.test(whos), 'Kalshi Best EV: Gillespie\'s card, only his bet slip under Min EV, not listed: ' + whos);
     await page.close();
 
     // 6. Compare, Newest (Max: "Yes" to it there too): the play alone, newest first, Maxed on Brunson's with $250 in (his best QK $208)

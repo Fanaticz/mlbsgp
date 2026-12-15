@@ -934,10 +934,12 @@ function render1() {
   const bySlip = SORT === "growth" ? (a, b) => old(a) - old(b) || gw(b) - gw(a) || b._best.ev - a._best.ev : (a, b) => old(a) - old(b) || b._best.ev - a._best.ev;
   const list = [], low = [];
   for (const [n, cs] of cards) {
-    // a slip with money on it stays on the card under Min EV too, as on the book tabs (Max, 12-10: "Not consistent": the
-    // Kalshi tab showed "In: $99.96 at +322" on Laferriere G · Kempe AST at +1.5%; here it was folded away)
-    const up = c => pass(c) || hasMoney(c);
-    const slips = cs.filter(up).sort(bySlip), below = cs.filter(c => !up(c)).sort((a, b) => b._best.ev - a._best.ev);
+    // A slip with money on it under Min EV: listed under the card's plays while it has one, to weigh the bet against
+    // them; off the list when the card has none (Max, 12-15: "I don't care to show my plays after I play them", then
+    // "Unless [it's] like this. I want to know my play vs these", North Carolina's two plays over his $405). From 12-10 to
+    // 12-15 it stayed on the card either way. The header counts what is in, listed or not. The book tabs the same.
+    const live = cs.some(pass), up = c => pass(c) || (live && hasMoney(c));
+    const slips = cs.filter(pass).sort(bySlip).concat(cs.filter(c => !pass(c) && up(c)).sort(bySlip)), below = cs.filter(c => !up(c)).sort((a, b) => b._best.ev - a._best.ev);
     (slips.length ? list : low).push({ n, slips, below });
   }
   const head = d => d.slips[0] || d.below[0];

@@ -2392,9 +2392,11 @@ function render() {
     g.filter(c => c.tier === 1).sort((a, b) => Math.abs(a.legs[1].p - 0.5) - Math.abs(b.legs[1].p - 0.5))[0];
   const cards = [], low = [];
   for (const g of byId.values()) {
-    // A Kalshi player card also lists a slip under Min EV that has money on it: the card's total counts it.
-    // A slip under fair is not listed on the card pages, All combos included (Max, 11-28: no need to show
-    // negatives), unless there is money on it: All combos there means every slip at fair or better, under Min EV too.
+    // A slip under Min EV with money on it: listed under the card's plays while it has one, to weigh the bet against
+    // them, and off the list when the card has none (Max, 12-15: "I don't care to show my plays after I play them", then
+    // "Unless [it's] like this. I want to know my play vs these"; from 12-10 it stayed on its card either way). The
+    // card's header counts what is in, listed or not. A slip under fair is not listed on the card pages, All combos
+    // included (Max, 11-28: no need to show negatives).
     // A Min EV set under zero lists them down to it (Max, 12-01: Min EV -10 on All combos, "278 at -10% or
     // better" over one card: "why is just one play showing").
     const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && liveBets().some(b => b.key === c.key));
@@ -2403,7 +2405,8 @@ function render() {
     // Only the slip open in a PC's ticket or a phone's page is still listed, so it does not go from under the finger; on
     // Back it goes. (Its page keeps it anyway, SHEET.row.)
     const held = c => stayed(c) && (rk(c) === SHEET.k || (DESK() && rk(c) === SEL));
-    let shown = g.filter(c => (pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV))) || money(c) || held(c));
+    const play = c => pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV)), live = g.some(play);
+    let shown = g.filter(c => play(c) || (live && money(c)) || held(c));
     // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
     // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
     // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card
@@ -2438,6 +2441,8 @@ function render() {
       (a, b) => rankO(a) - rankO(b) || rankE(b) - rankE(a) || rankW(b) - rankW(a);
     // Every tab (Max, 11-27: rank all tabs like that). A Novig NBA card is still headed by his main-line row.
     shown.sort(byQk);
+    // (a bet's slip under Min EV goes under the plays: it never heads the card)
+    shown = shown.filter(c => play(c) || !money(c)).concat(shown.filter(c => !play(c) && money(c)));
     const head = KNBA() || NC() ? shown[0] : (m && shown.includes(m) && m) || shown[0];
     cards.push({ head, others: shown.filter(c => c !== head), below, g });   // g: his rows under Min EV too, for alsoLine
   }

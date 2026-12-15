@@ -150,8 +150,8 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
         await page.goto(`http://127.0.0.1:${PORT}${url}`);
         await page.waitForFunction(() => /line max/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});
         if (held) {
-          // a slip with money on it, under Min EV: listed on the card on both pages, not folded away (Max, 12-10: the Kalshi
-          // tab had "In: $99.96 at +322" on it, Compare had folded it under "Show 9 below min EV")
+          // a slip with money on it, under Min EV, on a card with plays: listed on both pages, not folded away (Max, 12-10:
+          // the Kalshi tab had "In: $99.96 at +322" on it, Compare had folded it; 12-15: "I want to know my play vs these")
           await page.waitForFunction(() => /In: \$99\.96/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});
           const t = await page.innerText('body');
           ok(/Panarin 1\+ G · Laferriere 1\+ AST/i.test(t) && /In: \$99\.96/.test(t), `${name}: the slip with $99.96 in on it is on the card, unfolded`);
