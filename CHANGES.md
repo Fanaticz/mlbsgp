@@ -23,8 +23,12 @@ bet on a slip Kalshi alone prices shown at Novig and "your price"), `compare_spe
 `compare_switch_check.js`, `flag_carry_check.js`, `feed_view_check.js`, `game_card_check.js`, `search_below_check.js`,
 `soccer_compare_e2e.js`, `nfl_compare_e2e.js`, `bet_seen_check.js`, `compare_line_cap_check.js`, `price_link_check.js`,
 `all_tab_floor_check.js`, `bet_books_e2e.js`: all PASS.
+- The Novig and ProphetX tabs the same (`nba_scan.html offLine`, `FILEP`): a bet with no slip is a slip's row with My bets'
+  fair and the EV at his price, not swiped or opened. `novig_bet_slip_check.js`: Wembanyama's $200 bet drawn with fair +525
+  and +24.3% at his +677. A Kalshi tab still shows Kalshi's price on a slip bet elsewhere (it is that book's tab).
+
 Not checked: why the Nuggets o114.5 · o233.5 slip is on no board now (most likely the pass no longer builds that rung;
-the fair shows only once My bets has been opened within the hour). The book tabs' "Your bet" line is not yet a row.
+the fair shows only once My bets has been opened within the hour).
 
 ## 2026-12-15 session (other books' prices far off a leg's fair: left off the line)
 
