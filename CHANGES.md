@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-15 session (NBA game lines: the shapes and far rungs that never made a play, off)
+
+(Max, 12-15, the Builds page's Novig NBA 7 days, Game lines 20,213 slips and 306 at +3%: "Some of the game line ones are
+really good. How can we cut down on those but still keep good ones", then "Can't you look into the data and do this.
+You have my permission".) Read off the 30 days to 12-15 in the server's log (`[shapes]`, `scanDb.shapeStats`): each
+book's game-line slips by shape and by how far the leg furthest from even sat (under 5 points, 5 to 9, 9 or more).
+
+- **Far rungs off on Novig, Polymarket and ProphetX**: `rules.py` OVERRIDES `game_near` 0.09 for those three (was the
+  shared 0.13). On Novig, slips with a line leg 9+ points from even: 3,433 in 30 days, 11 at +3% (best +7.4%), none at
+  +8%; on Polymarket and ProphetX, none. Kalshi keeps 13 points: its far rungs made 100+ plays (1H Over + game Over 16,
+  1Q Over + 1H Over 13 with 11 at +8%). A moneyline leg is never cut by it (its rung is the only one), and the ML shapes'
+  far slips are where Novig's best ML plays are (Dog ML + Fav TT Under +33%).
+- **Shapes no book made a play on, off on that book**: `builds.NBA_SHAPE_DROP` (book -> shape -> its slips in the 30
+  days), read by `builds.nba_game_shapes`' new `book` (scan.py's Novig Team board passes "novig"; `nbagame_candidates`
+  its BOOK's name). The rule: 50+ slips on that book, none at +3% at any reading. One play keeps a shape. Novig 11 shapes
+  (2,992 slips: the dog's 1H cover with his team total, the other's or the Under; the 1H moneyline with anything but
+  the same team's moneyline or team total Over), Kalshi 20 (mostly a 1Q or 1H line with the same team's later line:
+  the books price that pair right), Polymarket 3, ProphetX 4.
+- **Passer + scorer off on ProphetX**: `nba_builds.CANT["prophetx"]["feed"]` (135 slips, none at +3%, best -2.1%; its
+  Unders 41, none).
+- What stays on Novig: every shape that made a play, e.g. Fav TT Over + Over (62 at +3% near even), Fav cover + Fav TT
+  Over (29), Fav TT Over + Dog TT Over (39), the moneyline shapes.
+
+On the made-up slate (`builders_snapshot_check`, then `--update`): Novig NBA Team 136 to 84 slips, Kalshi nbagame 134 to
+124, Polymarket nbagame 134 to 84, ProphetX NBA 243 to 173. Only slips gone, none new.
+
+**Checked:** `builders_snapshot_check` (before `--update`: only slips gone, as above), `nba_builds.py --check` and
+`px_builds_check` (their Passer + scorer expectations moved with the cut), `nba_feed_check`, `nba_unders_check`,
+`nba_q1_check`, `feed_lines_check`, `scanner_main_check`, `scope_check`, `py_compile`: pass. `rules_check` fails on
+`prophetx nhl: builders ['K.nhl_candidates'], were [..., 'scan.nhl_game_candidates']`, the same on main before this.
+**Not checked:** a live pass. The 30 days hold passes from before the 12-10 cut to 2 rungs a leg, so a shape's count of
+slips is more than it makes now; its plays are what decided.
+
 ## 2026-12-15 session (each build's totals in the log, for the never +EV study)
 
 (Max, 12-15: "Can we study plays that are never EV?"; then, on getting the Builds page's numbers some other way: "Can't do from phone")

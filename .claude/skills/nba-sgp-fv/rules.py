@@ -182,6 +182,19 @@ OVERRIDES = [
     # --- the longest fair value
     ("novig", "nba", None, "max_fair", 0.0,
      "Novig NBA keeps no cap (11-15, the cap was \"NFL only\"; 12-8, Max moved Novig's NFL to +700 and left its NBA)."),
+    # --- NBA game lines: how far from even a leg may be (builds.nba_game_shapes)
+    ("novig", "nba", None, "game_near", 0.09,
+     "Max, 12-15 (\"How can we cut down on those but still keep good ones\", then \"You have my permission\"): NBA game-line legs "
+     "9 or more points from even made 11 of 3,433 +3% plays on Novig in 30 days (none at +8%), none on Polymarket and "
+     "ProphetX. Kalshi's stay at 13 (they made 100+ plays there)."),
+    ("polymarket", "nba", None, "game_near", 0.09,
+     "Max, 12-15 (\"How can we cut down on those but still keep good ones\", then \"You have my permission\"): NBA game-line legs "
+     "9 or more points from even made 11 of 3,433 +3% plays on Novig in 30 days (none at +8%), none on Polymarket and "
+     "ProphetX. Kalshi's stay at 13 (they made 100+ plays there)."),
+    ("prophetx", "nba", None, "game_near", 0.09,
+     "Max, 12-15 (\"How can we cut down on those but still keep good ones\", then \"You have my permission\"): NBA game-line legs "
+     "9 or more points from even made 11 of 3,433 +3% plays on Novig in 30 days (none at +8%), none on Polymarket and "
+     "ProphetX. Kalshi's stay at 13 (they made 100+ plays there)."),
     # --- NBA floors
     ("novig", "nba", None, "pts_floor_line", 7,
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),

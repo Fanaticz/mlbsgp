@@ -59,7 +59,7 @@ __all__ = [
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
-    "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
+    "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
     "STOCK_TRI_FIX", "stock_trios", "stock_trio_row", "stock_pairs",
 ]
 
@@ -1083,7 +1083,27 @@ def nba_period_shape(ks):
 GAME_NEAR = rules.get(None, "nba", "game_near")   # 0.13: a game-line leg within this of 50% (rules.py; scan.nba_pick too)
 
 
-def nba_game_shapes(g, T, per_leg):
+# Shapes a book no longer asks (Max, 12-15: "Some of the game line ones are really good. How can we cut down on those but
+# still keep good ones", then "Can't you look into the data and do this. You have my permission"). Each made 50 or more
+# slips on that book in the 30 days to 12-15 and none showed +3% at any reading (the [shapes] lines in the server's log,
+# scanDb.shapeStats). A shape that made even one +3% play stays. Slips in the 30 days, each at 0 at +3%.
+NBA_SHAPE_DROP = {
+    "novig": {"1h_over+dog_tt_over": 447, "dog_1h_cover+dog_tt_over": 484, "dog_1h_cover+fav_tt_under": 458,
+              "dog_1h_cover+under": 660, "dog_1h_ml+dog_cover": 117, "dog_1h_ml+dog_tt_over": 136, "dog_1h_ml+under": 160,
+              "fav_1h_ml+1h_over": 119, "fav_1h_ml+dog_tt_under": 138, "fav_1h_ml+fav_cover": 116, "fav_1h_ml+over": 157},
+    "kalshi": {"1q_under+under": 153, "dog_1h_win+dog_cover": 117, "dog_1h_win+dog_tt_over": 70, "dog_1h_win+fav_tt_under": 72,
+               "dog_1q_cover+dog_1h_cover": 124, "dog_1q_cover+dog_1h_win": 58, "dog_1q_cover+dog_ml": 54,
+               "dog_1q_cover+fav_tt_under": 86, "dog_1q_cover+under": 61, "dog_1q_win+dog_1h_cover": 68,
+               "dog_ml+dog_tt_over": 158, "fav_1h_cover+fav_cover": 345, "fav_1h_cover+fav_tt_over": 207,
+               "fav_1h_win+fav_cover": 119, "fav_1q_cover+fav_1h_cover": 144, "fav_1q_cover+fav_1h_win": 61,
+               "fav_1q_cover+fav_ml": 59, "fav_1q_cover+fav_tt_over": 91, "fav_1q_win+fav_1h_cover": 70,
+               "fav_1q_win+fav_cover": 80},
+    "polymarket": {"1h_over+over": 60, "dog_tt_over+over": 87, "dog_tt_under+under": 94},
+    "prophetx": {"1h_under+under": 335, "dog_1h_ml+dog_cover": 54, "dog_cover+under": 102, "fav_cover+over": 105},
+}
+
+
+def nba_game_shapes(g, T, per_leg, book=None):
     """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
     alike (the Novig NBA Team board; nbagame_candidates for Kalshi, Polymarket and ProphetX).
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
@@ -1091,11 +1111,17 @@ def nba_game_shapes(g, T, per_leg):
     book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
     where it is a real difference; a first-quarter or first-half-winner shape (nba_period_shape) the lower of the two."""
     def near(k):
-        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or "win" in k[0] or abs(L["p"] - 0.5) <= GAME_NEAR]
+        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or "win" in k[0] or abs(L["p"] - 0.5) <= near_even]
         return top(sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]), per_leg)
+    # book: whose board (rules.py game_near: 9 points on Novig, Polymarket and ProphetX since 12-15, 13 on Kalshi; and
+    # NBA_SHAPE_DROP). None: the shared 13 points and every shape.
+    near_even = rules.get(book, "nba", "game_near") if book else GAME_NEAR
+    drop = NBA_SHAPE_DROP.get(book, {})
     band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
     out = []
     for shape, ks in nba_shapes(T):
+        if shape in drop:
+            continue
         v = T["shapes"].get(shape)
         opts = [near(k) for k in ks]
         if not v or not all(opts):
@@ -1280,7 +1306,8 @@ def nbagame_candidates(a):
             legs.setdefault((stat, whose, side), []).append(L)
         G = {"spread": spread, "legs": legs}
         # each leg on every line of its kind within 13 points of even (rules.py game_per_leg 0, every book's since 12-8)
-        for shape, ls, r, n in nba_game_shapes(G, T, per_leg=rules.get(BOOK.name if BOOK else None, "nba", "game_per_leg")):
+        for shape, ls, r, n in nba_game_shapes(G, T, per_leg=rules.get(BOOK.name if BOOK else None, "nba", "game_per_leg"),
+                                             book=BOOK.name if BOOK else None):
             if poly and "_1h_win" in shape and not shape.endswith("_ml"):
                 continue   # Polymarket's first-half winner: with the game's moneyline only (12-9), no other new kind of slip
             j = sgp.joint(r, ls[0]["p"], ls[1]["p"])

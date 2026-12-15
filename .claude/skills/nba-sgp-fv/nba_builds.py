@@ -43,7 +43,9 @@ CANT = {
     # (12-4: its NBA scan built Points + 3s, pairs, combined stats, teammates and game lines; 12-8, Max: "add those to px. see
     # what you can do": the rest on the shared builders, scan_prophetx.px_build_candidates. Its public data lists every market
     # they need and its parlay took each shape on a keyless quote.)
-    "prophetx": {},
+    # 12-15, the 30 days to 12-15 (Max: "Can we study plays that are never EV?", then "You have my permission"): Passer +
+    # scorer, 135 slips and none at +3% (best -2.1%); its Unders 41, none
+    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
     "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days"},
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
@@ -362,8 +364,8 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok("feed" not in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" in CANT["novig"] and "feed" not in CANT["kalshi"],
-       "Passer + scorer on Kalshi and ProphetX (off on Novig since 12-10)")
+    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" in CANT["novig"] and "feed" not in CANT["kalshi"],
+       "Passer + scorer on Kalshi (off on Novig since 12-10, on ProphetX since 12-15)")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%

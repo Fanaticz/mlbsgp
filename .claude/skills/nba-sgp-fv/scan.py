@@ -3705,7 +3705,7 @@ def nba_team_candidates(d, by, a):
     out = []
     if a.team in ("all", "game"):
         for eid, g in games.items():
-            for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg")):   # 0: every line within 13 points (rules.py; 1 until 12-8)
+            for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg"), book="novig"):   # 0: every line within 13 points (rules.py; 1 until 12-8)
                 out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
     if a.team in ("all", "props"):
         # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
