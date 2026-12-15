@@ -45,6 +45,11 @@ python3 scripts/nhl_tonight_check.py
 # Expected final line: "PASS"
 python3 scripts/nhl_saves_check.py
 
+# Novig's forced game-total slips (scan.forced_total_slips, forced_total_row): both team totals Over with the game Over at
+# their sum, a team's Over with the other's Under and the game Over; the implied leg left out by book_util.forced_again and
+# legFair.js moveJoint. Made-up legs, no network. Expected final line: "ALL FORCED TOTAL CHECKS PASS (21)"
+python3 scripts/forced_total_check.py
+
 # Compare's NHL cards per line (best.html setLines): the pairs on one line tonight (the slip's nhl_line) are one card and share
 # 1.25x the largest QK. Chromium (pre-installed Playwright), stand-in boards, no server, no network.
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"

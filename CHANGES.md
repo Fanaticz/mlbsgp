@@ -1,5 +1,61 @@
 # Changes
 
+## 2026-12-15 session (Novig: slips with a game Over the other two legs already win)
+
+Max, 12-15, with two Novig slips: BUF Over 3.5 team total + OTT Under 3.5 team total paid 4.01x, and with the game's
+Over 3.5 added (it can't lose once BUF scores 4) 4.64x: "I've found a couple 100% correlation plays on novig, vs you
+scan for some and see what you find?", "Check cfb too. And cbb", then "Yes add both shapes to the Novig boards".
+
+What the scan found (every Novig league's open markets, every pair in a game where one leg wins another, quoted):
+- A pair alone is priced right: a team total Over with the game Over it wins quoted at the team total's own fair value
+  (Texas o34.5 with BSU @ TEX o31.5: 0.544, its fair 0.544; 49ers, Packers, Hurricanes the same), -3% to -7% after the fee.
+- Novig turns most other such pairs down ("400 Invalid parlay combination"): points with PRA or P+R, triple-double with
+  double-double, steals with steals + blocks, an NHL goal with a point, two of one team's spreads, the NHL moneyline
+  with the puck line. Threes with points and a goal with a shot on goal are quoted, about -10%.
+- The lift is in three legs: the forced game Over beside two other legs. Novig prices the forced leg as if it could
+  lose, so the slip pays more for no more risk. Against Novig's own price on the other two legs: both teams' totals
+  Over with the game Over at their sum, TOR o3.5 + MIN o4.5 + o8.5 14.21x where the two paid 10.60x (+18%), ten NHL
+  slips +4% to +18%, CBB +1% to +5%, CFB +1% to +4%, NBA about 0; a team's Over, the other's Under and the game Over at
+  the first team's line (Max's shape), FLA o4.5 + BOS u2.5 + o4.5 9.51x (7.53x) +13%, 18 NHL slips above 0, CFB none.
+  Not every one pays more: BOS o4.5 + FLA u2.5 + o4.5 paid less than its two legs alone.
+
+**Our fair value is not Novig's on the both-Overs shape in hockey.** The two teams' totals measure r -0.10 to -0.34 in
+`nhl_line_correlations.json` (tt with ott); Novig prices them as moving together. On the board's r, tonight's NHL
+both-Overs slips came out -8% to -56% (the 14.21x slip above among them). Max's shape is the other way round (an Over
+with the other team's Under is +0.10 to +0.34): on the board's r, 16 of 70 NHL slips were above 0 an hour later, best
+LA o3.5 + DET u3.5 + o3.5 at 3.69x, +4.8%. Both are on the boards as asked; the ranking moves the losing ones down.
+
+- `scan.forced_total_slips`, `forced_total_row` (new): one game's two shapes, `tt_over+tt_over+over` and
+  `tt_over+ott_under+over`. The game Over is the highest line the other two win (both Overs: a + c + 0.5; Over + Under:
+  the Over team's own line), on any book width (it is never priced), and not one already at 97% (`FORCED_TOTAL_MAX_B`).
+  It carries `implied: true`. The row is `forced`, priced as its two team totals at their r, with no pair r's.
+- Hooked into Novig's own builders only: `nhl_game_candidates` (the NHL board's game lines: every tight team-total
+  line inside the band, the r off `nhl_line_correlations.json`'s tt / ott table, signed for the sides; both shapes);
+  `cfb_candidates` with no `listed` (the Novig CBB and CFB boards, not the other books', which call it with one: each
+  team's two tight lines nearest even money, `FORCED_TOTAL_PER`; the file's fav_tt_over+dog_tt_over r at the game's
+  spread, else the board's score model; the Over + Under shape on CFB only, a CBB total is never at one team's line);
+  `nba_team_candidates` (the NBA Team board and the NBA builds pass: both Overs only, the NBA file's
+  fav_tt_over+dog_tt_over r at the spread). No NFL: there is no measured r for two NFL team totals.
+- `book_util.implied_leg`, `forced_again`: a leg marked `implied` is the leg left out, whatever its stat, and does not
+  hold the slip down (as a points leg beside threes). `legFair.js impliedLeg`, `moveJoint`: the same, so the server,
+  the pages and the Bet's stake move one of these slips with its two team totals only.
+- Tonight's live catalog (no quotes): NHL 229 slips (120 Over + Under, 109 both Overs), CFB 21, NBA 8, CBB 2 (most
+  of tonight's CBB games had started).
+- `scripts/forced_total_check.py` (new): the two shapes on a made-up game, the line taken, the row's price, the refresh
+  in Python and in `legFair.js`.
+- `scripts/fixtures/builders/golden.json` rewritten (`--update`): Novig's nba, nbateam, nhl, cbb and cfb gain these
+  slips (3 or 4 each on the made-up slate); no other book's board changed.
+
+**Checked:** `py_compile`, `scope_check.py`, `forced_total_check.py` (21), `builders_snapshot_check.py` (after
+`--update`; before it the only differences were these new Novig slips), `scanner_main_check.py`, `leg_fair_check.py`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `leg_refresh_check.py`, `requote_price_only_check.py`,
+`cbb_lines_check.py`, `college_own_lines_check.py`, `line_curve_check.py`, `slip_rank_check.py`, `nhl_saves_check.py`,
+`depth_check.py`, `kalshi_group_e2e.js`: all pass. `rules_check.py` (ProphetX NHL's builders) and
+`feed_lines_check.py` (a stand-in with no `books`) fail the same on `main` without this change. The builders run
+against Novig's live catalog, and 84 of their slips quoted on Novig's keyless quote (above).
+
+**Not checked:** a whole Auto-scan pass on the server; how many of the NHL board's 15 minutes these 229 slips take
+from its other slips; the pages' look of a three-leg game slip with a forced leg (they draw other forced slips).
 ## 2026-12-15 session (a tied first half: Novig's void counted in the fair value; the three-way triple for Kalshi and Polymarket)
 
 (Max, 12-15, on Novig's KENN 1H ML · Kennesaw State ML · Kennesaw State TT o23.5 at +452, fair +380, +14.9%: "Did we do
