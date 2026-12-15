@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-15 session (a green check on a card flagged but not synced)
+
+- Max, 12-15: "Can we show a little green check where I bet it but no sync yet", with a phone screenshot of the North
+  Texas @ Buffalo card saying "No bets · QK $851" over its slip marked "In: ✓ flagged · $ from Pikkit".
+- A card with a slip flagged "I bet" and no dollars from Pikkit's sync yet now says a green "✓ Flagged" in place of
+  the dashed "No bets" chip, the QK $ beside it as before. Once the sync brings the dollars, the card shows its money
+  bar as always; with the flag taken off, "No bets" again. On a PC the chip shows too (a "No bets" line is left off
+  there; a flagged one is not).
+- `public/utils/fmt.js`: `moneyText`'s new `flag` option; `cardFlagged(list, cs)` (the device's flags with no
+  dollars, read on the card's slips by `notesOn`, the same reading as a row's "In: ✓ flagged"; nothing is read when no
+  flag is open). `public/utils/rows.css` `.mrow.mflag`. Every tab: `public/nba_scan.html` `ncard` (Novig, ProphetX)
+  and `kcard` (Kalshi, Polymarket), `public/best.html` `moneyLine` (Compare). An NHL line card's header
+  ("line max $150") is left as it was.
+- Checked: `node scripts/flag_carry_check.js` (new lines: the Novig tab's, ProphetX tab's and Compare's card say
+  "✓ Flagged" while flagged, and "No bets" again after it is taken off), `node scripts/game_card_check.js`,
+  `node scripts/kalshi_tab_speed_check.js`, `node scripts/compare_speed_check.js`, `node scripts/bet_seen_check.js`,
+  `node scripts/notes_sync_check.js`: all PASS. Looked at a phone screenshot of the Novig tab's card.
+- Not checked: the Kalshi and Polymarket tabs' cards in a browser (same helper, no check opens them flagged), and the
+  live site.
+
 ## 2026-12-15 session (Live FVs: a half-cent price fits its cell)
 
 (Max, 12-15, a phone screenshot of Novig's "36½·41½" running into Kalshi's "38·40": "Doesn't fit")

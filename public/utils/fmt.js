@@ -170,7 +170,9 @@ const LINE_CAP = 1.25;
 // on: dollars in; cap: the QK $ (or an NHL line's max); togo: what is left to bet, shown from $1. Options: label, what
 // the cap is called ("QK $120", or the line's "line max $150" with its title); line, an NHL line (over and full
 // whatever the cap); his, before the label where it is over or full ("his " on a Kalshi tab); none, the end of the
-// line when nothing on the card is above fair.
+// line when nothing on the card is above fair; flag, a slip on the card is flagged "I bet" and Pikkit's sync has not
+// brought its dollars yet: the chip is a green "✓ Flagged" in place of "No bets" (Max, 12-15: "Can we show a little
+// green check where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip).
 function moneyText(on, cap, togo, o) {
   o = o || {};
   const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
@@ -178,6 +180,7 @@ function moneyText(on, cap, togo, o) {
   const bar = (w, cls, tick) => `<span class="mbar${cls ? " " + cls : ""}"><i style="width:${Math.round(Math.max(0, Math.min(1, w)) * 100)}%"></i>` +
     (tick ? `<u style="left:${Math.round(tick * 100)}%"></u>` : "") + `</span>`;
   const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
+  if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mno" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓ Flagged</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
   if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(bar(1, "over", cap / on), `${pin} / ${his}${max}`, ["pov", `${d(on - cap)} over`]);
   if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);
@@ -247,6 +250,10 @@ const notesOn = (list, c) => (Array.isArray(list) ? list : []).filter(b => noteO
 // no dollars yet. A flag is the slip's, not a book's: it shows on Compare and on every book's tab that lists the slip.
 const flagsOn = (list, c) => notesOn(list, c).filter(b => b.flag && !(b.stake > 0));
 // What is in on a flagged slip, under its legs (Pikkit's sync brings the dollars, and the book it was bet on).
+// Is any slip of a card's flagged with no dollars yet (moneyText's flag)? list: the device's notes; cs: the card's slips.
+// (the flags are picked out first: with none, which is most redraws, no slip is read)
+const cardFlagged = (list, cs) => { const fl = (Array.isArray(list) ? list : []).filter(b => b && b.flag && !(b.stake > 0));
+  return !!fl.length && (cs || []).some(c => notesOn(fl, c).length > 0); };
 const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">In: ✓ flagged · $ from Pikkit</small>` : "");
 
 // The "I bet" notes are the login's, not the device's (Max, 12-9: "can you make \"bets i flagged\" same on phone and PC?

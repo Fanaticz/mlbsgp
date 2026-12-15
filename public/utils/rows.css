@@ -109,3 +109,6 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
 .mbar u { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--panel, #1e2430); }
 .mrow.mnone { color:var(--muted); opacity:.8; }
 .mrow .mno { font-size:.88em; font-weight:600; letter-spacing:.02em; padding:0 7px; line-height:17px; border:1px dashed var(--line); border-radius:9px; }
+/* Flagged "I bet", Pikkit's dollars not in yet: the chip green with a check (Max, 12-15). */
+.mrow.mflag { color:var(--muted); }
+.mrow.mflag .mno { color:var(--pos); border:1px solid currentColor; }

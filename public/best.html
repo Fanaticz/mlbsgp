@@ -586,7 +586,7 @@ const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
-  let k, t;
+  let k, t, flag = false;
   if (L) {
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
@@ -603,18 +603,20 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
       k.on += kp.on; k.lines = k.lines.concat(kp.lines);
       cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.round(sizeOf(first) - kp.on) : 0;
     }
-    t = moneyText(k.on, cap, k.on > 0 ? togo : 0);
+    flag = !(k.on > 0) && cardFlagged(myBets(), every || cs);
+    t = moneyText(k.on, cap, k.on > 0 ? togo : 0, { flag });
   } else {
     k = onName(n);
     const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
-    t = moneyText(k.on, cap, first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0);
+    flag = !(k.on > 0) && cardFlagged(myBets(), every || cs);
+    t = moneyText(k.on, cap, first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, { flag });
   }
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
   // (every: the card's slips under Min EV too, where a bet on one of them shows when they are shown)
   if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
   // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
-  return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
+  return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) && !flag ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
