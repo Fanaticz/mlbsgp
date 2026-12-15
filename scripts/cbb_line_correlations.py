@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""College basketball: how often two game-line legs hit together, measured on
-final scores against closing lines. Feeds the CBB board of the Novig Scan
-(.claude/skills/nba-sgp-fv/scan.py --league cbb).
+"""College basketball, and college football with --sport cfb: how often two game-line legs hit together, measured on
+final scores against closing lines. Feeds the CBB and CFB boards of every book (.claude/skills/nba-sgp-fv/scan.py
+cfb_candidates).
+
+  python3 scripts/cbb_line_correlations.py --sport cfb --fetch 2019 2020 ... 2027   # CFB's (12-15; FBS games, ESPN
+                                                    # group 80; a season from August to the bowls in January; the
+                                                    # first half is the first two quarters' points)
 
   python3 scripts/cbb_line_correlations.py --fetch 2024 2025 2026   # seasons by the year they end; adds missing days
   python3 scripts/cbb_line_correlations.py --fetch                  # this season's new games (the daily refresh)
@@ -57,10 +61,26 @@ def tri(ps, rs):
     j = price.tri_joint(ps, [[1, rab, rac], [rab, 1, rbc], [rac, rbc, 1]])
     return min(j, sgp.joint(rab, ps[0], ps[1]), sgp.joint(rac, ps[0], ps[2]), sgp.joint(rbc, ps[1], ps[2]))
 
-GAMES = os.path.join(ROOT, "public", "data", "cbb_game_lines.json")
-OUT = os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")
-SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
-CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college-basketball/events"
+# Each sport's files, ESPN's paths and group, its season (months and days, the season named by the year it ends), the
+# least closing total a game is kept at, and how many of the line score's periods make the first half.
+SPORTS = {"cbb": {"espn": "basketball/mens-college-basketball", "group": 50, "start": (11, 1), "end": (4, 10),
+                  "min_total": 90, "half": 1},
+          "cfb": {"espn": "football/college-football", "group": 80, "start": (8, 20), "end": (1, 25),
+                  "min_total": 20, "half": 2}}
+
+
+def use(sport):
+    """Point the module at a sport's files and ESPN paths."""
+    global SPORT, GAMES, OUT, SITE, CORE
+    SPORT = sport
+    GAMES = os.path.join(ROOT, "public", "data", f"{sport}_game_lines.json")
+    OUT = os.path.join(ROOT, "public", "data", f"{sport}_line_correlations.json")
+    league = SPORTS[sport]["espn"]
+    SITE = f"https://site.web.api.espn.com/apis/site/v2/sports/{league}/scoreboard"
+    CORE = f"https://sports.core.api.espn.com/v2/sports/{league.replace('/', '/leagues/')}/events"
+
+
+use("cbb")
 BUCKETS = [(0, 6), (6, 12), (12, 20), (20, 99)]   # by the closing spread, points
 CUTS = (-4, -2, 0, 2, 4)   # each leg's line and the lines this many points off it
 CUTS3 = (-2, 0, 2)         # the same for a three-leg slip's fix (measure3)
@@ -97,7 +117,7 @@ def copula_r(j, a, b):
 
 def day(d):
     """A date's finals: [date, id, home, away, home 1H, away 1H], or None when ESPN didn't answer."""
-    j = get(f"{SITE}?dates={d}&groups=50&limit=400")
+    j = get(f"{SITE}?dates={d}&groups={SPORTS[SPORT]['group']}&limit=400")
     if j is None:
         return None
     out = []
@@ -107,7 +127,10 @@ def day(d):
             continue
         t = {x["homeAway"]: x for x in c["competitors"]}
         try:
-            half = [int(t[k]["linescores"][0]["value"]) for k in ("home", "away")]
+            nh = SPORTS[SPORT]["half"]   # a basketball half is one period of the line score, a football half two quarters
+            half = [sum(int(q["value"]) for q in t[k]["linescores"][:nh]) for k in ("home", "away")]
+            if any(len(t[k]["linescores"]) < nh for k in ("home", "away")):
+                half = [None, None]
         except (KeyError, IndexError, ValueError, TypeError):
             half = [None, None]
         out.append([d, e["id"], int(t["home"]["score"]), int(t["away"]["score"])] + half)
@@ -126,9 +149,10 @@ def fetch(seasons):
     have = json.load(open(GAMES)) if os.path.exists(GAMES) else {"days": [], "games": []}
     done, today = set(have["days"]), datetime.date.today()
     want = []
+    sp = SPORTS[SPORT]
     for y in seasons:
-        d = datetime.date(y - 1, 11, 1)
-        while d <= min(datetime.date(y, 4, 10), today - datetime.timedelta(days=2)):
+        d = datetime.date(y - 1, *sp["start"])
+        while d <= min(datetime.date(y, *sp["end"]), today - datetime.timedelta(days=2)):
             if d.strftime("%Y%m%d") not in done:
                 want.append(d.strftime("%Y%m%d"))
             d += datetime.timedelta(days=1)
@@ -144,7 +168,7 @@ def fetch(seasons):
 
 
 def build():
-    rows = [g for g in json.load(open(GAMES))["games"] if g[6] is not None and g[7] and g[7] > 90 and abs(g[6]) < 50]
+    rows = [g for g in json.load(open(GAMES))["games"] if g[6] is not None and g[7] and g[7] > SPORTS[SPORT]["min_total"] and abs(g[6]) < 50]
     G = []   # favourite's and underdog's score against their own lines, and the first half
     for d, _, h, a, h1, a1, sp, tot in rows:
         s = abs(sp)
@@ -378,7 +402,7 @@ def build():
                 elif abs(now_["all"]["r"] - v["all"]["r"]) > 0.03:
                     wrong.append(f"{name} r {v['all']['r']:+.3f} -> {now_['all']['r']:+.3f}")
             if wrong:
-                sys.exit("cbb_line_correlations.json left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
+                sys.exit(f"{os.path.basename(OUT)} left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
     write_json(OUT, out, indent=1)
     for name, v in out.get("triples", {}).items():
         if v.get("fix"):
@@ -397,8 +421,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fetch", type=int, nargs="*", metavar="SEASON",
                     help="seasons to add, by the year they end (2027 = 2026-27); no year: the season being played")
+    ap.add_argument("--sport", choices=sorted(SPORTS), default="cbb", help="cbb (the default) or cfb")
     a = ap.parse_args()
+    use(a.sport)
     if a.fetch is not None:
         today = datetime.date.today()
-        fetch(a.fetch or [today.year + (today.month >= 9)])
+        fetch(a.fetch or [today.year + (today.month >= SPORTS[a.sport]["start"][0] - 1)])
     build()

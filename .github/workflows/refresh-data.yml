@@ -88,6 +88,13 @@ jobs:
         continue-on-error: true
         run: python scripts/cbb_line_correlations.py --fetch
 
+      # College football's (12-15, Max: "we do have real data we can build correlation with?"): FBS finals with
+      # their closing spread and total and halftime scores, from the 2019 season on. Only days not yet on disk are
+      # asked, so after the first run this is the new games alone.
+      - name: Refresh CFB game-line correlations
+        continue-on-error: true
+        run: python scripts/cbb_line_correlations.py --sport cfb --fetch 2019 2020 2021 2022 2023 2024 2025 2026 2027
+
       # The script exits non-zero rather than overwrite the data file when ESPN
       # returns nothing; that shouldn't block the commit below.
       - name: Refresh NFL receiving correlations
