@@ -128,7 +128,7 @@ const srv = http.createServer((req, res) => {
     ({ page, cards } = await open('?kalshi', 'nbaKalshiScan', 'kalshinhl',
       [{ title: 'yes Connor Brown: 1+ goals,yes Jesper Bratt: 1+ assists', contracts: 10, cost: NJCAP, fees: 0, ticker: 'KX2', legs: [{ id: 'KXM3', side: 'yes' }, { id: 'KXM4', side: 'yes' }] }]));
     nj = cards.filter(c => c.c === 'L|NJ F1');
-    ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} Full ✓`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
+    ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} In for max`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
     const full = await openSlips(page);
     const njf = full.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
     ok(njf.length >= 1 && njf.every(([, s]) => s === 0), 'nothing offered on its slips: ' + JSON.stringify(full));

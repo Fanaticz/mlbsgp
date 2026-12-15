@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-15 session (card header: "In for max" in green, over or full)
+
+Max, 12-15, on the grey over bar: "Rather just say In for Max in green vs grey bar", then "Don't mind the green bar on
+the right side like we show the bets". A card whose name is over its QK $ or full now reads the same: a full green bar
+and "In for max" in green (how far over is the title), and a green stripe down the card's header, as on a slip with
+money on it. The grey over bar from earlier today is no longer drawn.
+
+- `public/utils/fmt.js moneyText`: over and full both `bar(1, "full")` and "In for max" (was "$172 over" and "Full ✓").
+- `public/nba_scan.html` `.pc:has(.p2 .mbar.full)`, `public/best.html` `.pc:has(+ .p2 .mbar.full), .p2:has(.mbar.full)`:
+  the stripe.
+- `scripts/compare_line_cap_check.js`, `scripts/tab_line_cards_check.js`: the new words.
+
+Checked: `node scripts/compare_line_cap_check.js`, `tab_line_cards_check.js`, `game_card_check.js`,
+`feed_view_check.js`, `kalshi_wife_header_check.js` (all PASS); Chromium screenshots of a maxed card on Compare and the
+Novig tab. `bet_seen_check.js` and `kalshi_wife_check.js` fail here with "server did not start", on main before this
+change too (this container). Not checked: on Max's phone.
+
 ## 2026-12-15 session (My bets: game-line bets matched by their legs)
 
 (Max, 12-15, after the Clingan fix: his North Texas -12.5 + 1H -7.5 on Novig, $344 at +263, sat under My bets' "Can't

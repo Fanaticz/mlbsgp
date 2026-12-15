@@ -154,6 +154,7 @@
      name, team and time; the best EV in green; a Rescan button; the arrow; then what is in on him. No bar, no folded line. */
   .pc { padding:10px 12px; margin-top:12px; border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--panel); }
   .pc { cursor:pointer; }
+  .pc:has(.p2 .mbar.full) { box-shadow:inset 4px 0 0 var(--pos); }   /* in for max: a green stripe down the card's header, as on a slip with money on it (Max, 12-15: "Rather just say In for Max in green vs grey bar", "Don't mind the green bar on the [side] like we show the bets") */
   .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
   .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
   .pc .ptail { display:grid; grid-template-columns:4.6em 6.2em 1em; align-items:center; column-gap:8px; }

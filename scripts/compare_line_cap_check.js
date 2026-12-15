@@ -133,7 +133,7 @@ const srv = http.createServer((req, res) => {
     // 4. over the line's cap
     const OVER = Math.round(CAP * 1.3);   // "over" past 15% above the cap, as a pair's QK
     ({ page, head } = await open('nhl', gm(OVER)));
-    ok(head[F2] === `${d(OVER)} / line max ${d(CAP)} ${d(OVER - CAP)} over`, 'over: ' + head[F2]);
+    ok(head[F2] === `${d(OVER)} / line max ${d(CAP)} In for max`, 'over: ' + head[F2]);
     await page.click('.slip[data-k="kalshinhl|k2"]');
     ok(await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder) === '$0', 'nothing offered on the line\'s other slips');
     ok(head[HS] === `No bets line max ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');

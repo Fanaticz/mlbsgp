@@ -92,6 +92,7 @@
   .board { padding:0 12px 24px; }
   #rows { --nb:1; display:flow-root; }   /* (flow-root: the first card's margin stays inside the list, so the list starts at one place) */
   .shead { top:var(--tb, 53px); }
+  .pc:has(+ .p2 .mbar.full), .p2:has(.mbar.full) { box-shadow:inset 4px 0 0 var(--pos); }   /* in for max: a green stripe down the card's header, as on a slip with money on it (Max, 12-15) */
   .pc { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; padding:10px 12px;
     display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
   .pc .who { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:1px; min-width:0; }
