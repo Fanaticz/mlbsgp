@@ -33,7 +33,9 @@ const FILE = [{ player: 'Jalen Brunson', label: 'Brunson 25+ PTS · Brunson 6+ A
   { player: 'Collin Gillespie', label: 'Gillespie 10+ PTS · Gillespie 4+ AST', stake: 150, x: 3.3, book: 'novig' },
   // Pikkit's words for Wembanyama's two bets: the first is k6's slip, the second no slip on the board
   { player: 'Victor Wembanyama', label: 'over 13.5 rebounds · over 3.5 blocks', stake: 300, x: 5.42, book: 'novig' },
-  { player: 'Victor Wembanyama', label: 'over 13.5 rebounds · over 29.5 points · over 3.5 blocks', stake: 200, x: 7.77, book: 'novig' }];
+  { player: 'Victor Wembanyama', label: 'over 13.5 rebounds · over 29.5 points · over 3.5 blocks', stake: 200, x: 7.77, book: 'novig' },
+  // a bet the server matched to its slip itself (its key: a game-line bet Pikkit words its own way, "BUFF -13.5 · Spread")
+  { player: 'Victor Wembanyama', label: 'BUFF -13.5 · Spread', key: 'k7', stake: 100, x: 9, book: 'novig' }];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -71,7 +73,7 @@ const srv = http.createServer((req, res) => {
     const br = await open('Jalen Brunson'), wb = await open('Victor Wembanyama');
     ok(!errs.length, 'no page error ' + errs.join(' '));
     ok(br.slips.join() === 'k1,k2', 'Brunson\'s card: his play, then the slip his tracker bet is on, not the other slip under Min EV: ' + br.slips);
-    ok(wb.slips.join() === 'k5,k6', 'Wembanyama\'s card: his play, then his bet\'s slip priced 2 h ago, not his other old slip: ' + wb.slips);
+    ok(wb.slips.join() === 'k5,k6,k7' || wb.slips.join() === 'k5,k7,k6', 'Wembanyama\'s card: his play, then his bet\'s slip priced 2 h ago, and the slip the server named by its key: ' + wb.slips);
     const offs = wb.offs;
     ok(offs.length === 1 && /30\+ PTS/.test(offs[0]) && /14\+ REB/.test(offs[0]) && /\$200/.test(offs[0]) && !/Wembanyama/i.test(offs[0]), 'Wembanyama\'s bet with no slip on the board: a line under his card: ' + JSON.stringify(offs));
     ok(!br.offs.length, 'Brunson\'s card: no such line (his bet is on its slip): ' + JSON.stringify(br.offs));

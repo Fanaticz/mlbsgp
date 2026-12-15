@@ -12,6 +12,8 @@
 //   5. a game-line flag of another game at the same time and price is not that bet; a props flag never is
 //   6. a note with no row is left to the old rule (game and price)
 //   7. My bets prices the bet off the board's row of its legs (its own book's board first)
+//   8. Pikkit's wrong team on a Novig alt line ("BUFF -13.5 · Spread", "Team Total - BUFF" for the board's North Texas
+//      -13.5 and North Texas TT o35.5, at the board's price to the cent): the same slip at the same price, not at another
 // Expected final line: "GAME BETS CHECKS PASS"
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -53,7 +55,7 @@ ok(S(brow([L('cover', 'Buffalo', 7.5, 'over', true), L('cover', 'Buffalo', 12.5)
 ok(S(brow([L('cover', 'North Texas', -12.5), L('cover', 'North Texas', -7.5)]), unt.legs) === false, '... nor the full game\'s -7.5 for the first half\'s');
 const [tt] = read([prow(['Over 35.5 · Team Total - BUFF', 'Buffalo +13.5 · Spread'.replace('Buffalo', 'BUFF')], 3.5, 2)]);
 ok(S(brow([L('tt', 'Buffalo', 35.5), L('cover', 'Buffalo', 13.5)]), tt.legs) === true, '3. Over 35.5 · Team Total - BUFF with BUFF +13.5 is Buffalo team total o35.5 · Buffalo +13.5');
-ok(S(brow([L('tt', 'North Texas', 35.5), L('cover', 'Buffalo', 13.5)]), tt.legs) === false, '... not North Texas\'s team total');
+ok(S(brow([L('tt', 'North Texas', 35.5), L('cover', 'Buffalo', 13.5)]), tt.legs) === 'price', '... North Texas\'s team total only at the same price (case 8)');
 ok(S(brow([L('tt', 'Buffalo', 35.5, 'under'), L('cover', 'Buffalo', 13.5)]), tt.legs) === false, '... nor its Under');
 const [tot] = read([prow(['Over 57.5 · Total', 'Over 28.5 · 1st Half Total', 'UNT · Moneyline'], 4.1, 3)]);
 ok(S(brow([L('tot', null, 57.5), L('tot', null, 28.5, 'over', true), L('ml', 'North Texas', 0)]), tot.legs) === true, '... o57.5 · 1H o28.5 · North Texas ML');
@@ -81,6 +83,22 @@ const ex = Object.assign({}, unt, { at: BETAT, starts: START });
 const hit = F.nvExportRow(ex);
 ok(hit && hit.row && hit.row.key === 'b' && hit.league === 'cfb', '7. My bets finds the Novig CFB board\'s row of the bet\'s legs, its own book\'s first (' + (hit ? hit.league + ' ' + hit.row.key : 'none') + ')');
 ok(!F.nvExportRow(Object.assign({}, ex, { starts: START + 5 * 3600000 })), '... and not a row of another start');
+
+
+// ---- 8. Pikkit's wrong team on Novig's alt lines (Max, 12-15: "Same thing", $246 at +364 and $199.99 at +355) ----
+const [b246, b200] = read([prow(['BUFF -13.5 · Spread', 'Over 35.5 · Team Total - BUFF', 'UNT -7.5 · 1st Half Spread'], 4.64, 4),
+  prow(['UNT -12.5 · Spread', 'Over 35.5 · Team Total - BUFF', 'UNT -7.5 · 1st Half Spread'], 4.55, 5)]);
+const r364 = Object.assign({ key: 'd', at: 2, slip_x: 4.64 }, brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -13.5), L('tt', 'North Texas', 35.5)]));
+const r355 = Object.assign({ key: 'e', at: 2, slip_x: 4.55 }, brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -12.5), L('tt', 'North Texas', 35.5)]));
+const mirror = Object.assign({ key: 'f', at: 2, slip_x: 4.64 }, brow([L('cover', 'Buffalo', 7.5, 'over', true), L('cover', 'Buffalo', 13.5), L('tt', 'North Texas', 35.5, 'under')]));
+ok(S(r364, b246.legs) === 'price' && S(r355, b200.legs) === 'price', '8. BUFF -13.5 · BUFF TT o35.5 · UNT 1H -7.5 read as the board\'s North Texas slips, at the same price only');
+ok(S(mirror, b246.legs) === false && S(r355, b246.legs) === false, '... never the other side\'s slip (Buffalo +13.5 · NT TT u35.5) nor the -12.5 slip');
+ok(SB(flag({ x: 4.64, row: r364 }), Object.assign({}, b246, { at: BETAT })) === true, '... the flag on the -13.5 slip (4.64x) takes the $246 bet (+364)');
+ok(SB(flag({ x: 3.4, row: Object.assign({}, r364, { slip_x: 3.4 }) }), Object.assign({}, b246, { at: BETAT })) === false, '... not at another price');
+BOARDS.set('cfb:novig', { rows: new Map([['d', r364], ['e', r355], ['f', mirror]]) });
+BOARDS.delete('kalshicfb:x');
+const h200 = F.nvExportRow(Object.assign({}, b200, { at: BETAT, starts: START }));
+ok(h200 && h200.row.key === 'e', '... My bets and the board find the $199.99 bet\'s slip, -12.5 · TT o35.5 · 1H -7.5 (' + (h200 ? h200.row.key : 'none') + ')');
 
 console.log(fails ? fails + ' GAME BETS CHECK(S) FAILED' : 'GAME BETS CHECKS PASS');
 process.exit(fails ? 1 : 0);

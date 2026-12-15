@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-15 session (bet slips on the All tabs; Pikkit's wrong team on Novig alt lines)
+
+(Max, 12-15, the Novig All tab: Wembanyama's card with $500 in and neither slip he bet on it, "Again. Not showing plays
+under player"; and North Texas @ Buffalo with Pikkit's $246 at +364 and $199.99 at +355 on no slip, "Same thing")
+
+- The All tabs send only rows at the page's Min EV or better (`server.js` novig-scan route, `floor`), so a bet's slip
+  under Min EV never reached the page to be listed under its card. Now a slip with an open bet of the owner's on it is
+  sent too: `nvBetRowKeys()` (a note's own slip, and each Pikkit bet's slip by `nvExportRow`; kept a minute). The page
+  still lists it only under a card with a play (12-15 rule).
+- Pikkit names the wrong team on some Novig alt lines: "BUFF -13.5 · Spread" and "Over 35.5 · Team Total - BUFF" for
+  the board's North Texas -13.5 and North Texas TT o35.5 (Buffalo is the 13-point underdog; the bets' +364 and +355 are
+  the board slips' 4.64x and 4.55x exactly). `nvGameSlipSame` now answers 'price' when the kinds, lines and sides agree
+  with the teams left out; `nvGameSame` and `nvExportRow` take that only with the prices within 3% (`nvNearX`). The
+  other side's slip (Buffalo +13.5 · NT TT u35.5) never matches that way.
+- A game-line Pikkit bet (no player) is now in `/api/nba/kalshi-positions`' `file` under its board slip's name
+  ("North Texas @ Buffalo") and key, so its card counts it and lists it on that slip (`nba_scan.html` `betOnSlip`,
+  `placeBets`: a tracker bet by its key).
+
+Checked: `all_tab_floor_check.js` (new case: a flagged slip at -12% is sent under Min EV 3, its neighbour not; fails on the
+old server), `game_bets_check.js` (new case 8: the two North Texas bets, price-only, never the other side, the flag
+joined, not at another price), `novig_bet_slip_check.js` (a tracker bet listed on its slip by key), `book_all_tab_check.js`,
+`search_below_check.js`, `game_card_check.js`, `pikkit_sync_check.js`, `bet_books_e2e.js`, `soccer_bets_check.js`,
+`notes_sync_check.js`, `flag_carry_check.js`, `open_bets_live_check.js`: all PASS.
+Not checked: the live board and ledger. The North Texas joins happen at the next Pikkit sync (My bets' refresh). A
+Kalshi holding's slip under Min EV is still not sent to the Kalshi All tab. Another member's bets are not in
+`nvBetRowKeys` (the owner's ledger only).
+
 ## 2026-12-15 session (a bet's slip on its card when its price is old, and a line for a bet no slip is)
 
 (Max, 12-15, screenshots of Pikkit's two Wembanyama bets, $300 "Over 13.5 Rebounds · Over 3.5 Blocks" and $200

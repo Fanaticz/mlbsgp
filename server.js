@@ -2530,6 +2530,9 @@ app.get('/api/nba/novig-scan', (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase().slice(0, 80);
     const boards = [], rows = [];
     let out = 0;
+    // A slip with an open bet on it is sent under the floor too: the page lists it under its card's plays (Max, 12-15, the
+    // All tab's Wembanyama card with $500 in and neither slip he bet on it: "Again. Not showing plays under player").
+    const bets = nvBetRowKeys();
     // q: the whole game of every row the name finds (nvGameRows), worked out over every board's rows first
     let game = null;
     if (q) {
@@ -2555,7 +2558,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
         // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3). And at the newest price kept for
         // its legs, as nvServe gives it (nvSeenCap): a slip its pass stored at +1% and a Rescan since at +5.4% was on the
         // NHL tab and not on All (Max, 12-15: "Why is hockey play not on newest tab", Kings @ Red Wings team totals).
-        if ((game && game.has(r)) || nvLegFresh(league, nvSeenCap(league, r)).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
+        if ((game && game.has(r)) || (bets && bets.has(r.key)) || nvLegFresh(league, nvSeenCap(league, r)).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
@@ -3758,10 +3761,14 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // nothing in on the player: "i just dont know why these arent coming over"). A note lived only on its device before.
   // (a soccer bet Pikkit names no player for, "ALA · Moneyline · ...": the name of the board's slip with its legs,
   // "Deportivo Alavés v Levante", so its dollars count on that card; Max, 12-11)
-  const whoOf = b => b.player || (b.via === 'export' && b.lg === 'soccer' ? ((b.row && b.row.player) || ((nvExportRow(b) || {}).row || {}).player || '') : '');
+  // (a game-line bet Pikkit names no player for, "UNT -12.5 · Spread · ...": the board's slip of its legs, "North Texas @
+  // Buffalo", and its key, so the card counts it and lists it on that slip; Max, 12-15, two North Texas bets on no slip)
+  const rowOf = b => (b.via === 'export' && !b.player && (b.lg === 'soccer' || NV_GAME_LG.has(b.lg)) ? (b.row && b.row.key ? b.row : (nvExportRow(b) || {}).row) : null) || null;
+  const whoOf = b => b.player || ((rowOf(b) || {}).player || '');
   const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
       !b.res && b.stake > 0 && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now && whoOf(b))
-    .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {}));
+    .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {},
+      rowOf(b) && rowOf(b).key ? { key: rowOf(b).key } : {}));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};
@@ -4624,13 +4631,24 @@ function nvGameSlipSame(row, legs) {
     });
     if (!got.includes(null) && got.sort().join(',') === want) return true;
   }
+  // Pikkit names the wrong team on some of Novig's alt lines (Max, 12-15, North Texas @ Buffalo: "BUFF -13.5 · Spread"
+  // and "Over 35.5 · Team Total - BUFF" on two bets at +364 and +355, the board's North Texas -13.5 and North Texas TT
+  // o35.5 slips at 4.64x and 4.55x to the cent; Buffalo is the 13-point underdog). The same kinds, lines and sides with
+  // the teams left out: the same slip only at the same price ('price', for the caller to check).
+  const blind = k => k.replace(/\|[^|]*\|/, '||');
+  const pb = pk.map(P => P.k.endsWith('tot') ? P.k + '||' + P.ln + (P.no ? '~n' : '') : P.k.endsWith('tt') ? P.k + '||' + P.ln + (P.no ? '~n' : '') :
+    P.k.endsWith('cov') ? (P.ln < 0 ? P.k + '||' + (-P.ln) : P.ln > 0 ? P.k + '||' + P.ln + '~n' : null) : null);
+  if (!pb.includes(null) && pb.sort().join(',') === rk.map(blind).sort().join(',')) return 'price';
   return false;
 }
+// A board's price and a Pikkit bet's (its quote before Novig's fee, or after) within 3%.
+const nvNearX = (x, e) => x > 1 && [e && e.rawX, e && e.x].some(v => v > 1 && Math.abs(x / v - 1) <= 0.03);
 // A note (its row) and Pikkit's bet (its legs' own words): the same slip of a game's lines or not, else null.
 function nvGameSame(a, b) {
   for (const [n, e] of [[a, b], [b, a]]) {
     if (!n || !e || !n.row || !Array.isArray(e.legs) || !e.legs.length || !e.legs.every(L => L && L.pick)) continue;
     const r = nvGameSlipSame(n.row, e.legs);
+    if (r === 'price') return nvNearX(n.x, e) || nvNearX(n.row.slip_x, e);
     if (r !== null) return r;
   }
   return null;
@@ -4668,6 +4686,25 @@ function nvSameBet(a, b) {
   if (!px) return false;
   if (a.starts > 0 && b.starts > 0) return Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 6 * 3600 * 1000;
   return dt <= 30 * 60 * 1000;
+}
+// The keys of the board slips the owner's open bets are on: a note's own slip, and the slip of each Pikkit bet's legs
+// (nvExportRow). Kept a minute: an All tab sends these rows under its Min EV floor (the page shows them under a card
+// with a play, nba_scan.html betOnSlip).
+let NV_BET_KEYS = { at: 0, keys: null };
+function nvBetRowKeys() {
+  const now = Date.now();
+  if (NV_BET_KEYS.keys && now - NV_BET_KEYS.at < 60000) return NV_BET_KEYS.keys;
+  const keys = new Set();
+  try {
+    for (const b of Object.values(nvLbGet('owner').ledger || {})) {
+      if (!b || b.res || b.book === 'kalshi' || (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) <= now) continue;
+      if (b.key) keys.add(b.key);
+      if (b.row && b.row.key) keys.add(b.row.key);
+      if (b.via === 'export' && b.stake > 0) { const h = nvExportRow(b); if (h && h.row && h.row.key) keys.add(h.row.key); }
+    }
+  } catch (e) { console.log('[bet-keys] ' + String(e && e.message || e).slice(0, 200)); }
+  NV_BET_KEYS = { at: now, keys };
+  return keys;
 }
 // Of the bets a note may be, the nearest: by legs, the nearest in time; by game and price alone (two like bets
 // on one game: Belmont @ WKU, $100 and $50), the nearest dollars first.
@@ -4743,7 +4780,8 @@ function nvExportRow(b) {
   }
   // a slip of a game's lines (Max, 12-15, North Texas -12.5 + 1H -7.5 under "Can't price"): a board's row of the same lines
   if (b && NV_GAME_LG.has(b.lg) && !b.player && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L && L.pick))
-    return nvExportRowBy(b, l => NV_PY_LEAGUE(l) === b.lg, row => nvGameSlipSame(row, b.legs) === true);
+    return nvExportRowBy(b, l => NV_PY_LEAGUE(l) === b.lg, row => nvGameSlipSame(row, b.legs) === true) ||
+      nvExportRowBy(b, l => NV_PY_LEAGUE(l) === b.lg, row => nvGameSlipSame(row, b.legs) === 'price' && nvNearX(row.slip_x, b));
   const sig = nvBetSig(b), nfl = sig.startsWith('nfl:');
   if (!sig || (b.lg !== 'nba' && !nfl) || (!nfl && String(b.player).includes(' + '))) return null;
   let best = null;

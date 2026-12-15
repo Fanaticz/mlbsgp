@@ -1157,7 +1157,7 @@ function placeBets(head, slips, card) {
   const keys = new Set(slips.map(c => c.key));
   for (const b of liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && !keys.has(b.key)))
     put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, noteBook(b), b);   // (the book Pikkit found it on, else its board's: utils/fmt.js)
-  for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b);
+  for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => (b.key && b.key === c.key) || sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b);
   return off;
 }
 // A Novig or ProphetX card's bets that no slip on the board is now (not built, or not priced since the bet): one short line
@@ -1182,7 +1182,7 @@ function betOnSlip(c) {
   const who = c.player, name = plain(who || "");
   if (name.length < 5) return false;
   return liveBets().some(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && (noteLegs(b, c) || sameLegs(b.label, c, who))) ||
-    FBETS.some(b => plain(b.player).includes(name) && sameLegs(b.label, c, who)) ||
+    FBETS.some(b => (b.key && b.key === c.key) || (plain(b.player).includes(name) && sameLegs(b.label, c, who))) ||
     KPOS.concat(PPOS).some(h => h.contracts > 0 && inTitle(h, who) && posOnSlip(h, c, who));
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
