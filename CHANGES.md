@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-15 session (Newest: a feed of the plays, newest first)
+
+(Max, 12-14: "Can we make a view (or a button) that list more recent plays at the top. Don't group by player. Just
+more a scanner. But keep EV filter on. And also still Show if maxed out on a player")
+
+- Every book tab (Novig, Kalshi, Polymarket, ProphetX, their All tabs): **Sort → Newest** (on a phone, under More).
+  The list is a feed: each slip is a card of its own, not grouped by name, the newest play on top. Min EV, the name
+  filter, Slate and Hide maxed work as on the cards. Each slip's header is his name's card's money line ("$200 / QK
+  $150 $50 over", "Full ✓"), and a red **Maxed** tag where nothing is left to bet on the name (`cardMaxed`, as Hide
+  maxed reads it), with "new 12m ago" under the name. A feed card is always open and does not fold on a tap. The
+  choice is kept with the tab's other settings, as the other sorts are. `public/nba_scan.html`: `feedCards`,
+  `feedDraw`, `feedTag`, `foundAt`; `ncard` and `kcard` take the card the slip belongs to (`grp`) for the money line
+  and the room; `isShut` and `shutToggle` leave `f|` cards open.
+- "Newest" is when the slip went above fair, not when it was last priced (every Auto-scan pass prices every slip again,
+  so that order would only be the pass's). `server.js nvFound`: each pass's rows are noted as they come (`nvAlert`), and
+  a row read before a pass noted it is stamped with when it was priced. A slip at fair or under is forgotten, so it is
+  new again when it comes back over. Served as `row.found` (`nvServe`), and kept on the stored row, so the boards file
+  carries it over a redeploy. A slip with no stamp sorts by when it was priced.
+- Not changed: Compare (`best.html`) has no Newest sort yet.
+
+Checked: `node scripts/feed_view_check.js` (new: `nvFound` lifted out of server.js and run alone; the Novig NBA tab on
+Newest, newest first, Brunson's two slips apart, Min EV still filtering, Maxed on both his slips with $200 noted, Best
+EV as before; the Kalshi NBA tab with a $150 position; a phone with no sideways scroll), `tab_line_cards_check.js`,
+`game_card_check.js`, `book_all_tab_check.js`, `rescan_floor_check.js`, `wide_view_check.js`, `stay_drop_check.js`,
+`kalshi_tab_speed_check.js`, `bet_seen_check.js`, `flag_carry_check.js`, `leg_fair_e2e.js`, `open_bets_live_check.js`,
+`book_prices_check.js`, `leg_refresh_e2e.js`: all PASS. Not checked: a real slate on the live site; how the stamp
+behaves when the one-minute leg refresh moves a slip back and forth across fair (it is new again each time it goes over).
+
 ## 2026-12-14 session (a Kalshi card's "left" with the Wife button on)
 
 (Max, 12-14, a phone screenshot of Taylor Hendricks' card on the Kalshi tab: "$450 / QK $471 · $471 left" over

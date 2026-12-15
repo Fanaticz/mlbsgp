@@ -1097,7 +1097,27 @@ function nvServe(league, row, all) {
   // game: a player's game, "CAR @ KC" (Max, 12-12: "Always show game. CAR panthers @ KC Chiefs"), for the card's line
   // under his name (nvGameName: Novig's games as last read, else the row's own Kalshi or Polymarket game code)
   const gm = nvServeGame(league, row);
-  return Object.keys(b).length || pk || gm ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}, gm ? { game: gm } : {}) : f;
+  const fd = nvFound(league, row, f.ev);   // when it became a play (the Newest sort, nba_scan.html)
+  return Object.keys(b).length || pk || gm || fd ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}, gm ? { game: gm } : {}, fd ? { found: fd } : {}) : f;
+}
+// When a slip became a play: the first time it was priced above fair since it last was not (ms). The book tabs' Newest
+// sort lists slips by it, newest first (Max, 12-14: "Can we make a view (or a button) that list more recent plays at the
+// top. Don't group by player. Just more a scanner"). Each pass's rows are noted as they come (nvAlert), and a row read
+// before a pass noted it is stamped with when it was priced. A slip at fair or under is forgotten, so it is new again
+// when it comes back over. The stamp is kept on the stored row too, so the boards file carries it over a redeploy.
+const NV_FOUND = new Map(), NV_FOUND_MS = 36 * 3600 * 1000;
+function nvFound(league, row, ev) {
+  if (!row || row.key == null) return 0;
+  const k = league + '|' + row.key;
+  if (!(Number(ev) > 0)) { NV_FOUND.delete(k); if (row.found) delete row.found; return 0; }
+  let t = NV_FOUND.get(k);
+  if (!t) {
+    t = Number(row.found) || Math.round((Number(row.at) || Date.now() / 1000) * 1000);
+    NV_FOUND.set(k, t);
+    if (NV_FOUND.size > 50000) { const old = Date.now() - NV_FOUND_MS; for (const [x, v] of NV_FOUND) if (v < old) NV_FOUND.delete(x); }
+  }
+  row.found = t;
+  return t;
 }
 function nvServeGame(league, row) {
   if (!row || row.game || / @ | v /.test(String(row.player || ''))) return '';
@@ -1685,6 +1705,7 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
 // refresh's rows included.
 function nvAlert(league, wide, row) {
+  nvFound(league, row, row && row.ev);   // a new play noted when it is priced (the Newest sort)
   row = nvSeenCap(league, row);   // at a Bet's held price where that is lower (a slip a Bet was just refused on is not pushed at the scan's price)
   nvPhoneAlert(league, wide, row);   // phone alerts first: every book's board, whatever Auto-scan (pushAlerts.js)
   if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;

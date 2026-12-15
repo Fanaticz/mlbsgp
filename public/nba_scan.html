@@ -236,6 +236,8 @@
   body.nobets .row.has { box-shadow:none; }
   .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
+  .pc .p1 .tag.mx { margin:0; align-self:center; border-color:var(--neg); color:var(--neg); }   /* Newest: his name is maxed */
+  .pc .p1 .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
   .tag { flex:none; margin-right:7px; border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px;
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
   /* a Kalshi group: why a Stop or a Fetch was refused (gview) */
@@ -500,7 +502,7 @@
     <input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as Compare's and the other NFL tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
-    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="time">Start time</option></select></label>
+    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, not grouped by name, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
   <select id="game" hidden title="Fetch one game or one slate instead of the whole board" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;max-width:230px">
     <option value="">All games</option>
@@ -1254,18 +1256,22 @@ function ncardMoney(head, slips, every) {
   }
   return Object.assign(t, { sideOn: c => ons.get(c.player) || 0 });
 }
-function ncard(head, slips, card, below) {
+// grp: on the Newest sort (feedCards), the card the one slip drawn here belongs to, { head, slips, below, card }: the
+// header's money and the slip's room are that card's (his name's, his line's), so "Full ✓" and "over" say the same as on
+// his card.
+function ncard(head, slips, card, below, grp) {
   below = below || [];
-  const L = LINECARD.get(card), every = slips.concat(below), top = slips.length ? slips : below;
+  const G = grp || { head, slips, below, card }, gEvery = G.slips.concat(G.below || []);
+  const L = LINECARD.get(G.card), every = slips.concat(below), top = slips.length ? slips : below;
   if (L) {
     placeBets(head, every, card);
     const room = Math.max(0, L.cap - L.on);
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
-      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo));
   }
-  const k = ncardMoney(head, slips, every), cap = k.cap;
+  const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
   const over = cap > 0 && k.on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
   const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "" });
@@ -1273,7 +1279,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo));
@@ -1554,9 +1560,11 @@ let OPEN_ALL = false;
 try { OPEN_ALL = localStorage.getItem("cardsOpen") === "all"; } catch (_) {}
 const shutKey = card => PAGE + "|" + card;
 let FEW = new Set();   // the cards a search's name is on, where they are few (render; utils/slipview.js fewCards): they come up open
-const isShut = card => { const v = CARDSTATE.get(shutKey(card)); return v ? !v[0] : !(OPEN_ALL || FEW.has(card)); };
+const isShut = card => { if (String(card).startsWith("f|")) return false;   // (a Newest feed card: always open, its one slip shown)
+  const v = CARDSTATE.get(shutKey(card)); return v ? !v[0] : !(OPEN_ALL || FEW.has(card)); };
 const openSave = () => { try { localStorage.setItem(OPENLS, JSON.stringify(Object.fromEntries(CARDSTATE))); } catch (_) {} };
 function shutToggle(card) {
+  if (String(card).startsWith("f|")) return;   // (a Newest feed card does not fold)
   const now = Date.now();
   if (isShut(card)) {   // opened: the others fold, and this one holds its place on the screen (utils/slipview.js keepPlace)
     for (const o of CARDKEYS) if (!isShut(o)) CARDSTATE.set(shutKey(o), [0, now]);   // (only the open ones: a card never tapped keeps its default)
@@ -1656,19 +1664,20 @@ function kcardMoney(head, slips, every, first) {
   }
   return t;
 }
-function kcard(head, slips, card, below) {
+function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   below = below || [];
-  const L = LINECARD.get(card), every = slips.concat(below), top = slips.length ? slips : below;
+  const G = grp || { head, slips, below, card }, gEvery = G.slips.concat(G.below || []);
+  const L = LINECARD.get(G.card), every = slips.concat(below), top = slips.length ? slips : below;
   if (L) {
-    const first = slips.find(c => c.ev > 0 && kbetStake(c) > 0);
+    const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
     placeBets(head, every, card);
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
-      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
   }
-  const first = slips.find(c => c.ev > 0 && kbetStake(c) > 0);
-  const m = kcardMoney(head, slips, every, first);
+  const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
+  const m = kcardMoney(G.head, G.slips, gEvery, first);
   const on = m.on, cap = m.cap;
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)
@@ -1677,7 +1686,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -1844,7 +1853,7 @@ try {
   if (PAIR_OPTS[v.league] && v.league !== "nhllines" && v.league !== "kalshinbaline" && v.league !== "kalshinbastk" && pageOf(v.league) === PAGE) LEAGUE = v.league;
   WIDE = !!v.wide;
   if (Number.isFinite(v.minev)) MINEV = v.minev;
-  if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort;
+  if (["ev", "growth", "time", "new"].includes(v.sort)) SORT = v.sort;
 } catch (_) {}
 const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE, wide: WIDE, minev: MINEV, league: LEAGUE, sort: SORT })); } catch (_) {} };
 
@@ -2249,6 +2258,31 @@ function jump() {
   const el = find();
   if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("jumped"); setTimeout(() => el.classList.remove("jumped"), 4000); }
 }
+// The Newest sort (Max, 12-14: "Can we make a view (or a button) that list more recent plays at the top. Don't group by
+// player. Just more a scanner. But keep EV filter on. And also still Show if maxed out on a player"): every slip the cards
+// would list, each a card of its own, the newest play first: when it went above fair (the server's row.found, server.js
+// nvFound), else when it was priced. Min EV, the name filter, Slate and Hide maxed are as on the cards. Each slip's header
+// is its name's card's: what is in on him against his QK $, "Full ✓" or "over" where he is maxed, and a Maxed tag.
+// feedCards(drawn, lows, cardOf): [{ c, key, grp }], grp the card it is on (ncard's grp).
+const foundAt = c => Number(c.found) || (Number(c.at) || 0) * 1000;
+function feedCards(drawn, lows, cardOf) {
+  const out = [], put = (d, slips, lo) => {
+    const grp = { head: d.head, slips, below: d.below || [], card: cardOf(d.head), feed: true };
+    for (const c of lo ? d.below : slips) out.push({ c, key: "f|" + rk(c), grp, lo });
+  };
+  for (const d of drawn) put(d, [d.head].concat(d.others || []), false);
+  // (a search lists a name's slips under Min EV too, as the cards do: under the plays)
+  if (SEARCHING()) for (const d of lows) put(d, [], true);
+  return out.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c.ev - a.c.ev);
+}
+const feedDraw = f => (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp);
+// On a feed card's name line: how long ago it became a play, and Maxed where nothing is left to bet on his name.
+function feedTag(G, c) {
+  if (!G || !G.feed) return "";
+  const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]), t = foundAt(c);
+  return (mx ? `<span class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">Maxed</span>` : "") +
+    (t ? `<small class="fnew" title="${c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : "");
+}
 function render() {
   if (SWIPE && SWIPE.on) return;   // a row is being dragged: it is drawn again when the drag ends
   if (!S) return;
@@ -2503,6 +2537,9 @@ function render() {
     FEW = fewCards(hits, drawn.concat(lows).map(d => [cardOf(d.head), [d.head].concat(d.others || [], d.below || [])]));
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
+    // The Newest sort on the card tabs: a feed, one slip a card, the newest play on top (feedCards)
+    const feed = SORT === "new" && (NC() || KNBA()) ? feedCards(drawn, lows, cardOf) : null;
+    if (feed) CARDKEYS = [];
     // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
     // one picked is gone from the list (Max, 12-8: "On load, select the top slip").
     if (DESK()) {
@@ -2517,10 +2554,11 @@ function render() {
     // The line at the foot that showed them, "1 game below min EV hidden: HOF @ COLU −1.5% · Show", is gone: Max, 12-10)
     // The first cards only, the rest as the list is scrolled down to them (Max, 12-12: "Should we hide some unless you
     // scroll down?"; utils/slipview.js cardsUpTo). A search draws every card it finds.
-    const upTo = cardsUpTo(drawn, SEARCHING(), [SEL, SHEET.k], d => [d.head].concat(d.others || []), d => FEW.has(cardOf(d.head))), rest = drawn.length - upTo;
+    const list = feed || drawn;
+    const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], feed ? f => [f.c] : d => [d.head].concat(d.others || []), feed ? null : d => FEW.has(cardOf(d.head))), rest = list.length - upTo;
     // a card at a time: only the cards that changed are written into the page (utils/slipview.js patchCards)
-    const parts = [["\u0001head", NC() || KNBA() ? SHEAD() : ""]].concat(drawn.slice(0, upTo).map(d => ["c\u0001" + cardOf(d.head), draw(d)]),
-      rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : lows.map(d => ["l\u0001" + cardOf(d.head), draw(Object.assign({}, d, { others: null }))]));
+    const parts = [["\u0001head", NC() || KNBA() ? SHEAD() : ""]].concat(feed ? feed.slice(0, upTo).map(f => ["f\u0001" + f.key, feedDraw(f)]) : drawn.slice(0, upTo).map(d => ["c\u0001" + cardOf(d.head), draw(d)]),
+      rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : feed ? [] : lows.map(d => ["l\u0001" + cardOf(d.head), draw(Object.assign({}, d, { others: null }))]));
     patchCards(rowsEl, parts, wire);
     moreCards(render);
   }
