@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-15 session (GTD tag on the Newest feed)
+
+(Max, 12-15, screenshots of Compare on Newest and Toumani Camara's Novig card with its GTD tag: "No injury tag".)
+On Newest a slip has no card header, so the GTD tag that sat by the name on the card was gone. It is now by the name
+over each slip, the same amber tag with the report's note on hover, wherever the row carries the server's `gtd`
+(`server.js nvFlag`, as the cards read it).
+- `public/nba_scan.html slipCells`: the `.fwho` name line draws the tag (every book tab: Novig, Kalshi, Polymarket,
+  ProphetX, their All tabs). `.fwho .tag.q` sizes it.
+- `public/best.html slipRow`: the same on Compare; `.fwho .tag.q` styles it (Compare's `.tag.q` rule was under `.pc` only).
+
+**Checked:** `node scripts/feed_view_check.js` (Tatum marked questionable on the Novig, Kalshi and Compare fixtures:
+the tag by his name only, on each; the names still read alone): ALL FEED VIEW CHECKS PASS.
+**Not checked:** a real slate's injury report on the live site.
+
 ## 2026-12-15 session (CFB's measured correlations are in: pairs and three-leg slips priced off real games)
 
 (Max, 12-15: "Add CFB 3 leg correlations and builds") The builds went in this morning (the entry below); what was
