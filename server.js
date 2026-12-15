@@ -2552,8 +2552,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
         priced++;
         // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
         // refresh has moved above the floor was left off All while Compare showed it (Max, 12-8: "Slip gets lost on
-        // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3).
-        if ((game && game.has(r)) || nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
+        // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3). And at the newest price kept for
+        // its legs, as nvServe gives it (nvSeenCap): a slip its pass stored at +1% and a Rescan since at +5.4% was on the
+        // NHL tab and not on All (Max, 12-15: "Why is hockey play not on newest tab", Kings @ Red Wings team totals).
+        if ((game && game.has(r)) || nvLegFresh(league, nvSeenCap(league, r)).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,

@@ -151,7 +151,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
 | The Newest sort on the book tabs and Compare (a feed, the play alone: `nba_scan.html feedCards`, `feedTag`; `best.html feedDraw`; `server.js nvFound`, `row.found`) | `node scripts/feed_view_check.js` |
 | Wide books ticked: the tight board's slips listed with the wide board's (`server.js nvViewRows`, `nvViewServe`; `nba_scan.html wideOf`) | `node scripts/wide_view_check.js` |
-| Each book's All tab (`server.js NV_BOOK_ALLS`; `nba_scan.html BOOKALL`) | `node scripts/book_all_tab_check.js` |
+| Each book's All tab (`server.js NV_BOOK_ALLS`; `nba_scan.html BOOKALL`), the All tabs' Min EV floor | `node scripts/book_all_tab_check.js`, `node scripts/all_tab_floor_check.js` (the floor on the EV a row is served at: `nvSeenCap`) |
 | NFL's Slate switch (`utils/fmt.js slateDay`, `onSlate`; the `#slate` button on Compare and the NFL book tabs) | `node scripts/nfl_slate_check.js` |
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |

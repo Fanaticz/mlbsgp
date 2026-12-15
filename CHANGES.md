@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (an NHL play on the Novig NHL tab missing from the All tab)
+
+(Max, 12-15: "Why is hockey play not on newest tab"; screenshots: DET Red Wings TT u2.5 · LA Kings TT o2.5 at +273,
++5.4%, "19m ago" on the Novig NHL tab, Min EV 3, while NHL's pass was running; not on the Novig All tab at Min EV 3.)
+
+- Cause: `server.js`, the All tabs' answer (`/api/nba/novig-scan?league=all`, and each book's All tab and Kalshi group
+  tabs, the same loop) kept a row at Min EV or better by `nvLegFresh(league, r).ev`: the row as its pass stored it.
+  The NHL tab, and the rows All sends, go through `nvServe`, which first takes the newest price kept for the slip's legs
+  on that book (`nvSeenCap`: a Rescan, a Fetch PM, a Bet's offer). A slip its pass stored under the floor and priced
+  higher since was shown on the NHL tab and dropped from All before it was sent.
+- Fix: the floor is now on `nvLegFresh(league, nvSeenCap(league, r)).ev`, the same EV the row is served with.
+- New check `scripts/all_tab_floor_check.js`: one NHL game-line slip stored at +1% with a newer Novig price at +5.4%;
+  the NHL tab and the All tab (Min EV 3) list it at the same EV, and Min EV 6 does not.
+
+Checked: `node scripts/all_tab_floor_check.js` (failed before the fix, passes after), `node scripts/book_all_tab_check.js`,
+`node scripts/bet_seen_check.js`, `node scripts/search_below_check.js`, `node scripts/feed_view_check.js`.
+Not checked: the live server's own row. That a newer kept price is what lifted this slip is the one path I found where
+the two tabs differ; the stand-in reproduces it, but I did not read Railway's board to confirm it was this slip's case.
 ## 2026-12-15 session (the card header's "over" bar grey, not red)
 
 Max, 12-15, on Compare's cards ("$274.89 / QK $94 · $181 over" with a red bar): "I don't like the red bar", then
