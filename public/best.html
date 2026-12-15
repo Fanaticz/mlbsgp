@@ -103,7 +103,8 @@
   .pc .best small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
   .tag.mx { border:1px solid var(--neg); color:var(--neg); border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-right:5px; }   /* Newest: his name is maxed */
-  .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
+  .fnew { color:var(--accent); }
+  .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
   .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; border-bottom:1px solid var(--line); }
@@ -768,7 +769,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet"><span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}</b>` : ""}<span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -974,6 +975,8 @@ function render1() {
 // header, the newest play first (row.found, server.js nvFound: when it went above fair; else when it was priced). Its
 // stake and room are still his name's (roomOf). A red Maxed tag and "new 2m ago" lead the line under the bet (FEEDSUB).
 const FEEDSUB = new Map();
+// the name over the bet (Max, 12-14: "Didn't say player"): his, or the game's ("Falcons @ Browns"), as his card's title
+const FEEDWHO = new Map();
 const foundAt = c => Number(c.found) || (Number(c.at) || 0) * 1000;
 function feedMaxed(c, d) {
   const L = LCARD.get(d.n);
@@ -985,7 +988,8 @@ function feedDraw(el, list, low, FOCUS) {
   for (const d of list) for (const c of d.slips) items.push({ c, d, lo: false });
   if (SEARCHING()) for (const d of low) for (const c of d.below) items.push({ c, d, lo: true });   // (a search: his slips under Min EV too, under the plays)
   items.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c._best.ev - a.c._best.ev);
-  FEEDSUB.clear();
+  FEEDSUB.clear(); FEEDWHO.clear();
+  for (const f of items) FEEDWHO.set(rk(f.c), rowGame(f.c) ? gameNick(f.c, SPORT) || rowGame(f.c) : gameFull(f.c) || f.c.player || "");
   for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)
   for (const f of items) {
     const t = foundAt(f.c);

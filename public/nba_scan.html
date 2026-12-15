@@ -237,7 +237,8 @@
   .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
   .tag.mx { margin:0 5px 0 0; border-color:var(--neg); color:var(--neg); }   /* Newest: his name is maxed */
-  .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
+  .fnew { color:var(--accent); }
+  .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
   .tag { flex:none; margin-right:7px; border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px;
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
@@ -1344,7 +1345,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet"><span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([FEEDSUB.get(rk(c)), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}</b>` : ""}<span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([FEEDSUB.get(rk(c)), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -2283,8 +2284,11 @@ function feedCards(drawn, lows, cardOf) {
 // No header (Max, 12-14: "Just show one play. No player header"): the slip alone, its Maxed tag and "new 2m ago" first on
 // the line under the bet (FEEDSUB, read by slipCells). The money and room are still his card's (grp).
 const FEEDSUB = new Map();
+// and the name over the bet (Max, 12-14, a screenshot of the Kalshi All tab: "Didn't say player"): a player's slip reads
+// "U24.5 PTS · U1.5 3PM" with his card gone, so his name (or the game's, "Falcons @ Browns") goes above it
+const FEEDWHO = new Map();
 const feedWrap = (card, body) => `<div class="feed" data-f="${esc(card)}">${body}</div>`;
-const feedDraw = f => { FEEDSUB.set(rk(f.c), feedTag(f.grp, f.c)); return (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp); };
+const feedDraw = f => { FEEDSUB.set(rk(f.c), feedTag(f.grp, f.c)); FEEDWHO.set(rk(f.c), cardName(f.c)); return (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp); };
 // On a feed card's name line: how long ago it became a play, and Maxed where nothing is left to bet on his name.
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
@@ -2547,7 +2551,7 @@ function render() {
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
     // The Newest sort on the card tabs: a feed, one slip a card, the newest play on top (feedCards)
-    FEEDSUB.clear();
+    FEEDSUB.clear(); FEEDWHO.clear();
     const feed = SORT === "new" && (NC() || KNBA()) ? feedCards(drawn, lows, cardOf) : null;
     if (feed) CARDKEYS = [];
     // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the

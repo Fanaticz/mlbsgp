@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-15 session (Newest: the name over each play)
+
+(Max, 12-14, a screenshot of the Kalshi All tab on Newest, "U24.5 PTS · U1.5 3PM" with no name: "Didn't say player")
+
+- With the card header gone, a player's slip said only its legs. Now each Newest slip has its name over the bet, in
+  small grey: the player's, or the game's ("Falcons @ Browns") as his card's title would say it. `public/nba_scan.html`:
+  `FEEDWHO` (set by `feedDraw` with `cardName`, read by `slipCells`); `public/best.html`: `FEEDWHO` (set by
+  `feedDraw`, read by `slipRow`), `.fwho`.
+
+Checked: `node scripts/feed_view_check.js` (the name over each slip on the Novig, Kalshi and Compare feeds),
+`tab_line_cards_check.js`, `game_card_check.js`, `kalshi_tab_speed_check.js`, `compare_speed_check.js`,
+`compare_unders_check.js`, `bet_seen_check.js`: all PASS. Not checked: the live site.
+
 ## 2026-12-15 session (Newest on Compare)
 
 (Max, 12-14: "Yes", to Compare getting the book tabs' Newest sort too)
