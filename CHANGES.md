@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-15 session (college slips on the two tight spread rungs nearest even, every book)
+
+(Max, 12-15, a Novig slip of 1H North Texas -7.5 with North Texas -12.5, UNT -13.5 just as tight on all three exchanges:
+"Why do we just do -12.5? -13.5 is also a tight spread and we have a good FV", then "It just takes one MMs correlation
+to be off".)
+
+- `scan.cfb_candidates`: a spread leg (full game or first half) was the one rung nearest even money (`pick`). Now every
+  slip with a spread in it is built on each of the `COLLEGE_SPREAD_RUNGS` (2) tight rungs nearest even: `picks` (pick's
+  band and order, all of them), `rungs` (a spread leg and its next rung), and the shapes expanded over them after
+  `COLLEGE_DROP`. A slip with two spread legs (1H spread + spread) gets each pair. Race slips are left as they were.
+- Every book's college board: Novig's, and Kalshi's, Polymarket's and ProphetX's through `builds.cfb_candidates`, CBB and
+  CFB, pairs and triples. 2, as NBA's game lines (`rules.py game_per_leg`, Max 12-10 "That's too many" at more).
+  `COLLEGE_SPREAD_RUNGS=1` puts it back to one rung.
+- On the builders' made-up slate: Novig CBB 80 -> 109 slips, Novig CFB 20 -> 35, Kalshi CBB 17 -> 27, CFB 23 -> 38,
+  Polymarket 37 -> 47 / 23 -> 38, ProphetX 2 -> 4 / 23 -> 38. None gone. A Novig CBB slip that was an "alt" (the
+  next line, asked only near fair) is now a slip of its own where its spread rung is the second nearest even.
+
+Checked: `python3 scripts/builders_snapshot_check.py` (the 16 differences above, then `--update`),
+`cbb_lines_check.py`, `kalshi_curve_check.py`, `h1_ml_check.py`, `college_own_lines_check.py`,
+`scanner_main_check.py`, `scope_check.py`: all PASS.
+Not checked: a live pass. Novig asks about 1 a second, so a college pass takes longer by the new slips (about half again
+on the made-up slate); Kalshi's and the others' are ranked inside their budgets as before.
+
 ## 2026-12-15 session (Usage swap the other way too)
 
 - Max, 12-15, on the Usage swap just added: "Also do the other way. Murray over assist, etc." `nba_builds.SWAP_PAIRS`

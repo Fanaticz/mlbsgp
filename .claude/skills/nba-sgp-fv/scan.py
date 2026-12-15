@@ -3112,6 +3112,13 @@ CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", 
 # two shapes aren't made there. CFB_TRIPLES=0 turns them off.
 CFB_TRIPLES = os.environ.get("CFB_TRIPLES", "1") != "0"
 CFB_TRIPLE_SHAPES = CBB_TRIPLE_SHAPES
+# Spread rungs a college slip is built on (Max, 12-15, UNT -12.5 the only North Texas spread on Novig's slips with -13.5
+# as tight: "Why do we just do -12.5? -13.5 is also a tight spread and we have a good FV", "It just takes one MMs
+# correlation to be off"). Until then a spread leg was the one rung nearest even money; now every slip with a spread in
+# it (full game or first half) is built on each of the COLLEGE_SPREAD_RUNGS tight rungs nearest even (pick's own band,
+# 12 points of 50%, and its order), every board and book. 2, as NBA's game lines (rules.py game_per_leg, Max 12-10:
+# "That's too many" at more); 1 puts it back to one rung.
+COLLEGE_SPREAD_RUNGS = max(1, int(os.environ.get("COLLEGE_SPREAD_RUNGS", "2")))
 
 
 def cbb_tri(measured, shape, spread):
@@ -3403,11 +3410,24 @@ def cfb_candidates(a, listed=None, drop=None):
                     tot += w * math.exp(-x1 * x1 / 2) * (sgp.ncdf(hi) - sgp.ncdf(lo))
             return tot * (16 / n) / 3 / math.sqrt(2 * math.pi)
 
-        def pick(stat, team=None, side="over", target=0.5, within=0.12, half=False):
+        def picks(stat, team=None, side="over", target=0.5, within=0.12, half=False):
+            """Every leg of this kind the board may take, best first: nearest target, then the tighter book."""
             v = [L for L in legs if L["stat"] == stat and L["team"] == team and L["side"] == side and L["half"] == half
                  and (on(L) if on else not L.get("xonly")) and (L.get("sharp") or L["width"] <= a.max_spread + 1e-9) and abs(L["p"] - target) <= within]
-            return min(v, key=lambda L: abs(L["p"] - target) + (0 if L.get("sharp") else L["width"])
-                       + (CURVE_RANK if L.get("curve") else 0)) if v else None
+            return sorted(v, key=lambda L: abs(L["p"] - target) + (0 if L.get("sharp") else L["width"])
+                          + (CURVE_RANK if L.get("curve") else 0))
+
+        def pick(stat, team=None, side="over", target=0.5, within=0.12, half=False):
+            v = picks(stat, team, side, target, within, half)
+            return v[0] if v else None
+
+        def rungs(L):
+            """A spread leg and the next tight rungs of the same spread (COLLEGE_SPREAD_RUNGS in all, pick's band and
+            order); any other leg alone."""
+            if L is None or L["stat"] != "cover":
+                return [L]
+            more = [x for x in picks("cover", L["team"], half=L["half"]) if x["id"] != L["id"]]
+            return [L] + more[:COLLEGE_SPREAD_RUNGS - 1]
         dog_ml = pick("ml", dog, within=0.5) if board["dogml"] else None
         if dog_ml and dog_ml["p"] < CFB_MIN_DOG:
             dog_ml = None
@@ -3503,6 +3523,8 @@ def cfb_candidates(a, listed=None, drop=None):
                        ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
         gone = COLLEGE_DROP.get(("novig", a.league), ()) if drop is None and listed is None else (drop or ())
         shapes = [s for s in shapes if s[0] not in gone]
+        # each spread leg on its next tight rungs too (COLLEGE_SPREAD_RUNGS): a slip a rung, the first the one it was
+        shapes = [(k, sh, list(ls2)) for k, sh, ls in shapes for ls2 in itertools.product(*(rungs(L) for L in ls))]
         for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
             # each team's race with its own first-half spread, and with its own first-half moneyline where the board
             # has that leg (Max, 12-9: "combo it w/ 1H ML and 1H spread")
