@@ -1662,7 +1662,7 @@ def college_again(c, a, read=None, memo=None):
             # three-way book on it now
             got = scan.live_books.book(c.get("book") or "kalshi", L["id"]) if L.get("id") else None
             own = [(c.get("book") or "kalshi",) + tuple(got[:3])] if got else []
-            pk, w, _ = scan.curve_blend(pk * (1 - scan.TIE_1H.get(a.league, 0.0)), w, own)
+            pk, w, _ = scan.curve_blend(pk * (1 - L.get("tie", scan.TIE_1H.get(a.league, 0.0))), w, own)
         if w > max(a.max_spread, L.get("width") or 0) + 1e-9:
             continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
         L.update(p=pk, fair=sgp.american(pk), width=w, src="novig", read_at=time.time())

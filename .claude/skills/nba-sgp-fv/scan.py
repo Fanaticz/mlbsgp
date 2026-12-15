@@ -2875,6 +2875,32 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
 # How often the first half ends tied (12-9): college basketball's off 20,828 games in public/data/cbb_game_lines.json;
 # college football's is the NFL's (2,761 games, nflverse 2016-2025): no college football half scores are on disk.
 TIE_1H = {"cbb": 0.034, "cfb": 0.074}
+# 12-15: both files now measure it by size of spread ("tie_1h", cbb_line_correlations.py): a close game ties more (CFB
+# 8.7% inside a field goal, 3.5% past two touchdowns; 6.3% over all, not the NFL's 7.4%). TIE_1H is what is used
+# without the file.
+# A two-way first-half moneyline on Novig (Max, 12-15: "Novig 1h is 2 way. Not sure what a tie does to the SGP", with
+# Novig's rule): a tied half voids the leg, the leg settles at its fair market value, and the slip pays its price
+# times that value if the other legs win (Novig's help centre, "How Parlay Legs Settle"; its API's settlement page).
+# So the slip is worth (1 - tie) x the chance all hit given no tie + tie x the chance the other legs hit in a tied
+# game x the value. NOVIG_PUSH_FMV: the value a tied half's leg settles at, where Novig's is known to be a fixed
+# number (0.5 in its examples); unset, the leg's own fair chance, which is what "fair market value" reads as.
+# NOVIG_VOID=0 prices the slip given no tied half, as before 12-15.
+NOVIG_VOID = os.environ.get("NOVIG_VOID", "1") != "0"
+NOVIG_PUSH_FMV = float(os.environ.get("NOVIG_PUSH_FMV") or 0) or None
+
+
+def tie_half(measured, league, spread):
+    """(how often a first half ends tied in a game of this spread, {the other legs' shape: how often they hit in a
+    tied game over how often in any game}), off the file's "tie_1h"; (TIE_1H, {}) without it. A band of spread with
+    under 40 tied games takes the all-games numbers."""
+    t = (measured or {}).get("tie_1h")
+    if not t or not t.get("p"):
+        return TIE_1H[league], {}
+    b = t
+    for (lo, hi), v in zip(measured.get("buckets") or [], t.get("by_spread") or []):
+        if spread is not None and lo <= spread < hi and (v.get("ties") or 0) >= 40:
+            b = v
+    return b["p"], {k: b["rest"].get(k) or t["rest"].get(k) for k in t["rest"]}
 ALT_P = (rules.get(None, "cbb", "alt_lo"), rules.get(None, "cbb", "alt_hi"))   # (0.25, 0.75): a leg moved a line keeps a fair chance inside this (rules.py)
 CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total
 # Per board: Novig's league, the margin and total sd where a game's ladder is
@@ -3107,11 +3133,12 @@ CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", 
 # Polymarket, ProphetX through builds.cfb_candidates). Priced as CBB's off cfb_line_correlations.json (the same script
 # with --sport cfb: ESPN's FBS finals, closing lines and halftime scores). A full-game one the file doesn't have yet is
 # priced on the board's own score model (both_scores: the three legs are cuts of the same two scores); a first-half one
-# isn't made without the file (the model takes the halves as unrelated, too rough for three legs). On Kalshi's and
-# Polymarket's boards the first-half moneyline is a three-way winner, which the file doesn't measure in a triple: those
-# two shapes aren't made there. CFB_TRIPLES=0 turns them off.
+# isn't made without the file (the model takes the halves as unrelated, too rough for three legs). CFB_TRIPLES=0 turns
+# them off.
 CFB_TRIPLES = os.environ.get("CFB_TRIPLES", "1") != "0"
-CFB_TRIPLE_SHAPES = CBB_TRIPLE_SHAPES
+# The same day (Max, on measuring the three-way one for Kalshi and Polymarket: "yes"): a three-way first-half winner
+# with the game moneyline and the team's total, measured with a tied half as a miss (fav_1h_win+..., dog_1h_win+...).
+CFB_TRIPLE_SHAPES = CBB_TRIPLE_SHAPES + ("fav_1h_win+fav_ml+fav_tt_over", "dog_1h_win+dog_ml+dog_tt_over")
 # Spread rungs a college slip is built on (Max, 12-15, UNT -12.5 the only North Texas spread on Novig's slips with -13.5
 # as tight: "Why do we just do -12.5? -13.5 is also a tight spread and we have a good FV", "It just takes one MMs
 # correlation to be off"). Until then a spread leg was the one rung nearest even money; now every slip with a spread in
@@ -3332,15 +3359,19 @@ def cfb_candidates(a, listed=None, drop=None):
             # moneyline is the chance given no tied half, so the leg is that times (1 - TIE_1H), weighed with the
             # book's own three-way book where it is tight (on.win_books). The leg carries tie_loses, and "from" so the
             # one-minute refresh (which reads Novig's two-way book) leaves it to college_again.
+            # (the tied half's chance at this game's spread, 12-15: the favourite's spread rung nearest even money)
+            near = [L for L in legs if L["stat"] == "cover" and not L["half"] and L["team"] == fav and not L.get("xonly")]
+            tie3 = tie_half(measured, a.league, abs(min(near, key=lambda L: abs(L["p"] - 0.5))["line"]) if near else None)[0]
             for L in legs:
                 if L["stat"] == "ml" and L["half"] and not L.get("xonly"):
-                    p3 = L["p"] * (1 - TIE_1H[a.league])
+                    p3 = L["p"] * (1 - tie3)
+                    L["tie"] = tie3   # for the refresh (scan_kalshi.college_again)
                     wb = (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or []
                     p3, w, src = curve_blend(p3, L["width"], wb)
                     if src != "curve":   # the book's own three-way book counted: its logo beside Novig's
                         L["fvb"] = sorted(set(L.get("fvb") or ["novig"]) | {b[0] for b in wb if b and b[0] in book_util.LINE_BOOKS})
                     L.update(p=p3, fair=sgp.american(p3), width=w, tie_loses=True, text=L["text"].replace("1H ML", "1H winner"),
-                             **{"from": f"Novig's 1H ML less a tied half ({TIE_1H[a.league]:.1%})"})
+                             **{"from": f"Novig's 1H ML less a tied half ({tie3:.1%})"})
         fit = [L for L in legs if L["width"] <= 0.05 + 1e-9 and not L["half"] and not L.get("sharp")]   # the ladders the model is fitted to
         sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
         to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
@@ -3509,8 +3540,8 @@ def cfb_candidates(a, listed=None, drop=None):
                        ("triple", "1h_under+under+dog_tt_under", [h1u, under, dog_ttu]),
                        ("triple", "fav_1h_cover+fav_cover+fav_tt_over", [fav_h1c, fav_c, fav_tto]),
                        ("triple", "dog_1h_cover+dog_cover+fav_tt_under", [dog_h1c, dog_c, fav_ttu]),
-                       # (a three-way first-half winner, Kalshi's and Polymarket's, is named fav_1h_win: not measured
-                       # in a triple, so not made)
+                       # (a three-way first-half winner, Kalshi's and Polymarket's, is named fav_1h_win: its own
+                       # measured triple, a tied half a miss)
                        ("triple", f"fav_1h_{hw}+fav_ml+fav_tt_over", [fav_h1m, ml_fav, fav_tto]),
                        ("triple", f"dog_1h_{hw}+dog_ml+dog_tt_over", [dog_h1m, ml_dog2, dog_tto]),
                        ("triple", "fav_ml+over+fav_tt_over", [ml_fav, over, fav_tto]),
@@ -3586,8 +3617,25 @@ def cfb_candidates(a, listed=None, drop=None):
                 seen = {"n": n3} if n3 else None
             j = (rc[1] if rc else sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2
                  else min(tri_safe([L["p"] for L in ls], rs) * fix, min(L["p"] for L in ls)) if tri else both_scores(ls))
+            void = None
+            h1 = [L for L in ls if L["stat"] == "ml" and L["half"] and not L.get("tie_loses")]
+            if NOVIG_VOID and listed is None and len(h1) == 1 and ls[0] is h1[0] and shape and shape.split("+")[0] in ("fav_1h_ml", "dog_1h_ml"):
+                # Novig's two-way first-half moneyline: a tied half voids it and the slip pays its price times the leg's
+                # fair market value if the rest win (NOVIG_VOID, above). j so far is the chance given no tied half.
+                # Carried in j (a pair's refresh reads its r back out of j) and in a triple's tri_fix, so the
+                # minute's refresh, the reprice and the pages keep it. Novig's board only: ProphetX's rule on a
+                # tied half is not known.
+                t, rest = tie_half(measured, a.league, abs(mu_m))
+                k = rest.get(shape.split("+", 1)[1]) or 1.0
+                others = ls[1]["p"] if len(ls) == 2 else sgp.joint(rs[2], ls[1]["p"], ls[2]["p"])
+                q, v = min(k * others, 0.999), NOVIG_PUSH_FMV or ls[0]["p"]
+                jv = (1 - t) * j + t * q * v
+                void = {"tie": round(t, 4), "pays": round(v, 4), "rest": round(q, 4), "j_no_tie": round(j, 6)}
+                if tri:
+                    tri = (tri[0], tri[1] * jv / j, tri[2])
+                j = jv
             return {"key": ",".join(L["id"] for L in ls), "tier": 9, "player": name, "id": eid, "team": board["league"],
-                    "starts": ms[0]["startsTs"], "legs": [dict(L) for L in ls], "kind": kind, "shape": shape,
+                    "starts": ms[0]["startsTs"], "legs": [dict(L) for L in ls], "kind": kind, "shape": shape, **({"void": void} if void else {}),
                     "label": " · ".join(L["text"] for L in ls), "forced": False,
                     "r": min(R[i][k] for i in range(len(ls)) for k in range(i)), "j": j,
                     "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else None,

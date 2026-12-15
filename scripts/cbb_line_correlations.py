@@ -210,6 +210,9 @@ def build():
         "fav_1h_cover+fav_tt_over": (("h", 1), ("ef", 1)),
         "dog_cover+fav_tt_under": (("m", -1), ("ef", -1)), "dog_1h_cover+fav_tt_under": (("h", -1), ("ef", -1)),
         "fav_1h_ml+fav_tt_over": (("w1", 1), ("ef", 1)), "dog_1h_ml+dog_tt_over": (("w1", -1), ("eu", 1)),
+        # 12-15 (Max, on a three-way triple for Kalshi and Polymarket: "yes"): the three-way first-half winner with
+        # the team's own total, the pair the two 1h_win triples lack (a tied half kept, as a miss)
+        "fav_1h_win+fav_tt_over": (("w1t", 1), ("ef", 1)), "dog_1h_win+dog_tt_over": (("w1t", -1), ("eu", 1)),
         # 12-14 (Max, a Novig slip of Santa Clara to win, Over 153.5, Santa Clara Over 79.5: "Do we have 3 leg cbb like
         # this on novig", "Do it"): the pairs the four moneyline + total + team total triples lack
         "dog_ml+over": (("w", -1), ("t", 1)), "fav_ml+under": (("w", 1), ("t", -1)),
@@ -229,6 +232,8 @@ def build():
         "dog_1h_cover+dog_cover+fav_tt_under": ("dog_1h_cover+dog_cover", "dog_1h_cover+fav_tt_under", "dog_cover+fav_tt_under"),
         "fav_1h_ml+fav_ml+fav_tt_over": ("fav_1h_ml+fav_ml", "fav_1h_ml+fav_tt_over", "fav_ml+fav_tt_over"),
         "dog_1h_ml+dog_ml+dog_tt_over": ("dog_1h_ml+dog_ml", "dog_1h_ml+dog_tt_over", "dog_ml+dog_tt_over"),
+        "fav_1h_win+fav_ml+fav_tt_over": ("fav_1h_win+fav_ml", "fav_1h_win+fav_tt_over", "fav_ml+fav_tt_over"),
+        "dog_1h_win+dog_ml+dog_tt_over": ("dog_1h_win+dog_ml", "dog_1h_win+dog_tt_over", "dog_ml+dog_tt_over"),
         # 12-14: a team to win, the game total and a team total, all full game. Over: the winner's own team total.
         # Under: the loser's (the winner scoring is what wins; the Under needs the other team held down).
         "fav_ml+over+fav_tt_over": ("fav_ml+over", "fav_ml+fav_tt_over", "fav_tt_over+over"),
@@ -383,6 +388,24 @@ def build():
         la, lb = shapes[ab]
         lc = next(x for x in shapes[ac] + shapes[bc] if x not in (la, lb))
         out.setdefault("triples", {})[name] = {"pairs": [ab, ac, bc], **(measure3(la, lb, lc) or {})}
+    # A tied first half (12-15, Max: "Novig 1h is 2 way. Not sure what a tie does to the SGP"): how often, by size of
+    # spread (a close game ties more), and what it does to the legs a first-half moneyline is put with: "rest" is how
+    # often they hit in the tied games over how often in all games. A two-way leg voids on a tie and Novig pays the
+    # slip at that leg's fair market value if the rest hit (scan.cfb_candidates' row).
+    REST = {"fav_ml": (("w", 1),), "dog_ml": (("w", -1),),
+            "fav_ml+fav_tt_over": (("w", 1), ("ef", 1)), "dog_ml+dog_tt_over": (("w", -1), ("eu", 1))}
+
+    def ties(games):
+        tied = [g for g in games if g["w1"] == 0]
+        rest = {}
+        for name, legs in REST.items():
+            ok = lambda g: all(s * g[k] != 0 for k, s in legs)   # noqa: E731  a push on a full-game leg left out
+            hit = lambda g: all(s * g[k] > 0 for k, s in legs)   # noqa: E731
+            every, tie = [g for g in games if ok(g)], [g for g in tied if ok(g)]
+            base = sum(map(hit, every)) / len(every) if every else 0
+            rest[name] = round(sum(map(hit, tie)) / len(tie) / base, 3) if tie and base else None
+        return {"n": len(games), "ties": len(tied), "p": round(len(tied) / len(games), 4) if games else None, "rest": rest}
+    out["tie_1h"] = dict(ties(H), by_spread=[ties([g for g in H if lo <= g["s"] < hi]) for lo, hi in BUCKETS])
     # These r's price real slips, and this runs unattended every day: a build that does not look like
     # yesterday's with a day's games added is not written. A day adds about 0.5% of the games, which cannot
     # lose 2% of them, drop a shape, or move a shape's r by 0.03.
@@ -407,6 +430,8 @@ def build():
     for name, v in out.get("triples", {}).items():
         if v.get("fix"):
             print(f"{name:40s} n {v['n']:6d}  all three {v['hit']:.3f}, the copula {v['copula']:.3f}  fix {v['fix']:.3f} +/- {2 * v['se']:.3f}")
+    t1 = out["tie_1h"]
+    print(f"a tied first half: {t1['p']:.1%} of {t1['n']} games; by spread " + "  ".join(f"{b['p']:.1%} ({b['ties']})" for b in t1["by_spread"]))
     print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread, 1H total = {share:.3f} x total")
     for name, v in out["shapes"].items():
         a = v["all"]

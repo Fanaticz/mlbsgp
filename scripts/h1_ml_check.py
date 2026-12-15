@@ -63,9 +63,10 @@ def main():
             if book == "novig":
                 two[sport] = {L["text"].split()[0]: L["p"] for c in rows for L in c["legs"] if "1H" in L["text"]}
             elif three:
-                got = {L["text"].split()[0]: L["p"] for c in rows for L in c["legs"] if "1H" in L["text"]}
-                check(all(abs(got[t] - two[sport][t] * (1 - tie[sport])) < 1e-5 for t in got),
-                      f"{book} {sport}: the three-way leg is Novig's two-way x (1 - {tie[sport]})")
+                # (12-15: the tied half's chance at the game's spread, off the file's tie_1h; the leg carries it)
+                got = {L["text"].split()[0]: (L["p"], L.get("tie")) for c in rows for L in c["legs"] if "1H" in L["text"]}
+                check(all(v[1] and 0.005 < v[1] < 0.1 and abs(v[0] - two[sport][t] * (1 - v[1])) < 1e-5 for t, v in got.items()),
+                      f"{book} {sport}: the three-way leg is Novig's two-way x (1 - the tied half at this spread, {sorted({v[1] for v in got.values()})})")
 
     import scan_kalshi as K
     L = {"text": "Duke 1H winner", "stat": "ml", "half": True, "p": 0.5, "width": 0.02, "nv": "nvh1", "id": "KXNCAAMB1H-X-DUKE",

@@ -130,7 +130,27 @@ cfbs = {k: v for k, v in tri.items() if k.endswith(":cfb")}
 check(sorted(cfbs) == ["kalshi:cfb", "novig:cfb", "polymarket:cfb", "prophetx:cfb"] and all(len(v) >= 12 for v in cfbs.values()),
       "every book's CFB board has its triples: " + ", ".join(f"{k} {len(v)}" for k, v in sorted(cfbs.items())))
 check(all(c["shape"] in scan.CFB_TRIPLE_SHAPES for v in cfbs.values() for c in v)
-      and not any("1h_win" in c["shape"] for v in cfbs.values() for c in v), "each a CFB_TRIPLE_SHAPES shape; no three-way 1H winner in one")
+      and all(("1h_win" in c["shape"]) == any(L.get("tie_loses") for L in c["legs"]) for v in cfbs.values() for c in v),
+      "each a CFB_TRIPLE_SHAPES shape; a 1h_win one has the three-way leg, the others none")
+# The same day (Max, on the three-way triple for Kalshi and Polymarket: "yes"): the 1H winner with the game moneyline and
+# the team's total on those two, measured with a tied half a miss; Novig and ProphetX keep the two-way one.
+h1 = {k: sorted(c["shape"] for c in v if "_1h_ml+" in c["shape"] or "_1h_win+" in c["shape"]) for k, v in cfbs.items()}
+win, ml = ["dog_1h_win+dog_ml+dog_tt_over", "fav_1h_win+fav_ml+fav_tt_over"], ["dog_1h_ml+dog_ml+dog_tt_over", "fav_1h_ml+fav_ml+fav_tt_over"]
+check(h1 == {"kalshi:cfb": win, "polymarket:cfb": win, "novig:cfb": ml, "prophetx:cfb": ml},
+      f"Kalshi's and Polymarket's CFB boards have the three-way 1H winner triples, Novig's and ProphetX's the two-way ({h1})")
+# Novig's two-way 1H ML: a tied half voids the leg and the slip pays at the leg's fair market value (scan.NOVIG_VOID).
+# The row's joint is (1 - tie) x the joint given no tie + tie x the rest's chance in a tied game x the value; Novig's
+# rows only.
+for sport in ("cfb", "cbb"):
+    vs = [c for c in gold["runs"][f"novig:{sport}"]["rows"] if c.get("void")]
+    ok = len(vs) >= 2 and all(c["shape"].split("+")[0] in ("fav_1h_ml", "dog_1h_ml") for c in vs)
+    for c in vs:
+        v = c["void"]
+        ok = ok and abs(c["j"] - ((1 - v["tie"]) * v["j_no_tie"] + v["tie"] * v["rest"] * v["pays"])) < 1e-5 and c["j"] < v["j_no_tie"]
+        ok = ok and abs(v["pays"] - c["legs"][0]["p"]) < 1e-4 and 0.005 < v["tie"] < 0.1
+    check(ok, f"novig {sport}: {len(vs)} slips with a two-way 1H ML carry the tied half (void), their joint under the no-tie one")
+check(not any(c.get("void") for b in ("kalshi", "polymarket", "prophetx") for sp in ("cfb", "cbb") for c in gold["runs"][f"{b}:{sp}"]["rows"]),
+      "no other book's row carries it (ProphetX's rule on a tied half is not known; Kalshi's and Polymarket's leg loses)")
 for k, v in sorted(cfbs.items()):
     bad = [c["shape"] for c in v if not (len(c["legs"]) == 3 and abs(c["j"] - min(scan.tri_safe([L["p"] for L in c["legs"]], c["rs"]) * c["tri_fix"],
                                                                                 min(L["p"] for L in c["legs"]))) < 1e-5 and c.get("games"))]

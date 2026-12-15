@@ -7020,5 +7020,62 @@
    "fix": 1.022,
    "se": 0.0005
   }
+ },
+ "tie_1h": {
+  "n": 19168,
+  "ties": 707,
+  "p": 0.0369,
+  "rest": {
+   "fav_ml": 0.875,
+   "dog_ml": 1.342,
+   "fav_ml+fav_tt_over": 0.796,
+   "dog_ml+dog_tt_over": 1.295
+  },
+  "by_spread": [
+   {
+    "n": 9067,
+    "ties": 387,
+    "p": 0.0427,
+    "rest": {
+     "fav_ml": 0.951,
+     "dog_ml": 1.071,
+     "fav_ml+fav_tt_over": 0.896,
+     "dog_ml+dog_tt_over": 0.981
+    }
+   },
+   {
+    "n": 5665,
+    "ties": 242,
+    "p": 0.0427,
+    "rest": {
+     "fav_ml": 0.866,
+     "dog_ml": 1.496,
+     "fav_ml+fav_tt_over": 0.752,
+     "dog_ml+dog_tt_over": 1.55
+    }
+   },
+   {
+    "n": 2744,
+    "ties": 68,
+    "p": 0.0248,
+    "rest": {
+     "fav_ml": 0.956,
+     "dog_ml": 1.53,
+     "fav_ml+fav_tt_over": 0.744,
+     "dog_ml+dog_tt_over": 1.731
+    }
+   },
+   {
+    "n": 1692,
+    "ties": 10,
+    "p": 0.0059,
+    "rest": {
+     "fav_ml": 1.011,
+     "dog_ml": 0.0,
+     "fav_ml+fav_tt_over": 0.395,
+     "dog_ml+dog_tt_over": 0.0
+    }
+   }
+  ]
  }
 }

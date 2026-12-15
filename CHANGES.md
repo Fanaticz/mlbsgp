@@ -1,5 +1,57 @@
 # Changes
 
+## 2026-12-15 session (a tied first half: Novig's void counted in the fair value; the three-way triple for Kalshi and Polymarket)
+
+(Max, 12-15, on Novig's KENN 1H ML · Kennesaw State ML · Kennesaw State TT o23.5 at +452, fair +380, +14.9%: "Did we do
+2 different correlations? Novig 1h is 2 way. Not sure what a tie does to the SGP. Kalshi is 3 way." Asked whether to
+measure the three-way triple for Kalshi and Polymarket: "yes". On the tie, a search answer he sent: a pushed leg
+settles at its fair market value and the parlay pays the product of the legs' settled values.)
+
+Novig's rule, read on its own pages (support.novig.com "How Parlay Legs Settle" and "What is Fair Value Settlement";
+its API's settlement page): a voided leg is worth its fair market value, between 0 and 1; a void and a push are the
+same; the parlay pays its price times the product of the legs' values, and a losing leg still loses it. So a tied
+half on a two-way 1H ML does not refund the slip and does not drop the leg at a fair price: with the other legs
+winning, +452 pays 5.52 x the leg's value.
+
+- **Novig's slips with a two-way 1H ML** (`scan.cfb_candidates`' `row`, `scan.NOVIG_VOID`, `scan.tie_half`): the
+  joint was the chance all legs hit given no tied half. It is now (1 - tie) x that + tie x the chance the other legs
+  hit in a tied game x the leg's value. On CBB and CFB, the 1H ML + ML pair and the 1H ML + ML + team total triple.
+  Max's slip: +380, +14.9% becomes about +402, +10%. The row carries `void` (`tie`, `pays`, `rest`, `j_no_tie`).
+  A pair's refresh reads its r back out of `j`, and a triple's `tri_fix` carries the cut, so the minute's refresh, the
+  reprice and the pages (`refair`, `legFair.js moveJoint`) keep it with no change to them. `NOVIG_VOID=0` puts it back.
+- The leg's value on a tied half is taken as its own fair chance (what "fair market value" reads as). Novig's pages
+  do not say what a result push settles at; their examples use 0.50. `NOVIG_PUSH_FMV=0.5` pins it (Max's slip would
+  then be about +11%). **Unverified until a slip with a tied half settles.**
+- `scripts/cbb_line_correlations.py` (`ties`, `REST`): both files gain `tie_1h`: how often a half ends tied, over all
+  and by size of spread, and how often the legs beside a 1H ML hit in the tied games over how often in any game. CFB:
+  6.3% of 8,035 games; 8.7% under a 6-point spread, 7.2%, 5.2%, 2.9% past 20. CBB: 3.7%; 4.3%, 4.3%, 2.5%, 0.6%. In
+  a tied game an underdog wins more than his price says and a favourite less (CFB, under 6 points: 1.04 and 0.97; 12 to
+  20: 1.55 and 0.91). A band with under 40 tied games takes the all-games numbers.
+- **The three-way leg** (Kalshi's and Polymarket's 1H winner): Novig's two-way chance less a tied half at this game's
+  spread, off `tie_1h` (`tie_half`), in place of one number a sport (`TIE_1H`: CBB 3.4%, CFB 7.4%, the NFL's; kept for
+  when the file is missing). The leg carries `tie`; `scan_kalshi.college_again` (the refresh, ↻, Bet) reads it.
+  A close CFB game's 1H winner leg is a little lower than before, a big favourite's higher.
+- **The three-way triple** (`scan.CFB_TRIPLE_SHAPES`): `fav_1h_win+fav_ml+fav_tt_over` and `dog_1h_win+dog_ml+dog_tt_over`
+  on Kalshi's and Polymarket's CFB boards, measured with a tied half a miss: the new pairs `fav_1h_win+fav_tt_over`
+  (CFB r +0.45) and `dog_1h_win+dog_tt_over` (+0.46), fix 0.997 and 0.993 on 7,940 games. Novig and ProphetX keep the
+  two-way one. `cbb_line_correlations.json` has the shapes too (rebuilt from the games on disk, every other number as
+  it was); CBB's triples stay Novig only.
+- Not changed: ProphetX's two-way 1H ML slips are still priced given no tied half (its rule on a tied half is not
+  known). On Compare a slip Novig and ProphetX both list shows Novig's row's fair, so ProphetX's EV there is on the
+  lower one. The NBA's and NFL's two-way 1H ML slips on Novig (`game_lines.py`, `nflq1`) and a spread or total
+  landing on a whole-number line are the same kind of push and are not counted yet.
+- Fixtures: `cfb_lines.json` the new real file; `cbb_lines.json` gains `tie_1h`; golden updated (Novig's CBB and CFB
+  1H ML slips' joints, Kalshi's and Polymarket's 1H winner legs and their two new CFB triples).
+- `CLAUDE.md`: `NOVIG_VOID`, `NOVIG_PUSH_FMV`.
+
+**Checked:** `builders_snapshot_check.py` (after `--update`), `cbb_lines_check.py` (new lines: the two-way and
+three-way triples on the right books; Novig's rows' joint is the formula above, no other book's row carries it),
+`h1_ml_check.py` (the three-way leg at the game's own tied-half chance), `scanner_main_check.py`,
+`college_own_lines_check.py`, `kalshi_curve_check.py`, `leg_refresh_check.py`, `requote_price_only_check.py`,
+`leg_fair_check.py`, `leg_fair_check.js`, `h1_win_compare_check.js`, `slip_rank_check.py`, `scope_check.py`,
+py_compile: all PASS.
+**Not checked:** a live pass; a settled Novig slip with a tied half (the leg's value); whether Kalshi and Polymarket
+take the three-leg combo and what they pay.
 ## 2026-12-15 session (Compare lists bet slips as the book tabs do)
 
 (Max, 12-15, Compare's CBB tab: Clemson @ South Carolina with $250 in, "In for max", and none of his bet slips under the

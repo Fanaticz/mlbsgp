@@ -96,6 +96,9 @@ Feature switches are environment variables. With one unset, its feature is off a
   `LEG_REFRESH=0` turns that off. `LEG_STALE_S` (1200): a ↻ reads a slip's legs again, not price only, where a leg
   has had no live read (no tight book) for this long. While the Novig feed is live, legs are also priced again as soon as a run is
   done, at most every `LEG_FAST_S` (5) seconds; `LEG_FAST=0` turns that off.
+- `NOVIG_VOID=0`: Novig's college slips with a two-way 1H ML are priced given no tied half again. On unless 0: a tied
+  half voids the leg and the slip pays at the leg's fair market value, counted in the fair (`scan.tie_half`, the row's
+  `void`). `NOVIG_PUSH_FMV` (unset: the leg's own fair chance) pins the value a tied half's leg settles at, e.g. 0.5.
 - `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
