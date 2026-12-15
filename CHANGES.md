@@ -39,8 +39,8 @@ half ... resolves to Yes"), so a tied half loses the team's leg. Kalshi's board 
 ("TLSA 1H winner": Novig's two-way less `scan.TIE_1H`, 7.4% in college football), and its Bet found the slip -1.1% at
 2.09x. But the leg carries the Novig outcome its fair is worked out of (`nv`), so the Kalshi row had Novig's slip's
 id signature, and Compare showed it as Novig's slip: Kalshi's 2.09x set against the two-way fair (-101), +5.0%.
-Novig's app's own three-way 1H moneyline (Tulsa / Kennesaw St. / Tie, 2.09x with the ML in Max's picture) is not the
-market the board reads; the board's Novig slip was 1.99x.
+Max's pictures: Kalshi's app lists Tulsa / Kennesaw St. / Tie (2.09x with the ML); Novig's "1st Half Winner" is two
+outcomes (Max: "Don't see a Novig three way"), the board's Novig slip 1.99x.
 
 - `server.js nvSigs`: no `n:` signature for a Kalshi, Polymarket or ProphetX row with a `tie_loses` leg. Kalshi's 1H
   winner slip is its own line on Compare, at its own fair. ProphetX's two-way 1H ML still joins Novig's.
@@ -54,8 +54,7 @@ Checked: `node scripts/h1_win_compare_check.js` (new: nvSigs read out of server.
 `node scripts/bet_seen_check.js`, `node scripts/flag_carry_check.js`, `node scripts/compare_unders_check.js`,
 `node scripts/book_all_tab_check.js`, `node scripts/kalshi_group_check.js`, `node scripts/kalshi_group_e2e.js`,
 `node scripts/poly_adopt_e2e.js`, `node scripts/kalshi_adopt_e2e.js`, `python3 scripts/scope_check.py`, py_compile.
-Not checked: the live site; Novig's catalog (not reachable from here), so not read whether Novig's API lists the app's
-three-way 1H moneyline under another market type. A Bet refused for its price in the last 30 minutes may still show
+Not checked: the live site. A Bet refused for its price in the last 30 minutes may still show
 under Novig's slip until it ages out (`BET_SEEN_MIN`).
 ## 2026-12-15 session (three-leg CFB slips on Novig)
 
