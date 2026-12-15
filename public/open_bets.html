@@ -363,7 +363,7 @@ function card(b) {
   // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
   const right = b.done ? `<span class="ev ${b.done === "won" ? "pos" : "neg"}">${b.done === "won" ? "Won" : "Lost"} ${sd(pnlOf(b))}</span>` : b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
-  const under = b.done ? `<div class="was">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
+  const under = b.done ? `<div class="was">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet${b.guess ? " (guessed off the scans)" : ""} · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
     `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +

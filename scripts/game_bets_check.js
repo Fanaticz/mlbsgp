@@ -14,6 +14,7 @@
 //   7. My bets prices the bet off the board's row of its legs (its own book's board first)
 //   8. Pikkit's wrong team on a Novig alt line ("BUFF -13.5 · Spread", "Team Total - BUFF" for the board's North Texas
 //      -13.5 and North Texas TT o35.5, at the board's price to the cent): the same slip at the same price, not at another
+//   9. NHL: a moneyline leg by its team (the board's side is only Novig's name order); a team total worded either way
 // Expected final line: "GAME BETS CHECKS PASS"
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -75,6 +76,26 @@ const clingan = { id: 'n:c', book: 'novig', via: 'note', board: 'nba', lg: 'nba'
   legs: [{ stat: 'pts', line: 12.5, side: 'over' }, { stat: 'reb', line: 12.5, side: 'over' }] };
 ok(SB(clingan, unt) === false, '... nor a player\'s props flag (Clingan 3.66x, two hours later: the 12-15 join)');
 ok(SB(flag({ row: null, x: 3.6 }), unt) === true && SB(flag({ row: null, x: 2.71 }), unt) === false, '6. a note with no row: the old rule (the price within 3%)');
+
+// ---- 9. NHL (Max, 12-15: "CAR · Moneyline · Under 1.5 · Team Total" left with no fair value kept): Novig's NHL game row
+// names each moneyline leg's team, its side only which of Novig's two names it was (scan.py nhl_game_legs) ----
+const NHL = 'lg-nhl';
+const nrow = (names, a, h) => ({ _id: hex24(BETAT, 9), type: 'parlay', institution_id: 'inst-nv', odds: 4.3, is_sgp: true, status: 'PLACED', amount: 200, profit: null,
+  picks: names.map(n => ({ pick_name: n, pick_context: [{ type: 'string', value: a }, { type: 'string', value: h }, { type: 'time', value: new Date(START).toISOString() }], linking_context: { league: NHL, event: 'nhl-ev' } })) });
+const nhlRead = rows => BE.readPikkit(rows, { books: { 'inst-nv': 'Novig' }, leagues: { [NHL]: 'NHL' } }).bets;
+const [car] = nhlRead([nrow(['CAR · Moneyline', 'Under 1.5 · Team Total - NJ'], 'CAR', 'NJ')]);
+const NL = (stat, team, line, side, text) => ({ stat, team, line, side, text });
+const nj = (mlTeam, mlSide) => ({ player: 'CAR @ NJ', legs: [NL('win', mlTeam, null, mlSide, mlTeam + ' ML'), NL('tt', 'NJ', 1.5, 'under', 'NJ team total Under 1.5')] });
+ok(car && car.lg === 'nhl', 'Pikkit\'s NHL bet read as NHL');
+ok(S(nj('CAR', 'over'), car.legs) === true, '9. CAR ML · NJ team total u1.5 is Pikkit\'s CAR · Moneyline · Under 1.5 · Team Total - NJ');
+ok(S(nj('CAR', 'under'), car.legs) === true, '... with CAR the second of Novig\'s names (its side "under")');
+ok(S(nj('NJ', 'under'), car.legs) === false && S(nj('NJ', 'over'), car.legs) === false, '... and NJ ML is not, either side');
+const [la] = nhlRead([nrow(['LA · Moneyline', 'Under 2.5 · SEA Team Total'], 'SEA', 'LA')]);
+ok(S({ player: 'SEA @ LA', legs: [NL('win', 'LA', null, 'under', 'LA ML'), NL('tt', 'SEA', 2.5, 'under', 'SEA team total Under 2.5')] }, la.legs) === true, '... and "Under 2.5 · SEA Team Total" (the team before the words)');
+const [more] = BE.readPikkit([{ _id: hex24(BETAT, 10), type: 'parlay', institution_id: 'inst-nv', odds: 5.2, is_sgp: true, status: 'PLACED', amount: 94, profit: null,
+  picks: ['MORE · Moneyline', 'MORE · 1st Half Moneyline'].map(n => ({ pick_name: n, pick_context: [{ type: 'string', value: 'MORE' }, { type: 'string', value: 'IND' }, { type: 'time', value: new Date(START).toISOString() }], linking_context: { league: 'lg-cbb', event: 'cbb-ev' } })) }],
+  { books: { 'inst-nv': 'Novig' }, leagues: { 'lg-cbb': 'NCAAB' } }).bets;
+ok(S({ player: 'Morehead St @ Indiana', legs: [L('ml', 'Morehead St', 0), L('ml', 'Morehead St', 0, 'over', true)] }, more.legs) === true, '... a CBB moneyline with its first half\'s');
 
 // ---- My bets: Pikkit's bet priced off the board's row of its legs ("Can't price" before) ----
 BOARDS.set('cfb:novig', { rows: new Map([['a', Object.assign({ key: 'a', at: 1 }, brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -13.5)]))], ['b', Object.assign({ key: 'b', at: 1 }, nt)]]) });

@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-15 session (open bets with no fair value kept: matched to the scans by bet time and odds)
+
+(Max, 12-15, a My bets screenshot of seven open bets marked "no fair value kept when bet": Novig's CAR · Moneyline ·
+Under 1.5 · Team Total and LA · Moneyline · Under 2.5 · Team Total (NHL), three Morehead St moneyline / 1H moneyline
+slips (CBB), and his Kalshi Murray + Jokić Usage swap: "Unmatched bets. Can you guess when I placed them? Match with
+closest bet on database", "Can also match by time", "Combo of bet time and odds".) The server log had said
+"4 bet(s) looked up in the scans' readings: 0 found" every few minutes all afternoon.
+
+- Why: `server.js nvLedgerFill` matched a Pikkit bet with no sig to the database's slips by `nvLegOrder` (stat, line,
+  side) and the players. A game-line bet from Pikkit has none of the board's stats ("CAR · Moneyline" against the NHL
+  row's `win`), so no slip was found. A Kalshi position bought in Kalshi's app (or by a Bet that logged no fair) is not
+  in the ledger at all, and nothing looked it up.
+- Game lines: a bet of a game's lines (NBA, NHL, CBB, CFB, every leg a Pikkit pick) is matched to the day's game slips
+  by the slip's row, as My bets and the flags already match them (`nvGameSlipSame`). `scanDb.slipsOn` now returns the
+  row of a game's slip ("Away @ Home"). A slip matched only with its teams left out (Pikkit's wrong team on an alt line)
+  is taken only at readings within 3% of the bet's price.
+- NHL moneyline legs: Novig's NHL game row names the team picked and gives its side only as which of Novig's two names
+  it was (`scan.py nhl_game_legs`), so a home team's "NJ ML" read as the other team (`nvRowGameLeg`: a `win` leg worded
+  "TEAM ML" is that team, whatever its side). Pikkit's team total worded "Under 2.5 · SEA Team Total" is read too
+  (`nvPkGameLeg`).
+- The guess: where no reading falls in the six hours before the bet (as before), the slip's reading up to its start
+  nearest the bet in time and price together is taken, 3% off the bet's price (its quote before or after Novig's fee)
+  weighed as an hour. Kept as `p0guess` on the bet; My bets says "(guessed off the scans)" beside "when bet".
+- Every bet with no fair value in the last five days is looked up once more (`fillv` 3: its 15 tries and done mark
+  put back).
+- Kalshi positions (`nvKposGuess`): Kalshi doesn't say when a position was bought, so the first time the server saw it
+  stands for the time (the latest it can have been). Its row's readings (by the board's key) up to then, the nearest in
+  price (contracts over cost, with and without the fee) and time by the same weighing. Read in the background and kept
+  a ticker; a miss is asked again after ten minutes.
+
+Checked: `node scripts/ledger_fill_check.js` (new: an NHL Pikkit bet found by its row, the guess by time and price, a
+reading in the six hours still taken as before, a bet past its tries looked up again, Pikkit's wrong team only at the
+price), `node scripts/game_bets_check.js` (new case 9: NHL moneyline by its team either side, both team-total wordings,
+a CBB moneyline with its 1H), `bet_books_e2e`, `open_bets_live_check`, `pikkit_sync_check`, `pk_game_lines_check`,
+`soccer_bets_check`, `swap_bets_check`, `kalshi_file_bet_check`, `compare_file_bet_check`, `kalshi_group_check`,
+`fetch_pm_check`.
+Not checked: the real database and Pikkit's real words for an NHL team total (the screenshot cuts it at "Te..."; both
+"Team Total - LA" and "LA Team Total" are read). Whether the Murray + Jokić position's slip has readings under its
+board's key is not known from here: if its row came from another board, or was never scanned, it stays unmatched.
+
 ## 2026-12-15 session (two-player bets on Compare: once, the right way round, in words, with a fair value)
 
 (Max, 12-15, "Fix this", two Compare screenshots, Nuggets @ Trail Blazers: his Usage swap bets, $249.89 on Kalshi at +1637

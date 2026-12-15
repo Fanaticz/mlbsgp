@@ -3604,6 +3604,29 @@ const nvKposStale = acct => { if (!acct || acct.owner) { NV_KPOS_GEN++; NV_KPOS.
 // A read already under way that began before the latest bet is waited out and the account read again: the page's
 // read 2.5 s after a bet joined it, got the list from before the bet and showed "Nothing in yet" for a minute
 // (Max, 12-4, Compare after a Kalshi Bet: "This takes a while to sync").
+// A Kalshi position with no fair value kept when bought (bought in Kalshi's app, or by a Bet that logged none: Max,
+// 12-15, his Murray + Jokić combo, "no fair value kept when bet": "Can you guess when I placed them? Match with closest
+// bet on database ... Combo of bet time and odds"). Kalshi does not say when a position was bought: the first time this
+// server saw it is the latest it can have been. Of its slip's readings in the database (its row's, by the board's key)
+// up to then, the one nearest in price (what it cost a contract, with and without the fee) and time together, 3% off
+// weighed as an hour. Read in the background, kept a ticker; a miss is asked again after 10 minutes.
+const NV_KSEEN = new Map(), NV_KGUESS = new Map();   // ticker -> first seen (ms); ticker -> { p, at } | { miss: ms }
+function nvKposGuess(h, league, row) {
+  if (!NV_KSEEN.has(h.ticker)) NV_KSEEN.set(h.ticker, Date.now());
+  const g = NV_KGUESS.get(h.ticker);
+  if (g && g.p > 0) return g.p;
+  if (!SCAN_DB.on || !row || !row.key || !league || (g && (g.busy || Date.now() - g.miss < 10 * 60000))) return null;
+  NV_KGUESS.set(h.ticker, { busy: true });
+  const seen = NV_KSEEN.get(h.ticker), n = Math.abs(Number(h.contracts)), xs = [h.cost, h.cost + (Number(h.fees) || 0)].filter(c => c > 0 && n > 0).map(c => n / c);
+  const sig = nvBookOf(league) + ':' + league + ':' + row.key, starts = Number(row.starts) > 0 ? Number(row.starts) : seen;
+  SCAN_DB.readings([sig], Math.min(seen, starts) - 2 * 86400000, Math.min(seen + 5 * 60000, starts)).then(list => {
+    const off = o => (o.x > 1 && xs.length ? Math.min(...xs.map(v => Math.abs(Math.log(o.x / v)))) / 0.03 : 3) + Math.abs(seen - o.at) / 3600000;
+    const best = list.filter(o => o.p > 0 && o.p < 1).sort((a, b) => off(a) - off(b))[0];
+    NV_KGUESS.set(h.ticker, best ? { p: best.p, at: best.at, x: best.x || null } : { miss: Date.now() });
+    if (best) console.log('[ledger] Kalshi ' + h.ticker + ': no fair value kept when bought; taken from the scans at ' + new Date(best.at).toISOString() + ' (' + (best.x || '?') + 'x)');
+  }, () => NV_KGUESS.set(h.ticker, { miss: Date.now() }));
+  return null;
+}
 function nvKposRead(acct) {
   const mem = !!acct && !acct.owner, P0 = nvKposOf(acct), cur = mem ? P0.gen : NV_KPOS_GEN;
   if (Date.now() - P0.at < 60 * 1000) return Promise.resolve();
@@ -4102,7 +4125,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       items.push({ id: 'k:' + h.ticker, book: 'kalshi', ticker: h.ticker, board: league, row, live: !!seen, was: nvLegsWhenBet(kept.length ? kept : nvLegsOfRow(log && log.row)), close: nvCloseOf(kept),
         player: row ? row.player : '', team: row ? row.team || '' : '', label: row ? row.label : nvKposWords(h) || h.title || h.ticker, title: h.title || '',
         starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || (kept.map(b => Number(b.starts)).find(v => v > 0) || null), in: h.cost + fees, fees, pays: Math.abs(h.contracts), no: h.contracts < 0,
-        p0: wsum > 0 ? was.reduce((t, b) => t + (b.p ? b.p * b.stake : 0), 0) / wsum : null,
+        p0: wsum > 0 ? was.reduce((t, b) => t + (b.p ? b.p * b.stake : 0), 0) / wsum : nvKposGuess(h, league, row), guess: !(wsum > 0) && (NV_KGUESS.get(h.ticker) || {}).p > 0 ? true : undefined,
         legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; if (t[0] === 'KXNBA2D') return L.side === 'no' ? 'no double-double' : 'double-double'; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
     }
   }
@@ -4182,7 +4205,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
       items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, pic: !!b.pic, pk: b.src === 'pikkit', board: (seen && seen.league) || b.board || '', row, live: !!seen, was: null, close: nvCloseOf([b]),
         player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, guess: b.p0 > 0 && b.p0guess ? true : undefined, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
     }
   }
   // The ledger's own "I bet" notes on Novig and ProphetX that this device did not send (Max, 12-8: "i only see 3
@@ -4252,7 +4275,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
       ? `not counted: at this fair value the bet would be ${Math.round(100 * (p * it.pays / it.in - 1))}% above fair. A price over twice the fair payout means the fair value is wrong (a mismatched market or a stale line), as on the scanner` : null;
     const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
-      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
+      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, guess: it.guess, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       // A game that is over, its legs' numbers read off the box score while the book has not settled the bet yet
       // (Max, 12-3: "A lot are settled"): 'won' or 'lost' as the box score has it, and the legs' numbers.
@@ -4768,7 +4791,11 @@ function nvRowGame(row) {
 }
 function nvRowGameLeg(G, L) {
   if (!L) return null;
-  const st = String(L.stat || ''), h = L.half ? 'h1' : '', ln = Number(L.line), under = L.side === 'under' || L.yes === false;
+  const st = String(L.stat || ''), h = L.half ? 'h1' : '', ln = Number(L.line);
+  // (an NHL moneyline leg, "CAR ML": its team is the side picked, and its side only says which of Novig's two names it
+  // was, scan.py nhl_game_legs, so the home team's read "under": not the other team. Max, 12-15, unmatched NHL bets)
+  const named = st === 'win' && L.yes === undefined && L.team && String(L.text || '').trim() === L.team + ' ML';
+  const under = !named && (L.side === 'under' || L.yes === false);
   const other = t => (t === G.away ? G.home : G.away);
   if ((st === 'tot' || st === 'over' || st === 'total') && Number.isFinite(ln)) return h + 'tot||' + Math.abs(ln) + (under ? '~n' : '');
   if (!L.team || ![G.away, G.home].includes(L.team)) return null;
@@ -4784,6 +4811,8 @@ function nvPkGameLeg(L) {
   const h = /\b(1st half|first half|1h)\b/i.test(t) ? 'h1' : '';
   let m;
   if ((m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\bteam total\b\s*-?\s*([A-Z][A-Z0-9&]{1,5})\s*$/i))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
+  // (the team before the words, "Under 1.5 · LA Team Total": as NHL's may be worded)
+  if ((m = t.match(/^([Oo]ver|[Uu]nder)\s+(?:1st [Hh]alf\s+)?(\d+(?:\.\d+)?)\s*·\s*([A-Z][A-Z0-9&]{1,5})\s+[Tt]eam [Tt]otal\b/))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
   if (!/team total/i.test(t) && (m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\btotal\b/i))) return { k: h + 'tot', ln: Number(m[2]), no: /^u/i.test(m[1]) };
   if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s+([+-]\d+(?:\.\d+)?)\s*·.*\b(spread|handicap)\b/i))) return { k: h + 'cov', code: m[1].toUpperCase(), ln: Number(m[2]) };
   if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s*·.*\b(moneyline|winner)\b/i))) return { k: h + 'ml', code: m[1].toUpperCase() };
@@ -5615,6 +5644,10 @@ async function nvLedgerFill() {
   // "Yes. All sorts") is looked up too, for that alone, every few minutes for its first hour or until one is found:
   // its close waits for its game.
   const isDone = b => b.starts + 3600000 < now;
+  // (12-15, Max, seven open bets with "no fair value kept when bet": "Can you guess when I placed them? Match with closest
+  // bet on database ... Combo of bet time and odds". A bet with no fair value is looked up once more by the rules below,
+  // its tries and its done mark put back: fillv 3.)
+  for (const b of Object.values(nvLb().ledger)) if (b && b.fillv !== 3 && !(b.p0 > 0) && b.starts > now - 5 * 86400000) { b.fillv = 3; b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }
   const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
     : !b.res && !(b.p0 > 0) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
@@ -5623,14 +5656,15 @@ async function nvLedgerFill() {
   try {
     const sigsOf = b => [nvBetSig(b), b.key && b.board ? nvBookOf(b.board) + ':' + b.board + ':' + b.key : ''].filter(Boolean);
     const sigs = [...new Set(want.flatMap(sigsOf))];
-    const from = Math.min(...want.map(b => Math.min(b.at, b.starts))) - 6 * 3600000, to = Math.max(...want.map(b => isDone(b) ? b.starts : Math.min(b.starts, b.at + 5 * 60000)));
+    // (to the start: a reading after the bet's time is a guess at it too, by its price: below)
+    const from = Math.min(...want.map(b => Math.min(b.at, b.starts))) - 6 * 3600000, to = Math.max(...want.map(b => Math.min(b.starts, now)));
     const all = sigs.length ? await SCAN_DB.readings(sigs, from, to) : [];
     const bySig = new Map(), bySlip = new Map();
     for (const o of all) { (bySig.get(o.sig) || bySig.set(o.sig, []).get(o.sig)).push(o); }
     // the bets no sig found: the day's slips of their leagues, matched by the legs and the players (a Pikkit or export
     // bet of a game line, a two-player slip, an NFL slip: kept under its board's key, which the bet does not have)
     const lost = want.filter(b => !sigsOf(b).some(k => bySig.has(k)) && Array.isArray(b.legs) && b.legs.length);
-    const slipOf = new Map(), slipLegs = new Map();
+    const slipOf = new Map(), slipLegs = new Map(), byPrice = new Set();   // byPrice: a slip matched with its teams left out, taken only at the bet's price
     if (lost.length) {
       const days = [...new Set(lost.map(b => nvEtDay(b.starts)))], lgs = [...new Set(lost.map(b => b.lg).filter(Boolean))];
       const slips = await SCAN_DB.slipsOn(days, lgs);
@@ -5642,6 +5676,14 @@ async function nvLedgerFill() {
         // a slip naming players: every one of them is the bet's; a slip of game lines only: taken only where it is the one such slip with these legs
         let hits = same.filter(s => { const theirs = nvNamesOf(s); return theirs.size > 0 && [...theirs].every(n => mine.has(n)); });
         if (!hits.length) { const games = same.filter(s => nvNamesOf(s).size === 0); hits = new Set(games.map(s => s.sig)).size === 1 ? games : []; }
+        // A game's lines from Pikkit ("CAR · Moneyline", "Under 2.5 · Team Total - LA", "MORE · 1st Half Moneyline"):
+        // by the slip's row, as My bets and the flags match them (nvGameSlipSame), every book's slip of those legs.
+        if (!hits.length && NV_GAME_LG.has(b.lg) && b.legs.every(L => L && L.pick)) {
+          const g = slips.filter(s => s.day === d && s.lg === b.lg && s.row && nvGameSlipSame(s.row, b.legs));
+          const sure = g.filter(s => nvGameSlipSame(s.row, b.legs) === true);
+          hits = sure.length ? sure : g;
+          if (!sure.length) for (const s of g) byPrice.add(s.id);
+        }
         if (hits.length) { slipOf.set(b.id, hits.map(s => s.id)); for (const s of hits) slipLegs.set(s.id, s.legs); }
       }
       const ids = [...new Set([...slipOf.values()].flat())];
@@ -5650,7 +5692,8 @@ async function nvLedgerFill() {
     let n = 0, got = 0;
     for (const b of want) {
       const obs = [...sigsOf(b).flatMap(k => bySig.get(k) || []), ...(slipOf.get(b.id) || []).flatMap(id => bySlip.get(id) || [])]
-        .filter(o => o.p > 0 && o.p < 1 && (Math.abs(o.at - b.starts) < 12 * 3600000 || (o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)));   // (an NFL bet is made days before)
+        .filter(o => o.p > 0 && o.p < 1 && (Math.abs(o.at - b.starts) < 12 * 3600000 || (o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)))   // (an NFL bet is made days before)
+        .filter(o => !byPrice.has(o.slip) || nvNearX(o.x, b));
       const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
       // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip)
       const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip); const ord = sl ? nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
@@ -5660,10 +5703,19 @@ async function nvLedgerFill() {
         b.closeScan = { p: pre.p, x: pre.x || null, at: pre.at, board: pre.board, legs: legsP(pre) || undefined };
         if (!b.close || b.close.src === 'scan') b.close = { p: pre.p, at: pre.at, x: pre.x || null, src: 'scan', legs: legsP(pre) || undefined };
       }
-      // when bet: the reading nearest before it (a Pikkit bet's time is when Pikkit saw it, seconds to minutes after: close enough)
-      const at0 = mine(obs.filter(o => o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)).sort((p, q) => q.at - p.at)[0];
+      // when bet: the reading nearest before it (a Pikkit bet's time is when Pikkit saw it, seconds to minutes after: close enough).
+      // With none there, a guess at when it was bet (Max, 12-15: "Combo of bet time and odds"): of the slip's readings
+      // before its start, the one nearest the bet in time and in price together, 3% off the bet's price weighed as an hour.
+      let at0 = mine(obs.filter(o => o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)).sort((p, q) => q.at - p.at)[0];
+      let guess = false;
+      if (!at0) {
+        const xs = [b.x, b.rawX].filter(v => v > 1);
+        const off = o => (o.x > 1 && xs.length ? Math.min(...xs.map(v => Math.abs(Math.log(o.x / v)))) / 0.03 : 3) + Math.abs(o.at - b.at) / 3600000;
+        at0 = mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => off(p) - off(q))[0];
+        guess = !!at0;
+      }
       if (at0) {
-        if (!(b.p0 > 0) || b.p0src === 'scan') { b.p0 = at0.p; b.p0at = at0.at; b.p0src = 'scan'; }
+        if (!(b.p0 > 0) || b.p0src === 'scan') { b.p0 = at0.p; b.p0at = at0.at; b.p0src = 'scan'; if (guess) b.p0guess = true; else delete b.p0guess; }
         const lp = legsP(at0);
         if (lp && Array.isArray(b.legs)) b.legs.forEach((L, i) => { if (!(L.p > 0) && lp[i]) { L.p = lp[i]; L.psrc = 'scan'; } });
         if (!b.r && Number.isFinite(at0.r)) b.r = at0.r;
