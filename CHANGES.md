@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-15 session ("I bet ✓" stays once Pikkit's dollars are in)
+
+(Max, 12-15, screenshots of Julian Champagnie's 10+ PTS · 3+ 3PM on Compare and My bets: "Says not kept but pretty
+sure I hit I bet when I bet it earlier".)
+
+The flag was kept. Pikkit's sync had found the bet and given the flag its dollars ("In: $260 at +160 · Novig · 2 bets"
+on Compare, the $250 bet on My bets). But Compare's button read the flags with `utils/fmt.js flagsOn`, which leaves out
+a flag that has dollars, so the button went back to plain "I bet" as soon as Pikkit filled it in. The book tabs kept
+"I bet ✓" only where the flag was made on that tab's own row.
+
+- `public/utils/fmt.js flagsAll`: every "I bet" flag on a slip, with Pikkit's dollars or not. `flagsOn` (flags with no
+  dollars yet, for "In: ✓ flagged · $ from Pikkit" and the card's check) is unchanged.
+- `public/best.html flagged`, `note`: the button's ✓ and its undo read `flagsAll`.
+- `public/nba_scan.html`: the Novig and ProphetX "I bet" button's ✓, and its undo, take a flag made on Compare or another
+  tab with dollars on it too.
+
+Checked: `node scripts/flag_carry_check.js` (new step 5b: a flag Compare made, given $250 by Pikkit's sync, reads
+"I bet ✓" on Compare and the ProphetX tab; it fails on the old pages with the button "I bet" and "In: $250", as in Max's
+screenshot), `node scripts/notes_sync_check.js`, `node scripts/bet_books_e2e.js`: all PASS.
+Not checked: Max's own phone and the live server.
+
 ## 2026-12-15 session (Usage swap kept past the +700 cap)
 
 - Max, 12-15, a little after the Usage swap went on Kalshi and ProphetX: "Still don't see it priced", with Novig's

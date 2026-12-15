@@ -28,6 +28,7 @@ const OLD4 = Object.assign({}, TAB, { key: 'nv3', player: 'Cason Wallace', id: '
 const BEST = { board: 'nba', key: 'nv1', player: 'Aaron Wiggins', team: 'OKC', label: '14+ PTS · 4+ REB', j: 1.12 / 4.6, r: 0.3, fair: 311, starts,
   at: now / 1000, build: 'player', legs, books: { novig: { x: 4.6, at: now, board: 'nba', key: 'nv1' }, kalshi: { x: 4.0, at: now, board: 'kalshinbaall', key: 'kk1' } } };
 const DELS = [];
+let SYNC = {};   // the dollars Pikkit's sync gave a note (kalshi-positions' `synced`), by its id
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -39,7 +40,7 @@ const srv = http.createServer((req, res) => {
     started: now - 60e3, finished: now - 30e3, stopped: 0, total: 1, done: 1, rows: u.searchParams.get('league') === 'nba' ? [TAB, OLD2, OLD4] : u.searchParams.get('league') === 'pxnba' ? [PXR] : [], out: 0, events: [], why: {}, oldH: 3 });
   if (u.pathname === '/api/nba/best') return json({ sport: u.searchParams.get('sport'), now, books: ['novig', 'kalshi', 'polymarket', 'prophetx'], status: [],
     rows: u.searchParams.get('sport') === 'nba' ? [BEST] : [] });
-  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: {}, at: now, now });
+  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: SYNC, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
   if (u.pathname.startsWith('/api/')) return json({});
   const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/best.html' : u.pathname));
@@ -131,6 +132,17 @@ const srv = http.createServer((req, res) => {
     fl = await flags(c);
     ok(fl.length === 1 && fl[0].key === 'nv1' && fl[0].board === 'nba', 'Compare flags the best book\'s row (Novig nba/nv1): ' + JSON.stringify(fl.map(b => [b.board, b.key])));
     await c.close();
+    // 5b. Pikkit's sync gives the flag its dollars: the button stays "I bet ✓" on Compare and both tabs (Max, 12-15:
+    // "Says not kept but pretty sure I hit I bet when I bet it earlier": Compare's went back to plain "I bet")
+    SYNC = { [fl[0].id]: { stake: 250, x: 2.61, book: 'novig' } };
+    c = await cmp(); await c.waitForFunction(() => /\$250/.test((document.querySelector('.slip[data-k] .mine') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    s = await cmpState(c);
+    ok(s.btn === 'I bet ✓' && /\$250/.test(s.mine), 'Compare: a flag with Pikkit\'s dollars still reads "I bet ✓": ' + JSON.stringify(s));
+    await c.close();
+    x = await tab('?px=1'); s = await tabState(x);
+    ok(s.btn === 'I bet ✓', 'the ProphetX tab: the same: ' + JSON.stringify(s));
+    await x.close();
+    SYNC = {};
     t = await tab(); s = await tabState(t);
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the tab shows Compare\'s flag: ' + JSON.stringify(s));
     await t.click('#sheet [data-nadd]'); await t.waitForTimeout(400);

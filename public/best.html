@@ -1227,7 +1227,7 @@ async function pushDiscord(k) {
 // it (it was the best book's key alone, and the row's "In:" line counted only notes with dollars: Max, 12-8, a slip
 // flagged on the Novig tab showed "Bet ✓" here and nothing on the row). A new one is made on the best book's row.
 const flagKey = (c, best) => { const e = c.books && c.books[best.b]; return String((e && e.key) || c.key || ""); };
-const flagged = c => flagsOn(myBets(), c).length > 0;
+const flagged = c => flagsAll(myBets(), c).length > 0;   // (a flag Pikkit gave dollars still counts: flagsAll)
 function note(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best) return;
@@ -1235,7 +1235,7 @@ function note(k) {
     let list = [];
     try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
     if (!Array.isArray(list)) list = [];
-    const gone = flagsOn(list, c);
+    const gone = flagsAll(list, c);
     try { localStorage.setItem(BETSLS, JSON.stringify(list.filter(b => !gone.includes(b)))); } catch (_) {}
     for (const b of gone) noteGone(b.id);
     for (const b of gone) fetch("/api/nba/bet-ledger", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ del: String(b.id) }) }).catch(() => {});

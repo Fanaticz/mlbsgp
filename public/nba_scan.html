@@ -1406,7 +1406,7 @@ function nslip(c, on, last, lo) {
       ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
       `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : amt > 0 ? `Bet $${amt.toLocaleString()}` : "Bet a typed $"} at ${ax(c.slip_x)}</button>`;
   } else if (!pm) {
-    const done = mine.length || flags.length;
+    const done = mine.length || flagsAll(liveBets(), c).length;   // (a flag made on Compare or another tab, Pikkit's dollars on it or not)
     ibet = `<button type="button" class="kb note${done ? " done" : ""}" data-nadd="${esc(rk(c))}" data-verb="I bet" title="${done ? "Flagged as bet: Pikkit's sync gives it its dollars and price. Press again to take the flag off." : `Flags this slip as bet on ${book} now: the time, the price and the fair value shown, no dollars (it places nothing). Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price.`}">${done ? "I bet ✓" : "I bet"}</button>`;
     if (stale(c)) primary = rescanFirst(c);
     else {
@@ -2641,7 +2641,7 @@ function wire(root) {
       if (!c) return;
       if (!box) {
         document.activeElement.blur();   // (the pressed button sits in a .betform: a focused one holds the rows still)
-        const had = liveBets().filter(x => x.key === c.key).concat(flagsOn(liveBets(), c).filter(x => x.key !== c.key));   // (the slip's flag made on Compare or another book's tab too)
+        const had = liveBets().filter(x => x.key === c.key).concat(flagsAll(liveBets(), c).filter(x => x.key !== c.key));   // (the slip's flag made on Compare or another book's tab too)
         if (had.length) { had.forEach(x => bets({ del: x.id })); return; }
         return bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: 0, flag: true, x: c.slip_x, fair: c.fair, starts: c.starts, row: c } });
       }

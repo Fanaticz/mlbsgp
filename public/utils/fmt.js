@@ -250,6 +250,10 @@ const notesOn = (list, c) => (Array.isArray(list) ? list : []).filter(b => noteO
 // The "I bet" flags on a slip (Max, 12-8: "\"I bet this\" flag not carrying over to compare"): its notes flagged with
 // no dollars yet. A flag is the slip's, not a book's: it shows on Compare and on every book's tab that lists the slip.
 const flagsOn = (list, c) => notesOn(list, c).filter(b => b.flag && !(b.stake > 0));
+// Every "I bet" flag on a slip, with Pikkit's dollars or not, for the button's ✓ and its undo. Pikkit's sync gives a
+// flag its dollars, and flagsOn then leaves it out: the button went back to plain "I bet" on Compare while the line
+// under it said what was in (Max, 12-15: "Says not kept but pretty sure I hit I bet when I bet it earlier").
+const flagsAll = (list, c) => notesOn(list, c).filter(b => b.flag);
 // What is in on a flagged slip, under its legs (Pikkit's sync brings the dollars, and the book it was bet on).
 // Is any slip of a card's flagged with no dollars yet (moneyText's flag)? list: the device's notes; cs: the card's slips.
 // (the flags are picked out first: with none, which is most redraws, no slip is read)
