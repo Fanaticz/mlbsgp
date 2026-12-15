@@ -48,7 +48,8 @@ def main():
     for book in ("novig", "prophetx", "kalshi", "polymarket"):
         for sport in ("cbb", "cfb"):
             rows = [c for c in S.run(book, sport)["rows"] if any(("1H ML" in L["text"] or "1H winner" in L["text"]) for L in c["legs"])
-                    and any(L["text"].endswith(" ML") and "1H" not in L["text"] for L in c["legs"])]
+                    and any(L["text"].endswith(" ML") and "1H" not in L["text"] for L in c["legs"])
+                    and len(c["legs"]) == 2]   # the pairs; CFB's 1H ML + ML + team total triples (12-15) are cbb_lines_check's
             three = book in ("kalshi", "polymarket")
             if (book, sport) == ("prophetx", "cbb"):   # ProphetX's CBB first half off since 12-15 (scan.COLLEGE_DROP): none
                 check(not rows, f"{book} {sport}: no first-half slips (off since 12-15)")

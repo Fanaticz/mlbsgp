@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-15 session (CFB's measured correlations are in: pairs and three-leg slips priced off real games)
+
+(Max, 12-15: "Add CFB 3 leg correlations and builds") The builds went in this morning (the entry below); what was
+missing was the numbers. They were waiting on the daily job because ESPN could not be reached then. It can now, so
+`scripts/cbb_line_correlations.py --sport cfb --fetch 2019 ... 2027` was run here and its two files committed as the
+script wrote them (not hand-edited; the daily job adds new games from here).
+
+- `public/data/cfb_game_lines.json`: 8,273 FBS finals, 2018-08-25 to 2026-12-12. `public/data/cfb_line_correlations.json`:
+  8,035 of them with a closing spread, total and halftime score; 39 pair shapes and all 16 three-leg shapes, each
+  triple on 7,440 to 7,880 games. 1H spread = 0.599 x spread, 1H total = 0.524 x total.
+- The triples' fix (what the copula on the three pair r's misses) is small: 0.989 to 1.023. The largest are a spread
+  with the game total and a team total (1.012 to 1.023), as in CBB.
+- With the file there, `scan.cfb_candidates` prices every CFB board's pairs and triples off it (`scan.CFB_LINES`), no
+  code change. The first-half triples, not made without the file, are made now. CFB is not CBB: both team totals
+  Under is r +0.04 in CFB (CBB +0.35; this morning's stand-in was CBB's), a favourite's cover with the Over +0.12
+  (CBB -0.03), a 1H ML with the game's ML 0.72 (CBB 0.66).
+- `scripts/fixtures/builders/cfb_lines.json`: the stand-in swapped for a frozen copy of the real file; golden updated
+  (the CFB boards' r's and joints; Novig's and ProphetX's CFB boards gain the two triples with a two-way 1H ML: 26 on
+  the made-up game, two spread rungs each; Kalshi's and Polymarket's 24, their 1H winner is three-way).
+- `scripts/h1_ml_check.py`: its count of 1H ML + ML slips takes the pairs only, now that a triple has those two legs.
+
+**Checked:** `builders_snapshot_check.py` (after `--update`), `cbb_lines_check.py`, `h1_ml_check.py`,
+`scanner_main_check.py`, `college_own_lines_check.py`, `kalshi_curve_check.py`, `leg_refresh_check.py`,
+`requote_price_only_check.py`, `slip_rank_check.py`, `leg_fair_check.js`, `scope_check.py`, py_compile: all PASS.
+`rules_check.py` fails on ProphetX NHL's builders list, the same before this change.
+**Not checked:** a live pass. Whether Kalshi, Polymarket and ProphetX take three-leg college combos and what they
+pay is still unverified. ESPN's closing lines were taken as given, not checked against another source.
 ## 2026-12-15 session (Maxed tag toned down)
 
 Max, 12-15: "Maxed tag too harsh" (screenshot of Compare's Newest feed on his phone). The red boxed "Maxed" on a
