@@ -236,7 +236,8 @@
   body.nobets .row.has { box-shadow:none; }
   .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
-  .tag.mx { margin:0 5px 0 0; border-color:var(--neg); color:var(--neg); }   /* Newest: his name is maxed */
+  .tag.mx { margin:0; border:none; padding:0; color:var(--muted); font-weight:500; }   /* Newest: his name is maxed, said quietly (Max, 12-15: "Maxed tag too harsh") */
+  .tag.mx::after { content:" · "; }
   .fnew { color:var(--accent); }
   .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
@@ -2300,7 +2301,7 @@ const feedDraw = f => { FEEDSUB.set(rk(f.c), feedTag(f.grp, f.c)); FEEDWHO.set(r
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
   const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]), t = foundAt(c);
-  return (mx ? `<span class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">Maxed</span>` : "") +
+  return (mx ? `<small class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">maxed</small>` : "") +
     (t ? `<small class="fnew" title="${c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : "");
 }
 function render() {

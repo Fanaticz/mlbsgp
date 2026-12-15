@@ -102,7 +102,8 @@
   .pc .best.stale { opacity:.6; font-weight:600; }
   .pc .best small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
-  .tag.mx { border:1px solid var(--neg); color:var(--neg); border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-right:5px; }   /* Newest: his name is maxed */
+  .tag.mx { color:var(--muted); font-weight:500; }   /* Newest: his name is maxed, said quietly (Max, 12-15: "Maxed tag too harsh") */
+  .tag.mx::after { content:" · "; }
   .fnew { color:var(--accent); }
   .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
@@ -997,7 +998,7 @@ function feedDraw(el, list, low, FOCUS) {
   for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)
   for (const f of items) {
     const t = foundAt(f.c);
-    FEEDSUB.set(rk(f.c), (feedMaxed(f.c, f.d) ? `<span class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">Maxed</span>` : "") +
+    FEEDSUB.set(rk(f.c), (feedMaxed(f.c, f.d) ? `<small class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">maxed</small>` : "") +
       (t ? `<small class="fnew" title="${f.c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : ""));
   }
   if (DESK()) { const keys = new Set(items.map(f => rk(f.c))); if (!SEL || !keys.has(SEL)) SEL = items.length ? rk(items[0].c) : null; }

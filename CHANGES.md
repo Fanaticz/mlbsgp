@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-15 session (Maxed tag toned down)
+
+Max, 12-15: "Maxed tag too harsh" (screenshot of Compare's Newest feed on his phone). The red boxed "Maxed" on a
+maxed name's slips is now a plain grey "maxed ·" in the same small type as "new 9m ago" after it, on every book tab
+and on Compare (one look on all tabs). What it means and when it shows are unchanged.
+
+- `public/nba_scan.html`: `.tag.mx` no border, padding or red, muted grey; `feedTag` writes it as `<small>` in lower case.
+- `public/best.html`: the same, in its `.tag.mx` and the feed line (`FEEDSUB`).
+
+Checked: `node scripts/feed_view_check.js` (PASS: Maxed still only on the maxed name's slips, book tabs and Compare),
+and screenshots of both pages' Newest feeds in Chromium. Not checked: on Max's phone.
+
+
 ## 2026-12-15 session (Usage swap on Kalshi and ProphetX too)
 
 - Max, 12-15: "Why do [you] keep saying just one book?", "My slip was Kalshi", "Just these 2 was about those 2
