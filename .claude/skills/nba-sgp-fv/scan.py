@@ -590,6 +590,11 @@ def nhl_line_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
+# Novig NHL builds off since 12-15 (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list), each with no or one +3% play in the 30 days:
+# one skater's own pairs (goals, assists, points: 593 slips, none; best +0.2%) and a goalie's saves with the game
+# (871 slips, one at +3.5%). --kind props / --kind saves still ask them. ProphetX's saves are its own.
+NHL_OWN_ON = False
+NHL_SAVES_ON = False
 NHL_GAME_PER = rules.get(None, "nhl", "nhl_game_per")   # 0: every game-line slip a game, the most lift over unrelated legs first (8 until 12-8; rules.py)
 NHL_GAME_BAND = (rules.get("novig", "nhl", "lo"), rules.get("novig", "nhl", "hi"))   # 0.15 to 0.85: each leg's fair value (ProphetX NHL runs this too)
 
@@ -2435,7 +2440,13 @@ def soccer_pick(game, side, find, own, specs):
     return legs
 
 
-def soccer_goal_slips(game, fside, find, own=None):
+# Soccer goals shapes a book no longer asks (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list): none at +3% in the 30 days to 12-15,
+# each 20+ slips on that book.
+SOCCER_DROP = {"novig": ("nbtts_fw", "f2_o25"),
+               "kalshi": ("fw_o25", "nbtts_fw", "btts_o25", "nbtts_u25", "f2_o35", "f2_o25", "fo_to", "fu_tu", "do_to", "du_tu")}
+
+
+def soccer_goal_slips(game, fside, find, own=None, book=None):
     """Every goals slip a book can ask on one match: [(shape, [(spec, line, handle, (p, price), sharp)], r, j)].
     find(spec) -> [(line, handle)]: the book's markets for that leg (the handle is the book's own). own(handle,
     spec) -> the book's own fair chance on the leg where its book is tight, or None: a leg Pinnacle doesn't
@@ -2451,6 +2462,8 @@ def soccer_goal_slips(game, fside, find, own=None):
         return soccer_pick(game, side, find, own, specs)
     out = []
     for shape, (specs, rname) in SOCCER_GOAL_SHAPES.items():
+        if shape in SOCCER_DROP.get(book, ()):
+            continue
         r = band["r"].get(rname)
         if r is None or r <= 0:
             continue
@@ -2836,7 +2849,7 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
         return m["p"][k] if m["p"] and m["width"] <= novig.MAX_SPREAD + 1e-9 else None
 
     out = []
-    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own) + soccer_goal_triples(game, fside, fav, dog, find, own) \
+    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own, book="novig") + soccer_goal_triples(game, fside, fav, dog, find, own) \
             + soccer_spread_slips(game, fside, find, own):
         Ls = []
         for spec, line, (m, k), (p, price), sharp in legs:
@@ -3156,7 +3169,14 @@ def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs, book_of=None):
     return out
 
 
-def cfb_candidates(a, listed=None):
+# College kinds a book no longer asks (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list): none at +3% in the 30 days to 12-15 (the
+# [builds] lines in the server's log). (book, league) -> kinds. Novig's board drops them here; another book's through
+# builds.cfb_candidates' drop.
+COLLEGE_DROP = {("novig", "cfb"): ("tt", "dogml"),   # team totals 148 slips, 0; the underdog's ML 52, 0 (best -2.8%)
+                ("prophetx", "cbb"): ("half",)}       # the first half 601 slips, 1 (best +6.2%)
+
+
+def cfb_candidates(a, listed=None, drop=None):
     """College football or basketball slips across one game's lines (see the module docstring).
     listed (builds.cfb_candidates, the other books' college boards): called once a game with its name and
     Novig markets, it returns None to leave the game out, or a test a leg must pass to be put
@@ -3437,6 +3457,8 @@ def cfb_candidates(a, listed=None):
                            ("triple", "dog_cover+over+dog_tt_over", [dog_c, over, dog_tto]),
                            ("triple", "fav_cover+under+dog_tt_under", [fav_c, under, dog_ttu]),
                            ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
+        gone = COLLEGE_DROP.get(("novig", a.league), ()) if drop is None and listed is None else (drop or ())
+        shapes = [s for s in shapes if s[0] not in gone]
         for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
             # each team's race with its own first-half spread, and with its own first-half moneyline where the board
             # has that leg (Max, 12-9: "combo it w/ 1H ML and 1H spread")
@@ -4682,6 +4704,8 @@ def scan(a, emit):
         # "all" is a skater's own props and teammates; game lines are their own
         # pass (--kind lines: the NHL Lines board), about as many quotes again.
         cands, ctx = nhl_candidates(markets, d, a) if a.kind in ("all", "props") else ([], {})
+        if a.kind == "all" and not NHL_OWN_ON:
+            cands = []   # one skater's own pairs: off on the Auto-scan pass since 12-15 (NHL_OWN_ON); --kind props still asks them
         if a.kind in ("all", "mates"):
             cands = cands + nhl_mate_candidates(markets, d, a)
         # Game lines (Max, 12-7: "let's add to scans with players"): a skater's points with a game line, and the
@@ -4691,7 +4715,7 @@ def scan(a, emit):
             cands = cands + nhl_line_candidates(markets, d, a)
         if a.kind in ("all", "games"):
             cands = cands + nhl_game_candidates(a)
-        if a.kind in ("all", "saves"):   # a goalie's saves with the game (12-8)
+        if a.kind == "saves" or (a.kind == "all" and NHL_SAVES_ON):   # a goalie's saves with the game (12-8)
             try:   # a saves read that fails leaves the saves out, not the NHL pass (as on ProphetX)
                 cands = cands + nhl_saves_candidates(markets, d, a)
             except Exception as e:

@@ -618,7 +618,7 @@ def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, boo
                "crn": g["crn"].get(t, {})}[kind]
         return [(x, (m, yes, t)) for x, m in src.items()]
     rows = []
-    for shape, legs, r, j in scan.soccer_goal_slips(pg, side[fav], find):
+    for shape, legs, r, j in scan.soccer_goal_slips(pg, side[fav], find, book="kalshi"):
         Ls = []
         for spec, line, (m, yes, t), (p, price), _ in legs:
             bid, offer = book(m)

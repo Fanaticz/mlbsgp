@@ -191,6 +191,9 @@ SEEN = {}
 BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "cbb", "cfb")
 # nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first (Max, 12-4:
 # "Well prob have to skip some for poly. I only have 3k right now").
+# The NFL 1Q / 1H board (nflq1) asks nothing on Polymarket since 12-15 (Max, "Can we study plays that are never EV?",
+# then "Go." on the list): 837 slips in the 30 days, 3 at +3%, -14% EV on average. Kalshi's (144 plays, 94 at +8%) stays.
+NFLQ1_ON = os.environ.get("POLY_NFLQ1") == "1"
 GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
 # No board's own count since 12-8 (Max: "I want as many slips as possible on every board"; it was 120 a board, 80 on
 # the three-leg boards and Steals + Blocks, 300 game lines, 400 1Q / 1H, and 100 new NBA slips a pass): every slip goes
@@ -2024,6 +2027,8 @@ def main():
             b.per = raw_per if raw_per is not None else rules.get("polymarket", lg if lg in COLLEGE else "nfl" if lg.startswith("nfl") else "nba",
                                                                   "tri_per" if lg == "nfltri" else "per", lg)
             cs, d = build.get(lg, K.candidates)(b)
+            if lg == "nflq1" and not NFLQ1_ON:
+                cs = []   # off since 12-15 (NFLQ1_ON); built, so the pass's data is read as before, and nothing asked
             if lg.startswith(("nba", "nfl")):   # the longest fair value, +700, cut as Kalshi's main cuts it (Max, 12-8: "+700 works")
                 cs = book_util.cut_long(cs, a.max_fair)
             for c in cs:

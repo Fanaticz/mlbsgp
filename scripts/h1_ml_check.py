@@ -50,6 +50,9 @@ def main():
             rows = [c for c in S.run(book, sport)["rows"] if any(("1H ML" in L["text"] or "1H winner" in L["text"]) for L in c["legs"])
                     and any(L["text"].endswith(" ML") and "1H" not in L["text"] for L in c["legs"])]
             three = book in ("kalshi", "polymarket")
+            if (book, sport) == ("prophetx", "cbb"):   # ProphetX's CBB first half off since 12-15 (scan.COLLEGE_DROP): none
+                check(not rows, f"{book} {sport}: no first-half slips (off since 12-15)")
+                continue
             ok = len(rows) == 2
             for c in rows:
                 h = next(L for L in c["legs"] if "1H" in L["text"])

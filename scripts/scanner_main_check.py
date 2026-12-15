@@ -196,6 +196,8 @@ def cases(skill):
     for c in out:
         c.setdefault("env", {})
         c.setdefault("passes", 1)
+        if c["name"] == "polymarket:kalshipolynflq1":
+            c["env"]["POLY_NFLQ1"] = "1"   # off since 12-15 (scan_polymarket.NFLQ1_ON); its machinery still checked here
     return out
 
 

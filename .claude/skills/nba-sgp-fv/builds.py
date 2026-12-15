@@ -59,7 +59,7 @@ __all__ = [
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
-    "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
+    "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "NHL_LINE_DROP", "NFL_STACKLINE_OFF", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
     "STOCK_TRI_FIX", "stock_trios", "stock_trio_row", "stock_pairs",
 ]
 
@@ -405,6 +405,12 @@ def nfl_prop_lines(p, have, leg_of, line_leg, side, S, vol, a, row):
     return out
 
 
+# NFL stack + line (a QB's leg, his receiver's, a game line) off on these books (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list):
+# Kalshi 953 slips and 15 at +3%, Polymarket 146 and 4; the ones settled went 3-20 on every book. Novig's and
+# ProphetX's stay.
+NFL_STACKLINE_OFF = ("kalshi", "polymarket")
+
+
 def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
     """One player's three-leg slips, every leg pulling the same way:
       own3       three of his props (receptions + yards + TD; a QB's completions + passing yards + passing TDs), every
@@ -463,6 +469,8 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
               for r in [scan.stack_r(S["stack"], p, vol, qs, ts, scan.ptd_at(qs, Q[qs]["line"]))]
               if r is not None and r >= a.min_r}
         for (qs, ts), r in st.items():
+            if book in NFL_STACKLINE_OFF:
+                break
             mine += [("stackline", line, ls, rs) for ls, rs, line in with_line(qb, Q[qs], p, L[ts], r)]
         for (qs, t1), r1 in st.items():
             for (q2, t2), r2 in st.items():
@@ -2426,7 +2434,9 @@ def cfb_candidates(a, sport="cfb"):
         return on
     listed.games = games   # the board's own games, for the ones Novig doesn't list (scan.college_stubs)
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
-    rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
+    gone = getattr(scan, "COLLEGE_DROP", {}).get((BOOK.name if BOOK else None, sport), ())   # kinds off on this book (12-15)
+    rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed,
+                                  **({"drop": gone} if gone else {}))
     out, seen_keys = [], set()
     for c in rows:
         if a.before and c["starts"] >= a.before:
@@ -2685,14 +2695,22 @@ def nhl_game_pairs(legs, rof, fam, min_r, row, lift):
     return top(mine, scan.NHL_GAME_PER)
 
 
+# A skater's leg with a game line: the kinds of line a book no longer asks (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list). Novig:
+# Over 493 slips and none at +3% (best -4.4%), his team's total 679 and 1, his moneyline 688 and 6 (none at +8%);
+# Kalshi: puck line 550 and 5, moneyline 467 and 2, Over 230 and 2. Novig's puck line (13 plays) stays.
+NHL_LINE_DROP = {"novig": ("over", "tt", "win"), "kalshi": ("cover", "win", "over")}
+
+
 def nhl_skater_lines(book, p, legs, lines, role, a, row):
     """A skater's legs [(stat, line, leg)] with his game's lines (each read from his team's side), on the side that
     goes with each: the role r (book_util.nhl_role, by position and ice time) at --line-r or more. rules.py's
     line_each_kind: 1, his best with each kind of line (row's "kind"), --per in all; 0, his --per highest r. row(his
     leg, the line's, r)."""
-    mine = []
+    mine, gone = [], NHL_LINE_DROP.get(book, ())
     for stat, line, L in legs:
         for ev, strike, sign, LL in lines:
+            if (LL.get("kind") or LL.get("stat")) in gone:
+                continue
             r = role(p, stat, line, ev, strike)
             if r is None or sign * r < a.line_r:
                 continue

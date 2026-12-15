@@ -178,8 +178,9 @@ FROZEN = {
         'cfb': [('K.cfb_candidates', 'PX_GAMES')],
         'nba': [('X.candidates', 'PX_OWN'), ('K.candidates', 'PX_BUILDS'), ('K.candidates', 'PX_BUILDS'), ('K.stock_candidates', 'PX_BUILDS'),
                 ('K.nbaline_candidates', 'PX_BUILDS'), ('K.nbagame_candidates', 'PX_GAMES')],
-        'nfl': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI'), ('K.nflq1_candidates', 'PX_NFL')],
-        'nflall': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI'), ('K.nflq1_candidates', 'PX_NFL')],
+        # (nflq1 out of the NFL pass since 12-15, Max: "Go." on the never +EV list; --league nflq1 still asks it)
+        'nfl': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI')],
+        'nflall': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI')],
         'nflline': [('K.nflline_candidates', 'PX_NFL')],
         'nfltri': [('K.nfltri_candidates', 'PX_NFL_TRI')],
         'nhl': [('K.nhl_candidates', 'PX_NHL_MATES'), ('scan.nhl_game_candidates', 'PX_NHL_GAMES')],
@@ -369,8 +370,10 @@ def switches():
     lines = [("win", None, 1, dict(L("win", 0, 0.5, i), kind="win")) for i in range(3)] + [("over", 6.5, 1, dict(L("over", 6.5, 0.5, 9), kind="over"))]
     rs = {"win": 0.5, "over": 0.35}
     row = lambda la, lb, r: {"kind": lb["kind"], "r": r}   # noqa: E731
+    gone, builds.NHL_LINE_DROP = builds.NHL_LINE_DROP, {}   # the rule alone, not the kinds each book dropped 12-15
     got = {b: sorted(c["kind"] for c in builds.nhl_skater_lines(b, {}, [("pts", 0.5, L("pts", 0.5, 0.5, 0))], lines,
                                                                  lambda p, s, ln, ev, k: rs[ev], a, row)) for b in ("novig", "kalshi")}
+    builds.NHL_LINE_DROP = gone
     out.append((f"line_each_kind (Novig {got['novig']}, Kalshi {got['kalshi']})",
                 got == {"novig": ["over", "win", "win", "win"], "kalshi": ["over", "win", "win", "win"]}))
     # line_zero_r 1: a fit of 0.12 whose error is as big (r 0) is asked at r 0 on every book (12-8; Kalshi left it out),

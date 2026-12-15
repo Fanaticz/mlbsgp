@@ -77,7 +77,7 @@ finally:
 got = {}
 
 
-def fake_scan(b, listed):
+def fake_scan(b, listed, drop=None):
     got.update(league=b.league, alts=b.alts, max=b.max)
     return [], {}
 

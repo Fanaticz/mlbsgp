@@ -360,6 +360,12 @@ def tables(g, tl, sl):
     return g["fits"][(tl, sl)]
 
 
+# Shapes no longer asked (Max, 12-15: "Can we study plays that are never EV?", then "Go." on the list): none at +3% in
+# the 30 days to 12-15 on Novig's Tennis board. The favourite - games with the Over 262 slips (best +2.9%), the
+# favourite's moneyline with the Under 148 (best +3.0%).
+DROPPED = ("fav_games_over", "fav_ml_under")
+
+
 def slips(g, sls, tls, ml=True, wrong=True):
     """The candidate slips of a match on these spread and total lines. wrong: the pairs whose legs pull apart too
     (the underdog + games with the Under, the favourite - games with the Over, the underdog's moneyline with the
@@ -389,6 +395,7 @@ def slips(g, sls, tls, ml=True, wrong=True):
             if wrong:
                 out.append(("dog_ml_under", f"{g['dog']} ML + Under {tl}", [g["ml"][g["dog"]], under], (tl, g["sl"]), lambda w, n, a, b, tl=tl: (not w) and a + b < tl))
                 out.append(("fav_ml_over", f"{g['fav']} ML + Over {tl}", [g["ml"][g["fav"]], over], (tl, g["sl"]), lambda w, n, a, b, tl=tl: w and a + b > tl))
+    out = [x for x in out if x[0] not in DROPPED]
     rows = []
     for shape, label, legs, at, f in out:
         ts, miss = tables(g, *at)

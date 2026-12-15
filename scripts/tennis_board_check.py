@@ -104,15 +104,16 @@ check(not any(isinstance(v, float) and not math.isfinite(v) for e in ev for v in
 rows = [e for e in ev if e.get("type") == "row"]
 start = next(e for e in ev if e.get("type") == "start")
 done = next(e for e in ev if e.get("type") == "done")
-check(start["total"] == 16, f"16 main-line slips to start (8 a match): {start['total']}")
+# 6 a match since 12-15: tennis.DROPPED took the favourite - games with the Over and his ML with the Under
+check(start["total"] == 12, f"12 main-line slips to start (6 a match): {start['total']}")
 check(len(asked) == len(set(asked)), "no slip asked twice")
 check(all(k in FAIR for k in asked), "every ask is a known slip")
-first8 = asked[:16]
-check(sorted(FAIR[k][1] for k in first8) == ["ev-a"] * 8 + ["ev-b"] * 8, "the main lines of both matches first")
+first8 = asked[:12]
+check(sorted(FAIR[k][1] for k in first8) == ["ev-a"] * 6 + ["ev-b"] * 6, "the main lines of both matches first")
 b_asks = [k for k in asked if FAIR[k][1] == "ev-b"]
 a_asks = [k for k in asked if FAIR[k][1] == "ev-a"]
-check(len(b_asks) == 8, f"the match priced well under fair: its main slips only ({len(b_asks)})")
-check(len(a_asks) > 8, f"the match near fair: its other lines asked too ({len(a_asks)})")
+check(len(b_asks) == 6, f"the match priced well under fair: its main slips only ({len(b_asks)})")
+check(len(a_asks) > 6, f"the match near fair: its other lines asked too ({len(a_asks)})")
 check(done["priced"] == len(rows) == len(asked), f"done counts what it emitted: priced {done['priced']}, rows {len(rows)}, asks {len(asked)}")
 need = ("key", "player", "label", "legs", "j", "fair", "ev", "slip_x", "qk", "wager", "event", "starts", "kind", "at")
 check(all(all(k in r for k in need) for r in rows), "every row has the fields the pages read")

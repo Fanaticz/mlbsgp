@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-15 session (every sport's builds with no or one +3% play in 30 days, off)
+
+(Max, 12-15: "Check NFL too", "And nhl", then "Go." on the list: each build below made no or one +3% play in the 30 days
+to 12-15 by the server log's `[builds]` lines, or a hit rate far under its book's others.)
+
+- **NHL, Novig**: a skater's leg with the game Over (493 slips, 0; best -4.4%), his team's total (679, 1) and his
+  moneyline (688, 6, none at +8%): `builds.NHL_LINE_DROP["novig"]`, read by `builds.nhl_skater_lines` (his puck line
+  stays: 13). One skater's own pairs (goals / assists / points, 593, 0; best +0.2%: the `?` build) and a goalie's saves
+  with the game (871, 1): `scan.NHL_OWN_ON`, `NHL_SAVES_ON` False, off on the `--kind all` pass; `--kind props` and
+  `--kind saves` still ask them.
+- **NHL, Kalshi**: a skater's leg with the puck line (550, 5), moneyline (467, 2) and Over (230, 2):
+  `NHL_LINE_DROP["kalshi"]`. Teammates (201 plays) and the game-line pairs stay.
+- **NFL**: the 1Q / 1H board on Polymarket (837 slips, 3 at +3%, -14% on average) asks nothing
+  (`scan_polymarket.NFLQ1_ON`, `POLY_NFLQ1=1` turns it back on; the board and its tab stay) and is out of ProphetX's NFL
+  pass (178, 0, best -2%: `scan_prophetx` kinds; `--league nflq1` still asks it). Kalshi's (144, 94 at +8%) stays.
+  Stack + line off on Kalshi (953, 15) and Polymarket (146, 4): `builds.NFL_STACKLINE_OFF`, read by `builds.nfl_three`;
+  the ones settled went 3-20 on every book. Novig's and ProphetX's stay.
+- **Tennis**: the favourite - games with the Over (262, 0) and his moneyline with the Under (148, 0):
+  `tennis.DROPPED`, read by `tennis.slips`.
+- **Soccer**: goals shapes with no +3% play and 20+ slips: Novig `nbtts_fw`, `f2_o25`; Kalshi `fw_o25`, `nbtts_fw`,
+  `btts_o25`, `nbtts_u25`, `f2_o35`, `f2_o25` and the four corners pairs (`scan.SOCCER_DROP`, read by
+  `scan.soccer_goal_slips`' new `book`).
+- **College**: ProphetX's CBB first half (601, 1) and Novig's CFB team totals (148, 0) and underdog moneyline (52, 0):
+  `scan.COLLEGE_DROP`, read by `scan.cfb_candidates` (Novig's board) and through `builds.cfb_candidates`' `drop`.
+
+On the made-up slate (`builders_snapshot_check`, then `--update`): Kalshi NHL 124 to 48, Novig NHL 121 to 91, Novig NHL
+Lines 50 to 20, Kalshi nfltri 116 to 78, Polymarket nfltri 105 to 68, Polymarket nflq1 55 to 0, Kalshi soccer 25 to 15,
+Novig soccer 35 to 33, Novig CFB 9 to 6, ProphetX CBB 8 to 2, ProphetX NFL 258 to 252. Only slips gone.
+
+Checks whose expectations moved with the cuts: `tennis_board_check` (6 main-line slips a match, was 8), `h1_ml_check`
+(ProphetX CBB: no first-half slips), `rules_check` (ProphetX's NFL pass without nflq1; line_each_kind tested with
+NHL_LINE_DROP empty), `scanner_main_check` (Polymarket's nflq1 case runs with `POLY_NFLQ1=1`), `cbb_lines_check`
+(its stand-in takes `drop`).
+
+**Checked:** `builders_snapshot_check`, `scanner_main_check`, `nhl_saves_check`, `nhl_tonight_check`,
+`soccer_goals_check`, `soccer_compare_e2e`, `pin_sgp_check`, `cbb_lines_check`, `h1_ml_check`, `kalshi_curve_check`,
+`college_own_lines_check`, `nfl_versus_check`, `nfl_compare_e2e`, `px_builds_check`, `tennis_board_check`,
+`nba_builds.py --check`, `nba_q1_check`, `kalshi_group_e2e`, `kalshi_group_check`, `book_all_tab_check`,
+`poly_week_check`, `scope_check`, `py_compile`: pass. `rules_check`: only its failure from before (ProphetX NHL).
+**Not checked:** a live pass; `nfl_q1_check` (it reads Novig and hangs here, on main too).
+
 ## 2026-12-15 session (NBA game lines: the shapes and far rungs that never made a play, off)
 
 (Max, 12-15, the Builds page's Novig NBA 7 days, Game lines 20,213 slips and 306 at +3%: "Some of the game line ones are

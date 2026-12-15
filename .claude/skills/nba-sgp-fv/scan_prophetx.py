@@ -1295,7 +1295,9 @@ def nfl_candidates(a):
     import argparse as ap_
     kal.use(px_book("nfl"))
     build = {"nfl": kal.nfl_candidates, "nflline": kal.nflline_candidates, "nfltri": kal.nfltri_candidates, "nflq1": kal.nflq1_candidates}
-    kinds = NFL_KINDS if a.league in ("nfl", "nflall") else (a.league,)
+    # nflq1 off in the NFL pass since 12-15 (Max, "Can we study plays that are never EV?", then "Go."): 178 slips in
+    # 30 days, none at +3% (best -2%, -27% on average). --league nflq1 still asks them.
+    kinds = tuple(k for k in NFL_KINDS if k != "nflq1") if a.league in ("nfl", "nflall") else (a.league,)
     out, d = [], None
     for k in kinds:
         b = ap_.Namespace(league=k, before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
