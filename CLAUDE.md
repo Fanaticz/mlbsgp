@@ -147,6 +147,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The "I bet" flags shared by a login's devices (`server.js nvLedgerNotesOut`, `nvNoteGone`; `utils/fmt.js pullNotes`, `noteGone`) | `node scripts/notes_sync_check.js`, `node scripts/flag_carry_check.js`, `node scripts/bet_books_e2e.js` |
 | The name filter on any page (`utils/fmt.js slipFind`, `slipHit`; `utils/teamnames.js TEAM_CITY`; the All tab's `q`, `server.js nvNameHit`) | `node scripts/name_filter_check.js`, `node scripts/search_below_check.js` (a search on the All tab shows the name's slips under Min EV) |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
+| The Newest sort on the book tabs (a feed, one slip a card: `nba_scan.html feedCards`, `feedTag`; `server.js nvFound`, `row.found`) | `node scripts/feed_view_check.js` |
 | Wide books ticked: the tight board's slips listed with the wide board's (`server.js nvViewRows`, `nvViewServe`; `nba_scan.html wideOf`) | `node scripts/wide_view_check.js` |
 | Each book's All tab (`server.js NV_BOOK_ALLS`; `nba_scan.html BOOKALL`) | `node scripts/book_all_tab_check.js` |
 | NFL's Slate switch (`utils/fmt.js slateDay`, `onSlate`; the `#slate` button on Compare and the NFL book tabs) | `node scripts/nfl_slate_check.js` |
