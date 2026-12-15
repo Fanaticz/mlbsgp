@@ -2967,6 +2967,7 @@ def tennis_grid(ctx, rows, asked):
 LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pin": False, "own": True},
                "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False}}
 CBB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cbb_line_correlations.json")
+CFB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cfb_line_correlations.json")   # 12-15
 CFB_MIN_DOG = rules.get(None, "cfb", "dog_min")   # 0.10: no underdog-moneyline slips on a longer shot than this (rules.py; NBA game lines too)
 CFB_MAX_FAIR = rules.get(None, "cfb", "cfb_max_fair")   # 500: a CFB slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500"; rules.py)
 
@@ -3091,15 +3092,6 @@ def curve_blend(p, width, books):
 # 12-14: eight more, all full game: a winner or a spread with the game total and a team total.
 # CBB_TRIPLES=0 turns them off.
 CBB_TRIPLES = os.environ.get("CBB_TRIPLES", "1") != "0"
-# The Novig CFB board's three-leg slips (Max, 12-15: "Do we have 3 leg CFB? If not, let's add."): the eight full-game
-# shapes of CBB_TRIPLE_SHAPES (a team to win or cover, the game total, a team total, all leaning the same way). CFB has
-# no measured game-line correlations, so each is priced on the board's own score model, as its pairs are (cfb_candidates'
-# both_scores). No first-half legs: the model takes a half as unrelated to the other, too rough for three legs.
-# CFB_TRIPLES=0 turns them off.
-CFB_TRIPLES = os.environ.get("CFB_TRIPLES", "1") != "0"
-CFB_TRIPLE_SHAPES = ("fav_ml+over+fav_tt_over", "dog_ml+over+dog_tt_over", "fav_ml+under+dog_tt_under",
-                     "dog_ml+under+fav_tt_under", "fav_cover+over+fav_tt_over", "dog_cover+over+dog_tt_over",
-                     "fav_cover+under+dog_tt_under", "dog_cover+under+fav_tt_under")
 CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", "1h_over+over+dog_tt_over",
                      "1h_under+under+dog_tt_under", "fav_1h_cover+fav_cover+fav_tt_over",
                      "dog_1h_cover+dog_cover+fav_tt_under", "fav_1h_ml+fav_ml+fav_tt_over", "dog_1h_ml+dog_ml+dog_tt_over",
@@ -3110,6 +3102,16 @@ CBB_TRIPLE_SHAPES = ("1h_over+over+fav_tt_over", "1h_under+under+fav_tt_under", 
                      # the same day (QUOC -5.5, Over 167.5, Queens Over 85.5: "Like this too."): the spread in the moneyline's place
                      "fav_cover+over+fav_tt_over", "dog_cover+over+dog_tt_over", "fav_cover+under+dog_tt_under",
                      "dog_cover+under+fav_tt_under")
+# College football's three-leg slips (Max, 12-15: "Do we have 3 leg CFB? If not, let's add.", then "You mean all the
+# boards? And we do have real data we can build correlation with?"): the same shapes, on every book's CFB board (Kalshi,
+# Polymarket, ProphetX through builds.cfb_candidates). Priced as CBB's off cfb_line_correlations.json (the same script
+# with --sport cfb: ESPN's FBS finals, closing lines and halftime scores). A full-game one the file doesn't have yet is
+# priced on the board's own score model (both_scores: the three legs are cuts of the same two scores); a first-half one
+# isn't made without the file (the model takes the halves as unrelated, too rough for three legs). On Kalshi's and
+# Polymarket's boards the first-half moneyline is a three-way winner, which the file doesn't measure in a triple: those
+# two shapes aren't made there. CFB_TRIPLES=0 turns them off.
+CFB_TRIPLES = os.environ.get("CFB_TRIPLES", "1") != "0"
+CFB_TRIPLE_SHAPES = CBB_TRIPLE_SHAPES
 
 
 def cbb_tri(measured, shape, spread):
@@ -3207,6 +3209,9 @@ def cfb_candidates(a, listed=None, drop=None):
     measured = {}
     if a.league == "cbb" and os.path.exists(CBB_LINES):
         measured = json.load(open(CBB_LINES))
+    if a.league == "cfb" and os.path.exists(CFB_LINES):
+        # College football's, from 12-15 (the same script, --sport cfb): its pairs too, where the file has their shape
+        measured = json.load(open(CFB_LINES))
 
     measured_r = lambda shape, spread: cbb_r(measured, shape, spread)   # noqa: E731
     games = {}
@@ -3470,13 +3475,25 @@ def cfb_candidates(a, listed=None, drop=None):
                            ("triple", "dog_cover+over+dog_tt_over", [dog_c, over, dog_tto]),
                            ("triple", "fav_cover+under+dog_tt_under", [fav_c, under, dog_ttu]),
                            ("triple", "dog_cover+under+fav_tt_under", [dog_c, under, fav_ttu])]
-        if CFB_TRIPLES and listed is None and a.league == "cfb":
-            # Three legs each (CFB_TRIPLE_SHAPES), full game: a team to win or cover, the game total, a team total,
-            # each the same leg the pair slips above take. Novig's board only, as CBB's triples.
+        if CFB_TRIPLES and a.league == "cfb":
+            # three legs each (CFB_TRIPLE_SHAPES), each the same leg the pair slips above take: every book's CFB board
             fav_tto, dog_tto, over = pick("tt", fav), pick("tt", dog), pick("tot")
             fav_ttu, dog_ttu = pick("tt", fav, "under"), pick("tt", dog, "under")
+            h1o, h1u = pick("tot", half=True), pick("tot", side="under", half=True)
             fav_c, dog_c = pick("cover", fav), pick("cover", dog)
-            shapes += [("triple", "fav_ml+over+fav_tt_over", [ml_fav, over, fav_tto]),
+            fav_h1c, dog_h1c = pick("cover", fav, half=True), pick("cover", dog, half=True)
+            fav_h1m, dog_h1m = pick("ml", fav, within=0.5, half=True), pick("ml", dog, within=0.5, half=True)
+            shapes += [("triple", "1h_over+over+fav_tt_over", [h1o, over, fav_tto]),
+                       ("triple", "1h_under+under+fav_tt_under", [h1u, under, fav_ttu]),
+                       ("triple", "1h_over+over+dog_tt_over", [h1o, over, dog_tto]),
+                       ("triple", "1h_under+under+dog_tt_under", [h1u, under, dog_ttu]),
+                       ("triple", "fav_1h_cover+fav_cover+fav_tt_over", [fav_h1c, fav_c, fav_tto]),
+                       ("triple", "dog_1h_cover+dog_cover+fav_tt_under", [dog_h1c, dog_c, fav_ttu]),
+                       # (a three-way first-half winner, Kalshi's and Polymarket's, is named fav_1h_win: not measured
+                       # in a triple, so not made)
+                       ("triple", f"fav_1h_{hw}+fav_ml+fav_tt_over", [fav_h1m, ml_fav, fav_tto]),
+                       ("triple", f"dog_1h_{hw}+dog_ml+dog_tt_over", [dog_h1m, ml_dog2, dog_tto]),
+                       ("triple", "fav_ml+over+fav_tt_over", [ml_fav, over, fav_tto]),
                        ("triple", "dog_ml+over+dog_tt_over", [ml_dog2, over, dog_tto]),
                        ("triple", "fav_ml+under+dog_tt_under", [ml_fav, under, dog_ttu]),
                        ("triple", "dog_ml+under+fav_tt_under", [ml_dog2, under, fav_ttu]),
@@ -3528,11 +3545,12 @@ def cfb_candidates(a, listed=None, drop=None):
             seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 and not rc else None
             if seen:
                 R[0][1] = R[1][0] = seen["r"]
-            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" and a.league == "cbb" else None
-            if kind == "triple" and a.league == "cfb":
-                # CFB has no measured triples: the board's own score model, where all three full-game legs are cuts of
-                # the same two scores (both_scores, exact on the model). Carried as the model's three pair r's and the
-                # fix that takes the copula on them to the model's joint, so every refresh prices it as CBB's.
+            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" else None
+            if kind == "triple" and not tri and a.league == "cfb" and not any(L["half"] for L in ls):
+                # A full-game CFB triple the file doesn't measure (no file yet): the board's own score model, where
+                # all three legs are cuts of the same two scores (both_scores, exact on the model). Carried as the
+                # model's three pair r's and the fix that takes the copula on them to the model's joint, so every
+                # refresh prices it as a measured one.
                 rs = [round(corr(ls[0], ls[1]), 3), round(corr(ls[0], ls[2]), 3), round(corr(ls[1], ls[2]), 3)]
                 jm, cop = both_scores(ls), tri_safe([L["p"] for L in ls], rs)
                 if not (priceable(jm) and priceable(cop)):

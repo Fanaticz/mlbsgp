@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-15 session (CFB three-leg slips on every book, CFB r's measured on real games)
+
+(Max, 12-15, after the Novig-only triples below: "Why did you say "novig CFB board"? You mean all the boards? And we
+do have real data we can build correlation with?")
+
+- `scripts/cbb_line_correlations.py --sport cfb` (`SPORTS`, `use`): the CBB script on ESPN's college football: FBS
+  finals (group 80), August to the bowls in January, the first half the first two quarters' points, a closing total
+  over 20. Writes `public/data/cfb_game_lines.json` and `cfb_line_correlations.json`: every pair shape and triple CBB's
+  has, with its fix. CBB's run is unchanged (rebuilt here: the same file).
+- `.github/workflows/refresh-data.yml`: a CFB step, `--fetch 2019 ... 2027` (only days not on disk are asked, so after
+  its first run it is the new games). Not yet run: the file comes with the next daily run.
+- `scan.CFB_LINES`, read by `cfb_candidates` for CFB as `CBB_LINES` is for CBB. Once it is there, CFB's pair slips take
+  their measured r where the file has the shape (as CBB's), in place of the score model's. On a stand-in file the
+  model's r's differ a lot from measured ones on some shapes (both team totals Under: model -0.04, CBB's measured
+  +0.37), which is why this matters.
+- `scan.CFB_TRIPLE_SHAPES` is now CBB's sixteen, built on every book's CFB board (Kalshi, Polymarket, ProphetX through
+  `builds.cfb_candidates`; was Novig's only). Priced as CBB's off the file (`cbb_tri`). A full-game one the file doesn't
+  have (no file yet) stays on the score model, as below; a first-half one is not made without the file. On Kalshi's and
+  Polymarket's boards the first-half moneyline is a three-way winner, which no triple in the file measures: those two
+  shapes are not made there. CBB's triples stay Novig only.
+- `scan_kalshi.college_again` (Kalshi's and Polymarket's college refresh, ↻, Bet) and its wrong-market branch: a
+  three-leg row with pair r's is priced again as `scan.refair` does (`tri_safe` x `tri_fix`), not scaled by its legs.
+- `scripts/fixtures/builders/cfb_lines.json`: a stand-in (CBB's frozen numbers, its `_note` says so) so the snapshot
+  runs the measured path now; to be swapped for a frozen copy of the real file.
+
+**Checked:** `builders_snapshot_check.py` (golden updated: every CFB board 14 triples on the made-up game, the pairs at
+the stand-in's r's), `cbb_lines_check.py` (every book's CFB board has its triples, each priced again by refair's rule,
+no three-way 1H winner in one; CBB still Novig only), `scanner_main_check.py`, `college_own_lines_check.py`,
+`h1_ml_check.py`, `kalshi_curve_check.py`, `leg_refresh_check.py`, `requote_price_only_check.py`, `leg_fair_check.js`,
+`scope_check.py`, py_compile. `leg_fair_e2e.js` fails here with or without this change (its server does not start in
+this container).
+**Not checked:** the real CFB numbers (ESPN is not reachable from this container; the daily job fetches them), and
+whether Kalshi, Polymarket and ProphetX take three-leg college combos and what they pay.
+
 ## 2026-12-15 session (Usage swap: Murray and Jokic's four-leg slip on Novig)
 
 - Max, 12-15, with a screenshot of a Novig four-pick he built by hand (Murray U5.5 AST, Jokic 10+ AST, Murray 25+ PTS,

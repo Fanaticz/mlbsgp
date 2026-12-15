@@ -115,25 +115,25 @@ gold = json.load(open(os.path.join(HERE, "fixtures", "builders", "golden.json"))
 tri = {run: [c for c in v.get("rows", []) if c.get("kind") == "triple"] for run, v in gold["runs"].items()}
 check(len(tri.get("novig:cbb", [])) >= 6 and all(len(c["legs"]) == 3 and len(c["rs"]) == 3 and c["tri_fix"] for c in tri["novig:cbb"]),
       f"the snapshot's Novig CBB board has its triples, each with three legs, rs and tri_fix ({len(tri.get('novig:cbb', []))})")
-check(not any(v for k, v in tri.items() if k not in ("novig:cbb", "novig:cfb")), "no other board has a college triple (Novig's CBB and CFB only)")
+check(not any(v for k, v in tri.items() if k != "novig:cbb" and not k.endswith(":cfb")),
+      "no other board has a CBB triple (Novig's CBB board, and every book's CFB board)")
 for c in tri.get("novig:cbb", []):
     ps = [L["p"] for L in c["legs"]]
     want = min(scan.tri_safe(ps, c["rs"]) * c["tri_fix"], min(ps))
     check(abs(c["j"] - want) < 1e-5 and all(L.get("fvb") for L in c["legs"]),
           f"{c['shape']}: joint {c['j']:.4f} is the copula's on its rs x tri_fix ({want:.4f}), as refair prices it again; every leg names its books")
 
-# CFB's triples (12-15; Max: "Do we have 3 leg CFB? If not, let's add."): the eight full-game shapes, Novig's board
-# only, priced on the board's own score model (both_scores) and carried as its pair r's and the fix to that joint.
-cfb = tri.get("novig:cfb", [])
-check(sorted(c["shape"] for c in cfb) == sorted(scan.CFB_TRIPLE_SHAPES) and set(scan.CFB_TRIPLE_SHAPES) <= set(scan.CBB_TRIPLE_SHAPES),
-      f"the snapshot's Novig CFB board has each of CFB_TRIPLE_SHAPES once ({len(cfb)}), every one a CBB shape too")
-for c in cfb:
-    ps = [L["p"] for L in c["legs"]]
-    want = min(scan.tri_safe(ps, c["rs"]) * c["tri_fix"], min(ps))
-    check(len(c["legs"]) == 3 and not any(L.get("half") for L in c["legs"]) and abs(c["j"] - want) < 1e-5
-          and 0.95 < c["tri_fix"] < 1.06 and c["j"] > 1.5 * ps[0] * ps[1] * ps[2],
-          f"CFB {c['shape']}: full game, joint {c['j']:.4f} is the copula's on its rs x tri_fix ({c['tri_fix']:.3f}), "
-          f"as refair prices it again; above the legs taken alone")
-
+# CFB's triples (12-15; Max: "Do we have 3 leg CFB? If not, let's add.", "You mean all the boards? And we do have real
+# data we can build correlation with?"): CBB's shapes on every book's CFB board, off cfb_line_correlations.json (the
+# snapshot's stand-in, fixtures/builders/cfb_lines.json), each priced again by refair's rule.
+cfbs = {k: v for k, v in tri.items() if k.endswith(":cfb")}
+check(sorted(cfbs) == ["kalshi:cfb", "novig:cfb", "polymarket:cfb", "prophetx:cfb"] and all(len(v) >= 12 for v in cfbs.values()),
+      "every book's CFB board has its triples: " + ", ".join(f"{k} {len(v)}" for k, v in sorted(cfbs.items())))
+check(all(c["shape"] in scan.CFB_TRIPLE_SHAPES for v in cfbs.values() for c in v)
+      and not any("1h_win" in c["shape"] for v in cfbs.values() for c in v), "each a CFB_TRIPLE_SHAPES shape; no three-way 1H winner in one")
+for k, v in sorted(cfbs.items()):
+    bad = [c["shape"] for c in v if not (len(c["legs"]) == 3 and abs(c["j"] - min(scan.tri_safe([L["p"] for L in c["legs"]], c["rs"]) * c["tri_fix"],
+                                                                                min(L["p"] for L in c["legs"]))) < 1e-5 and c.get("games"))]
+    check(not bad, f"{k}: every triple's joint is the copula's on its measured rs x tri_fix, as refair prices it again {bad or ''}")
 print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

@@ -1679,6 +1679,9 @@ def college_again(c, a, read=None, memo=None):
                 mid = (lo + hi) / 2
                 lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
             c["j"] = sgp.joint((lo + hi) / 2, *new)
+        elif len(new) == 3 and c.get("rs") and all(0 < p < 1 for p in new):
+            # a college triple (scan.CFB_TRIPLE_SHAPES, 12-15): its three pair r's and its fix, as scan.refair
+            c["j"] = min(scan.tri_safe(new, c["rs"]) * c.get("tri_fix", 1.0), min(new))
         else:
             c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         c["legs_x"] = 1 / math.prod(new)
@@ -2184,6 +2187,8 @@ def outside_fair(c, read):
                 mid = (lo + hi) / 2
                 lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
             c["j"] = sgp.joint((lo + hi) / 2, *new)
+        elif len(new) == 3 and c.get("rs") and all(0 < p < 1 for p in new):
+            c["j"] = min(scan.tri_safe(new, c["rs"]) * c.get("tri_fix", 1.0), min(new))   # a college triple's, as refair
         else:
             c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         for L, p in zip(c["legs"], new):
