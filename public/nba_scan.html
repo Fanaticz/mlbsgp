@@ -1139,7 +1139,7 @@ const noteLegs = (b, c) => { const ids = b.row && Array.isArray(b.row.legs) ? b.
 const posOnSlip = (h, c, who) => { const bk = h.bk === "Polymarket" ? "polymarket" : "kalshi", e = (c.books || {})[bk] || {};
   return (!!e.combo && e.combo === h.ticker) || (c.book === bk && !!c.combo && c.combo === h.ticker) ||
     held(c).includes(h) ||
-    sameLegs(h.bk ? h.title : kposLabel(h), c, who); };
+    sameLegs(h.bk ? h.title : kposLabel(h), c, who) || (!!legSig(h.title, who) && legSig(h.title, who) === legSig(c.label, who)); };
 function placeBets(head, slips, card) {
   if (isShut(card)) return;
   const name = plain(head.player || ""), who = head.player;
@@ -1147,7 +1147,7 @@ function placeBets(head, slips, card) {
   const off = [];   // this device's notes and the tracker's bets that no slip of the card is (offLine)
   const put = (test, v, x, bk, b) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[v, Number(x), bk]])); else if (b) off.push([b, v, Number(x), bk]); };
   // the accounts' holdings on him, but one a Kalshi or Polymarket slip of the card holds (its In column says it)
-  for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, who)))
+  for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, who) && dirFits(x.title, who, S && S.rows)))
     if (!slips.some(c => (c.book === "kalshi" || c.book === "polymarket") && held(c).includes(h)))
       put(c => posOnSlip(h, c, who), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi");
   // this device's notes (Novig, Polymarket, ProphetX), but one on a slip's own key (that slip's In column says it)
@@ -1190,7 +1190,7 @@ function betOnSlip(c) {
   if (name.length < 5) return false;
   return liveBets().some(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && (noteLegs(b, c) || sameLegs(b.label, c, who))) ||
     FBETS.some(b => (b.key && b.key === c.key) || (plain(b.player).includes(name) && sameLegs(b.label, c, who))) ||
-    KPOS.concat(PPOS).some(h => h.contracts > 0 && inTitle(h, who) && posOnSlip(h, c, who));
+    KPOS.concat(PPOS).some(h => h.contracts > 0 && inTitle(h, who) && dirFits(h.title, who, S && S.rows) && posOnSlip(h, c, who));
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
@@ -1210,7 +1210,8 @@ function nameOn(c) {
   // game-line combo (Max, 12-7, Compare: "Missing bet. Says not in yet")
   // (one side of a game alone, "SF vs LAR": a game's card adds its sides up, ncardMoney)
   const mine = new Set(S ? S.rows.filter(r => r.player === c.player).flatMap(held) : []);
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (inTitle(x, c.player) || mine.has(x))).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
+  // (a two-player holding on the card of its own way round: the Usage swap's two cards name the same two players, utils/fmt.js dirFits)
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && ((inTitle(x, c.player) && dirFits(x.title, c.player, S && S.rows)) || mine.has(x))).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
   // (a Polymarket Bet button's note is that position once the account has been read: not counted twice)
   const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => COUNTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
   return { h, kal, nov, on: kal + nov };

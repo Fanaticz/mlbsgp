@@ -3577,8 +3577,10 @@ app.get('/api/nba/poly-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const acct = nvKalshiAuth(req, res);
   if (!acct) return;
-  if (!acct.owner) return nvPposReadM(acct).then(P => res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now() }));
-  nvPposRead().then(() => res.json({ positions: NV_PPOS.list, error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
+  // (each with its fair chance now, as My bets prices it: nvPosFair; the bet ledger is the account's own)
+  const fair = () => (nvLb() === nvLbFor(acct) ? nvPosFair(acct) : new Map());
+  if (!acct.owner) return nvPposReadM(acct).then(P => res.json({ positions: nvPosOut(P.list, 'p:', fair()), error: P.error, at: P.at, now: Date.now() }));
+  nvPposRead().then(() => res.json({ positions: nvPosOut(NV_PPOS.list, 'p:', fair()), error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
 });
 // The markets a Polymarket row is on, and the side of each (a sell leg is "no"), as a held combo's legs are keyed.
 const nvPolyLegKey = row => (row && row.book === 'polymarket' && Array.isArray(row.legs) && row.legs.length ? nvLegKey(row.legs.map(L => ({ id: L.id, side: L.sell ? 'no' : 'yes' }))) : '');
@@ -3802,6 +3804,29 @@ app.use(['/api/nba/bet-ledger', '/api/nba/open-bets', '/api/nba/kalshi-positions
   const c = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
   nvLbRun(nvLbFor(c && c.ok ? c.acct : null), next);
 });
+// Each open bet's fair chance now as My bets prices it, by its My bets id ('k:' + a Kalshi combo, 'p:' + a Polymarket
+// one, 'x:' + an export bet, 'n:' + a note): the cards show it under a bet no slip of theirs is (Max, 12-15, his Usage
+// swap bets on Compare with "—" for fair: My bets had not been opened within the hour, and the cards took the fair value
+// from its last review alone). The newer of My bets' review (up to an hour old) and the cards' own (nvPosReview): a run
+// of the same review in the background, with no device's notes (a device's own notes come from My bets' review), at
+// most every NV_POSREV_MS and only while My bets' is older than that. Map id -> { p, at }.
+const NV_POSREV_MS = 5 * 60 * 1000;
+function nvPosFair(acct) {
+  const lb = nvLb(), RV = lb.review, PR = lb.posRev || (lb.posRev = { at: 0, body: null, busy: null }), out = new Map(), now = Date.now();
+  const put = (body, at) => { if (body && now - at < 3600000) for (const x of body.bets || []) if (x && x.p > 0 && x.p < 1 && !(out.get(x.id) && out.get(x.id).at >= at)) out.set(x.id, { p: x.p, at }); };
+  put(RV && RV.body, RV ? RV.at : 0);
+  put(PR.body, PR.at);
+  if (process.env.POS_REVIEW !== '0' && !PR.busy && now - PR.at > NV_POSREV_MS && !(RV && RV.body && now - RV.at < NV_POSREV_MS)) {
+    PR.busy = nvOpenBets([], true, acct).then(body => { Object.assign(PR, { at: Date.now(), body, busy: null }); }, e => { Object.assign(PR, { at: Date.now(), busy: null }); console.log('[cards review] ' + (e && e.message)); });
+  }
+  return out;
+}
+// A positions list for a page: each a copy with its words (Kalshi: words(h), its title kept as kt) and its fair chance
+// now (fair: nvPosFair's, by pre + its ticker)
+const nvPosOut = (list, pre, fair, words) => (Array.isArray(list) ? list : []).map(h => {
+  const w = words ? words(h) : '', f = fair.get(pre + h.ticker);
+  return Object.assign({}, h, w ? { title: w, kt: h.title } : {}, f ? { p: f.p, pAt: f.at } : {});
+});
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const acct = nvKalshiAuth(req, res);
@@ -3823,8 +3848,9 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   const whoOf = b => b.player || ((rowOf(b) || {}).player || '');
   // each bet's fair chance now as My bets last priced it (its review, kept a minute; up to an hour old here), so a bet with
   // no slip on the board shows its fair value and EV on the cards (Max, 12-15: "Why are these not consistent")
-  const RV = nvLb().review, rv = new Map(RV && RV.body && Date.now() - RV.at < 3600000 ? (RV.body.bets || []).map(x => [x.id, x]) : []);
-  const pNow = b => { const x = rv.get(b.via === 'export' ? 'x:' + b.xid : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id); return x && x.p > 0 && x.p < 1 ? { p: x.p, pAt: RV.at } : {}; };
+  // (or the cards' own review, nvPosReview: My bets not opened within the hour left every such bet at "—")
+  const rv = nvPosFair(acct);
+  const pNow = b => { const x = rv.get(b.via === 'export' ? 'x:' + b.xid : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id); return x ? { p: x.p, pAt: x.at } : {}; };
   const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
       !b.res && b.stake > 0 && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now && whoOf(b))
     .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {},
@@ -3834,7 +3860,8 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   const synced = {};
   // (and its book: a flagged slip is bet wherever Max chose, and Pikkit's record says which)
   for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null, book: b.book };
-  nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now(), file, synced }); });
+  // each position in words (nvKposWords: Kalshi's title has no stat) and with its fair chance now, as a bet in the file
+  nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: nvPosOut(P.list, 'k:', rv, h => nvKposWords(h)), error: P.error, at: P.at, now: Date.now(), file, synced }); });
 });
 
 // ---- Open bets (public/open_bets.html) --------------------------------------
@@ -3963,6 +3990,77 @@ function nvOpenLegsLive(league, row, got) {
   if (!(j > 1e-6 && j < 1 - 1e-6)) return null;
   return { j, legs: got.legs.map((g, i) => (took.includes(i) ? Object.assign({}, g, { p: now[i], read: true, live: true }) : g)), took };
 }
+// A Kalshi combo in words (Max, 12-15, Compare: "no Jamal Murray: 6+,yes Nikola Jokić: 10+,..." shown as it came):
+// Kalshi's title names each leg's player and milestone but not the stat, which is in the leg's market ticker
+// (KXNBAAST-...-DENJMURRAY-6 is assists). "Jamal Murray under 6 assists · Nikola Jokić 10+ assists · ...", in the
+// board's words, which the pages shorten (legtext.js: "Jamal Murray U5.5 AST"). '' where a leg can't be read so.
+function nvKposWords(h) {
+  const legs = h && Array.isArray(h.legs) ? h.legs : [], parts = String((h && h.title) || '').split(',').map(s => s.trim());
+  if (!legs.length || parts.length !== legs.length) return '';
+  const got = parts.map(s => /^(yes|no) (.+?): (\d+)\+$/.exec(s));
+  if (!got.every(Boolean)) return '';
+  const used = new Set();
+  const out = legs.map(L => {
+    const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1], code = String(t[t.length - 2] || '');
+    if (!st || !/^\d+$/.test(n)) return null;
+    // the title's part for this leg: the same side and milestone, and the player's last name in the market's code
+    const i = got.findIndex((m, k) => !used.has(k) && m[1] === L.side && m[3] === n && code.includes(nvLastCode(m[2])));
+    if (i < 0) return null;
+    used.add(i);
+    return got[i][2] + ' ' + (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st;
+  });
+  return out.every(Boolean) ? out.join(' · ') : '';
+}
+// A player's last name as Kalshi's market codes spell it (DENNJOKIC: Nikola Jokić)
+const nvLastCode = name => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().split(/\s+/).pop().toUpperCase().replace(/[^A-Z]/g, '');
+// Polymarket's stats as Kalshi's NBA series
+const NV_POLY_SERIES = { pts: 'KXNBAPTS', reb: 'KXNBAREB', ast: 'KXNBAAST', tpm: 'KXNBA3PT', pra: 'KXNBAPRA' };
+// A bet no board has a row of, priced as its build's slip on the Kalshi boards at its own lines (Max, 12-15: his Usage
+// swap bets on Murray and Jokić, Kalshi's at Jokić 10+ assists and Polymarket's the same legs, "not on the board now"
+// with no fair value, the board's swap slip at Jokić 8+). The slip of the same players, stats and sides at other
+// milestones, the newest, is its twin: its legs are put on the bet's markets and the review reads them again off the
+// books (scan_kalshi.reprice, as a ↻ does), the joint moved with them at the twin's correlation. want: one per leg,
+// { series, code (the market's player code, or a last name in it), n (the milestone), yes }. null: no twin.
+function nvTwinRow(want) {
+  if (!Array.isArray(want) || want.length < 2 || !want.every(w => w && w.series && w.code && /^\d+$/.test(String(w.n)))) return null;
+  let best = null;
+  for (const [k, B] of NV_BOARDS) {
+    const league = k.split(':')[0];
+    if (!nvKalshi(league) || nvPoly(league) || NV_PY_LEAGUE(league) !== 'nba') continue;
+    for (const r of B.rows.values()) {
+      if (r.book !== 'kalshi' || !Array.isArray(r.legs) || r.legs.length !== want.length || r.kind === 'dd' || r.forced || !(r.j > 0 && r.j < 1)) continue;
+      if (best && (best.row.at || 0) >= (r.at || 0)) continue;
+      const used = new Set(), map = r.legs.map(L => {
+        if (!L || L.from != null) return -1;
+        const t = String(L.id || '').split('-'), code = String(t[t.length - 2] || ''), yes = L.yes !== false;
+        const i = want.findIndex((w, q) => !used.has(q) && w.series === t[0] && w.yes === yes && code.includes(w.code));
+        if (i >= 0) used.add(i);
+        return i;
+      });
+      if (map.every(i => i >= 0)) best = { league, row: r, map };
+    }
+  }
+  if (!best) return null;
+  const r = best.row;
+  const names = String(r.player || '').split(' + ');
+  const legs = r.legs.map((L, i) => {
+    const w = want[best.map[i]], t = String(L.id).split('-'), n = Number(w.n), st = NV_KSTAT[t[0]] || L.stat;
+    const id = w.id || t.slice(0, -1).concat(String(n)).join('-');
+    const M = Object.assign({}, L, { id, line: n - 0.5, text: w.yes ? n + '+ ' + st : 'under ' + n + ' ' + st, twin: L.id });
+    for (const f of ['nv', 'nv_u', 'fvb', 'src', 'read_at', 'sharp', 'fair', 'no', 'width']) delete M[f];
+    return M;
+  });
+  // each leg's player, for the label: the twin's own label's word before the leg ("Murray 25+ points")
+  const lab = String(r.label || '').split(' · ');
+  const label = legs.map((L, i) => { const who = names.length > 1 && lab.length === legs.length ? lab[i].split(' ')[0] : ''; return (who && !/^(\d|under$)/.test(who) ? who + ' ' : '') + L.text; }).join(' · ');
+  return { league: best.league, row: Object.assign({}, r, { key: legs.map(L => L.id + (L.yes === false ? ':n' : '')).join(','), legs, label, twin: r.key, combo: undefined, slip_x: undefined, quote: undefined, books: undefined }) };
+}
+// The want of a Kalshi combo's legs (nvTwinRow), off its market tickers
+const nvKposWant = h => (h && Array.isArray(h.legs) ? h.legs.map(L => { const t = String(L.id || '').split('-');
+  return t.length >= 4 ? { series: t[0], code: t[t.length - 2], n: t[t.length - 1], yes: L.side !== 'no', id: String(L.id) } : null; }) : []);
+// ... and of a Polymarket combo's (its players' props: the stat as Kalshi's series, the player by last name)
+const nvPposWant = h => (h && Array.isArray(h.legs) ? h.legs.map(L => (L && NV_POLY_SERIES[L.stat] && L.player && Number.isFinite(Number(L.line))
+  ? { series: NV_POLY_SERIES[L.stat], code: nvLastCode(L.player), n: String(Math.round(Number(L.line) + 0.5)), yes: L.side !== 'no' } : null)) : []);
 async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcode's account (kalshiOk): its own positions, in its own book
   const now = Date.now(), items = [];
   // every board's rows, to find a bet's slip as the boards have it now
@@ -3991,8 +4089,10 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       const mine = hk ? live.filter(b => b.row && nvRowLegKey(b.row) === hk) : [];
       mine.forEach(b => taken.add(b));
       const seen = hk ? board.filter(x => nvRowLegKey(x.row) === hk).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0] : null;
-      const league = (seen && seen.league) || (log && log.league) || (mine[0] && String(mine[0].board)) || '';
-      const row = (seen && seen.row) || (log && log.row) || (mine[0] && mine[0].row) || null;
+      // (no row of these markets anywhere: its build's slip at other milestones, put on these, nvTwinRow)
+      const twin = !seen && !(log && log.row) && !(mine[0] && mine[0].row) ? nvTwinRow(nvKposWant(h)) : null;
+      const league = (seen && seen.league) || (log && log.league) || (mine[0] && String(mine[0].board)) || (twin && twin.league) || '';
+      const row = (seen && seen.row) || (log && log.row) || (mine[0] && mine[0].row) || (twin && twin.row) || null;
       // the fair value when it was bought: the bets' own, by stake
       const was = log && log.bets.length ? log.bets : mine.map(b => ({ stake: Number(b.stake), p: nvProbOf(Number(b.fair)) })).filter(b => b.p);
       const wsum = was.reduce((t, b) => t + (b.p ? b.stake : 0), 0);
@@ -4000,7 +4100,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       // the legs when bought: the ledger's entries for this combo, or the row the Bet button bought it on
       const kept = Object.values(nvLb().ledger).filter(b => b && b.book === 'kalshi' && b.via !== 'history' && !b.res && Array.isArray(b.legs) && ((b.ticker && b.ticker === h.ticker) || (hk && b.legkey === hk)));
       items.push({ id: 'k:' + h.ticker, book: 'kalshi', ticker: h.ticker, board: league, row, live: !!seen, was: nvLegsWhenBet(kept.length ? kept : nvLegsOfRow(log && log.row)), close: nvCloseOf(kept),
-        player: row ? row.player : '', team: row ? row.team || '' : '', label: row ? row.label : h.title || h.ticker, title: h.title || '',
+        player: row ? row.player : '', team: row ? row.team || '' : '', label: row ? row.label : nvKposWords(h) || h.title || h.ticker, title: h.title || '',
         starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || (kept.map(b => Number(b.starts)).find(v => v > 0) || null), in: h.cost + fees, fees, pays: Math.abs(h.contracts), no: h.contracts < 0,
         p0: wsum > 0 ? was.reduce((t, b) => t + (b.p ? b.p * b.stake : 0), 0) / wsum : null,
         legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; if (t[0] === 'KXNBA2D') return L.side === 'no' ? 'no double-double' : 'double-double'; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
@@ -4027,8 +4127,11 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       const kk = nvPolyLegKey(krow), kb = kept[0] && kept[0].board;
       const seen = (hk && newest(x => nvPolyLegKey(x.row) === hk)) || (kk && kk !== hk && newest(x => nvPolyLegKey(x.row) === kk)) ||
         (krow && krow.key && kb ? newest(x => x.league === kb && x.row.key === krow.key) : null);
-      const row = (seen && seen.row) || krow || (mine[0] && mine[0].row) || null;
-      const league = (seen && seen.league) || (kept[0] && kept[0].board) || (mine[0] && String(mine[0].board)) || '';
+      // (none: its build's slip on the Kalshi boards at the same players' milestones, on Kalshi's markets of these legs:
+      // nvTwinRow; the review reads Kalshi's and the other exchanges' books on them, the fair rule of every board)
+      const twin = !seen && !krow && !(mine[0] && mine[0].row) ? nvTwinRow(nvPposWant(h)) : null;
+      const row = (seen && seen.row) || krow || (mine[0] && mine[0].row) || (twin && twin.row) || null;
+      const league = (seen && seen.league) || (kept[0] && kept[0].board) || (mine[0] && String(mine[0].board)) || (twin && twin.league) || '';
       const was = kept.length ? kept.map(b => ({ stake: b.stake, p: b.p0 })) : mine.map(b => ({ stake: Number(b.stake), p: nvProbOf(Number(b.fair)) }));
       const wsum = was.reduce((t, b) => t + (b.p ? b.stake : 0), 0), fees = Number(h.fees) > 0 ? Number(h.fees) : 0;
       items.push({ id: 'p:' + h.ticker, book: 'polymarket', ticker: h.ticker, board: league, row, live: !!seen, was: kept.length ? nvLegsWhenBet(kept) : null, close: nvCloseOf(kept),

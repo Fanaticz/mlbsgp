@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-15 session (two-player bets on Compare: once, the right way round, in words, with a fair value)
+
+(Max, 12-15, "Fix this", two Compare screenshots, Nuggets @ Trail Blazers: his Usage swap bets, $249.89 on Kalshi at +1637
+and $25 on Polymarket at +1587, both Murray U5.5 AST · Jokić 10+ AST · Murray 25+ PTS · Jokić U24.5 PTS, listed under both
+the "Jamal Murray + Nikola Jokic" card and the "Nikola Jokic + Jamal Murray" card, $274.89 in on each; the Kalshi bet as
+Kalshi's title "no Jamal Murray: 6+,yes Nikola Jokić: 10+,..."; both "not on the board now" with "—" for fair and EV.)
+
+- Why twice: a position went on every card whose players its title names, and the swap's two cards name the same two.
+  `utils/fmt.js dirFits`: with two or more such cards, a bet goes on the one whose slips have its legs' players, stats and
+  Overs / Unders (`legSig`, lines left out), else the most of them. Compare (`best.html onName1`) and the book tabs
+  (`nba_scan.html nameOn`, `placeBets`, `betOnSlip`).
+- Why raw: Kalshi's title for a combo names each player and milestone but not the stat. `server.js nvKposWords` puts the
+  stat in from each leg's market ticker ("Jamal Murray under 6 assists · ..."); the positions sent to the pages
+  (`nvPosOut`) carry it as their title (Kalshi's own kept as `kt`), and My bets' label for a combo with no slip is it.
+  A bet's row on a two-player card names each player by last name, unaccented, in the slip's order (`fmt.js lastNames`).
+- Why no fair: no slip on any board has these legs (the board's swap slip is at Jokić 8+ assists now, and Polymarket's
+  board builds no swap), so My bets had no row to price them with, and Compare's fair came only from My bets' last
+  review. `server.js nvTwinRow`: a Kalshi or Polymarket combo no board has a row of is priced as its build's slip on the
+  Kalshi boards: the newest row of the same players, stats and sides at other milestones (here the swap slip at 8+), its
+  legs put on the bet's own Kalshi markets (a Polymarket leg by its player's last name in Kalshi's market code). My bets'
+  review reads those legs off the books as a ↻ does (`scan_kalshi.reprice`: Kalshi's, Novig's, Polymarket's books, the
+  one fair rule) and moves the joint with them at the twin's correlation. Used in `nvOpenBets` for both books.
+- `nvPosFair`: the cards' fair values for open bets, by My bets' id. My bets' review where it is under an hour old, and
+  the cards' own (`posRev`): the same review run in the background, with no device's notes, at most every 5 minutes and
+  only while My bets' is older (`POS_REVIEW=0` stops it). kalshi-positions' `file` and both positions routes carry it
+  (`p`), and Compare's bet row shows it with the EV at his price.
+- A position whose legs, in words, are a slip's on Compare is on that slip whichever book built it (`best.html posHit`,
+  `legSig`; `nba_scan.html posOnSlip` the same): a Polymarket bet of a swap slip only Kalshi's board makes.
+
+Checked: `node scripts/swap_bets_check.js` (new: nvKposWords on Max's title; nvTwinRow picks the Murray-way slip, not
+the newer other-way one nor Polymarket's, puts Jokić's leg on 10+ at line 9.5, keeps the twin's joint, leaves the board's
+row as it was; a Polymarket combo of the same legs gets the same markets; on Compare the Jokić-way card has none of the
+bets, the Murray-way card counts $284.89 once, the Kalshi bet reads "Murray 25+ PTS · Jokic U24.5 PTS · Murray U5.5 AST ·
+Jokic 10+ AST" with fair +1500 and +8.6% at +1637, a Polymarket bet of a Kalshi slip's legs is on that slip),
+`compare_file_bet_check.js`, `compare_speed_check.js`, `novig_bet_slip_check.js`, `kalshi_file_bet_check.js`,
+`flag_carry_check.js`, `game_card_check.js`, `bet_seen_check.js`, `compare_unders_check.js`, `compare_switch_check.js`,
+`search_below_check.js`, `kalshi_tab_speed_check.js`, `open_bets_live_check.js`, `bet_books_e2e.js`, `kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `poly_adopt_e2e.js`, `kalshi_adopt_e2e.js`, `fetch_pm_check.js`, `stay_drop_check.js`,
+`feed_view_check.js`, `nfl_compare_e2e.js`, `soccer_compare_e2e.js`, `tab_line_cards_check.js`, `compare_line_cap_check.js`,
+`name_filter_check.js`, `node --check server.js`: all PASS.
+Not checked: the review of a twin row against Kalshi's live books (no key or network here): if a leg's market is shut or
+has no tight book and Novig has no line, the bet stays at "—" with My bets saying why. Whether Kalshi's title always lists
+the legs in a form nvKposWords reads (it falls back to Kalshi's words where not). The background review's load on Railway.
+
 ## 2026-12-15 session (Bet history: the other books left out)
 
 Max, 12-15, on the entry below: "Ignore fanatics and all other books we don't focus on". `server.js nvPikkitSync`:

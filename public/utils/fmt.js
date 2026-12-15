@@ -35,6 +35,63 @@ const plain = v => { v = String(v); let t = PLAINS.get(v); if (t === undefined) 
 // A position is on a card when every name of the card is in its title: a two-player card's name ("Dylan Holloway +
 // Robert Thomas") is never in Kalshi's words for the combo whole, and its bets were counted nowhere (Max, 12-4).
 const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
+// A bet's player-prop legs as one key, whatever their order and however a book words them ("Jamal Murray U5.5 AST",
+// Kalshi's "Jamal Murray under 6 assists", a two-player slip's "Murray U5.5 AST"): each leg its player's last name, its
+// line and stat, sorted. who: the card's player, for a slip whose legs name no one ("14+ REB"). sides: the line left
+// out, its Over or Under kept (the build's way round). '' where a leg is not a player's prop (a game line).
+const LEGSIGS = new Map();
+function legSig(s, who, sides) {
+  const k = String(s || "") + "\u0001" + String(who || "") + "\u0001" + (sides ? 1 : 0);
+  let v = LEGSIGS.get(k);
+  if (v !== undefined) return v;
+  const own = String(who || "").includes("+") ? "" : plain(who || "").split(" ").pop() || "";
+  const parts = String(typeof legText === "function" ? legText(s || "") : s || "").split(" · ").map(t => {
+    const m = /^(.*?)\s*\b(U\d+(?:\.\d+)?|\d+(?:\.\d+)?\+)\s+([A-Z0-9][A-Z0-9+ ]*)$/.exec(String(t).trim());
+    if (!m) return null;
+    const nm = plain(m[1]).split(" ").pop() || own;
+    return nm ? nm + "|" + (sides ? (m[2][0] === "U" ? "u" : "o") : m[2]) + "|" + m[3].trim() : null;
+  });
+  v = parts.length && parts.every(Boolean) ? parts.sort().join("/") : "";
+  if (LEGSIGS.size > 20000) LEGSIGS.clear();
+  LEGSIGS.set(k, v);
+  return v;
+}
+// A two-player bet's legs as a two-player slip words them: each player by his last name ("Jamal Murray under 6 assists"
+// is "Murray under 6 assists", "Jokić" as the boards spell him, "Jokic"), so legText puts them in the slip's order (Max, 12-15: the Usage swap's bets under its card)
+const lastNames = s => String(s || "").split(" · ").map(t => { const m = /^(.+?)\s+((?:under |over )?\d.*|U\d.*)$/.exec(t.trim());
+  return m && /[a-z]/.test(m[1]) ? m[1].trim().split(/\s+/).pop().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + " " + m[2] : t; }).join(" · ");
+// Which way round a two-player bet goes (Max, 12-15, his Usage swap bets on Murray and Jokić: Compare has a card
+// "Jamal Murray + Nikola Jokic", Murray's points Over and assists Under, and "Nikola Jokic + Jamal Murray", the other
+// way round, and both cards counted and listed both bets). Every card whose players the bet names (inTitle) is a
+// candidate; with two or more, the bet goes on the one whose slips have its legs' players, stats and sides (legSig),
+// else the most of them, else the first. dirFits(title, who, rows): is the card `who` the bet's own? rows: the page's slips.
+const DIRS = new WeakMap();
+function dirFits(title, who, rows) {
+  if (!String(who || "").includes("+") || !Array.isArray(rows)) return true;
+  let m = DIRS.get(rows);
+  if (!m) { m = new Map(); DIRS.set(rows, m); }
+  let w = m.get(title);
+  if (w === undefined) {
+    const names = new Map();   // card -> its slips' signatures, sides only
+    for (const c of rows) if (c && String(c.player || "").includes("+") && inTitle({ title }, c.player)) {
+      if (!names.has(c.player)) names.set(c.player, new Set());
+      const g = legSig(c.label, c.player, true);
+      if (g) names.get(c.player).add(g);
+    }
+    w = null;
+    if (names.size > 1) {
+      const mine = legSig(title, "", true), bits = mine ? mine.split("/") : [];
+      let top = -1;
+      for (const [n, gs] of names) {
+        let sc = 0;
+        for (const g of gs) { const gb = g.split("/"), hit = bits.filter(b => gb.includes(b)).length; sc = Math.max(sc, g === mine ? 1e6 : hit); }
+        if (sc > top) { top = sc; w = n; }
+      }
+    }
+    m.set(title, w);
+  }
+  return !w || w === who;
+}
 // A slip's legs as one key, whatever their order.
 const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 // The slip's fair chance: a book's EV is fairP x its price - 1.

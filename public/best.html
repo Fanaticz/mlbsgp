@@ -484,7 +484,8 @@ function onName1(n, names) {
   // not in yet", $424 bought at +207 on IND team total Under 116.5 + Under 232.5)
   // (one side of a game alone, "SF vs LAR" or the game's own "LAR @ SF": a game's card adds its sides up, moneyLine)
   const own = ps || !S ? [] : S.rows.filter(c => c.player === n);
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n) || own.some(c => posHit(x, c))));
+  // (a two-player bet on the card of its own way round: the Usage swap's two cards name the same two players, dirFits)
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : (inTitle(x, n) && dirFits(x.title, n, S && S.rows)) || own.some(c => posHit(x, c))));
   // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
   // been read since (pending): from then the bet is its position
   const notes = myBets().filter(b => b.stake > 0 && (ps ? two(b.player) : plain(b.player).includes(name)) &&
@@ -492,7 +493,8 @@ function onName1(n, names) {
   const file = FBETS.filter(b => (ps ? two(b.player) : plain(b.player).includes(name)));
   const bkOf = noteBook;   // (utils/fmt.js: the book Pikkit found it on, else its board's)
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
-  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
+  // (a position's fair chance now, the server's: server.js nvPosFair, as My bets prices it)
+  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c), x.p > 0 && x.p < 1 ? x.p : null])
     .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c), FILEP.get(String(b.id)) || null]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c), b.p || null]));
   return { on: lines.reduce((t, l) => t + l[0], 0), lines };
 }
@@ -563,9 +565,13 @@ const lineRoom = n => { const L = LINES.get(n); return L ? Math.max(0, L.cap - L
 // see it on that card"). A Kalshi or Polymarket position: that book's combo on the slip, by its ticker or its markets
 // (the server's lk). A note of the main tab's or of this page: its board and key, the slip's own or a book's row of it.
 // A tracker's bet: the same legs in its words. A bet with no slip on the card is counted in the header's total only.
+// Or the same legs in words, on a slip another book built (Max, 12-15: his Polymarket Usage swap bet, a build Polymarket's
+// board does not make, "not on the board now" beside the Kalshi board's slip of it): legSig, each leg's player, line and stat.
 function posHit(h, c) {
   const e = c.books && c.books[h.bk === "Polymarket" ? "polymarket" : "kalshi"];
-  return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
+  if (!!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk))) return true;
+  const a = legSig(h.title, c.player);
+  return !!a && a === legSig(c.label, c.player);
 }
 // Is any bet on this slip itself (onName's lines, each knowing its slip: posHit, noteHit, fileHit)? An NHL line's
 // card counts the line's bets (setLines runs first).
@@ -661,7 +667,7 @@ function offLine(n) {
   // line): its legs, the fair value My bets last gave it (l[5]), the price he got on the book he bet, the EV at that price
   return off.map((l, i) => { const p = l[5], x = l[1], ev = p > 0 && x > 1 ? p * x - 1 : null, bk = BKEY(l[2]);
     return `<div class="row slip grid offbet has${i === off.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(legText(l[3]))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
+      `<div class="cbet"><span class="slab">${esc(legText(String(n).includes(" + ") ? lastNames(l[3]) : l[3]))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
       `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
       priceCellHtml({}, x > 1 ? (window.bookLogo && bk ? window.bookLogo(bk, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
       `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
