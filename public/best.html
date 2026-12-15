@@ -102,6 +102,9 @@
   .pc .best.stale { opacity:.6; font-weight:600; }
   .pc .best small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
+  .tag.mx { border:1px solid var(--neg); color:var(--neg); border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-right:5px; }   /* Newest: his name is maxed */
+  .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
+  .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
   .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; border-bottom:1px solid var(--line); }
   .pc.has2 { border-radius:10px 10px 0 0; border-bottom:0; }
@@ -269,7 +272,7 @@
   <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as the NFL book tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
-    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="time">Start time</option></select></label>
+    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, no name header, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed. The same switch as the book tabs'."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
   <div id="tbr">
     <button type="button" id="fetch" title="Runs every book's pass for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX (those with a board for the sport), each in its own slot. Kalshi's and Polymarket's games are split between the group's keys. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
@@ -319,7 +322,7 @@ let SORT = "ev";
 // listed (Max, 12-10: "remove the 'show 3 below min EV' button. only show all the legs if i search that player").
 const SEARCHING = () => !!document.getElementById("search").value.trim();
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl", "soccer", "tennis"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
-  if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort; } catch (_) {}
+  if (["ev", "growth", "time", "new"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 // A PC: the frame 1100px or wider gets two panes, the list and the ticket of the slip picked (SEL, kept by its key
 // through every poll); under that, the list alone, and a tap opens the slip as a page of its own (sheetOf, 12-10). As on the book tabs.
 const DESKQ = matchMedia("(min-width:1100px)"), PHONEQ = matchMedia("(max-width:760px)");
@@ -579,7 +582,7 @@ let HIDEBETS = false;
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
-function moneyLine(n, cs, every) {
+function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
   let k, t;
@@ -608,7 +611,7 @@ function moneyLine(n, cs, every) {
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
   // (every: the card's slips under Min EV too, where a bet on one of them shows when they are shown)
-  if (!isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
+  if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
   // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
 }
@@ -765,7 +768,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet"><span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
+    `<div class="cbet"><span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -939,6 +942,7 @@ function render1() {
       `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
     CARDS = []; SEL = null; drawTicket(); drawSheet(); return;
   }
+  if (SORT === "new") { feedDraw(el, list, low, FOCUS); return; }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
     // (a game's card: its start time alone under "Falcons @ Browns", Max, 12-12: "Inconsistent naming"; utils/fmt.js rowGame)
@@ -958,6 +962,41 @@ function render1() {
   patchCards(el, [["\u0001head", SHEAD()]].concat(list.slice(0, upTo).map(d => ["c\u0001" + d.n, card(d)]),
     rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : SEARCHING() ? low.map(d => ["l\u0001" + d.n, card(d)]) : []), wire);
   CARDS = shown.map(d => d.n);
+  moreCards(render);
+  if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
+  drawTicket();
+  drawSheet();
+  if (!PHONEQ.matches) document.documentElement.style.setProperty("--tb", document.getElementById("controls").offsetHeight + "px");
+}
+// The Newest sort, as on the book tabs (Max, 12-14: "Can we make a view (or a button) that list more recent plays at the
+// top. Don't group by player. Just more a scanner. But keep EV filter on. And also still Show if maxed out on a player";
+// then "Just show the play", and "Yes" to Compare having it too): every slip the cards would list, each alone with no
+// header, the newest play first (row.found, server.js nvFound: when it went above fair; else when it was priced). Its
+// stake and room are still his name's (roomOf). A red Maxed tag and "new 2m ago" lead the line under the bet (FEEDSUB).
+const FEEDSUB = new Map();
+const foundAt = c => Number(c.found) || (Number(c.at) || 0) * 1000;
+function feedMaxed(c, d) {
+  const L = LCARD.get(d.n);
+  if (L) return L.on > 0 && L.cap - L.on < 1;
+  return onName(c.player).on > 0 && !d.slips.filter(o => o.player === c.player).some(o => roomOf(o) >= 1);
+}
+function feedDraw(el, list, low, FOCUS) {
+  const items = [];
+  for (const d of list) for (const c of d.slips) items.push({ c, d, lo: false });
+  if (SEARCHING()) for (const d of low) for (const c of d.below) items.push({ c, d, lo: true });   // (a search: his slips under Min EV too, under the plays)
+  items.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c._best.ev - a.c._best.ev);
+  FEEDSUB.clear();
+  for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)
+  for (const f of items) {
+    const t = foundAt(f.c);
+    FEEDSUB.set(rk(f.c), (feedMaxed(f.c, f.d) ? `<span class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">Maxed</span>` : "") +
+      (t ? `<small class="fnew" title="${f.c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : ""));
+  }
+  if (DESK()) { const keys = new Set(items.map(f => rk(f.c))); if (!SEL || !keys.has(SEL)) SEL = items.length ? rk(items[0].c) : null; }
+  const upTo = cardsUpTo(items, SEARCHING(), [SEL, SHEET.k], f => [f.c], null), rest = items.length - upTo;
+  patchCards(el, [["\u0001head", SHEAD()]].concat(items.slice(0, upTo).map(f => ["f\u0001" + rk(f.c), `<div class="feed" data-f="${esc(rk(f.c))}">${slipRow(f.c, true, f.lo)}</div>`]),
+    rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : []), wire);
+  CARDS = [];
   moreCards(render);
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
   drawTicket();

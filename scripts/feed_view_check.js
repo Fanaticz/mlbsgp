@@ -54,6 +54,15 @@ const srv = http.createServer((req, res) => {
     return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: rows.length, done: rows.length,
       rows, out: 0, events: [], why: {} });
   }
+  if (u.pathname === '/api/nba/best') {
+    // Compare: three slips on Kalshi, each found a different time ago; one under Min EV
+    const r = (key, player, label, x, ev, minAgo) => ({ board: 'kalshinbaall', key, player, team: 'NYK', label, j: (1 + ev) / x, r: 0.3, starts, at: now / 1000 - 30,
+      found: now - minAgo * 60e3, legs: [{ id: key + 'a', text: label.split(' · ')[0], fair: 100 }, { id: key + 'b', text: label.split(' · ')[1], fair: 100 }],
+      books: { kalshi: { x, at: now - 30e3, board: 'kalshinbaall', key } } });
+    return json({ sport: 'nba', now, books: ['kalshi'], status: [{ book: 'kalshi', finished: now - 60e3 }], old: 0, oldH: 1, out: 0,
+      rows: [r('c1', 'Jalen Brunson', 'Brunson 25+ PTS · Brunson 6+ AST', 4, 0.10, 10), r('c2', 'Jalen Brunson', 'Brunson 30+ PTS · Brunson 8+ AST', 9, 0.12, 2),
+        r('c3', 'Jayson Tatum', 'Tatum 25+ PTS · Tatum 8+ REB', 4.5, 0.08, 5), r('c4', 'Jaylen Brown', 'Brown 20+ PTS · Brown 5+ REB', 3, 0.01, 1)] });
+  }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
   if (u.pathname.startsWith('/api/')) return json({});
@@ -122,6 +131,26 @@ const srv = http.createServer((req, res) => {
     ok(kb && kb.mx, 'Kalshi: Brunson maxed: ' + JSON.stringify(kb));
     ok(!cards.find(c => c.c.endsWith('|k6')).mx, 'Kalshi: Tatum not');
     await page.close();
+
+    // 6. Compare, Newest (Max: "Yes" to it there too): the play alone, newest first, Maxed on Brunson's with $250 in (his best QK $208)
+    {
+      POS = [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 60, cost: 250, fees: 0, ticker: 'KX1', legs: [{ id: 'c1a', side: 'yes' }, { id: 'c1b', side: 'yes' }] }];
+      const pg = await browser.newPage({ viewport: { width: 900, height: 1400 } });
+      const e2 = []; pg.on('pageerror', e => e2.push(String(e.stack || e).slice(0, 600)));
+      await pg.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 3, sort: 'new' })); });
+      await pg.goto(base + '/best.html');
+      await pg.waitForSelector('.feed', { timeout: 15000 }).catch(() => {});
+      await pg.waitForTimeout(2500);
+      const fs2 = await pg.$$eval('.feed', els => els.map(e => ({ k: e.dataset.f, head: !!e.querySelector('.pc, .p1'), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim() })));
+      ok(!e2.length, 'Compare Newest: no page error ' + e2.join(' '));
+      ok(fs2.map(f => f.k.split('|').pop()).join() === 'c2,c3,c1', 'Compare: newest first, Brown under Min EV left out: ' + fs2.map(f => f.k));
+      ok(fs2.every(f => !f.head) && !(await pg.$('.pc')), 'Compare: no name header');
+      ok(fs2.filter(f => f.mx).map(f => f.k.split('|').pop()).sort().join() === 'c1,c2', 'Compare: Maxed on both Brunson slips only: ' + JSON.stringify(fs2));
+      ok(fs2[0].fnew === 'new 2m ago', 'Compare: how long ago: ' + fs2[0].fnew);
+      await pg.close();
+      POS = [];
+    }
 
     // 5. On a phone, the Newest list is no wider than the screen
     ({ page, errs } = await open('', 'nbaNovigScan', 'nba', 'new', [], null, 390));

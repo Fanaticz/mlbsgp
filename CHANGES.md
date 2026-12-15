@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-15 session (Newest on Compare)
+
+(Max, 12-14: "Yes", to Compare getting the book tabs' Newest sort too)
+
+- `public/best.html`: Sort → **Newest** (on a phone, under More), as on the book tabs. Each slip the cards would list
+  is drawn alone with no name header, newest play first (`row.found`, server.js `nvFound`, which Compare's rows already
+  carry through `nvServe`; else when priced). Min EV, the name filter and Slate work as on the cards. A red Maxed tag
+  and "new 2m ago" lead the line under the bet (`FEEDSUB`, read by `slipRow`). Maxed: money in on the name and no slip
+  of his with room left (`feedMaxed`, `roomOf`; an NHL line card's own cap). `feedDraw`; `moneyLine` takes `force` so
+  the bets go on their slips with no card open.
+
+Checked: `node scripts/feed_view_check.js` (a Compare part added: newest first, Brown under Min EV left out, no header,
+Maxed on Brunson's two slips with $250 in, his best QK $208), `compare_switch_check.js`, `compare_unders_check.js`,
+`compare_speed_check.js`, `compare_line_cap_check.js`, `bet_seen_check.js`, `flag_carry_check.js`,
+`nfl_slate_check.js`, `soccer_compare_e2e.js`, `poly_adopt_e2e.js`: all PASS. Not checked: the live site with a real
+slate.
+
 ## 2026-12-15 session (Newest: the play alone, no header)
 
 (Max, 12-14, on the Newest sort just added: "Just show one play. No player header", "Just show the play")
