@@ -73,6 +73,13 @@ jobs:
         continue-on-error: true
         run: python scripts/nba_teammate_logs.py --workers 16
 
+      # Two teammates' stats against each other this season, off the logs just
+      # written (no network): every pair's r and its shrunk r. The Teammates
+      # split build asks only the biggest. Leaves the file alone with no logs.
+      - name: Refresh NBA teammate correlations
+        continue-on-error: true
+        run: python scripts/nba_teammate_correlations.py
+
       # New NBA finals with their closing spread and total and their box
       # scores (ESPN), then the game-line correlations behind the Novig
       # Scan's NBA Team board rebuilt. A day ESPN doesn't answer for is asked

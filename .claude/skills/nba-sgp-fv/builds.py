@@ -1656,35 +1656,37 @@ def feed_rows(ps, feeds):
     return out
 
 
-def split_rows(ps, under):
-    """Teammates split (nba_builds "split"; Max, 12-15: "teammates rebounds over/under, teammates assist over/under,
-    etc. focus on this year"): one teammate's Over with the other's Under on the same stat, both ways, as Novig's
-    scan.nba_split_candidates: a team's two highest main lines on the stat (nba_builds.split_two), each at his main
-    leg alone (the second milestones are not asked: two ways on four stats is eight slips a team already), at
-    -(the pair's r this season, shrunk, plus nba_builds.SPLIT_SE). Kalshi's board and ProphetX's; not Polymarket,
-    which takes no Unders yet (nba_builds.CANT). ps: (player, points rank, his points legs, his row maker, his
-    assists legs, his legs by stat) a player of one team in one game; under(L): the book's Under of a leg, None where
-    it has none. Each leg at its own book's fair value (a No leg has no double-double hold to carry, as astpts_rows)."""
+def split_rows(ps, under, big=None):
+    """Teammates split (nba_builds "split"; Max, 12-15: "we need to build the correlation first, and then check the
+    bigs ones. have to limit it to not add 10,000 new combos"): two teammates' same stat for the pairs with the
+    biggest r this season alone (nba_builds.split_big, 15 a stat), as Novig's scan.nba_split_candidates: each at his
+    main leg alone (no second milestone: the count is the point), two ways (nba_builds.split_sides), at the shrunk r
+    less SPLIT_SE against the slip (split_copula). Kalshi's board and ProphetX's; not Polymarket, which takes no
+    Unders yet (nba_builds.CANT). ps: (player, points rank, his points legs, his row maker, his assists legs, his
+    legs by stat) a player of one team in one game; under(L): the book's Under of a leg, None where it has none.
+    Each leg at its own book's fair value (a No leg has no double-double hold to carry, as astpts_rows)."""
+    big = nba_builds.split_big() if big is None else big
+    by = {str(e[0]["athlete_id"]): e for e in ps if len(e) > 5 and e[5]}
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     out = []
-    for st in nba_builds.SPLIT_STATS:
-        two = nba_builds.split_two([(e[0], e[5][st][0]["line"], e[5][st][0], e[3]) for e in ps if len(e) > 5 and (e[5] or {}).get(st)], st)
-        if not two:
+    for q in big:
+        A, B, st = by.get(q["a"]), by.get(q["b"]), q["stat"]
+        if not A or not B or not A[5].get(st) or not B[5].get(st):
             continue
-        (pa, _, la, mk), (pb, _, lb, _) = two
-        rho, games, own = nba_builds.split_pair(pa["athlete_id"], pb["athlete_id"], st)
-        for x, y in ((la, under(lb)), (under(la), lb)):
+        pa, pb, la, lb = A[0], B[0], A[5][st][0], B[5][st][0]
+        for sa, sb in nba_builds.split_sides(st, q["rs"]):
+            x, y = la if sa > 0 else under(la), lb if sb > 0 else under(lb)
             if not x or not y:
                 continue
-            c = mk(2, -(rho + nba_builds.SPLIT_SE), x, y, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
-                   label=f"{last(pa)} {x['text']} · {last(pb)} {y['text']}", kind="split")
+            c = A[3](2, nba_builds.split_copula(q["rs"], sa, sb), x, y, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                     label=f"{last(pa)} {x['text']} · {last(pb)} {y['text']}", kind="split")
             j = sgp.joint(c["r"], x["p"], y["p"])
             if not scan.priceable(j):
                 continue
             for k in ("dd_held", "dd_ref"):
                 c.pop(k, None)
             c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in (x, y)), j=j,
-                     devig_r=sgp.devig_r(j, x["p"], y["p"]), build="split", split_r=rho, split_games=games, split_own=own, alt=0)
+                     devig_r=sgp.devig_r(j, x["p"], y["p"]), build="split", split_r=q["rs"], split_games=q.get("n"), split_own=q.get("r"), alt=0)
             out.append(c)
     return out
 
@@ -2122,8 +2124,8 @@ def candidates(a):
         # no Unders yet)
         if a.league == "nba" and "swap" not in nba_builds.CANT.get(BOOK.name, {}):
             out += swap_rows(ps, nba_under_leg)
-        # Teammates split (nba_builds "split"; Max, 12-15): one's Over with the other's Under on the same stat, on
-        # Kalshi and ProphetX (Polymarket: no Unders yet)
+        # Teammates split (nba_builds "split"; Max, 12-15): two teammates' same stat, the pairs with the biggest r this
+        # season alone, on Kalshi and ProphetX (Polymarket: no Unders yet)
         if a.league == "nba" and "split" not in nba_builds.CANT.get(BOOK.name, {}):
             out += split_rows(ps, nba_under_leg)
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;

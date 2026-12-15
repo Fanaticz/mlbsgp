@@ -4456,43 +4456,45 @@ def nba_feed_candidates(markets, ctx, pairs=None, unders=False):
     return out
 
 
-def nba_split_candidates(markets, ctx):
-    """Teammates split (nba_builds "split"; Max, 12-15: "teammates rebounds over/under, teammates assist over/under,
-    etc. focus on this year"): one teammate's Over with the other's Under on the same stat, both ways, each at his
-    main line. Rebounds, assists, threes and points (nba_builds.SPLIT_STATS), a team's two highest main lines on the
-    stat (nba_builds.split_two). The copula r is -(the pair's r this season shrunk toward the league's, plus
-    nba_builds.SPLIT_SE): nba_builds.split_pair. Both must be in tonight's same game."""
+def nba_split_candidates(markets, ctx, big=None):
+    """Teammates split (nba_builds "split"; Max, 12-15: "we need to build the correlation first, and then check the
+    bigs ones. have to limit it to not add 10,000 new combos"): two teammates' same stat, for the pairs with the
+    biggest r this season alone (nba_builds.split_big: 15 a stat off public/data/nba_teammate_correlations.json), each
+    at his main line, two ways: opposite ways where their r is below 0, the same way above it (split_sides), at the
+    shrunk r less nba_builds.SPLIT_SE against the slip (split_copula). Both must be in tonight's same game."""
+    big = nba_builds.split_big() if big is None else big
+    if not big:
+        return []
     event = {}   # the game each player's ladder was read from, as nba_mate_candidates
     for nm in sorted({novig.player_name(m) for m in markets}):
         event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-    teams = {}   # (game, team): the data's team can be out of date, so two teammates must also be in the same game
-    for p, main, starts in ctx.values():
-        ev = event.get(novig.norm(p["name"]))
-        if p.get("team_abbr") and ev:
-            teams.setdefault((ev, p["team_abbr"]), []).append((p, main, starts))
+    by = {str(k): v for k, v in ctx.items()}
     out = []
-    for (_, team), ps in teams.items():
-        for st in nba_builds.SPLIT_STATS:
-            two = nba_builds.split_two([(p, main[st]["line"], main[st], starts) for p, main, starts in ps if st in main], st)
-            if not two:
+    for q in big:
+        if q["a"] not in by or q["b"] not in by:
+            continue
+        (pa, ma, starts), (pb, mb, _) = by[q["a"]], by[q["b"]]
+        st, ev = q["stat"], event.get(novig.norm(pa["name"]))
+        if st not in ma or st not in mb or not ev or ev != event.get(novig.norm(pb["name"])):
+            continue
+        if pa.get("team_abbr") != pb.get("team_abbr"):   # one of them traded since the file was made: not teammates tonight
+            continue
+        ra, rb = ma[st], mb[st]
+        for sa, sb in nba_builds.split_sides(st, q["rs"]):
+            if not ra["ids"].get("over" if sa > 0 else "under") or not rb["ids"].get("over" if sb > 0 else "under"):
                 continue
-            (pa, _, ra, starts), (pb, _, rb, _) = two
-            rho, games, own = nba_builds.split_pair(pa["athlete_id"], pb["athlete_id"], st)
-            r = -(rho + nba_builds.SPLIT_SE)   # one leg each way: a higher r between the two is a lower chance for both
-            for sa, sb in ((1, -1), (-1, 1)):
-                if not ra["ids"].get("over" if sa > 0 else "under") or not rb["ids"].get("over" if sb > 0 else "under"):
-                    continue
-                la, lb = leg(st, ra, sa), leg(st, rb, sb)
-                j = sgp.joint(r, la["p"], lb["p"])
-                if not priceable(j):
-                    continue
-                out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                            "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb],
-                            "kind": "split", "build": "split", "split_r": rho, "split_games": games, "split_own": own,
-                            "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
-                            "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                            "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+            la, lb = leg(st, ra, sa), leg(st, rb, sb)
+            r = nba_builds.split_copula(q["rs"], sa, sb)
+            j = sgp.joint(r, la["p"], lb["p"])
+            if not priceable(j):
+                continue
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts, "legs": [la, lb],
+                        "kind": "split", "build": "split", "split_r": q["rs"], "split_games": q.get("n"), "split_own": q.get("r"),
+                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
     return out
 
 
@@ -5172,7 +5174,7 @@ def scan(a, emit):
                 cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             if "swap" not in nba_builds.CANT["novig"]:   # Usage swap, Murray and Jokic (Max, 12-15)
                 cands = cands + nba_swap_candidates(markets, ctx)
-            if "split" not in nba_builds.CANT["novig"]:   # Teammates split: one's Over with the other's Under (Max, 12-15)
+            if "split" not in nba_builds.CANT["novig"]:   # Teammates split: the pairs with the biggest r this season (Max, 12-15)
                 cands = cands + nba_split_candidates(markets, ctx)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)

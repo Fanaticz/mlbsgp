@@ -694,6 +694,12 @@ def px_books():
 
 
 FEEDS = {("4701230", "2490149"): (0.08, 1.62), ("3078576", "4065648"): (0.12, 2.05)}   # passer -> scorer (nba_builds.feed_pairs)
+# the big teammate pairs (nba_builds.split_big, Teammates split): rebounds and assists below 0 (opposite ways), threes
+# above 0 (the same way), points below 0; frozen here, the real file is rewritten daily
+SPLITS = [{"a": "4701230", "b": "4869342", "stat": "reb", "rs": -0.07, "r": -0.55, "n": 21},   # Johnson + Daniels
+          {"a": "4065648", "b": "4066354", "stat": "ast", "rs": -0.089, "r": -0.31, "n": 22},  # Tatum + Pritchard
+          {"a": "2490149", "b": "4701230", "stat": "tpm", "rs": 0.06, "r": 0.5, "n": 20},      # McCollum + Johnson
+          {"a": "4065648", "b": "3917376", "stat": "pts", "rs": -0.08, "r": -0.4, "n": 20}]    # Tatum + Brown
 
 
 # ---- the NHL game: TB at EDM tonight. Ten skaters of the frozen data (fixtures nhl_data / nhl_mates / nhl_lines, cut
@@ -1064,6 +1070,7 @@ def stubs(books):
     scan.SOCCER_R = json.load(open(os.path.join(FIX, "soccer_corners.json")))   # read when scan is imported
     scan.SOCCER_G = json.load(open(os.path.join(FIX, "soccer_goals.json")))     # the goals slips' r's (12-8)
     nba_builds.feed_pairs = lambda path=None: dict(FEEDS)
+    nba_builds.split_big = lambda path=None, top=None: [dict(q) for q in SPLITS]
     import pinnacle
     import nhl_tonight
     # Pinnacle: none beside a game line (NBA, NFL); the CBB game's team totals and first-half spreads; the soccer match

@@ -24,8 +24,8 @@ BUILDS = (
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("swap", "Usage swap", "his assists Under and points Over with a teammate's assists Over and points Under",
      "Murray and Jokic only, both ways (Max, 12-15)"),
-    ("split", "Teammates split", "one teammate's Over with the other's Under on the same stat (rebounds, assists, threes, points), both ways",
-     "each team's top two in the stat by tonight's lines"),
+    ("split", "Teammates split", "two teammates' same stat (rebounds, assists, threes, points): one's Over with the other's Under where their r is below 0, the same way above it",
+     "the 15 pairs a stat with the biggest r this season"),
     ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",
      "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
@@ -267,90 +267,64 @@ def swap_pairs(path=None):
 
 
 # Teammates split (Max, 12-15: "lets build teammate correlation - example - teammates rebounds over/under, teammates
-# assist over/under, etc. focus on this year"): one teammate's Over with the other's Under on the same stat, both
-# ways, each at his main line. Rebounds, assists, threes and points (SPLIT_STATS), for a team's top two in the stat
-# by tonight's main lines, the second's line SPLIT_MIN or more.
-# The r is the pair's own this season: their games together for this team, both on 20+ minutes
-# (public/data/nba_teammate_logs.json, the last season in it), shrunk toward SPLIT_PRIOR with SPLIT_K games of weight.
-# Measured 12-15 on this season alone (370 games, about 20 a pair):
-#   two teammates' same stat, across pairs: rebounds +0.00, assists -0.06, threes -0.03, points -0.06 (97 to 254
-#   pairs, each averaging 4+ rebounds, 3+ assists, 1.2+ threes, 10+ points); a team's top two at their median lines:
-#   +0.04, 0.00, -0.04, +0.02, each +/- 0.05; its top three: +0.02, -0.01, -0.06, -0.04, each +/- 0.03. SPLIT_PRIOR
-#   is the middle of those.
-#   A pair's own r is mostly chance at 20 games: pairs' r's spread 0.22 to 0.24, and 20 games give 0.22 by
-#   themselves. What is left over is a true spread of about 0.07 to 0.10 between pairs, a half of a pair's games
-#   says nothing of the other half (-0.05 to +0.10), and last season's r says little of this one's (rebounds -0.25,
-#   assists +0.12, on 45 to 62 pairs). So SPLIT_K is 150: at 20 games a pair's own r has an eighth of the say.
-# The slip is one leg each way, so the copula takes -r, and a higher r is a lower chance for both ways. It is priced
-# at the shrunk r plus SPLIT_SE (0.03, the prior's own standard error): the ranking shows the slips whose r ran low.
-# In short the box scores say these are close to unrelated legs. The slip is +EV where a book prices two teammates'
-# rebounds or assists as if one's night helps the other's (Novig's quotes implied +0.04 to +0.055 on rebounds +
-# rebounds Over + Over on 11-24, scripts/nba_mate_research.py); nba_builds.rank sinks it on a book where it loses.
+# assist over/under, etc. focus on this year", then "we need to build the correlation first, and then check the bigs
+# ones. have to limit it to not add 10,000 new combos").
+# The correlation first: public/data/nba_teammate_correlations.json (scripts/nba_teammate_correlations.py, daily),
+# every pair of teammates' r on a stat over this season's games together (10+, both on 20+ minutes), and that r
+# shrunk toward the league's this season with 150 games of weight ("rs"). The shrink is because a pair's own r is
+# mostly chance at 20 games: the pairs' r's spread 0.22 to 0.24 and 20 games give 0.22 by themselves; a pair's odd
+# games say nothing of its even games (-0.05 to +0.10); last season's r says little of this one's
+# (scripts/nba_split_research.py, 12-15). The league's own numbers this season: rebounds 0.00, assists -0.06,
+# threes -0.03, points -0.04.
+# Then the big ones only: the SPLIT_TOP (15) pairs of each stat with the biggest shrunk r in the league
+# (rebounds, assists, threes, points: SPLIT_STATS), so 60 pairs in all, each asked two ways at each man's main line:
+#   r below 0 (one's night costs the other's): A Over + B Under, and A Under + B Over;
+#   r above 0: both Over, and both Under. Not for points: that is Top teammates' slip.
+# That is 120 slips a book at the very most with every team playing, about 80 on a full slate, fewer where a man has
+# no line. The slip is priced at the shrunk r less SPLIT_SE (0.03) against it: the list is the r's that ran big.
 SPLIT_STATS = ("reb", "ast", "tpm", "pts")
-SPLIT_MIN = {"reb": 4.5, "ast": 3.5, "tpm": 1.5, "pts": 14.5}   # the second man's main line, at least (points: scan.NBA_MATE_MIN)
-SPLIT_PRIOR = {"reb": 0.02, "ast": -0.02, "tpm": -0.04, "pts": -0.03}
-SPLIT_K = 150
+SPLIT_TOP = 15
 SPLIT_SE = 0.03
-SPLIT_GAMES = 8   # under this many games together this season, the prior alone
 _SPLIT = {}
-_SPLIT_COL = {"pts": 3, "reb": 4, "ast": 5, "tpm": 6}
 
 
-def split_r(a_rows, b_rows, stat, season=None, prior=None, k=None):
-    """(r, games together, the pair's own r or None): two teammates' r on one stat from their game logs (rows: [game,
-    season, min, pts, reb, ast, tpm, fgm]) over the games of season (None: every one) both played 20+ minutes, shrunk
-    toward prior (SPLIT_PRIOR's) with k games of weight. Under SPLIT_GAMES games, or a stat that never moved, the
-    prior alone."""
-    import math
-    prior = SPLIT_PRIOR[stat] if prior is None else prior
-    k = SPLIT_K if k is None else k
-    c = _SPLIT_COL[stat]
-    a = {r[0]: r[c] for r in a_rows or () if r[2] >= 20 and (season is None or r[1] == season)}
-    b = {r[0]: r[c] for r in b_rows or () if r[2] >= 20 and (season is None or r[1] == season)}
-    games = sorted(set(a) & set(b))
-    n = len(games)
-    if n < SPLIT_GAMES:
-        return round(prior, 3), n, None
-    x, y = [a[g] for g in games], [b[g] for g in games]
-    mx, my = sum(x) / n, sum(y) / n
-    sxx, syy = sum((u - mx) ** 2 for u in x), sum((v - my) ** 2 for v in y)
-    if sxx <= 0 or syy <= 0:
-        return round(prior, 3), n, None
-    own = sum((u - mx) * (v - my) for u, v in zip(x, y)) / math.sqrt(sxx * syy)
-    return round((n * own + k * prior) / (n + k), 3), n, round(own, 3)
-
-
-def split_logs(path=None):
-    """(the teammate logs' {player id: rows}, this season as the file names it), read once a process; ({}, None) where
-    the file can't be read: every pair is then priced at the prior."""
+def split_big(path=None, top=None):
+    """[{"a", "b" (ESPN ids), "stat", "rs" (the shrunk r), "r" (their own), "n" (games)}]: the SPLIT_TOP pairs of each
+    stat with the biggest shrunk r, off public/data/nba_teammate_correlations.json. Read once a process; [] where the
+    file can't be read (no slips: the build needs the correlation first)."""
     import json
     import os
+    top = SPLIT_TOP if top is None else top
     if path is None:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")
-    if path not in _SPLIT:
-        try:
-            with open(path) as f:
-                d = json.load(f)
-            _SPLIT[path] = (d.get("logs") or {}, max(d.get("seasons") or [0]) or None)
-        except (OSError, ValueError, TypeError, AttributeError) as e:
-            print(f"teammates split: the teammate logs were not read ({e!r})", file=sys.stderr)
-            _SPLIT[path] = ({}, None)
-    return _SPLIT[path]
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "nba_teammate_correlations.json")
+    if (path, top) in _SPLIT:
+        return _SPLIT[(path, top)]
+    out = []
+    try:
+        with open(path) as f:
+            rows = json.load(f).get("pairs") or []
+        for st in SPLIT_STATS:
+            same = [q for q in rows if q.get("x") == st and q.get("y") == st and isinstance(q.get("rs"), (int, float)) and q["rs"]]
+            same.sort(key=lambda q: (-abs(q["rs"]), str(q["a"]), str(q["b"])))
+            out += [{"a": str(q["a"]), "b": str(q["b"]), "stat": st, "rs": q["rs"], "r": q.get("r"), "n": q.get("n")} for q in same[:top]]
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:
+        print(f"teammates split: the teammate correlations were not read ({e!r})", file=sys.stderr)
+    _SPLIT[(path, top)] = out
+    return out
 
 
-def split_pair(a_id, b_id, stat, path=None):
-    """(the r the slip is priced at, games together this season, the pair's own r or None) for teammates a and b
-    (ESPN ids) on stat: split_r off the teammate logs. The slip's copula r is -(this + SPLIT_SE), one leg each way."""
-    logs, season = split_logs(path)
-    return split_r(logs.get(str(a_id)), logs.get(str(b_id)), stat, season)
+def split_sides(stat, rs):
+    """The two ways a big pair is asked, [(A's side, B's side)], 1 an Over and -1 an Under: opposite ways where their
+    r is below 0, the same way above it (never for points: Top teammates' slip)."""
+    if rs < 0:
+        return ((1, -1), (-1, 1))
+    return () if stat == "pts" or not rs else ((1, 1), (-1, -1))
 
 
-def split_two(ps, stat):
-    """A team's two for a Teammates split on stat: its two highest main lines, the second SPLIT_MIN or more; or None.
-    ps: [(player, his main line on the stat, ...)], highest first after this. As nba_top_two: a top-two man with no
-    priced leg is the builder's to drop, not replaced by the third."""
-    ps = sorted(ps, key=lambda x: -x[1])
-    return (ps[0], ps[1]) if len(ps) >= 2 and ps[1][1] >= SPLIT_MIN[stat] - 1e-9 else None
+def split_copula(rs, sa, sb):
+    """The copula r of a split slip on sides sa, sb: the pair's shrunk r less SPLIT_SE toward 0 and past it (the
+    margin is against the slip), turned where the legs go opposite ways."""
+    return (rs - SPLIT_SE) if sa == sb else -(rs + SPLIT_SE)
 
 
 # Assists vs points (Max, 12-8: "add that back"; the nba-ast-pts-sgp skill did it by hand; then "do all players for
@@ -597,24 +571,22 @@ def _check():
     ok(all("swap" not in CANT[b] for b in ("novig", "kalshi", "prophetx")) and "swap" in CANT["polymarket"],
        "Usage swap on Novig, Kalshi and ProphetX; not Polymarket (no Unders there yet)")
     ok(not under_ok({"legs": [O("pts"), O("ast")], "build": "swap"}, "novig"), "a swap is not flipped as Unders")
-    # Teammates split (12-15): A's rebounds fall as B's rise
-    ga = [[g, 2027, 30, 20, 12 - (g % 5), 5, 2, 8] for g in range(30)] + [[100 + g, 2026, 30, 20, 8 + (g % 5), 5, 2, 8] for g in range(30)]
-    gb = [[g, 2027, 30, 15, 6 + (g % 5), 3, 1, 6] for g in range(30)] + [[100 + g, 2026, 30, 15, 6 + (g % 5), 3, 1, 6] for g in range(30)]
-    ok(split_r(ga, gb, "reb", 2027, k=0) == (-1.0, 30, -1.0), "teammates split: this season's games alone (last season's r was +1)")
-    ok(split_r(ga, gb, "reb", 2027) == (round((30 * -1.0 + SPLIT_K * SPLIT_PRIOR["reb"]) / (30 + SPLIT_K), 3), 30, -1.0), "shrunk toward SPLIT_PRIOR by SPLIT_K games")
-    ok(split_r(ga[:5], gb[:5], "reb", 2027) == (SPLIT_PRIOR["reb"], 5, None), "under SPLIT_GAMES games together: the prior alone")
-    ok(split_r(ga, gb, "ast", 2027) == (SPLIT_PRIOR["ast"], 30, None), "a stat that never moved: the prior alone")
-    ok(split_r([r[:2] + [12] + r[3:] for r in ga], gb, "reb", 2027)[1] == 0, "games under 20 minutes don't count")
-    ok(split_r(None, gb, "pts")[0] == SPLIT_PRIOR["pts"], "a player with no log: the prior")
-    f2 = os.path.join(tempfile.mkdtemp(), "logs.json")
+    # Teammates split (12-15): the big ones off the correlations file
+    f2 = os.path.join(tempfile.mkdtemp(), "corr.json")
+    Q = lambda a, b, st, rs, y=None: {"a": a, "b": b, "x": st, "y": y or st, "rs": rs, "r": rs * 5, "n": 20}   # noqa: E731
     with open(f2, "w") as h:
-        json.dump({"seasons": [2026, 2027], "logs": {"1": ga, "2": gb}}, h)
-    ok(split_pair(1, "2", "reb", f2) == split_r(ga, gb, "reb", 2027) and split_pair(1, 9, "reb", f2)[0] == SPLIT_PRIOR["reb"],
-       "split_pair reads the last season in the file; a pair not in it gets the prior")
-    ok(split_pair(1, 2, "reb", f2 + ".none") == (SPLIT_PRIOR["reb"], 0, None), "no file: the prior")
-    two = split_two([("C", 3.5), ("A", 11.5), ("B", 6.5)], "reb")
-    ok(two == (("A", 11.5), ("B", 6.5)) and split_two([("A", 11.5), ("B", 4.0)], "reb") is None and split_two([("A", 11.5)], "reb") is None,
-       "the team's two highest lines, the second SPLIT_MIN or more")
+        json.dump({"pairs": [Q(1, 2, "reb", -0.07), Q(3, 4, "reb", 0.06), Q(5, 6, "reb", -0.02), Q(1, 2, "ast", -0.1), Q(1, 2, "pts", 0.09),
+                             Q(1, 2, "reb", 0.5, "ast"), Q(7, 8, "reb", 0.0)]}, h)
+    big = split_big(f2, top=2)
+    ok([(q["a"], q["b"], q["stat"], q["rs"]) for q in big] == [("1", "2", "reb", -0.07), ("3", "4", "reb", 0.06), ("1", "2", "ast", -0.1), ("1", "2", "pts", 0.09)],
+       "the biggest shrunk r's of each stat, same-stat pairings alone, a pair at 0 never")
+    ok(len(split_big(f2, top=1)) == 3 and len(split_big(f2)) == 5, "top: so many pairs a stat (SPLIT_TOP 15)")
+    ok(split_big(f2 + ".none") == [], "no correlations file: no pairs, no slips")
+    ok(split_sides("reb", -0.07) == ((1, -1), (-1, 1)) and split_sides("reb", 0.06) == ((1, 1), (-1, -1)), "r below 0: opposite ways; above: the same way")
+    ok(split_sides("pts", 0.09) == () and split_sides("pts", -0.09) == ((1, -1), (-1, 1)), "points the same way is Top teammates' slip: not asked here")
+    ok(abs(split_copula(-0.07, 1, -1) - 0.04) < 1e-12 and abs(split_copula(0.06, 1, 1) - 0.03) < 1e-12 and abs(split_copula(-0.02, -1, 1) + 0.01) < 1e-12,
+       "the copula r: the shrunk r less SPLIT_SE against the slip, turned for opposite ways")
+    ok(SPLIT_TOP * len(SPLIT_STATS) * 2 <= 120, "at most 120 slips a book: 15 pairs a stat, two ways")
     ok(tag({"legs": [O("reb"), N("reb")], "player": "A + B", "kind": "split"}) == "split", "a teammate's Over with the other's Under: Teammates split")
     ok(tag({"legs": [O("ast"), N("ast")], "player": "A + B", "kind": "split", "build": "split"}) == "split", "and with its build set")
     ok(not under_ok({"legs": [O("reb"), N("reb")], "build": "split"}, "kalshi"), "a split is not flipped as Unders")
