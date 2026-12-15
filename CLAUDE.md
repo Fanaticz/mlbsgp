@@ -181,6 +181,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | The NBA builds list, Passer + scorer, Usage swap, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_swap_check.py` (Murray and Jokic's four-leg swap on Novig), `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
+| Novig's forced game-total slips (both team totals Over + the game Over at their sum; a team's Over + the other's Under + the game Over: `scan.forced_total_slips`; a leg marked `implied` in `book_util.forced_again`, `legFair.js moveJoint`) | `python3 scripts/forced_total_check.py`, `python3 scripts/builders_snapshot_check.py` |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
 | A thin NBA alt total or team total weighed against the main line (`novig.curve_mark`, `book_util.curve_book`, line_fair's "curve") | `python3 scripts/line_curve_check.py` |

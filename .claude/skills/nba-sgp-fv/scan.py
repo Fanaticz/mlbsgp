@@ -639,6 +639,74 @@ def nhl_game_legs(m, t, away, full):
     return out if len(out) == 2 else []
 
 
+# A game-total Over that two of a slip's legs already win (Max, 12-15, with a Novig slip of BUF Over 3.5 team total,
+# OTT Under 3.5 and the game's Over 3.5 at 4.64x, where the two team totals alone paid 4.01x: "add both shapes to the
+# Novig boards"). The leg can't lose once the others win, so the slip is the other two legs' joint; Novig prices it as
+# if it could, and pays more for it. On 12-15 a scan of every Novig board found these, against Novig's own price on
+# the other two legs (its two-leg price matched their fair value where it was asked):
+#   both teams' totals Over with the game Over at their sum: TOR o3.5 + MIN o4.5 + o8.5 14.21x (the two alone
+#   10.60x), +18%; ten NHL slips +4% to +18%; CBB +1% to +5%, CFB +1% to +4%, the NBA about 0.
+#   a team's total Over, the other team's Under and the game Over at the first team's line (Max's own slip):
+#   FLA o4.5 + BOS u2.5 + o4.5 9.51x (7.53x), +13%; 18 NHL slips above 0, CFB none. Not every one pays more: BOS
+#   o4.5 + FLA u2.5 + o4.5 paid less than its two legs. The quote on each slip decides.
+# A pair alone (a team total Over with the game Over it wins) is priced right by Novig and is not made here. Novig
+# turns down most other pairs where one leg wins another (points with PRA, triple-double with double-double, a goal
+# with a point, two of one team's spreads, the moneyline with the spread): "Invalid parlay combination".
+FORCED_TOTAL_PER = 2     # a team's team-total lines a forced slip may take on a side, nearest even money first (NHL: all)
+FORCED_TOTAL_MAX_B = 0.97   # a game Over already this likely adds next to nothing to the price: not made
+
+
+def forced_total_slips(tts, tots, r_of, per=FORCED_TOTAL_PER, unders=True):
+    """The two forced shapes on one game: [(shape, [A, C, B], r)]. tts: the game's full-game team-total legs (each with
+    "team", "side", "line", "p", "id"), the ones a board may take; tots: its full-game total Over legs, any width (the
+    leg is never priced). r_of(A, C): the r of the two team-total legs, signed for their sides, or None (no slip).
+    B, the game Over, is the highest line the two legs win and carries "implied": every book's refresh prices the slip
+    as A and C (book_util.forced_again, legFair.js moveJoint). unders: also the Over + other team's Under shape (it
+    needs a game total at or under one team's line: hockey and football list those, basketball doesn't)."""
+    def near(side, team):
+        v = sorted((L for L in tts if L["side"] == side and L["team"] == team), key=lambda L: abs(L["p"] - 0.5))
+        return v[:per] if per else v
+    teams = sorted({L["team"] for L in tts if L.get("team")})
+    if len(teams) != 2:
+        return []
+
+    def top(cap):
+        v = [L for L in tots if L["line"] <= cap + 1e-9 and 0 < L["p"] <= FORCED_TOTAL_MAX_B]
+        return max(v, key=lambda L: L["line"]) if v else None
+    out = []
+    for i, t1 in enumerate(teams):
+        for t2 in teams[i + 1:]:   # both Overs: whole points, so the two score at least a + c + 1
+            for A in near("over", t1):
+                for C in near("over", t2):
+                    B = top(A["line"] + C["line"] + 0.5)
+                    r = r_of(A, C) if B else None
+                    if r is not None:
+                        out.append(("tt_over+tt_over+over", [A, C, dict(B, implied=True)], r))
+    if unders:
+        for t1 in teams:
+            for t2 in teams:
+                if t1 == t2:
+                    continue
+                for A in near("over", t1):
+                    B = top(A["line"])
+                    if not B:
+                        continue
+                    for C in near("under", t2):
+                        r = r_of(A, C)
+                        if r is not None:
+                            out.append(("tt_over+ott_under+over", [A, C, dict(B, implied=True)], r))
+    return out
+
+
+def forced_total_row(base, ls, r, shape):
+    """A forced slip's row: the board's own row fields (base), priced as its two team-total legs at r. No pair r's
+    (rs) and no cut: a forced slip is two legs (book_util.forced_again)."""
+    j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
+    return dict(base, key=",".join(L["id"] for L in ls), legs=[dict(L) for L in ls], shape=shape, forced=True,
+                label=" · ".join(L["text"] for L in ls), r=r, j=j, devig_r=None,
+                rough=any(L.get("width", 0) > novig.MAX_SPREAD + 1e-9 for L in ls[:2]))
+
+
 def nhl_game_candidates(a):
     """NHL game lines with each other (Max, 12-7: "Make correlations and let's add to scans with players"): one
     game's moneyline, puck line (1.5), total and team totals, two at a time, on the sides that go together where
@@ -704,6 +772,30 @@ def nhl_game_candidates(a):
                     "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls)}
         # the one builder Kalshi's NHL board runs too (builds.nhl_game_pairs): the game's NHL_GAME_PER with the most lift
         out += builds.nhl_game_pairs(legs, rof, fam, min_r, row, lambda c: c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+        # The forced slips (forced_total_slips): every tight team-total line of the game inside the band (4.5 is where
+        # most of them paid, 12-15), and the game's Over on any book, since it is never priced. Novig's board alone.
+        tts, tots = [], []
+        for m in ev["ms"]:
+            t = two_way(m)
+            if not t or m["marketType"] not in ("TOTAL", "TEAM_TOTAL"):
+                continue
+            for si, (ev_, strike, sign, text, tm) in enumerate(nhl_game_legs(m, t, away, full)):
+                L = {"stat": ev_ if ev_ != "ott" else "tt", "side": "over" if sign > 0 else "under", "line": t["strike"],
+                     "p": t["p"][si], "fair": sgp.american(t["p"][si]), "width": t["spread"], "id": t["ids"][si], "text": text,
+                     "team": tm, "_ev": ev_}
+                ex_leg(L, t, si)
+                if ev_ == "over" and sign > 0:
+                    tots.append(L)
+                elif ev_ in ("tt", "ott") and line_width(t, a) <= a.max_spread + 1e-9 and NHL_GAME_BAND[0] <= L["p"] <= NHL_GAME_BAND[1]:
+                    tts.append(L)
+
+        def tt_r(A, C):
+            r = rof(A["_ev"], A["line"], C["_ev"], C["line"])
+            return None if r is None else r * (1 if A["side"] == C["side"] else -1)
+        base = {"tier": 3, "player": name, "id": eid, "team": "NHL", "teams": [away, home], "starts": ev["starts"],
+                "kind": "game", "games": T["lines"][0]["n"], "role": True}
+        for shape, ls, rr in forced_total_slips(tts, tots, tt_r, per=0):
+            out.append(forced_total_row(base, [{k: v for k, v in L.items() if k != "_ev"} for L in ls], rr, shape))
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     return out
 
@@ -3624,6 +3716,23 @@ def cfb_candidates(a, listed=None, drop=None):
                         if v["key"] not in seen_alt:
                             seen_alt.add(v["key"])
                             alts.append(dict(v, alt=c["key"], alt_of=c["label"]))
+        if listed is None:
+            # The forced slips (forced_total_slips), Novig's own board only: each team's two tight team-total lines
+            # nearest even money, the game's Over on any book. The r of the two totals is the file's both-Overs shape
+            # (fav_tt_over+dog_tt_over) at this spread, else the board's score model (corr); an Over with the other
+            # team's Under is its negative.
+            tts = [L for L in legs if L["stat"] == "tt" and not L["half"] and not L.get("xonly") and not L.get("curve")
+                   and L["width"] <= a.max_spread + 1e-9 and 0.2 <= L["p"] <= 0.8]
+            tots = [L for L in legs if L["stat"] == "tot" and L["side"] == "over" and not L["half"] and not L.get("xonly")]
+
+            def tt_r(A, C):
+                seen2 = measured_r("fav_tt_over+dog_tt_over", abs(mu_m))
+                r = seen2["r"] if seen2 else corr(dict(A, side="over"), dict(C, side="over"))
+                return r * (1 if A["side"] == C["side"] else -1)
+            base = {"tier": 9, "player": name, "id": eid, "team": board["league"], "starts": ms[0]["startsTs"], "kind": "tt",
+                    "sharp": 0, **({"team_names": team_names} if team_names else {})}
+            for shape, ls, rr in forced_total_slips(tts, tots, tt_r, unders=a.league == "cfb"):
+                out.append(forced_total_row(base, ls, rr, shape))
     out.sort(key=lambda c: c["starts"])
     if a.league == "cfb":
         # No long shots in college football (Max, 12-4: "Remove long shots (+500) from ever fetching for CFB. FV<500"):
@@ -3805,6 +3914,18 @@ def nba_team_candidates(d, by, a):
         for eid, g in games.items():
             for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg"), book="novig"):   # 0: every line within 13 points (rules.py; 1 until 12-8)
                 out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
+            # The forced slips (forced_total_slips): both teams' totals Over with the game Over at their sum, at the
+            # file's both-Overs r for tonight's spread. (No Over + Under shape: an NBA game total is never at one
+            # team's line.)
+            both = cbb_r(T, "fav_tt_over+dog_tt_over", g["spread"])
+            if both:
+                tts = [dict(L, team=w) for w in ("fav", "dog") for L in g["legs"].get(("tt", w, "over"), [])
+                       if L["width"] <= a.max_spread + 1e-9 and 0.2 <= L["p"] <= 0.8]
+                tots = g["legs"].get(("tot", None, "over"), [])
+                base = {"tier": 3, "player": g["name"], "id": eid, "team": "NBA", "starts": g["starts"], "kind": "game",
+                        "games": both["n"], "sharp": 0}
+                for shape, ls, rr in forced_total_slips(tts, tots, lambda A, C: both["r"], unders=False):
+                    out.append(forced_total_row(base, [{k: v for k, v in L.items() if k != "team"} for L in ls], rr, shape))
     if a.team in ("all", "props"):
         # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
         # with best players", each team's best "By tonight's points line"). His points or PRA main line with his team's

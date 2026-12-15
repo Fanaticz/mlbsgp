@@ -270,6 +270,9 @@ const triPut = (key, j) => { if (typeof key === 'string' && Number.isFinite(j)) 
 // decides it]. Keep the two tables the same.
 const IMPLIED = [["pts", "tpm"], ["rec", "yds"], ["att", "cmp"]];
 function impliedLeg(legs) {
+  // a leg marked implied is that leg whatever its stat: a game Over two team totals already win (scan.forced_total_slips)
+  const marked = (legs || []).findIndex(L => L && L.implied);
+  if (marked >= 0) return marked;
   const stats = (legs || []).map(L => L && L.stat);
   for (const [implied, by] of IMPLIED) if (stats.includes(implied) && stats.includes(by)) return stats.indexOf(implied);
   return -1;
@@ -310,7 +313,7 @@ function moveJoint(row, old, now) {
     const drop = impliedLeg(row.legs), rest = [0, 1, 2].filter(n => n !== drop);
     if (drop >= 0 && rest.length === 2) {
       const at = movedPair(old[rest[0]], old[rest[1]], j, now[rest[0]], now[rest[1]]);
-      return row.legs[drop].stat === 'pts' ? at : Math.min(at, lo);
+      return row.legs[drop].stat === 'pts' || row.legs[drop].implied ? at : Math.min(at, lo);
     }
   }
   if (now.length === 2) return movedPair(old[0], old[1], j, now[0], now[1]);

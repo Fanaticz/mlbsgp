@@ -125,7 +125,11 @@ IMPLIED = (("pts", "tpm"), ("rec", "yds"), ("att", "cmp"))
 def implied_leg(legs):
     """Which of a forced slip's legs the pass priced it without (its place in legs), told by the legs' stats: the
     points leg beside a threes leg, 1+ receptions beside his receiving yards, pass attempts beside completions.
-    None where no two of its legs are such a pair. Only a row marked forced is asked."""
+    None where no two of its legs are such a pair. Only a row marked forced is asked. A leg marked "implied" is that
+    leg whatever its stat: a game Over two team totals already win (scan.forced_total_slips, 12-15)."""
+    for n, L in enumerate(legs):
+        if L.get("implied"):
+            return n
     stats = [L.get("stat") for L in legs]
     for implied, by in IMPLIED:
         if implied in stats and by in stats:
@@ -152,7 +156,8 @@ def forced_again(c, old, new):
             mid = (lo + hi) / 2
             lo, hi = (mid, hi) if sgp.joint(mid, old[rest[0]], old[rest[1]]) < c["j"] else (lo, mid)
         j = sgp.joint((lo + hi) / 2, new[rest[0]], new[rest[1]])
-        return j if c["legs"][drop]["stat"] == "pts" else min(j, min(new))
+        # (a points leg, or a marked implied leg, is true whenever the others are: it holds nothing down)
+        return j if c["legs"][drop]["stat"] == "pts" or c["legs"][drop].get("implied") else min(j, min(new))
     return min(c["j"] * math.prod(new) / math.prod(old), min(new))
 
 
