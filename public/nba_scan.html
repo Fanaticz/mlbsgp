@@ -236,7 +236,8 @@
   body.nobets .row.has { box-shadow:none; }
   .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
-  .tag.mx { margin:0; border:none; padding:0; color:var(--muted); font-weight:500; }   /* Newest: his name is maxed, said quietly (Max, 12-15: "Maxed tag too harsh") */
+  .tag.mx { margin:0; border:none; padding:0; color:var(--muted); font-weight:600; }   /* Newest: the dollars in on his other slips (Max, 12-15: "Maxed tag too harsh", "Maybe just say like $xxx other slip") */
+  .tag.mx.out { color:var(--txt); }   /* (white where his name is maxed; not red: Max, 12-15, "I don't like the red bar") */
   .tag.mx::after { content:" · "; }
   .fnew { color:var(--accent); }
   .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }
@@ -1360,7 +1361,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([FEEDSUB.get(rk(c)), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -2305,16 +2306,29 @@ function feedCards(drawn, lows, cardOf) {
 // No header (Max, 12-14: "Just show one play. No player header"): the slip alone, its Maxed tag and "new 2m ago" first on
 // the line under the bet (FEEDSUB, read by slipCells). The money and room are still his card's (grp).
 const FEEDSUB = new Map();
+const feedSub = c => { const v = FEEDSUB.get(rk(c)); return typeof v === "function" ? v() : v; };
 // and the name over the bet (Max, 12-14, a screenshot of the Kalshi All tab: "Didn't say player"): a player's slip reads
 // "U24.5 PTS · U1.5 3PM" with his card gone, so his name (or the game's, "Falcons @ Browns") goes above it
 const FEEDWHO = new Map();
 const feedWrap = (card, body) => `<div class="feed" data-f="${esc(card)}">${body}</div>`;
-const feedDraw = f => { FEEDSUB.set(rk(f.c), feedTag(f.grp, f.c)); FEEDWHO.set(rk(f.c), cardName(f.c)); return (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp); };
-// On a feed card's name line: how long ago it became a play, and Maxed where nothing is left to bet on his name.
+const feedDraw = f => { FEEDSUB.set(rk(f.c), () => feedTag(f.grp, f.c)); FEEDWHO.set(rk(f.c), cardName(f.c)); return (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp); };
+// On a feed card's name line: how long ago it became a play, and the dollars already in on his other slips ("$250 on
+// other slip"; Max, 12-15: "Maxed tag too harsh", then "Make it more clear than that. Maybe just say like $xxx other
+// slip"). White where his name is maxed (nothing left to bet on it), grey where there is still room. Worked out when the
+// slip is drawn (FEEDSUB holds a function), after placeBets has put the bets on it (KMINE).
+const sumIn = ls => (ls || []).reduce((t, l) => t + (l[0] > 0 ? l[0] : 0), 0);
+function slipIn(c) {
+  const own = NC() ? total(liveBets().filter(b => b.key === c.key && b.stake > 0)) : kbetOn(c);
+  return own + sumIn(KMINE.get(rk(c)));
+}
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
   const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]), t = foundAt(c);
-  return (mx ? `<small class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">maxed</small>` : "") +
+  const L = lineOf(G.head), all = L ? L.on : NC() ? nameOn(G.head).on : kbetOn(G.head) + kbetOther(G.head);
+  const other = Math.round(all - slipIn(c));
+  const n = G.slips.concat(G.below || []).filter(o => o !== c && rk(o) !== rk(c) && betOnSlip(o)).length;
+  const what = n === 1 ? "other slip" : "other slips";
+  return (other >= 1 ? `<small class="tag mx${mx ? " out" : ""}" title="${mx ? "Maxed: nothing left to bet on this name. " : ""}${usd(other)} in on ${HIS()} ${what}, against one slip's QK $">${usd(other)} on ${what}</small>` : "") +
     (t ? `<small class="fnew" title="${c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : "");
 }
 function render() {

@@ -93,7 +93,7 @@ const srv = http.createServer((req, res) => {
       await page.waitForTimeout(2500);
       // a Newest card is .feed (the slip alone, no header); the other sorts' cards are .pc
       const cards = await page.$$eval('.pc, .feed', els => els.map(e => ({ c: e.dataset.c || e.dataset.f, who: (e.querySelector('.pwho b') || {}).textContent,
-        head: !!e.querySelector('.p1'), fwho: (((e.querySelector('.fwho') || {}).firstChild || {}).textContent || '').trim(), gtd: !!e.querySelector('.fwho .tag.q'), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim(),
+        head: !!e.querySelector('.p1'), fwho: (((e.querySelector('.fwho') || {}).firstChild || {}).textContent || '').trim(), gtd: !!e.querySelector('.fwho .tag.q'), mx: !!e.querySelector('.tag.mx'), mxt: ((e.querySelector('.tag.mx') || {}).textContent || '').trim(), full: !!e.querySelector('.tag.mx.out'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim(),
         sz: ((e.querySelector('.csz small') || {}).textContent || '').trim() })));
       const slips = await page.$$eval('.row.slip', els => els.map(e => e.dataset.k));
       return { page, cards, slips, errs };
@@ -118,7 +118,11 @@ const srv = http.createServer((req, res) => {
       team: 'NYK', label: 'Brunson 25+ PTS · Brunson 6+ AST', stake: 200, x: 4, starts, via: 'button' }]));
     ok(!errs.length, 'Novig Newest with a bet: no page error ' + errs.join(' '));
     const bru = cards.filter(c => /\|k[12]$/.test(c.c)), tat = cards.find(c => c.c.endsWith('|k3'));
-    ok(bru.length === 2 && bru.every(c => c.mx), 'Brunson maxed: tagged on each of his slips: ' + JSON.stringify(bru));
+    // (Max, 12-15: "Maxed tag too harsh", then "Maybe just say like $xxx other slip"): the dollars on his other slips, white as
+    // he is maxed; the slip that holds the $200 says it in its own In line and has no tag
+    const b2 = bru.find(c => c.c.endsWith('|k2')), b1 = bru.find(c => c.c.endsWith('|k1'));
+    ok(bru.length === 2 && b2.mxt === '$200 on other slip' && b2.full, 'Brunson maxed: his other slip says "$200 on other slip": ' + JSON.stringify(b2));
+    ok(b1 && !b1.mx, 'the slip with the $200 on it: no tag (its In line says it): ' + JSON.stringify(b1));
     ok(bru.every(c => c.sz === 'full'), 'no room offered on his slips: ' + bru.map(c => c.sz));
     ok(tat && !tat.mx, 'Tatum not maxed');
     await page.close();
@@ -138,7 +142,7 @@ const srv = http.createServer((req, res) => {
     ok(cards.map(c => c.fwho).join() === 'Jayson Tatum,Jalen Brunson', 'Kalshi: the name over each slip: ' + cards.map(c => c.fwho));
     ok(cards.map(c => c.gtd).join() === 'true,false', 'Kalshi: GTD by Tatum\'s name: ' + cards.map(c => c.gtd));
     const kb = cards.find(c => c.c.endsWith('|k5'));
-    ok(kb && kb.mx, 'Kalshi: Brunson maxed: ' + JSON.stringify(kb));
+    ok(kb && kb.mxt === '$150 on other slips' && kb.full, 'Kalshi: Brunson maxed, the $150 on his other slips: ' + JSON.stringify(kb));
     ok(!cards.find(c => c.c.endsWith('|k6')).mx, 'Kalshi: Tatum not');
     await page.close();
 
@@ -163,13 +167,14 @@ const srv = http.createServer((req, res) => {
       await pg.goto(base + '/best.html');
       await pg.waitForSelector('.feed', { timeout: 15000 }).catch(() => {});
       await pg.waitForTimeout(2500);
-      const fs2 = await pg.$$eval('.feed', els => els.map(e => ({ k: e.dataset.f, head: !!e.querySelector('.pc, .p1'), fwho: (((e.querySelector('.fwho') || {}).firstChild || {}).textContent || '').trim(), gtd: !!e.querySelector('.fwho .tag.q'), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim() })));
+      const fs2 = await pg.$$eval('.feed', els => els.map(e => ({ k: e.dataset.f, head: !!e.querySelector('.pc, .p1'), fwho: (((e.querySelector('.fwho') || {}).firstChild || {}).textContent || '').trim(), gtd: !!e.querySelector('.fwho .tag.q'), mx: !!e.querySelector('.tag.mx'), mxt: ((e.querySelector('.tag.mx') || {}).textContent || '').trim(), full: !!e.querySelector('.tag.mx.out'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim() })));
       ok(!e2.length, 'Compare Newest: no page error ' + e2.join(' '));
       ok(fs2.map(f => f.k.split('|').pop()).join() === 'c2,c3,c1', 'Compare: newest first, Brown under Min EV and Gillespie\'s −2.4% with money on it left out: ' + fs2.map(f => f.k));
       ok(fs2.map(f => f.fwho).join() === 'Jalen Brunson,Jayson Tatum,Jalen Brunson', 'Compare: the name over each slip: ' + fs2.map(f => f.fwho));
       ok(fs2.map(f => f.gtd).join() === 'false,true,false', 'Compare: GTD by Tatum\'s name: ' + fs2.map(f => f.gtd));
       ok(fs2.every(f => !f.head) && !(await pg.$('.pc')), 'Compare: no name header');
       ok(fs2.filter(f => f.mx).map(f => f.k.split('|').pop()).sort().join() === 'c1,c2', 'Compare: Maxed on both Brunson slips only: ' + JSON.stringify(fs2));
+      ok(fs2.filter(f => f.mx).every(f => f.mxt === '$250 on other slips' && f.full), 'Compare: "$250 on other slips": ' + JSON.stringify(fs2));
       ok(fs2[0].fnew === 'new 2m ago', 'Compare: how long ago: ' + fs2[0].fnew);
       await pg.close();
       POS = [];

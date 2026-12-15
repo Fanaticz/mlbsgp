@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (Newest: "$250 on other slip" in place of Maxed)
+
+Max, 12-15, after the grey "maxed": "Make it more clear than that. Maybe just say like $xxx other slip". The Newest
+feed's line under a bet now leads with the dollars already in on the name's other slips: "$200 on other slip" (or
+"other slips"), in white where the name is maxed and grey where there is still room. The slip that holds the money says
+it in its own "In:" line and gets no tag. A red bar on the left of such a slip was tried and taken out the same minute
+(Max: "I don't like the red bar").
+
+- `public/nba_scan.html`: `feedTag` works out the name's total (line card `L.on`; Novig/ProphetX `nameOn`; Kalshi and
+  Polymarket `kbetOn` + `kbetOther`) less this slip's own (`slipIn`: its notes or holding plus `KMINE`). It runs when the
+  slip is drawn (`FEEDSUB` holds a function, read by `feedSub`), after `placeBets` has put the bets on the slip.
+- `public/best.html`: `feedMoney`, the same off `onName` / `LCARD` less the slip's `ONSLIP`.
+- `scripts/feed_view_check.js`: reads the tag's words; the slip with the money has none.
+
+Checked: `node scripts/feed_view_check.js` (PASS: Novig "$200 on other slip", Kalshi "$150 on other slips", Compare
+"$250 on other slips", Tatum none), and Chromium screenshots of both pages. Not checked: on Max's phone with real
+Kalshi holdings and Pikkit bets.
+
 ## 2026-12-15 session (My bets: a Clingan flag took a North Texas bet)
 
 (Max, 12-15, My bets showing two Donovan Clingan 13+ PTS · 13+ REB bets, $250 from Pikkit and $344 at +266: "Why 2

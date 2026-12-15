@@ -102,7 +102,8 @@
   .pc .best.stale { opacity:.6; font-weight:600; }
   .pc .best small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
-  .tag.mx { color:var(--muted); font-weight:500; }   /* Newest: his name is maxed, said quietly (Max, 12-15: "Maxed tag too harsh") */
+  .tag.mx { color:var(--muted); font-weight:600; }   /* Newest: the dollars in on his other slips (Max, 12-15: "Maxed tag too harsh", "Maybe just say like $xxx other slip") */
+  .tag.mx.out { color:var(--txt); }   /* (white where his name is maxed; not red: Max, 12-15, "I don't like the red bar") */
   .tag.mx::after { content:" · "; }
   .fnew { color:var(--accent); }
   .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }
@@ -996,7 +997,7 @@ function render1() {
 // top. Don't group by player. Just more a scanner. But keep EV filter on. And also still Show if maxed out on a player";
 // then "Just show the play", and "Yes" to Compare having it too): every slip the cards would list, each alone with no
 // header, the newest play first (row.found, server.js nvFound: when it went above fair; else when it was priced). Its
-// stake and room are still his name's (roomOf). A red Maxed tag and "new 2m ago" lead the line under the bet (FEEDSUB).
+// stake and room are still his name's (roomOf). The dollars on his other slips and "new 2m ago" lead the line under the bet (FEEDSUB).
 const FEEDSUB = new Map();
 // the name over the bet (Max, 12-14: "Didn't say player"): his, or the game's ("Falcons @ Browns"), as his card's title
 const FEEDWHO = new Map();
@@ -1005,6 +1006,17 @@ function feedMaxed(c, d) {
   const L = LCARD.get(d.n);
   if (L) return L.on > 0 && L.cap - L.on < 1;
   return onName(c.player).on > 0 && !d.slips.filter(o => o.player === c.player).some(o => roomOf(o) >= 1);
+}
+// The dollars already in on his other slips, first on the line under the bet ("$250 on other slip"; Max, 12-15: "Maxed
+// tag too harsh", then "Make it more clear than that. Maybe just say like $xxx other slip"): white where his name is
+// maxed, grey where there is room left. As on the book tabs (nba_scan.html feedTag).
+const onSlip = c => (ONSLIP.get(rk(c)) || []).reduce((t, l) => t + (l[0] > 0 ? l[0] : 0), 0);
+function feedMoney(c, d) {
+  const L = LCARD.get(d.n), all = L ? L.on : onName(c.player).on, other = Math.round(all - onSlip(c));
+  if (other < 1) return "";
+  const n = d.slips.concat(d.below).filter(o => o !== c && rk(o) !== rk(c) && onSlip(o) > 0).length, what = n === 1 ? "other slip" : "other slips";
+  const mx = feedMaxed(c, d);
+  return `<small class="tag mx${mx ? " out" : ""}" title="${mx ? "Maxed: nothing left to bet on this name. " : ""}${usd(other)} in on his ${what}, against one slip's QK $">${usd(other)} on ${what}</small>`;
 }
 function feedDraw(el, list, low, FOCUS) {
   const items = [];
@@ -1018,7 +1030,7 @@ function feedDraw(el, list, low, FOCUS) {
   for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)
   for (const f of items) {
     const t = foundAt(f.c);
-    FEEDSUB.set(rk(f.c), (feedMaxed(f.c, f.d) ? `<small class="tag mx" title="Maxed: money in on this name and no slip of his with room left under its QK $">maxed</small>` : "") +
+    FEEDSUB.set(rk(f.c), feedMoney(f.c, f.d) +
       (t ? `<small class="fnew" title="${f.c.found ? "Went above fair" : "Priced"} ${esc(ago(serverNow() - t, "ago"))}">new ${esc(ago(serverNow() - t, "ago"))}</small>` : ""));
   }
   if (DESK()) { const keys = new Set(items.map(f => rk(f.c))); if (!SEL || !keys.has(SEL)) SEL = items.length ? rk(items[0].c) : null; }
