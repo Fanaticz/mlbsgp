@@ -2274,11 +2274,14 @@ function jump() {
 // feedCards(drawn, lows, cardOf): [{ c, key, grp }], grp the card it is on (ncard's grp).
 const foundAt = c => Number(c.found) || (Number(c.at) || 0) * 1000;
 function feedCards(drawn, lows, cardOf) {
-  const out = [], put = (d, slips, lo) => {
-    const grp = { head: d.head, slips, below: d.below || [], card: cardOf(d.head), feed: true };
-    for (const c of lo ? d.below : slips) out.push({ c, key: "f|" + rk(c), grp, lo });
+  const out = [], put = (d, slips, lo, keep) => {
+    const grp = { head: d.head, slips, below: d.below || [], card: cardOf(d.head), feed: true };   // (his card whole: the money and Maxed)
+    for (const c of lo ? d.below : slips.filter(keep || (() => true))) out.push({ c, key: "f|" + rk(c), grp, lo });
   };
-  for (const d of drawn) put(d, [d.head].concat(d.others || []), false);
+  // only the plays at Min EV: not a slip the card keeps under it for the money on it (Max, 12-14, Compare on Newest showing
+  // Gillespie at −2.4% with $249.91 in: "A negative?"). The one open on a phone's page stays, so it does not go from under him.
+  const play = c => c.ev * 100 >= MINEV || rk(c) === SHEET.k;
+  for (const d of drawn) put(d, [d.head].concat(d.others || []), false, play);
   // (a search lists a name's slips under Min EV too, as the cards do: under the plays)
   if (SEARCHING()) for (const d of lows) put(d, [], true);
   return out.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c.ev - a.c.ev);

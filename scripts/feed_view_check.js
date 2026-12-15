@@ -41,7 +41,9 @@ const BOARDS = {
     row('nba', 'novig', 'Jayson Tatum', 'BOS', 'Tatum 25+ PTS · Tatum 8+ REB', 0.5, 4.5, 0.08, 5),
     row('nba', 'novig', 'Jaylen Brown', 'BOS', 'Brown 20+ PTS · Brown 5+ REB', 0.5, 3, 0.01, 1)],   // under Min EV 3
   kalshinbaall: () => [row('kalshinbaall', 'kalshi', 'Jalen Brunson', 'NYK', 'Brunson 25+ PTS · Brunson 6+ AST', 0.6, 4, 0.10, 10),
-    row('kalshinbaall', 'kalshi', 'Jayson Tatum', 'BOS', 'Tatum 25+ PTS · Tatum 8+ REB', 0.5, 4.5, 0.08, 5)],
+    row('kalshinbaall', 'kalshi', 'Jayson Tatum', 'BOS', 'Tatum 25+ PTS · Tatum 8+ REB', 0.5, 4.5, 0.08, 5),
+    // under fair with money on it: kept on his card, not a play for the feed (Max: "A negative?")
+    Object.assign(row('kalshinbaall', 'kalshi', 'Collin Gillespie', 'PHX', 'Gillespie 10+ PTS · Gillespie 4+ AST', 0.4, 3.17, -0.024, null), { legs: [{ id: 'KXG1', text: '10+ PTS', p: 0.5, fair: 100 }, { id: 'KXG2', text: '4+ AST', p: 0.5, fair: 100 }] })],
 };
 let POS = [];
 const MADE = {};
@@ -62,7 +64,7 @@ const srv = http.createServer((req, res) => {
       books: { kalshi: { x, at: now - 30e3, board: 'kalshinbaall', key } } });
     return json({ sport: 'nba', now, books: ['kalshi'], status: [{ book: 'kalshi', finished: now - 60e3 }], old: 0, oldH: 1, out: 0,
       rows: [r('c1', 'Jalen Brunson', 'Brunson 25+ PTS · Brunson 6+ AST', 4, 0.10, 10), r('c2', 'Jalen Brunson', 'Brunson 30+ PTS · Brunson 8+ AST', 9, 0.12, 2),
-        r('c3', 'Jayson Tatum', 'Tatum 25+ PTS · Tatum 8+ REB', 4.5, 0.08, 5), r('c4', 'Jaylen Brown', 'Brown 20+ PTS · Brown 5+ REB', 3, 0.01, 1)] });
+        r('c3', 'Jayson Tatum', 'Tatum 25+ PTS · Tatum 8+ REB', 4.5, 0.08, 5), r('c5', 'Collin Gillespie', 'Gillespie 10+ PTS · Gillespie 4+ AST', 3.17, -0.024, 0), r('c4', 'Jaylen Brown', 'Brown 20+ PTS · Brown 5+ REB', 3, 0.01, 1)] });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
@@ -128,9 +130,10 @@ const srv = http.createServer((req, res) => {
 
     // 4. Kalshi NBA, Newest, $150 in on Brunson (his QK $150): Maxed there too
     ({ page, cards, errs } = await open('?kalshi', 'nbaKalshiScan', 'kalshinbaall', 'new',
-      [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 40, cost: 150, fees: 0, ticker: 'KX1', legs: [{ id: 'KXB1', side: 'yes' }, { id: 'KXB2', side: 'yes' }] }]));
+      [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 40, cost: 150, fees: 0, ticker: 'KX1', legs: [{ id: 'KXB1', side: 'yes' }, { id: 'KXB2', side: 'yes' }] },
+       { title: 'yes Collin Gillespie: 10+ points,yes Collin Gillespie: 4+ assists', contracts: 80, cost: 249.91, fees: 0, ticker: 'KX2', legs: [{ id: 'KXG1', side: 'yes' }, { id: 'KXG2', side: 'yes' }] }]));
     ok(!errs.length, 'Kalshi Newest: no page error ' + errs.join(' '));
-    ok(cards.map(c => c.c).join() === 'f|kalshinbaall|k6,f|kalshinbaall|k5', 'Kalshi: newest first: ' + cards.map(c => c.c));
+    ok(cards.map(c => c.c).join() === 'f|kalshinbaall|k6,f|kalshinbaall|k5', 'Kalshi: newest first, Gillespie\'s −2.4% with money on it left off: ' + cards.map(c => c.c));
     ok(cards.map(c => c.fwho).join() === 'Jayson Tatum,Jalen Brunson', 'Kalshi: the name over each slip: ' + cards.map(c => c.fwho));
     const kb = cards.find(c => c.c.endsWith('|k5'));
     ok(kb && kb.mx, 'Kalshi: Brunson maxed: ' + JSON.stringify(kb));
@@ -139,7 +142,8 @@ const srv = http.createServer((req, res) => {
 
     // 6. Compare, Newest (Max: "Yes" to it there too): the play alone, newest first, Maxed on Brunson's with $250 in (his best QK $208)
     {
-      POS = [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 60, cost: 250, fees: 0, ticker: 'KX1', legs: [{ id: 'c1a', side: 'yes' }, { id: 'c1b', side: 'yes' }] }];
+      POS = [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 60, cost: 250, fees: 0, ticker: 'KX1', legs: [{ id: 'c1a', side: 'yes' }, { id: 'c1b', side: 'yes' }] },
+        { title: 'yes Collin Gillespie: 10+ points,yes Collin Gillespie: 4+ assists', contracts: 80, cost: 249.91, fees: 0, ticker: 'KX2', legs: [{ id: 'c5a', side: 'yes' }, { id: 'c5b', side: 'yes' }] }];
       const pg = await browser.newPage({ viewport: { width: 900, height: 1400 } });
       const e2 = []; pg.on('pageerror', e => e2.push(String(e.stack || e).slice(0, 600)));
       await pg.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
@@ -149,7 +153,7 @@ const srv = http.createServer((req, res) => {
       await pg.waitForTimeout(2500);
       const fs2 = await pg.$$eval('.feed', els => els.map(e => ({ k: e.dataset.f, head: !!e.querySelector('.pc, .p1'), fwho: ((e.querySelector('.fwho') || {}).textContent || '').trim(), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim() })));
       ok(!e2.length, 'Compare Newest: no page error ' + e2.join(' '));
-      ok(fs2.map(f => f.k.split('|').pop()).join() === 'c2,c3,c1', 'Compare: newest first, Brown under Min EV left out: ' + fs2.map(f => f.k));
+      ok(fs2.map(f => f.k.split('|').pop()).join() === 'c2,c3,c1', 'Compare: newest first, Brown under Min EV and Gillespie\'s −2.4% with money on it left out: ' + fs2.map(f => f.k));
       ok(fs2.map(f => f.fwho).join() === 'Jalen Brunson,Jayson Tatum,Jalen Brunson', 'Compare: the name over each slip: ' + fs2.map(f => f.fwho));
       ok(fs2.every(f => !f.head) && !(await pg.$('.pc')), 'Compare: no name header');
       ok(fs2.filter(f => f.mx).map(f => f.k.split('|').pop()).sort().join() === 'c1,c2', 'Compare: Maxed on both Brunson slips only: ' + JSON.stringify(fs2));

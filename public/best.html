@@ -985,7 +985,9 @@ function feedMaxed(c, d) {
 }
 function feedDraw(el, list, low, FOCUS) {
   const items = [];
-  for (const d of list) for (const c of d.slips) items.push({ c, d, lo: false });
+  // only the plays at Min EV: not a slip a card keeps under it for the money on it (Max, 12-14, Gillespie at −2.4% with
+  // $249.91 in: "A negative?"). The one open on a phone's page stays, so it does not go from under him.
+  for (const d of list) for (const c of d.slips) if (c._best.ev * 100 >= MINEV || rk(c) === SHEET.k) items.push({ c, d, lo: false });
   if (SEARCHING()) for (const d of low) for (const c of d.below) items.push({ c, d, lo: true });   // (a search: his slips under Min EV too, under the plays)
   items.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c._best.ev - a.c._best.ev);
   FEEDSUB.clear(); FEEDWHO.clear();

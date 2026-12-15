@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-15 session (Newest: plays only, not a bet's slip under Min EV)
+
+(Max, 12-14, screenshots of Newest on Compare, Collin Gillespie 10+ PTS · 4+ AST at −2.4% with $249.91 in: "A negative?";
+then the Novig tab, Alexander-Walker at +0.1% on a Min EV of 7 with $200 in: "Same here")
+
+- A card keeps a slip under Min EV when there is money on it, so its "In:" line shows (12-10). The Newest feed took the
+  card's slips as they were, so those bets came up as plays. Now it lists only the slips at Min EV
+  (`nba_scan.html feedCards`, `best.html feedDraw`). The one open on a phone's page stays until Back. The card's other
+  slips still count for the money and the Maxed tag. The cards themselves are as before.
+
+Checked: `node scripts/feed_view_check.js` (Gillespie's −2.4% with $249.91 in left off the Kalshi and Compare feeds; it
+failed on the page before this change), `compare_speed_check.js`, `kalshi_tab_speed_check.js`, `bet_seen_check.js`: all
+PASS. Not checked: the live site.
+
 ## 2026-12-15 session (Newest: not dimmed while a pass runs)
 
 (Max, 12-14, a screenshot of the Kalshi All tab on Newest gone grey: "Why did it fade", then "Yes" to keeping it bright)
