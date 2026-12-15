@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-15 session (Bet history counts every bet Pikkit has)
+
+Max, 12-15, with Bet history for yesterday (126 bets, $19,274 in, +$8,279.09, 50-76) beside Pikkit's (138 bets,
+$21,518.87, +$11,402.88, 58-80; Novig +$9,622.51, Kalshi +$1,160.69, ProphetX +$819.68, Fanatics -$200): "What's
+driving this", then "Let's match them all".
+
+Why they differed: the ledger keeps the tool's bets alone (Max, 12-3: "all of the tools bets should be SGPs"; the
+leagues in `NV_KEEP_LG`). The Pikkit sync dropped Novig's straight bets (the server log on 12-14: "not kept: novig:
+not an SGP 3 (e.g. MCNS +4.5 · Spread $541.84)"), Novig's tennis ("league tennis 1"), parlays across games and every
+book but Novig and ProphetX (Fanatics). Kalshi's history dropped combos not on one game or in another league. And
+Bet history left out entirely a bet priced over twice its fair payout (`off`).
+
+- `server.js nvOthersKeep`: the bets outside the tool kept apart, by id, in `bet_others.json` beside the ledger
+  (`lb.others`). Never in the ledger, so My bets, the flags and the boards' "already bet" are as they were. Each has
+  `outside`: "single", "not one game", "league tennis", "book".
+- `nvPikkitSync`: every bet Pikkit read that the ledger does not keep, but Kalshi's and Polymarket's (read from the
+  accounts), goes there; one the ledger keeps later is taken out. `pk.lgv` 7: Pikkit's whole history is read once
+  more (paged across syncs, as at 6), so older days fill too.
+- Kalshi's history read (`--settlements`): a combo let go as not one game or another league goes there too.
+- `GET /api/nba/bet-ledger`: `others` beside `bets`. Only `bet_review.html` reads it.
+- `public/bet_review.html`: the others are counted in the bets, the dollars in, won-lost and the result, never in an
+  edge; a "By kind" table (the tool's, outside the tool: why); each row says "outside the tool (single)" and has no
+  grade buttons. A bet over twice its fair payout now counts in the results and dollars too, and only its edge is
+  left out ("edge not counted").
+
+Checked: `node scripts/pikkit_sync_check.js` (new case 10: a Novig single, a cross-game parlay, a tennis SGP and a
+Fanatics bet kept outside, a Pikkit Kalshi bet in neither list, a second sync keeps each once, the file saved),
+`node scripts/bet_books_e2e.js`, `node scripts/notes_sync_check.js`, `node scripts/poly_grade_check.js`,
+`node scripts/kalshi_group_e2e.js`, and Bet history in Chromium with a stand-in ledger (4 bets, $500 in, +$890: two
+of them outside, one over twice fair; no page error).
+
+Not checked: the live Pikkit and Kalshi reads; that yesterday now reads 138 bets and +$11,402.88. Still apart from
+Pikkit: Kalshi's single markets (not combos) are not read; a Kalshi history combo is dated when it settled, Pikkit's
+when it was bet, so one can fall on another day.
+
 ## 2026-12-15 session (a Novig Fetch prices Auto-scan's window while it runs)
 
 Max, 12-15, picked "Fetch prices today only" on: "Change how a Novig Fetch works while Auto-scan is on?" A Fetch on

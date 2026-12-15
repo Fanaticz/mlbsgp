@@ -258,6 +258,37 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(b9.unt.length === 1 && b9.unt[0].id !== 'n:clin01' && b9.unt[0].stake === 344, `... North Texas back as its own bet (${b9.unt.map(b => b.id + ' $' + b.stake).join(', ') || 'none'})`);
     ok(b9.all.filter(b => b.player === 'Donovan Clingan').length === 1, '... one Clingan bet, not two');
     ok(/let go of a Pikkit bet that was not its own/.test(p.out), '... and the log says so');
+    stop(p); p = null;
+
+    // 10. The bets outside the tool (Max, 12-15: Bet history 126 bets, +$8,279, Pikkit 138, +$11,403: "Let's match
+    //     them all"): a Novig single, a Novig parlay across games, a Novig tennis SGP and a Fanatics parlay are kept
+    //     apart (the "others" of the bet ledger's answer: Bet history counts them), never in the ledger's bets; a
+    //     Kalshi bet Pikkit has is not (the account's history has it); a second sync keeps each once.
+    const now10 = Date.now(), T10 = '5fc19b4e542917b3cedce999';
+    const pk10 = (name, lg, ev) => ({ pick_name: name, pick_context: [{ type: 'string', value: 'AAA' }, { type: 'string', value: 'BBB' }, { type: 'time', value: new Date(now10 - 5 * H).toISOString() }], linking_context: { league: lg, event: ev } });
+    const b10 = (n, inst, picks, o) => Object.assign({ _id: hex24(now10 - 8 * H, n), type: 'parlay', institution_id: inst, odds: 2.5, status: 'SETTLED_WIN', amount: 100, profit: 150, picks }, o);
+    FRONT = [
+      b10('single10', 'inst-nv', [pk10('MCNS +4.5 · Spread', CBB, 'e1')], { type: 'straight', odds: 1.9, profit: 90 }),
+      b10('cross10', 'inst-nv', [pk10('Over 20.5 · Jalen Brunson Points', NBA, 'e2'), pk10('Over 20.5 · Trae Young Points', NBA, 'e3')], { is_sgp: false }),
+      b10('tennis10', 'inst-nv', [pk10('H. Grenier · Winner', T10, 'e4'), pk10('Over 22.5 · Total Games', T10, 'e4')], { is_sgp: true, status: 'SETTLED_LOSS', profit: -100 }),
+      b10('fan10', 'inst-fan', [pk10('Over 20.5 · Jalen Brunson Points', NBA, 'e2'), pk10('Over 5.5 · Jalen Brunson Assists', NBA, 'e2')], { is_sgp: true, amount: 200, status: 'SETTLED_LOSS', profit: -200 }),
+      b10('ks10', 'inst-ks', [pk10('Over 20.5 · Jalen Brunson Points', NBA, 'e2'), pk10('Over 5.5 · Jalen Brunson Assists', NBA, 'e2')], { is_sgp: true }),
+    ];
+    p = boot(port0 + 10, [], {}, { session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig', 'inst-fan': 'Fanatics Sportsbook', 'inst-ks': 'Kalshi' }, leagues: { [CBB]: 'NCAAB', [NBA]: 'NBA', [T10]: 'Tennis' } } });
+    await up(p);
+    const r10 = await call(p, 'POST', '/api/nba/pikkit-sync');
+    let g10 = (await call(p, 'GET', '/api/nba/bet-ledger')).j;
+    const o10 = id => (g10.others || []).find(o => o.id === 'pk:' + id), ids10 = ['single10', 'cross10', 'tennis10', 'fan10'].map(n => hex24(now10 - 8 * H, n));
+    const want10 = [['novig', 'single'], ['novig', 'not one game'], ['novig', 'league tennis'], ['fanatics', 'book']];
+    ok(r10.s === 200 && ids10.every((n, i) => { const o = o10((want10[i][0]) + '-' + n); return o && o.outside === want10[i][1]; }),
+      'the single, the cross-game parlay, the tennis SGP and the Fanatics bet are kept outside the tool: ' + JSON.stringify((g10.others || []).map(o => [o.book, o.outside, o.stake, o.pnl])));
+    ok(!(g10.others || []).some(o => o.book === 'kalshi') && !(g10.bets || []).some(b => ids10.some(n => String(b.xid || '').endsWith(n))), '... none in the ledger\'s bets, and Pikkit\'s Kalshi bet in neither');
+    const s10 = (g10.others || []).reduce((t, o) => t + (o.pnl || 0), 0);
+    ok(Math.abs(s10 - (90 + 150 - 100 - 200)) < 0.01, '... their results Pikkit\'s: ' + s10);
+    await call(p, 'POST', '/api/nba/pikkit-sync');
+    g10 = (await call(p, 'GET', '/api/nba/bet-ledger')).j;
+    ok((g10.others || []).length === 4, '... a second sync keeps each once (' + (g10.others || []).length + ')');
+    ok(fs.existsSync(path.join(p.dir, 'bet_others.json')), '... and they are saved beside the ledger');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

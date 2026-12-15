@@ -4223,6 +4223,8 @@ function nvLbLoad(id) {
   const lb = { id, owner, ledger: Object.create(null),   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
     file: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_ledger' + sfx + '.json') : null, pkFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'pikkit_session' + sfx + '.json') : null,
     unbetFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_unbet' + sfx + '.json') : null, unbet: {},   // unbet: Kalshi notes let go (nvKalshiUnbet), id -> when
+    // others: the bets outside the tool, kept for Bet history's totals alone (nvOthersKeep; Max, 12-15: "Let's match them all")
+    othersFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_others' + sfx + '.json') : null, others: Object.create(null),
     write: Promise.resolve(), dirty: false, pikkit: null, pkBusy: null,   // pikkit: { sid, at, ... } (never sent to a page)
     review: { key: '', at: 0, body: null, busy: null }, hist: { at: 0, busy: null, last: null }, psync: { busy: false, at: 0 },
     settling: false, settleAt: 0, backfilling: false, grading: false, filling: false, closing: false,
@@ -4230,6 +4232,7 @@ function nvLbLoad(id) {
   try { if (lb.file) Object.assign(lb.ledger, JSON.parse(fs.readFileSync(lb.file, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
   try { if (lb.pkFile) { const j = JSON.parse(fs.readFileSync(lb.pkFile, 'utf8')); if (j && typeof j.sid === 'string') lb.pikkit = j; } } catch (_) { /* not connected */ }
   try { if (lb.unbetFile) { const j = JSON.parse(fs.readFileSync(lb.unbetFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.unbet, j); } } catch (_) { /* none let go */ }
+  try { if (lb.othersFile) { const j = JSON.parse(fs.readFileSync(lb.othersFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.others, j); } } catch (_) { /* none kept yet */ }
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
   if (!owner && SCAN_DB.on && !Object.keys(lb.ledger).length) SCAN_DB.loadBets(id).then(list => nvLbRun(lb, () => {
@@ -4271,6 +4274,25 @@ function nvLedgerSave() {
     fsx.writeFile(tmp, JSON.stringify(lb.ledger), { mode: 0o600 }, e => (e ? done() : fsx.rename(tmp, lb.file, () => done())));
   }));
   SCAN_DB.syncBets(lb.ledger, nvBetSig, lb.id);   // and to the database, a few seconds on: the changed bets only, under whose they are
+}
+// The bets outside the tool (Max, 12-15, Bet history 126 bets +$8,279 against Pikkit's 138 +$11,403: "Let's match
+// them all"): a single, a parlay across games, a league the tool does not bet (tennis), a book Pikkit reads that the
+// tool does not (Fanatics, FanDuel ...), and a Kalshi combo that is not one game. The ledger still holds the tool's
+// bets alone (My bets, the flags, the boards' "already bet" read it); these are kept apart, by id, and sent to Bet
+// history only, where they count in the bets, the dollars in and the results, never in an edge (no fair value).
+function nvOthersKeep(list, gone) {
+  const lb = nvLb();
+  let n = 0;
+  for (const id of gone || []) if (lb.others[id]) { delete lb.others[id]; n++; }
+  for (const b of list) {
+    if (!b || !b.id || !(b.stake > 0) || lb.ledger[b.id]) continue;
+    const o = lb.others[b.id], k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
+      pnl: b.pnl, label: String(b.label || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side })), starts: b.starts || null, src: b.src };
+    if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
+    lb.others[b.id] = k; n++;
+  }
+  if (n && lb.othersFile) { try { fs.writeFileSync(lb.othersFile + '.tmp', JSON.stringify(lb.others), { mode: 0o600 }); fs.renameSync(lb.othersFile + '.tmp', lb.othersFile); } catch (e) { console.log('[ledger] bets outside the tool not saved: ' + e.message); } }
+  return n;
 }
 // A bet let go from the database too (this book's)
 const nvDbDrop = ids => { if (ids.length) SCAN_DB.dropBets(ids, nvLb().id); };
@@ -5277,13 +5299,18 @@ function nvLedgerBackfill() {
       const have = new Set(Object.values(nvLb().ledger).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
       const haveLegs = new Set(Object.values(nvLb().ledger).filter(b => b.legkey && b.via !== 'history' && b.book === 'kalshi').map(b => b.legkey));   // kept with no ticker: known by its markets
       let n = 0;
-      const notSgp = [];
+      const notSgp = [], outside = [];
+      // (a combo let go below, as the tool's bet, is kept outside it: Bet history counts it)
+      const keepOut = (h, why) => { const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100; if (!(stake > 0)) return;
+        const at = h.at ? h.at * 1000 : Date.now(), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
+        outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: Math.round(h.yes / stake * 10000) / 10000,
+          res: h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, label: String(h.title || h.ticker), legs, src: 'kalshi' }); };
       for (const h of list) {
         if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;
         // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
         // them"): every leg on one event (the market ID's middle part: KXNFLRECYDS-25DEC04KCLAR-...), two or more.
         const evs = new Set((Array.isArray(h.legs) ? h.legs : []).map(L => String(L.id || '').split('-')[1] || '?'));
-        if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }
+        if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, 'not one game'); continue; }
         if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete nvLb().ledger['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
@@ -5293,7 +5320,7 @@ function nvLedgerBackfill() {
         });
         const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
         const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
-        if (!NV_KEEP_KLG.has(lg_)) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
+        if (!NV_KEEP_KLG.has(lg_)) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, 'league ' + (lg_ || '?')); continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
         nvLb().ledger['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
@@ -5305,6 +5332,7 @@ function nvLedgerBackfill() {
         n++;
       }
       if (notSgp.length) { nvDbDrop(notSgp); nvLb().review.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
+      nvOthersKeep(outside);
       if (n || notSgp.length) nvLedgerSave();
       console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
       done({ settled: list.length, kept: n });
@@ -5699,7 +5727,8 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   nvLedgerHistory(false);
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });   // (a flagged "I bet" with no dollars yet is no bet to count)
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })),
+    others: Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]) });   // (the bets outside the tool: Bet history's totals alone, nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,
@@ -6078,13 +6107,13 @@ async function nvPikkitSync() {
   // named better, and when ProphetX's NHL came back, 12-4): NV_PIKKIT_BACK_PAGES pages a sync from where the last
   // stopped (pikkit.backOff), at the line reads' turn (12-5: read whole, to 500 pages, a new session's first sync
   // used the budget and was refused, and started again from the first page each time).
-  if (pk.backfilled && (pk.lgv || 0) < 6) { pk.backfilled = 0; pk.backOff = 0; }   // (6: Novig's NHL kept again, 12-8)
+  if (pk.backfilled && (pk.lgv || 0) < 7) { pk.backfilled = 0; pk.backOff = 0; }   // (6: Novig's NHL kept again, 12-8; 7: the bets outside the tool kept for Bet history, 12-15)
   const full = !pk.backfilled;
   let back = [];
   if (full && !cut) {
     back = await NV_PK_ALS.run('fg', () => nvPikkitPages(sid, null, 0, NV_PIKKIT_BACK_PAGES, pk.backOff || 0)).catch(cutOk);
     if (back.length || !back.cut) {
-      if (back.next === null && !back.cut) { pk.backfilled = now; pk.lgv = 6; delete pk.backOff; }
+      if (back.next === null && !back.cut) { pk.backfilled = now; pk.lgv = 7; delete pk.backOff; }
       else pk.backOff = back.next;
     }
     cut = cut || back.cut;
@@ -6116,6 +6145,11 @@ async function nvPikkitSync() {
       (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
       (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
+  // Every other bet Pikkit has, but Kalshi's and Polymarket's (read from the accounts), kept outside the tool for Bet
+  // history (nvOthersKeep): a book Pikkit does not name yet is left for a later sync, as above.
+  out.outside = nvOthersKeep(read.bets.filter(b => b.book && b.book !== 'kalshi' && b.book !== 'polymarket' && !novig.includes(b)).map(b =>
+    Object.assign({}, b, { id: 'pk:' + b.xid, outside: !NV_PK_SYNC.has(b.book) ? 'book' : !nvKeepLg(b.book).has(b.lg) ? 'league ' + (b.lg || '?') : (b.legs || []).length < 2 ? 'single' : 'not one game' })),
+    novig.map(b => 'pk:' + b.xid));   // (one the tool keeps now is the ledger's alone)
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
