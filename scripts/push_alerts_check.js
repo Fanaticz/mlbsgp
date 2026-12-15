@@ -173,8 +173,12 @@ async function server() {
       ok(await pg.$eval('#pushBell', b => b.style.display === 'none'), 'no bell with a Kalshi passcode that is not the owner\'s');
       await pg.evaluate(k => localStorage.setItem('nbaScanKalshiKey', k), OWNER);
       await pg.reload(); await pg.waitForTimeout(500);
-      ok(await pg.$eval('#pushBell', b => b.style.display !== 'none' && b.previousElementSibling && b.previousElementSibling.id === 'sportLabel'), 'the owner\'s passcodes show the bell, beside the EVC label');
+      ok(await pg.$eval('#pushBell', b => b.style.display !== 'none' && b.parentElement && b.parentElement.id === 'moreMenu'), 'the owner\'s passcodes show the bell, in the ☰ menu');
+      ok(await pg.$eval('#moreMenu', m => m.hidden), 'the ☰ menu starts shut');
+      await pg.click('#menuBtn');
+      ok(!(await pg.$eval('#moreMenu', m => m.hidden)), 'the ☰ button opens the menu');
       await pg.click('#pushBell');
+      ok(await pg.$eval('#moreMenu', m => m.hidden), 'a pick shuts the menu');
       await pg.waitForSelector('#pushPanel .act.main', { timeout: 5000 });
       const txt = await pg.$eval('#pushPanel', e => e.innerText);
       ok(/Off on this phone/.test(txt) && /Turn on alerts/.test(txt) && /Kalshi/.test(txt) && /Soccer/.test(txt), 'the panel: off, its bar, books, sports and the switch');
@@ -184,7 +188,7 @@ async function server() {
       const ip = await br.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
       const pi = await ip.newPage();
       await pi.goto(base + '/'); await pi.evaluate(([k, o]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', o); }, [SCAN, OWNER]); await pi.reload(); await pi.waitForTimeout(500);
-      await pi.click('#pushBell');
+      await pi.click('#menuBtn'); await pi.click('#pushBell');
       const it = await pi.$eval('#pushPanel', e => e.innerText);
       ok(/Add to Home Screen/.test(it) && !/Turn on alerts/.test(it), 'an iPhone in Safari is told to add it to the Home Screen first');
       ok(errs.filter(e => !/Failed to fetch/.test(e)).length === 0, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

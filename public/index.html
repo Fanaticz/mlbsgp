@@ -48,6 +48,14 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   /* A board tab fitted to the screen (fitFrame): the page does not scroll, the board in its frame does. */
   html.frame-fit, html.frame-fit body{overflow:hidden;overscroll-behavior:none;}
 }
+/* The ☰ menu, top left (Max, 12-15, a screenshot of the NBA, NBA Teammates, NFL and NHL tabs: "Hide syn tab. And
+   these tabs. Do a hambguer thing on top left. Put the notification bell in there too (just for me)"). Synth, the
+   four correlation tabs and the phone alerts bell (utils/push.js, the owner's only) open from it. It sits outside the
+   bar, which scrolls sideways and would clip it. The ☰ button turns green, with the tab's name, while one of its
+   tabs is open. */
+.more-menu{position:fixed;z-index:60;left:10px;top:52px;min-width:190px;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--s1);border:1px solid var(--b2);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5);}
+.more-menu[hidden]{display:none;}
+.more-menu .sport-btn{width:100%;justify-content:flex-start;padding:9px 12px;font-size:12px;border-radius:9px;}
 .page{display:none;padding:18px 22px;}
 .page.active{display:block;}
 </style>
@@ -57,6 +65,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
      none opens the NBA correlations. (The MLB pitcher and teammate pages were here until 12-8: removed with their
      ~600 MB of data, which every visit downloaded even with the tab hidden. Max, 12-8: "Anything on MLB".) -->
 <div class="sport-bar" id="sportBar">
+  <button class="sport-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More tabs" onclick="toggleMenu()">☰<span class="menu-now"></span></button>
   <span class="sport-label" id="sportLabel">EVC</span>
   <!-- Compare (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
   <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>COMPARE</button>
@@ -65,11 +74,14 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
   <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span>POLYMARKET</button>
   <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span>PROPHETX</button>
-  <!-- Synth and Scanner sit after the four books (Max, 12-8: "move synth and scanner tabs to the right after px"). -->
-  <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
   <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
   <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
   <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>MY BETS</button>
+</div>
+<!-- The ☰ menu's tabs (see .more-menu above); the bell is added at its foot by utils/push.js. -->
+<div class="more-menu" id="moreMenu" hidden>
+  <!-- Synth: in the ☰ menu since 12-15 (Max: "Hide syn tab"); the owner's only, as before. -->
+  <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
        ?sport=nbaqtr still opens it. Uncomment to re-enable. -->
@@ -214,6 +226,30 @@ document.querySelectorAll('.page > iframe').forEach(function(f){
 window.addEventListener('resize', fitFrame);
 window.addEventListener('load', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
+/* The ☰ menu: opened and shut by its button; shut by a pick, a tap outside it, or a tap in a tab's frame (the top
+   page loses focus then: a tap inside a frame never reaches this page's own listeners). */
+function toggleMenu(open){
+  var m = document.getElementById('moreMenu'), b = document.getElementById('menuBtn'), bar = document.getElementById('sportBar');
+  if(!m) return;
+  if(open === undefined) open = m.hidden;
+  if(open && bar) m.style.top = Math.round(bar.getBoundingClientRect().bottom + 6) + 'px';
+  m.hidden = !open;
+  if(b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.addEventListener('click', function(e){
+  var m = document.getElementById('moreMenu');
+  if(!m || m.hidden) return;
+  if(e.target.closest('#menuBtn')) return;
+  if(!e.target.closest('#moreMenu') || e.target.closest('button')) toggleMenu(false);
+});
+window.addEventListener('blur', function(){ toggleMenu(false); });
+/* The ☰ button green, with the open tab's name beside it, while the open tab is one of the menu's. */
+function menuMark(){
+  var b = document.getElementById('menuBtn'); if(!b) return;
+  var a = document.querySelector('#moreMenu .sport-btn.active'), n = b.querySelector('.menu-now');
+  b.classList.toggle('active', !!a);
+  if(n) n.textContent = a ? ' ' + a.textContent.trim() : '';
+}
 function setSport(sport){
   setTimeout(fitFrame, 0);
   if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
@@ -257,6 +293,7 @@ function setSport(sport){
   if(btnNfl){btnNfl.classList.toggle('active', sport==='nfl'); btnNfl.setAttribute('aria-pressed', sport==='nfl');}
   var btnNhl=document.getElementById('sportBtnNhl');
   if(btnNhl){btnNhl.classList.toggle('active', sport==='nhl'); btnNhl.setAttribute('aria-pressed', sport==='nhl');}
+  menuMark();
   /* Swap which .page is active. We deactivate everything, then re-activate
      the default page for the chosen sport. */
   document.querySelectorAll('.page').forEach(function(e){e.classList.remove('active');});

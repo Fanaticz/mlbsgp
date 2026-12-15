@@ -23,8 +23,7 @@
 
   var css = document.createElement('style');
   css.textContent =
-    '#pushBell{padding-left:10px;padding-right:10px}' +
-    '#pushPanel{position:fixed;z-index:50;right:10px;top:calc(env(safe-area-inset-top) + 52px);width:min(340px,calc(100vw - 20px));background:#161920;border:1px solid #363d52;border-radius:12px;padding:14px;color:#dde1f0;font:14px/1.45 Inter,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)}' +
+    '#pushPanel{position:fixed;z-index:50;left:10px;top:calc(env(safe-area-inset-top) + 52px);width:min(340px,calc(100vw - 20px));background:#161920;border:1px solid #363d52;border-radius:12px;padding:14px;color:#dde1f0;font:14px/1.45 Inter,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)}' +
     '#pushPanel h3{font-size:15px;margin-bottom:8px;display:flex;align-items:center}' +
     '#pushPanel h3 button{margin-left:auto;background:none;border:0;color:#9aa6b6;font-size:20px;cursor:pointer;line-height:1}' +
     '#pushPanel .lbl{color:#9aa6b6;font-size:11px;letter-spacing:.05em;text-transform:uppercase;margin:10px 0 5px}' +
@@ -38,13 +37,15 @@
     '#pushPanel ol{margin:6px 0 0 18px;color:#dde1f0;font-size:13px}';
   document.head.appendChild(css);
 
-  var bar = document.getElementById('sportBar');
-  if(!bar) return;
+  // In the ☰ menu, at its foot (Max, 12-15: "Put the notification bell in there too (just for me)"); the panel opens at
+  // the top left, under the ☰ button. In the bar beside the EVC label, as before, on a page with no menu.
+  var menu = document.getElementById('moreMenu'), bar = document.getElementById('sportBar');
+  if(!menu && !bar) return;
   var bell = document.createElement('button');
   bell.className = 'sport-btn'; bell.id = 'pushBell'; bell.type = 'button'; bell.title = 'Phone alerts';
-  bell.textContent = '🔔'; bell.style.display = 'none';
-  var lab = document.getElementById('sportLabel');   // first in the bar, beside the EVC label: the bar scrolls on a phone
-  bar.insertBefore(bell, lab ? lab.nextSibling : bar.firstChild);
+  bell.textContent = menu ? '🔔 PHONE ALERTS' : '🔔'; bell.style.display = 'none';
+  if(menu) menu.appendChild(bell);
+  else { var lab = document.getElementById('sportLabel'); bar.insertBefore(bell, lab ? lab.nextSibling : bar.firstChild); }
   // Asked again when the passcodes on this device change; hidden until the server says they are the owner's.
   var owner = false, asked = '';
   var check = function(){

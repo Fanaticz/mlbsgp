@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-15 session (the ☰ menu: Synth, the correlation tabs and the bell off the tab bar)
+
+(Max, 12-15, a screenshot of the NBA, NBA Teammates, NFL and NHL tabs: "Hide syn tab. And these tabs. Do a hambguer
+thing on top left. Put the notification bell in there too (just for me)")
+
+- `public/index.html`: a ☰ button first in the tab bar, ahead of the EVC label. It opens `#moreMenu`, a small list
+  under it at the top left: Synth, NBA, NBA Teammates, NFL, NHL, and the phone alerts bell. The buttons kept their ids,
+  so `setSport` and the passcode `sync` work as before (Synth is still the owner's only). The menu sits outside the bar,
+  which scrolls sideways and would clip it. A pick, a tap outside it, or a tap in a tab's frame (the top page loses
+  focus) shuts it (`toggleMenu`). While one of its tabs is open the ☰ button is green with the tab's name ("☰ NFL",
+  `menuMark`), since the bar no longer shows it. A page with no `?sport=` still opens the NBA correlations.
+- `public/utils/push.js`: the bell goes at the foot of the menu as "🔔 PHONE ALERTS", still shown only for the owner's
+  passcodes; its panel opens at the top left now, under the ☰ button. With no menu on the page it goes beside the
+  EVC label as before.
+- `scripts/push_alerts_check.js`: the bell is looked for in the menu; the menu starts shut, ☰ opens it, a pick shuts it.
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS), `node scripts/page_top_check.js` (ALL PAGE
+TOP CHECKS PASS; a first try had the ☰ button 1px taller than the other tabs, which moved the page a pixel on a
+phone, so it keeps the tabs' own size). Looked at in Chromium at iPhone 13 size: the menu open over Compare, and NFL
+open from it. Not checked: on Max's iPhone itself.
+
 ## 2026-12-15 session (a thin NBA alt total weighed against the main line)
 
 (Max, 12-15, two Compare slips, SA Spurs ML with Over 229.5 at fair +225 and with Over 227.5 at +223, the legs +117 and
