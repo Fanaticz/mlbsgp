@@ -401,6 +401,23 @@ def build():
                                       "x0": round(wx / w, 3), "a_se": round(math.sqrt(1 / w), 4),
                                       "lo": round(min(p[0] for p in pts), 2), "hi": round(max(p[0] for p in pts), 2)}})
     out.update(player_seasons=seasons, prop_events=PROP_EVENTS, spread_bands=SPREAD_BANDS, spread_cap=SPREAD_CAP, props=props)
+    # A tied first half (12-15, Max: "Novig 1h is 2 way. Not sure what a tie does to the SGP"; cbb_line_correlations.py
+    # has the same): how often, over all and by size of spread, and how often each leg a first-half moneyline is put
+    # with hits in the tied games over how often in any game. Novig voids a two-way 1H ML on a tied half and pays
+    # the slip at the leg's fair market value if the rest hit (scan.void_fold).
+    REST = {"fav_ml": ("w", 1), "dog_ml": ("w", -1), "fav_cover": ("m", 1), "dog_cover": ("m", -1), "over": ("t", 1), "under": ("t", -1),
+            "fav_tt_over": ("ef", 1), "fav_tt_under": ("ef", -1), "dog_tt_over": ("eu", 1), "dog_tt_under": ("eu", -1)}
+
+    def ties(games):
+        tied, rest = [g for g in games if g["w1"] == 0], {}
+        for name, (k, sg) in REST.items():
+            every, tie = [g for g in games if g[k] != 0], [g for g in tied if g[k] != 0]   # a push on the leg left out
+            base = sum(sg * g[k] > 0 for g in every) / len(every) if every else 0
+            rest[name] = round(sum(sg * g[k] > 0 for g in tie) / len(tie) / base, 3) if tie and base else None
+        return {"n": len(games), "ties": len(tied), "p": round(len(tied) / len(games), 4) if games else None, "rest": rest}
+    out["tie_1h"] = dict(ties(G), by_spread=[ties([g for g in G if lo <= g["s"] < hi]) for lo, hi in BUCKETS])
+    print(f"a tied first half: {out['tie_1h']['p']:.1%} of {len(G)} games; by spread "
+          + "  ".join(f"{b['p']:.1%} ({b['ties']})" for b in out["tie_1h"]["by_spread"]))
     write_json(OUT, out, indent=1)
     print(f"{len(G)} games with a closing spread and total; 1H spread = {slope:.3f} x spread, 1H total = {slope_t:.3f} x total; "
           f"1Q spread = {slope_q:.3f} x spread, 1Q total = {slope_qt:.3f} x total")

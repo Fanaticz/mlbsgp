@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-15 session (Novig's tied-half void on the NBA's and NFL's 1H moneyline slips too)
+
+(Max, 12-15, asked whether to do the NBA and NFL 1H ML slips on Novig as the college ones were done this morning:
+"Yes".) The rule and the sum are the entry below's: a tied half voids Novig's two-way first-half moneyline, the leg
+settles at its fair market value and the slip pays its price times that if the other legs win. So the slip's joint is
+(1 - tie) x the joint given no tie + tie x the chance the other legs hit in a tied game x the leg's value.
+
+- `scan.void_fold(c, i, t, k)`: that sum on any row. The other legs' chance is the other leg's own, the other two at
+  their pair r where the row keeps its r's (`rs`), else as unrelated legs. Kept in `j` and in a three-leg row's
+  `tri_fix`, so the minute's refresh, the reprice and the pages keep it. A forced slip is left as it is. The row
+  carries `void`.
+- **NBA Team board** (`scan.nba_team_candidates`): every game-line slip with a 1H moneyline leg (`h1ml`: with the game
+  moneyline, a spread, a total, a team total, the 1H total). The tied half and what it does to the other leg are read
+  for tonight's spread off `nba_line_correlations.json` `tie_1h` (`scan.tie_half`).
+- **NFL board** (`scan.nflx_candidates`, `nfl_tri_candidates` through `scan.nfl_void`): a player's prop, or two props,
+  with the team's first-half moneyline (Novig's MONEY_1H; the board's stat for it is `h1win`, but Novig's is two-way).
+  The tied half is `nfl_q1_td.json` `h1_tie` at the game's spread (`nfl_tie_half`, `nfl_spread`). A prop is taken to
+  hit as often in a game tied at the half as in any (not measured).
+- The numbers. NBA: a tied half in 3.3% of 4,314 games (4.2% under a 4-point spread, less as it grows); in a tied
+  game the underdog wins 1.36x as often as in any game and the favourite 0.84x. NFL: 7.4% of 2,969 games, about the
+  same at every spread (7.9%, 6.6%, 7.9%). So an NBA slip's EV moves about a point, an NFL one's about as a college
+  football one's (Max's Kennesaw slip: +14.9% to about +10%).
+- `scripts/nba_line_correlations.py` (`ties`, `REST`) and `scripts/nfl_q1_td_correlations.py` (`h1_tie`) write those;
+  both files rebuilt here by their scripts (the NBA's from the games on disk; the NFL's read nflverse again, so it
+  also has the games since 12-9).
+- Novig's boards only. ProphetX's two-way 1H moneyline slips are priced given no tied half, as before (its rule on a
+  tied half is not known). Kalshi's and Polymarket's first-half winner loses on a tie and is priced so already.
+- Still open: the value a tied half's leg settles at (the leg's own fair chance is used; `NOVIG_PUSH_FMV` pins it),
+  and a spread or total landing on a whole-number line, the same kind of push, not counted.
+- New `scripts/novig_void_check.py`; `CLAUDE.md` (the switch's line, the checks table).
+
+**Checked:** `novig_void_check.py` (new: the sum on a pair and a triple, either leg order; refair's rule gives the new
+joint again; a forced slip and the switch off; each file's tied-half numbers; the NFL hook), `builders_snapshot_check.py`
+(no change: the made-up NBA and NFL slates list no 1H moneyline, so those two boards' rows are not in it),
+`cbb_lines_check.py`, `h1_ml_check.py`, `scanner_main_check.py`, `nba_q1_check.py`, `nfl_q1_check.py`,
+`line_key_check.py`, `nba_feed_check.py`, `px_builds_check.py`, `nfl_versus_check.py`, `leg_fair_check.py`,
+`leg_fair_check.js`, `leg_refresh_check.py`, `requote_price_only_check.py`, `slip_rank_check.py`, `scope_check.py`,
+py_compile: all PASS.
+**Not checked:** a live pass, so no real NBA or NFL row with a 1H moneyline has been seen through it; a settled Novig
+slip with a tied half.
+
 ## 2026-12-15 session (the name search cleared on a tab switch)
 
 (Max, 12-15, the Novig NHL tab with "Morehead" still in the box, "No combo for that name" under "14 at +4% or better",

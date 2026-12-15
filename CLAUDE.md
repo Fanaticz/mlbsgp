@@ -96,9 +96,9 @@ Feature switches are environment variables. With one unset, its feature is off a
   `LEG_REFRESH=0` turns that off. `LEG_STALE_S` (1200): a ↻ reads a slip's legs again, not price only, where a leg
   has had no live read (no tight book) for this long. While the Novig feed is live, legs are also priced again as soon as a run is
   done, at most every `LEG_FAST_S` (5) seconds; `LEG_FAST=0` turns that off.
-- `NOVIG_VOID=0`: Novig's college slips with a two-way 1H ML are priced given no tied half again. On unless 0: a tied
-  half voids the leg and the slip pays at the leg's fair market value, counted in the fair (`scan.tie_half`, the row's
-  `void`). `NOVIG_PUSH_FMV` (unset: the leg's own fair chance) pins the value a tied half's leg settles at, e.g. 0.5.
+- `NOVIG_VOID=0`: Novig's slips with a two-way 1H ML (college, the NBA Team board's game lines, the NFL's prop + 1H
+  moneyline) are priced given no tied half again. On unless 0: a tied half voids the leg and the slip pays at the leg's
+  fair market value, counted in the fair (`scan.void_fold`, `tie_half`, `nfl_tie_half`, the row's `void`). `NOVIG_PUSH_FMV` (unset: the leg's own fair chance) pins the value a tied half's leg settles at, e.g. 0.5.
 - `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
@@ -187,6 +187,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Novig's forced game-total slips (both team totals Over + the game Over at their sum; a team's Over + the other's Under + the game Over: `scan.forced_total_slips`; a leg marked `implied` in `book_util.forced_again`, `legFair.js moveJoint`) | `python3 scripts/forced_total_check.py`, `python3 scripts/builders_snapshot_check.py` |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
+| Novig's void on a tied first half in a slip's fair value (`scan.void_fold`, `tie_half`, `nfl_tie_half`, `nfl_void`; each data file's `tie_1h` / `h1_tie`) | `python3 scripts/novig_void_check.py`, `python3 scripts/cbb_lines_check.py` (the college boards' rows) |
 | A thin NBA alt total or team total weighed against the main line (`novig.curve_mark`, `book_util.curve_book`, line_fair's "curve") | `python3 scripts/line_curve_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py`, `python3 scripts/feed_lines_check.py` (a game line off all three exchanges, the others off their feeds: `game_lines.feed_lines`, `scan.feed_blend`, `builds.line_price`), `python3 scripts/depth_check.py` (each side walked to $1,000: `depth.py`, Novig's book channel, the feeds' rows, the 5c rule off the top) |
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `node scripts/px_pass_log_check.js` (a ProphetX pass's line in the server log), `python3 scripts/px_pace_check.py` (ProphetX's quote paced across a pass's workers after a 429, the next pass starting from it; about 40 s), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/feed_wait_check.py` (a pass waits for a feed still starting after a redeploy: `live_books.wait_live`), `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |

@@ -158,6 +158,17 @@ def rows_of(games: list[dict], lines: dict) -> list[dict]:
     return rows
 
 
+H1_TIE_BANDS = [(0, 3.5), (3.5, 7.5), (7.5, 99)]
+
+
+def h1_tie(rows: list[dict]) -> dict:
+    """How often the first half ends tied: all games, and by size of spread."""
+    def one(rs):
+        t = sum(1 for r in rs if r["margin"] == 0)
+        return {"n": len(rs), "ties": t, "p": round(t / len(rs), 4) if rs else None}
+    return dict(one(rows), bands=H1_TIE_BANDS, by_spread=[one([r for r in rows if lo <= -r["sp"] < hi]) for lo, hi in H1_TIE_BANDS])
+
+
 def fit(rows: list[dict], x: str = "win", y: str = "ftd") -> dict | None:
     """r within the spread bands (see the top), with the rows' own rates."""
     bands = {}
@@ -314,6 +325,9 @@ def main() -> None:
         "pairs": {k: f["r"] for k, f in fits.items() if f},
         "pair_fits": fits,
         "q1_tie": round(sum(1 for g in games if g["h1"] == g["a1"]) / len(games), 3),
+        # a tied first half (12-15: Novig voids a two-way 1H moneyline on one, scan.void_fold): over all, and by the
+        # size of the closing spread (one row a game: the favourite's, or the home team's at a pick'em)
+        "h1_tie": h1_tie([r for i, r in enumerate(rows) if r["sp"] < 0 or (r["sp"] == 0 and i % 2 == 0)]),   # (rows_of: two rows a game, the home team's first)
         "no_td": round(sum(1 for g in games if g["first"] is None) / len(games), 4),
         "other": {"win_other_first_td": fit(rows, "win", "oftd"), "tie_first_td": fit(rows, "tie", "ftd")},
         "by_total": {k: fit(v) for k, v in sorted(totals.items())},

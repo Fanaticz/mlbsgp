@@ -2060,7 +2060,7 @@ def nflx_candidates(a, game):
             for p, main, starts in ps:   # his props with the game's lines (builds.nfl_prop_lines)
                 out += builds.nfl_prop_lines(p, {s: main[s]["line"] for s in main}, lambda s, q, p=p, main=main: prop_leg(p, s, main, side=q),
                                              lambda pl, line, way, ev=ev, team=team: line_leg(ev, pl, team, line, way), side, S, vol, a,
-                                             lambda la, lb, r, line, p=p, starts=starts: row(p, starts, la, lb, r, line, 8))
+                                             lambda la, lb, r, line, p=p, starts=starts, ev=ev: nfl_void(row(p, starts, la, lb, r, line, 8), ev))
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     return out[:a.max] if a.max else out
 
@@ -2206,7 +2206,7 @@ def nfl_tri_candidates(a):
                 L = {s: prop_leg(p, s, main) for s in main}
                 Q = {s: prop_leg(qb, s, qmain, who) for s in qmain} if qb and p is not qb else {}
 
-                def row(shape, line, legs, rs, fix, j, forced, p=p, starts=starts):
+                def row(shape, line, legs, rs, fix, j, forced, p=p, starts=starts, ev=ev):
                     c = {"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
                          "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": shape, "line": line,
                          "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(r, 3) for r in rs],
@@ -2214,7 +2214,7 @@ def nfl_tri_candidates(a):
                          "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9}
                     if forced:   # a forced slip is the other two legs: it carries no pair r's and no cut (as the NBA's)
                         del c["rs"], c["tri_fix"]
-                    return c
+                    return nfl_void(c, ev)   # a first-half moneyline in it: Novig's void on a tied half (12-15)
                 # the one builder every book runs (builds.nfl_three)
                 out += builds.nfl_three(BOOK.name, p, L, qb, Q, lambda pl, line, way, ev=ev, team=team: line_leg(ev, pl, team, line, way),
                                         side_of(ev, team), S, vol, a, seen, row)
@@ -2966,7 +2966,7 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
 
 # How often the first half ends tied (12-9): college basketball's off 20,828 games in public/data/cbb_game_lines.json;
 # college football's is the NFL's (2,761 games, nflverse 2016-2025): no college football half scores are on disk.
-TIE_1H = {"cbb": 0.034, "cfb": 0.074}
+TIE_1H = {"cbb": 0.034, "cfb": 0.074, "nba": 0.033, "nfl": 0.074}   # (nba: 4,314 games in nba_game_lines.json, 12-15; nfl: nflverse)
 # 12-15: both files now measure it by size of spread ("tie_1h", cbb_line_correlations.py): a close game ties more (CFB
 # 8.7% inside a field goal, 3.5% past two touchdowns; 6.3% over all, not the NFL's 7.4%). TIE_1H is what is used
 # without the file.
@@ -2979,6 +2979,63 @@ TIE_1H = {"cbb": 0.034, "cfb": 0.074}
 # NOVIG_VOID=0 prices the slip given no tied half, as before 12-15.
 NOVIG_VOID = os.environ.get("NOVIG_VOID", "1") != "0"
 NOVIG_PUSH_FMV = float(os.environ.get("NOVIG_PUSH_FMV") or 0) or None
+
+
+def void_fold(c, i, t, k=1.0):
+    """Row c, whose leg i is a two-way first-half moneyline on Novig, with a tied half counted (NOVIG_VOID, above):
+    its joint (the chance all legs hit given no tied half) becomes (1 - t) x that + t x the chance the other legs
+    hit in a tied game x the value the voided leg settles at. t: how often the half is tied; k: the other legs'
+    chance in a tied game over their chance in any game (1 where it isn't measured). The other legs' chance: the
+    other leg's own, or the other two at their pair r where the row keeps its r's, else as unrelated legs. Kept in j
+    (a pair's refresh reads its r back out of j) and in a triple's tri_fix, so every refresh keeps it. A forced slip
+    (priced without one of its legs) is left as it is. Used by the NBA Team board's game-line slips and the NFL
+    board's prop + 1H moneyline slips (Max, 12-15, on doing the NBA's and NFL's as the college ones: "Yes")."""
+    ls, j = c["legs"], c["j"]
+    if not NOVIG_VOID or c.get("forced") or c.get("void") or not (0 < j < 1 and t and 0 < t < 1):
+        return c
+    rest = [L["p"] for n, L in enumerate(ls) if n != i]
+    others = (rest[0] if len(rest) == 1 else sgp.joint(c["rs"][2 - i], *rest) if len(rest) == 2 and c.get("rs")
+              else max(math.prod(rest), j))   # rs: (ab, ac, bc), so the pair without leg i is rs[2 - i]
+    q, v = min((k or 1.0) * others, 0.999), NOVIG_PUSH_FMV or ls[i]["p"]
+    jv = (1 - t) * j + t * q * v
+    c["void"] = {"tie": round(t, 4), "pays": round(v, 4), "rest": round(q, 4), "j_no_tie": round(j, 6)}
+    if len(ls) == 3 and c.get("rs"):
+        c["tri_fix"] = c.get("tri_fix", STACKLINE_FIX if c.get("kind") == "stackline" else 1.0) * jv / j
+    c["j"] = jv
+    if len(ls) == 2 and c.get("devig_r") is not None:
+        c["devig_r"] = sgp.devig_r(jv, ls[0]["p"], ls[1]["p"])
+    return c
+
+
+def nfl_tie_half(spread):
+    """How often an NFL first half ends tied at this size of spread (nfl_q1_td.json "h1_tie"); TIE_1H without it."""
+    try:
+        import builds
+        t = NFL_TIE.get("t") or NFL_TIE.setdefault("t", json.load(open(builds.NFL_Q1_DATA)).get("h1_tie") or {"none": True})
+    except (OSError, ValueError):
+        t = {}
+    if not t.get("p"):
+        return TIE_1H["nfl"]
+    for (lo, hi), v in zip(t.get("bands") or [], t.get("by_spread") or []):
+        if spread is not None and lo <= spread < hi and (v.get("ties") or 0) >= 40 and v.get("p"):
+            return v["p"]
+    return t["p"]
+
+
+NFL_TIE = {}
+
+
+def nfl_spread(ev):
+    """The size of a Novig NFL game's main spread (the rung nearest even money), or None."""
+    ms = ev["lines"].get("SPREAD", [])
+    return abs(min(ms, key=lambda m: (abs(m["p"][0] - 0.5) + m["spread"], -m["volume"]))["strike"]) if ms else None
+
+
+def nfl_void(c, ev):
+    """A Novig NFL row with one first-half moneyline leg (LINE_TYPES "h1win": Novig's MONEY_1H, two-way): the tied
+    half counted (void_fold). A player's prop is taken to hit as often in a game tied at the half as in any."""
+    at = [n for n, L in enumerate(c["legs"]) if L.get("stat") == "h1win"]
+    return void_fold(c, at[0], nfl_tie_half(nfl_spread(ev))) if len(at) == 1 else c
 
 
 def tie_half(measured, league, spread):
@@ -3961,7 +4018,14 @@ def nba_team_candidates(d, by, a):
     if a.team in ("all", "game"):
         for eid, g in games.items():
             for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg"), book="novig"):   # 0: every line within 13 points (rules.py; 1 until 12-8)
-                out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
+                c = row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape)
+                at = [k for k, L in enumerate(ls) if L.get("stat") == "h1ml"]
+                if len(at) == 1:
+                    # a two-way first-half moneyline: Novig's void on a tied half (void_fold; Max, 12-15: "Yes"), at
+                    # the file's tied-half numbers for tonight's spread
+                    t, rest = tie_half(T, "nba", g["spread"])
+                    c = void_fold(c, at[0], t, rest.get(shape.split("+")[1 - at[0]] if shape.count("+") == 1 else ""))
+                out.append(c)
             # The forced slips (forced_total_slips): both teams' totals Over with the game Over at their sum, at the
             # file's both-Overs r for tonight's spread. (No Over + Under shape: an NBA game total is never at one
             # team's line.)
