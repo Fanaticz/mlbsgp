@@ -61,7 +61,7 @@ const srv = http.createServer((req, res) => {
     // card, for the checks below
     const lazy = await page.evaluate(() => ({ n: document.querySelectorAll('#rows .pc').length, more: (document.getElementById('morecards') || {}).textContent }));
     ok(lazy.n === 30 && lazy.more === '80 more cards', `first draw: 30 of the 110 cards, "${lazy.more}" at the foot`);
-    ok(await page.$$eval('#rows .row.slip', e => e.length) === 0, 'every card comes up folded (Max, 12-12: "populate it auto folded")');
+    ok(await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length) === 0, 'every card comes up folded (Max, 12-12: "populate it auto folded")');
     await page.evaluate(() => { LAZY.n = 1000; OPEN_ALL = true; render(); });   // (every card open, for the heavy redraw)
     const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 7; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[3]); });
     const money = () => page.$$eval('#rows .p2', es => es.map(e => e.dataset.n + ': ' + e.textContent).join('\n'));
@@ -73,14 +73,14 @@ const srv = http.createServer((req, res) => {
     ok(m0.length > 500 && m0 === mr, `each card's bets counted once a redraw are the bets counted fresh (${m0.split('\n').length} cards)`);
     ok(/\$\d/.test(m1) && /Player Number3 /.test(m1), 'the cards say what is in on their player');
     const open = await time();
-    ok(open < 600, `every card open (${await page.$$eval('#rows .row.slip', e => e.length)} slip rows): a redraw takes ${open} ms (under 600; it was about 340 here)`);
+    ok(open < 600, `every card open (${await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length)} slip rows): a redraw takes ${open} ms (under 600; it was about 340 here)`);
 
     // folded, as on the phone in the recording: one card open
     await page.evaluate(() => { OPEN_ALL = false; render(); });   // (folded again, as they come up)
     await page.waitForTimeout(300);
-    ok(await page.$$eval('#rows .row.slip', e => e.length) === 0 && await page.$$eval('#rows .pc', e => e.length) === 110, 'folded: 110 cards, no slip row');
+    ok(await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length) === 0 && await page.$$eval('#rows .pc', e => e.length) === 110, 'folded: 110 cards, no slip row');
     await page.evaluate(() => document.querySelectorAll('#rows .pc')[3].click());
-    const n1 = await page.$$eval('#rows .row.slip', e => e.length);
+    const n1 = await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length);
     ok(n1 > 0 && n1 <= 20, `a card tapped opens its own slips only (${n1} rows)`);
     ok(await money() !== '' && (await money()).split('\n').length === m1.split('\n').length, 'the folded cards still say what is in on them');
     // one card open at a time (Max, 12-12): another opened, the first folds, and the new one stays in its place
@@ -99,7 +99,7 @@ const srv = http.createServer((req, res) => {
     // (his whole game since 12-12, "Always show game": his team T17's four players, 17, 47, 77 and 107)
     ok(await page.$$eval('#rows .pc', e => e.length) === 4, 'a name typed: his game\'s cards, his team\'s four players');
     await page.evaluate(() => { const h = document.querySelector('#rows .pc'); if (h.classList.contains('shut')) h.click(); });
-    ok(await page.$$eval('#rows .row.slip', e => e.length) === 20, 'open, it lists his 20 slips, those under Min EV too');
+    ok(await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length) === 20, 'open, it lists his 20 slips, those under Min EV too');
     ok(!errs.length, `no page error (${errs.join('; ') || 'none'})`);
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); }
   await browser.close(); srv.close();

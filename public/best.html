@@ -92,11 +92,6 @@
   .board { padding:0 12px 24px; }
   #rows { --nb:1; display:flow-root; }   /* (flow-root: the first card's margin stays inside the list, so the list starts at one place) */
   .shead { top:var(--tb, 53px); }
-  /* a bet of his no slip on the card is (offLine): its legs over "Your bet · $300 at +442 · Novig", as on the book tabs */
-  .offbets { border-top:1px solid var(--line, rgba(127,127,127,.2)); }
-  .offbet { padding:8px 12px; font-size:13px; }
-  .offbet small { display:block; margin-top:2px; font-size:12px; color:var(--muted); }
-  .offbet small b { color:var(--pos); font-weight:700; }
   .pc:has(+ .p2 .mbar.full), .p2:has(.mbar.full) { box-shadow:inset 4px 0 0 var(--pos); }   /* in for max: a green stripe down the card's header, as on a slip with money on it (Max, 12-15) */
   .pc { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; padding:10px 12px;
     display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
@@ -404,6 +399,8 @@ let CARDS = [], TOP = [], RSCARDS = new Map(), GAME_ALL = null;
 // this device's notes of Novig and ProphetX bets (the main tab's list, nbaScanMyBets), and the tracker's imported
 // bets. A bet made here is noted in that list as the main tab's own buttons note theirs, so the main tab shows it.
 let KPOS = [], PPOS = [], PPOS_OK = false, FBETS = [], SYNCED = {};
+// each note's fair chance now, as My bets last priced it (the server's file, by the note's id): for a bet with no slip
+let FILEP = new Map();
 // When each account was last read whole (the server's time of it, on this device's clock). A Bet button's bet is
 // counted from its note until a read made after it (Max, 12-4, "Bought: $100 at +672" on a slip while the header still
 // said "Nothing in yet": "This takes a while to sync"); from then on the account's position is it.
@@ -451,7 +448,7 @@ async function posLoad() {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
-      FBETS = fileBets(j.file); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
+      FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p])); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
       KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
   } catch (_) {}
   try {
@@ -496,7 +493,7 @@ function onName1(n, names) {
   const bkOf = noteBook;   // (utils/fmt.js: the book Pikkit found it on, else its board's)
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
   const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
-    .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c)]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c)]));
+    .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c), FILEP.get(String(b.id)) || null]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c), b.p || null]));
   return { on: lines.reduce((t, l) => t + l[0], 0), lines };
 }
 // One NHL line, one stake (Max, 12-5: "yes" to capping the total per forward line, after TB's second line had three
@@ -651,18 +648,27 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   // the book tabs (Max, 12-15: "Doesn't show bets I have on this game"; nba_scan.html offLine): its legs, dollars, price.
   const off = [];
   if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } else if (l[0] > 0 && l[3]) off.push(l); }
-  OFFBETS.set(n, force ? [] : off);
+  OFFBETS.set(n, force ? [] : off.sort((a, b) => b[0] - a[0]).slice(0, OFF_MAX));
   // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) && !flag ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
 }
 // The card's bets no slip on it is (moneyLine), by card; drawn after its slips (offLine).
-const OFFBETS = new Map();
+const OFFBETS = new Map(), OFF_MAX = 6;   // (the largest six a card: a name his bets' words can't be told apart by lists no more)
 function offLine(n) {
   const off = OFFBETS.get(n) || [];
   if (!off.length || isShut(n)) return "";
-  return `<div class="offbets" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. My bets has its fair value now.">` +
-    off.map(l => `<div class="offbet"><span>${esc(legText(l[3]))}</span><small>Your bet · <b>${usd(l[0])}</b>${l[1] > 1 ? " at " + esc(ax(l[1]).split(" · ")[0]) : ""} · ${esc(l[2])} · not on the board now</small></div>`).join("") + `</div>`;
+  // drawn as a slip's row (Max, 12-15: "Why are these not consistent", his Spurs bet a full row and his Nuggets bet a plain
+  // line): its legs, the fair value My bets last gave it (l[5]), the price he got on the book he bet, the EV at that price
+  return off.map((l, i) => { const p = l[5], x = l[1], ev = p > 0 && x > 1 ? p * x - 1 : null, bk = BKEY(l[2]);
+    return `<div class="row slip grid offbet has${i === off.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. The fair value is My bets' last; the price is the one you got.">` +
+      `<div class="cbet"><span class="slab">${esc(legText(l[3]))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
+      `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
+      priceCellHtml({}, x > 1 ? (window.bookLogo && bk ? window.bookLogo(bk, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
+      `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
+      `<div class="c csz"><b>—</b></div><div class="c cage">—</div><div class="chev"></div></div>`; }).join("");   // (the card's last slip row keeps its own foot: .last)
 }
+// a book's name on a bet line ("Novig", "ProphetX") as its key
+const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
@@ -805,7 +811,7 @@ const venues = c => venueList({ books: c.books || {}, names: BK, order: bks(), p
 // age on a phone), fair, the best price with its book's logo (green on a play only), EV and the growth under it, the
 // stake, the price's age (a PC; amber when stale), the arrow. A phone opens it as a page (sheetOf); a PC picks it for the ticket.
 function slipRow(c, last, lo) {
-  const best = c._best, p = fairP(c), k = rk(c);
+  const p = fairP(c), k = rk(c), best = betPrice(c, p) || c._best;
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
   const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
   const rTag = rTxt(c) ? `<span class="rused" title="The correlation of the legs the fair value was built with">${rTxt(c)}</span>` : null;
@@ -813,16 +819,27 @@ function slipRow(c, last, lo) {
   // fresh (Max, 12-9: "Make the green box of the odds a link for Novig and PX. I click it all the time"): those links
   // put the legs on the slip. The rest of the row still opens it.
   const lk = DESK() || ((best && (best.b === "novig" || best.b === "prophetx")) && !old);
-  const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
+  const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
     `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
-    priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
-    `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
+    priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
+    `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
     `<div class="c csz" title="Quarter Kelly at $${UNIT} a unit"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${size > 0 ? sizeSub(c, size, qk) : ""}</div>` +
     ageCellHtml({ at: best ? best.at / 1000 : 0 }, old, serverNow()) +
     `<div class="chev">›</div></div>`;
+}
+// A slip listed for the money on it (not a play): its price on the book the bet was made on (Max, 12-15: "Why are these
+// not consistent", his Spurs bet on Novig shown at Kalshi's price): that book's price now, else the price he got there,
+// marked "your price". The largest bet on the slip says the book. null: the slip's best price, as any other.
+function betPrice(c, p) {
+  if (playOf(c)) return null;
+  const ls = (ONSLIP.get(rk(c)) || []).filter(l => l[0] > 0);
+  if (!ls.length) return null;
+  const l = ls.reduce((a, b) => (b[0] > a[0] ? b : a)), bk = BKEY(l[2]);
+  if (!bk || (c._best && c._best.b === bk)) return null;
+  return priced(c).find(e => e.b === bk) || (l[1] > 1 ? { b: bk, x: l[1], at: c._best ? c._best.at : 0, ev: p ? p * l[1] - 1 : null, yours: true } : null);
 }
 // The ticket (a PC): the slip picked, as the book tabs' (utils/slipview.js ticketHtml), at its best price. Drawn again
 // only when its words change, and not while a stake is typed in it, so a poll never makes it flicker or lose what is
@@ -1080,6 +1097,7 @@ function wire(root) {
   root.querySelectorAll(".row.slip").forEach(r => r.onclick = e => {
     if (e.target.closest("a, button, input, .det")) return;
     const k = r.dataset.k;
+    if (!k) return;   // a bet with no slip (offLine): nothing to open
     if (DESK()) { if (SEL !== k) { SEL = k; render(); } return; }
     sheetOpen(k);   // a phone or a narrow window: the slip's own page (utils/slipview.js; Max, 12-10)
   });

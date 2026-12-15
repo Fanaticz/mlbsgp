@@ -3791,10 +3791,14 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // Buffalo", and its key, so the card counts it and lists it on that slip; Max, 12-15, two North Texas bets on no slip)
   const rowOf = b => (b.via === 'export' && !b.player && (b.lg === 'soccer' || NV_GAME_LG.has(b.lg)) ? (b.row && b.row.key ? b.row : (nvExportRow(b) || {}).row) : null) || null;
   const whoOf = b => b.player || ((rowOf(b) || {}).player || '');
+  // each bet's fair chance now as My bets last priced it (its review, kept a minute; up to an hour old here), so a bet with
+  // no slip on the board shows its fair value and EV on the cards (Max, 12-15: "Why are these not consistent")
+  const RV = nvLb().review, rv = new Map(RV && RV.body && Date.now() - RV.at < 3600000 ? (RV.body.bets || []).map(x => [x.id, x]) : []);
+  const pNow = b => { const x = rv.get(b.via === 'export' ? 'x:' + b.xid : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id); return x && x.p > 0 && x.p < 1 ? { p: x.p, pAt: RV.at } : {}; };
   const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
       !b.res && b.stake > 0 && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now && whoOf(b))
     .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {},
-      rowOf(b) && rowOf(b).key ? { key: rowOf(b).key } : {}));
+      rowOf(b) && rowOf(b).key ? { key: rowOf(b).key } : {}, pNow(b)));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};

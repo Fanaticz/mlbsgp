@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-15 session (Compare: a bet's row the same however it shows, at the book it was bet on)
+
+(Max, 12-15, Compare NBA, his Spurs @ Cavaliers bet SA TT u115.5 · u225.5 ($250 at +146 on Novig) a full slip row at
+Kalshi's price, and his Nuggets @ Trail Blazers bet DEN TT o114.5 · o233.5 ($250 at +145 on Novig) a plain "Your bet"
+line: "Why are these not consistent")
+
+- A bet with no slip on the board is drawn as a slip's row (`best.html offLine`): its legs, "not on the board now", its
+  "In:" line, the fair value My bets last gave it, the price he got with the book's logo, and the EV at that price
+  ("your price"). Its row can't be opened. The six largest a card (`OFF_MAX`).
+- The fair value: `server.js` kalshi-positions' `file` now carries each bet's fair chance now (`p`) from the owner's
+  last My bets review (`nvLb().review`, up to an hour old), the export bets by `x:` id and the notes by theirs; the page
+  reads a note's by its id (`FILEP`).
+- A slip listed for the money on it (not a play) is priced on the book the bet was made on (`best.html betPrice`): that
+  book's price now, else the price he got there, marked "your price" (no link: that book has no slip of these legs now).
+  The largest bet on the slip says the book. A play keeps its best price.
+- `scripts/compare_speed_check.js` counts slip rows without the bet rows (`.offbet`): its made-up names differ only by
+  digits, which `plain()` drops, so every card holds every name's bets.
+
+Checked: `compare_file_bet_check.js` (new: a bet with no slip drawn with fair +400 and EV +20.0% at his price; a Novig
+bet on a slip Kalshi alone prices shown at Novig and "your price"), `compare_speed_check.js`, `compare_unders_check.js`,
+`compare_switch_check.js`, `flag_carry_check.js`, `feed_view_check.js`, `game_card_check.js`, `search_below_check.js`,
+`soccer_compare_e2e.js`, `nfl_compare_e2e.js`, `bet_seen_check.js`, `compare_line_cap_check.js`, `price_link_check.js`,
+`all_tab_floor_check.js`, `bet_books_e2e.js`: all PASS.
+Not checked: why the Nuggets o114.5 · o233.5 slip is on no board now (most likely the pass no longer builds that rung;
+the fair shows only once My bets has been opened within the hour). The book tabs' "Your bet" line is not yet a row.
+
 ## 2026-12-15 session (other books' prices far off a leg's fair: left off the line)
 
 (Max, 12-15, a screenshot of the Novig CFB slip 1H North Texas -9.5 · North Texas -12.5 · North Texas TT o35.5:

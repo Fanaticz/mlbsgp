@@ -30,7 +30,7 @@ const FILE = [{ player: 'Donovan Clingan', label: '10+ PTS · 12+ REB', stake: 2
   // a bet the server named its slip for (its key; Pikkit's own words that no slip reads as), and a bet no slip on the card is
   // (Max, 12-15: "Doesn't show bets I have on this game")
   { player: 'Donovan Clingan', label: 'BUFF -13.5 · Spread', key: 'b', stake: 120, x: 3.5, book: 'novig' },
-  { player: 'Donovan Clingan', label: 'over 20.5 points · over 14.5 rebounds', stake: 100, x: 6, book: 'novig' }];
+  { player: 'Donovan Clingan', label: 'over 20.5 points · over 14.5 rebounds', stake: 100, x: 6, book: 'novig', p: 0.2 }];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -58,7 +58,7 @@ const srv = http.createServer((req, res) => {
     await page.waitForTimeout(2500);   // (the bets are read 1.5 s after load, posLoad)
     for (const el of await page.$$('.pc .who')) await el.click().catch(() => {});   // open the cards (every card comes up folded)
     await page.waitForTimeout(500);
-    const slips = await page.$$eval('.slip', els => els.map(e => ({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' })));
+    const slips = await page.$$eval('.slip:not(.offbet)', els => els.map(e => ({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' })));
     ok(!errs.length, 'no page error ' + errs.join(' '));
     const keys = slips.map(s => s.k).sort();
     ok(JSON.stringify(keys) === JSON.stringify(['kalshinbaall|a', 'kalshinbaall|b', 'nba|c']),
@@ -70,7 +70,10 @@ const srv = http.createServer((req, res) => {
     const b = slips.find(s => s.k === 'kalshinbaall|b');
     ok(b && /\$120/.test(b.mine), 'the bet the server named by key is on 15+ PTS · 12+ REB: ' + (b && b.mine));
     const offs = await page.$$eval('.offbet', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-    ok(offs.length === 1 && /21\+ PTS/.test(offs[0]) && /15\+ REB/.test(offs[0]) && /\$100/.test(offs[0]), 'the bet no slip is: a line under the card: ' + JSON.stringify(offs));
+    ok(offs.length === 1 && /21\+ PTS/.test(offs[0]) && /15\+ REB/.test(offs[0]) && /\$100/.test(offs[0]), 'the bet no slip is: a row under the card: ' + JSON.stringify(offs));
+    ok(offs[0] && /\+400/.test(offs[0]) && /\+20\.0%/.test(offs[0]), '... drawn as a slip: My bets\' fair (+400) and the EV at his price (+20.0%) (Max, 12-15: "Why are these not consistent")');
+    const bp = await page.$eval('.slip[data-k="kalshinbaall|b"]', e => ({ t: e.innerText.replace(/\s+/g, ' '), logo: (e.querySelector('.px img') || {}).alt || '' })).catch(() => null);
+    ok(bp && bp.logo === 'Novig' && /your price/.test(bp.t), 'the bet slip (bet on Novig, priced on Kalshi alone) at the price he got on Novig: ' + JSON.stringify(bp));
   } finally {
     await browser.close();
     srv.close();
