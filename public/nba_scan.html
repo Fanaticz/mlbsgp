@@ -1146,6 +1146,18 @@ function placeBets(head, slips, card) {
     put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, noteBook(b));   // (the book Pikkit found it on, else its board's: utils/fmt.js)
   for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
 }
+// Is a bet on this slip itself, read as placeBets puts each bet on a card's slip: a note on its key or of the same
+// legs, a tracker's bet of the same legs, an account's holding. A Novig or ProphetX card lists such a slip under its
+// plays (Max, 12-15: "Don't see my bet still", North Carolina's $405 in the header and its slip nowhere: the card's
+// test was the note's key alone, so a bet that came by Pikkit or another book was counted and not listed).
+function betOnSlip(c) {
+  if (liveBets().some(b => b.key === c.key)) return true;
+  const who = c.player, name = plain(who || "");
+  if (name.length < 5) return false;
+  return liveBets().some(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && (noteLegs(b, c) || sameLegs(b.label, c, who))) ||
+    FBETS.some(b => plain(b.player).includes(name) && sameLegs(b.label, c, who)) ||
+    KPOS.concat(PPOS).some(h => h.contracts > 0 && inTitle(h, who) && posOnSlip(h, c, who));
+}
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
   return name.length < 5 ? 0 : total(liveBets().filter(b => (pageOf(b.board) === "novig" || PX(b.board)) && plain(b.player).includes(name))) + fileOn(name); };   // Novig's and ProphetX's noted bets
@@ -2399,7 +2411,7 @@ function render() {
     // included (Max, 11-28: no need to show negatives).
     // A Min EV set under zero lists them down to it (Max, 12-01: Min EV -10 on All combos, "278 at -10% or
     // better" over one card: "why is just one play showing").
-    const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && liveBets().some(b => b.key === c.key));
+    const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && betOnSlip(c));
     // A slip held in place by its ↻ (STAY) keeps its place, but one that came back under Min EV comes off the list with its
     // card (Max, 12-13, Isaiah Jackson's card at −6.3% on a Min EV of 3: "I did a rescan and Jackson is still on my board").
     // Only the slip open in a PC's ticket or a phone's page is still listed, so it does not go from under the finger; on

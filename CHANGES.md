@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-15 session (the Novig tab lists a bet's slip however the bet came in)
+
+(Max, 12-15, the Novig CBB tab, North Carolina @ NC State with $405 in on the header and one +7.6% play listed:
+"Don't see my bet still")
+
+- The Novig and ProphetX cards kept a bet's slip under Min EV only when a note of this device had the slip's own key
+  (`nba_scan.html` card loop, `money`). A bet that came in by Pikkit's tracker, or another book's holding, was in the
+  header (`nameOn`) and on no slip.
+- `nba_scan.html betOnSlip(c)`: the slip's own key, or a bet on the slip's name with the same legs, read as
+  `placeBets` puts bets on slips: a note (`noteLegs`, `sameLegs`), a tracker bet (`FBETS`, `sameLegs`), a Kalshi or
+  Polymarket holding (`posOnSlip`). `money` uses it on those cards. Still only under a card that has a play.
+- New check `scripts/novig_bet_slip_check.js`: Brunson's card lists his play and then the slip his tracker bet is on,
+  not his other slip under Min EV; Gillespie's card, a tracker bet and no play, is off the board. Fails on the old
+  page (the bet's slip not listed).
+
+Checked: `novig_bet_slip_check.js`, `feed_view_check.js`, `game_card_check.js`, `tab_line_cards_check.js`,
+`kalshi_tab_speed_check.js`, `flag_carry_check.js`, `search_below_check.js`, `stay_drop_check.js`, `bet_books_e2e.js`:
+all PASS.
+Not checked: Max's North Carolina bet itself. It is matched by its legs' words (`sameLegs`); if Pikkit words a CBB game
+line differently from the board's slip ("Team Total Over 74.5" against "TT o74.5"), it still won't be listed. If the
+slip he bet isn't priced on the board now, there is nothing to list (12-8 rule).
+
 ## 2026-12-15 session (a bet slip under Min EV: under the plays, or off the board)
 
 (Max, 12-15, after the fix below: "idk what to do about showing old slips I bet?"; then "Hide them" on the choice of
