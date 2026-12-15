@@ -96,6 +96,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   `LEG_REFRESH=0` turns that off. `LEG_STALE_S` (1200): a ↻ reads a slip's legs again, not price only, where a leg
   has had no live read (no tight book) for this long. While the Novig feed is live, legs are also priced again as soon as a run is
   done, at most every `LEG_FAST_S` (5) seconds; `LEG_FAST=0` turns that off.
+- `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
+  main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
   (`legFairWorker.js`). 0: none, a read works them out itself (the numbers are the same, the server waits on them).
 - `KEEPALIVE=0` makes the Python clients open a new connection for every request (`keepalive.py`).
@@ -179,6 +181,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The NBA builds list, Passer + scorer, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
+| A thin NBA alt total or team total weighed against the main line (`novig.curve_mark`, `book_util.curve_book`, line_fair's "curve") | `python3 scripts/line_curve_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py`, `python3 scripts/feed_lines_check.py` (a game line off all three exchanges, the others off their feeds: `game_lines.feed_lines`, `scan.feed_blend`, `builds.line_price`), `python3 scripts/depth_check.py` (each side walked to $1,000: `depth.py`, Novig's book channel, the feeds' rows, the 5c rule off the top) |
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `node scripts/px_pass_log_check.js` (a ProphetX pass's line in the server log), `python3 scripts/px_pace_check.py` (ProphetX's quote paced across a pass's workers after a 429, the next pass starting from it; about 40 s), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/feed_wait_check.py` (a pass waits for a feed still starting after a redeploy: `live_books.wait_live`), `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |

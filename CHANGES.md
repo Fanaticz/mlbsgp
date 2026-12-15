@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-15 session (a thin NBA alt total weighed against the main line)
+
+(Max, 12-15, two Compare slips, SA Spurs ML with Over 229.5 at fair +225 and with Over 227.5 at +223, the legs +117 and
++116: "Same FV values?"; then, with Novig's order books on 228.5 and 229.5, he picked "Curve from the main line".)
+
+Why: each rung was read off its own markets (Novig's outcome by strike, Kalshi's `KXNBATOTAL-...-228` / `-230`), so it
+was not a matching bug. The rungs' books were thin: Novig's main line was U 226.5, its 228.5 had $17 on one side and
+its 229.5 was 6c wide with $34 / $64 at the top. One small order on a rung, Novig's or Kalshi's, set its fair; two
+points on an NBA total are about 4c.
+
+- `novig.curve_mark`: every NBA game total and team total market (`CURVE_SD`) read off Novig (`novig.catalog`, and
+  `live_where` off the feed, through `_live_curve`) carries its game's main line as `m["_curve"]`: Novig's tight rung of
+  the same market (a team total: the same team's) with the most on its thinner side, at least 500 (`CURVE_DEEP`). The
+  sd's are from 4,308 NBA games in `public/data/nba_game_lines.json` against their closing lines: the total's miss 17.8,
+  a team's points against its implied total 11.3. A group with no deep tight rung is not marked.
+- `book_util.curve_book`: the main line moved to the rung along a normal curve, as a book: its fair, the main line's
+  width plus 1c a point away (`CURVE_PT_W`), the main line's size. `book_util.line_fair` takes it as a "curve" entry and
+  weighs it like a book (size over width, `depth_fair`) only where at least one book counts on the rung and none is
+  deep (500+ on its thinner side): a deep book on the rung still carries it, and the curve alone prices nothing (no
+  new legs). It is never in `names` or `src`, so the logos and `fvb` are unchanged.
+- Wired in where a Novig game line is read: `scan.two_way` (its `curve`, both the Novig-alone read and the feed blend:
+  the Novig boards), `game_lines.novig_nv` / `price` (the Kalshi, Polymarket and ProphetX NBA game-line boards),
+  `leg_refresh.price_line` (the minute refresh), `scan_kalshi.line_books` (↻ and Bet). `LINE_CURVE=0` turns it off.
+- Not done: spreads, the first half, and other sports' totals (NFL, college) are not marked. The rule is NBA full-game
+  totals and team totals only.
+
+On Max's books: Over 229.5 off a 50% 226.5 is 43.3% on the curve; a $40 Kalshi book at 45 / 48 alone made it 45.0%, and
+with the curve it is 43.7%. A deep (800) Kalshi book there is priced as before.
+
+Checked: new `python3 scripts/line_curve_check.py` (the main line picked, a team total's group, props never marked, the
+curve's math, a thin rung pulled, a deep book unchanged, no book no fair, `two_way`, `game_lines.price`, the minute
+refresh's `price_line`, `catalog` NBA only, `LINE_CURVE=0`); `leg_fair_check.py`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `feed_lines_check.py`, `depth_check.py`,
+`requote_price_only_check.py`, `line_key_check.py` / `.js`, `kalshi_game_lookup_check.py`, `nba_q1_check.py`,
+`cbb_lines_check.py`, `college_own_lines_check.py`, `slip_rank_check.py`, `novig_live_check.py`,
+`novig_live_server_check.js`, `scanner_main_check.py`, `builders_snapshot_check.py` (unchanged), `scope_check.py`,
+`py_compile`. `rules_check.py` fails on ProphetX NHL's builders, as it did before this change (today's cut of
+`scan.nhl_game_candidates`).
+Not checked: Novig's, Kalshi's and the app's live books (this session can't reach them), so the real slip's new fair is
+not seen; how often a real main line is 500 deep; the sd's on a game's own night.
+
 ## 2026-12-15 session (every sport's builds with no or one +3% play in 30 days, off)
 
 (Max, 12-15: "Check NFL too", "And nhl", then "Go." on the list: each build below made no or one +3% play in the 30 days

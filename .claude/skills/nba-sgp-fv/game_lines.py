@@ -311,6 +311,7 @@ def price(cs, nv, ex_rows, max_spread):
     FV we use pinny for is soccer"). A leg no exchange is tight on is not priced."""
     names = []
     books = [("novig", nv["bid"], nv["ask"], nv.get("qty")) if nv else None] + (exch_books(ex_rows, cs) if cs else [])
+    books.append(nv.get("curve") if nv else None)   # an NBA alt rung: its game's main line moved there (12-15)
     ex = line_fair(books, max_spread, PM_SPREAD, names)
     if not ex:
         return None
@@ -333,7 +334,8 @@ def novig_nv(m, i, two_way):
         return None
     o = m["outcomes"]
     b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
-    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1], "qty": t.get("qty")}
+    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1], "qty": t.get("qty"),
+            "curve": (t.get("curve") or (None, None))[i]}   # an alt rung's main line moved there (novig.curve_mark), else None
 
 
 def novig_games(items):

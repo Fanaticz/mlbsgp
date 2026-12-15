@@ -88,9 +88,78 @@ def catalog(query):
     """Every market matching `query` in Novig's public catalog, all pages: from
     the live feed (novig_live.py) when it is up and watches all of what is
     asked, so the bids are Novig's as of a second ago and no request is made;
-    otherwise from the catalog itself (http_catalog)."""
+    otherwise from the catalog itself (http_catalog). An NBA alt total's market
+    carries its game's main line (curve_mark)."""
     got = live_catalog(query)
-    return got if got is not None else http_catalog(query)
+    got = got if got is not None else http_catalog(query)
+    if str(query.get("league") or "").upper() in CURVE_LEAGUES:
+        curve_mark(got)
+    return got
+
+
+# An alt rung's books are thin (Max, 12-15, "Same FV values?": SAS @ CLE Over 227.5 and Over 229.5 at +116 and +117,
+# two points apart; Novig's main line U 226.5 was deep, its 228.5 had $17 on one side and its 229.5 $34 to $64 at the
+# top, so one small order set a rung's fair). A rung is weighed against the game's main line moved there along a
+# normal curve (book_util.curve_book, line_fair's "curve" book), as Max picked: "Curve from the main line". The main
+# line is Novig's tight rung of the same market with the most on its thinner side, at least CURVE_DEEP; the curve
+# counts only where no book on the rung is that deep. sd: 4,308 NBA games (public/data/nba_game_lines.json) against
+# their closing lines, 12-15: the game total's miss 17.8, a team's points against its implied total 11.3.
+CURVE_LEAGUES = {"NBA"}
+CURVE_SD = {("NBA", "TOTAL"): 17.8, ("NBA", "TEAM_TOTAL"): 11.3}
+CURVE_DEEP = 500.0   # book_util.THIN: what a main line needs on its thinner side
+CURVE_ON = os.environ.get("LINE_CURVE", "1") != "0"
+
+
+def _curve_top(m):
+    """(Over's fair, width, size on the thinner side, whether outcome 0 is the Over) of a two-outcome market off the
+    top of its book, or None."""
+    o = m.get("outcomes") or []
+    if len(o) != 2 or not all(x.get("bid") for x in o):
+        return None
+    try:
+        b0, b1 = float(o[0]["bid"]["price"]), float(o[1]["bid"]["price"])
+        q = min(float(o[0]["bid"].get("qty") or 0), float(o[1]["bid"].get("qty") or 0))
+        float(m["strike"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not 0 < b0 < 1 - b1 < 1:
+        return None
+    f0, f1 = sgp.devig_worst(1 - b1, 1 - b0)
+    over0 = not str(o[0].get("name") or "").lower().startswith("under")
+    p0 = (f0 + 1 - f1) / 2
+    return (p0 if over0 else 1 - p0), 1 - b0 - b1, q, over0
+
+
+def curve_mark(items, league="NBA"):
+    """Give each alt rung of an NBA game total or team total its game's main line, m["_curve"]: {"line", "p" (the
+    main line's Over), "w" (its width), "qty", "sd", "over0" (this market's outcome 0 is the Over)}. The main line
+    itself, and a market whose group has no deep tight rung, get none. items: catalog items (changed in place)."""
+    if not CURVE_ON:
+        return items
+    groups = {}
+    for m in items or ():
+        sd = CURVE_SD.get((league, m.get("marketType")))
+        if not sd:
+            continue
+        o = m.get("outcomes") or []
+        subj = o[0].get("subjectId") if m.get("marketType") == "TEAM_TOTAL" and o else None
+        groups.setdefault((m.get("eventId"), m.get("marketType"), subj), []).append(m)
+    for (_, typ, _), ms in groups.items():
+        tops = [(m, _curve_top(m)) for m in ms]
+        deep = [(m, t) for m, t in tops if t and t[1] <= MAX_SPREAD + 1e-9 and t[2] >= CURVE_DEEP]
+        if not deep:
+            for m in ms:
+                m.pop("_curve", None)
+            continue
+        main, mt = max(deep, key=lambda x: (x[1][2], -abs(x[1][0] - 0.5)))
+        for m, t in tops:
+            if m is main:
+                m.pop("_curve", None)
+                continue
+            over0 = t[3] if t else not str(((m.get("outcomes") or [{}])[0]).get("name") or "").lower().startswith("under")
+            m["_curve"] = {"line": float(main["strike"]), "p": round(mt[0], 5), "w": round(mt[1], 4), "qty": mt[2],
+                           "sd": CURVE_SD[(league, typ)], "over0": over0}
+    return items
 
 
 def http_catalog(query):
@@ -240,8 +309,25 @@ def live_where(outcome_ids):
         got = live.get(it["marketId"])
         if got is None or (it.get("startsTs") and it["startsTs"] <= now):
             return None
-        out[oid] = (_live_item(it, got), i)
+        out[oid] = (_live_curve(m, it, live) or _live_item(it, got), i)
     return out
+
+
+def _live_curve(m, it, live):
+    """An NBA game total's or team total's market off the feed with its game's main line (curve_mark: read off its
+    siblings on the feed), or None for any other market."""
+    if not CURVE_ON or ("NBA", it.get("marketType")) not in CURVE_SD:
+        return None
+    if _LIVE.get("groups_of") is not m:
+        groups = {}
+        for x in (m.get("leagues") or {}).get("NBA") or []:
+            if ("NBA", x.get("marketType")) in CURVE_SD:
+                groups.setdefault((x.get("eventId"), x.get("marketType")), []).append(x)
+        _LIVE["groups"], _LIVE["groups_of"] = groups, m
+    sibs = [_live_item(x, live[x["marketId"]]) for x in _LIVE["groups"].get((it.get("eventId"), it.get("marketType")), [])
+            if live.get(x["marketId"]) is not None]
+    curve_mark(sibs)
+    return next((x for x in sibs if x.get("marketId") == it.get("marketId")), None)
 
 
 def moved_since(outcome_ids, t_ms):

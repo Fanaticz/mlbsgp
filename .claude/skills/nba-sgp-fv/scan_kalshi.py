@@ -1523,8 +1523,9 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None, names
         hit = memo[("outcomes", lg)].get(L["nv"])
         t = scan.two_way(hit[0]) if hit else None
         nv = scan.nv_side(t, hit[1]) if t else None
+    cv = (t.get("curve") or (None, None))[hit[1]] if lg and L.get("nv") and t else None   # an NBA alt rung's main line (12-15)
     # and the other exchange's, where the pass priced the leg with it off its feed (L["ex"]: builds.ex_side)
-    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)] + scan.ex_books(L), a.max_spread, a.kalshi_spread, names)
+    f = line_fair([nv, cv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)] + scan.ex_books(L), a.max_spread, a.kalshi_spread, names)
     return (f[0], f[2], f[3]) if f else None
 
 

@@ -1423,10 +1423,14 @@ def two_way(m):
         qty = round(min(w0[1], w1[1]), 2)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
-    f0, f1, _, _ = line_fair([nv_side({"bids": (b0, b1)}, 0)], 1.0, 0.0)
+    # An NBA alt total's rung weighed against its game's main line moved there (novig.curve_mark; Max, 12-15: "Curve
+    # from the main line"), where nothing on the rung is deep: (side 0's, side 1's) curve book, else None
+    cv = m.get("_curve")
+    curve = tuple(book_util.curve_book(cv, strike, (k == 0) == bool(cv.get("over0", True))) for k in (0, 1)) if cv else (None, None)
+    f0, f1, _, _ = line_fair([nv_side({"bids": (b0, b1), "qty": qty}, 0), curve[0]], 1.0, 0.0)
     out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - depth.top(b1) - depth.top(b0),
            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"])}
+           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": (["novig"], ["novig"]), "curve": curve}
     fd = m.get("_feed")
     if fd:
         # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
@@ -1435,7 +1439,7 @@ def two_way(m):
         # Novig's book counts inside the board's --max-spread, as on a prop (two_books) and on the minute's refresh
         # (leg_refresh.price_line). Until 12-14 it counted here at any width, so a wide Novig book pulled a line the
         # exchanges were tight on, on the pass and not a minute later.
-        ps = [line_fair([nv_side(out, i)] + fd[i][0], NV_LINE["max"], KALSHI["spread"], nm[i]) for i in (0, 1)]
+        ps = [line_fair([nv_side(out, i)] + fd[i][0] + [curve[i]], NV_LINE["max"], KALSHI["spread"], nm[i]) for i in (0, 1)]
         out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
         out["fvb"] = tuple(sorted(n) if f and n else ["novig"] for f, n in zip(ps, nm))   # the books each side counted, for the page's logos
         out["w"] = tuple(f[2] if f else out["spread"] for f in ps)   # each side's width as the books priced it (a tight exchange's where it carried the weight)

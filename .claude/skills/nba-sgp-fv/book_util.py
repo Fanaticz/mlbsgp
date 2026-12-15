@@ -264,6 +264,25 @@ def depth_fair(nv, ex, hold=None, thin_size=THIN):
     return fo, fu, width, src, [src]
 
 
+CURVE_PT_W = 0.01   # each point a rung is from the main line widens the curve's book by this (a far rung leans on it less)
+
+
+def curve_book(c, line, over):
+    """("curve", fair of the leg, width, size) of a rung off its game's main line (novig.curve_mark's m["_curve"]),
+    moved to `line` along a normal curve of c["sd"]: the leg is the Over of `line` (over) or its Under. None without c.
+    line_fair weighs it as a book (Max, 12-15: "Curve from the main line"), only where no book on the rung is deep."""
+    if not c or not 0 < c.get("p", 0) < 1:
+        return None
+    try:
+        d = float(line) - float(c["line"])
+        p = sgp.ncdf(sgp.nppf(float(c["p"])) - d / float(c["sd"]))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    if not 0 < p < 1:
+        return None
+    return ("curve", p if over else 1 - p, max(float(c.get("w") or 0), 0.005) + CURVE_PT_W * abs(d), c.get("qty"))
+
+
 def line_fair(books, max_spread, ex_spread, names=None):
     """(fair of the leg, fair of its other side, width, src) of one side of a game line (a spread, total, team total
     or moneyline, a quarter's or half's too), or None where no book is tight on it. Every scanner and the refreshes
@@ -276,10 +295,18 @@ def line_fair(books, max_spread, ex_spread, names=None):
     ex_spread; a book not in LINE_BOOKS (ProphetX) or a second entry of one book doesn't count. A book that doesn't
     list the line is simply not in `books`: one book left is that book's price (Novig's alone on the Novig boards).
     src: the book's name, or "both" where two or more share the weight. names, a list, is given the names of the
-    books counted."""
-    nv, ex, hold, seen = None, [], None, set()
+    books counted.
+
+    A "curve" entry (curve_book: ("curve", fair, width, size)) is the game's main line moved to the rung (an NBA alt
+    total or team total; Max, 12-15: "Curve from the main line"). It counts beside the books, weighed as one by its
+    size over its width, only where at least one book counts and none of them is deep (THIN or more on its thinner
+    side): a thin rung leans on the main line, a deep book on the rung still carries it. It is never in names or src."""
+    nv, ex, hold, seen, curve = None, [], None, set(), None
     for b in books:
         if not b:
+            continue
+        if b[0] == "curve":
+            curve = b
             continue
         name, bid, ask = b[:3]
         size = b[3] if len(b) > 3 else None
@@ -296,12 +323,14 @@ def line_fair(books, max_spread, ex_spread, names=None):
                 nv = f + (size,)
             else:
                 ex.append(f + (name, size))
+    if curve and (nv or ex) and curve[3] and not any(x is not None and x >= THIN for x in [nv[3] if nv else None] + [e[4] for e in ex]):
+        ex = ex + [(curve[2], curve[1], 1 - curve[1], "curve", curve[3])]
     got = depth_fair(nv, ex, hold)
     if not got:
         return None
     if names is not None:
-        names[:] = got[4]
-    return got[:4]
+        names[:] = [n for n in got[4] if n != "curve"]
+    return got[:3] + ("both" if got[3] == "curve" else got[3],)
 
 
 def line_no(bid, ask):

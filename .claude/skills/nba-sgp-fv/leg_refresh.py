@@ -195,7 +195,7 @@ def price_line(leg, run, kalshi_spread):
         # over/under?"). The next full run, within the minute, reads Novig's catalog.
         return None
     t = scan.two_way(hit[0]) if hit else None
-    books = [scan.nv_side(t, hit[1]) if t else None]
+    books = [scan.nv_side(t, hit[1]) if t else None, (t.get("curve") or (None, None))[hit[1]] if t else None]   # (an NBA alt rung's main line: 12-15)
     if (sport in EXCHANGE_LINES or sport in COLLEGE) and live_books is not None:
         for src in EXCHANGES:
             # the board's own market, or one the leg was priced off on the pass (its "ex"). A college leg: only the
