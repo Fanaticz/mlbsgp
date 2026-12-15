@@ -811,7 +811,8 @@ function nvLegRefresh(fast) {
     // this run's answers only (begun after it was started): an old file left by a run that failed is not taken
     if (fv && fv.legs && Number(fv.at) >= now / 1000 - 1 && Number(fv.at) > NV_LEGLIVE.at) {
       Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), read: fv.read && typeof fv.read === 'object' ? fv.read : null, starts,
-                                  src: fv.src && typeof fv.src === 'object' ? fv.src : null });
+                                  src: fv.src && typeof fv.src === 'object' ? fv.src : null,
+                                  books: fv.books && typeof fv.books === 'object' ? fv.books : null });   // (the Live FVs page only: nvLiveFv)
       NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
       setImmediate(() => { try { nvTriWarm(); } catch (_) { /* a read works them out */ } });
     }
@@ -849,6 +850,62 @@ function nvLegRefreshState() {
   return { on: true, every: LEG_REFRESH_MS / 1000, fast: process.env.LEG_FAST !== '0' ? LEG_FAST_MS / 1000 : null, running: !!NV_LEGLIVE.proc, at: NV_LEGLIVE.at || null,
            last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
                        errors: (L.errors || []).slice(0, 3), code: L.code } : null };
+}
+// The Live FVs tab (public/live_fv.html; Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, one line
+// a leg and side, with its fair now (the minute refresh's read, else the boards' newest), the fair its newest pass gave
+// it, when a book last read it, the books its fair came from, and each book's book on it as the refresh read it
+// (leg_fv.json "books": top bid / ask, walked bid / ask, size, share of the weight; on the leg's own side here). Read
+// only: nothing is priced off this. A leg the refresh doesn't read (a shifted rung, a curve or race leg: L.from, a held
+// leg) is not listed. Kept for 3 seconds a sport (a page asks every few seconds).
+const NV_LIVEFV_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl'];
+const NV_LIVEFV = new Map();
+function nvLiveFv(sport) {
+  const now = Date.now(), had = NV_LIVEFV.get(sport);
+  if (had && now - had.made < 3000 && had.legAt === NV_LEGLIVE.at) return had.out;
+  const items = nvLegItems(now).filter(it => it.sport === sport && !it.wide);
+  const idx = nvLegIdx(), pass = LEG_FAIR.build(items);   // pass: the boards' own reads, the refresh's left out
+  const books = NV_LEGLIVE.books || {}, src = NV_LEGLIVE.src || {};
+  const legs = new Map();
+  for (const { league, row } of items) {
+    if (!row || !Array.isArray(row.legs)) continue;
+    const game = typeof row.game === 'string' && / @ /.test(row.game) ? row.game : / @ /.test(String(row.player || '')) ? String(row.player) : '';
+    row.legs.forEach((L, i) => {
+      if (!L || L.from != null || L.src === 'held') return;
+      const k = LEG_FAIR.legKey(sport, L, row, i);
+      if (!k) return;
+      const sd = LEG_FAIR.keySide(k, L), id = k + '#' + sd;
+      let e = legs.get(id);
+      if (!e) {
+        const who = sd === 'x' ? '' : LEG_FAIR.legPlayer(L, row, i) || '';
+        e = { key: k, side: sd, text: String(L.text || ''), who, team: sd === 'x' ? '' : String(row.team || ''), game, starts: Number(row.starts) || 0,
+              stat: String(L.stat || ''), line: Number(L.line), slips: 0, top: [] };
+        legs.set(id, e);
+      }
+      if (!e.game && game) e.game = game;
+      e.slips++;
+      if (Number.isFinite(Number(row.ev))) e.top.push({ label: String(row.label || ''), ev: Number(row.ev), board: league });
+    });
+  }
+  const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]];
+  const out = [];
+  for (const e of legs.values()) {
+    const live = (idx.get(e.key) || {})[e.side], was = (pass.get(e.key) || {})[e.side];
+    const fromLive = live && live.board === 'live';
+    const bk = {};
+    for (const [name, b] of Object.entries(books[e.key] || {})) if (Array.isArray(b) && b.length >= 6) bk[name] = e.side === 'under' ? flip(b) : b;
+    e.top.sort((a, b) => b.ev - a.ev);
+    out.push({ key: e.key, side: e.side, text: e.text, who: e.who, team: e.team, game: e.game, starts: e.starts, stat: e.stat, line: e.line,
+               slips: e.slips, top: e.top.slice(0, 5),
+               p: live ? live.p : null, at: live ? live.at : null, live: !!fromLive,
+               read: fromLive ? Number(live.read != null ? live.read : live.at) || null : (live ? live.at : null),
+               pass: was ? { p: was.p, at: was.at, board: was.board } : null,
+               src: fromLive && typeof src[e.key] === 'string' ? src[e.key].split('+').filter(Boolean) : [], books: fromLive ? bk : {} });
+  }
+  out.sort((a, b) => (a.starts - b.starts) || a.game.localeCompare(b.game) || (b.slips - a.slips) || a.text.localeCompare(b.text));
+  const res = { now: now / 1000, sport, legs: out, stale: NV_LEG_STALE_S, refresh: nvLegRefreshState(),
+                feeds: { novig: nvLiveStatus(), kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket') } };
+  NV_LIVEFV.set(sport, { made: now, legAt: NV_LEGLIVE.at, out: res });
+  return res;
 }
 // A row at its legs' newest reads (the row itself where none is newer). opt: legFair.reprice's (stamp: the Bet's).
 function nvLegFresh(league, row, opt) {
@@ -2657,6 +2714,17 @@ function nvBestRows(sport, wide, now, q) {
   }).filter(Boolean);
   return { rows, out, old };
 }
+// The Live FVs tab's read (nvLiveFv): behind both passcodes, as Compare.
+app.get('/api/nba/live-fv', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  const sport = NV_LIVEFV_SPORTS.includes(req.query.sport) ? req.query.sport : 'nba';
+  try { res.json(nvLiveFv(sport)); } catch (e) { console.log('[live-fv] ' + e.message); res.status(500).json({ error: e.message }); }
+});
 app.get('/api/nba/best', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });

@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-15 session (the Live FVs tab)
+
+(Max, 12-14, on whether a table of every leg's live fair value would be too much data: "Mock it up."; 12-15, after the
+mockup: "Do 1".) A new tab, LIVE FVS, in the ☰ menu under Synth (so the tab bar stays as it was cleared the same day), behind both passcodes as Compare is. Every leg on a sport's boards
+(NBA, NFL, CBB, CFB, NHL), one card a game, one line a leg and side: its fair now in odds and %, ▲ / ▼ for how far it
+moved from the fair its newest pass gave it, each of Novig's, Kalshi's and Polymarket's books on it (bid·ask in cents on
+the leg's own side, what is on its thinner side under it; green where it is in the fair, ~ where it is wider than 5c),
+and how long ago a book last read it (amber with an amber edge past `LEG_STALE_S`, or with no live read). A leg tapped
+shows each book's top bid and ask, width, size, its price walked to $1,000 and its share of the fair's weight, then the
+fair its pass gave it and the slips it is on (best EV first). Filter by name; sort by game, moved most, oldest read or
+most slips. Read only: nothing prices or bets off it.
+
+- `leg_refresh.py`: `leg_fv.json` gets `"books"`: {key: {name: [top bid, top ask, walked bid, walked ask, size,
+  share]}}, each book on the leg as the run read it (a prop's Over; a game line's own side), from `book_list`. The share
+  is the book's weight as `book_util.depth_fair` weighs it (size to `DEPTH` over width) over the counted books' sum;
+  null for a book not counted. A `--live-only` run keeps a kept leg's books with its read. Nothing else in the file or
+  the fair values changes.
+- `server.js`: `NV_LEGLIVE.books` (from the file), `nvLiveFv(sport)` and `GET /api/nba/live-fv?sport=`. A leg's live
+  fair is `nvLegIdx`'s (the refresh's read, else the boards' newest); the pass fair is `LEG_FAIR.build` over the boards
+  alone; an Under's books are turned to its own side. Legs the refresh doesn't read (L.from, held) are not listed.
+  Kept 3 seconds a sport.
+- `public/live_fv.html` (new), `public/index.html` (the tab, `?sport=livefv`).
+- `scripts/fixtures/kalshi_group_stub.py`: the stub's leg refresh writes `"books"` from `__books__` in its moves file.
+
+Checked: `node scripts/live_fv_check.js` (new: the route behind both passcodes, one line a leg and side with its slip
+count, a refreshed leg's live fair, books turned to the Under's side, sources and pass fair, an unrefreshed leg not live,
+the page in Chromium: one card, the books in cents, ~ on the wide one, the tap's breakdown, no page errors, the boards
+unchanged), `python3 scripts/leg_refresh_check.py` (7 new checks on `"books"`: a line's three books, Novig's own side,
+the shares, a prop on Novig alone, a wide book with no share, only priced legs), `node scripts/leg_refresh_e2e.js`,
+`node scripts/leg_fair_e2e.js`, `node scripts/leg_fair_check.js`, `python3 scripts/depth_check.py`,
+`python3 scripts/scope_check.py`, py_compile. Not checked: real feeds and a real slate (the size of the read with ~400
+legs, how the page reads on Max's phone), and a fast `--live-only` run's books against the real feeds.
 ## 2026-12-15 session (the ☰ menu: Synth, the correlation tabs and the bell off the tab bar)
 
 (Max, 12-15, a screenshot of the NBA, NBA Teammates, NFL and NHL tabs: "Hide syn tab. And these tabs. Do a hambguer

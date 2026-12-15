@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live FVs</title>
+<!-- The Live FVs tab (Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, its fair value now, the books
+     it came from and each book's own book on it, as the minute refresh read them (server.js nvLiveFv,
+     /api/nba/live-fv). One card a game, a table of its legs; a leg tapped shows its books in full and its slips.
+     Read only: nothing here prices or bets. -->
+<link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
+<style>
+  body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; }
+  header { padding:10px 14px 8px; }
+  .feeds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; max-width:520px; }
+  .feeds .st { border:1px solid var(--line); border-radius:999px; padding:2px 9px 2px 4px; background:var(--panel); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11.5px; }
+  .feeds .st b { font-weight:600; color:var(--pos); }
+  .feeds .st.bad b { color:var(--accent); }
+  .feeds .st.off { opacity:.45; }
+  .cnt { margin-top:6px; font-size:13.5px; color:var(--muted); }
+  .cnt b { color:var(--txt); }
+  .cnt .err { color:var(--neg); }
+  .key { padding:6px 14px 2px; color:var(--muted); font-size:11px; }
+  .key i { font-style:normal; color:var(--txt); }
+  #list { max-width:760px; }
+  .card { margin:8px 8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .chead { display:flex; align-items:baseline; padding:10px 12px 8px; gap:8px; }
+  .chead h3 { margin:0; font-size:16px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chead .sub { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .chead .n { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 56px 48px 48px 48px 32px; column-gap:4px; align-items:center; }
+  .th { padding:5px 10px 5px 12px; border-top:1px solid var(--line); background:var(--row); color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; }
+  .th > div { text-align:center; } .th > div:first-child { text-align:left; } .th > div:nth-child(2), .th > div:last-child { text-align:right; }
+  .th .logo { width:15px; height:15px; }
+  .r { padding:7px 10px 7px 12px; border-top:1px solid var(--line); background:var(--row); cursor:pointer; }
+  .r.stale { box-shadow:inset 3px 0 0 var(--accent); }
+  .leg b { display:block; font-weight:600; font-size:13px; line-height:1.25; overflow-wrap:anywhere; }
+  .leg span { color:var(--muted); font-size:11px; }
+  .fv { text-align:right; font-variant-numeric:tabular-nums; }
+  .fv b { display:block; font-size:13.5px; }
+  .fv span { display:block; color:var(--muted); font-size:11px; }
+  .bk { text-align:center; font-variant-numeric:tabular-nums; border-radius:6px; padding:2px 0; min-width:0; }
+  .bk b { display:block; font-weight:600; font-size:12px; white-space:nowrap; }
+  .bk span { color:var(--muted); font-size:10.5px; }
+  .bk.in { background:rgba(62,207,110,.10); }
+  .bk.out b { color:var(--muted); font-weight:500; }
+  .bk.none { color:#5d6878; }
+  .age { text-align:right; font-variant-numeric:tabular-nums; font-size:11.5px; color:var(--pos); }
+  .age.old { color:var(--accent); font-weight:600; }
+  .up { color:var(--pos); } .dn { color:var(--neg); }
+  .det { grid-column:1/-1; margin-top:8px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:default; }
+  .det table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:11.5px; }
+  .det th { color:var(--muted); font-weight:500; text-align:right; padding:2px 3px; font-size:10.5px; }
+  .det td { text-align:right; padding:3px 3px; border-top:1px solid var(--line); white-space:nowrap; }
+  .det th:first-child, .det td:first-child { text-align:left; }
+  .det .out td { color:var(--muted); }
+  .det .tot td { font-weight:600; }
+  .det p { margin:7px 0 0; color:var(--muted); font-size:11px; }
+  .det p b { color:var(--txt); font-weight:600; }
+  @media (max-width:760px) { .tbar .toggle { flex:1 1 100%; } .tbar .toggle button { flex:1; } .tbar select { flex:0 0 auto; } }
+  .empty { padding:30px 16px; color:var(--muted); text-align:center; }
+</style></head>
+<body>
+<header>
+  <div class="feeds" id="feeds"></div>
+  <div class="cnt" id="cnt">Loading…</div>
+</header>
+<div class="tbar">
+  <div class="toggle" id="sports"><button data-s="nba">NBA</button><button data-s="nfl">NFL</button><button data-s="cbb">CBB</button><button data-s="cfb">CFB</button><button data-s="nhl">NHL</button></div>
+  <input type="search" id="q" placeholder="Filter by name…" autocomplete="off">
+  <select id="sort" title="How the legs are listed">
+    <option value="game">By game</option>
+    <option value="moved">Moved most</option>
+    <option value="old">Oldest read</option>
+    <option value="slips">Most slips</option>
+  </select>
+</div>
+<div class="key">Each book: <i>bid·ask</i> on the leg's side in cents, what is on its thinner side under it. Green: in the fair. <i>~</i> wider than 5c, not counted.</div>
+<div id="list"></div>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit" class="btn">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<script src="utils/booklogos.js"></script>
+<script src="utils/legtext.js"></script>
+<script src="utils/boardnames.js"></script>
+<script src="utils/teamnames.js"></script>
+<script src="utils/fmt.js"></script>
+<script>
+"use strict";
+// (esc, frameShown, onShown, clock, ago, gameNick: utils/fmt.js; bookLogo: utils/booklogos.js; legText: utils/legtext.js)
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
+const BOOKS = ["novig", "kalshi", "polymarket"];
+const BN = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket" };
+let SPORT = "nba", SORT = "game", Q = "", S = null, GOT = 0, TIMER = null;
+const OPEN = new Set();   // the legs tapped open (key#side)
+try { const v = JSON.parse(localStorage.getItem("liveFv") || "{}"); if (["nba", "nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (["game", "moved", "old", "slips"].includes(v.sort)) SORT = v.sort; } catch (_) {}
+const save = () => { try { localStorage.setItem("liveFv", JSON.stringify({ sport: SPORT, sort: SORT })); } catch (_) {} };
+
+const odds = p => { if (!(p > 0 && p < 1)) return "—"; const a = p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p); return (a > 0 ? "+" : "−") + Math.abs(a); };
+const c100 = x => { const c = 100 * x; return Math.abs(c - Math.round(c)) < 0.05 ? String(Math.round(c)) : c.toFixed(1); };
+const size = n => n == null ? "size ?" : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
+const nowS = () => S ? S.now + (Date.now() - GOT) / 1000 : Date.now() / 1000;
+const secs = s => s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
+const legId = x => x.key + "#" + x.side;
+const moved = x => x.live && x.pass && x.p != null ? x.p - x.pass.p : null;
+const isStale = x => !x.live || !x.read || nowS() - x.read > (S.stale || 1200);
+
+// The leg as the boards word it, with the player's name ("Cade Cunningham 25+ PTS"); a game line as it is ("NYK -5.5").
+function legName(x) {
+  const t = typeof legText === "function" ? legText(x.text) : x.text;
+  if (!x.who) return t || x.key;
+  const last = x.who.split(" ").pop();
+  return new RegExp("\\b" + last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(t) ? t : x.who + " " + t;
+}
+
+function feedChip(name, F) {
+  const logo = bookLogo(name);
+  if (!F || !F.on) return `<span class="st off" title="${BN[name]}'s feed is off">${logo} off</span>`;
+  const live = F.state === "live";
+  const a = F.age != null ? ` · ${secs(F.age / 1000)}` : "";
+  return `<span class="st${live ? "" : " bad"}" title="${BN[name]}'s websocket feed">${logo} <b>${esc(live ? "live" : F.state === "stale" ? "not updating" : F.state || "down")}</b>${a}</span>`;
+}
+
+function bookCell(b) {
+  if (!b) return `<div class="bk none">—</div>`;
+  const w = b[1] - b[0], counted = b[5] != null;
+  return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}">` +
+    `<b>${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}</b><span>${size(b[4])}</span></div>`;
+}
+
+function detail(x) {
+  const rows = BOOKS.filter(n => x.books[n]).map(n => {
+    const b = x.books[n];
+    return `<tr class="${b[5] == null ? "out" : ""}"><td>${bookLogo(n)} ${BN[n]}</td><td>${c100(b[0])}</td><td>${c100(b[1])}</td><td>${c100(b[1] - b[0])}c</td><td>${size(b[4])}</td>` +
+      `<td>${c100(b[2])}·${c100(b[3])}</td><td>${b[5] == null ? "out" : Math.round(b[5] * 100) + "%"}</td></tr>`;
+  }).join("");
+  const side = x.side === "x" ? "Fair" : x.side === "under" ? "Fair (Under)" : "Fair (Over)";
+  let h = `<div class="det">`;
+  if (rows) h += `<table><tr><th>Book</th><th>Bid</th><th>Ask</th><th>Wide</th><th>Size</th><th title="Each side walked to $1,000 of a taker's stake: the prices the fair is worked from">At $1k</th><th>Weight</th></tr>${rows}` +
+    `<tr class="tot"><td>${side}</td><td></td><td></td><td></td><td></td><td>${x.p != null ? (100 * x.p).toFixed(1) : "—"}</td><td>${odds(x.p)}</td></tr></table>`;
+  else h += `<p>${x.live ? "No book on this leg was kept on the last read." : "Not read by the live refresh: its fair is the boards' own."}</p>`;
+  const m = moved(x), bits = [];
+  if (x.read) bits.push(`Read <b>${secs(nowS() - x.read)} ago</b>${x.live ? "" : " (a board's pass)"}`);
+  if (x.pass) bits.push(`${m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span> since` : "same as"} the pass priced it (${(100 * x.pass.p).toFixed(1)}%, ${ago(1000 * (nowS() - x.pass.at), "ago")}${x.pass.board && window.BOARD_NAMES && BOARD_NAMES[x.pass.board] ? `, ${esc(BOARD_NAMES[x.pass.board])}` : ""})`);
+  if (bits.length) h += `<p>${bits.join(" · ")}</p>`;
+  if (x.top.length) h += `<p>On slips: ${x.top.map(t => `${esc(typeof legText === "function" ? legText(t.label) : t.label)} (<span class="${t.ev >= 0 ? "up" : "dn"}">${pct(t.ev)}</span>)`).join(", ")}${x.slips > x.top.length ? ` · ${x.slips - x.top.length} more` : ""}</p>`;
+  return h + `</div>`;
+}
+
+function legRow(x) {
+  const st = isStale(x), m = moved(x);
+  const mv = m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span>` : "";
+  const age = x.read ? secs(Math.max(0, nowS() - x.read)) : "—";
+  const sub = [x.team, x.side === "x" ? "game line" : "", `on ${x.slips} slip${x.slips === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  return `<div class="grid r${st ? " stale" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(legName(x))}</b><span>${esc(sub)}</span></div>` +
+    `<div class="fv"><b>${st && x.p != null ? "~" : ""}${odds(x.p)}</b><span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span><span>${mv}</span></div>` +
+    BOOKS.map(n => bookCell(x.books[n])).join("") +
+    `<div class="age${st ? " old" : ""}" title="${x.live ? "When a book last read this leg" : "No live read: the boards' own price, this old"}">${age}</div>` +
+    (OPEN.has(legId(x)) ? detail(x) : "") + `</div>`;
+}
+
+const head = `<div class="grid th"><div>Leg</div><div>Fair</div>${BOOKS.map(n => `<div>${bookLogo(n)}</div>`).join("")}<div>Age</div></div>`;
+
+function render() {
+  if (!S) return;
+  const F = S.feeds || {};
+  document.getElementById("feeds").innerHTML = BOOKS.map(n => feedChip(n, F[n])).join("");
+  const R = S.refresh || {}, L = R.last;
+  const legs = (S.legs || []).filter(x => !Q || (legName(x) + " " + x.team + " " + x.game + " " + (typeof gameNick === "function" ? gameNick({ player: x.game }, SPORT) : "")).toLowerCase().includes(Q));
+  const live = (S.legs || []).filter(x => x.live).length;
+  document.getElementById("cnt").innerHTML = R.on === false ? `<span class="err">The live leg refresh is off (LEG_REFRESH=0)</span>` :
+    `<b>${live.toLocaleString()}</b> of ${(S.legs || []).length.toLocaleString()} legs live` + (L ? ` · read ${secs(Math.max(0, (Date.now() - GOT) / 1000 + (S.now - L.ran / 1000)))} ago` : "") +
+    (L && L.errors && L.errors.length ? ` <span class="err" title="${esc(L.errors.join("; "))}">· ${esc(String(L.errors[0]).slice(0, 50))}</span>` : "");
+  const el = document.getElementById("list");
+  if (!legs.length) { el.innerHTML = `<div class="empty">${Q ? "No leg matches." : "No legs on this sport's boards."}</div>`; return; }
+  let h = "";
+  if (SORT === "game") {
+    const games = new Map();
+    for (const x of legs) { const g = (x.game || x.team || "Other") + "|" + (x.starts || ""); if (!games.has(g)) games.set(g, []); games.get(g).push(x); }
+    for (const [g, xs] of games) {
+      const x0 = xs[0], name = x0.game ? (typeof gameNick === "function" && gameNick({ player: x0.game }, SPORT)) || x0.game : x0.team || "Other";
+      xs.sort((a, b) => (b.slips - a.slips) || legName(a).localeCompare(legName(b)));
+      h += `<div class="card"><div class="chead"><h3>${esc(name)}</h3><span class="sub">${x0.starts ? esc(clock(x0.starts)) : ""}</span><span class="n">${xs.length} leg${xs.length === 1 ? "" : "s"}</span></div>${head}${xs.map(legRow).join("")}</div>`;
+    }
+  } else {
+    const by = { moved: x => -Math.abs(moved(x) || 0), old: x => x.read ? x.read : -1, slips: x => -x.slips }[SORT];
+    const xs = legs.slice().sort((a, b) => by(a) - by(b));
+    h = `<div class="card">${head}${xs.map(legRow).join("")}</div>`;
+  }
+  el.innerHTML = h;
+}
+
+function lock(msg) {
+  document.getElementById("lock").style.display = ""; document.getElementById("list").innerHTML = "";
+  document.getElementById("cnt").textContent = ""; document.getElementById("lockmsg").textContent = msg || "";
+}
+document.getElementById("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = document.getElementById("k1").value.trim(), b = document.getElementById("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  poll();
+};
+
+async function poll() {
+  clearTimeout(TIMER);
+  TIMER = setTimeout(poll, 5000);
+  if (!frameShown()) return;   // not read while its tab is not on screen (utils/fmt.js); onShown reads it on the way back
+  if (!KEY || !KKEY) return lock("");
+  const sp = SPORT;
+  try {
+    const r = await fetch("/api/nba/live-fv?sport=" + sp, { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (sp !== SPORT) return;
+    if (!r.ok) { document.getElementById("cnt").innerHTML = `<span class="err">${esc(j.error || `error ${r.status}`)}</span>`; return; }
+    S = j; GOT = Date.now(); document.getElementById("lock").style.display = "none"; render();
+  } catch (e) { document.getElementById("cnt").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+const sportsEl = document.getElementById("sports");
+const paintSports = () => sportsEl.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === SPORT));
+sportsEl.onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.s === SPORT) return; SPORT = b.dataset.s; save(); paintSports(); S = null;
+  document.getElementById("list").innerHTML = ""; document.getElementById("cnt").textContent = "Loading…"; poll(); };
+document.getElementById("sort").value = SORT;
+document.getElementById("sort").onchange = e => { SORT = e.target.value; save(); render(); };
+document.getElementById("q").oninput = e => { Q = e.target.value.trim().toLowerCase(); render(); };
+document.getElementById("list").onclick = e => {
+  if (e.target.closest(".det")) return;
+  const r = e.target.closest(".r"); if (!r) return;
+  const id = r.dataset.id; if (OPEN.has(id)) OPEN.delete(id); else OPEN.add(id); render();
+};
+paintSports();
+onShown(poll);
+setInterval(() => { if (S && frameShown()) render(); }, 1000);   // the ages count up between reads
+poll();
+</script>
+</body></html>

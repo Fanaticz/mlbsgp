@@ -28,10 +28,15 @@ Files (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else
                                         "nv", "kalshi": {"id", "yes"}, "polymarket": {"id", "yes"}}}}
                   key as legFair.js keys a leg: "nfl|isaiah likely|rec|4.5", or "nba|o|<Novig outcome id>"
   leg_fv.json     {"at", "legs": {key: {"over": p, "under": p} | {"x": p}}, "src": {key: "novig" | ...},
-                   "read": {key: seconds}}
+                   "read": {key: seconds}, "books": {key: {name: [top bid, top ask, bid, ask, size, share]}}}
                   written whole to a temp name, then renamed. "at" is when the run began (seconds). "read" is when
                   each leg was last read off a tight book: "at" for one priced on this run, the earlier run's for
                   one a --live-only run kept (server.js stamps it on the Bet's legs as read_at: legFair.reprice).
+                  "books": each book's book on the leg as this run read it, for the Live FVs page only (Max, 12-15,
+                  "Do 1": a table of every leg's live fair and the books behind it). On a prop, the Over's; on a
+                  game line, the leg's own side. The top of the book (the 5c rule reads it) and each side walked to
+                  $1,000 (the price it counts at), what is on its thinner side, and its share of the fair's weight
+                  (null: not counted). Nothing prices off it.
 stdout: one JSON line, {"type": "done", "legs", "priced", "props", "lines", "left", "started", "seconds",
 "timed_out", "errors"}.
 """
@@ -47,6 +52,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import novig  # noqa: E402
 import scan  # noqa: E402
 import book_util  # noqa: E402  ftd_spread
+import depth  # noqa: E402  (the top of a book: the Live FVs page's books)
 
 try:   # the exchanges' feeds (kalshi_live.py, poly_live.py); without them a leg is priced off Novig's book alone
     import live_books  # noqa: E402
@@ -74,6 +80,7 @@ class Run:
         self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
         self.off = set()   # sports whose Novig props a fast run could not read off the feed: their props keep their last read
         self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: a group past the feed's watch cap)
+        self.books = {}   # key: book_list's answer, each leg's books as read (leg_fv.json "books": the Live FVs page)
 
     def err(self, what):
         if LIVE_ONLY_WHY in str(what):   # a fast run's leg off the feed: kept at its last read, not an error
@@ -141,6 +148,29 @@ def more_books(sport, player, stat, line):
     return out
 
 
+def book_list(books, counted):
+    """{name: [top bid, top ask, bid, ask, size, share]} of the books a leg was read off: books [(name, bid, ask,
+    size)], counted the names its fair averaged. A book's share is its weight as book_util.depth_fair weighs it (what
+    is on its thinner side, to DEPTH, over its width) over the counted books' sum; None for one not counted. For the
+    Live FVs page (leg_fv.json "books"); nothing prices off it."""
+    out, ws = {}, {}
+    r = lambda x: None if x is None else round(float(x), 4)   # noqa: E731
+    for b in books or ():
+        if not b or b[0] not in book_util.LINE_BOOKS or b[0] in out or b[1] is None or b[2] is None:
+            continue
+        name, bid, ask = b[:3]
+        size = b[3] if len(b) > 3 else None
+        tb, ta = depth.top(bid), depth.top(ask)
+        out[name] = [r(tb), r(ta), r(bid), r(ask), None if size is None else round(float(size)), None]
+        if name in (counted or ()):
+            q = 1.0 if size is None else min(float(size), book_util.DEPTH) / book_util.DEPTH
+            ws[name] = q / max(float(ta) - float(tb), 0.005)
+    tot = sum(ws.values())
+    for name, w in ws.items():
+        out[name][5] = round(w / tot, 3) if tot > 0 else None
+    return out
+
+
 def two_books(row, max_spread, who, sport, more):
     """scan.two_books on Novig's row and the exchanges' books. A scan.py from before the live books (no sport= or
     more=) is called the old way, with Kalshi's feed book as its Kalshi book."""
@@ -168,7 +198,8 @@ def price_prop(leg, run, stats):
         # contracts on Kalshi (found 12-9). The next full run, within the minute, reads Novig's catalog.
         return None
     row = next((r for r in rows.get(stat, []) if abs(r["line"] - line) < 1e-9), None)
-    b = two_books(row, run.max_spread, (player, stat, line), sport, more_books(sport, player, stat, line))
+    more = more_books(sport, player, stat, line)
+    b = two_books(row, run.max_spread, (player, stat, line), sport, more)
     if not b or not (0 < b[0] < 1) or not (b[1] is None or 0 < b[1] < 1):
         return None
     out = {"over": round(b[0], 6)}
@@ -176,6 +207,9 @@ def price_prop(leg, run, stats):
         out["under"] = round(b[1], 6)
     # the books counted, by name ("kalshi+novig+polymarket"), as a game line's: the pages show them beside the leg
     names = getattr(scan, "LAST", {}).get("names")
+    nv = [("novig", depth.Px(row["bid"], row.get("top_bid", row["bid"])), depth.Px(row["ask"], row.get("top_ask", row["ask"])), row.get("qty"))] \
+        if row and row.get("bid") is not None and row.get("ask") is not None else []
+    run.books[leg.get("_key")] = book_list(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))
     return out, "+".join(sorted(names)) if names else b[3]
 
 
@@ -215,6 +249,7 @@ def price_line(leg, run, kalshi_spread):
     f = scan.line_fair(books, run.max_spread, book_util.ftd_spread(leg.get("stat"), kalshi_spread), names)   # (the first TD: 10c, as the pass)
     if not f or not 0 < f[0] < 1:
         return None
+    run.books[leg.get("_key")] = book_list([x for x in books if x and x[0] != "curve"], names)
     return {"x": round(f[0], 6)}, "+".join(sorted(names))   # the books averaged, by name ("kalshi+novig")
 
 
@@ -265,6 +300,7 @@ def once(a):
         if leg.get("starts") and float(leg["starts"]) <= now_ms:
             n["started"] += 1
             continue
+        leg = dict(leg, _key=key)
         try:
             got = price_line(leg, run, a.kalshi_spread) if "|o|" in key else price_prop(leg, run, stats.get(leg.get("sport")) or ())
         except Exception as e:  # noqa: BLE001  one leg's trouble is not the run's
@@ -282,7 +318,7 @@ def once(a):
                 prev = json.load(f) or {}
         except (OSError, ValueError):
             prev = {}
-        pl, ps, pr = prev.get("legs") or {}, prev.get("src") or {}, prev.get("read") or {}
+        pl, ps, pr, pb = prev.get("legs") or {}, prev.get("src") or {}, prev.get("read") or {}, prev.get("books") or {}
         for key, leg in legs.items():
             if key in out or key not in pl or not isinstance(leg, dict):
                 continue
@@ -291,13 +327,16 @@ def once(a):
             out[key] = pl[key]
             if key in ps:
                 src[key] = ps[key]
+            if key in pb:
+                run.books[key] = pb[key]
             # kept, not read: it keeps the time it was read (a file from before "read": that file's run)
             try:
                 read[key] = round(float(pr.get(key) or prev.get("at") or 0), 3)
             except (TypeError, ValueError):
                 read[key] = 0
             kept += 1
-    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src, "read": read})
+    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src, "read": read,
+                                        "books": {k: v for k, v in run.books.items() if k in out and v}})
     done = {"type": "done", "legs": len(legs), "priced": len(out) - kept, "kept": kept, "props": n["props"], "lines": n["lines"],
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors}

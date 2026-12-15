@@ -1,0 +1,124 @@
+// The Live FVs tab (Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, its fair now, the books it
+// came from and each book's book on it (server.js nvLiveFv, /api/nba/live-fv; public/live_fv.html). A real server.js,
+// a stand-in for every Python script (scripts/fixtures/kalshi_group_stub.py) whose leg refresh writes leg_fv.json
+// with a "books" list, two NFL boards in a temporary state directory, then the page in Chromium. No network, no real key.
+//   1. Both passcodes are needed.
+//   2. One line a leg and side, with how many slips it is on: Likely's U4.5 receptions on both boards counted twice.
+//   3. A refreshed leg: its live fair, its books (an Under's turned to its own side), its sources, the pass's fair.
+//   4. A leg the refresh didn't price: the boards' own fair, not live, no books.
+//   5. The page draws one card for the game, the leg's books in cents, and its breakdown on a tap.
+//   6. Nothing on the boards changes (the page is read only).
+// Expected final line: "ALL LIVE FV CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const near = (a, b, e = 1e-9) => typeof a === 'number' && Math.abs(a - b) < e;
+
+const now = Date.now(), starts = now + 6 * 3600e3;
+const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
+const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
+const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U50.5 YDS',
+  r: 0.8, j: 0.4, fair: 150, slip_x: 2.9, ev: 0.12, qk: 100, wager: 250, at: now / 1000 - 600, starts,
+  legs: [leg(U(1), 'rec', 4.5, 'under', 0.55, 'U4.5 REC'), leg(U(2), 'yds', 50.5, 'under', 0.52, 'U50.5 YDS')] };
+const nov2 = { key: `${U(1)},${U(3)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U2.5 CAR',
+  r: 0.2, j: 0.3, fair: 230, slip_x: 3.6, ev: 0.08, qk: 60, wager: 150, at: now / 1000 - 300, starts,
+  legs: [leg(U(1), 'rec', 4.5, 'under', 0.56, 'U4.5 REC'), leg(U(3), 'car', 2.5, 'under', 0.6, 'U2.5 CAR')] };
+const KEY = 'nfl|isaiah likely|rec|4.5';
+// the refresh: receptions read at 0.58 Under (0.42 Over); Novig 40 / 44 on the Over (size 800), Kalshi 41 / 43 (2,000), Polymarket 30 / 45 (wide)
+const MOVE = { [KEY]: { over: 0.42, under: 0.58 },
+  __books__: { [KEY]: { novig: [0.40, 0.44, 0.395, 0.445, 800, 0.4], kalshi: [0.41, 0.43, 0.405, 0.435, 2000, 0.6], polymarket: [0.30, 0.45, 0.29, 0.46, 50, null] } } };
+
+function boot(dir) {
+  fs.chmodSync(STUB, 0o755);
+  fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
+    'nfl:0': { started: now, finished: now, total: 2, done: 2, rows: [nov, nov2] } }));
+  fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(MOVE));
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
+    STUB_SECS: '1', STUB_LEGFV: path.join(dir, 'moves.json'), STUB_LEGSECS: '0', LEG_REFRESH_S: '1',
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
+    POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
+  for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
+  const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.port = port; p.out = '';
+  p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+  return p;
+}
+async function up(p) { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${p.port}/`); return; } catch (_) { await sleep(200); } } throw new Error('server did not start'); }
+async function get(p, url, keys = true) {
+  const r = await fetch(`http://127.0.0.1:${p.port}${url}`, { headers: keys ? { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } : { 'X-Scan-Key': SCAN } });
+  let j = null; try { j = await r.json(); } catch (_) {}
+  return { s: r.status, j };
+}
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-fv-'));
+  const srv = boot(dir);
+  try {
+    await up(srv);
+    const before = fs.readFileSync(path.join(dir, 'novig_scan_boards.json'), 'utf8');
+    let r = await get(srv, '/api/nba/live-fv?sport=nfl', false);
+    ok([401, 403, 423].includes(r.s), `1. the scanner passcode alone is turned away (${r.s})`);
+    let x = null;
+    for (let i = 0; i < 40 && !(x && x.live); i++) {
+      await sleep(250);
+      r = await get(srv, '/api/nba/live-fv?sport=nfl');
+      x = r.j && (r.j.legs || []).find(L => L.key === KEY);
+    }
+    ok(r.s === 200 && r.j.sport === 'nfl', `the read answered (${r.s})`);
+    const legs = (r.j && r.j.legs) || [];
+    ok(legs.length === 3, `2. one line a leg and side: receptions, yards, carries (${legs.length})`);
+    ok(x && x.slips === 2 && x.side === 'under' && x.who === 'Isaiah Likely' && x.game === 'BAL @ PIT', `... receptions on both slips, counted twice (${x && x.slips})`);
+    ok(x && x.top.length === 2 && x.top[0].ev === 0.12, '... its slips, best EV first');
+    ok(x && x.live && near(x.p, 0.58), `3. a refreshed leg: its live fair, the Under's (${x && x.p})`);
+    ok(x && x.read > 0 && r.j.now - x.read < 30, '... read seconds ago');
+    ok(x && x.pass && near(x.pass.p, 0.56) && x.pass.board === 'nfl', `... the pass's own fair, the newest board read (${x && x.pass && x.pass.p})`);
+    ok(x && x.src.join('+') === 'kalshi+novig', `... the books its fair came from (${x && x.src})`);
+    const k = x && x.books.kalshi, n = x && x.books.novig, pm = x && x.books.polymarket;
+    ok(k && near(k[0], 0.57, 1e-9) && near(k[1], 0.59, 1e-9) && near(k[2], 0.565) && near(k[3], 0.595) && k[4] === 2000 && k[5] === 0.6,
+       `... Kalshi's book turned to the Under's side: 57 / 59 (${k})`);
+    ok(n && near(n[0], 0.56) && near(n[1], 0.60) && n[5] === 0.4, `... Novig's: 56 / 60, 40% of the weight (${n})`);
+    ok(pm && pm[5] === null, '... Polymarket listed, not counted');
+    const y = legs.find(L => L.key === 'nfl|isaiah likely|yds|50.5');
+    ok(y && !y.live && near(y.p, 0.52) && !Object.keys(y.books).length && !y.src.length, `4. a leg the refresh didn't price: the boards' fair, not live, no books (${y && y.p})`);
+    ok(r.j.feeds && 'novig' in r.j.feeds && 'kalshi' in r.j.feeds && r.j.refresh && r.j.refresh.on, '... the feeds and the refresh beside it');
+    r = await get(srv, '/api/nba/live-fv?sport=nba');
+    ok(r.s === 200 && Array.isArray(r.j.legs) && !r.j.legs.length, 'another sport: no legs');
+
+    // 5. the page
+    let chromium = null;
+    try { ({ chromium } = require('playwright')); } catch (_) {}
+    if (!chromium) console.log('(no Playwright here: the page is not drawn)');
+    else {
+      const b = await chromium.launch();
+      const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+      const errs = [];
+      pg.on('pageerror', e => errs.push(e.message));
+      await pg.addInitScript(([a, c]) => { localStorage.setItem('nbaScanKey', a); localStorage.setItem('nbaScanKalshiKey', c); localStorage.setItem('liveFv', JSON.stringify({ sport: 'nfl' })); }, [SCAN, OWNER]);
+      await pg.goto(`http://127.0.0.1:${srv.port}/live_fv.html`);
+      pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+      await pg.waitForSelector('.r', { timeout: 8000 }).catch(() => console.log('(no rows drawn: ' + errs.join('; ') + ')'));
+      const cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
+      ok(cards.length === 1 && /Ravens @ Steelers|BAL @ PIT/.test(cards[0]), `5. one card for the game (${cards})`);
+      const row = await pg.$$eval('.r', rs => rs.map(r => r.textContent));
+      ok(row.length === 3 && row.some(t => /Isaiah Likely U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /57·59/.test(t) && /56·60/.test(t) && /~30·45|~55·70/.test(t)),
+         `... the leg with its books in cents, the wide one marked ~ (${row[0]})`);
+      await pg.click('.r');
+      const det = await pg.$eval('.det', d => d.textContent).catch(() => '');
+      ok(/Kalshi/.test(det) && /60%/.test(det) && /Fair \(Under\)/.test(det) && /On slips/.test(det), `... a tap opens its books in full and its slips`);
+      ok(!errs.length, `... no page errors (${errs.join('; ')})`);
+      if (process.env.LIVE_FV_SHOT) await pg.screenshot({ path: process.env.LIVE_FV_SHOT, fullPage: true });
+      await b.close();
+    }
+    ok(fs.readFileSync(path.join(dir, 'novig_scan_boards.json'), 'utf8') === before, '6. the boards are not changed');
+  } catch (e) { fails++; console.log('FAIL ' + e.stack); console.log(srv.out.slice(-2000)); }
+  finally { srv.kill(); }
+  console.log(fails ? `${fails} LIVE FV CHECK(S) FAILED` : 'ALL LIVE FV CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();

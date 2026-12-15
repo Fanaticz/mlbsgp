@@ -238,6 +238,22 @@ p0, p1 = sgp.devig_worst(0.52, 1 - 0.48)
 W3 = lambda a, b, c: (a / 0.03 + b / 0.02 + c / 0.04) / (1 / 0.03 + 1 / 0.02 + 1 / 0.04)   # noqa: E731
 g = legs.get(f"nba|o|{U(1)}") or {}
 ok(near(g.get("x"), W3(nv0, k0, p0)), f"an NBA line: Novig's, Kalshi's and Polymarket's, each by depth over width ({g})")
+
+# The Live FVs page's books (leg_fv.json "books", 12-15): each book as read, on the Over (a prop) or the leg's own side
+# (a line), with its share of the fair's weight; nothing prices off it.
+BK = fv.get("books") or {}
+gb = BK.get(f"nba|o|{U(1)}") or {}
+ok(sorted(gb) == ["kalshi", "novig", "polymarket"], f"books: a line's three books, by name ({sorted(gb)})")
+ok(gb.get("kalshi", [None] * 6)[:2] == [0.5, 0.52] and gb["kalshi"][4] == 2000, f"... Kalshi's top bid / ask and its size ({gb.get('kalshi')})")
+ok(gb.get("novig", [None] * 6)[:2] == [0.5, 0.53], f"... Novig's on the leg's own side: its bid, 1 less the other side's ({gb.get('novig')})")
+ok(abs(sum(v[5] for v in gb.values()) - 1) < 0.01 and near(gb["kalshi"][5], (1 / 0.02) / (1 / 0.03 + 1 / 0.02 + 1 / 0.04), 0.002),
+   f"... each one's share of the weight, size over width ({[v[5] for v in gb.values()]})")
+yb = BK.get("nfl|isaiah likely|yds|49.5") or {}
+ok(list(yb) == ["novig"] and yb["novig"][:2] == [0.4, 0.43] and yb["novig"][5] == 1.0, f"books: a prop on Novig alone, its Over 40 / 43 ({yb})")
+hb = BK.get("nhl|nicholas paul|pts|0.5") or {}
+ok(hb.get("novig", [None] * 6)[5] == 1.0 and all(v[5] is None for k, v in hb.items() if k != "novig"),
+   f"books: a wide book is listed but has no share ({hb})")
+ok(set(BK) <= set(legs), "books: only legs this run priced")
 ok(fv["src"].get(f"nba|o|{U(1)}") == "kalshi+novig+polymarket", f"... its sources ({fv['src'].get(f'nba|o|{U(1)}')})")
 g2 = legs.get(f"nba|o|{U(2)}") or {}
 ok(near(g2.get("x"), (nv1 / 0.03 + k1 / 0.02) / (1 / 0.03 + 1 / 0.02)), f"... the other side, a No on Kalshi (Polymarket not on it): each its own fair value ({g2})")

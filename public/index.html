@@ -82,6 +82,8 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 <div class="more-menu" id="moreMenu" hidden>
   <!-- Synth: in the ☰ menu since 12-15 (Max: "Hide syn tab"); the owner's only, as before. -->
   <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
+  <!-- Live FVs (Max, 12-15: "Do 1"): every leg's live fair and its books. In the menu, beside Synth, so the bar stays as it was. -->
+  <button class="sport-btn" id="sportBtnLiveFv" style="display:none" type="button" onclick="setSport('livefv')" aria-pressed="false"><span class="sport-dot"></span>LIVE FVS</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
        ?sport=nbaqtr still opens it. Uncomment to re-enable. -->
@@ -142,6 +144,11 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <iframe id="synthScanFrame" title="Synth" data-src="synth.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
 </div>
+<!-- Live FVs tab (?sport=livefv): every leg on the boards, its live fair and the books behind it (Max, 12-15: "Do 1"). Behind the Kalshi passcode, as Compare is. -->
+<div id="page-livefv" class="page" style="padding:0">
+  <iframe id="liveFvFrame" title="Live FVs" data-src="live_fv.html"
+    style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
+</div>
 <!-- Scanner tab (?sport=scanctl): Auto-scan by book, and each book's slot (Max, 12-4). Behind the Kalshi passcode, as Compare is. -->
 <div id="page-scanctl" class="page" style="padding:0">
   <iframe id="scanCtlFrame" title="Scanner" data-src="scanner.html"
@@ -177,7 +184,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 </div>
 <script>
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|openbets|nfl|nhl)(?:&|$)/i);
+  var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
   return m ? m[1].toLowerCase() : 'nbacorr';
 }
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
@@ -252,7 +259,7 @@ function menuMark(){
 }
 function setSport(sport){
   setTimeout(fitFrame, 0);
-  if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
+  if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'livefv' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
   document.body.classList.toggle('sport-nbacorr', sport==='nbacorr');
   document.body.classList.toggle('sport-nfl', sport==='nfl');
   document.body.classList.toggle('sport-nhl', sport==='nhl');
@@ -266,6 +273,7 @@ function setSport(sport){
   document.body.classList.toggle('sport-bestscan', sport==='bestscan');
   document.body.classList.toggle('sport-synthscan', sport==='synthscan');
   document.body.classList.toggle('sport-scanctl', sport==='scanctl');
+  document.body.classList.toggle('sport-livefv', sport==='livefv');
   var show = function(id, on){var el=document.getElementById(id); if(el) el.style.display = on ? '' : 'none';};
   var btnNbaCorr=document.getElementById('sportBtnNbaCorr');
   if(btnNbaCorr){btnNbaCorr.classList.toggle('active', sport==='nbacorr'); btnNbaCorr.setAttribute('aria-pressed', sport==='nbacorr');}
@@ -285,6 +293,8 @@ function setSport(sport){
   if(btnSynthScan){btnSynthScan.classList.toggle('active', sport==='synthscan'); btnSynthScan.setAttribute('aria-pressed', sport==='synthscan');}
   var btnScanCtl=document.getElementById('sportBtnScanCtl');
   if(btnScanCtl){btnScanCtl.classList.toggle('active', sport==='scanctl'); btnScanCtl.setAttribute('aria-pressed', sport==='scanctl');}
+  var btnLiveFv=document.getElementById('sportBtnLiveFv');
+  if(btnLiveFv){btnLiveFv.classList.toggle('active', sport==='livefv'); btnLiveFv.setAttribute('aria-pressed', sport==='livefv');}
   var btnKalshiScan=document.getElementById('sportBtnKalshiScan');
   if(btnKalshiScan){btnKalshiScan.classList.toggle('active', sport==='kalshiscan'); btnKalshiScan.setAttribute('aria-pressed', sport==='kalshiscan');}
   var btnOpenBets=document.getElementById('sportBtnOpenBets');
@@ -319,6 +329,9 @@ function setSport(sport){
   } else if(sport === 'scanctl'){
     var scp=document.getElementById('page-scanctl'); if(scp) scp.classList.add('active');
     var fsc=document.getElementById('scanCtlFrame'); if(fsc && !fsc.getAttribute('src') && fsc.dataset.src) fsc.setAttribute('src', fsc.dataset.src);
+  } else if(sport === 'livefv'){
+    var lfp=document.getElementById('page-livefv'); if(lfp) lfp.classList.add('active');
+    var flf=document.getElementById('liveFvFrame'); if(flf && !flf.getAttribute('src') && flf.dataset.src) flf.setAttribute('src', flf.dataset.src);
   } else if(sport === 'pxscan'){
     var xp=document.getElementById('page-pxscan'); if(xp) xp.classList.add('active');
     var fx=document.getElementById('pxScanFrame'); if(fx && !fx.getAttribute('src') && fx.dataset.src) fx.setAttribute('src', fx.dataset.src);
@@ -353,6 +366,7 @@ function setSport(sport){
     else if(sport === 'bestscan') u.searchParams.set('sport','bestscan');
     else if(sport === 'synthscan') u.searchParams.set('sport','synthscan');
     else if(sport === 'scanctl') u.searchParams.set('sport','scanctl');
+    else if(sport === 'livefv') u.searchParams.set('sport','livefv');
     else if(sport === 'nfl') u.searchParams.set('sport','nfl');
     else if(sport === 'nhl') u.searchParams.set('sport','nhl');
     else u.searchParams.delete('sport');
@@ -408,6 +422,7 @@ window.addEventListener('DOMContentLoaded', function(){ passSlip(); setSport(get
     if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
     var bbtn = document.getElementById('sportBtnBestScan'); if(bbtn) bbtn.style.display = (khas() || document.body.classList.contains('sport-bestscan')) ? '' : 'none';   /* Compare: with the Kalshi passcode */
     var sybtn = document.getElementById('sportBtnSynthScan'); if(sybtn) sybtn.style.display = ((khas() && window.__synthOwner !== false) || document.body.classList.contains('sport-synthscan')) ? '' : 'none';   /* Synth: the owner's only (Max, 12-7: "Keep this tab owner only"); a group member's passcode hides it (synthProbe) */
+    var lfbtn = document.getElementById('sportBtnLiveFv'); if(lfbtn) lfbtn.style.display = (khas() || document.body.classList.contains('sport-livefv')) ? '' : 'none';   /* Live FVs: with the Kalshi passcode, as Compare */
     var cbtn = document.getElementById('sportBtnScanCtl'); if(cbtn) cbtn.style.display = (khas() || document.body.classList.contains('sport-scanctl')) ? '' : 'none';   /* Scanner: with the Kalshi passcode, as Compare */
     var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';

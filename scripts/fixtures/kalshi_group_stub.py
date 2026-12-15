@@ -193,11 +193,13 @@ elif script == "leg_refresh.py" and "--once" in args:
         except (OSError, ValueError):
             moves = {}
         note(watch=watch, t=t0)
+    books = moves.pop("__books__", {}) if isinstance(moves.get("__books__"), dict) else {}   # (scripts/live_fv_check.js: leg_fv.json "books")
     legs = {k: v for k, v in moves.items() if k in watch}
     if os.environ.get("STUB_LEGFV"):
         tmp = os.path.join(d, "leg_fv.json.stub.tmp")
         with open(tmp, "w") as f:
-            json.dump({"at": t0, "legs": legs, "src": {k: "kalshi+novig" for k in legs}}, f)
+            json.dump({"at": t0, "legs": legs, "src": {k: "kalshi+novig" for k in legs},
+                       "books": {k: v for k, v in books.items() if k in legs}}, f)
         os.replace(tmp, os.path.join(d, "leg_fv.json"))
     time.sleep(float(os.environ.get("STUB_LEGSECS") or 0))   # a slow run: the server must not start another meanwhile
     print(json.dumps({"type": "done", "legs": len(watch), "priced": len(legs), "props": len(legs), "lines": 0,
