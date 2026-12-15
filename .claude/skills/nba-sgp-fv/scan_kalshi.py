@@ -1827,6 +1827,8 @@ def reprice(c, a, read=None, memo=None):
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         elif len(new) == 3:
             return "this slip can't be priced again one at a time: press Fetch"
+        elif len(new) == 4:   # a Usage swap (12-15): the joint moved with its legs, as scan.refair and legFair.js move four legs
+            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         else:
             lo, hi = -0.99, 0.99   # the r that gave this row's joint
             for _ in range(30):

@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-15 session (Usage swap on Kalshi and ProphetX too)
+
+- Max, 12-15: "Why do [you] keep saying just one book?", "My slip was Kalshi", "Just these 2 was about those 2
+  players". The Usage swap went to Novig alone because the screenshot was misread as Novig's; it was Kalshi's Combo
+  screen. So the 17.36x against 14.26x for the four singles in the two entries below was Kalshi's price, not Novig's.
+- The two Usage swap slips (Murray and Jokic, both ways) are now built on Kalshi's NBA board and ProphetX's too, at the
+  same six r's and four-leg copula as Novig's: `builds.swap_rows` (the shared builder), run by `builds.candidates`
+  for each team in each game where the book's `nba_builds.CANT` has no "swap"; each player's first (main) milestone,
+  the Unders a No on the same market (`nba_under_leg`), keyed `:n` as Assists vs points. ProphetX takes it through
+  `px_build_candidates` (`scan_prophetx.PX_BUILDS` gains "swap"). Polymarket stays off: it takes no Unders yet
+  (`CANT["polymarket"]`).
+- `scan_kalshi.reprice` (Kalshi's ↻ and Bet): a four-leg slip's joint moves with its legs, as `scan.refair` and
+  `legFair.js moveJoint` move one. Before, a four-leg row would have gone to the two-leg bisection and failed.
+- Checked: `python3 scripts/nba_swap_check.py` (new lines: Kalshi's rows from made-up milestones, both ways, the `:n`
+  key, the label, no Under no slip), `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,
+  `python3 scripts/builders_snapshot_check.py` (unchanged: the made-up slate has no Murray and Jokic, so the call in
+  `builds.candidates` is not run there), `python3 scripts/scanner_main_check.py`, `python3 scripts/px_builds_check.py`,
+  `python3 scripts/requote_price_only_check.py`, `nba_feed_check`, `nba_unders_check`, `nba_astpts_check`,
+  `slip_rank_check`, `scope_check`, `py_compile`: all PASS.
+- Not checked: a live Kalshi or ProphetX pass on the slips (whether each makes the four-leg combo), and the call
+  inside `builds.candidates` on a real slate.
 ## 2026-12-15 session (college slips on the two tight spread rungs nearest even, every book)
 
 (Max, 12-15, a Novig slip of 1H North Texas -7.5 with North Texas -12.5, UNT -13.5 just as tight on all three exchanges:
@@ -22,6 +43,7 @@ Checked: `python3 scripts/builders_snapshot_check.py` (the 16 differences above,
 `scanner_main_check.py`, `scope_check.py`: all PASS.
 Not checked: a live pass. Novig asks about 1 a second, so a college pass takes longer by the new slips (about half again
 on the made-up slate); Kalshi's and the others' are ranked inside their budgets as before.
+
 
 ## 2026-12-15 session (Usage swap the other way too)
 

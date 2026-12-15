@@ -23,7 +23,7 @@ BUILDS = (
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("swap", "Usage swap", "his assists Under and points Over with a teammate's assists Over and points Under",
-     "Murray and Jokic only, both ways (Max, 12-15), on Novig"),
+     "Murray and Jokic only, both ways (Max, 12-15)"),
     ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",
      "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
@@ -47,11 +47,11 @@ CANT = {
     # they need and its parlay took each shape on a keyless quote.)
     # 12-15, the 30 days to 12-15 (Max: "Can we study plays that are never EV?", then "You have my permission"): Passer +
     # scorer, 135 slips and none at +3% (best -2.1%); its Unders 41, none
-    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days", "swap": "Novig only (Max, 12-15)"},
+    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
-    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days", "swap": "Novig only (Max, 12-15)"},
+    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days"},
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
-                   "astpts": "kept off Polymarket for the number of scans", "swap": "Novig only (Max, 12-15)"},
+                   "astpts": "kept off Polymarket for the number of scans", "swap": "needs Unders, not on Polymarket yet"},
 }
 
 # Builds no book builds any more, and why (the Builds page's 7 days, 12-10: Max, "Any other builds we should remove?",
@@ -502,7 +502,8 @@ def _check():
     ok(swap_r(ga[:15], gb[:15]) is None, "under SWAP_GAMES games together: none")
     ok(swap_r([r[:2] + [10] + r[3:] for r in ga], gb) is None, "games under 20 minutes don't count")
     ok(tag({"legs": [N("ast"), O("pts"), O("ast"), N("pts")], "build": "swap", "player": "A + B"}) == "swap", "a swap slip keeps its build")
-    ok("swap" not in CANT["novig"] and all("swap" in CANT[b] for b in ("kalshi", "polymarket", "prophetx")), "Usage swap on Novig only")
+    ok(all("swap" not in CANT[b] for b in ("novig", "kalshi", "prophetx")) and "swap" in CANT["polymarket"],
+       "Usage swap on Novig, Kalshi and ProphetX; not Polymarket (no Unders there yet)")
     ok(not under_ok({"legs": [O("pts"), O("ast")], "build": "swap"}, "novig"), "a swap is not flipped as Unders")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad

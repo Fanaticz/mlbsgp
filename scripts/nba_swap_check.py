@@ -76,6 +76,47 @@ ok(scan.nba_swap_candidates(markets, ctx, {("9", J): (rs, 82)}) != [], "any list
 both = scan.nba_swap_candidates(markets, ctx, {(M, J): (rs, 82), (J, M): (rs, 82)})
 ok(len(both) == 2 and both[1]["label"] == "Jokic U9.5 AST · Jokic 25+ PTS · Murray 6+ AST · Murray U24.5 PTS" and both[1]["key"] == "u3,o4,o1,u2",
    f"both ways: the mirror is Murray's assists Over and points Under with Jokic's assists Under and points Over ({both[1]['label'] if len(both) > 1 else None})")
+# ---- Kalshi and ProphetX (builds.swap_rows, the shared builder) ----
+import builds  # noqa: E402
+
+
+def kl(stat, line, p, i):
+    return {"stat": stat, "line": line, "p": p, "id": f"K{i}", "text": f"{int(line + 0.5)}+ {stat}", "width": 0.02, "side": "over"}
+
+
+def kunder(L):
+    return dict(L, side="under", yes=False, p=1 - L["p"], text=f"under {int(L['line'] + 0.5)} {L['stat']}")
+
+
+def mk(tier, r, la, lb, who=None, pid=None, label=None, kind=None, forced=False):
+    return {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who, "id": pid, "team": "DEN", "starts": 1000,
+            "legs": [la, lb], "label": label, "r": r, "j": 0.1, "forced": forced, "book": "kalshi", "event": "26DEC15DENPOR",
+            "rough": la["width"] > 0.05 or lb["width"] > 0.05, "kind": kind, "dd_ref": {"x": 1}}
+
+
+kps = [(P[M], 24.5, [kl("pts", 24.5, 0.52, 1), kl("pts", 19.5, 0.7, 2)], mk, [kl("ast", 5.5, 0.43, 3)]),
+       (P[J], 26.5, [kl("pts", 24.5, 0.51, 4)], mk, [kl("ast", 9.5, 0.52, 5), kl("ast", 7.5, 0.7, 6)])]
+nba_builds._SWAP.clear()
+real_pairs = nba_builds.swap_pairs
+nba_builds.swap_pairs = lambda path=None: {(M, J): (rs, 82), (J, M): (rs, 82)}
+ks = builds.swap_rows(kps, kunder)
+nba_builds.swap_pairs = real_pairs
+ok(len(ks) == 2, f"Kalshi: both ways for Murray and Jokic ({len(ks)})")
+k = ks[0] if ks else {}
+ok([(L["stat"], L["side"], L["line"]) for L in k.get("legs", [])] == [("ast", "under", 5.5), ("pts", "over", 24.5), ("ast", "over", 9.5), ("pts", "under", 24.5)],
+   "Kalshi: each player's first (main) milestone, Murray's assists a No, Jokic's points a No")
+ok(k.get("key") == "K3:n,K1,K5,K4:n", f"Kalshi: a No leg keyed :n, as Assists vs points ({k.get('key')})")
+ok(abs(k.get("j", 0) - price.quad_joint(ps, R)) < 1e-12, "Kalshi: the same four-leg copula as Novig's at the same chances")
+ok(k.get("build") == "swap" and k.get("kind") == "swap" and k.get("book") == "kalshi" and k.get("event") == "26DEC15DENPOR" and "dd_ref" not in k,
+   "Kalshi: build swap, the book's own fields kept, no double-double hold carried")
+ok(k.get("label") == "Murray under 6 ast · Murray 25+ pts · Jokic 10+ ast · Jokic under 25 pts", f"Kalshi: the label ({k.get('label')})")
+ok(ks[1]["legs"][0]["id"] == "K5" and ks[1]["legs"][0]["side"] == "under" if len(ks) > 1 else False, "Kalshi: the mirror starts with Jokic's assists Under")
+ok(builds.swap_rows(kps, lambda L: None) == [], "Kalshi: no Under on the book, no slip")
+ok(builds.swap_rows(kps[:1], kunder) == [], "Kalshi: one of the two not in the game, no slip")
+import scan_prophetx  # noqa: E402
+ok("swap" in scan_prophetx.PX_BUILDS, "ProphetX keeps Usage swap slips off the shared builder (PX_BUILDS)")
+with open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "builds.py")) as h:
+    ok('out += swap_rows(ps, nba_under_leg)' in h.read(), "builds.candidates runs it for each team in each game")
 for f in ("nba_scan.html", "builds.html"):
     with open(os.path.join(ROOT, "public", f)) as h:
         ok("Usage swap" in h.read(), f"{f} names the build")

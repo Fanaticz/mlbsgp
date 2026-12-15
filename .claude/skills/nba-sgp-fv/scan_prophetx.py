@@ -677,7 +677,7 @@ def px_book(board):
 # Its parlay took each shape on a keyless quote the same day: double-double + points, points + rebounds + assists (three
 # legs), double-double + points + rebounds, steals + blocks with points, steals with rebounds, points with the spread and
 # with the total, each answered with offers.
-PX_BUILDS = ("dd", "three", "stk", "star_spread", "star_total", "feed")   # less nba_builds.DROPPED (star_total since 12-10)
+PX_BUILDS = ("dd", "three", "stk", "star_spread", "star_total", "feed", "swap")   # swap: Usage swap (Max, 12-15)   # less nba_builds.DROPPED (star_total since 12-10)
 # ProphetX's public subType -> (stat, what its market's name ends with)
 NBA_PUB_SUB = {"player_total_points": ("pts", " Total Points"), "player_total_rebounds": ("reb", " Total Rebounds"),
                "player_total_assists": ("ast", " Total Assists"), "player_total_three_pointers_made": ("tpm", " Total Three Pointers Made"),
