@@ -261,9 +261,10 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     stop(p); p = null;
 
     // 10. The bets outside the tool (Max, 12-15: Bet history 126 bets, +$8,279, Pikkit 138, +$11,403: "Let's match
-    //     them all"): a Novig single, a Novig parlay across games, a Novig tennis SGP and a Fanatics parlay are kept
-    //     apart (the "others" of the bet ledger's answer: Bet history counts them), never in the ledger's bets; a
-    //     Kalshi bet Pikkit has is not (the account's history has it); a second sync keeps each once.
+    //     them all"): a Novig single, a Novig parlay across games and a Novig tennis SGP are kept apart (the "others"
+    //     of the bet ledger's answer: Bet history counts them), never in the ledger's bets; a Fanatics parlay is not
+    //     ("Ignore fanatics and all other books we don't focus on"), nor a Kalshi bet Pikkit has (the account's
+    //     history has it); a second sync keeps each once.
     const now10 = Date.now(), T10 = '5fc19b4e542917b3cedce999';
     const pk10 = (name, lg, ev) => ({ pick_name: name, pick_context: [{ type: 'string', value: 'AAA' }, { type: 'string', value: 'BBB' }, { type: 'time', value: new Date(now10 - 5 * H).toISOString() }], linking_context: { league: lg, event: ev } });
     const b10 = (n, inst, picks, o) => Object.assign({ _id: hex24(now10 - 8 * H, n), type: 'parlay', institution_id: inst, odds: 2.5, status: 'SETTLED_WIN', amount: 100, profit: 150, picks }, o);
@@ -278,16 +279,16 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     await up(p);
     const r10 = await call(p, 'POST', '/api/nba/pikkit-sync');
     let g10 = (await call(p, 'GET', '/api/nba/bet-ledger')).j;
-    const o10 = id => (g10.others || []).find(o => o.id === 'pk:' + id), ids10 = ['single10', 'cross10', 'tennis10', 'fan10'].map(n => hex24(now10 - 8 * H, n));
-    const want10 = [['novig', 'single'], ['novig', 'not one game'], ['novig', 'league tennis'], ['fanatics', 'book']];
+    const o10 = id => (g10.others || []).find(o => o.id === 'pk:' + id), ids10 = ['single10', 'cross10', 'tennis10'].map(n => hex24(now10 - 8 * H, n));
+    const want10 = [['novig', 'single'], ['novig', 'not one game'], ['novig', 'league tennis']];
     ok(r10.s === 200 && ids10.every((n, i) => { const o = o10((want10[i][0]) + '-' + n); return o && o.outside === want10[i][1]; }),
-      'the single, the cross-game parlay, the tennis SGP and the Fanatics bet are kept outside the tool: ' + JSON.stringify((g10.others || []).map(o => [o.book, o.outside, o.stake, o.pnl])));
-    ok(!(g10.others || []).some(o => o.book === 'kalshi') && !(g10.bets || []).some(b => ids10.some(n => String(b.xid || '').endsWith(n))), '... none in the ledger\'s bets, and Pikkit\'s Kalshi bet in neither');
+      'the single, the cross-game parlay and the tennis SGP are kept outside the tool: ' + JSON.stringify((g10.others || []).map(o => [o.book, o.outside, o.stake, o.pnl])));
+    ok(!(g10.others || []).some(o => o.book === 'kalshi' || o.book === 'fanatics') && !(g10.bets || []).some(b => ids10.some(n => String(b.xid || '').endsWith(n))), '... none in the ledger\'s bets, and the Fanatics and Kalshi bets in neither');
     const s10 = (g10.others || []).reduce((t, o) => t + (o.pnl || 0), 0);
-    ok(Math.abs(s10 - (90 + 150 - 100 - 200)) < 0.01, '... their results Pikkit\'s: ' + s10);
+    ok(Math.abs(s10 - (90 + 150 - 100)) < 0.01, '... their results Pikkit\'s: ' + s10);
     await call(p, 'POST', '/api/nba/pikkit-sync');
     g10 = (await call(p, 'GET', '/api/nba/bet-ledger')).j;
-    ok((g10.others || []).length === 4, '... a second sync keeps each once (' + (g10.others || []).length + ')');
+    ok((g10.others || []).length === 3, '... a second sync keeps each once (' + (g10.others || []).length + ')');
     ok(fs.existsSync(path.join(p.dir, 'bet_others.json')), '... and they are saved beside the ledger');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }

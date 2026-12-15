@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-15 session (Bet history: the other books left out)
+
+Max, 12-15, on the entry below: "Ignore fanatics and all other books we don't focus on". `server.js nvPikkitSync`:
+only Novig's and ProphetX's bets outside the tool are kept for Bet history (singles, parlays across games, tennis);
+Kalshi's and Polymarket's come from the accounts. Another book's (Fanatics, FanDuel, DraftKings ...) is not kept, and
+one kept before this is let go at the next sync. Bet history will sit below Pikkit by those books' bets.
+
+Checked: `node scripts/pikkit_sync_check.js` (case 10: the Fanatics bet in neither list now). Not checked: a live sync.
+
 ## 2026-12-15 session (Bet history counts every bet Pikkit has)
 
 Max, 12-15, with Bet history for yesterday (126 bets, $19,274 in, +$8,279.09, 50-76) beside Pikkit's (138 bets,

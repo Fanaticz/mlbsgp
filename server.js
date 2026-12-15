@@ -6145,11 +6145,12 @@ async function nvPikkitSync() {
       (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
       (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
-  // Every other bet Pikkit has, but Kalshi's and Polymarket's (read from the accounts), kept outside the tool for Bet
-  // history (nvOthersKeep): a book Pikkit does not name yet is left for a later sync, as above.
-  out.outside = nvOthersKeep(read.bets.filter(b => b.book && b.book !== 'kalshi' && b.book !== 'polymarket' && !novig.includes(b)).map(b =>
-    Object.assign({}, b, { id: 'pk:' + b.xid, outside: !NV_PK_SYNC.has(b.book) ? 'book' : !nvKeepLg(b.book).has(b.lg) ? 'league ' + (b.lg || '?') : (b.legs || []).length < 2 ? 'single' : 'not one game' })),
-    novig.map(b => 'pk:' + b.xid));   // (one the tool keeps now is the ledger's alone)
+  // Every other Novig and ProphetX bet Pikkit has, kept outside the tool for Bet history (nvOthersKeep). Not another
+  // book's (Max, 12-15: "Ignore fanatics and all other books we don't focus on"); Kalshi's and Polymarket's are read
+  // from the accounts.
+  out.outside = nvOthersKeep(read.bets.filter(b => NV_PK_SYNC.has(b.book) && !novig.includes(b)).map(b =>
+    Object.assign({}, b, { id: 'pk:' + b.xid, outside: !nvKeepLg(b.book).has(b.lg) ? 'league ' + (b.lg || '?') : (b.legs || []).length < 2 ? 'single' : 'not one game' })),
+    novig.map(b => 'pk:' + b.xid).concat(Object.values(nvLb().others).filter(o => o.src === 'pikkit' && !NV_PK_SYNC.has(o.book)).map(o => o.id)));   // (one the tool keeps now is the ledger's alone; another book's kept before 12-15's second word, let go)
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
