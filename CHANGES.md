@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-15 session (Usage swap: Murray and Jokic's four-leg slip on Novig)
+
+- Max, 12-15, with a screenshot of a Novig four-pick he built by hand (Murray U5.5 AST, Jokic 10+ AST, Murray 25+ PTS,
+  Jokic U24.5 PTS at 17.36x): "I think form the past, this was a good build. Often assisted each other", then "Can you
+  build this slip [just] for these 2. Add to bot".
+- A new NBA build, "Usage swap" (`swap`): A's assists Under and points Over with teammate B's assists Over and points
+  Under, each at his main line, on Novig only, for the pairs in `nba_builds.SWAP_PAIRS` (Murray, then Jokic). When
+  Murray scores he passes less, and Jokic hands out more and shoots less.
+- Priced at the pair's six r's under the four-leg copula (`price.quad_joint`). The r's are the pair's own, off their
+  games together this season and last with both on 20+ minutes (`public/data/nba_teammate_logs.json`), each leg's sign
+  as bet, shrunk toward `SWAP_PRIOR` (the same six r's averaged over 227 teammate pairs) with `SWAP_K` (80) games of
+  weight: Passer + scorer found a pair's own r did not carry from one half of its games to the other. On 12-15, 82
+  games: raw Murray AST U / PTS O +0.19, Murray AST U / Jokic PTS U +0.23, Murray PTS O / Jokic AST O +0.19, the
+  other three near 0; shrunk 0.06, 0.16, 0.14. All four legs hit in 11 of the 82 games, against 4.9% as unrelated
+  legs. Novig paid 17.36x for Max's slip against 14.26x for its four singles multiplied, so it priced them apart.
+- A ↻ moves the joint with its legs (refair's and `legFair.js moveJoint`'s rule for a shape with no pair r's kept);
+  the r's are not stored on the row for a rebuild yet.
+- `nba_builds.py`: `BUILDS` gains `swap`; `CANT` keeps it off Kalshi, Polymarket and ProphetX ("Novig only");
+  `SWAP_PAIRS`, `SWAP_LEGS`, `SWAP_PRIOR`, `SWAP_K`, `SWAP_GAMES`, `swap_r`, `swap_pairs`; `--check` lines for them.
+  `scan.py`: `nba_swap_candidates`, run on the NBA builds scan after Passer + scorer. `public/nba_scan.html`
+  (`NBA_BUILDS`) and `public/builds.html` (`NAME`) name it. New `scripts/nba_swap_check.py`.
+- Checked: `python3 scripts/nba_swap_check.py`, `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,
+  `python3 scripts/builders_snapshot_check.py`, `python3 scripts/scanner_main_check.py`, `python3 scripts/nba_feed_check.py`,
+  `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py`, `python3 scripts/slip_rank_check.py`,
+  `python3 scripts/scope_check.py`, `py_compile`: all PASS. `python3 scripts/rules_check.py` fails on ProphetX NHL's
+  builders list, the same before this change.
+- Not checked: Novig's live quote on the four legs (Novig's API is not reachable from where this was written), so
+  whether its keyless quote takes this shape is unverified; Max's app slip did take it. The r's rest on 82 games.
 ## 2026-12-15 session (Kalshi's college 1H winner was one line with Novig's 1H ML on Compare)
 
 (Max, 12-15, with Compare's "TLSA 1H ML · Tulsa ML" at Kalshi +109, +5.0% against a fair of -101, Novig's app and
@@ -55,6 +83,7 @@ equal to `tri_safe` on its rs x tri_fix, above the legs taken alone), `scanner_m
 **Not checked:** Novig's live quotes on these (this container can't reach Novig): whether Novig takes each combo, and
 what it pays. The model's r's are not measured on real CFB games; on CBB's real games the same shapes' copula matched
 within 1%. Novig CFB team-total pairs made no +3% play in 30 days (12-15 study), so these may price tight too.
+
 
 ## 2026-12-15 session (the flagged card's check: no word)
 

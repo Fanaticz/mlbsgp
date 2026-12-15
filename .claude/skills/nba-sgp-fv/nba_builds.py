@@ -22,6 +22,8 @@ BUILDS = (
     ("three", "Three of his own", "any three of his points, rebounds, assists and threes", "main points line 19.5 or higher"),
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
+    ("swap", "Usage swap", "his assists Under and points Over with a teammate's assists Over and points Under",
+     "Murray and Jokic only (Max, 12-15), on Novig"),
     ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",
      "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
@@ -45,11 +47,11 @@ CANT = {
     # they need and its parlay took each shape on a keyless quote.)
     # 12-15, the 30 days to 12-15 (Max: "Can we study plays that are never EV?", then "You have my permission"): Passer +
     # scorer, 135 slips and none at +3% (best -2.1%); its Unders 41, none
-    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days"},
+    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days", "swap": "Novig only (Max, 12-15)"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
-    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days"},
+    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days", "swap": "Novig only (Max, 12-15)"},
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
-                   "astpts": "kept off Polymarket for the number of scans"},
+                   "astpts": "kept off Polymarket for the number of scans", "swap": "Novig only (Max, 12-15)"},
 }
 
 # Builds no book builds any more, and why (the Builds page's 7 days, 12-10: Max, "Any other builds we should remove?",
@@ -183,6 +185,77 @@ def feed_pairs(path=None):
     except (OSError, ValueError, TypeError, IndexError, AttributeError) as e:
         print(f"passer + scorer: the teammate logs were not read ({e!r})", file=sys.stderr)
     _FEED[path] = out
+    return out
+
+
+# Usage swap (Max, 12-15, of a Novig four-pick he made by hand, Murray U5.5 AST, Jokic 10+ AST, Murray 25+ PTS, Jokic
+# U24.5 PTS at 17.36x: "Can you build this slip [just] for these 2. Add to bot"). When the scorer A scores he passes
+# less, and his teammate B passes more and shoots less. Four legs, each at the player's main line: A's assists Under,
+# A's points Over, B's assists Over, B's points Under. Only the pairs in SWAP_PAIRS (ESPN ids, A first).
+# The six pair r's are the pair's own, off their games together this season and last with both on 20+ minutes
+# (public/data/nba_teammate_logs.json), each leg's sign as bet, shrunk toward SWAP_PRIOR with SWAP_K games of weight.
+# SWAP_PRIOR: the same six r's averaged over 227 teammate pairs (30+ games together, one of them averaging 4+ assists),
+# 12-15. On 12-15, 82 games: Murray AST U / PTS O +0.19, Murray AST U / Jokic PTS U +0.23, Murray PTS O / Jokic AST O
+# +0.19, the other three near 0; all four hit in 11 of 82 against 4.9% as unrelated legs. Passer + scorer found a
+# pair's own r did not carry from one half of its games to the other (FEED_TIERS), hence the shrink: at 82 games the
+# r is halfway to the league's. On 12-15 both halves (last season, this one) had the three big r's positive.
+SWAP_PAIRS = (("3936299", "3112335"),)   # Jamal Murray (A), Nikola Jokic (B)
+# leg order everywhere: A ast Under, A pts Over, B ast Over, B pts Under
+SWAP_LEGS = (("a", "ast", -1), ("a", "pts", 1), ("b", "ast", 1), ("b", "pts", -1))
+SWAP_PRIOR = {(0, 1): -0.064, (0, 2): 0.022, (0, 3): 0.084, (1, 2): 0.086, (1, 3): 0.027, (2, 3): -0.079}
+SWAP_K = 80
+SWAP_GAMES = 20
+_SWAP = {}
+
+
+def swap_r(a_rows, b_rows, prior=None, k=None):
+    """The six r's of a usage swap, {(i, j): r} in SWAP_LEGS' order, from two players' game logs (rows: [game, season,
+    min, pts, reb, ast, tpm, fgm]), shrunk toward prior with k games of weight; None under SWAP_GAMES games together."""
+    import math
+    prior = SWAP_PRIOR if prior is None else prior
+    k = SWAP_K if k is None else k
+    a = {r[0]: r for r in a_rows if r[2] >= 20}
+    b = {r[0]: r for r in b_rows if r[2] >= 20}
+    games = sorted(set(a) & set(b))
+    n = len(games)
+    if n < SWAP_GAMES:
+        return None
+    col = {"pts": 3, "ast": 5}
+    xs = [[(a if who == "a" else b)[g][col[st]] * sd for g in games] for who, st, sd in SWAP_LEGS]
+    out = {}
+    for i in range(4):
+        for j in range(i + 1, 4):
+            x, y = xs[i], xs[j]
+            mx, my = sum(x) / n, sum(y) / n
+            sxy = sum((u - mx) * (v - my) for u, v in zip(x, y))
+            sxx, syy = sum((u - mx) ** 2 for u in x), sum((v - my) ** 2 for v in y)
+            r = sxy / math.sqrt(sxx * syy) if sxx > 0 and syy > 0 else 0.0
+            out[(i, j)] = round((n * r + k * prior[(i, j)]) / (n + k), 3)
+    return out
+
+
+def swap_pairs(path=None):
+    """{(A id, B id): (six r's, games together)} for SWAP_PAIRS, off the teammate logs; read once a process, {} where
+    the file can't be read."""
+    import json
+    import os
+    if path is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")
+    if path in _SWAP:
+        return _SWAP[path]
+    out = {}
+    try:
+        with open(path) as f:
+            logs = json.load(f).get("logs") or {}
+        for a, b in SWAP_PAIRS:
+            if a in logs and b in logs:
+                rs = swap_r(logs[a], logs[b])
+                if rs:
+                    n = len({r[0] for r in logs[a] if r[2] >= 20} & {r[0] for r in logs[b] if r[2] >= 20})
+                    out[(a, b)] = (rs, n)
+    except (OSError, ValueError, TypeError, IndexError, AttributeError, KeyError) as e:
+        print(f"usage swap: the teammate logs were not read ({e!r})", file=sys.stderr)
+    _SWAP[path] = out
     return out
 
 
@@ -350,7 +423,7 @@ def _check():
     ok(tag({"legs": [L("pts"), L("tpm")], "build": "pairs"}) == "pairs", "a build the builder set is kept")
     b = best_players([("DAL", 1, 24.5), ("DAL", 2, 18.5), ("DAL", 3, 26.5), ("SAS", 4, 22.5), ("SAS", 5, None)], 2)
     ok(b == {"DAL": [3, 1], "SAS": [4]}, "best players: the highest points lines, a player with none left out")
-    ok(len(IDS) == 12 and len(set(IDS)) == 12, "twelve builds, each once")
+    ok(len(IDS) == 13 and len(set(IDS)) == 13, "thirteen builds, each once")
     ok(tag({"legs": [L("ast"), L("pts")], "player": "A + B", "kind": "feed"}) == "feed", "a passer's assists with his teammate's points: Passer + scorer")
     import json
     import os
@@ -418,6 +491,17 @@ def _check():
     ok(astpts_pairs([O("pts")], [O("ast")], lambda L: None) == [], "no Under on the book: no slip")
     ok("astpts" in CANT["novig"] and "astpts" in CANT["polymarket"] and "astpts" in CANT["kalshi"] and "astpts" not in CANT["prophetx"],
        "Assists vs points on Kalshi and ProphetX")
+    # Usage swap (12-15): made-up logs where A's points rise as his assists fall, and B's assists rise as his points fall
+    ga = [[g, 2027, 34, 20 + 2 * (g % 5), 4, 8 - (g % 5), 2, 8] for g in range(40)]
+    gb = [[g, 2027, 34, 28 - (g % 5), 11, 8 + (g % 5), 1, 11] for g in range(40)]
+    rs = swap_r(ga, gb, k=0)
+    ok(rs is not None and all(abs(rs[k] - 1.0) < 1e-9 for k in rs), "usage swap: legs signed as bet, a perfect swap is r 1 on all six")
+    ok(swap_r(ga, gb, k=40) == {k: round((1.0 + v) / 2, 3) for k, v in SWAP_PRIOR.items()}, "shrunk toward SWAP_PRIOR by k games")
+    ok(swap_r(ga[:15], gb[:15]) is None, "under SWAP_GAMES games together: none")
+    ok(swap_r([r[:2] + [10] + r[3:] for r in ga], gb) is None, "games under 20 minutes don't count")
+    ok(tag({"legs": [N("ast"), O("pts"), O("ast"), N("pts")], "build": "swap", "player": "A + B"}) == "swap", "a swap slip keeps its build")
+    ok("swap" not in CANT["novig"] and all("swap" in CANT[b] for b in ("kalshi", "polymarket", "prophetx")), "Usage swap on Novig only")
+    ok(not under_ok({"legs": [O("pts"), O("ast")], "build": "swap"}, "novig"), "a swap is not flipped as Unders")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad
 

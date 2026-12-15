@@ -4180,6 +4180,48 @@ def nba_feed_candidates(markets, ctx, pairs=None, unders=False):
     return out
 
 
+def nba_swap_candidates(markets, ctx, pairs=None):
+    """Usage swap (nba_builds "swap"; Max, 12-15: "Can you build this slip [just] for these 2. Add to bot"): A's
+    assists Under and points Over with teammate B's assists Over and points Under, each at his main line, for the
+    pairs in nba_builds.SWAP_PAIRS (Murray and Jokic), at the pair's six r's (nba_builds.swap_pairs: their own, shrunk
+    toward the league's) under the four-leg copula (price.quad_joint). Both must be in tonight's same game. A ↻ moves
+    the joint with its legs (refair's rule for four legs)."""
+    pairs = nba_builds.swap_pairs() if pairs is None else pairs
+    if not pairs:
+        return []
+    event = {}   # the game each player's ladder was read from, as nba_mate_candidates
+    for nm in sorted({novig.player_name(m) for m in markets}):
+        event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    out = []
+    for (a_id, b_id), (rs, games) in pairs.items():
+        if a_id not in ctx or b_id not in ctx:
+            continue
+        (pa, ma, starts), (pb, mb, _) = ctx[a_id], ctx[b_id]
+        ev = event.get(novig.norm(pa["name"]))
+        if not all(st in m for m in (ma, mb) for st in ("ast", "pts")) or not ev or ev != event.get(novig.norm(pb["name"])):
+            continue
+        main = {"a": ma, "b": mb}
+        if not all(main[who][st]["ids"].get("under" if sd < 0 else "over") for who, st, sd in nba_builds.SWAP_LEGS):
+            continue   # a side Novig doesn't list
+        legs = [leg(st, main[who][st], sd) for who, st, sd in nba_builds.SWAP_LEGS]
+        R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(4)] for i in range(4)]
+        try:
+            j = price.quad_joint([L["p"] for L in legs], R)
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if not 0 < j < min(L["p"] for L in legs):
+            continue
+        who = {"a": pa, "b": pb}
+        out.append({"key": ",".join(L["id"] for L in legs), "tier": 4, "player": f"{pa['name']} + {pb['name']}",
+                    "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
+                    "legs": legs, "kind": "swap", "build": "swap", "swap_games": games,
+                    "label": " · ".join(f"{last(who[w])} {leg_text(L)}" for (w, _, _), L in zip(nba_builds.SWAP_LEGS, legs)),
+                    "r": min(rs.values()), "rs4": [rs[k] for k in sorted(rs)], "j": j, "forced": False, "devig_r": None,
+                    "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
+    return out
+
+
 def triples(rows, ctx, stats, rfun, a):
     """Three-leg combos: the best two-leg Over + Over rows, each with one more
     stat's main-line Over. rfun(player, stat, stat) is the pair's r (or None)."""
@@ -4788,6 +4830,8 @@ def scan(a, emit):
         if builds:
             if "feed" not in nba_builds.CANT["novig"]:   # off since 12-10 (nba_builds.CANT)
                 cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
+            if "swap" not in nba_builds.CANT["novig"]:   # Usage swap, Murray and Jokic (Max, 12-15)
+                cands = cands + nba_swap_candidates(markets, ctx)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
             per, a.per = a.per, rules.get("novig", "nba", "per", "stocks")   # each player's steals / blocks slips, as on its own scan (0: all, since 12-8)
