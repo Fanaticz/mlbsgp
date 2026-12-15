@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-15 session (Live FVs: by player, by stat, one card a game)
+
+(Max, 12-15, a phone screenshot of the tab: "Organize by player or something", "Or stat", and of an "SA" card above
+"Spurs @ Cavaliers": "Why 2 groups??")
+
+- `public/live_fv.html`: the sort menu opens on **By player** (one card a player, his team, game and start under his
+  name; his legs by stat and line; a game's own lines on a card of the game) and has **By stat** (one card a stat,
+  every player's legs on it, the game lines on their own card) beside By game, Moved most, Oldest read and Most slips.
+  A player's leg is worded off its stat, line and side in Novig's style (`legShort`: "4+ REB", "U7.5 REB",
+  "Double-double"), not the board's own text, which on some books left the stat out ("Stephon Castle" alone). Half
+  cents show as ½ ("36½·41½") so a Novig price fits its cell on a phone; the card's line under its title wraps under it.
+- `server.js nvLiveFv`: a leg whose rows name no game (a player's slip that carries only "SA") takes the game of its
+  start time whose team code matches (the same code, or one the start of the other: "SA" and "SAS"), where only one
+  does. That was the second "SA" card.
+
+Checked: `node scripts/live_fv_check.js` (now 4 legs: a player row with no game and team "BA" takes "BAL @ PIT"; By
+player's cards and their line, each leg worded off its stat, By stat's cards, By game's one card; the tap's breakdown;
+no page errors). Not checked: a real slate on the phone (how often a book's team code isn't the start of the other's).
+
 ## 2026-12-15 session (the Live FVs tab)
 
 (Max, 12-14, on whether a table of every leg's live fair value would be too much data: "Mock it up."; 12-15, after the

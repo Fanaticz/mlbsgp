@@ -886,6 +886,17 @@ function nvLiveFv(sport) {
       if (Number.isFinite(Number(row.ev))) e.top.push({ label: String(row.label || ''), ev: Number(row.ev), board: league });
     });
   }
+  // a leg whose rows don't name the game (a Kalshi slip's) takes it from another row of its team's (12-15: an "SA" card)
+  const teamGame = new Map();
+  // (by start time, the team's code one book's or another's: a player's "SA" is the game line's "SAS")
+  for (const e of legs.values()) if (e.game) { const t = teamGame.get(e.starts) || new Set(); t.add(e.game); teamGame.set(e.starts, t); }
+  for (const { row } of items) { const g = row && typeof row.game === 'string' && / @ /.test(row.game) ? row.game : ''; if (g) { const st = Number(row.starts) || 0, t = teamGame.get(st) || new Set(); t.add(g); teamGame.set(st, t); } }
+  const codeHit = (a, b) => { a = String(a || '').toUpperCase(); b = String(b || '').toUpperCase(); return !!a && !!b && (a === b || (a.length >= 2 && b.startsWith(a)) || (b.length >= 2 && a.startsWith(b))); };
+  for (const e of legs.values()) {
+    if (e.game || !e.team) continue;
+    const gs = [...(teamGame.get(e.starts) || [])].filter(g => g.split(' @ ').some(t => codeHit(t.trim(), e.team)));
+    if (gs.length === 1) e.game = gs[0];
+  }
   const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]];
   const out = [];
   for (const e of legs.values()) {

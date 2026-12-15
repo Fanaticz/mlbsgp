@@ -24,11 +24,12 @@
   .key i { font-style:normal; color:var(--txt); }
   #list { max-width:760px; }
   .card { margin:8px 8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  .chead { display:flex; align-items:baseline; padding:10px 12px 8px; gap:8px; }
+  .chead { display:flex; flex-wrap:wrap; align-items:baseline; padding:10px 12px 8px; gap:2px 8px; }
+  .chead .sub { order:3; flex:1 1 100%; }
   .chead h3 { margin:0; font-size:16px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chead .sub { color:var(--muted); font-size:12px; white-space:nowrap; }
   .chead .n { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
-  .grid { display:grid; grid-template-columns:minmax(0,1fr) 56px 48px 48px 48px 32px; column-gap:4px; align-items:center; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 54px 50px 50px 50px 30px; column-gap:4px; align-items:center; }
   .th { padding:5px 10px 5px 12px; border-top:1px solid var(--line); background:var(--row); color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; }
   .th > div { text-align:center; } .th > div:first-child { text-align:left; } .th > div:nth-child(2), .th > div:last-child { text-align:right; }
   .th .logo { width:15px; height:15px; }
@@ -41,6 +42,7 @@
   .fv span { display:block; color:var(--muted); font-size:11px; }
   .bk { text-align:center; font-variant-numeric:tabular-nums; border-radius:6px; padding:2px 0; min-width:0; }
   .bk b { display:block; font-weight:600; font-size:12px; white-space:nowrap; }
+  .bk b.sm { font-size:10px; letter-spacing:-.02em; }
   .bk span { color:var(--muted); font-size:10.5px; }
   .bk.in { background:rgba(62,207,110,.10); }
   .bk.out b { color:var(--muted); font-weight:500; }
@@ -69,6 +71,8 @@
   <div class="toggle" id="sports"><button data-s="nba">NBA</button><button data-s="nfl">NFL</button><button data-s="cbb">CBB</button><button data-s="cfb">CFB</button><button data-s="nhl">NHL</button></div>
   <input type="search" id="q" placeholder="Filter by name…" autocomplete="off">
   <select id="sort" title="How the legs are listed">
+    <option value="player">By player</option>
+    <option value="stat">By stat</option>
     <option value="game">By game</option>
     <option value="moved">Moved most</option>
     <option value="old">Oldest read</option>
@@ -97,13 +101,15 @@ try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getIte
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 const BOOKS = ["novig", "kalshi", "polymarket"];
 const BN = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket" };
-let SPORT = "nba", SORT = "game", Q = "", S = null, GOT = 0, TIMER = null;
+let SPORT = "nba", SORT = "player", Q = "", S = null, GOT = 0, TIMER = null;
 const OPEN = new Set();   // the legs tapped open (key#side)
-try { const v = JSON.parse(localStorage.getItem("liveFv") || "{}"); if (["nba", "nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (["game", "moved", "old", "slips"].includes(v.sort)) SORT = v.sort; } catch (_) {}
+try { const v = JSON.parse(localStorage.getItem("liveFv") || "{}"); if (["nba", "nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (["player", "stat", "game", "moved", "old", "slips"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 const save = () => { try { localStorage.setItem("liveFv", JSON.stringify({ sport: SPORT, sort: SORT })); } catch (_) {} };
 
 const odds = p => { if (!(p > 0 && p < 1)) return "—"; const a = p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p); return (a > 0 ? "+" : "−") + Math.abs(a); };
-const c100 = x => { const c = 100 * x; return Math.abs(c - Math.round(c)) < 0.05 ? String(Math.round(c)) : c.toFixed(1); };
+// cents, a half as ½ ("36½·41½" fits its cell on a phone where "36.5·41.5" ran into the next: Max, 12-15)
+const c100 = x => { const c = 100 * x, r = Math.round(c), h = Math.round(c * 2) / 2;
+  return Math.abs(c - r) < 0.05 ? String(r) : Math.abs(c - h) < 0.05 ? Math.floor(h) + "½" : c.toFixed(1); };
 const size = n => n == null ? "size ?" : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
 const nowS = () => S ? S.now + (Date.now() - GOT) / 1000 : Date.now() / 1000;
 const secs = s => s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
@@ -111,13 +117,21 @@ const legId = x => x.key + "#" + x.side;
 const moved = x => x.live && x.pass && x.p != null ? x.p - x.pass.p : null;
 const isStale = x => !x.live || !x.read || nowS() - x.read > (S.stale || 1200);
 
-// The leg as the boards word it, with the player's name ("Cade Cunningham 25+ PTS"); a game line as it is ("NYK -5.5").
-function legName(x) {
+// A player's leg in Novig's short style off its stat, line and side ("25+ PTS", "U7.5 REB", "Double-double"), so every
+// book's leg reads the same (a board's own text can be a Kalshi wording or leave the stat out: Max, 12-15, "Stephon
+// Castle" with nothing after it). A game line as the boards word it ("NYK -5.5").
+const STAT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "PTS+REB", pa: "PTS+AST", ra: "REB+AST", stl: "STL", blk: "BLK",
+  stk: "STL+BLK", yds: "YDS", rec: "REC", td: "TD", pyds: "PASS YDS", ryds: "RUSH YDS", car: "CAR", att: "PASS ATT", cmp: "CMP", ptd: "PASS TD",
+  int: "INT", rry: "RUSH+REC YDS", g: "G", sog: "SOG", sv: "SV" };
+function legShort(x) {
+  if (x.side !== "x" && x.stat === "dd") return x.side === "under" ? "No double-double" : "Double-double";
+  if (x.side !== "x" && STAT[x.stat] && Number.isFinite(x.line))
+    return (x.side === "under" ? "U" + x.line : Math.round(x.line + 0.5) + "+") + " " + STAT[x.stat];
   const t = typeof legText === "function" ? legText(x.text) : x.text;
-  if (!x.who) return t || x.key;
-  const last = x.who.split(" ").pop();
-  return new RegExp("\\b" + last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(t) ? t : x.who + " " + t;
+  return t || x.key;
 }
+// With the player's name ("Cade Cunningham 25+ PTS"), where the leg is listed away from his card.
+const legName = x => (x.who ? x.who + " " : "") + legShort(x);
 
 function feedChip(name, F) {
   const logo = bookLogo(name);
@@ -129,9 +143,9 @@ function feedChip(name, F) {
 
 function bookCell(b) {
   if (!b) return `<div class="bk none">—</div>`;
-  const w = b[1] - b[0], counted = b[5] != null;
+  const w = b[1] - b[0], counted = b[5] != null, t = `${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}`;
   return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}">` +
-    `<b>${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}</b><span>${size(b[4])}</span></div>`;
+    `<b${t.length > 7 ? ' class="sm"' : ""}>${t}</b><span>${size(b[4])}</span></div>`;
 }
 
 function detail(x) {
@@ -153,12 +167,12 @@ function detail(x) {
   return h + `</div>`;
 }
 
-function legRow(x) {
+function legRow(x, mine) {
   const st = isStale(x), m = moved(x);
   const mv = m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span>` : "";
   const age = x.read ? secs(Math.max(0, nowS() - x.read)) : "—";
-  const sub = [x.team, x.side === "x" ? "game line" : "", `on ${x.slips} slip${x.slips === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
-  return `<div class="grid r${st ? " stale" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(legName(x))}</b><span>${esc(sub)}</span></div>` +
+  const sub = [mine ? "" : x.team, x.side === "x" && !mine ? "game line" : "", `on ${x.slips} slip${x.slips === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  return `<div class="grid r${st ? " stale" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(mine ? legShort(x) : legName(x))}</b><span>${esc(sub)}</span></div>` +
     `<div class="fv"><b>${st && x.p != null ? "~" : ""}${odds(x.p)}</b><span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span><span>${mv}</span></div>` +
     BOOKS.map(n => bookCell(x.books[n])).join("") +
     `<div class="age${st ? " old" : ""}" title="${x.live ? "When a book last read this leg" : "No live read: the boards' own price, this old"}">${age}</div>` +
@@ -180,7 +194,36 @@ function render() {
   const el = document.getElementById("list");
   if (!legs.length) { el.innerHTML = `<div class="empty">${Q ? "No leg matches." : "No legs on this sport's boards."}</div>`; return; }
   let h = "";
-  if (SORT === "game") {
+  if (SORT === "player") {
+    // One card a player (Max, 12-15: "Organize by player or something"), his team and game under his name; a game's own
+    // lines on a card of the game. Cards in start order, then the player with the most slips on his legs first.
+    const cards = new Map();
+    for (const x of legs) {
+      const k = x.who ? "p|" + x.who + "|" + x.team : "g|" + (x.game || x.team || "Other") + "|" + (x.starts || "");
+      if (!cards.has(k)) cards.set(k, []); cards.get(k).push(x);
+    }
+    const list = [...cards.values()].map(xs => ({ xs, starts: Math.min(...xs.map(x => x.starts || Infinity)), slips: xs.reduce((a, x) => a + x.slips, 0) }));
+    list.sort((a, b) => (a.starts - b.starts) || (b.slips - a.slips));
+    for (const { xs } of list) {
+      const x0 = xs[0], gm = x0.game ? (typeof gameNick === "function" && gameNick({ player: x0.game }, SPORT)) || x0.game : "";
+      const name = x0.who || gm || x0.team || "Other";
+      const sub = [x0.who ? x0.team : "", x0.who ? gm : "", x0.starts ? clock(x0.starts) : ""].filter(Boolean).join(" · ");
+      xs.sort((a, b) => (a.stat || "").localeCompare(b.stat || "") || (a.line - b.line) || (b.slips - a.slips));
+      h += `<div class="card"><div class="chead"><h3>${esc(name)}</h3><span class="sub">${esc(sub)}</span><span class="n">${xs.length} leg${xs.length === 1 ? "" : "s"}</span></div>${head}${xs.map(x => legRow(x, true)).join("")}</div>`;
+    }
+  } else if (SORT === "stat") {
+    // One card a stat (Max, 12-15: "Or stat"): every player's points legs together, then rebounds..., each by player
+    // and line; the game lines on a card of their own.
+    const order = Object.keys(STAT).concat(["dd"]);
+    const cards = new Map();
+    for (const x of legs) { const k = x.side === "x" ? "~lines" : x.stat; if (!cards.has(k)) cards.set(k, []); cards.get(k).push(x); }
+    const ks = [...cards.keys()].sort((a, b) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+    for (const k of ks) {
+      const xs = cards.get(k).sort((a, b) => (a.who || a.game).localeCompare(b.who || b.game) || (a.line - b.line));
+      const name = k === "~lines" ? "Game lines" : k === "dd" ? "Double-doubles" : STAT[k] || k.toUpperCase();
+      h += `<div class="card"><div class="chead"><h3>${esc(name)}</h3><span class="n">${xs.length} leg${xs.length === 1 ? "" : "s"}</span></div>${head}${xs.map(x => legRow(x)).join("")}</div>`;
+    }
+  } else if (SORT === "game") {
     const games = new Map();
     for (const x of legs) { const g = (x.game || x.team || "Other") + "|" + (x.starts || ""); if (!games.has(g)) games.set(g, []); games.get(g).push(x); }
     for (const [g, xs] of games) {

@@ -29,6 +29,8 @@ const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team
 const nov2 = { key: `${U(1)},${U(3)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U2.5 CAR',
   r: 0.2, j: 0.3, fair: 230, slip_x: 3.6, ev: 0.08, qk: 60, wager: 150, at: now / 1000 - 300, starts,
   legs: [leg(U(1), 'rec', 4.5, 'under', 0.56, 'U4.5 REC'), leg(U(3), 'car', 2.5, 'under', 0.6, 'U2.5 CAR')] };
+const nov3 = { key: 'K-ANDREWS', type: 'row', player: 'Mark Andrews', team: 'BA', label: '4+ REC', r: 0.1, j: 0.3, fair: 200, slip_x: 3.5, ev: 0.05,
+  qk: 40, wager: 100, at: now / 1000 - 200, starts, legs: [leg(U(4), 'rec', 3.5, 'over', 0.5, '4+ receptions')] };   // no game, the team's code another book's
 const KEY = 'nfl|isaiah likely|rec|4.5';
 // the refresh: receptions read at 0.58 Under (0.42 Over); Novig 40 / 44 on the Over (size 800), Kalshi 41 / 43 (2,000), Polymarket 30 / 45 (wide)
 const MOVE = { [KEY]: { over: 0.42, under: 0.58 },
@@ -37,7 +39,7 @@ const MOVE = { [KEY]: { over: 0.42, under: 0.58 },
 function boot(dir) {
   fs.chmodSync(STUB, 0o755);
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
-    'nfl:0': { started: now, finished: now, total: 2, done: 2, rows: [nov, nov2] } }));
+    'nfl:0': { started: now, finished: now, total: 2, done: 2, rows: [nov, nov2, nov3] } }));
   fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(MOVE));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
@@ -73,7 +75,9 @@ async function get(p, url, keys = true) {
     }
     ok(r.s === 200 && r.j.sport === 'nfl', `the read answered (${r.s})`);
     const legs = (r.j && r.j.legs) || [];
-    ok(legs.length === 3, `2. one line a leg and side: receptions, yards, carries (${legs.length})`);
+    ok(legs.length === 4, `2. one line a leg and side: Likely's receptions, yards, carries, Andrews' receptions (${legs.length})`);
+    const an = legs.find(L => L.who === 'Mark Andrews');
+    ok(an && an.game === 'BAL @ PIT', `... a leg whose rows name no game takes it off its start and team ("BA" for BAL: ${an && an.game})`);
     ok(x && x.slips === 2 && x.side === 'under' && x.who === 'Isaiah Likely' && x.game === 'BAL @ PIT', `... receptions on both slips, counted twice (${x && x.slips})`);
     ok(x && x.top.length === 2 && x.top[0].ev === 0.12, '... its slips, best EV first');
     ok(x && x.live && near(x.p, 0.58), `3. a refreshed leg: its live fair, the Under's (${x && x.p})`);
@@ -104,12 +108,21 @@ async function get(p, url, keys = true) {
       await pg.goto(`http://127.0.0.1:${srv.port}/live_fv.html`);
       pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
       await pg.waitForSelector('.r', { timeout: 8000 }).catch(() => console.log('(no rows drawn: ' + errs.join('; ') + ')'));
-      const cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
-      ok(cards.length === 1 && /Ravens @ Steelers|BAL @ PIT/.test(cards[0]), `5. one card for the game (${cards})`);
+      let cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
+      const sub = await pg.$eval('.card .sub', e => e.textContent).catch(() => '');
+      ok(cards.length === 2 && cards[0] === 'Isaiah Likely' && /BAL/.test(sub) && /Ravens @ Steelers/.test(sub), `5. by player (the first look): one card for Likely, his team and game under his name (${cards}; ${sub})`);
       const row = await pg.$$eval('.r', rs => rs.map(r => r.textContent));
-      ok(row.length === 3 && row.some(t => /Isaiah Likely U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /57·59/.test(t) && /56·60/.test(t) && /~30·45|~55·70/.test(t)),
-         `... the leg with its books in cents, the wide one marked ~ (${row[0]})`);
-      await pg.click('.r');
+      ok(row.length === 4 && row.some(t => /^U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /57·59/.test(t) && /56·60/.test(t) && /~55·70/.test(t)),
+         `... the leg in Novig's words off its stat and line, its books in cents, the wide one marked ~ (${row[0]})`);
+      ok(row.some(t => /^U2\.5 CAR/.test(t)) && row.some(t => /^U50\.5 YDS/.test(t)), '... every leg worded off its stat, line and side');
+      await pg.selectOption('#sort', 'stat');
+      cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
+      ok(cards.join(',') === 'YDS,REC,CAR' && true, `by stat: one card a stat (${cards})`);
+      await pg.selectOption('#sort', 'game');
+      cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
+      ok(cards.length === 1 && cards[0] === 'Ravens @ Steelers', `by game: one card for the game (${cards})`);
+      await pg.selectOption('#sort', 'player');
+      await pg.click('.r:has-text("U4.5 REC")');
       const det = await pg.$eval('.det', d => d.textContent).catch(() => '');
       ok(/Kalshi/.test(det) && /60%/.test(det) && /Fair \(Under\)/.test(det) && /On slips/.test(det), `... a tap opens its books in full and its slips`);
       ok(!errs.length, `... no page errors (${errs.join('; ')})`);
