@@ -51,7 +51,8 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === '/api/nba/novig-scan') {
     const league = u.searchParams.get('league');
     const rows = MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))());
-    return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: rows.length, done: rows.length,
+    // (a pass running since 10 s ago: every slip was priced before it)
+    return json({ now, league, wide: false, scanning: league === 'nba', busy: null, started: league === 'nba' ? now - 10e3 : now - 60e3, finished: now - 30e3, stopped: 0, total: rows.length, done: rows.length,
       rows, out: 0, events: [], why: {} });
   }
   if (u.pathname === '/api/nba/best') {
@@ -104,6 +105,7 @@ const srv = http.createServer((req, res) => {
     ok(cards.map(c => c.fwho).join() === 'Jalen Brunson,Jayson Tatum,Jalen Brunson', 'each slip says whose it is (Max: "Didn\'t say player"): ' + cards.map(c => c.fwho));
     ok(slips.join() === 'nba|k2,nba|k3,nba|k1', 'each card\'s one slip drawn under it: ' + slips);
     ok(!slips.includes('nba|k4'), 'Min EV still filters (Brown at +1% on a Min EV of 3)');
+    ok(!(await page.$('.row.slip.old')), 'a pass running: the feed is not dimmed (Max: "Why did it fade")');
     ok(cards[0].fnew === 'new 2m ago', 'how long ago it became a play: ' + cards[0].fnew);
     ok(cards.every(c => !c.mx), 'no bets: nobody maxed');
     await page.close();
@@ -120,6 +122,7 @@ const srv = http.createServer((req, res) => {
 
     // 3. Best EV (the default) is as before: Brunson's two slips on one card
     ({ page, cards, slips, errs } = await open('', 'nbaNovigScan', 'nba', 'ev'));
+    ok(await page.evaluate(() => / old/.test(rowCls(S.rows[0], false, false, false))), 'Best EV: a pass running still dims the slips priced before it, as before');
     ok(!errs.length && cards.filter(c => c.who === 'Jalen Brunson').length === 1 && cards.every(c => c.head && !c.c.startsWith('f|')), 'Best EV: one card a name, as before: ' + cards.map(c => c.c));
     await page.close();
 

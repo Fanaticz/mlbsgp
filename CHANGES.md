@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-15 session (Newest: not dimmed while a pass runs)
+
+(Max, 12-14, a screenshot of the Kalshi All tab on Newest gone grey: "Why did it fade", then "Yes" to keeping it bright)
+
+- A pass's start dims every slip priced before it until the pass reaches it (`isOld`, `.row.old`). On the cards that
+  was a slip here and there; on Newest it greyed the whole feed at once. `public/nba_scan.html rowCls`: no `old` class on
+  Newest. Each slip's age is still on the line under it, in amber past 30 minutes. The other sorts are as before.
+
+Checked: `node scripts/feed_view_check.js` (a pass running 10 s, every slip priced 30 s ago: Newest not dimmed, Best EV
+still dimmed), `stay_drop_check.js`, `tab_line_cards_check.js`, `kalshi_tab_speed_check.js`: all PASS. Not checked: the
+live site.
+
 ## 2026-12-15 session (Newest: the name over each play)
 
 (Max, 12-14, a screenshot of the Kalshi All tab on Newest, "U24.5 PTS · U1.5 3PM" with no name: "Didn't say player")
