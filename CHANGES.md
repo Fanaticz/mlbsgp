@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-15 session (Newest: a dark strip across a slip that grew)
+
+Max, 12-15: "Weird line in middle", then "It's when it added $ to 4 leg": on the Kalshi All tab's Newest feed, the
+Murray + Jokic four-leg slip had a dark strip across its "In: $249.89" line once the bet was added to it. A feed card
+clipped its slip with `overflow:hidden` and rounded corners; the guess is that an iPhone kept an old strip of that
+clipped card when it grew in place. The clip is gone: the slip's own corners are rounded (`.feed > :first-child`,
+`:last-child`), in `public/nba_scan.html` and `public/best.html`. The cards look the same.
+
+Checked: `node scripts/feed_view_check.js` (PASS), a Chromium screenshot (no change in look). Not checked: the strip
+itself; it could not be made to show in Chromium, so whether this cures it is unverified until it is seen on the phone.
+
 ## 2026-12-15 session (card header: "In for max" in green, over or full)
 
 Max, 12-15, on the grey over bar: "Rather just say In for Max in green vs grey bar", then "Don't mind the green bar on
