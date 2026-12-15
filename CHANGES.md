@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (each build's totals in the log, for the never +EV study)
+
+(Max, 12-15: "Can we study plays that are never EV?"; then, on getting the Builds page's numbers some other way: "Can't do from phone")
+
+- `server.js` (after the database's start, beside `nvDbGrade`): `nvBuildStatsLog` writes the Builds page's numbers
+  (`scanDb.buildStats`) to the log 5 minutes after a start and once a day, for every sport (nba, nfl, nhl, cbb, cfb,
+  soccer, tennis), over `BUILD_STATS_DAYS` (30) days. One line a 25 builds:
+  `[builds] 30d nba 1/3 [[book, build, slips, +3%, +8%, avg EV %, best EV %, won, lost], ...]`. Reads only; nothing
+  about pricing or scanning changes. `BUILD_STATS_LOG=0` turns it off. Why: a cloud session can read Railway's log but
+  not the site or the database, and the study needs each build's history.
+- `scanDb.js` `shapeStats` (Max, 12-15: "Some of the game line ones are really good. How can we cut down on those but
+  still keep good ones"): NBA's Game lines build by book, shape (`row.shape`, e.g. `fav_tt_over+over`) and how far its
+  furthest leg sits from 50% (a under 5 points, b 5 to 9, c 9 or more): slips, +3%, +8%, best EV. Logged beside the
+  builds as `[shapes] 30d nba 1/n [[book, shape, far, slips, +3%, +8%, best EV %], ...]`. What it is for: keep the
+  shapes and rungs that make plays, drop the rest.
+- Checked: `node --check server.js`; `shapeStats` and `buildStats` against a local Postgres 16 with three made-up slips (shape and far bands right, other builds left out). Not checked: the query's time on the real `scans` table (the same query the Builds
+  page runs, seven times over), and the lines in Railway's log; both after the redeploy.
+
 ## 2026-12-15 session (Newest: plays only, not a bet's slip under Min EV)
 
 (Max, 12-14, screenshots of Newest on Compare, Collin Gillespie 10+ PTS · 4+ AST at −2.4% with $249.91 in: "A negative?";

@@ -5341,6 +5341,32 @@ if (SCAN_DB.on) {
   setInterval(() => { nvDbGrade(); }, 30 * 60 * 1000).unref();
   // the pushes graded before the box scores read a stack's QB leg (12-7), graded again first
   setTimeout(() => { SCAN_DB.reopenPushes().then(n => { if (n) console.log(`[db] ${n} slip(s) put down as a push graded again`); }).catch(() => {}).then(() => nvDbGrade()); }, 90 * 1000).unref();
+  // Each build's totals written to the log, 5 minutes after a start and once a day (Max, 12-15: "Can we study plays that
+  // are never EV?"): the Builds page's numbers (scanDb.buildStats) over BUILD_STATS_DAYS (30), every sport, so they can be
+  // read off Railway's log where the site can't be reached. Reads only. BUILD_STATS_LOG=0 turns it off.
+  // A line: [builds] <days>d <lg> <part>/<parts> [[book, build, slips, +3%, +8%, avg EV %, best EV %, won, lost], ...]
+  if (process.env.BUILD_STATS_LOG !== '0') {
+    const nvBuildStatsLog = async () => {
+      const days = Math.max(1, Math.min(30, Number(process.env.BUILD_STATS_DAYS) || 30));
+      for (const lg of ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer', 'tennis']) {
+        const rows = await SCAN_DB.buildStats(days, lg).catch(() => null);
+        if (!rows || !rows.length) continue;
+        const all = rows.map(r => [r.book, r.build, r.slips, r.at3, r.at8, r.avg_ev, r.best_ev, r.won, r.lost]), parts = [];
+        for (let i = 0; i < all.length; i += 25) parts.push(all.slice(i, i + 25));
+        parts.forEach((p, i) => console.log(`[builds] ${days}d ${lg} ${i + 1}/${parts.length} ${JSON.stringify(p)}`));
+      }
+      // NBA's game lines by shape and how far their legs sit from even (scanDb.shapeStats):
+      // [shapes] <days>d nba <part>/<parts> [[book, shape, far (a under 5 pts, b 5-9, c 9+), slips, +3%, +8%, best EV %], ...]
+      const sh = await SCAN_DB.shapeStats(days, 'nba').catch(() => null);
+      if (sh && sh.length) {
+        const all = sh.map(r => [r.book, r.shape, r.far, r.slips, r.at3, r.at8, r.best_ev]), parts = [];
+        for (let i = 0; i < all.length; i += 40) parts.push(all.slice(i, i + 40));
+        parts.forEach((p, i) => console.log(`[shapes] ${days}d nba ${i + 1}/${parts.length} ${JSON.stringify(p)}`));
+      }
+    };
+    setTimeout(() => { nvBuildStatsLog().catch(e => console.log('[builds] not read: ' + e.message)); }, 5 * 60 * 1000).unref();
+    setInterval(() => { nvBuildStatsLog().catch(e => console.log('[builds] not read: ' + e.message)); }, 24 * 3600 * 1000).unref();
+  }
 }
 // GET /api/nba/db — what the database holds: bets, slips (and how many have a result), readings. Both passcodes.
 app.get('/api/nba/db', async (req, res) => {

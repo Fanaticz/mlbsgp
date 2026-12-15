@@ -443,4 +443,26 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+// The game-line build's slips by shape and how far the legs sit from even money (Max, 12-15: "Some of the game line
+// ones are really good. How can we cut down on those but still keep good ones"): per book and shape, the slips and how
+// many showed +3% and +8% at any reading, split by the leg furthest from 50% (under 5 points, 5 to 9, 9 or more). Reads
+// only; written to the log beside buildStats (server.js nvBuildStatsLog).
+async function shapeStats(days, lg) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(30, Math.round(Number(days) || 7)));
+  try {
+    const r = await pool.query(`SELECT book, shape, far, count(*)::int AS slips, count(*) FILTER (WHERE best >= 0.03)::int AS at3,
+        count(*) FILTER (WHERE best >= 0.08)::int AS at8, round((max(best) * 100)::numeric, 1)::float AS best_ev
+      FROM (SELECT c.book, s.id, COALESCE(NULLIF(s.row->>'shape', ''), '?') AS shape,
+              CASE WHEN m.far < 0.05 THEN 'a' WHEN m.far < 0.09 THEN 'b' ELSE 'c' END AS far, max(c.p * c.x - 1) AS best
+            FROM scans c JOIN slips s ON s.id = c.slip
+            CROSS JOIN LATERAL (SELECT max(abs((l->>'p')::float - 0.5)) AS far FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.legs) = 'array' THEN s.legs ELSE '[]'::jsonb END) l
+                                 WHERE jsonb_typeof(l) = 'object' AND l->>'p' ~ '^[0-9.eE+-]+$') m
+            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.x IS NOT NULL AND c.p IS NOT NULL
+              AND COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') = 'game'
+            GROUP BY c.book, s.id, shape, far) t
+      GROUP BY book, shape, far ORDER BY book, shape, far`, [days, String(lg || 'nba')]);
+    return r.rows;
+  } catch (e) { say('shapes not read', e); return null; }
+}
+module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
