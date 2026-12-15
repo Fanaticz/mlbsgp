@@ -113,6 +113,9 @@ ok(k.get("label") == "Murray under 6 ast · Murray 25+ pts · Jokic 10+ ast · J
 ok(ks[1]["legs"][0]["id"] == "K5" and ks[1]["legs"][0]["side"] == "under" if len(ks) > 1 else False, "Kalshi: the mirror starts with Jokic's assists Under")
 ok(builds.swap_rows(kps, lambda L: None) == [], "Kalshi: no Under on the book, no slip")
 ok(builds.swap_rows(kps[:1], kunder) == [], "Kalshi: one of the two not in the game, no slip")
+import book_util  # noqa: E402
+long_row = dict(k, j=0.07)   # +1,330: over the NBA boards' +700 cap
+ok(book_util.cut_long([long_row, {"j": 0.07, "build": "pairs"}], 700) == [long_row], "the +700 cap keeps a Usage swap (book_util.LONG_OK), cuts any other slip that long")
 import scan_prophetx  # noqa: E402
 ok("swap" in scan_prophetx.PX_BUILDS, "ProphetX keeps Usage swap slips off the shared builder (PX_BUILDS)")
 with open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "builds.py")) as h:

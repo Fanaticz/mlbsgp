@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-15 session (Usage swap kept past the +700 cap)
+
+- Max, 12-15, a little after the Usage swap went on Kalshi and ProphetX: "Still don't see it priced", with Novig's
+  slip for it at 13.19x. The four-leg swap is about +1,100 to +1,300 fair, and Kalshi's and ProphetX's NBA boards cut
+  every slip longer than +700 (`rules.py` max_fair; `builds.candidates`, `scan_kalshi` `build_all`, `scan_prophetx`),
+  so both books built it and cut it before asking. Novig's NBA board has no cap.
+- `book_util.cut_long` keeps a slip of a build in `book_util.LONG_OK` ("swap") whatever its price, and
+  `builds.candidates`' own cut now goes through it (his rule, 12-8: "no floor should ever take out a full build").
+  Every other slip is cut as before.
+- Checked: `python3 scripts/nba_swap_check.py` (new line: the cap keeps a swap and cuts a pairs slip as long),
+  `python3 scripts/builders_snapshot_check.py`, `python3 scripts/px_builds_check.py`, `python3 scripts/scanner_main_check.py`,
+  `python3 scripts/scope_check.py`, `py_compile`: PASS. Not checked: a live pass with the swap in it on any book.
 ## 2026-12-15 session (GTD tag on the Newest feed)
 
 (Max, 12-15, screenshots of Compare on Newest and Toumani Camara's Novig card with its GTD tag: "No injury tag".)

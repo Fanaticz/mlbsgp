@@ -156,12 +156,23 @@ def forced_again(c, old, new):
     return min(c["j"] * math.prod(new) / math.prod(old), min(new))
 
 
+# Builds the +700 cap leaves alone: a four-leg Usage swap (nba_builds "swap", Max 12-15) is +1,100 to +1,300 fair on
+# every night, so the cap took the whole build out on Kalshi and ProphetX (his rule, 12-8: "no floor should ever take
+# out a full build").
+LONG_OK = ("swap",)
+
+
+def long_ok(c):
+    return c.get("build") in LONG_OK or c.get("kind") in LONG_OK
+
+
 def cut_long(cs, max_fair):
     """The slips whose fair value is +max_fair or shorter (0 or None: all of them). Every NBA and NFL board of every
-    book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works")."""
+    book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works").
+    A slip of a build in LONG_OK is kept whatever its price."""
     if not max_fair:
         return cs
-    return [c for c in cs if c["j"] >= 100 / (max_fair + 100) - 1e-9]
+    return [c for c in cs if long_ok(c) or c["j"] >= 100 / (max_fair + 100) - 1e-9]
 
 
 # The first touchdown team's leg may be priced off an exchange's book up to this wide, where every other game line

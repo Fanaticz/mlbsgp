@@ -2088,7 +2088,7 @@ def candidates(a):
         out += nba_unders(out, a)
     out = [c for c in out if all(L["p"] >= a.leg_min - 1e-9 for L in c["legs"])]
     if a.max_fair:
-        out = [c for c in out if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
+        out = book_util.cut_long(out, a.max_fair)   # (a Usage swap kept: book_util.LONG_OK)
     out.sort(key=lambda c: (c.get("alt", 0), c["tier"], c["starts"], -c["r"]))
     out = out[:a.max] if a.max else out
     # The combined-stat slips have their own allowance (--nest-max; 0 since 12-8: every one), after the board's own. There
