@@ -77,11 +77,12 @@ const srv = http.createServer((req, res) => {
       const errs = [];
       page.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
       await page.goto(base + '/nba_scan.html' + q);
-      await page.waitForSelector('.pc', { timeout: 15000 }).catch(() => {});
+      await page.waitForSelector('.pc, .feed', { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(2500);
-      const cards = await page.$$eval('.pc', els => els.map(e => ({ c: e.dataset.c, who: (e.querySelector('.pwho b') || {}).textContent,
-        shut: e.classList.contains('shut'), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim(),
-        p2: ((e.querySelector('.p2') || {}).textContent || '').replace(/\s+/g, ' ').trim() })));
+      // a Newest card is .feed (the slip alone, no header); the other sorts' cards are .pc
+      const cards = await page.$$eval('.pc, .feed', els => els.map(e => ({ c: e.dataset.c || e.dataset.f, who: (e.querySelector('.pwho b') || {}).textContent,
+        head: !!e.querySelector('.p1'), mx: !!e.querySelector('.tag.mx'), fnew: ((e.querySelector('.fnew') || {}).textContent || '').trim(),
+        sz: ((e.querySelector('.csz small') || {}).textContent || '').trim() })));
       const slips = await page.$$eval('.row.slip', els => els.map(e => e.dataset.k));
       return { page, cards, slips, errs };
     };
@@ -89,32 +90,27 @@ const srv = http.createServer((req, res) => {
     // 1. Novig NBA, Newest: a card a slip, newest play first; the slip under Min EV not listed
     let { page, cards, slips, errs } = await open('', 'nbaNovigScan', 'nba', 'new');
     ok(!errs.length, 'Novig Newest: no page error ' + errs.join(' '));
-    ok(cards.length === 3 && cards.every(c => c.c.startsWith('f|') && !c.shut), 'three cards, one a slip, all open: ' + JSON.stringify(cards.map(c => [c.c, c.shut])));
+    ok(cards.length === 3 && cards.every(c => c.c.startsWith('f|') && !c.head), 'three slips, each alone, no name header (Max: "Just show the play"): ' + JSON.stringify(cards.map(c => [c.c, c.head])));
     ok(cards.map(c => c.c).join() === 'f|nba|k2,f|nba|k3,f|nba|k1', 'newest play first (2m, 5m, 10m ago): ' + cards.map(c => c.c));
-    ok(cards.map(c => c.who).join() === 'Jalen Brunson,Jayson Tatum,Jalen Brunson', 'Brunson\'s two slips apart, not grouped: ' + cards.map(c => c.who));
     ok(slips.join() === 'nba|k2,nba|k3,nba|k1', 'each card\'s one slip drawn under it: ' + slips);
     ok(!slips.includes('nba|k4'), 'Min EV still filters (Brown at +1% on a Min EV of 3)');
     ok(cards[0].fnew === 'new 2m ago', 'how long ago it became a play: ' + cards[0].fnew);
     ok(cards.every(c => !c.mx), 'no bets: nobody maxed');
-    // tapping a feed card's header does not fold it
-    await page.click('.pc[data-c="f|nba|k2"] .pwho');
-    await page.waitForTimeout(300);
-    ok(!(await page.$eval('.pc[data-c="f|nba|k2"]', e => e.classList.contains('shut'))), 'a feed card does not fold on a tap');
     await page.close();
 
     // 2. The same with $200 noted on Brunson (his best slip's QK $150): Maxed on both his slips, none on Tatum
     ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nba', 'new', [], [{ id: 'b1', at: now, key: 'k1', board: 'nba', player: 'Jalen Brunson',
       team: 'NYK', label: 'Brunson 25+ PTS · Brunson 6+ AST', stake: 200, x: 4, starts, via: 'button' }]));
     ok(!errs.length, 'Novig Newest with a bet: no page error ' + errs.join(' '));
-    const bru = cards.filter(c => c.who === 'Jalen Brunson'), tat = cards.find(c => c.who === 'Jayson Tatum');
+    const bru = cards.filter(c => /\|k[12]$/.test(c.c)), tat = cards.find(c => c.c.endsWith('|k3'));
     ok(bru.length === 2 && bru.every(c => c.mx), 'Brunson maxed: tagged on each of his slips: ' + JSON.stringify(bru));
-    ok(bru.every(c => /^\$200 \/ /.test(c.p2) && /over|Full/.test(c.p2)), 'his name\'s money line on each: ' + bru.map(c => c.p2));
+    ok(bru.every(c => c.sz === 'full'), 'no room offered on his slips: ' + bru.map(c => c.sz));
     ok(tat && !tat.mx, 'Tatum not maxed');
     await page.close();
 
     // 3. Best EV (the default) is as before: Brunson's two slips on one card
     ({ page, cards, slips, errs } = await open('', 'nbaNovigScan', 'nba', 'ev'));
-    ok(!errs.length && cards.filter(c => c.who === 'Jalen Brunson').length === 1 && !cards.some(c => c.c.startsWith('f|')), 'Best EV: one card a name, as before: ' + cards.map(c => c.c));
+    ok(!errs.length && cards.filter(c => c.who === 'Jalen Brunson').length === 1 && cards.every(c => c.head && !c.c.startsWith('f|')), 'Best EV: one card a name, as before: ' + cards.map(c => c.c));
     await page.close();
 
     // 4. Kalshi NBA, Newest, $150 in on Brunson (his QK $150): Maxed there too
@@ -122,9 +118,9 @@ const srv = http.createServer((req, res) => {
       [{ title: 'yes Jalen Brunson: 25+ points,yes Jalen Brunson: 6+ assists', contracts: 40, cost: 150, fees: 0, ticker: 'KX1', legs: [{ id: 'KXB1', side: 'yes' }, { id: 'KXB2', side: 'yes' }] }]));
     ok(!errs.length, 'Kalshi Newest: no page error ' + errs.join(' '));
     ok(cards.map(c => c.c).join() === 'f|kalshinbaall|k6,f|kalshinbaall|k5', 'Kalshi: newest first: ' + cards.map(c => c.c));
-    const kb = cards.find(c => c.who === 'Jalen Brunson');
+    const kb = cards.find(c => c.c.endsWith('|k5'));
     ok(kb && kb.mx, 'Kalshi: Brunson maxed: ' + JSON.stringify(kb));
-    ok(!cards.find(c => c.who === 'Jayson Tatum').mx, 'Kalshi: Tatum not');
+    ok(!cards.find(c => c.c.endsWith('|k6')).mx, 'Kalshi: Tatum not');
     await page.close();
 
     // 5. On a phone, the Newest list is no wider than the screen

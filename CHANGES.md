@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-15 session (Newest: the play alone, no header)
+
+(Max, 12-14, on the Newest sort just added: "Just show one play. No player header", "Just show the play")
+
+- `public/nba_scan.html`: on Newest each slip is drawn alone in a box of its own (`feedWrap`, `.feed`), with no name
+  header and no money line. The Maxed tag and "new 2m ago" moved to the start of the line under the bet (`FEEDSUB`, read
+  by `slipCells`; set by `feedDraw`). The slip's stake and room are still worked out from his name's card (`grp`), so a
+  maxed name's slips say "full". The other sorts are as before.
+
+Checked: `node scripts/feed_view_check.js` (updated: no header on a Newest slip, Maxed and "full" on a maxed name's
+slips), `tab_line_cards_check.js`, `game_card_check.js`, `book_all_tab_check.js`, `kalshi_tab_speed_check.js`,
+`stay_drop_check.js`: all PASS. Not checked: the live site with a real slate.
+
 ## 2026-12-15 session (Newest: a feed of the plays, newest first)
 
 (Max, 12-14: "Can we make a view (or a button) that list more recent plays at the top. Don't group by player. Just

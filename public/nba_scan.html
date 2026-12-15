@@ -236,8 +236,9 @@
   body.nobets .row.has { box-shadow:none; }
   .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
-  .pc .p1 .tag.mx { margin:0; align-self:center; border-color:var(--neg); color:var(--neg); }   /* Newest: his name is maxed */
-  .pc .p1 .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
+  .tag.mx { margin:0 5px 0 0; border-color:var(--neg); color:var(--neg); }   /* Newest: his name is maxed */
+  .fnew { color:var(--accent); }   /* Newest: how long ago it became a play */
+  .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }   /* Newest: one slip, no header */
   .tag { flex:none; margin-right:7px; border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px;
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
   /* a Kalshi group: why a Stop or a Fetch was refused (gview) */
@@ -1266,6 +1267,7 @@ function ncard(head, slips, card, below, grp) {
   if (L) {
     placeBets(head, every, card);
     const room = Math.max(0, L.cap - L.on);
+    if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
@@ -1277,6 +1279,7 @@ function ncard(head, slips, card, below, grp) {
   const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "" });
   // his bets go on their slips (placeBets), none listed here
   placeBets(head, every, card);
+  if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
@@ -1341,7 +1344,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet"><span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
+  return `<div class="cbet"><span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([FEEDSUB.get(rk(c)), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -1671,6 +1674,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   if (L) {
     const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
     placeBets(head, every, card);
+    if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
@@ -1685,6 +1689,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
+  if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
@@ -2275,7 +2280,11 @@ function feedCards(drawn, lows, cardOf) {
   if (SEARCHING()) for (const d of lows) put(d, [], true);
   return out.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c.ev - a.c.ev);
 }
-const feedDraw = f => (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp);
+// No header (Max, 12-14: "Just show one play. No player header"): the slip alone, its Maxed tag and "new 2m ago" first on
+// the line under the bet (FEEDSUB, read by slipCells). The money and room are still his card's (grp).
+const FEEDSUB = new Map();
+const feedWrap = (card, body) => `<div class="feed" data-f="${esc(card)}">${body}</div>`;
+const feedDraw = f => { FEEDSUB.set(rk(f.c), feedTag(f.grp, f.c)); return (NC() ? ncard : kcard)(f.c, f.lo ? [] : [f.c], f.key, f.lo ? [f.c] : [], f.grp); };
 // On a feed card's name line: how long ago it became a play, and Maxed where nothing is left to bet on his name.
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
@@ -2538,6 +2547,7 @@ function render() {
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
     // The Newest sort on the card tabs: a feed, one slip a card, the newest play on top (feedCards)
+    FEEDSUB.clear();
     const feed = SORT === "new" && (NC() || KNBA()) ? feedCards(drawn, lows, cardOf) : null;
     if (feed) CARDKEYS = [];
     // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
