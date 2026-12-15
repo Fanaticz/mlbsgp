@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (the name search cleared on a tab switch)
+
+(Max, 12-15, the Novig NHL tab with "Morehead" still in the box, "No combo for that name" under "14 at +4% or better",
+beside Compare's NHL plays: "Shows up on combined but not Novig", then "Oh. It's because I was searched. Clear out search
+when you switch tabs".)
+
+- `public/nba_scan.html` `go`: switching to another tab (a sport, a board, the All tab) empties the name box, on every
+  book's page. The empty list's text names the search and has a "Clear the name" link (`.qclear`, a click handler on
+  `#rows`): `No combo for "Morehead" on this tab. Clear the name to see its 14 plays.`
+- `public/best.html` (Compare), the sport tabs' click: the same. Its empty list says `No slip for "…" on this tab.
+  Clear the name.`
+- The top tab bar (Compare, Novig, Kalshi …) is untouched: each page keeps its own box.
+
+**Checked:** `node scripts/search_below_check.js` (new part 4: the empty text, the link, NFL to NHL and All to NFL
+clear the box), `node scripts/compare_switch_check.js` (new: the same on Compare, Soccer to NHL), `node
+scripts/name_filter_check.js`, `node scripts/rescan_game_check.js`, `node scripts/book_all_tab_check.js`: all PASS.
+**Not checked:** on Max's phone against the live site.
+
 ## 2026-12-15 session (Novig: slips with a game Over the other two legs already win)
 
 Max, 12-15, with two Novig slips: BUF Over 3.5 team total + OTT Under 3.5 team total paid 4.01x, and with the game's

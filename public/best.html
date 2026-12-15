@@ -988,7 +988,7 @@ function render1() {
     if (!SEL || !keys.has(SEL)) SEL = shown.length ? rk(head(shown[0])) : null;
   }
   if (!list.length && !low.length) {
-    el.innerHTML = `<div class="empty">${S.rows.length ? (q ? "No slip for that name." : "No slip here has a price and a fair value.") :
+    el.innerHTML = `<div class="empty">${S.rows.length ? (q ? `No slip for “${esc(Q)}” on this tab. <a href="#" class="qclear">Clear the name</a>.` : "No slip here has a price and a fair value.") :
       `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
     CARDS = []; SEL = null; drawTicket(); drawSheet(); return;
   }
@@ -1329,6 +1329,9 @@ document.getElementById("rescan").onclick = async () => {
 };
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
+  // A name searched on one sport is not carried to the next (Max, 12-15: a name left in the box hid every play on the
+  // next tab, with only "No combo for that name" to say why: "Clear out search when you switch tabs").
+  if (b.dataset.sport !== SPORT && Q) { Q = ""; document.getElementById("search").value = ""; }
   SPORT = b.dataset.sport; LAZY.reset(); save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
   SHEET.k = null; SEL = null;
   const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
@@ -1344,6 +1347,11 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
 let SEARCH_T = 0;
 // (drawn a moment after the last letter, not once a letter: Max, 12-12, "Should be instant")
 let TYPE_T = 0;
+// The empty list's "Clear the name" link: the box emptied, the sport's slips drawn again.
+document.getElementById("rows").addEventListener("click", e => {
+  if (!e.target.closest(".qclear")) return;
+  e.preventDefault(); const box = document.getElementById("search"); box.value = ""; box.oninput({ target: box });
+});
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); clearTimeout(TYPE_T); TYPE_T = setTimeout(render, 120); clearTimeout(SEARCH_T); SEARCH_T = setTimeout(() => poll(), 400); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 const sortEl = document.getElementById("sort");

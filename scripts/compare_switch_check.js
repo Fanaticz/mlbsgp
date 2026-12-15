@@ -102,6 +102,20 @@ const srv = http.createServer((req, res) => {
     ok(await page.$eval('#fetch', e => e.textContent) === 'Fetch all 2', 'and Fetch is "Fetch all 2" (Novig and Kalshi: ProphetX lists no corners, no Polymarket for now)');
     ok(await page.evaluate(() => JSON.parse(localStorage.getItem('bestBoard')).sport) === 'soccer', 'the tab is kept on the device');
 
+    // A name left in the box is not carried to the next sport (Max, 12-15: "Morehead" from CBB hid every NHL play);
+    // a name that finds nothing says so by name, with a link that clears it.
+    await page.fill('#search', 'Morehead');
+    await page.waitForTimeout(700);
+    ok(/No slip for “Morehead” on this tab/.test(await rows()), 'a name that finds nothing is named: ' + JSON.stringify(await rows()));
+    await page.click('#rows .qclear');
+    await page.waitForTimeout(700);
+    ok(await page.$eval('#search', e => e.value) === '' && /Arsenal/.test(await rows()), 'Clear the name: the box empty, the slips back');
+    await page.fill('#search', 'Arsenal');
+    await page.waitForTimeout(300);
+    await page.click('#sport button[data-sport="nhl"]');
+    await page.waitForTimeout(DELAY + 400);
+    ok(await page.$eval('#search', e => e.value) === '' && /Kucherov/.test(await rows()), 'Soccer to NHL: the name is not carried, NHL\'s slips shown');
+
     // On a phone (Max, 12-8, a second recording: "Still jumps. Really bugs me"): the sport tabs and the list don't
     // move on a switch, whatever each sport's header holds, loaded or still loading. NHL's header was a line shorter
     // (the Wife button fit beside it), and NBA's two menus pushed the buttons down a row.

@@ -2572,7 +2572,7 @@ function render() {
     CARDKEYS = []; toolCards(0); ACTS.clear(); SEL = null;
     const best = all[0];
     rowsEl.innerHTML = `<div class="empty">${
-      q ? "No combo for that name." :
+      q ? `No combo for “${esc(document.getElementById("search").value.trim())}” on this tab. <a href="#" class="qclear">Clear the name</a>${plays.length ? ` to see its ${plays.length} play${plays.length === 1 ? "" : "s"}` : ""}.` :
       GROUP() ? (S.scanning ? `Pricing the ${GROUP().n} ${GROUP().sport} boards in one pass, player by player. Plays appear as ${VEN()} answers.` :
         // boards with nothing to price say why, in place of "press Fetch" on a board just fetched
         S.boards.some(b => b.error && b.error.startsWith("Nothing listed yet")) ? esc(S.boards.find(b => b.error && b.error.startsWith("Nothing listed yet")).error) :
@@ -2843,6 +2843,11 @@ async function poll(turn) {
 let SEARCH_T = 0;
 // (drawn a moment after the last letter, not once a letter: fast typing waited on each redraw. Max, 12-12: "Should be instant")
 let TYPE_T = 0;
+// The empty list's "Clear the name" link: the box emptied, the tab's plays drawn again.
+document.getElementById("rows").addEventListener("click", e => {
+  if (!e.target.closest(".qclear")) return;
+  e.preventDefault(); const box = document.getElementById("search"); box.value = ""; box.oninput();
+});
 document.getElementById("search").oninput = () => { clearTimeout(TYPE_T); TYPE_T = setTimeout(render, 120); if (ALL()) { clearTimeout(SEARCH_T); SEARCH_T = setTimeout(poll, 400); } };
 // Auto-scan is switched on the Scanner tab only (Max, 12-4: "we can remove auto scan from individual pages").
 document.getElementById("now").onclick = () => {
@@ -2881,6 +2886,9 @@ const go = league => {
   // A Fetch the server did not take (pressed inside a minute of the board's last pass) is not carried to
   // the next board: it used to start a pass on whichever tab was opened next.
   NOW = STOP = false;
+  // A name searched on one tab is not carried to the next (Max, 12-15, the NHL tab with "Morehead" still in the box,
+  // "No combo for that name" over 14 plays: "Clear out search when you switch tabs"). The All tab too.
+  if (league !== LEAGUE) document.getElementById("search").value = "";
   LEAGUE = league; save(); OPEN.clear(); SHEET.k = null; SEL = null; LAZY.reset(); unstay(); pairOpts(); loadGames(); bookHead();
   allClass(); S = LAST.get(league) || null;
   document.querySelectorAll("#league button").forEach(o => o.classList.toggle("on", o.dataset.league === tabOf(LEAGUE)));

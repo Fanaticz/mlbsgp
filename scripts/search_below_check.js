@@ -106,6 +106,28 @@ const srv = http.createServer((req, res) => {
     await p3.fill('#search', 'Young');
     await p3.waitForTimeout(800);
     ok(await has('old1'), 'searching Young: his game, the 2-hour-old Kelce slip too');
+    // 4. A name left in the box (Max, 12-15: "Morehead" from CBB on the NHL tab, "No combo for that name", while the
+    // tab had 14 plays; "Clear out search when you switch tabs"): the empty list names it and clears it; no tab switch
+    // takes the name along.
+    await p3.fill('#search', 'Morehead');
+    await p3.waitForTimeout(800);
+    const empty = await p3.$eval('#rows', e => e.innerText);
+    ok(/No combo for “Morehead” on this tab/.test(empty) && /Clear the name/.test(empty), 'the empty list names the search: ' + JSON.stringify(empty));
+    await p3.click('#rows .qclear');
+    await p3.waitForTimeout(500);
+    ok(await p3.$eval('#search', e => e.value) === '' && (await p3.$$('.pc')).length > 0, 'Clear the name: the box empty, the plays back');
+    await p3.fill('#search', 'Young');
+    await p3.waitForTimeout(400);
+    await p3.evaluate(() => document.querySelector('#league button[data-league="nhl"]').click());
+    await p3.waitForTimeout(400);
+    ok(await p3.$eval('#search', e => e.value) === '', 'NFL to NHL: the name is not carried');
+    await p3.evaluate(() => document.querySelector('#league button[data-league="all"]').click());
+    await p3.waitForTimeout(400);
+    await p3.fill('#search', 'Young');
+    await p3.waitForTimeout(400);
+    await p3.evaluate(() => document.querySelector('#league button[data-league="nfl"]').click());
+    await p3.waitForTimeout(400);
+    ok(await p3.$eval('#search', e => e.value) === '', 'All to NFL: the name is not carried either');
     ok(!errs.length, 'no page error ' + errs.join(' '));
     await p3.close();
   } finally { await browser.close(); srv.close(); }
