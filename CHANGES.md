@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-15 session (a bet's slip on its card when its price is old, and a line for a bet no slip is)
+
+(Max, 12-15, screenshots of Pikkit's two Wembanyama bets, $300 "Over 13.5 Rebounds · Over 3.5 Blocks" and $200
+"Over 13.5 Reb · Over 29.5 Pts · Over 3.5 Blk", and the Novig NBA tab's Wembanyama card with $500 in on its header and
+neither slip listed: "Missing slip from here")
+
+- A bet's slip was listed under its card's plays only while the board had a price for it from the last hour
+  (`COMPARE_MAX_AGE_H`): an older row was dropped before the cards were made, so the dollars stayed in the header
+  and the slip went nowhere. `nba_scan.html` render: `agedOn` keeps the rows past the age limit that have money on them
+  (`betOnSlip` on Novig and ProphetX, `kbetOn` on the Kalshi tabs), and a card with a play now lists them under its
+  plays, its age in amber and "Rescan first" as any stale slip. Such a row never counts as a play (`play`, `agedSet`) and
+  never makes a card of its own. A search already listed every slip.
+- A bet no slip on the board is (not built, or no row at all) gets a line under its player's card on the Novig and
+  ProphetX tabs: its legs, "Your bet · $200 at +677 · Novig · not on the board now" (`placeBets` now returns those
+  bets, `offLine`, `.offbets`). No fair value or EV there: the board has no price for it; My bets has one.
+- `scripts/novig_bet_slip_check.js`: Wembanyama's card lists his play, then his bet's slip priced 2 h ago, not his
+  other 2 h old slip; his three-leg bet with no row is the one line under the card; Brunson's card has no such line.
+  Fails on the old page (3 fails), passes now.
+
+Checked: `novig_bet_slip_check.js`, `feed_view_check.js`, `game_card_check.js`, `tab_line_cards_check.js`,
+`kalshi_tab_speed_check.js`, `flag_carry_check.js`, `search_below_check.js`, `stay_drop_check.js`,
+`rescan_floor_check.js`, `wide_view_check.js`: all PASS.
+Not checked: Max's live board. Whether Wembanyama's 14+ REB · 4+ BLK and 30+ PTS · 14+ REB · 4+ BLK slips are built
+there at all is not known from here (this environment can't reach the server); either way the bet now shows on the
+card, as its slip or as its own line. Compare is not changed: it still lists a bet's slip only when priced in the
+last hour.
+
 ## 2026-12-15 session (Newest: a dark strip across a slip that grew)
 
 Max, 12-15: "Weird line in middle", then "It's when it added $ to 4 leg": on the Kalshi All tab's Newest feed, the

@@ -186,6 +186,12 @@
   .pc .p2 .pgo { color:var(--pos); }
   .pc .p2 .pov { color:var(--muted); }   /* "$181 over": grey, not red (Max, 12-15: "I don't like the red bar") */
   body.nobets .pc .p2, body.nobets .slip .mine { display:none; }
+  /* a bet of his no slip on the board is now (offLine): its legs over "Your bet · $300 at +442 · Novig" */
+  .offbets { border-top:1px solid var(--line, rgba(127,127,127,.2)); }
+  .offbet { padding:8px 12px; font-size:13px; }
+  .offbet small { display:block; margin-top:2px; font-size:12px; color:var(--muted); }
+  .offbet small b { color:var(--pos); font-weight:700; }
+  body.nobets .offbets { display:none; }
   /* A slip is Compare's row (utils/rows.css; Max, 12-8, screenshots of Compare and the book tabs: "Another example.
      Things just aren't consistent", then "keep it like compare"): bet | fair | the price in a green box | EV, its
      growth under it | bet size | the arrow, one line on every screen, Compare's column names over it on a wide one
@@ -1141,7 +1147,8 @@ function placeBets(head, slips, card) {
   if (isShut(card)) return;
   const name = plain(head.player || ""), who = head.player;
   if (name.length < 5) return;
-  const put = (test, v, x, bk) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[v, Number(x), bk]])); };
+  const off = [];   // this device's notes and the tracker's bets that no slip of the card is (offLine)
+  const put = (test, v, x, bk, b) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[v, Number(x), bk]])); else if (b) off.push([b, v, Number(x), bk]); };
   // the accounts' holdings on him, but one a Kalshi or Polymarket slip of the card holds (its In column says it)
   for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, who)))
     if (!slips.some(c => (c.book === "kalshi" || c.book === "polymarket") && held(c).includes(h)))
@@ -1149,8 +1156,22 @@ function placeBets(head, slips, card) {
   // this device's notes (Novig, Polymarket, ProphetX), but one on a slip's own key (that slip's In column says it)
   const keys = new Set(slips.map(c => c.key));
   for (const b of liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && !keys.has(b.key)))
-    put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, noteBook(b));   // (the book Pikkit found it on, else its board's: utils/fmt.js)
-  for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
+    put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, noteBook(b), b);   // (the book Pikkit found it on, else its board's: utils/fmt.js)
+  for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b);
+  return off;
+}
+// A Novig or ProphetX card's bets that no slip on the board is now (not built, or not priced since the bet): one short line
+// each under the card's slips, its legs, dollars, price and book (Max, 12-15, Wembanyama's $300 and $200 Pikkit bets in
+// his card's header and on no slip: "Missing slip from here"). The board has no price for them, so no fair or EV; My bets
+// prices them.
+function offLine(off, who) {
+  if (!off.length) return "";
+  const n = String(who || "").toLowerCase();
+  const legs = b => { let t = String(window.legText(b.label || "") || b.label || "");
+    if (n) t = t.split(" · ").map(x => x.toLowerCase().startsWith(n + " ") ? x.slice(n.length + 1) : x).join(" · ");
+    return t; };
+  return `<div class="offbets" title="A bet of yours on this name that no slip on the board is now: not built, or not priced since. My bets has its fair value now.">` +
+    off.map(([b, v, x, bk]) => `<div class="offbet"><span>${esc(legs(b))}</span><small>Your bet · <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)} · not on the board now</small></div>`).join("") + `</div>`;
 }
 // Is a bet on this slip itself, read as placeBets puts each bet on a card's slip: a note on its key or of the same
 // legs, a tracker's bet of the same legs, an account's holding. A Novig or ProphetX card lists such a slip under its
@@ -1299,15 +1320,15 @@ function ncard(head, slips, card, below, grp) {
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
   const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: a small green check, utils/fmt.js moneyText)
   const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag });
-  // his bets go on their slips (placeBets), none listed here
-  placeBets(head, every, card);
+  // his bets go on their slips (placeBets), none listed here; one no slip is gets a line of its own under them (offLine)
+  const off = placeBets(head, every, card) || [];
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
-    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo));
+    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) || gameCard(head) ? "" : offLine(off, head.player));
 }
 // A slip's columns, Compare's (Max, 12-8: "Things just aren't consistent", then "keep it like compare"; before, 12-1:
 // redesign the columns to be easier, like Vulture's table): the bet with the r under it, fair, the price in Compare's
@@ -2427,7 +2448,17 @@ function render() {
   const mainOf = g => g.find(c => c.main) ||
     g.filter(c => c.tier === 1).sort((a, b) => Math.abs(a.legs[1].p - 0.5) - Math.abs(b.legs[1].p - 0.5))[0];
   const cards = [], low = [];
-  for (const g of byId.values()) {
+  const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && betOnSlip(c));
+  // A slip with money on it whose price is past the age limit (OLD_H) is still listed under its card's plays, with its age
+  // in amber (Max, 12-15, Wembanyama's card with his two Pikkit bets in the header and neither slip on it: "Missing slip
+  // from here"). Only under a card that has a play now, as a fresh bet slip under Min EV is; an aged slip alone does not
+  // make a card. A search lists every slip already.
+  const agedOn = new Map(), agedSet = new Set();
+  if (!q && (NC() || KNBA()) && S.rows.length > fresh.length) for (const c of S.rows) {
+    if (!(c.at && nowMs / 1000 - c.at > OLD_H * 3600) || (c.starts && c.starts <= nowMs) || slipHidden(HIDDEN, c) || (sday != null && !onSlate(c, sday)) || !money(c)) continue;
+    const k = cardOf(c); (agedOn.get(k) || agedOn.set(k, []).get(k)).push(c); agedSet.add(c);
+  }
+  for (const [gk, g] of byId) {
     // A slip under Min EV with money on it: listed under the card's plays while it has one, to weigh the bet against
     // them, and off the list when the card has none (Max, 12-15: "I don't care to show my plays after I play them", then
     // "Unless [it's] like this. I want to know my play vs these"; from 12-10 it stayed on its card either way). The
@@ -2435,14 +2466,14 @@ function render() {
     // included (Max, 11-28: no need to show negatives).
     // A Min EV set under zero lists them down to it (Max, 12-01: Min EV -10 on All combos, "278 at -10% or
     // better" over one card: "why is just one play showing").
-    const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && betOnSlip(c));
     // A slip held in place by its ↻ (STAY) keeps its place, but one that came back under Min EV comes off the list with its
     // card (Max, 12-13, Isaiah Jackson's card at −6.3% on a Min EV of 3: "I did a rescan and Jackson is still on my board").
     // Only the slip open in a PC's ticket or a phone's page is still listed, so it does not go from under the finger; on
     // Back it goes. (Its page keeps it anyway, SHEET.row.)
     const held = c => stayed(c) && (rk(c) === SHEET.k || (DESK() && rk(c) === SEL));
-    const play = c => pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV)), live = g.some(play);
+    const play = c => !agedSet.has(c) && pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV)), live = g.some(play);
     let shown = g.filter(c => play(c) || (live && money(c)) || held(c));
+    if (live && agedOn.has(gk)) { const ks = new Set(g.map(rk)); shown = shown.concat(agedOn.get(gk).filter(c => !ks.has(rk(c)))); }
     // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
     // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
     // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card
