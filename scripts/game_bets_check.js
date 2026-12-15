@@ -1,0 +1,86 @@
+// Pikkit's bets on a game's lines matched to the boards' slips and to "I bet" flags by their legs (Max, 12-15, his
+// North Texas -12.5 + 1H -7.5 on Novig, flagged on the CFB board and synced from Pikkit as "UNT -12.5 · Spread",
+// "UNT -7.5 · 1st Half Spread": "Not matching"; My bets had it under "Can't price": "no slip on the boards has these
+// legs"). And a player's props flag never joined to a game-line bet at a like price and time (the same night, his
+// Clingan 13+ PTS · 13+ REB flag took that North Texas bet: "Dumb rule"). No server, no network: the functions are read
+// out of server.js and run on Pikkit's rows as readPikkit reads them (betExport.js) and on rows as the CFB board has them.
+//   1. Pikkit's North Texas legs are the board's "1H North Texas -7.5 · North Texas -12.5", in any order; UNT is read as
+//      North Texas though its code is not a start of the name (BUFF is Buffalo's)
+//   2. another number, the other side, or another team is not
+//   3. team totals ("Over 35.5 · Team Total - BUFF"), totals and first-half totals, moneylines, each the right way round
+//   4. the North Texas flag takes Pikkit's bet by its legs though the price is far past 3% (+171 against +263)
+//   5. a game-line flag of another game at the same time and price is not that bet; a props flag never is
+//   6. a note with no row is left to the old rule (game and price)
+//   7. My bets prices the bet off the board's row of its legs (its own book's board first)
+// Expected final line: "GAME BETS CHECKS PASS"
+'use strict';
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..');
+const BE = require(path.join(ROOT, 'betExport.js'));
+const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in server.js: ' + a); return src.slice(i, j); };
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+
+const body = cut('const NV_SOCCER_KINDS', 'const NV_EXPORT_SAME_MS') + cut('const NV_SAME_LG', '// Of the bets a note may be') + cut('function nvExportRow(b)', '// ---- Every scan');
+const BOARDS = new Map();   // the boards, as NV_BOARDS: 'cfb:…' -> { rows }
+const F = new Function('NV_PY_LEAGUE', 'NV_STAT1', 'nvLastName', 'nvBetSig', 'NV_PK_SYNC', 'NV_EXPORT_SAME_MS', 'require', 'NV_BOARDS', 'nvBookOf', 'nvLegSide', 'nvLegText',
+  body + '\nreturn { nvGameSlipSame, nvSameBet, nvExportRow };')(
+  l => l, { points: 'pts', rebounds: 'reb' }, n => String(n || '').toLowerCase().split(/[^a-z]+/).filter(Boolean).pop() || '',
+  b => (b && b.player && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L.stat && Number.isFinite(L.line)) ? b.player + ':' + b.legs.map(L => L.stat + L.line).sort().join(',') : ''),
+  new Set(['novig', 'prophetx']), 3 * 3600 * 1000, p => require(path.join(ROOT, p)), BOARDS,
+  l => (/^kalshi/.test(l) ? 'kalshi' : /^px/.test(l) ? 'prophetx' : 'novig'), L => L.side, L => L.text || '');
+
+// ---- Pikkit's rows (the screenshot of 12-15: "BUFF - UNT · 8:00 PM") ----
+const CFB = 'lg-ncaaf', START = Date.parse('2026-12-16T01:00:00Z'), BETAT = START - 5 * 3600000;
+const hex24 = (t, n) => Math.floor(t / 1000).toString(16).padStart(8, '0') + String(n).padStart(16, '0').slice(-16);
+const pick = (name, a, h) => ({ pick_name: name, pick_context: [{ type: 'string', value: a }, { type: 'string', value: h }, { type: 'time', value: new Date(START).toISOString() }], linking_context: { league: CFB, event: 'ev-' + a + h } });
+const prow = (names, odds, n, a, h) => ({ _id: hex24(BETAT, n), type: 'parlay', institution_id: 'inst-nv', odds, is_sgp: true, status: 'PLACED', amount: 344, profit: null, picks: names.map(p => pick(p, a || 'BUFF', h || 'UNT')) });
+const read = rows => BE.readPikkit(rows, { books: { 'inst-nv': 'Novig' }, leagues: { [CFB]: 'NCAAF' } }).bets;
+const [unt] = read([prow(['UNT -12.5 · Spread', 'UNT -7.5 · 1st Half Spread'], 3.63, 1)]);
+ok(unt && unt.lg === 'cfb' && unt.legs.length === 2 && unt.legs[0].pick === 'UNT -12.5 · Spread' && String(unt.legs[0].codes) === 'BUFF,UNT', 'Pikkit\'s North Texas bet read with its picks\' own words and the game\'s codes');
+
+// ---- the CFB board's rows (Novig's names; "North Texas @ Buffalo") ----
+const NAMES = { 'North Texas': 'North Texas Mean Green', Buffalo: 'Buffalo Bulls' };
+const L = (stat, team, line, side, half) => ({ stat, team, line, side: side || 'over', half: !!half });
+const brow = legs => ({ player: 'North Texas @ Buffalo', team_names: NAMES, legs, starts: START });
+const S = F.nvGameSlipSame;
+const nt = brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -12.5)]);
+ok(S(nt, unt.legs) === true, '1. the board\'s 1H North Texas -7.5 · North Texas -12.5 is Pikkit\'s bet');
+ok(S(brow([L('cover', 'North Texas', -12.5), L('cover', 'North Texas', -7.5, 'over', true)]), unt.legs) === true, '... in either order');
+ok(S(brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -13.5)]), unt.legs) === false, '2. North Texas -13.5 is not');
+ok(S(brow([L('cover', 'Buffalo', 7.5, 'over', true), L('cover', 'Buffalo', 12.5)]), unt.legs) === false, '... nor Buffalo +7.5 · +12.5 (the other side)');
+ok(S(brow([L('cover', 'North Texas', -12.5), L('cover', 'North Texas', -7.5)]), unt.legs) === false, '... nor the full game\'s -7.5 for the first half\'s');
+const [tt] = read([prow(['Over 35.5 · Team Total - BUFF', 'Buffalo +13.5 · Spread'.replace('Buffalo', 'BUFF')], 3.5, 2)]);
+ok(S(brow([L('tt', 'Buffalo', 35.5), L('cover', 'Buffalo', 13.5)]), tt.legs) === true, '3. Over 35.5 · Team Total - BUFF with BUFF +13.5 is Buffalo team total o35.5 · Buffalo +13.5');
+ok(S(brow([L('tt', 'North Texas', 35.5), L('cover', 'Buffalo', 13.5)]), tt.legs) === false, '... not North Texas\'s team total');
+ok(S(brow([L('tt', 'Buffalo', 35.5, 'under'), L('cover', 'Buffalo', 13.5)]), tt.legs) === false, '... nor its Under');
+const [tot] = read([prow(['Over 57.5 · Total', 'Over 28.5 · 1st Half Total', 'UNT · Moneyline'], 4.1, 3)]);
+ok(S(brow([L('tot', null, 57.5), L('tot', null, 28.5, 'over', true), L('ml', 'North Texas', 0)]), tot.legs) === true, '... o57.5 · 1H o28.5 · North Texas ML');
+ok(S(brow([L('tot', null, 57.5), L('tot', null, 28.5, 'over', true), L('ml', 'Buffalo', 0)]), tot.legs) === false, '... not with Buffalo ML');
+ok(S(brow([L('tot', null, 57.5, 'under'), L('tot', null, 28.5, 'over', true), L('ml', 'North Texas', 0)]), tot.legs) === false, '... nor with u57.5');
+
+// ---- notes (the ledger's "I bet" flags) against Pikkit's bet ----
+const SB = F.nvSameBet;
+const flag = o => Object.assign({ id: 'n:f', book: 'novig', via: 'note', board: 'cfb', lg: 'cfb', at: BETAT - 10 * 60000, stake: 0, flag: true, x: 2.71, player: 'North Texas @ Buffalo', starts: START,
+  legs: nt.legs.map(x => ({ stat: x.stat, line: x.line, side: x.side })), row: nt }, o);
+ok(SB(flag(), unt) === true && SB(unt, flag()) === true, '4. the North Texas flag (2.71x) takes Pikkit\'s bet (3.63x) by its legs, either way round');
+const other = brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -13.5)]);
+ok(SB(flag({ x: 3.63, row: other }), unt) === false, '5. a flag of North Texas -13.5 at the same price and time is not that bet');
+const cbbRow = { player: 'UNC @ Clemson', team_names: {}, legs: [L('cover', 'UNC', 1.5), L('tot', null, 150.5)], starts: START };
+ok(SB(flag({ lg: 'cbb', board: 'cbb', x: 3.63, row: cbbRow }), unt) === false, '... nor a CBB game\'s flag at its price and time');
+const clingan = { id: 'n:c', book: 'novig', via: 'note', board: 'nba', lg: 'nba', at: BETAT, stake: 0, flag: true, x: 3.66, player: 'Donovan Clingan', starts: START + 2 * 3600000 + 5 * 60000,
+  legs: [{ stat: 'pts', line: 12.5, side: 'over' }, { stat: 'reb', line: 12.5, side: 'over' }] };
+ok(SB(clingan, unt) === false, '... nor a player\'s props flag (Clingan 3.66x, two hours later: the 12-15 join)');
+ok(SB(flag({ row: null, x: 3.6 }), unt) === true && SB(flag({ row: null, x: 2.71 }), unt) === false, '6. a note with no row: the old rule (the price within 3%)');
+
+// ---- My bets: Pikkit's bet priced off the board's row of its legs ("Can't price" before) ----
+BOARDS.set('cfb:novig', { rows: new Map([['a', Object.assign({ key: 'a', at: 1 }, brow([L('cover', 'North Texas', -7.5, 'over', true), L('cover', 'North Texas', -13.5)]))], ['b', Object.assign({ key: 'b', at: 1 }, nt)]]) });
+BOARDS.set('kalshicfb:x', { rows: new Map([['c', Object.assign({ key: 'c', at: 9 }, nt)]]) });
+const ex = Object.assign({}, unt, { at: BETAT, starts: START });
+const hit = F.nvExportRow(ex);
+ok(hit && hit.row && hit.row.key === 'b' && hit.league === 'cfb', '7. My bets finds the Novig CFB board\'s row of the bet\'s legs, its own book\'s first (' + (hit ? hit.league + ' ' + hit.row.key : 'none') + ')');
+ok(!F.nvExportRow(Object.assign({}, ex, { starts: START + 5 * 3600000 })), '... and not a row of another start');
+
+console.log(fails ? fails + ' GAME BETS CHECK(S) FAILED' : 'GAME BETS CHECKS PASS');
+process.exit(fails ? 1 : 0);

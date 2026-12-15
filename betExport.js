@@ -208,6 +208,12 @@ function pikkitWords(p) {
   const teams = ctx.filter(c => c && c.type === 'string' && /^[A-Z][A-Z0-9]{1,3}$/.test(clean(c.value))).map(c => clean(c.value));
   return teams.length >= 2 ? name + ' ' + teams[0] + ' @ ' + teams[1] : name;
 }
+// The two team codes Pikkit gives a pick's game ("BUFF", "UNT"), in its order, or undefined.
+function pikkitCodes(p) {
+  const ctx = Array.isArray(p && p.pick_context) ? p.pick_context : [];
+  const teams = ctx.filter(c => c && c.type === 'string' && /^[A-Z][A-Z0-9]{1,3}$/.test(clean(c.value))).map(c => clean(c.value));
+  return teams.length >= 2 ? teams.slice(0, 2) : undefined;
+}
 function pikkitStart(p) {
   const t = (Array.isArray(p && p.pick_context) ? p.pick_context : []).find(c => c && c.type === 'time');
   const ms = t ? Date.parse(t.value) : NaN;
@@ -272,7 +278,10 @@ function readPikkit(rows, opts) {
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
       // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
       player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
-      legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
+      // (pick, codes: a game line's own words and its game's two codes, as Pikkit has them, "UNT -12.5 · Spread" and
+      // BUFF, UNT: the server matches a game-line bet to a board's slip by them, server.js nvGameLegs)
+      legs: legs.map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined,
+        pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]) })),
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
       dummy,

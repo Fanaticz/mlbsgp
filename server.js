@@ -3990,7 +3990,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     // has not been sent yet, the file's bet with its legs (which is then not listed a second time, below).
     let truth = led && led.xid ? led : null;
     if (!truth && kalshiOk && !onK) {
-      const me = Object.assign({ book: nvBookOf(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(b.row));
+      const me = Object.assign({ book: nvBookOf(String(b.board || '')), lg: NV_PY_LEAGUE(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(b.row));
       truth = Object.values(nvLb().ledger).filter(o => o.via === 'export' && !o.res && !fromFile.has(o) && nvSameBet(me, o)).sort((p, q) => Math.abs(p.at - me.at) - Math.abs(q.at - me.at))[0] || null;
       if (truth) fromFile.add(truth);
     }
@@ -4560,6 +4560,81 @@ function nvNamesPlayer(bet, players) {
     .flatMap(n => n.split(' + ')).map(n => nvFlatName(n).split(' ')).filter(w => w.length && w[0]);
   return want.some(w => have.some(h => h.includes(w)));
 }
+// ---- A slip of a game's lines, known by its legs (Max, 12-15, his North Texas -12.5 + 1H -7.5 flag and Pikkit's
+// "UNT -12.5 · Spread", "UNT -7.5 · 1st Half Spread": "Not matching"). Before, such a bet was matched to a note only by
+// its game's start and a price within 3% (the flag's 3.66x against Pikkit's +263 missed) and to no board's slip at
+// all, so it sat under "Can't price". A board's leg and Pikkit's are each read as kind|team|line ("cov|North Texas|12.5",
+// "h1tot||28.5", "tt|Buffalo|35.5", "ml|Buffalo" for the home side; "~n" on a line's other side). Pikkit names the
+// teams by its own codes (UNT, BUFF); each is matched to the row's two teams by its name where the code reads as one
+// ("BUFF" Buffalo), else both ways round are tried.
+const NV_GAME_LG = new Set(['nba', 'nhl', 'cbb', 'cfb']);
+function nvRowGame(row) {
+  const m = row && Array.isArray(row.legs) && row.legs.length ? String(row.player || '').match(/^(.+?) @ (.+)$/) : null;
+  if (!m) return null;
+  const away = m[1].trim(), home = m[2].trim(), full = row.team_names && typeof row.team_names === 'object' ? row.team_names : {};
+  return { away, home, names: { [away]: [away, full[away]].filter(Boolean), [home]: [home, full[home]].filter(Boolean) } };
+}
+function nvRowGameLeg(G, L) {
+  if (!L) return null;
+  const st = String(L.stat || ''), h = L.half ? 'h1' : '', ln = Number(L.line), under = L.side === 'under' || L.yes === false;
+  const other = t => (t === G.away ? G.home : G.away);
+  if ((st === 'tot' || st === 'over' || st === 'total') && Number.isFinite(ln)) return h + 'tot||' + Math.abs(ln) + (under ? '~n' : '');
+  if (!L.team || ![G.away, G.home].includes(L.team)) return null;
+  if (st === 'tt' && Number.isFinite(ln)) return h + 'tt|' + L.team + '|' + Math.abs(ln) + (under ? '~n' : '');
+  let k = null, no = false;
+  if ((st === 'cover' || st === 'spr') && Number.isFinite(ln) && ln !== 0) { if (ln < 0) k = h + 'cov|' + L.team + '|' + (-ln); else { k = h + 'cov|' + other(L.team) + '|' + ln; no = true; } }
+  else if (st === 'ml' || st === 'win') { k = h + 'ml|' + G.home; no = L.team !== G.home; }
+  return k ? k + ((no !== under) ? '~n' : '') : null;
+}
+function nvPkGameLeg(L) {
+  const t = String((L && L.pick) || '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const h = /\b(1st half|first half|1h)\b/i.test(t) ? 'h1' : '';
+  let m;
+  if ((m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\bteam total\b\s*-?\s*([A-Z][A-Z0-9&]{1,5})\s*$/i))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
+  if (!/team total/i.test(t) && (m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\btotal\b/i))) return { k: h + 'tot', ln: Number(m[2]), no: /^u/i.test(m[1]) };
+  if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s+([+-]\d+(?:\.\d+)?)\s*·.*\b(spread|handicap)\b/i))) return { k: h + 'cov', code: m[1].toUpperCase(), ln: Number(m[2]) };
+  if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s*·.*\b(moneyline|winner)\b/i))) return { k: h + 'ml', code: m[1].toUpperCase() };
+  return null;
+}
+// Whether a book's code reads as a team's name: its start ("BUFF", "FRES"), or its words' first letters.
+function nvCodeIs(code, names) {
+  const c = String(code || '').toLowerCase();
+  return !!c && (names || []).some(n => { const w = require('./lineKey').cnorm(n).trim().split(' ').filter(Boolean); return w.length && (w.join('').startsWith(c) || w.map(x => x[0]).join('') === c); });
+}
+// true / false where a board row of a game's lines and Pikkit's legs can both be read, else null.
+function nvGameSlipSame(row, legs) {
+  const G = nvRowGame(row);
+  if (!G || !Array.isArray(legs) || !legs.length) return null;
+  const rk = row.legs.map(L => nvRowGameLeg(G, L)), pk = legs.map(nvPkGameLeg);
+  if (rk.includes(null) || pk.includes(null)) return null;
+  if (rk.length !== pk.length) return false;
+  const codes = (legs.find(L => Array.isArray(L.codes) && L.codes.length === 2) || {}).codes;
+  const ways = codes ? [[codes[0], codes[1]], [codes[1], codes[0]]].map(([a, h]) => ({ [a]: G.away, [h]: G.home }))
+    .filter(M => !Object.entries(M).some(([c, t]) => !nvCodeIs(c, G.names[t]) && nvCodeIs(c, G.names[t === G.away ? G.home : G.away]))) : [{}];
+  const want = rk.slice().sort().join(',');
+  for (const M of ways) {
+    const got = pk.map(P => {
+      if (P.k.endsWith('tot')) return P.k + '||' + P.ln + (P.no ? '~n' : '');
+      const t = M[P.code];
+      if (!t) return null;
+      if (P.k.endsWith('tt')) return P.k + '|' + t + '|' + P.ln + (P.no ? '~n' : '');
+      if (P.k.endsWith('cov')) return !(P.ln !== 0) ? null : P.ln < 0 ? P.k + '|' + t + '|' + (-P.ln) : P.k + '|' + (t === G.away ? G.home : G.away) + '|' + P.ln + '~n';
+      return P.k + '|' + G.home + (t === G.home ? '' : '~n');
+    });
+    if (!got.includes(null) && got.sort().join(',') === want) return true;
+  }
+  return false;
+}
+// A note (its row) and Pikkit's bet (its legs' own words): the same slip of a game's lines or not, else null.
+function nvGameSame(a, b) {
+  for (const [n, e] of [[a, b], [b, a]]) {
+    if (!n || !e || !n.row || !Array.isArray(e.legs) || !e.legs.length || !e.legs.every(L => L && L.pick)) continue;
+    const r = nvGameSlipSame(n.row, e.legs);
+    if (r !== null) return r;
+  }
+  return null;
+}
 const nvFlagCross = (a, b) => (a.flag && !b.flag && NV_PK_SYNC.has(b.book)) || (b.flag && !a.flag && NV_PK_SYNC.has(a.book));
 function nvSameBet(a, b) {
   if (!a || !b) return false;
@@ -4570,6 +4645,10 @@ function nvSameBet(a, b) {
   const so = nvIsSoccer(a) && nvIsSoccer(b) ? nvSoccerSame(a, b) : null;
   if (so !== null) return so && when() && !(a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) > NV_EXPORT_SAME_MS);
   const sa = nvBetSig(a), sb = nvBetSig(b);
+  // a slip of a game's lines, by its legs where both can be read (nvGameSame), as a player's props are by theirs
+  // (a board's game slip has a "sig" too, its player being "North Texas @ Buffalo": Pikkit's copy has none)
+  const gs = !(NV_SAME_LG.has(a.lg) && NV_SAME_LG.has(b.lg) && a.lg !== b.lg) ? nvGameSame(a, b) : null;
+  if (gs !== null) return gs && when();
   if (cross && !(sa && sb)) return false;   // (another book's bet is known by its legs only, never by game and price)
   if (sa && sb) return sa === sb && when();
   // Two sports are never one bet (Max, 12-15, his Clingan 13+ PTS · 13+ REB flag at 3.66x took his $344 North Texas
@@ -4577,7 +4656,8 @@ function nvSameBet(a, b) {
   if (NV_SAME_LG.has(a.lg) && NV_SAME_LG.has(b.lg) && a.lg !== b.lg) return false;
   // A player's props on one side (its legs read) and legs that can't be read on the other: the other must name him
   // (its player, or a leg's: Pikkit's "who"), as a star + line slip's prop leg does. A game's lines alone never.
-  if (sa || sb) { const [p, q] = sa ? [a, b] : [b, a]; if (!nvNamesPlayer(q, p.player)) return false; }
+  // (A board's game slip, "North Texas @ Buffalo", reads as a sig too: left to the rule below where nvGameSame can't tell.)
+  if (sa || sb) { const [p, q] = sa ? [a, b] : [b, a]; if (!/ @ | v /.test(String(p.player || '')) && !nvNamesPlayer(q, p.player)) return false; }
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
@@ -4661,6 +4741,9 @@ function nvExportRow(b) {
     const ps = nvPairSig(b);
     return ps ? nvExportRowBy(b, l => NV_PY_LEAGUE(l) === 'nhl', row => nvPairSig(row) === ps) : null;
   }
+  // a slip of a game's lines (Max, 12-15, North Texas -12.5 + 1H -7.5 under "Can't price"): a board's row of the same lines
+  if (b && NV_GAME_LG.has(b.lg) && !b.player && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L && L.pick))
+    return nvExportRowBy(b, l => NV_PY_LEAGUE(l) === b.lg, row => nvGameSlipSame(row, b.legs) === true);
   const sig = nvBetSig(b), nfl = sig.startsWith('nfl:');
   if (!sig || (b.lg !== 'nba' && !nfl) || (!nfl && String(b.player).includes(' + '))) return null;
   let best = null;

@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-15 session (My bets: game-line bets matched by their legs)
+
+(Max, 12-15, after the Clingan fix: his North Texas -12.5 + 1H -7.5 on Novig, $344 at +263, sat under My bets' "Can't
+price" ("Synced from Pikkit, and not priced: no slip on the boards has these legs") and its flag on the Novig CFB tab
+was not joined to it: "Not matching")
+
+- Why: a bet on a game's lines had no way to be known by its legs. Pikkit words them its own way ("UNT -12.5 · Spread",
+  "UNT -7.5 · 1st Half Spread", "Over 35.5 · Team Total - BUFF") with its own team codes, and `betExport.legOf` lost
+  some of it (a team total's team, a first half's total). So a flag was joined to such a bet only by the game's start
+  and a price within 3% (the flag's +171 against Pikkit's +263 missed), and `nvExportRow` found no board row for it.
+  Also, the Clingan fix earlier today would have stopped every college game-line flag from joining: a board's game
+  slip reads as a player's slip to `nvBetSig` (its player is "North Texas @ Buffalo").
+- `betExport.js readPikkit`: each game-line leg keeps Pikkit's own words (`pick`) and the game's two codes
+  (`codes`, `pikkitCodes`).
+- `server.js`: `nvRowGameLeg` reads a board's leg and `nvPkGameLeg` Pikkit's as kind|team|line ("cov|North Texas|12.5",
+  "h1tot||28.5", "tt|Buffalo|35.5", "ml|<home>", "~n" for a line's other side). `nvGameSlipSame` says whether a board
+  row of a game's lines is Pikkit's bet: Pikkit's codes are matched to the row's teams by name where a code reads as
+  one ("BUFF" Buffalo), else both ways round are tried. NBA, NHL, CBB, CFB (`NV_GAME_LG`); NFL and soccer keep their own.
+  - `nvSameBet` asks it first (`nvGameSame`: a note's row against Pikkit's legs): the same legs are the same bet at any
+    price; other legs never are. Where it can't tell (no row on the note, words it can't read), the old rule stands.
+    The one-sided "props must be named" rule of this morning now leaves a board's game slip to the old rule.
+  - `nvExportRow`: a game-line bet takes a board row of the same legs on its game (its own book's board first), so My
+    bets prices it.
+  - The open-bets device path gives its note `lg`, so the sport check holds there too.
+- Takes effect at the next Pikkit sync (My bets' refresh): the bet is read again with its picks' words, and its flag
+  joins it.
+- Checked: new `node scripts/game_bets_check.js` (Pikkit's North Texas legs against the board's rows, either order;
+  another number, side, half or team not; team totals, totals, first-half totals, moneylines; the flag joined at +171
+  against +263; a -13.5 flag, a CBB flag and the Clingan props flag at the same price and time not; a note with no row
+  on the old rule; My bets' board row found, Novig's first, not another start's). Also `pikkit_sync_check.js`,
+  `soccer_bets_check.js`, `bet_books_e2e.js`, `notes_sync_check.js`, `flag_carry_check.js`, `pk_game_lines_check.js`,
+  `line_key_check.js`: all pass.
+- Not checked: Pikkit's live wording of every market (only the ones in Max's screenshots: spread, 1st half spread,
+  team total, total); the live ledger. A pick worded otherwise is left to the old rule.
+
 ## 2026-12-15 session (Newest: "$160 on other slips" on a line of its own)
 
 Max, 12-15: "$160 other slips doesn't stand out" (grey-white, inside the small line with "new 47m ago"). It is now a
