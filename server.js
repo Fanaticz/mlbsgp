@@ -2030,7 +2030,7 @@ const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3, kalshisoccer: 48 * 3600e3, tennis:
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
 // NFL limits are too small earlier): a game starting after tomorrow's
 // midnight gets its QB 2+ passing TDs + teammate TD slip and nothing else.
-// Fetch still prices everything.
+// A Fetch prices everything, unless Novig's Auto-scan runs the board (nvFetchWindow, 12-15).
 const NV_CYCLE_DAY_BEFORE = ['nfl'];
 // Pause between two Auto-scan passes. It was a minute; Novig's quote limit (one a second an IP, novig.gate) is what
 // sets a pass's pace, and a minute between passes was a minute of that limit unused, five or six a round of the boards
@@ -2194,6 +2194,26 @@ function nvWindowTurn(n, turn) {
   for (let k = 1; k < n; k++) seq.push(0, k);
   return seq[((turn % seq.length) + seq.length) % seq.length];
 }
+// A Novig board's Auto-scan window: the games starting before this (ms; 0: every listed game). games: Novig's open
+// games ({ starts }), null when not read.
+function nvCycleWindow(league, tz, games, now) {
+  const first = games ? games.find(g => g.starts > now) || games[0] : null;
+  return NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, tz, Math.max(now, first ? first.starts : 0));
+}
+// A Fetch on a Novig board while Novig's Auto-scan runs that board prices Auto-scan's window, not every listed game
+// (Max, 12-15, picked "Fetch prices today only": a Fetch on CBB at 1:10 PM ET priced every listed CBB game, 3,952
+// slips, about 70 minutes at Novig's one quote a second, and Auto-scan waited behind it: NBA went 83 minutes
+// unpriced). cb(before, full) as startNovigScan takes them; (0, 0), the whole board as before, with Auto-scan off for
+// it, a game picked, or Novig's games not read. Checked by scripts/novig_near_check.js.
+function nvFetchWindow(league, events, cb) {
+  if (events.length || !nvCycleBoards().includes(league)) return cb(0, 0);
+  const tz = NV_AUTO.tz;
+  nvGames(NV_PY_LEAGUE(league), games => {
+    if (!games || !games.length) return cb(0, 0);
+    const now = Date.now();
+    cb(nvCycleWindow(league, tz, games, now), NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(tz, now) + 86400000 : 0);
+  });
+}
 function nvCycleTick(first) {
   nvResume();
   if (!nvAnyAuto()) return;
@@ -2222,8 +2242,7 @@ function nvCycleTick(first) {
     // No open game at all: the board rests like one just priced. Novig not
     // read: today's games, as before.
     if (games && !games.length) { B.idle = Date.now(); B.rest = false; return; }
-    const now2 = Date.now(), first = games ? games.find(g => g.starts > now2) || games[0] : null;
-    const end = NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(now2, first ? first.starts : 0));
+    const now2 = Date.now(), end = nvCycleWindow(league, C.tz, games, now2);
     // Sunday morning: one NFL kickoff window a pass (nvKickWindows, nvWindowTurn). B.sunTurn counts them.
     if (league === 'nfl' && sun && games && nvSundayMorning(C.tz, now2)) {
       const wins = nvKickWindows(games, now2, nvDayEnd(C.tz, now2));
@@ -2617,7 +2636,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
   if (req.query.now === '1' && !RUN && (B.stopped || other || NV_ONE_NBA.includes(league) || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) {
     // A Kalshi or Polymarket board (Kalshi CBB, NHL, ...) is split between the group's pooled keys, as a group tab is.
     if (nvKalshi(league) && !events.length) startKalshiGroup(league, wide, false, { by: acct && KA.count() ? acct : null });
-    else startNovigScan(league, wide, events, false, 0, 0, { by: acct && KA.count() ? acct : null });
+    else if (nvOwnSlot(league)) startNovigScan(league, wide, events, false, 0, 0, { by: acct && KA.count() ? acct : null });
+    else nvFetchWindow(league, events, (before, full) => startNovigScan(league, wide, events, false, before, full, { by: acct && KA.count() ? acct : null }));
   }
   // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;

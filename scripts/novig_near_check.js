@@ -55,5 +55,23 @@ ok(B.farAt === NOW - 11 * 60e3 && !B.farTry, 'a whole pass run to its end counts
 B = { farAt: NOW - 30 * 60e3, farTry: 0 };
 nvFarEnd(B, true);
 ok(B.farAt === NOW - 30 * 60e3, 'a near pass run to its end leaves the last whole pass alone');
+// A Fetch while Novig's Auto-scan runs the board prices Auto-scan's window (Max, 12-15, picked "Fetch prices today only").
+{
+  const grab = name => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const DAYEND = NOW + 4 * H, GAMES = { cbb: g(1, 5, 30), cfb: g(1, 30), nfl: g(20, 70) };
+  const mk = new Function('env', `const { NV_CYCLE_OPEN, NV_CYCLE_DAY_BEFORE, nvCycleEnd, nvDayEnd, nvCycleBoards, NV_AUTO, nvGames, NV_PY_LEAGUE } = env; const Date = { now: () => env.now };
+    ${grab('nvCycleWindow')}${grab('nvFetchWindow')} return nvFetchWindow;`);
+  let on = ['cbb', 'cfb', 'nfl', 'nhl'];
+  const env = { now: NOW, NV_CYCLE_OPEN: ['cfb'], NV_CYCLE_DAY_BEFORE: ['nfl'], nvCycleEnd: (l, tz, t) => (l === 'nfl' ? DAYEND + 5 * 86400000 : t < DAYEND ? DAYEND : DAYEND + 86400000),
+    nvDayEnd: () => DAYEND, nvCycleBoards: () => on, NV_AUTO: { tz: 'America/New_York' }, nvGames: (lg, cb) => cb(GAMES[lg] || null), NV_PY_LEAGUE: l => l };
+  const fw = mk(env), run = (l, ev) => { let r; fw(l, ev || [], (b, f) => { r = [b, f]; }); return r; };
+  ok(run('cbb')[0] === DAYEND, "Fetch on CBB with Auto-scan on: today's games only");
+  ok(run('cbb', ['abc'])[0] === 0, 'a game picked: that game, no window');
+  ok(run('cfb')[0] === 0, 'CFB (open window): every game, as Auto-scan does');
+  ok(run('nfl')[0] === DAYEND + 5 * 86400000 && run('nfl')[1] === DAYEND + 86400000, "NFL: Auto-scan's week, one slip a game after tomorrow");
+  ok(run('nhl')[0] === 0, "Novig's games not read: the whole board");
+  on = ['nfl'];
+  ok(run('cbb')[0] === 0, 'Auto-scan off for CBB: the whole board, as before');
+}
 console.log(fails ? `${fails} NOVIG NEAR CHECK(S) FAILED` : 'ALL NOVIG NEAR CHECKS PASS');
 process.exit(fails ? 1 : 0);

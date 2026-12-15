@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-15 session (a Novig Fetch prices Auto-scan's window while it runs)
+
+Max, 12-15, picked "Fetch prices today only" on: "Change how a Novig Fetch works while Auto-scan is on?" A Fetch on
+CBB at 1:10 PM ET priced every listed CBB game (3,952 slips, about 70 minutes at Novig's one quote a second), and
+Auto-scan waited behind it: NBA went 83 minutes unpriced.
+
+- `server.js nvFetchWindow`: a Fetch on a Novig board that Novig's Auto-scan runs prices Auto-scan's whole window
+  (`nvCycleWindow`, the end the tick worked out before, now shared): today's games for NBA, CBB and NHL (the next day's
+  once today's have started), the NFL's week with one slip a game after tomorrow, CFB every game, soccer 48 hours.
+  With Auto-scan off for the board, a game picked, or Novig's games not read, a Fetch prices the whole board as before.
+  Kalshi, Polymarket and ProphetX boards are unchanged.
+- A Fetch reads Novig's games first (kept 2 minutes, `nvGames`); when they are not kept, the pass starts a few seconds
+  after the press.
+
+Checked: `node scripts/novig_near_check.js` (six new cases on nvFetchWindow), `node scripts/sunday_windows_check.js`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/fetch_pm_check.js`, `node scripts/rescan_game_check.js`, `node --check server.js`.
+Not checked: a live Fetch on Railway.
+
 ## 2026-12-15 session (a wide tab's board age: the newer pass)
 
 Max, 12-15, 1:17 PM ET, the Scanner saying NBA 83m ago and his Novig NBA tab (Wide books ticked) saying "NBA 7h":
