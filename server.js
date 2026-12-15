@@ -4547,6 +4547,17 @@ const NV_EXPORT_SAME_MS = 3 * 3600 * 1000;
 // A flag is the slip's, not a book's (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when Pikkit
 // sync comes through, match it"): a flagged note (an "I bet" with no dollars) is the bet of a book Pikkit's sync keeps
 // (NV_PK_SYNC) whatever board it was pressed on, by its legs alone. With no flag, the books must be the same.
+const NV_SAME_LG = new Set(['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer', 'tennis', 'mlb', 'wnba']);
+// Whether a bet names any of these players (one, or "A + B"): its own player, or a leg's player (Pikkit's legs: who).
+// By last name, as the books word a name their own way ("P.J. Washington", "PJ Washington Jr.").
+function nvNamesPlayer(bet, players) {
+  const last = n => nvFlatName(n).split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)$/.test(w)).slice(-1)[0] || '';
+  const want = String(players || '').split(' + ').map(last).filter(Boolean);
+  if (!want.length || !bet) return false;
+  const have = [String(bet.player || ''), ...(Array.isArray(bet.legs) ? bet.legs.map(L => String((L && L.who) || '')) : [])]
+    .flatMap(n => n.split(' + ')).map(n => nvFlatName(n).split(' ')).filter(w => w.length && w[0]);
+  return want.some(w => have.some(h => h.includes(w)));
+}
 const nvFlagCross = (a, b) => (a.flag && !b.flag && NV_PK_SYNC.has(b.book)) || (b.flag && !a.flag && NV_PK_SYNC.has(a.book));
 function nvSameBet(a, b) {
   if (!a || !b) return false;
@@ -4559,6 +4570,12 @@ function nvSameBet(a, b) {
   const sa = nvBetSig(a), sb = nvBetSig(b);
   if (cross && !(sa && sb)) return false;   // (another book's bet is known by its legs only, never by game and price)
   if (sa && sb) return sa === sb && when();
+  // Two sports are never one bet (Max, 12-15, his Clingan 13+ PTS · 13+ REB flag at 3.66x took his $344 North Texas
+  // -12.5 + 1H -7.5 at +263 from Pikkit: the games two hours apart, the prices within 3%: "Why 2 of these").
+  if (NV_SAME_LG.has(a.lg) && NV_SAME_LG.has(b.lg) && a.lg !== b.lg) return false;
+  // A player's props on one side (its legs read) and legs that can't be read on the other: the other must name him
+  // (its player, or a leg's: Pikkit's "who"), as a star + line slip's prop leg does. A game's lines alone never.
+  if (sa || sb) { const [p, q] = sa ? [a, b] : [b, a]; if (!nvNamesPlayer(q, p.player)) return false; }
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
@@ -4614,6 +4631,15 @@ function nvExportOnto(note, e) {
   if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = (changed ? changed + '+' : '') + 'got'; }
   if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && (note.xAll || x) > 1 ? Math.round(e.stake * ((note.xAll || x) - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
   return changed;
+}
+// Undo nvExportOnto: the note back to what it was noted at, with no bet of the file's numbers on it.
+function nvNoteUnjoin(note) {
+  const n = note.noted || {};
+  note.stake = Number(n.stake) || 0; note.x = n.x > 1 ? n.x : null; if (n.book) note.book = n.book;
+  for (const k of ['xid', 'noted', 'dummy', 'xAll', 'dummyX', 'closeX']) delete note[k];
+  if (note.gotSrc === 'pikkit') { delete note.got; delete note.gotSrc; }
+  if (note.graded === 'export') { for (const k of ['res', 'pnl', 'settled', 'graded']) delete note[k]; }
+  console.log('[ledger] note ' + note.id + ' (' + [note.player, note.label].filter(Boolean).join(' · ') + ') let go of a Pikkit bet that was not its own');
 }
 function nvLedgerNoteOfExport(note) {
   if (!note || note.xid) return;
@@ -4808,7 +4834,12 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     const sp = span[e.book] || (span[e.book] = [e.at, e.at]); sp[1] = e.at;
     out.books[e.book] = (out.books[e.book] || 0) + 1;
     if (e.open) out.open++;
-    const had = byXid.get(e.xid);
+    let had = byXid.get(e.xid);
+    // A note joined to this bet by a rule since found too loose (nvSameBet; Max, 12-15: his Clingan flag held his North
+    // Texas bet): let go of it, put back as it was noted, and the bet read again as new (the note finds its own below).
+    if (had && had.via === 'note' && had.noted && !nvSameBet(Object.assign({}, had, had.noted), e)) {
+      nvNoteUnjoin(had); byXid.delete(e.xid); notes.add(had); had = null; out.unjoined = (out.unjoined || 0) + 1;
+    }
     if (had) {
       // The bet again. The file is the record (Max, 12-2: "Sometimes I round on the bot. So make this the source
       // of truth always"): a bet of the file, or a note known as one, follows the file's numbers at every read.
@@ -4849,10 +4880,10 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   for (const b of Object.values(nvLb().ledger)) if (nvExportAttach(b)) out.slips++;
   if (nvExportBoards()) out.boards = true;
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
-  if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards) nvLedgerSave();
+  if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards || out.unjoined) nvLedgerSave();
   nvLb().review.at = 0;   // the Open bets page prices the new list, not the last minute's
   console.log('[ledger] ' + (pre ? 'Pikkit' : 'export file') + ' read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date' + (out.why ? ' (' + Object.entries(out.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ', ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
-    out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
+    out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read' + (out.unjoined ? ', ' + out.unjoined + ' let go of a note not theirs' : ''));
   return out;
 }
 const nvNovigPaid = x => { const q = 1 / x; return Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000; };   // a Novig parlay's quote, after its parlay fee (as nvLedgerImport)

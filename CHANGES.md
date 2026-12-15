@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-15 session (My bets: a Clingan flag took a North Texas bet)
+
+(Max, 12-15, My bets showing two Donovan Clingan 13+ PTS · 13+ REB bets, $250 from Pikkit and $344 at +266: "Why 2
+of these"; Pikkit had one Clingan bet, $250 at +268, and the $344 was his North Texas -12.5 + 1H -7.5 at +263: "Also
+didn't match", "Dumb rule")
+
+- Why: `server.js nvSameBet` joins a note to Pikkit's bet by its legs where both legs can be read (a player's props),
+  and where either can't (game lines) by the game alone: start times within 3 hours, made within 6 hours, price within
+  3% before or after Novig's fee. The Clingan flag's legs could be read and North Texas's could not, so the second rule
+  ran: Clingan at 10:05 PM and North Texas at 8:00 PM were within 3 hours, and the flag's 3.66x was within 3% of
+  Pikkit's 3.63x. The flag took North Texas's $344 and xid; Clingan's own $250 stayed apart as a second bet, and North
+  Texas's flag found no bet.
+- Now (`nvSameBet`): two bets in different sports are never one (`NV_SAME_LG`, where both name one). And where one
+  side's legs are a player's props and the other's can't be read, the other must name that player, as its player or a
+  leg's (`nvNamesPlayer`, by last name; a star + line slip's prop leg does). Game lines alone never match a props note.
+- A join the old rule made is let go at the next Pikkit sync (`nvLedgerImport`, `nvNoteUnjoin`): a note whose Pikkit
+  bet no longer passes `nvSameBet` (checked at the note's own noted price and book) goes back to what it was noted at
+  (a flag at $0), loses Pikkit's numbers, and the bet is read again as new. The note then finds its own bet in the same
+  sync. The log says "let go of a Pikkit bet that was not its own". Max's Clingan flag will take his $250 Clingan bet;
+  North Texas goes back to its own flag.
+- Checked: `node scripts/pikkit_sync_check.js` with a new case 9 (a Clingan flag, Pikkit's $250 Clingan bet and $344
+  North Texas bet as above: a fresh sync joins Clingan to Clingan and leaves North Texas its own; the ledger as the bad
+  join left it is put right at the next sync). Case 9 fails on the old `server.js` (6 fails) and passes now. Also
+  `node scripts/bet_books_e2e.js`, `node scripts/soccer_bets_check.js`, `node scripts/notes_sync_check.js`,
+  `node scripts/flag_carry_check.js`: all pass.
+- Not checked: the live ledger. The repair runs at the next Pikkit sync (My bets' refresh button).
+- Left as it was: a joined note keeps the price its board showed (3.66x for the Clingan flag), not Pikkit's quote less
+  Novig's fee (Pikkit's +268 is 3.43x after the fee).
+
 ## 2026-12-15 session (the Novig tab lists a bet's slip however the bet came in)
 
 (Max, 12-15, the Novig CBB tab, North Carolina @ NC State with $405 in on the header and one +7.6% play listed:

@@ -13,6 +13,9 @@
 //   6. "I bet" notes (Max, 12-5: "after 24 hours it can't find a match, you can delete it"): one Pikkit has is
 //      matched; one Pikkit never had, made 30 h ago, is let go and not brought back when the device sends it again;
 //      one made 2 h ago, one graded by hand, and one whose bet Pikkit has in a league not kept (Novig NHL) stay
+//   7, 8. a flag made on another book's board; a dummy leg
+//   9. an NBA props flag never joined to a college football bet at a like price and time (12-15, Clingan and North
+//      Texas), and a join the old rule made let go of at the next sync
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -218,6 +221,43 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(r8.s === 200 && all8.length === 1 && d8 && d8.xid, `the dummy bet is the note's slip, one bet (${r8.s}, ${all8.map(b => b.id).join(', ')})`);
     ok(d8 && d8.x === 3.45 && Math.abs(d8.xAll - 3.66) < 0.001 && d8.dummyX === 1.061 && /GTWN/.test(d8.dummy || ''), `... at the board's 3.45x for the two legs, 3.66x in all, the dummy named (${d8 && [d8.x, d8.xAll, d8.dummyX, d8.dummy].join(' | ')})`);
     ok(d8 && Math.abs(d8.p0 * d8.x - 1 - 0.0695) < 1e-3, '... so its EV is the slip\'s own, 6.95%, not ' + (0.31 * 3.66 - 1).toFixed(4) + ' at the whole price');
+    stop(p); p = null;
+
+    // 9. Two sports are never one bet (Max, 12-15: his Clingan 13+ PTS · 13+ REB flag, 3.66x on Novig's board, took
+    //    his $344 North Texas -12.5 + 1H -7.5 at +263: the games two hours apart and the prices within 3%, so the
+    //    rule for legs it can't read joined them; "Why 2 of these", "Dumb rule"). (a) A fresh sync: the flag takes
+    //    the Clingan bet, and North Texas is its own bet. (b) The ledger as the bad match left it: the flag lets go of
+    //    North Texas, takes Clingan, and North Texas comes back as its own bet.
+    const CFB = '5fc19b4e542917b3cedce7cf', now9 = Date.now();
+    const pk9 = (name, lg, a, b, t, ev) => ({ pick_name: name, pick_context: [{ type: 'string', value: a }, { type: 'string', value: b }, { type: 'time', value: new Date(t).toISOString() }], linking_context: { league: lg, event: ev } });
+    const nbaT = now9 + 4 * H + 5 * 60000, cfbT = now9 + 2 * H;
+    const UNTID = hex24(now9 - 90 * 60000, 'unt9'), CLID = hex24(now9 - 60 * 60000, 'cl9');
+    const UNT = { _id: UNTID, type: 'parlay', institution_id: 'inst-nv', odds: 3.63, is_sgp: true, status: 'PLACED', amount: 344, profit: null,
+      picks: [pk9('UNT -12.5 · Spread', CFB, 'BUFF', 'UNT', cfbT, 'ev-unt'), pk9('UNT -7.5 · 1st Half Spread', CFB, 'BUFF', 'UNT', cfbT, 'ev-unt')] };
+    const CLN = { _id: CLID, type: 'parlay', institution_id: 'inst-nv', odds: 3.68, is_sgp: true, status: 'PLACED', amount: 250, profit: null,
+      picks: [pk9('Over 12.5 · Donovan Clingan Rebounds', NBA, 'DEN', 'POR', nbaT, 'ev-por'), pk9('Over 12.5 · Donovan Clingan Points', NBA, 'DEN', 'POR', nbaT, 'ev-por')] };
+    const flag9 = o => Object.assign({ id: 'n:clin01', book: 'novig', via: 'note', board: 'nba', lg: 'nba', at: now9 - 70 * 60000, stake: 0, flag: true, x: 3.66, p0: 0.29, player: 'Donovan Clingan',
+      label: '13+ PTS · 13+ REB', starts: nbaT, legs: [{ stat: 'pts', line: 12.5, side: 'over' }, { stat: 'reb', line: 12.5, side: 'over' }] }, o);
+    const sess9 = { session: { books: { 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [CFB]: 'NCAAF' } } };
+    const look9 = async p9 => { const all = (await call(p9, 'GET', '/api/nba/bet-ledger')).j.bets || []; return { all, cl: all.find(b => b.id === 'n:clin01'), unt: all.filter(b => b.xid === 'novig-' + UNTID) }; };
+    FRONT = [CLN, UNT];
+    p = boot(port0 + 8, [], {}, Object.assign({ ledger: { 'n:clin01': flag9() } }, sess9));
+    await up(p);
+    const r9 = await call(p, 'POST', '/api/nba/pikkit-sync'), a9 = await look9(p);
+    ok(r9.s === 200 && a9.cl && a9.cl.stake === 250 && a9.cl.xid === 'novig-' + CLID, `(a) the Clingan flag takes the $250 Clingan bet (${a9.cl && [a9.cl.stake, a9.cl.xid].join(' ')})`);
+    ok(a9.unt.length === 1 && a9.unt[0].id !== 'n:clin01' && a9.unt[0].stake === 344, `... and North Texas is its own bet (${a9.unt.map(b => b.id + ' $' + b.stake).join(', ') || 'none'})`);
+    stop(p); p = null;
+    // (b) the bad match kept: the flag at North Texas's dollars and xid; Clingan's Pikkit bet kept apart
+    const bad9 = flag9({ stake: 344, x: 3.66, xid: 'novig-' + UNTID, noted: { stake: 0, x: 3.66, book: 'novig' } });
+    const cl9 = { id: 'px:novig-' + CLID, book: 'novig', via: 'export', board: '', lg: 'nba', at: now9 - 60 * 60000, stake: 250, x: 3.432, rawX: 3.68, xid: 'novig-' + CLID, src: 'pikkit', sgp: true,
+      player: 'Donovan Clingan', label: '13+ REB · 13+ PTS', starts: nbaT, legs: [{ stat: 'rebounds', line: 12.5, side: 'over' }, { stat: 'points', line: 12.5, side: 'over' }] };
+    p = boot(port0 + 9, [], {}, Object.assign({ ledger: { 'n:clin01': bad9, [cl9.id]: cl9 } }, sess9));
+    await up(p);
+    const r9b = await call(p, 'POST', '/api/nba/pikkit-sync'), b9 = await look9(p);
+    ok(r9b.s === 200 && b9.cl && b9.cl.stake === 250 && b9.cl.xid === 'novig-' + CLID, `(b) the flag lets go of North Texas and takes Clingan's $250 (${b9.cl && [b9.cl.stake, b9.cl.xid].join(' ')})`);
+    ok(b9.unt.length === 1 && b9.unt[0].id !== 'n:clin01' && b9.unt[0].stake === 344, `... North Texas back as its own bet (${b9.unt.map(b => b.id + ' $' + b.stake).join(', ') || 'none'})`);
+    ok(b9.all.filter(b => b.player === 'Donovan Clingan').length === 1, '... one Clingan bet, not two');
+    ok(/let go of a Pikkit bet that was not its own/.test(p.out), '... and the log says so');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');
