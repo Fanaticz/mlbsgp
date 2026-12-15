@@ -42,6 +42,13 @@ scan.novig.event_of = lambda m, nm: games.get(scan.novig.norm(nm))
 
 real = nba_builds.swap_pairs()
 ok((M, J) in real and real[(M, J)][1] >= nba_builds.SWAP_GAMES, f"the real logs give Murray + Jokic their r's ({real.get((M, J))})")
+ok((J, M) in real, "and the other way, Jokic as A (Max, 12-15: \"Also do the other way\")")
+if (M, J) in real and (J, M) in real:
+    f, b = real[(M, J)][0], real[(J, M)][0]
+    # the same six pairs of legs, flipped: (0, 1) A's own two <-> (2, 3) B's own two, (0, 3) <-> (1, 2); the shrink's
+    # prior is the league's average and not quite symmetric, so they agree within a hundredth or two
+    ok(all(abs(f[x] - b[y]) < 0.03 for x, y in (((0, 1), (2, 3)), ((2, 3), (0, 1)), ((0, 3), (1, 2)), ((1, 2), (0, 3)), ((0, 2), (0, 2)), ((1, 3), (1, 3)))),
+       "the mirror's r's are the same pairs of legs flipped")
 rs = {(0, 1): 0.06, (0, 2): 0.03, (0, 3): 0.16, (1, 2): 0.14, (1, 3): 0.02, (2, 3): -0.01}
 got = scan.nba_swap_candidates(markets, ctx, {(M, J): (rs, 82)})
 ok(len(got) == 1, f"one slip for the pair ({len(got)})")
@@ -66,6 +73,9 @@ ctx3 = dict(ctx, **{J: (P[J], {"pts": row(24.5, 0.51, 4)}, 1000)})
 ok(scan.nba_swap_candidates(markets, ctx3, {(M, J): (rs, 82)}) == [], "no assists line for Jokic: no slip")
 ok(scan.nba_swap_candidates(markets, ctx, {}) == [], "no pairs, no slips")
 ok(scan.nba_swap_candidates(markets, ctx, {("9", J): (rs, 82)}) != [], "any listed pair in one game is built (the list is Murray + Jokic)")
+both = scan.nba_swap_candidates(markets, ctx, {(M, J): (rs, 82), (J, M): (rs, 82)})
+ok(len(both) == 2 and both[1]["label"] == "Jokic U9.5 AST · Jokic 25+ PTS · Murray 6+ AST · Murray U24.5 PTS" and both[1]["key"] == "u3,o4,o1,u2",
+   f"both ways: the mirror is Murray's assists Over and points Under with Jokic's assists Under and points Over ({both[1]['label'] if len(both) > 1 else None})")
 for f in ("nba_scan.html", "builds.html"):
     with open(os.path.join(ROOT, "public", f)) as h:
         ok("Usage swap" in h.read(), f"{f} names the build")

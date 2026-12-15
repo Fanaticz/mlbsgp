@@ -23,7 +23,7 @@ BUILDS = (
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("swap", "Usage swap", "his assists Under and points Over with a teammate's assists Over and points Under",
-     "Murray and Jokic only (Max, 12-15), on Novig"),
+     "Murray and Jokic only, both ways (Max, 12-15), on Novig"),
     ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",
      "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
@@ -199,7 +199,9 @@ def feed_pairs(path=None):
 # +0.19, the other three near 0; all four hit in 11 of 82 against 4.9% as unrelated legs. Passer + scorer found a
 # pair's own r did not carry from one half of its games to the other (FEED_TIERS), hence the shrink: at 82 games the
 # r is halfway to the league's. On 12-15 both halves (last season, this one) had the three big r's positive.
-SWAP_PAIRS = (("3936299", "3112335"),)   # Jamal Murray (A), Nikola Jokic (B)
+# Both ways (Max, 12-15: "Also do the other way. Murray over assist, etc."): Jokic as A is the mirror, Murray's
+# assists Over and points Under with Jokic's assists Under and points Over. Flipping every leg keeps the six r's.
+SWAP_PAIRS = (("3936299", "3112335"), ("3112335", "3936299"))   # Jamal Murray as A, then Nikola Jokic as A
 # leg order everywhere: A ast Under, A pts Over, B ast Over, B pts Under
 SWAP_LEGS = (("a", "ast", -1), ("a", "pts", 1), ("b", "ast", 1), ("b", "pts", -1))
 SWAP_PRIOR = {(0, 1): -0.064, (0, 2): 0.022, (0, 3): 0.084, (1, 2): 0.086, (1, 3): 0.027, (2, 3): -0.079}

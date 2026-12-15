@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-15 session (Usage swap the other way too)
+
+- Max, 12-15, on the Usage swap just added: "Also do the other way. Murray over assist, etc." `nba_builds.SWAP_PAIRS`
+  now lists Jokic as A too: Jokic's assists Under and points Over with Murray's assists Over and points Under, the
+  mirror slip, at the same six r's (each leg flipped) shrunk toward the league's. On 12-15's 82 games, at 6+ AST /
+  U24.5 PTS / U9.5 AST / 25+ PTS, all four hit 9 times against 6.6% (5.4 games) as unrelated legs.
+- Checked: `python3 scripts/nba_swap_check.py` (new lines: the mirror's r's off the real logs, its legs and label),
+  `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/builders_snapshot_check.py`,
+  `python3 scripts/scanner_main_check.py`: PASS. Not checked: Novig's live quote on either way.
 ## 2026-12-15 session (CFB three-leg slips on every book, CFB r's measured on real games)
 
 (Max, 12-15, after the Novig-only triples below: "Why did you say "novig CFB board"? You mean all the boards? And we
@@ -33,6 +42,7 @@ no three-way 1H winner in one; CBB still Novig only), `scanner_main_check.py`, `
 this container).
 **Not checked:** the real CFB numbers (ESPN is not reachable from this container; the daily job fetches them), and
 whether Kalshi, Polymarket and ProphetX take three-leg college combos and what they pay.
+
 
 ## 2026-12-15 session (Usage swap: Murray and Jokic's four-leg slip on Novig)
 
