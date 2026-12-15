@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-15 session (Compare: a tracker bet held every slip of the player on the card)
+
+(Max, 12-15, a phone screenshot of Compare at Min EV 5, Clingan's card listing 10+ PTS · 12+ REB at −7.8% with $250
+in, and under it 15+ PTS · 12+ REB −15.5%, 10+ PTS · 14+ REB −19.3%, 15+ PTS · 14+ REB −24.6%, 13+ PTS · 12+ REB −1.0%,
+10+ PTS · 10+ REB −5.6%: "This looks weird. 5% min but shows all of them?")
+
+- Why: a slip with money on it stays on its card under Min EV (12-10, "Not consistent"). Compare told whether a
+  tracker's bet (Pikkit's file bets, `FBETS`) was on a slip with `fileHit`, which read both labels through `plain()`.
+  `plain()` drops digits, so "10+ PTS · 12+ REB" read "pts reb", the same as every PTS · REB slip of the player: each
+  of them counted as a slip with money on it and stayed on the card. The book tabs read the legs with their lines
+  (`nba_scan.html sigOf`), so only Compare did this.
+- `public/best.html fileSig`: a label's legs with their numbers, in any order, the player's name left out (the book
+  tabs' `sigOf`, kept per label). `fileHit` compares those. A tracker bet now holds only its own slip on the card.
+- New check `scripts/compare_file_bet_check.js`: Clingan's four slips and a $250 tracker bet on 10+ PTS · 12+ REB at
+  Min EV 5, in Chromium. Before the fix the card listed all four (the bug), now the +5.5% play and the slip bet on,
+  with the $250 on it.
+
+Checked: `node scripts/compare_file_bet_check.js` (fails on the old page, passes now), `flag_carry_check.js`,
+`compare_unders_check.js`, `bet_seen_check.js`, `notes_sync_check.js`, `feed_view_check.js`: all PASS.
+Not checked: Max's own bets on the live site (the screenshot fits a tracker bet labelled in the slip's words; a bet
+that held the slips some other way would still show them).
+
 ## 2026-12-15 session (Usage swap on two rungs a leg)
 
 - Max, 12-15, on the Novig board's swap at Jokic's 9+ assists (his main line, 54%): "Why didn't we also use [10+]?",

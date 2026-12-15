@@ -1,0 +1,67 @@
+// A tracker's bet on Compare sits on its own slip only (Max, 12-15: "This looks weird. 5% min but shows all of
+// them?"). Compare read a tracker bet's legs with plain(), which drops digits, so Clingan's $250 on 10+ PTS · 12+ REB
+// matched every PTS · REB slip of his, and each stayed on the card under Min EV as a slip with money on it. Now the
+// legs are read with their lines (best.html fileSig, the book tabs' nba_scan.html sigOf).
+// public/best.html in Chromium, served from public/, every /api/ call answered here: no server.js, no network, no key.
+// Expected final line: "ALL COMPARE FILE BET CHECKS PASS"
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+
+const PUB = path.join(__dirname, '..', 'public');
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const now = Date.now(), starts = now + 3 * 3600e3;
+const leg = (id, stat, line) => ({ id, stat, line, side: 'over', fair: 100 });
+const row = (key, label, legs, j, x, bk) => ({ board: bk === 'kalshi' ? 'kalshinbaall' : 'nba', key, player: 'Donovan Clingan', team: 'POR',
+  label, j, r: 0.4, starts, at: now / 1000, build: 'x', legs, books: { [bk]: { x, at: now, board: bk === 'kalshi' ? 'kalshinbaall' : 'nba', key } } });
+const NBA = [
+  row('a', '10+ PTS · 12+ REB', [leg('P10', 'pts', 9.5), leg('R12', 'reb', 11.5)], 0.415, 2.22, 'kalshi'),       // −7.9%, the bet's
+  row('b', '15+ PTS · 12+ REB', [leg('P15', 'pts', 14.5), leg('R12', 'reb', 11.5)], 0.237, 3.56, 'kalshi'),      // −15.6%
+  row('c', '13+ PTS · 12+ REB · 3+ AST', [leg('P13', 'pts', 12.5), leg('R12', 'reb', 11.5), leg('A3', 'ast', 2.5)], 0.169, 6.24, 'novig'),  // +5.5%
+  row('d', '13+ PTS · 12+ REB', [leg('P13', 'pts', 12.5), leg('R12', 'reb', 11.5)], 0.33, 3.0, 'novig'),         // −1%
+];
+// the tracker's bet, in the slip's words
+const FILE = [{ player: 'Donovan Clingan', label: '10+ PTS · 12+ REB', stake: 250, x: 3.43, book: 'novig' }];
+const srv = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/api/nba/best') return json({ sport: u.searchParams.get('sport'), now, books: ['novig', 'kalshi'], status: [],
+    rows: u.searchParams.get('sport') === 'nba' ? JSON.parse(JSON.stringify(NBA)) : [] });
+  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: FILE, synced: {}, at: now, now });
+  if (u.pathname.startsWith('/api/')) return json({});
+  const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/best.html' : u.pathname));
+  if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+(async () => {
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 900 } });
+    await page.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+      localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 5 })); });
+    const errs = [];
+    page.on('pageerror', e => errs.push(String(e)));
+    await page.goto(base + '/best.html');
+    await page.waitForSelector('.pc');
+    await page.waitForTimeout(2500);   // (the bets are read 1.5 s after load, posLoad)
+    await page.click('.pc .who');   // open the card (every card comes up folded)
+    await page.waitForTimeout(500);
+    const slips = await page.$$eval('.slip', els => els.map(e => ({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' })));
+    ok(!errs.length, 'no page error ' + errs.join(' '));
+    const keys = slips.map(s => s.k).sort();
+    ok(JSON.stringify(keys) === JSON.stringify(['kalshinbaall|a', 'nba|c']),
+      'at Min EV 5: the +5.5% play and the slip bet on, not the other PTS · REB slips under it: ' + JSON.stringify(keys));
+    const a = slips.find(s => s.k === 'kalshinbaall|a');
+    ok(a && /\$250/.test(a.mine), 'the $250 is on 10+ PTS · 12+ REB: ' + (a && a.mine));
+    ok(/\$250/.test(await page.innerText('.p2')), "the card's header counts the $250");
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+  console.log(fails ? `${fails} FAILED` : 'ALL COMPARE FILE BET CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
