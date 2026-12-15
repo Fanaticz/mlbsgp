@@ -171,8 +171,9 @@ const LINE_CAP = 1.25;
 // the cap is called ("QK $120", or the line's "line max $150" with its title); line, an NHL line (over and full
 // whatever the cap); his, before the label where it is over or full ("his " on a Kalshi tab); none, the end of the
 // line when nothing on the card is above fair; flag, a slip on the card is flagged "I bet" and Pikkit's sync has not
-// brought its dollars yet: the chip is a green "✓ Flagged" in place of "No bets" (Max, 12-15: "Can we show a little
-// green check where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip).
+// brought its dollars yet: a small green check in place of "No bets" (Max, 12-15: "Can we show a little green check
+// where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip; then "Don't
+// say flagged. Just a small little check").
 function moneyText(on, cap, togo, o) {
   o = o || {};
   const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
@@ -180,7 +181,7 @@ function moneyText(on, cap, togo, o) {
   const bar = (w, cls, tick) => `<span class="mbar${cls ? " " + cls : ""}"><i style="width:${Math.round(Math.max(0, Math.min(1, w)) * 100)}%"></i>` +
     (tick ? `<u style="left:${Math.round(tick * 100)}%"></u>` : "") + `</span>`;
   const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
-  if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mno" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓ Flagged</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
+  if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mck" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
   if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(bar(1, "over", cap / on), `${pin} / ${his}${max}`, ["pov", `${d(on - cap)} over`]);
   if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);

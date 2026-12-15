@@ -80,8 +80,8 @@ const srv = http.createServer((req, res) => {
     const cmpState = p => p.$eval('.slip[data-k]', e => ({ has: e.classList.contains('has'), mine: ((e.querySelector('.mine') || {}).textContent || '').trim(),
       btn: ((document.querySelector('#sheet [data-note]') || {}).textContent || '').trim() }));
 
-    // the card's header: a green "✓ Flagged" in place of "No bets" while Pikkit's dollars are not in (Max, 12-15)
-    const chip = p => p.$$eval('.mrow.mflag .mno', els => els.map(e => e.textContent.trim()).join('|'));
+    // the card's header: a small green check in place of "No bets" while Pikkit's dollars are not in (Max, 12-15)
+    const chip = p => p.$$eval('.mrow.mflag .mck', els => els.map(e => e.textContent.trim()).join('|'));
     const noBets = p => p.$$eval('.mrow.mnone .mno', els => els.length);
 
     // 1. flagged on the Novig tab
@@ -92,7 +92,7 @@ const srv = http.createServer((req, res) => {
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the tab shows it: ' + JSON.stringify(s));
     await t.close();
     t = await tab();
-    ok(await chip(t) === '✓ Flagged', 'the tab\'s card says "✓ Flagged": ' + await chip(t));
+    ok(await chip(t) === '✓', 'the tab\'s card shows the green check: ' + await chip(t));
     await t.close();
 
     // 2. Compare's row of the same legs shows it, as the tab does
@@ -101,11 +101,11 @@ const srv = http.createServer((req, res) => {
     ok(s.has, 'Compare: the green bar and tint (.has)');
     ok(s.mine === 'In: ✓ flagged · $ from Pikkit', 'Compare: the In line, no book named: ' + s.mine);
     ok(s.btn === 'I bet ✓', 'Compare: the button reads "I bet ✓": ' + s.btn);
-    ok(await chip(c) === '✓ Flagged', 'Compare\'s card says "✓ Flagged": ' + await chip(c));
+    ok(await chip(c) === '✓', 'Compare\'s card shows the green check: ' + await chip(c));
     // and on the ProphetX tab's row of the same legs
     let x = await tab('?px=1'); s = await tabState(x);
     ok(s.has && s.btn === 'I bet ✓' && s.mine === 'In: ✓ flagged · $ from Pikkit', 'the ProphetX tab shows the Novig tab\'s flag: ' + JSON.stringify(s));
-    ok(await chip(x) === '✓ Flagged', 'the ProphetX tab\'s card says "✓ Flagged": ' + await chip(x));
+    ok(await chip(x) === '✓', 'the ProphetX tab\'s card shows the green check: ' + await chip(x));
     await x.close();
     await c.screenshot({ path: process.env.FLAG_SHOT || path.join(require('os').tmpdir(), 'flag_compare_phone.png') }).catch(() => {});
 

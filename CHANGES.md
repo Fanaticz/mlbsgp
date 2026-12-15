@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-15 session (the flagged card's check: no word)
+
+- Max, 12-15, on the "✓ Flagged" chip just added: "Don't say flagged. Just a small little check". The card header now
+  shows a small green ✓ (no pill, no word) before the QK $ where a slip is flagged and Pikkit has not synced it.
+  `public/utils/fmt.js moneyText` (`.mck`), `public/utils/rows.css`.
+- Checked: `node scripts/flag_carry_check.js` (its card lines now look for the check), PASS; looked at a phone
+  screenshot of the Novig tab's card. Not checked: the live site.
+
 ## 2026-12-15 session (a green check on a card flagged but not synced)
 
 - Max, 12-15: "Can we show a little green check where I bet it but no sync yet", with a phone screenshot of the North

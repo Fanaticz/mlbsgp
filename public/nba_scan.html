@@ -1277,7 +1277,7 @@ function ncard(head, slips, card, below, grp) {
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
   const over = cap > 0 && k.on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
-  const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: "✓ Flagged", utils/fmt.js moneyText)
+  const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: a small green check, utils/fmt.js moneyText)
   const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag });
   // his bets go on their slips (placeBets), none listed here
   placeBets(head, every, card);
