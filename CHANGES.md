@@ -18,6 +18,7 @@ Checked: `node scripts/all_tab_floor_check.js` (failed before the fix, passes af
 `node scripts/bet_seen_check.js`, `node scripts/search_below_check.js`, `node scripts/feed_view_check.js`.
 Not checked: the live server's own row. That a newer kept price is what lifted this slip is the one path I found where
 the two tabs differ; the stand-in reproduces it, but I did not read Railway's board to confirm it was this slip's case.
+
 ## 2026-12-15 session (the card header's "over" bar grey, not red)
 
 Max, 12-15, on Compare's cards ("$274.89 / QK $94 · $181 over" with a red bar): "I don't like the red bar", then
