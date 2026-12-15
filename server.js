@@ -618,7 +618,11 @@ function nvSigs(league, row) {
   const had = NV_SIGS.get(row);
   if (had && had.league === league) return had.out;   // (by board too: a row asked about under another board's name gets that board's)
   const out = [], ids = legs.map(L => (book === 'novig' ? L.id : L.nv));
-  if (ids.every(i => NV_UUID.test(i || ''))) out.push('n:' + ids.slice().sort().join(','));
+  // (not a slip with a three-way first-half winner, a tied half a loss: Kalshi's and Polymarket's college "1H winner". Its
+  // leg carries the Novig outcome its fair is worked out of, Novig's two-way 1H ML, where a tied half is no bet. That is
+  // another bet, so the two are not one line on Compare: Max, 12-15, TLSA 1H ML + ML at Kalshi +109 against Novig's
+  // two-way fair, "I think these are different markets")
+  if (ids.every(i => NV_UUID.test(i || '')) && !(book !== 'novig' && legs.some(L => L && L.tie_loses))) out.push('n:' + ids.slice().sort().join(','));
   const who = String(row.player || '');
   if (NV_PY_LEAGUE(league) === 'nba' && who && !who.includes(' + ') && !['mates', 'mate', 'game'].includes(row.kind) &&
       legs.every(L => NV_XPROPS.has(L.stat) && Number.isFinite(L.line))) {
@@ -692,6 +696,16 @@ function nvKeptGone(e) {
   const Bs = [0, 1].map(w => NV_BOARDS.get(`${e.league}:${w}`)).filter(Boolean);
   return Bs.length > 0 && Bs.every(B => (B.finished || 0) > e.at && !B.rows.has(e.key) && !B.rows.has(String(e.key)));
 }
+// A kept price from a row with a three-way first-half winner (a tied half loses it). Until 12-15 such a row was signed
+// by the Novig ids its legs carry, so its price was kept beside Novig's two-way slip's; those are not given out.
+function nvTieLoses(e) {
+  if (!e || !e.league || e.key == null || e.league === 'novig' || nvBook4(e.league) === 'novig') return false;
+  for (const w of [0, 1]) {
+    const B = NV_BOARDS.get(`${e.league}:${w}`), r = B && (B.rows.get(e.key) || B.rows.get(String(e.key)));
+    if (r && Array.isArray(r.legs)) return r.legs.some(L => L && L.tie_loses);
+  }
+  return false;
+}
 function nvBooksOf(league, row, all) {
   const own = nvBook4(league), out = {};
   for (const s of nvSigs(league, row)) {
@@ -702,6 +716,7 @@ function nvBooksOf(league, row, all) {
       if (!e || b === own || (b !== 'novig' && !all)) continue;
       if (row.starts && e.starts && Math.abs(row.starts - e.starts) > NV_XSAME_MS) continue;   // another day's game
       if (nvKeptGone(e)) continue;
+      if (s.startsWith('n:') && nvTieLoses(e)) continue;   // kept before 12-15 under Novig's ids: a three-way 1H winner's (nvSigs)
       if (!out[b] || e.at > out[b].at) out[b] = e;
     }
   }

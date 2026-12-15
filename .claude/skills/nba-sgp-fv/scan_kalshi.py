@@ -1403,7 +1403,11 @@ def novig_price(c):
     c.pop("novig_x", None)
     c.pop("novig_ev", None)
     ids = [L.get("nv") for L in c["legs"]]
-    if not all(ids):
+    # A three-way first-half winner (tie_loses: Kalshi's and Polymarket's, a tied half loses it) is not Novig's 1H ML on
+    # the same team (two-way, a tied half no bet), though its fair is worked out of that outcome ("nv"): Novig's price
+    # would be for another bet (Max, 12-15, Tulsa 1H winner + ML at Kalshi 2.09x beside Novig's 1.99x: "I think these
+    # are different markets")
+    if not all(ids) or any(L.get("tie_loses") for L in c["legs"]):
         return "refused"
     try:
         q, why = novig.parlay(ids)
