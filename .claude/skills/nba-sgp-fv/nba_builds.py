@@ -211,6 +211,10 @@ def feed_pairs(path=None):
 SWAP_PAIRS = (("3936299", "3112335"), ("3112335", "3936299"))   # Jamal Murray as A, then Nikola Jokic as A
 # leg order everywhere: A ast Under, A pts Over, B ast Over, B pts Under
 SWAP_LEGS = (("a", "ast", -1), ("a", "pts", 1), ("b", "ast", 1), ("b", "pts", -1))
+# The lines a swap leg is asked on: his main line alone (Max, 12-15, the Kalshi NBA tab full of one Murray + Jokic swap at
+# every pairing of two milestones a leg: "To many. Stick to main lines"). It was 2 that morning (Max: "Why didn't we
+# also use [10+]?"): up to 16 slips a way, every book. scan.two_rungs still finds the second; it is not asked.
+SWAP_RUNGS = 1
 SWAP_PRIOR = {(0, 1): -0.064, (0, 2): 0.022, (0, 3): 0.084, (1, 2): 0.086, (1, 3): 0.027, (2, 3): -0.079}
 SWAP_K = 80
 SWAP_GAMES = 20

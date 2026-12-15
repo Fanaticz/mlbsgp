@@ -4545,7 +4545,8 @@ def nba_swap_candidates(markets, ctx, pairs=None):
         who = {"a": pa, "b": pb}
         # each leg on two rungs where Novig has them tight (NBA_RUNGS): his main line first, so the first slip is the
         # main lines' (alt 0), the rest alt 1 (12-15: Max's own slip had Jokic's 10+ assists, the rung past his main)
-        opts = [[r for r in ((NBA_RUNGS.get(ids[w]) or {}).get(st) or [main[w][st]]) if r["ids"].get("under" if sd < 0 else "over")]
+        # (nba_builds.SWAP_RUNGS: the main line alone since the evening of 12-15, "Stick to main lines")
+        opts = [[r for r in ((NBA_RUNGS.get(ids[w]) or {}).get(st) or [main[w][st]]) if r["ids"].get("under" if sd < 0 else "over")][:nba_builds.SWAP_RUNGS]
                 for w, st, sd in nba_builds.SWAP_LEGS]
         for n, rows4 in enumerate(itertools.product(*opts)):
             legs = [leg(st, r, sd) for (_, st, sd), r in zip(nba_builds.SWAP_LEGS, rows4)]

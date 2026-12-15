@@ -85,8 +85,8 @@ scan.NBA_RUNGS.clear()
 scan.NBA_RUNGS[J] = {"ast": [r85, r95], "pts": [ctx[J][1]["pts"]]}
 ctx4 = dict(ctx, **{J: (P[J], {"ast": r85, "pts": ctx[J][1]["pts"]}, 1000)})
 g4 = scan.nba_swap_candidates(markets, ctx4, {(M, J): (rs, 82)})
-ok(len(g4) == 2 and [L["line"] for L in g4[1]["legs"]][2] == 9.5 and [c["swap_alt"] for c in g4] == [0, 1],
-   "Novig: Jokic's assists on 9+ (main) and 10+ (the other rung)")
+ok(len(g4) == 1 and [L["line"] for L in g4[0]["legs"]][2] == 8.5 and [c["swap_alt"] for c in g4] == [0],
+   "Novig: Jokic's assists on his main line alone, 9+ (Max, 12-15: \"Stick to main lines\"; 10+ not asked)")
 scan.NBA_RUNGS.clear()
 ok(scan.nba_swap_candidates(markets, ctx, {("9", J): (rs, 82)}) != [], "any listed pair in one game is built (the list is Murray + Jokic)")
 both = scan.nba_swap_candidates(markets, ctx, {(M, J): (rs, 82), (J, M): (rs, 82)})
@@ -117,8 +117,8 @@ real_pairs = nba_builds.swap_pairs
 nba_builds.swap_pairs = lambda path=None: {(M, J): (rs, 82), (J, M): (rs, 82)}
 ks = builds.swap_rows(kps, kunder)
 nba_builds.swap_pairs = real_pairs
-ok(len(ks) == 8, f"Kalshi: both ways for Murray and Jokic, every pairing of their milestones: 2 x 2 each way ({len(ks)})")
-ok([c["alt"] for c in ks] == [0, 1, 1, 1, 0, 1, 1, 1], "Kalshi: the main milestones' slip first each way (alt 0), the rest alt 1")
+ok(len(ks) == 2, f"Kalshi: both ways for Murray and Jokic, each on their main milestones alone ({len(ks)})")
+ok([c["alt"] for c in ks] == [0, 0], "Kalshi: each way's one slip is the main milestones' (alt 0)")
 k = ks[0] if ks else {}
 ok([(L["stat"], L["side"], L["line"]) for L in k.get("legs", [])] == [("ast", "under", 5.5), ("pts", "over", 24.5), ("ast", "over", 9.5), ("pts", "under", 24.5)],
    "Kalshi: each player's first (main) milestone, Murray's assists a No, Jokic's points a No")
@@ -127,8 +127,8 @@ ok(abs(k.get("j", 0) - price.quad_joint(ps, R)) < 1e-12, "Kalshi: the same four-
 ok(k.get("build") == "swap" and k.get("kind") == "swap" and k.get("book") == "kalshi" and k.get("event") == "26DEC15DENPOR" and "dd_ref" not in k,
    "Kalshi: build swap, the book's own fields kept, no double-double hold carried")
 ok(k.get("label") == "Murray under 6 ast · Murray 25+ pts · Jokic 10+ ast · Jokic under 25 pts", f"Kalshi: the label ({k.get('label')})")
-ok(ks[4]["legs"][0]["id"] == "K5" and ks[4]["legs"][0]["side"] == "under" if len(ks) > 4 else False, "Kalshi: the mirror starts with Jokic's assists Under")
-ok(any(c["key"] == "K3:n,K1,K6,K4:n" for c in ks), "Kalshi: Jokic's second assists milestone is asked too")
+ok(ks[1]["legs"][0]["id"] == "K5" and ks[1]["legs"][0]["side"] == "under" if len(ks) > 1 else False, "Kalshi: the mirror starts with Jokic's assists Under")
+ok(not any("K6" in c["key"] or "K2" in c["key"] for c in ks), "Kalshi: no second milestone is asked (Max, 12-15: \"Stick to main lines\")")
 ok(builds.swap_rows(kps, lambda L: None) == [], "Kalshi: no Under on the book, no slip")
 ok(builds.swap_rows(kps[:1], kunder) == [], "Kalshi: one of the two not in the game, no slip")
 import book_util  # noqa: E402

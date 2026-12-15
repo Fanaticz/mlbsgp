@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-15 session (Usage swap: main lines only)
+
+Max, 12-15, a screenshot of the Kalshi NBA tab filled with one Jamal Murray + Nikola Jokic Usage swap at every pairing
+of two milestones a leg (30+ and 25+ points, under 25 and under 30, under 6 and under 8 assists, 10+ and 8+): "To many.
+Stick to main lines". Each leg was asked on two lines since that morning (Max: "Why didn't we also use [10+]?"), up to
+16 slips a way on every book.
+
+- `nba_builds.py`: `SWAP_RUNGS = 1`, the lines a swap leg is asked on: his main line alone.
+- `scan.py nba_swap_candidates` (Novig): each leg's options cut to `SWAP_RUNGS`. `two_rungs` is kept; its second rung
+  is no longer asked.
+- `builds.py swap_rows` (Kalshi, ProphetX): each list cut to `SWAP_RUNGS` before the pairings. Each list's first leg
+  is the main pick (`pick_leg` without `skip`), so one slip a way is left, alt 0.
+- `scripts/nba_swap_check.py`: the five checks of two rungs now check one slip a way on the main lines, and no second
+  milestone asked.
+
+Checked: `nba_swap_check.py`, `builders_snapshot_check.py` (golden unchanged), `px_builds_check.py`,
+`scanner_main_check.py`, `nba_builds.py --check`, `slip_rank_check.py`, `scope_check.py`, `py_compile`.
+`rules_check.py` fails on ProphetX NHL's builders, as it does on main before this change.
+Not checked: a live Kalshi or Novig pass. Swap slips already on a board stay until a pass replaces them.
+
 ## 2026-12-15 session (bet dollars on a card's first draw)
 
 Max, 12-15, two screenshots of the Novig All tab taken the same minute: Kennesaw State @ Tulsa "$676.99 / QK $249" in

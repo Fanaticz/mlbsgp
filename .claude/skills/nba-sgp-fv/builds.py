@@ -1712,7 +1712,9 @@ def swap_rows(ps, under, text=None):
         who, pid = f"{A[0]['name']} + {B[0]['name']}", f"{a_id}+{b_id}"
         # every pairing of his milestones (the main one and the second, on the other side of his line: Max, 12-15, "Why
         # didn't we also use [10+]?"); the main ones' slip first (alt 0)
-        for n, legs in enumerate(itertools.product([under(L) for L in A[4]], A[2], B[4], [under(L) for L in B[2]])):
+        # (nba_builds.SWAP_RUNGS: his main milestone alone since the evening of 12-15, Max: "Stick to main lines")
+        k = nba_builds.SWAP_RUNGS
+        for n, legs in enumerate(itertools.product([under(L) for L in A[4][:k]], A[2][:k], B[4][:k], [under(L) for L in B[2][:k]])):
             legs = list(legs)
             if not all(legs):
                 continue
