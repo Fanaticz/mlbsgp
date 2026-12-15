@@ -49,9 +49,11 @@ CANT = {
     # they need and its parlay took each shape on a keyless quote.)
     # 12-15, the 30 days to 12-15 (Max: "Can we study plays that are never EV?", then "You have my permission"): Passer +
     # scorer, 135 slips and none at +3% (best -2.1%); its Unders 41, none
-    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days"},
+    "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days",
+                 "split": "Novig only (Max, 12-15: \"Just Novig\")"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
-    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days"},
+    "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days",
+               "split": "Novig only (Max, 12-15: \"Just Novig\")"},   # Teammates split
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
                    "astpts": "kept off Polymarket for the number of scans", "swap": "needs Unders, not on Polymarket yet",
                    "split": "needs Unders, not on Polymarket yet"},
@@ -280,8 +282,9 @@ def swap_pairs(path=None):
 # (rebounds, assists, threes, points: SPLIT_STATS), so 60 pairs in all, each asked two ways at each man's main line:
 #   r below 0 (one's night costs the other's): A Over + B Under, and A Under + B Over;
 #   r above 0: both Over, and both Under. Not for points: that is Top teammates' slip.
-# That is 120 slips a book at the very most with every team playing, about 80 on a full slate, fewer where a man has
-# no line. The slip is priced at the shrunk r less SPLIT_SE (0.03) against it: the list is the r's that ran big.
+# That is 120 slips at the very most with every team playing, about 80 on a full slate, fewer where a man has
+# no line. Novig only (Max, 12-15: "Just Novig"; CANT keeps it off Kalshi and ProphetX, whose shared builder,
+# builds.split_rows, is written and checked). The slip is priced at the shrunk r less SPLIT_SE (0.03) against it: the list is the r's that ran big.
 SPLIT_STATS = ("reb", "ast", "tpm", "pts")
 SPLIT_TOP = 15
 SPLIT_SE = 0.03
@@ -590,8 +593,8 @@ def _check():
     ok(tag({"legs": [O("reb"), N("reb")], "player": "A + B", "kind": "split"}) == "split", "a teammate's Over with the other's Under: Teammates split")
     ok(tag({"legs": [O("ast"), N("ast")], "player": "A + B", "kind": "split", "build": "split"}) == "split", "and with its build set")
     ok(not under_ok({"legs": [O("reb"), N("reb")], "build": "split"}, "kalshi"), "a split is not flipped as Unders")
-    ok(all("split" not in CANT[b] for b in ("novig", "kalshi", "prophetx")) and "split" in CANT["polymarket"],
-       "Teammates split on Novig, Kalshi and ProphetX; not Polymarket (no Unders there yet)")
+    ok("split" not in CANT["novig"] and all("split" in CANT[b] for b in ("kalshi", "prophetx", "polymarket")),
+       "Teammates split on Novig only (Max, 12-15: \"Just Novig\")")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad
 

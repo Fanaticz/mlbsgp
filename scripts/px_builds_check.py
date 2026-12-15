@@ -162,8 +162,8 @@ except SystemExit:
 ok(soft == ([], []), "a refused read in the shared builds or the game lines: no slips from them, the pass goes on")
 
 # (c)
-ok(set(nba_builds.CANT["prophetx"]) == {"feed"}, "ProphetX builds every NBA build but Passer + scorer (off 12-15; nba_builds.CANT)")
-ok(set(X.PX_BUILDS) | {"pts3", "pairs", "combined", "mates", "game", "astpts"} == set(nba_builds.IDS), "ProphetX's own builds and the shared ones cover every build")
+ok(set(nba_builds.CANT["prophetx"]) == {"feed", "split"}, "ProphetX builds every NBA build but Passer + scorer (off 12-15) and Teammates split (Novig only, 12-15; nba_builds.CANT)")
+ok(set(X.PX_BUILDS) | {"pts3", "pairs", "combined", "mates", "game", "astpts"} == set(nba_builds.IDS) - {"split"}, "ProphetX's own builds and the shared ones cover every build but Teammates split")
 ok("nflq1" in X.NFL_KINDS and X.px_book("nfl").nfl_q1_books == ("polymarket", "kalshi"),
    "the NFL board asks the quarters and halves, each leg priced off Polymarket's and Kalshi's books")
 

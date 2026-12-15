@@ -25,20 +25,22 @@
   at his main line, two ways (`split_sides`): r below 0, one's Over with the other's Under and the other way round;
   r above 0, both Over and both Under (not for points: that is Top teammates' slip). 12-15: 53 of the 60 are below 0,
   on 27 teams. Priced at the shrunk r less `SPLIT_SE` (0.03) against the slip (`split_copula`).
-- **The count** (Max: "not add 10,000 new combos"): 120 slips a book at the very most with all 30 teams playing,
-  about 80 on a full slate, fewer where a man has no line or no Under. Kalshi and ProphetX ask each man's main
-  milestone alone, no second one. No correlations file, no slips.
-- On Novig, Kalshi and ProphetX; not Polymarket (no Unders there yet, `nba_builds.CANT`).
+- **The count** (Max: "not add 10,000 new combos"): 120 slips at the very most with all 30 teams playing, about 80
+  on a full slate, fewer where a man has no line or no Under. No correlations file, no slips.
+- **Novig only** (Max, 12-15: "Just Novig"): `nba_builds.CANT` keeps it off Kalshi, ProphetX and Polymarket, so it
+  uses none of Kalshi's new combos. The shared builder (`builds.split_rows`) is written and checked for the day a
+  book is let in.
 - `nba_builds.py`: `BUILDS` gains `split`; `SPLIT_STATS`, `SPLIT_TOP`, `SPLIT_SE`, `split_big`, `split_sides`,
   `split_copula`; `tag` reads kind `split`; `--check` lines. `scan.py`: `nba_split_candidates`, on the NBA builds scan
   after Usage swap (the two must be on one team in one game tonight). `builds.py`: `split_rows` (a No leg keyed
   `:n`, no double-double hold carried, as `astpts_rows`); a team's entry in `candidates` carries his legs by stat as a
-  sixth item (`feed_rows` and `mate` unpack past it). `scan_prophetx.PX_BUILDS` gains `split`. `scan_kalshi.py` (a
+  sixth item (`feed_rows` and `mate` unpack past it). `scan_kalshi.py` (a
   ↻'s leg read) and `scan_polymarket.py`: kind `split` names each leg's own player, as `mates` and `feed`.
   `public/nba_scan.html` (`NBA_BUILDS`) and `public/builds.html` (`NAME`) name it. New `scripts/nba_split_check.py`.
   `scripts/builders_snapshot_check.py`: a frozen list of big pairs (`SPLITS`) in place of the daily file;
-  `scripts/fixtures/builders/golden.json` rewritten (`--update`): 23 new slips over the NBA runs of Novig, Kalshi and
-  ProphetX, none gone, no other board changed. `CLAUDE.md`: the check and the research script.
+  `scripts/fixtures/builders/golden.json` rewritten (`--update`): 6 new slips on Novig's NBA run, none gone, no other
+  board changed. `scripts/px_builds_check.py`: ProphetX's list of builds it does not make gains `split`. `CLAUDE.md`: the check and
+  the research script.
 - The data file is committed as the script wrote it on 12-15 (the build has no slips without it); the daily job
   rewrites it from then on.
 - Checked: `python3 scripts/nba_split_check.py`, `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,

@@ -129,10 +129,10 @@ ok([c["key"] for c in builds.split_rows(kps, lambda L: None, BIG)] == ["K2,K8"],
 ok(builds.split_rows(kps[:1], kunder, BIG) == [], "Kalshi: one man in the game, no slip")
 ok(builds.split_rows([e[:5] for e in kps], kunder, BIG) == [] and builds.split_rows(kps, kunder, []) == [], "no legs by stat, or no list: no slip, no error")
 import scan_prophetx  # noqa: E402
-ok("split" in scan_prophetx.PX_BUILDS, "ProphetX keeps Teammates split slips off the shared builder (PX_BUILDS)")
-ok("split" in nba_builds.CANT["polymarket"], "not on Polymarket (no Unders there yet)")
+ok("split" not in scan_prophetx.PX_BUILDS and "split" not in nba_builds.CANT["novig"] and all("split" in nba_builds.CANT[b] for b in ("kalshi", "prophetx", "polymarket")),
+   "Novig only (Max, 12-15: \"Just Novig\"): off Kalshi, ProphetX and Polymarket")
 with open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "builds.py")) as h:
-    ok('out += split_rows(ps, nba_under_leg)' in h.read(), "builds.candidates runs it for each team in each game")
+    ok('out += split_rows(ps, nba_under_leg)' in h.read(), "builds.candidates would run it for a book not in nba_builds.CANT (none now)")
 with open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "scan_kalshi.py")) as h:
     ok('("mates", "feed", "split")' in h.read(), "Kalshi's ↻ reads each leg's own player on a split")
 for f in ("nba_scan.html", "builds.html"):
