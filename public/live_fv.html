@@ -29,7 +29,7 @@
   .chead h3 { margin:0; font-size:16px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chead .sub { color:var(--muted); font-size:12px; white-space:nowrap; }
   .chead .n { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
-  .grid { display:grid; grid-template-columns:minmax(0,1fr) 54px 50px 50px 50px 30px; column-gap:4px; align-items:center; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 52px 52px 52px 52px 28px; column-gap:4px; align-items:center; }
   .th { padding:5px 10px 5px 12px; border-top:1px solid var(--line); background:var(--row); color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; }
   .th > div { text-align:center; } .th > div:first-child { text-align:left; } .th > div:nth-child(2), .th > div:last-child { text-align:right; }
   .th .logo { width:15px; height:15px; }
@@ -41,8 +41,9 @@
   .fv b { display:block; font-size:13.5px; }
   .fv span { display:block; color:var(--muted); font-size:11px; }
   .bk { text-align:center; font-variant-numeric:tabular-nums; border-radius:6px; padding:2px 0; min-width:0; }
-  .bk b { display:block; font-weight:600; font-size:12px; white-space:nowrap; }
-  .bk b.sm { font-size:10px; letter-spacing:-.02em; }
+  .bk { overflow:hidden; }
+  .bk b { display:block; font-weight:600; font-size:12px; letter-spacing:-.01em; }
+  .bk b.sm { font-size:10px; letter-spacing:-.03em; }   /* a half cent: "36½·41½" in its cell on a phone (Max, 12-15: "Doesn't fit"); past it, bid over ask */
   .bk span { color:var(--muted); font-size:10.5px; }
   .bk.in { background:rgba(62,207,110,.10); }
   .bk.out b { color:var(--muted); font-weight:500; }
@@ -145,7 +146,7 @@ function bookCell(b) {
   if (!b) return `<div class="bk none">—</div>`;
   const w = b[1] - b[0], counted = b[5] != null, t = `${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}`;
   return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}">` +
-    `<b${t.length > 7 ? ' class="sm"' : ""}>${t}</b><span>${size(b[4])}</span></div>`;
+    `<b${t.length > 5 && /[½.]/.test(t) ? ' class="sm"' : ""}>${t.replace("·", "·<wbr>")}</b><span>${size(b[4])}</span></div>`;
 }
 
 function detail(x) {

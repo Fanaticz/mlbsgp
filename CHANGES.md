@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-15 session (Live FVs: a half-cent price fits its cell)
+
+(Max, 12-15, a phone screenshot of Novig's "36½·41½" running into Kalshi's "38·40": "Doesn't fit")
+`public/live_fv.html`: a book's price with a half cent or a decimal is drawn at 10px, tighter; the four book columns
+are 52px each (the age 28px); the price may break after its "·" (bid over ask) if it still doesn't fit, and is clipped
+to its cell. Checked: `node scripts/live_fv_check.js`; a 390px screenshot with "~53½·59½", "38½·40½" and "39½·40½" in
+one row, each inside its cell. Not checked: on Max's phone.
+
 ## 2026-12-15 session (Live FVs: by player, by stat, one card a game)
 
 (Max, 12-15, a phone screenshot of the tab: "Organize by player or something", "Or stat", and of an "SA" card above
