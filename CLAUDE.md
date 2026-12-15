@@ -183,7 +183,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
-| The NBA builds list, Passer + scorer, Usage swap, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_swap_check.py` (Murray and Jokic's four-leg swap on Novig), `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
+| The NBA builds list, Passer + scorer, Usage swap, Teammates split, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_split_check.py` (one teammate's Over with the other's Under on the same stat: Novig, Kalshi and ProphetX), `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_swap_check.py` (Murray and Jokic's four-leg swap on Novig), `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
 | Novig's forced game-total slips (both team totals Over + the game Over at their sum; a team's Over + the other's Under + the game Over: `scan.forced_total_slips`; a leg marked `implied` in `book_util.forced_again`, `legFair.js moveJoint`) | `python3 scripts/forced_total_check.py`, `python3 scripts/builders_snapshot_check.py` |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
@@ -201,7 +201,8 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script in `scripts/` that doesn't parse; it does not compile the scanners), `python3 scripts/scope_check.py` (a name imported again inside a function and used where that import has not run: it stopped every Kalshi pass on 12-8) |
 
 `TESTING.md` has the expected last line of most of these. `scripts/nba_nested_check.py` is research on a combined
-stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line. `scripts/tennis_model_check.py` rewrites
+stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line. So is `scripts/nba_split_research.py`
+(two teammates' same stat this season, for the Teammates split build). `scripts/tennis_model_check.py` rewrites
 `public/data/tennis_model_check.json`. Don't commit that change unless the model changed.
 
 ## House rules

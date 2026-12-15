@@ -52,7 +52,7 @@ __all__ = [
     "NFL_Q1_PROPS", "NFL_Q1_PROP_R", "nflq1_floor", "NFL_Q1_PER_GAME", "NFL_Q1_BAND", "q1_code", "q1_teams",
     "q1_norm", "q1_price", "q1_options", "nflq1_candidates", "nbagame_candidates", "nfl_forced", "nfltri_candidates",
     "NEST_SERIES", "DD_SERIES", "DD_WITH", "NEST_PAIRS", "NEST_ERR", "NEST_WORD", "dd_tens", "dd_setup", "SAME_TOL",
-    "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "astpts_rows",
+    "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "split_rows", "astpts_rows",
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team",
     "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
@@ -1645,14 +1645,47 @@ def feed_rows(ps, feeds):
     every pairing of the passer's assists legs with the scorer's points legs (the second milestones are alt 1)."""
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     out = []
-    for pa, _, _, mk, aa in ps:
-        for pb, _, pp, _, _ in ps:
+    for pa, _, _, mk, aa, *_ in ps:
+        for pb, _, pp, *_ in ps:
             fr = feeds.get((str(pa["athlete_id"]), str(pb["athlete_id"]))) if pa is not pb else None
             if not fr or not aa or not pp:
                 continue
             out += [dict(mk(2, fr[0], la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
                             label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="feed"),
                          build="feed", feeds=fr[1], alt=0 if la is aa[0] and lb is pp[0] else 1) for la in aa for lb in pp]
+    return out
+
+
+def split_rows(ps, under):
+    """Teammates split (nba_builds "split"; Max, 12-15: "teammates rebounds over/under, teammates assist over/under,
+    etc. focus on this year"): one teammate's Over with the other's Under on the same stat, both ways, as Novig's
+    scan.nba_split_candidates: a team's two highest main lines on the stat (nba_builds.split_two), each at his main
+    leg alone (the second milestones are not asked: two ways on four stats is eight slips a team already), at
+    -(the pair's r this season, shrunk, plus nba_builds.SPLIT_SE). Kalshi's board and ProphetX's; not Polymarket,
+    which takes no Unders yet (nba_builds.CANT). ps: (player, points rank, his points legs, his row maker, his
+    assists legs, his legs by stat) a player of one team in one game; under(L): the book's Under of a leg, None where
+    it has none. Each leg at its own book's fair value (a No leg has no double-double hold to carry, as astpts_rows)."""
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    out = []
+    for st in nba_builds.SPLIT_STATS:
+        two = nba_builds.split_two([(e[0], e[5][st][0]["line"], e[5][st][0], e[3]) for e in ps if len(e) > 5 and (e[5] or {}).get(st)], st)
+        if not two:
+            continue
+        (pa, _, la, mk), (pb, _, lb, _) = two
+        rho, games, own = nba_builds.split_pair(pa["athlete_id"], pb["athlete_id"], st)
+        for x, y in ((la, under(lb)), (under(la), lb)):
+            if not x or not y:
+                continue
+            c = mk(2, -(rho + nba_builds.SPLIT_SE), x, y, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                   label=f"{last(pa)} {x['text']} · {last(pb)} {y['text']}", kind="split")
+            j = sgp.joint(c["r"], x["p"], y["p"])
+            if not scan.priceable(j):
+                continue
+            for k in ("dd_held", "dd_ref"):
+                c.pop(k, None)
+            c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in (x, y)), j=j,
+                     devig_r=sgp.devig_r(j, x["p"], y["p"]), build="split", split_r=rho, split_games=games, split_own=own, alt=0)
+            out.append(c)
     return out
 
 
@@ -2070,11 +2103,11 @@ def candidates(a):
         # (11-18: Adebayo, main 17.5, had none, so Thompson was asked with
         # Antetokounmpo).
         if not only3 and rank is not None:
-            teams.setdefault((info["game"], info["team"]), []).append((p, rank, opts.get("pts"), row_of, opts.get("ast")))
+            teams.setdefault((info["game"], info["team"]), []).append((p, rank, opts.get("pts"), row_of, opts.get("ast"), opts))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
 
     def mate(A, B, la, lb, first):
-        (pa, _, _, mk, _), (pb, *_) = A, B
+        (pa, _, _, mk, *_), (pb, *_) = A, B
         return [dict(mk(0, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
                         label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"), alt=0 if first else 1)]
     for ps in teams.values():
@@ -2089,6 +2122,10 @@ def candidates(a):
         # no Unders yet)
         if a.league == "nba" and "swap" not in nba_builds.CANT.get(BOOK.name, {}):
             out += swap_rows(ps, nba_under_leg)
+        # Teammates split (nba_builds "split"; Max, 12-15): one's Over with the other's Under on the same stat, on
+        # Kalshi and ProphetX (Polymarket: no Unders yet)
+        if a.league == "nba" and "split" not in nba_builds.CANT.get(BOOK.name, {}):
+            out += split_rows(ps, nba_under_leg)
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
     # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those (--max 0 since 12-8: no cut).
     # Every leg at --leg-min or better (Max, 11-18). Kalshi's milestones are 5 points apart, so a

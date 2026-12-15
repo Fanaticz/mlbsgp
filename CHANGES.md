@@ -1,5 +1,50 @@
 # Changes
 
+## 2026-12-15 session (Teammates split: one teammate's Over with the other's Under, this season's r)
+
+- Max, 12-15: "lets build teammate correlation - example - teammates rebounds over/under, teammates assist over/under,
+  etc. focus on this year".
+- A new NBA build, "Teammates split" (`split`): one teammate's Over with the other's Under on the same stat, both
+  ways, each at his main line. Rebounds, assists, threes and points (`nba_builds.SPLIT_STATS`), for a team's two
+  highest main lines on the stat tonight (`split_two`; the second's line at least `SPLIT_MIN`: 4.5 rebounds, 3.5
+  assists, 1.5 threes, 14.5 points). Up to eight slips a team. On Novig, Kalshi and ProphetX; not Polymarket (no
+  Unders there yet, `CANT`).
+- **The r is the pair's own this season** (`nba_builds.split_r`, `split_pair`): their games together for this team,
+  both on 20+ minutes, off `public/data/nba_teammate_logs.json` (the last season in it; last season's games are not
+  read). It is shrunk toward the league's this season (`SPLIT_PRIOR`: rebounds +0.02, assists -0.02, threes -0.04,
+  points -0.03) with `SPLIT_K` (150) games of weight. The slip is one leg each way, so the copula takes minus it, and
+  it is priced at the shrunk r plus `SPLIT_SE` (0.03) against the slip. Under 8 games together: the prior alone.
+- **What this season's box scores say** (`scripts/nba_split_research.py`, new; 370 games, about 20 a pair): two
+  teammates' same stat is close to unrelated. Across pairs: rebounds +0.00, assists -0.06, threes -0.03, points
+  -0.06. A team's top two at their median lines: +0.04, 0.00, -0.04, +0.02, each +/- 0.05. A pair's own r is mostly
+  chance at 20 games: the pairs' r's spread 0.22 to 0.24 and 20 games give 0.22 by themselves; a pair's odd games
+  say nothing of its even games (-0.05 to +0.10); last season's r says little of this one's (rebounds -0.25,
+  assists +0.12). The true spread between pairs comes to about 0.07 to 0.10, hence 150 games of weight: at 20 games
+  a pair's own r has an eighth of the say. On tonight's data the r's the slips take run -0.07 to +0.08 before the
+  0.03 (Towns + Hart's rebounds -0.36 raw on 19 games is -0.02 shrunk).
+- So the build does not find a correlation the books miss. It asks the slip, at close to unrelated legs, and is +EV
+  where a book prices two teammates' rebounds or assists as if they rise together (Novig's quotes implied +0.04 to
+  +0.055 on rebounds Over + Over on 11-24). The ranking sinks it on a book where it loses, as every build.
+- `nba_builds.py`: `BUILDS` gains `split`; `CANT["polymarket"]`; `SPLIT_*`, `split_r`, `split_logs`, `split_pair`,
+  `split_two`; `tag` reads kind `split`; `--check` lines. `scan.py`: `nba_split_candidates`, run on the NBA builds
+  scan after Usage swap. `builds.py`: `split_rows` (Kalshi and ProphetX: each man's main milestone alone, a No leg
+  keyed `:n`, no double-double hold carried, as `astpts_rows`); a team's entry in `candidates` carries his legs by
+  stat as a sixth item (`feed_rows` and `mate` unpack past it). `scan_prophetx.PX_BUILDS` gains `split`.
+  `scan_kalshi.py` (a ↻'s leg read) and `scan_polymarket.py`: kind `split` names each leg's own player, as `mates`
+  and `feed`. `public/nba_scan.html` (`NBA_BUILDS`) and `public/builds.html` (`NAME`) name it. New
+  `scripts/nba_split_check.py`. `scripts/fixtures/builders/golden.json` rewritten (`--update`): 14 new slips on
+  Kalshi's NBA runs, 16 on Novig's, 15 on ProphetX's, none gone, no other board changed. `CLAUDE.md`: the check.
+- Checked: `python3 scripts/nba_split_check.py`, `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,
+  `python3 scripts/builders_snapshot_check.py`, `python3 scripts/scanner_main_check.py`, `python3 scripts/nba_feed_check.py`,
+  `python3 scripts/nba_swap_check.py`, `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py`,
+  `python3 scripts/px_builds_check.py`, `python3 scripts/slip_rank_check.py`, `python3 scripts/leg_fair_check.py`,
+  `python3 scripts/requote_price_only_check.py`, `python3 scripts/scope_check.py`, `py_compile`: all PASS.
+  `python3 scripts/rules_check.py` fails on ProphetX NHL's builders list, the same before this change.
+- Not checked: any live quote (no book's API is reachable from where this was written). Whether Novig's keyless
+  quote takes two players' Over + Under is unverified (it priced two players' Unders on 12-7, and Max's app took the
+  four-leg swap). How many slips a real slate adds, and how many of Kalshi's new combos a day they use, is not
+  known: about 16 a game at the most. The r's rest on about 20 games a pair. No same-way slips (both Over, both
+  Under) on rebounds, assists or threes: not asked for.
 ## 2026-12-15 session (a Kalshi card's header counts a bet from another book on a row with no player id)
 
 (Max, 12-15, the Kalshi All tab: Wembanyama's card said "No bets · QK $83" with no bar over a slip that said "In: $200 at

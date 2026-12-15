@@ -1480,7 +1480,7 @@ def novig_leg(c, i, L, m, a, memo):
     if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
-    name = names[i] if c.get("kind") in ("mates", "feed") and i < len(names) else names[0]
+    name = names[i] if c.get("kind") in ("mates", "feed", "split") and i < len(names) else names[0]
     if "by" not in memo:
         memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
     if stat not in memo:

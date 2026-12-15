@@ -58,7 +58,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 const BOOK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 // the pages' names for the NBA builds (nba_builds.BUILDS); anything else as the scan tags it
 const NAME = { pts3: "Points + 3s", pairs: "Player pairs", combined: "Combined stats", dd: "Double-doubles", three: "Three of his own",
-  mates: "Top teammates", feed: "Passer + scorer", swap: "Usage swap", astpts: "Assists vs points", stk: "Steals + blocks", stocks: "Steals + blocks",
+  mates: "Top teammates", feed: "Passer + scorer", swap: "Usage swap", split: "Teammates split", astpts: "Assists vs points", stk: "Steals + blocks", stocks: "Steals + blocks",
   game: "Game lines", star_spread: "Best player + spread", star_total: "Best players + total", nest: "Combined stats" };
 const nm = b => { const u = b.endsWith(":u"), k = u ? b.slice(0, -2) : b; return esc(NAME[k] || k) + (u ? " (Unders)" : ""); };
 const pct = v => (v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1) + "%");
