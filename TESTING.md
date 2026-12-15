@@ -259,6 +259,7 @@ node scripts/kalshi_group_check.js
 python3 scripts/kalshi_shard_check.py
 python3 scripts/kalshi_ask_size_check.py   # ALL KALSHI ASK SIZE CHECKS PASS
 node scripts/kalshi_wife_check.js
+node scripts/kalshi_wife_header_check.js   # ALL KALSHI WIFE HEADER CHECKS PASS (Chromium, no server)
 node scripts/kalshi_owner_pool_check.js
 
 # Bets, ledgers and Bet history: the books' ledgers end to end. BETBOOKS_PG=postgres://... adds the database part.

@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-14 session (a Kalshi card's "left" with the Wife button on)
+
+(Max, 12-14, a phone screenshot of Taylor Hendricks' card on the Kalshi tab: "$450 / QK $471 · $471 left" over
+U9.5 PTS · U3.5 REB with $200 in and U9.5 PTS · U5.5 REB with $250 in: "The math isn't right".)
+
+What it was: the Wife button was on. With it on, a Bet stakes her whole QK $ (12-6: what is on the player on his account
+is not taken off), and the card's header took its "left" from that same stake, so it said $471 left beside his $450 in.
+The fair, EV, QK $ and units on the two slips were right (+212 at 3.77x is +20.9%; 1.88u and 1.77u are a quarter Kelly
+at those prices).
+
+- **`public/nba_scan.html`**: `kbetOwn(c)` is the room on his own account (what `kbetStake` was with the button off);
+  `kbetStake` is her whole QK $ with the button on, else `kbetOwn`. `kcardMoney` (a card's money line) now takes its
+  "left" from `kbetOwn`, and its first slip with room is his, so the header reads "$450 / QK $471 · $21 left" with the
+  button on or off. The Bet buttons are as they were: "Wife: Bet $471" with it on, "Bet $21 more" with it off.
+  `cardMaxed` (Hide maxed) is left as it was: with the button on, no card is hidden, so his maxed players can still be
+  bet on her account.
+- **`scripts/kalshi_wife_header_check.js`** (new): the Hendricks card in Chromium, button off and on.
+
+Checked: `node scripts/kalshi_wife_header_check.js` (fails on the old page with "$471 left", passes now),
+`node scripts/kalshi_wife_check.js`, `node scripts/kalshi_tab_speed_check.js`, `node scripts/game_card_check.js`,
+`node scripts/bet_seen_check.js`. Not checked: the live page on a phone.
+
 
 
 

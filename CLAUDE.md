@@ -151,7 +151,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Each book's All tab (`server.js NV_BOOK_ALLS`; `nba_scan.html BOOKALL`) | `node scripts/book_all_tab_check.js` |
 | NFL's Slate switch (`utils/fmt.js slateDay`, `onSlate`; the `#slate` button on Compare and the NFL book tabs) | `node scripts/nfl_slate_check.js` |
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
-| The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
+| The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | My bets' fair value now at the boards' live leg reads (`server.js nvOpenLegsLive`) | `node scripts/open_bets_live_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
