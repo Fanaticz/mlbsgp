@@ -488,6 +488,20 @@ try {
     NV_BOARDS.set(k, Object.assign(b, { rows: new Map((b.rows || []).map(r => [r.key, r])), seen: new Set() }));
   }
 } catch (_) { /* no saved boards yet */ }
+// A leg whose fair was moved off another line (builds.shift_leg: L.from, a number) on a 0.5 line, or taken as an
+// Under: a guess Max said not to make (12-16: "Don't guess on lines this low"; Kalshi's U0.5 threes at +164 "from
+// Novig 1.5"). The scanners build none since 8326379; a row from before then, or one a price-only ↻ kept, comes off
+// every board here, at boot and each minute, so no tab, Compare, alert or Bet shows it.
+const nvGuessLeg = L => !!L && typeof L.from === 'number' && (Number(L.line) < 1 || L.yes === false || !!L.sell || L.side === 'under');
+const nvGuessed = r => !!r && Array.isArray(r.legs) && r.legs.some(nvGuessLeg);
+function nvDropGuessed() {
+  let n = 0;
+  for (const B of NV_BOARDS.values()) for (const [key, r] of B.rows) if (nvGuessed(r)) { B.rows.delete(key); n++; }
+  if (n) { console.log(`[boards] ${n} slip(s) with a leg's fair guessed off another line taken off`); nvSaveBoards(); }
+  return n;
+}
+nvDropGuessed();
+setInterval(nvDropGuessed, 60e3).unref();
 // A Novig NHL teammates row saved before 12-4's change (scan.py nhl_mate_candidates) has the first skater's leg
 // unnamed ("1+ G · Holloway 1+ AST"), which the pages show as "Holloway 1+ AST · 1+ G" (Max, 12-4: "Same here").
 // It gets his last name now, as a new pass would give it, so it need not wait for one.
@@ -1041,6 +1055,8 @@ function nvPriceOnly(league, wide, row, opt) {
   const age = Date.now() / 1000 - (Number(NV_LEGLIVE.at) || 0);
   if (!NV_LEGLIVE.reads || !NV_LEGLIVE.at) return { on: false, why: 'the live leg refresh has not run yet' };
   if (!(age <= LEG_LIVE_MAX_S)) return { on: false, why: `the live leg refresh is ${Math.round(age)} s old` };
+  // a leg guessed off another line (nvGuessed): read again, so the scanner refuses it with the reason
+  if (nvGuessed(row)) return { on: false, why: 'a leg priced off another line' };
   let keyed = 0;
   for (const [i, L] of (row && Array.isArray(row.legs) ? row.legs : []).entries()) {
     if (!L || L.from != null || L.src === 'held') continue;

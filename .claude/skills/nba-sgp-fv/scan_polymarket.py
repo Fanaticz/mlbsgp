@@ -1386,6 +1386,8 @@ def requote(c, a, kboard):
     Polymarket is asked; the prices of other books the row carries keep their x, their EV at its fair value
     (scan.price_only, scan.carried). The hold rule in reprice is for the other path and the Bet."""
     only = getattr(a, "price_only", False)
+    if any(isinstance(L.get("from"), (int, float)) and L.get("sell") for L in c.get("legs") or []):
+        only = False   # a sold leg on a fair moved off another line: read again, where reprice refuses it (12-16)
     why = None if only else reprice(c, a)
     if why:
         return None, why

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-16 session (old guessed-line slips off the boards; Rescan no longer keeps them)
+
+Max, 12-16, 6:54 PM ET, a screenshot of Compare after 8326379 was live: "Still says that" (Evan Mobley U19.5 PTS ·
+U0.5 3PM on Kalshi, U0.5 3PM "from Novig 1.5" at +164, "Priced 1m ago").
+
+Why: 8326379 stops the scanners building such a slip, but the row from before it was still on the Kalshi board, and
+its Rescan went down the price-only path (`server.js nvPriceOnly`: the log has "[requote] kalshinbaall Evan Mobley ·
+under 20 points · under 1 threes: price only" at 00:52 UTC), which asks Kalshi for a price and keeps the legs as
+they are. So the guard in `scan_kalshi.reprice` never ran, and the row came back "priced just now".
+
+- `server.js nvGuessLeg`, `nvGuessed`, `nvDropGuessed`: a row with a leg whose fair was moved off another line
+  (`L.from` a number, `builds.shift_leg`) on a 0.5 line, or as an Under (`yes` false, `sell`, side under), is taken off
+  every board at boot and each minute after (logged as "[boards] N slip(s) ... taken off"). A curve leg (`from` is
+  words) is left alone.
+- `nvPriceOnly`: such a row is never priced only; it is read again.
+- `scan_kalshi.requote`, `scan_polymarket.requote`: the same, in the scanner (`--price-only` ignored for such a row),
+  so `reprice` refuses it with its reason.
+
+Checked: `python3 scripts/low_line_check.py` (now also the server's sweep on made-up rows: the U0.5 and O0.5 moved
+rows off, a 2+ moved off 2.5 and a curve leg kept; nvPriceOnly's guard) PASS; `requote_price_only_check.py`,
+`poly_held_check.py`, `scope_check.py`, py_compile, `node scripts/leg_refresh_e2e.js`, `fetch_pm_check.js`,
+`bet_seen_check.js`, `kalshi_group_e2e.js`, `kalshi_adopt_e2e.js`: PASS.
+Not checked: the live server's board (the boot line in the log after this deploy says how many came off).
+
 ## 2026-12-16 session (no guessed fair on a low line, no Under off a moved line)
 
 Max, 12-16, on a Kalshi slip (U19.5 PTS · U0.5 3PM, in for $99.99 at +238): "Don't guess on lines this low". The

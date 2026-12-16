@@ -61,5 +61,36 @@ ok("its Under can't be read off another line" in src and "its Under can't be rea
 src = open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "scan_polymarket.py")).read()
 ok('if L.get("from") is not None and L.get("sell"):' in src, "Polymarket's refresh refuses a sold leg moved off another line")
 
+ok(src.count('isinstance(L.get("from"), (int, float)) and L.get("sell")') == 1, "Polymarket's price-only ↻ reads a sold moved leg again")
+src = open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "scan_kalshi.py")).read()
+ok('isinstance(L.get("from"), (int, float)) and not L.get("yes", True)' in src, "Kalshi's price-only ↻ reads a No moved leg again")
+
+# server.js: such a row off every board (nvDropGuessed) and no price-only ↻ on it (nvPriceOnly)
+import subprocess  # noqa: E402
+js = r"""
+const src = require('fs').readFileSync(process.argv[1], 'utf8');
+const a = src.indexOf('const nvGuessLeg'), b = src.indexOf('nvDropGuessed();', a);
+const NV_BOARDS = new Map(), nvSaveBoards = () => {}, quiet = { log() {} };
+const f = new Function('NV_BOARDS', 'nvSaveBoards', 'console', src.slice(a, b) + '; return { nvGuessed, nvDropGuessed };');
+const { nvGuessed, nvDropGuessed } = f(NV_BOARDS, nvSaveBoards, quiet);
+const mob = { key: 'm', legs: [{ line: 19.5, yes: false }, { line: 0.5, yes: false, from: 1.5 }] };
+const over05 = { key: 'o', legs: [{ line: 19.5 }, { line: 0.5, from: 1.5 }] };
+const over15 = { key: 'k', legs: [{ line: 19.5 }, { line: 1.5, from: 2.5 }] };
+const curve = { key: 'c', legs: [{ line: 0.5, yes: false, from: "Kalshi's book on the line, with Novig's 220.5 on the curve" }] };
+NV_BOARDS.set('kalshinbaall:0', { rows: new Map([mob, over05, over15, curve].map(r => [r.key, r])) });
+const n = nvDropGuessed(), left = [...NV_BOARDS.get('kalshinbaall:0').rows.keys()].join(',');
+const po = src.slice(src.indexOf('function nvPriceOnly'), src.indexOf('function nvPriceOnly') + 1200).includes('if (nvGuessed(row)) return { on: false');
+console.error(JSON.stringify({ n, left, mob: nvGuessed(mob), po }));
+"""
+out = subprocess.run(["node", "-e", js, os.path.join(ROOT, "server.js")], capture_output=True, text=True)
+import json  # noqa: E402
+try:
+    got = json.loads(out.stderr.strip().splitlines()[-1])
+except (ValueError, IndexError):
+    got = {}
+    print(out.stderr)
+ok(got.get("n") == 2 and got.get("left") == "k,c", f"server: the Under 0.5 and the Over 0.5 moved rows off the board, 2+ off 2.5 and a curve leg kept ({got})")
+ok(got.get("po") is True, "server: no price-only ↻ on such a row (nvPriceOnly)")
+
 print(("ALL LOW LINE CHECKS PASS" if not bad else f"{bad} LOW LINE CHECK(S) FAILED"))
 sys.exit(1 if bad else 0)

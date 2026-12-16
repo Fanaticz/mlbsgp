@@ -2082,6 +2082,8 @@ def requote(c, a):
     # --price-only (server.js nvPriceOnly): the row came at the live refresh's reads; only Kalshi's price is asked,
     # and Novig's price the row carries is not asked again (scan.price_only). Else every leg read again, as before.
     only = getattr(a, "price_only", False)
+    if any(isinstance(L.get("from"), (int, float)) and not L.get("yes", True) for L in c.get("legs") or []):
+        only = False   # an Under on a fair moved off another line: read again, where reprice refuses it (12-16)
     why = None if only else reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
