@@ -4,7 +4,8 @@
 <!-- The Live FVs tab (Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, its fair value now, the books
      it came from and each book's own book on it, as the minute refresh read them (server.js nvLiveFv,
      /api/nba/live-fv). One card a game, a table of its legs; a leg tapped shows its books in full and its slips.
-     Read only: nothing here prices or bets. -->
+     Read only: nothing here bets. Pick 2 (Max, 12-16: "Can we add something somewhere where I can select 2 legs and it
+     prices out FV?"): two legs picked show their joint fair at the bottom (server.js nvPairFv, /api/nba/pair-fv). -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/rows.css">
 <link rel="stylesheet" href="utils/bar.css">
@@ -62,6 +63,27 @@
   .det p b { color:var(--txt); font-weight:600; }
   @media (max-width:760px) { .tbar .toggle { flex:1 1 100%; } .tbar .toggle button { flex:1; } .tbar select { flex:0 0 auto; } }
   .empty { padding:30px 16px; color:var(--muted); text-align:center; }
+  /* Pick 2: the picked legs marked, the pricer pinned to the bottom */
+  .r.picked { box-shadow:inset 3px 0 0 #4da3ff; background:rgba(77,163,255,.08); }
+  .det .pk { margin-top:8px; }
+  body.pickpad { padding-bottom:210px; }
+  #pair { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--panel); border-top:1px solid var(--line); box-shadow:0 -6px 18px rgba(0,0,0,.35);
+          padding:8px 12px calc(10px + env(safe-area-inset-bottom)); max-width:760px; box-sizing:border-box; }
+  #pair .ph { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.03em; }
+  #pair .ph #pairClear { margin-left:auto; }
+  #pair .pl { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); }
+  #pair .pl .nm { flex:1; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #pair .pl .od { font-variant-numeric:tabular-nums; }
+  #pair .pl .od span { color:var(--muted); font-size:11px; margin-left:4px; }
+  #pair .pl .x { background:none; border:0; color:var(--muted); font-size:16px; padding:0 2px; cursor:pointer; }
+  #pair .pl.empty { color:var(--muted); font-weight:400; }
+  #pair .row2 { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:7px; }
+  #pair .row2 label { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:5px; }
+  #pair input { width:74px; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font-size:14px; }
+  #pair .how { color:var(--muted); font-size:11px; flex:1 1 100%; }
+  #pair .res { font-size:15px; font-variant-numeric:tabular-nums; }
+  #pair .res b { font-size:18px; }
+  #pair .res span { color:var(--muted); font-size:12px; }
 </style></head>
 <body>
 <header>
@@ -79,9 +101,11 @@
     <option value="old">Oldest read</option>
     <option value="slips">Most slips</option>
   </select>
+  <button type="button" class="tbtn" id="pickBtn" title="Tap two legs to price them together">Pick 2</button>
 </div>
 <div class="key">Each book: <i>bid·ask</i> on the leg's side in cents, what is on its thinner side under it. Green: in the fair. <i>~</i> wider than 5c, not counted.</div>
 <div id="list"></div>
+<div id="pair" style="display:none"></div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
   <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
@@ -104,6 +128,10 @@ const BOOKS = ["novig", "kalshi", "polymarket"];
 const BN = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket" };
 let SPORT = "nba", SORT = "player", Q = "", S = null, GOT = 0, TIMER = null;
 const OPEN = new Set();   // the legs tapped open (key#side)
+// Pick 2: the picked legs (key#side, at most two, this sport's), whether a tap picks (PICKING) or opens a leg, the r and
+// payout typed, and the server's last answer for the pair.
+let PICK = [], PICKING = false, PR = null, PR_ASK = 0;
+const PAIR_IN = { r: "", x: "" };
 try { const v = JSON.parse(localStorage.getItem("liveFv") || "{}"); if (["nba", "nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (["player", "stat", "game", "moved", "old", "slips"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 const save = () => { try { localStorage.setItem("liveFv", JSON.stringify({ sport: SPORT, sort: SORT })); } catch (_) {} };
 
@@ -165,6 +193,7 @@ function detail(x) {
   if (x.pass) bits.push(`${m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span> since` : "same as"} the pass priced it (${(100 * x.pass.p).toFixed(1)}%, ${ago(1000 * (nowS() - x.pass.at), "ago")}${x.pass.board && window.BOARD_NAMES && BOARD_NAMES[x.pass.board] ? `, ${esc(BOARD_NAMES[x.pass.board])}` : ""})`);
   if (bits.length) h += `<p>${bits.join(" · ")}</p>`;
   if (x.top.length) h += `<p>On slips: ${x.top.map(t => `${esc(typeof legText === "function" ? legText(t.label) : t.label)} (<span class="${t.ev >= 0 ? "up" : "dn"}">${pct(t.ev)}</span>)`).join(", ")}${x.slips > x.top.length ? ` · ${x.slips - x.top.length} more` : ""}</p>`;
+  h += `<div class="pk"><button type="button" class="tbtn sm" data-pick="${esc(legId(x))}">${PICK.includes(legId(x)) ? "Unpick" : "Pick for 2-leg FV"}</button></div>`;
   return h + `</div>`;
 }
 
@@ -173,7 +202,7 @@ function legRow(x, mine) {
   const mv = m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span>` : "";
   const age = x.read ? secs(Math.max(0, nowS() - x.read)) : "—";
   const sub = [mine ? "" : x.team, x.side === "x" && !mine ? "game line" : "", `on ${x.slips} slip${x.slips === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
-  return `<div class="grid r${st ? " stale" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(mine ? legShort(x) : legName(x))}</b><span>${esc(sub)}</span></div>` +
+  return `<div class="grid r${st ? " stale" : ""}${PICK.includes(legId(x)) ? " picked" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(mine ? legShort(x) : legName(x))}</b><span>${esc(sub)}</span></div>` +
     `<div class="fv"><b>${st && x.p != null ? "~" : ""}${odds(x.p)}</b><span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span><span>${mv}</span></div>` +
     BOOKS.map(n => bookCell(x.books[n])).join("") +
     `<div class="age${st ? " old" : ""}" title="${x.live ? "When a book last read this leg" : "No live read: the boards' own price, this old"}">${age}</div>` +
@@ -238,7 +267,88 @@ function render() {
     h = `<div class="card">${head}${xs.map(legRow).join("")}</div>`;
   }
   el.innerHTML = h;
+  pairDraw();
 }
+
+// ---- Pick 2: two legs' joint fair (server.js nvPairFv) ----
+const legOf = id => (S && S.legs || []).find(x => legId(x) === id);
+// a payout as typed: decimal ("3.8", "3.80x") or American ("+280", "-120")
+function payX(t) {
+  t = String(t || "").trim().toLowerCase().replace(/x$/, "");
+  if (!t) return null;
+  const v = Number(t);
+  if (!Number.isFinite(v)) return null;
+  if (/^[+-]/.test(t) || Math.abs(v) >= 100) return v > 0 ? 1 + v / 100 : v < 0 ? 1 + 100 / -v : null;
+  return v > 1 ? v : null;
+}
+const R_FROM = { slip: "r from a slip on the boards with these two legs", flipped: "r from a slip with these lines, a side turned (sign turned)",
+  "other line": "r from a slip with the same two stats at other lines", "game logs": "r from his game logs (shrunk to his role, as the price.py skill)",
+  "other game": "different games: r 0", typed: "r as typed" };
+function pairDraw() {
+  const box = document.getElementById("pair");
+  const show = PICKING || PICK.length > 0;
+  box.style.display = show ? "" : "none";
+  document.body.classList.toggle("pickpad", show);
+  document.getElementById("pickBtn").classList.toggle("on", PICKING);
+  if (!show) return;
+  const legLine = (id, n) => {
+    const x = id && legOf(id);
+    if (!id) return `<div class="pl empty"><span class="nm">Leg ${n}: tap a leg${PICKING ? "" : " (Pick 2 on)"}</span></div>`;
+    if (!x) return `<div class="pl"><span class="nm">${esc(id)} (no longer listed)</span><button class="x" data-unpick="${esc(id)}">✕</button></div>`;
+    return `<div class="pl"><span class="nm">${esc(legName(x))}</span><span class="od">${odds(x.p)}<span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span></span><button class="x" data-unpick="${esc(id)}" title="Unpick">✕</button></div>`;
+  };
+  let h = `<div class="ph">2-leg fair value<button type="button" class="tbtn sm" id="pairClear">Clear</button><button type="button" class="tbtn sm" id="pairDone">${PICKING ? "Done picking" : "Pick"}</button></div>` +
+    legLine(PICK[0], 1) + legLine(PICK[1], 2);
+  const P = PR && PR.a && PR.b && PR.a.id === PICK[0] && PR.b.id === PICK[1] ? PR : null;
+  const rShown = P && P.r != null && P.from !== "typed" ? P.r.toFixed(3) : "";
+  h += `<div class="row2"><label>r <input id="pairR" inputmode="decimal" placeholder="${esc(rShown || "r")}" value="${esc(PAIR_IN.r)}"></label>` +
+    `<label>Payout <input id="pairX" inputmode="decimal" placeholder="3.80x or +280" value="${esc(PAIR_IN.x)}"></label>`;
+  if (PICK.length === 2 && P) {
+    if (P.error) h += `<span class="how dn">${esc(P.error)}</span>`;
+    else if (P.j == null) h += `<span class="how">No r for these two on the boards or in the game logs: type one.</span>`;
+    else {
+      h += `<span class="res"><b>${odds(P.j)}</b> <span>${(100 * P.j).toFixed(1)}% · ${P.fair_x.toFixed(2)}x · indep. ${odds(P.indep)}</span></span>`;
+      if (P.ev != null) h += `<span class="res"><b class="${P.ev >= 0 ? "up" : "dn"}">${P.ev >= 0 ? "+" : ""}${(100 * P.ev).toFixed(1)}%</b> <span>EV · QK $${Math.round(P.wager).toLocaleString()} (${P.qk.toFixed(2)}u)</span></span>`;
+      h += `<span class="how">${esc(R_FROM[P.from] || "")}${P.from !== "typed" && P.from !== "other game" ? ` ${P.r >= 0 ? "+" : ""}${P.r.toFixed(3)}` : ""}${P.label && P.from !== "typed" ? `: ${esc(typeof legText === "function" && P.from !== "game logs" ? legText(P.label) : P.label)}` : ""}${P.board && window.BOARD_NAMES && BOARD_NAMES[P.board] ? ` (${esc(BOARD_NAMES[P.board])})` : ""}</span>`;
+    }
+  } else if (PICK.length === 2) h += `<span class="how">Pricing…</span>`;
+  h += `</div>`;
+  // keep the caret where it was while a box is being typed in
+  const fo = document.activeElement && document.activeElement.id, ss = fo && document.activeElement.selectionStart;
+  box.innerHTML = h;
+  if (fo === "pairR" || fo === "pairX") { const e = document.getElementById(fo); e.focus(); try { e.setSelectionRange(ss, ss); } catch (_) {} }
+}
+async function pairAsk() {
+  if (PICK.length !== 2 || !KEY || !KKEY) return;
+  const n = ++PR_ASK, sp = SPORT, ids = PICK.slice();
+  const x = payX(PAIR_IN.x), r = PAIR_IN.r.trim();
+  const qs = `sport=${sp}&a=${encodeURIComponent(ids[0])}&b=${encodeURIComponent(ids[1])}` + (x ? `&x=${x}` : "") + (r !== "" && Number.isFinite(Number(r)) ? `&r=${Number(r)}` : "");
+  try {
+    const res = await fetch("/api/nba/pair-fv?" + qs, { cache: "no-store", headers: hdr() });
+    const j = await res.json().catch(() => ({}));
+    if (n !== PR_ASK || sp !== SPORT) return;
+    PR = Object.assign({ a: { id: ids[0] }, b: { id: ids[1] } }, j);
+    if (!res.ok && !j.error) PR.error = `error ${res.status}`;
+  } catch (e) { if (n === PR_ASK) PR = { a: { id: ids[0] }, b: { id: ids[1] }, error: e.message }; }
+  pairDraw();
+}
+function pickToggle(id) {
+  if (PICK.includes(id)) PICK = PICK.filter(v => v !== id);
+  else { PICK.push(id); if (PICK.length > 2) PICK.shift(); }
+  PR = null; render(); pairAsk();
+}
+document.getElementById("pickBtn").onclick = () => { PICKING = !PICKING; render(); };
+let pairT = null;
+document.getElementById("pair").addEventListener("click", e => {
+  const u = e.target.closest("[data-unpick]");
+  if (u) return pickToggle(u.dataset.unpick);
+  if (e.target.id === "pairClear") { PICK = []; PR = null; PAIR_IN.r = ""; PAIR_IN.x = ""; PICKING = false; render(); }
+  else if (e.target.id === "pairDone") { PICKING = !PICKING; render(); }
+});
+document.getElementById("pair").addEventListener("input", e => {
+  if (e.target.id === "pairR") PAIR_IN.r = e.target.value; else if (e.target.id === "pairX") PAIR_IN.x = e.target.value; else return;
+  clearTimeout(pairT); pairT = setTimeout(pairAsk, 350);
+});
 
 function lock(msg) {
   document.getElementById("lock").style.display = ""; document.getElementById("list").innerHTML = "";
@@ -265,19 +375,23 @@ async function poll() {
     if (sp !== SPORT) return;
     if (!r.ok) { document.getElementById("cnt").innerHTML = `<span class="err">${esc(j.error || `error ${r.status}`)}</span>`; return; }
     S = j; GOT = Date.now(); document.getElementById("lock").style.display = "none"; render();
+    if (PICK.length === 2) pairAsk();   // the legs' fairs move: the pair priced again at each read
   } catch (e) { document.getElementById("cnt").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 
 const sportsEl = document.getElementById("sports");
 const paintSports = () => sportsEl.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === SPORT));
-sportsEl.onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.s === SPORT) return; SPORT = b.dataset.s; save(); paintSports(); S = null;
+sportsEl.onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.s === SPORT) return; SPORT = b.dataset.s; save(); paintSports(); S = null; PICK = []; PR = null;
   document.getElementById("list").innerHTML = ""; document.getElementById("cnt").textContent = "Loading…"; poll(); };
 document.getElementById("sort").value = SORT;
 document.getElementById("sort").onchange = e => { SORT = e.target.value; save(); render(); };
 document.getElementById("q").oninput = e => { Q = e.target.value.trim().toLowerCase(); render(); };
 document.getElementById("list").onclick = e => {
+  const pb = e.target.closest("[data-pick]");
+  if (pb) return pickToggle(pb.dataset.pick);
   if (e.target.closest(".det")) return;
   const r = e.target.closest(".r"); if (!r) return;
+  if (PICKING) return pickToggle(r.dataset.id);
   const id = r.dataset.id; if (OPEN.has(id)) OPEN.delete(id); else OPEN.add(id); render();
 };
 paintSports();

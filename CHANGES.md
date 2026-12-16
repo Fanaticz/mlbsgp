@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-16 session (Live FVs: pick two legs, see their joint fair value)
+
+(Max, 12-16: "Can we add something somewhere where I can select 2 legs and it prices out FV?")
+
+The Live FVs tab (☰ menu) already lists every leg on a sport's boards at its fair now. It now has **Pick 2** in its
+toolbar: with it on, a tap picks a leg (marked blue) instead of opening it; a leg's opened breakdown also has a "Pick
+for 2-leg FV" button. Two legs picked show a box pinned to the bottom: each leg's fair, the pair's joint fair (American,
+%, decimal, and the independent price beside it), where its r came from, an r box (blank: the r found; typed: that r)
+and a Payout box (3.80x or +280) that gives the EV and the quarter-Kelly stake at $250 units. It is priced again at
+every read of the page (every 5 s), so it moves with the legs. Read only: nothing is asked of a book, nothing kept.
+
+- `legFair.js pairR(items, sport, a, b)`: the r of two legs as the boards price them. In order: a slip of exactly the
+  two legs (a two-leg row's r is the one that gives its own joint at its own legs, `impliedR`, so its sides and line
+  shift are in it; a three-leg row's pair r from `rs`), the same lines with a side turned (sign turned), the same two
+  players' stats at other lines (nearest first). Newest row of the first kind. Forced rows and double-double triples
+  are passed over.
+- `server.js nvPairFv`, `GET /api/nba/pair-fv?sport=&a=&b=&r=&x=` (both passcodes, as Live FVs): the legs at
+  `nvLiveFv`'s p; r typed, else 0 for two different games, else `pairR`, else for one NBA player's two props
+  (pts/reb/ast/tpm/stl/blk/stk) price.py's own r (`nvPairPyR`: the nba-sgp-fv skill's game-log r shrunk to his role,
+  kept 5 minutes a pair), else none (the page asks for one). Joint by `legFair.joint` (the boards' copula).
+- `public/live_fv.html`: the Pick 2 button, the picked rows, the bottom box (`pairDraw`, `pairAsk`, `pickToggle`).
+  Picks clear on a sport switch.
+
+Not covered: legs the tab doesn't list (shifted rungs, curve legs, soccer, tennis), cross-player NBA pairs and game
+lines with no slip on the boards (no r: type one), and no Novig/Kalshi quote is asked for the pair.
+
+**Checked:** `node scripts/pair_fv_check.js` (new: pairR's four kinds and its skips, price.py's r line as the server
+reads it, the route's joint, EV, stake, typed r, two games, no r, and the page in Chromium at a phone's width),
+`node scripts/live_fv_check.js`, `node scripts/leg_fair_check.js`. **Not checked:** on the live server with real
+boards; price.py's r through the server (the check's stand-in Python can't run it; its output line is checked apart).
+
 ## 2026-12-16 session (a bet's row under a player's card worded as his slips)
 
 (Max, 12-16, Compare's NBA tab, Khaman Maluach's card: his Kalshi bet's row read "Khaman Maluach 2+ AST · Khaman

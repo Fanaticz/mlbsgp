@@ -167,6 +167,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | The Live FVs tab (`server.js nvLiveFv`, `/api/nba/live-fv`, `public/live_fv.html`; `leg_fv.json` "books": `leg_refresh.book_list`) | `node scripts/live_fv_check.js`, `python3 scripts/leg_refresh_check.py` |
+| Live FVs' Pick 2: two legs' joint fair (`legFair.pairR`, `server.js nvPairFv`, `/api/nba/pair-fv`, `live_fv.html pairDraw`) | `node scripts/pair_fv_check.js` |
 | My bets' fair value now at the boards' live leg reads (`server.js nvOpenLegsLive`) | `node scripts/open_bets_live_check.js` |
 | A Kalshi combo of a board's slip and legs from other games (`server.js nvKposSplit`, `nvKposOnSlip`, `nvXtraFair`; `scan_kalshi.py --leg-fair`) | `node scripts/kalshi_extra_leg_check.js`, `python3 scripts/kalshi_leg_fair_check.py` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |

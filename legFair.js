@@ -388,4 +388,57 @@ function reprice(sport, row, idx, opt) {
   return { row: out, moved };
 }
 
-module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };
+// The r of two legs as the boards price them (the Live FVs tab's pick-two pricer: Max, 12-16, "Can we add something
+// somewhere where I can select 2 legs and it prices out FV?"). a, b: the legs' ids, key#side as nvLiveFv lists them.
+// Looked for on every board row of the sport that has both legs, in this order:
+//   "slip":       a slip of exactly these two legs (or a three-leg slip with them, its pair r): the r its joint was
+//                 priced at (a two-leg row's r is the one that gives its own joint at its own legs: impliedR, so a
+//                 row's sides, line shift and the like are all in it);
+//   "flipped":    the same two lines with one or both sides the other way (a player's Over for his Under): that r,
+//                 its sign turned for each side turned;
+//   "other line": the same two players' same two stats at other lines, the nearest lines first, signed the same way.
+// The newest row of the first kind found. null where no row has them. A forced row (one leg implied by the other),
+// a double-double three-leg row and a row with no joint are passed over: their joints are not a copula's.
+function pairR(items, sport, a, b) {
+  const [ka, sa] = String(a).split('#'), [kb, sb] = String(b).split('#');
+  if (!ka || !kb || ka === kb) return null;
+  const prop = k => !k.includes('|o|');
+  const stem = k => k.split('|').slice(0, 3).join('|');   // sport|player|stat
+  const lineOf = k => Number(k.split('|')[3]);
+  const sgn = (x, y) => (x === y ? 1 : -1);
+  let best = null;
+  const put = (tier, dist, r, row, league) => {
+    if (!Number.isFinite(r)) return;
+    const at = Number(row.at) || 0;
+    if (!best || tier < best.tier || (tier === best.tier && (dist < best.dist || (dist === best.dist && at > best.at))))
+      best = { tier, dist, at, r: Math.max(-0.99, Math.min(0.99, r)), label: String(row.label || ''), board: league };
+  };
+  for (const { league, sport: sp, row, wide } of items) {
+    if (sp !== sport || wide || !row || !Array.isArray(row.legs) || row.forced) continue;
+    const n = row.legs.length, j = Number(row.j);
+    if ((n !== 2 && n !== 3) || !(j > 0 && j < 1)) continue;
+    if (n === 3 && (row.kind === 'dd' || !Array.isArray(row.rs) || row.rs.length !== 3)) continue;
+    const ids = row.legs.map((L, i) => { if (!L || L.from != null) return null; const k = legKey(sport, L, row, i); return k ? [k, keySide(k, L), Number(L.p)] : null; });
+    for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) {
+      const A = ids[x], B = ids[y];
+      if (!A || !B) continue;
+      const rOf = () => (n === 2 ? (A[2] > 0 && A[2] < 1 && B[2] > 0 && B[2] < 1 ? impliedR(A[2], B[2], j) : NaN)
+        : Number(row.rs[x === 0 ? y - 1 : 2]));
+      for (const [P, Q] of [[A, B], [B, A]]) {
+        if (P[0] === ka && Q[0] === kb) {
+          const s = sgn(P[1], sa) * sgn(Q[1], sb);
+          if (s === 1 && P[1] === sa && Q[1] === sb) put(0, 0, rOf(), row, league);
+          else if (prop(ka) && prop(kb)) put(1, 0, s * rOf(), row, league);
+        } else if (prop(ka) && prop(kb) && prop(P[0]) && prop(Q[0]) && stem(ka) !== stem(kb) &&
+                   stem(P[0]) === stem(ka) && stem(Q[0]) === stem(kb)) {
+          const dist = Math.abs(lineOf(P[0]) - lineOf(ka)) + Math.abs(lineOf(Q[0]) - lineOf(kb));
+          put(2, dist, sgn(P[1], sa) * sgn(Q[1], sb) * rOf(), row, league);
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  return { r: best.r, from: ['slip', 'flipped', 'other line'][best.tier], label: best.label, board: best.board };
+}
+
+module.exports = { pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };

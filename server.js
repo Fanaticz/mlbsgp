@@ -2828,6 +2828,77 @@ app.get('/api/nba/live-fv', (req, res) => {
   const sport = NV_LIVEFV_SPORTS.includes(req.query.sport) ? req.query.sport : 'nba';
   try { res.json(nvLiveFv(sport)); } catch (e) { console.log('[live-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
+// The Live FVs tab's pick-two pricer (Max, 12-16: "Can we add something somewhere where I can select 2 legs and it
+// prices out FV?"). Two legs off the tab's list (key#side), each at its fair now (nvLiveFv's p), joined at an r:
+//   the page's own r where Max typed one (r=);
+//   else 0 where the two are in different games (nothing ties them);
+//   else the r a board slip with the two legs was priced at (legFair.pairR: the same slip, the same lines with a side
+//   the other way, or the same two stats at other lines);
+//   else, for one NBA player's two props, price.py's own r (game logs shrunk to his role, as the nba-sgp-fv skill);
+//   else none: the page says so and asks for one.
+// Then the joint (legFair.joint, the boards' copula), its fair odds, and at a payout (x=, decimal) the EV and the
+// quarter-Kelly stake at $250 units. Read only: nothing is asked of a book and nothing is kept.
+const NV_PAIR_PY = new Map();
+const NV_PAIR_PY_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'stk']);
+function nvPairPyR(A, B, done) {
+  const am = p => { const a = p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p); return (a > 0 ? '+' : '') + a; };
+  const leg = x => `${x.stat} ${x.side} ${x.line} odds ${am(x.side === 'under' ? 1 - x.p : x.p)}`;
+  nvPyFile([path.join(NV_PY_DIR, 'price.py'), A.who, leg(A), leg(B)], { cwd: NV_PY_DIR, timeout: 20000 }, (err, out) => {
+    const m = String(out || '').match(/^\s*r (\w+)-(\w+) ([+-]?\d*\.\d+) \(([^)]*)\)/m);
+    if (err || !m) return done(null);
+    // price.py's r is between the two stats' Overs; the copula's has a minus for an Over with an Under
+    const r = Number(m[3]) * (A.side === B.side ? 1 : -1);
+    done(Number.isFinite(r) ? { r, from: 'game logs', label: m[4] } : null);
+  });
+}
+function nvPairFv(q, done) {
+  const sport = NV_LIVEFV_SPORTS.includes(q.sport) ? q.sport : 'nba';
+  const legs = nvLiveFv(sport).legs || [];
+  const find = id => legs.find(x => x.key + '#' + x.side === id);
+  const A = find(String(q.a || '')), B = find(String(q.b || ''));
+  if (!A || !B) return done({ error: 'That leg is not on the boards any more.' });
+  if (A.key === B.key) return done({ error: 'Two sides of one line.' });
+  if (!(A.p > 0 && A.p < 1) || !(B.p > 0 && B.p < 1)) return done({ error: 'A leg has no fair value now.' });
+  const finish = R => {
+    const out = { sport, a: { id: q.a, p: A.p, live: A.live }, b: { id: q.b, p: B.p, live: B.live }, indep: A.p * B.p, r: null, from: null };
+    if (R) Object.assign(out, { r: R.r, from: R.from, label: R.label || '', board: R.board || '' });
+    if (out.r == null) return done(out);
+    const j = LEG_FAIR.joint(out.r, A.p, B.p);
+    if (!(j > 0 && j < 1)) return done(out);
+    const fair = j >= 0.5 ? -Math.round(100 * j / (1 - j)) : Math.round(100 * (1 - j) / j);
+    Object.assign(out, { j, fair, fair_x: 1 / j });
+    const x = Number(q.x);
+    if (x > 1) {
+      const b = x - 1, qk = Math.max(0, (j * b - (1 - j)) / b) * 0.25 * 100;
+      Object.assign(out, { x, ev: j * x - 1, qk, wager: qk * 250 });
+    }
+    done(out);
+  };
+  const typed = q.r != null && q.r !== '' ? Number(q.r) : NaN;
+  if (Number.isFinite(typed) && Math.abs(typed) < 1) return finish({ r: typed, from: 'typed' });
+  if (A.game && B.game && A.game !== B.game) return finish({ r: 0, from: 'other game' });
+  const R = LEG_FAIR.pairR(nvLegItems(Date.now()), sport, q.a, q.b);
+  if (R) return finish(R);
+  if (sport === 'nba' && A.who && A.who === B.who && A.stat !== B.stat && NV_PAIR_PY_STATS.has(A.stat) && NV_PAIR_PY_STATS.has(B.stat) &&
+      A.side !== 'x' && B.side !== 'x') {
+    // kept 5 minutes a pair (the page asks again every few seconds while two legs are picked; the r barely moves
+    // with the legs' prices)
+    const ck = q.a + '|' + q.b + '|' + Math.round(A.p * 50) + '|' + Math.round(B.p * 50), had = NV_PAIR_PY.get(ck);
+    if (had && Date.now() - had.at < 300000) return finish(had.R);
+    return nvPairPyR(A, B, R => { if (NV_PAIR_PY.size > 500) NV_PAIR_PY.clear(); NV_PAIR_PY.set(ck, { at: Date.now(), R }); finish(R); });
+  }
+  finish(null);
+}
+app.get('/api/nba/pair-fv', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  try { nvPairFv(req.query, out => res.status(out.error ? 400 : 200).json(out)); }
+  catch (e) { console.log('[pair-fv] ' + e.message); res.status(500).json({ error: e.message }); }
+});
 app.get('/api/nba/best', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
