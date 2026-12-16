@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-16 session (a bet's row under a player's card worded as his slips)
+
+(Max, 12-16, Compare's NBA tab, Khaman Maluach's card: his Kalshi bet's row read "Khaman Maluach 2+ AST · Khaman
+Maluach 5+ PTS / not on the board now" under slips reading "10+ PTS · 1+ STL": "Worded weird".)
+
+- `public/utils/legtext.js legTextOn(label, who)`: a bet's legs with the card's player's name taken off each leg (no
+  accents, any case; whole or by the last name alone, and only where a stat follows it), then put in the one order
+  `legText` gives every slip. A teammate's leg keeps his name. A two-player card ("A + B") or a game's card keeps the
+  names, as before.
+- `public/best.html offLine` (Compare) and `public/nba_scan.html offLine` (Novig, Kalshi, Polymarket, ProphetX tabs)
+  use it. The book tabs already took the name off, but after the ordering, and only when it matched exactly; Compare
+  did not take it off. Maluach's row now reads "5+ PTS · 2+ AST".
+- `scripts/bet_row_words_check.js`: the new check.
+
+Checked: `node scripts/bet_row_words_check.js`, `compare_file_bet_check.js`, `swap_bets_check.js`,
+`novig_bet_slip_check.js`, `kalshi_file_bet_check.js`, `name_filter_check.js`: all PASS.
+Not checked: on the phone against the live board.
+
 ## 2026-12-16 session (a Kalshi combo with a leg from another game: matched to its slip and priced)
 
 (Max, 12-16, his Kalshi bet of the MIA Heat +1.5 1H · o118.5 1H slip, fair +255, bought as a 3-pick combo with the

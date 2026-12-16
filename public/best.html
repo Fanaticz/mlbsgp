@@ -676,7 +676,7 @@ function offLine(n) {
   // line): its legs, the fair value My bets last gave it (l[5]), the price he got on the book he bet, the EV at that price
   return off.map((l, i) => { const p = l[5], x = l[1], ev = p > 0 && x > 1 ? p * x - 1 : null, bk = BKEY(l[2]);
     return `<div class="row slip grid offbet has${i === off.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(legText(String(n).includes(" + ") ? lastNames(l[3]) : l[3]))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
+      `<div class="cbet"><span class="slab">${esc(String(n).includes(" + ") ? legText(lastNames(l[3])) : legTextOn(l[3], n))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
       `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
       priceCellHtml({}, x > 1 ? (window.bookLogo && bk ? window.bookLogo(bk, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
       `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +

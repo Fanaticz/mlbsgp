@@ -1163,10 +1163,8 @@ function placeBets(head, slips, card) {
 // prices them.
 function offLine(off, who) {
   if (!off.length) return "";
-  const n = String(who || "").toLowerCase();
-  const legs = b => { let t = String(window.legText(b.label || "") || b.label || "");
-    if (n) t = t.split(" · ").map(x => x.toLowerCase().startsWith(n + " ") ? x.slice(n.length + 1) : x).join(" · ");
-    return t; };
+  // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
+  const legs = b => String(window.legTextOn(b.label || "", who) || b.label || "");
   // drawn as a slip's row, as Compare draws it (Max, 12-15: "Why are these not consistent"): its legs, the fair value My bets
   // last gave it (the server's file, p; a note of this device's by its id, FILEP), the price he got on the book he bet, the
   // EV at that price. It can't be opened or swiped.

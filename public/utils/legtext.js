@@ -77,6 +77,22 @@
     if (v === undefined) { if (SEEN.size > 20000) SEEN.clear(); v = legText0(s); SEEN.set(s, v); }
     return v;
   };
+  // A bet's legs under a player's card, as that card's slips word them: the card's player's name taken off each leg, then
+  // the one order (Max, 12-16, a bet under Khaman Maluach's card read "Khaman Maluach 2+ AST · Khaman Maluach 5+ PTS"
+  // over slips reading "10+ PTS · 1+ STL": "Worded weird"). who: the card's player. A card of two players ("A + B") or a
+  // game ("A @ B") keeps the names. The name is matched without accents or case, whole or by the last name alone.
+  var bare = function (t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim(); };
+  window.legTextOn = function (s, who) {
+    var w = bare(who);
+    if (!w || / \+ | @ | vs\.? /.test(w)) return window.legText(s);
+    var last = w.split(/\s+/).pop();
+    return window.legText(String(s == null ? "" : s).split(" · ").map(function (t) {
+      var b = bare(t), cut = b.indexOf(w + " ") === 0 ? w.length + 1 : b.indexOf(last + " ") === 0 && last !== w ? last.length + 1 : 0;
+      if (cut && !/^(u|o|over |under )?\d|^(no )?double-double/.test(b.slice(cut))) cut = 0;   // (only a stat after it: "James Harden 20+ PTS" stays on LeBron James's card)
+      // (cut off the plain copy: a name with accents is longer in the leg's own letters, the stat after it is not)
+      return cut ? t.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").slice(cut) : t;
+    }).join(" · "));
+  };
   function legText0(s) {
     var ps = String(s).split(" · ").map(part);
     return ps.map(function (t, i) { return [rank(t), i, t]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
