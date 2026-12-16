@@ -85,6 +85,18 @@ function gameSlips(found, all) {
   for (const c of found || []) if (!have.has(c)) out.push(c);
   return out;
 }
+// A search's own cards first (Max, 12-16, the Kalshi NBA tab searched "Kevin": "Search doesn't work"). gameSlips brings
+// in every slip of each game the name is in, and on a tab with a card a player that is every other player of those
+// games: the cards were in EV order, the name's own card among them, and one with no slip at Min EV under all of them,
+// past the 30 drawn. Now the cards holding a slip the name found come first (those at Min EV, then those under it,
+// marked low), then the rest of the games' cards; the cards under Min EV that the name did not find stay at the foot.
+// cards, lows: the card lists; hits: the rows the name found (null: no search); slipsOf(card): its slips.
+function hitsFirst(cards, lows, hits, slipsOf) {
+  if (!hits) return [cards, lows];
+  const on = new Set(hits), hit = d => slipsOf(d).some(c => on.has(c));
+  return [cards.filter(hit).concat(lows.filter(hit).map(d => Object.assign({}, d, { low: true })), cards.filter(d => !hit(d))),
+    lows.filter(d => !hit(d))];
+}
 // (The line at the foot of the list, "1 player below min EV hidden: … · Show", is gone since 12-10, with the button
 // above: a card with no slip at Min EV is drawn only when the name filter finds it. Max: "only show all the legs if i
 // search that player".)

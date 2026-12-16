@@ -1011,6 +1011,8 @@ function render1() {
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
+  // the name's own cards first, then the rest of its games (utils/slipview.js hitsFirst; Max, 12-16: "Search doesn't work")
+  if (q && SORT !== "new") { const [a, b] = hitsFirst(list, low, hits, d => d.slips.concat(d.below)); list.length = 0; list.push(...a); low.length = 0; low.push(...b); }
   const shown = list.concat(SEARCHING() ? low : []);
   FEW = fewCards(hits, shown.map(d => [d.n, d.slips.concat(d.below)]));
   // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the

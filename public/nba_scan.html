@@ -2656,8 +2656,13 @@ function render() {
     // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
     const isCard = h => NC() || KNBA();
     let maxed = 0;
-    const drawn = cards.filter(({ head, others }) => !(isCard(head) && cardMaxed(head, [head].concat(others)) && ++maxed && HIDEMAX));
-    const lows = SEARCHING() ? low : [];   // a card with no slip at Min EV: only when the name filter finds it (Max, 12-10)
+    // (a card the name found is drawn maxed or not: a search always shows the name, Max, 12-12)
+    const found = new Set(hits || []);
+    let drawn = cards.filter(({ head, others }) => !(isCard(head) && cardMaxed(head, [head].concat(others)) && ++maxed && HIDEMAX &&
+      !(q && [head].concat(others).some(c => found.has(c)))));
+    let lows = SEARCHING() ? low : [];   // a card with no slip at Min EV: only when the name filter finds it (Max, 12-10)
+    // the name's own cards first, then the rest of its games (utils/slipview.js hitsFirst; Max, 12-16: "Search doesn't work")
+    if (q && SORT !== "new") [drawn, lows] = hitsFirst(drawn, lows, hits, d => [d.head].concat(d.others || [], d.below || []));
     FEW = fewCards(hits, drawn.concat(lows).map(d => [cardOf(d.head), [d.head].concat(d.others || [], d.below || [])]));
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
@@ -2682,7 +2687,7 @@ function render() {
     const list = feed || drawn;
     const upTo = cardsUpTo(list, SEARCHING(), [SEL, SHEET.k], feed ? f => [f.c] : d => [d.head].concat(d.others || []), feed ? null : d => FEW.has(cardOf(d.head))), rest = list.length - upTo;
     // a card at a time: only the cards that changed are written into the page (utils/slipview.js patchCards)
-    const parts = [["\u0001head", NC() || KNBA() ? SHEAD() : ""]].concat(feed ? feed.slice(0, upTo).map(f => ["f\u0001" + f.key, feedDraw(f)]) : drawn.slice(0, upTo).map(d => ["c\u0001" + cardOf(d.head), draw(d)]),
+    const parts = [["\u0001head", NC() || KNBA() ? SHEAD() : ""]].concat(feed ? feed.slice(0, upTo).map(f => ["f\u0001" + f.key, feedDraw(f)]) : drawn.slice(0, upTo).map(d => d.low ? ["l\u0001" + cardOf(d.head), draw(Object.assign({}, d, { others: null }))] : ["c\u0001" + cardOf(d.head), draw(d)]),
       rest > 0 ? [["\u0001more", moreCardsHtml(rest)]] : feed ? [] : lows.map(d => ["l\u0001" + cardOf(d.head), draw(Object.assign({}, d, { others: null }))]));
     patchCards(rowsEl, parts, wire);
     moreCards(render);

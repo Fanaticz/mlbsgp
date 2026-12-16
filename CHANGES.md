@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-16 session (a name search puts the name's own cards first)
+
+(Max, 12-16, a screenshot of the Kalshi NBA tab with "Kevin" in the search box, its first cards Miles Bridges, Tristan da
+Silva, James Harden + Jarrett Allen, Jarrett Allen: "Search doesn't work".) Since 12-12 a search shows every slip of each
+game the name is in (`utils/slipview.js gameSlips`: "I like the whole game"). On a tab with a card a player (Kalshi's NBA
+tabs, the Novig tabs' player cards, Compare) that is every player of those games, in EV order: the name's own card sat
+among them, and a card of his with no slip at Min EV was drawn under all of them, past the first 30 cards drawn, so it
+did not show at all.
+
+- `public/utils/slipview.js hitsFirst` (new): while searching, the cards that hold a slip the name found come first
+  (those at Min EV, then those under it), then the rest of the games' cards, then the other cards under Min EV. Used by
+  `public/nba_scan.html` (every book tab; a found card under Min EV is drawn as before, marked `low`) and
+  `public/best.html` (Compare). The Newest sort is left as it was.
+- `public/nba_scan.html`: a card the name found is drawn even when it is maxed out and Hide maxed is on (Max, 12-12:
+  "Search should always show that game/player").
+
+Checked: `node scripts/search_first_check.js` (new: the Kalshi NBA tab and Compare off 122 made-up slips in three games;
+"Kevin" puts Kevin Durant, a +4% play under his game's 40 plays, first and Kevin Huerter, under Min EV, second, then
+their two games and not the third; "Huerter" his card first; cleared, the list as before; 7 of its checks fail on the
+old pages), `name_filter_check.js`, `search_below_check.js`, `rescan_game_check.js`, `kalshi_tab_speed_check.js`,
+`compare_speed_check.js` (failed once on a timing bar, passed on the second run, and passes the same way without this
+change), `game_card_check.js`, `feed_view_check.js`, `tab_line_cards_check.js`, `novig_bet_slip_check.js`,
+`stay_drop_check.js`: all PASS. Not checked: on the live site or a phone; which Kevin cards Max's board had.
+
 ## 2026-12-16 session (ProphetX NBA "failed" in the morning)
 
 Max (12-16, a screenshot of the ProphetX NBA tab: "NBA failed", "ProphetX's /mm/get_sport_events answered 404").
