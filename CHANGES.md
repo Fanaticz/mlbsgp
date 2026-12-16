@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-16 session (Kalshi's own words under each leg on the Discord slip picture)
+
+(Max, 12-16, sending a Kalshi alert of "+1.5 │ MIA Heat Spread (1H)" that a group member bet as Memphis -1.5, beside
+Kalshi's slip "No · MEM Grizzlies win by over 1.5 points in 1H": "Mock that up", then "Yes. For just Kalshi, do that".)
+
+- `novigAlerts.js kalshiWords`: each leg of a Kalshi slip as Kalshi's slip words it, with its side. A spread is "the
+  team giving points win by over N", so a team getting points is the No on the other team's market; a game's or
+  team's Under is the No on its Over ("Over 220.5 points"); a player's Under N.5 is the No on his N+1 rung
+  ("Jalen Duren: 6+ rebounds"); "in 1H" for a first half; goals on a hockey or soccer board. Worked out from the leg
+  as the picture has it, not read off Kalshi. Where the row's leg has its own `yes` and it disagrees, or the leg is
+  none of these (a double-double, a touchdown), the leg gets no line rather than a wrong one.
+- `embed`: on a Kalshi slip only, each leg of the picture's spec carries a third item, `["No", "MEM Grizzlies ..."]`.
+  Novig, Polymarket and ProphetX slips are as before.
+- `slip_image.py`: a leg with that third item has a grey line under it, "Kalshi:", a red No or a green Yes tag,
+  then the words.
+
+Checked: `node scripts/novig_alerts_check.js` (the MIA @ MEM slip's two legs, a side that disagrees with the row's,
+a player's Under, a game Under, an NHL spread in goals, no words on a Novig slip, the PNG drawn with them),
+`node scripts/discord_push_price_check.js`, `python -m py_compile slip_image.py`. The picture was looked at.
+Not checked: Kalshi's real market titles (this container can't reach Kalshi); the words follow its app's slip as in
+Max's screenshot, and other kinds of leg (team totals, moneylines, props) are worded the same way unverified.
+
 ## 2026-12-16 session (a name search puts the name's own cards first)
 
 (Max, 12-16, a screenshot of the Kalshi NBA tab with "Kevin" in the search box, its first cards Miles Bridges, Tristan da

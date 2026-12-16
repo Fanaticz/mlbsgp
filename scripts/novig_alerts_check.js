@@ -85,7 +85,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // game lines: the number first, then what it is on (Max, 12-8: "The 2 lines are very confusing")
   assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['**-3.5** │ TA&M Spread', '**Under 150.5** │ Game Total']);
   // Kalshi's and Polymarket's words (Max, 12-8: "Looks weird"), and a last name made full from the row's players
-  const pm = (b, p, l) => A.embed(A.settings({}), b, row({ player: p, label: l })).spec.legs;
+  const pm = (b, p, l) => A.embed(A.settings({}), b, row({ player: p, label: l })).spec.legs.map(x => x.slice(0, 2));   // (Kalshi's own words, a third item, are checked below)
   assert.deepStrictEqual(pm('kalshipolynfl', 'Rhamondre Stevenson', 'under 50 rushing yards · no touchdown'), [['Under 49.5', 'Rhamondre Stevenson Rushing Yards'], ['No TD', 'Rhamondre Stevenson']]);
   assert.deepStrictEqual(pm('kalshinfl', 'Jaylen Warren', 'anytime touchdown · 3+ receptions'), [['Anytime TD', 'Jaylen Warren'], ['3+', 'Jaylen Warren Receptions']]);
   assert.deepStrictEqual(pm('kalshinhl', 'Alex Tuch + Tom Wilson', 'Tuch 2+ points · WSH -1.5'), [['2+', 'Alex Tuch Points'], ['-1.5', 'WSH Capitals Spread']]);
@@ -317,7 +317,24 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(calls.some(c => typeof c === 'string' && c.startsWith('PATCH ')));
   assert.strictEqual(specs[1].tag, 'MOVED UP');
   assert.ok(specs[1].notes[0].includes('EV +7.1% → +12.0%'));
-  // the real drawing: slip_image.py makes a PNG of the slip
+  // a Kalshi slip's legs in Kalshi's own words under each, with its Yes or No (Max, 12-16: "+1.5 MIA" was bet as
+  // MEM -1.5; Kalshi's slip says "No · MEM Grizzlies win by over 1.5 points in 1H"). Not on another book's slip.
+  const kw = r => A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, r), { pic: true }).spec.legs;
+  const miaMem = { player: 'MIA @ MEM', team: 'NBA', event: '26DEC16MIAMEM', label: 'MIA +1.5 1H · Over 118.5 1H',
+    legs: [{ id: 'KXNBA1HSPREAD-26DEC16MIAMEM-MEM2', yes: false }, { id: 'KXNBA1HTOTAL-26DEC16MIAMEM-118', yes: true }] };
+  assert.deepStrictEqual(kw(miaMem), [['+1.5', 'MIA Heat Spread (1H)', ['No', 'MEM Grizzlies win by over 1.5 points in 1H']],
+                                      ['', 'Over 118.5 1H', ['Yes', 'Over 118.5 points in 1H']]]);
+  // a side the words don't agree with the row's own Yes / No: no line, rather than a wrong one
+  assert.deepStrictEqual(kw(Object.assign({}, miaMem, { legs: [{ id: 'a', yes: true }, { id: 'b', yes: true }] }))[0], ['+1.5', 'MIA Heat Spread (1H)']);
+  assert.deepStrictEqual(A.kalshiWords(['Under 5.5', 'Jalen Duren Rebounds'], { yes: false }), ['No', 'Jalen Duren: 6+ rebounds']);
+  assert.deepStrictEqual(A.embed(A.settings({}), 'kalshinhl', row({ player: 'Alex Tuch + Tom Wilson', label: 'Tuch 2+ points · WSH -1.5', team: 'BUF', event: '26DEC16BUFWSH' })).spec.legs[1][2], ['Yes', 'WSH Capitals win by over 1.5 goals']);
+  assert.deepStrictEqual(A.kalshiWords(['15+', 'Jalen Duren Points'], null), ['Yes', 'Jalen Duren: 15+ points']);
+  assert.deepStrictEqual(A.kalshiWords(['Under 220.5', 'Game Total'], null), ['No', 'Over 220.5 points']);
+  assert.strictEqual(A.kalshiWords(['', 'Nikola Jokic Double-Double'], null), null);
+  assert.ok(A.embed(A.settings({}), 'nba', row({ player: 'MIA @ MEM', label: 'MIA +1.5 1H · Over 118.5 1H' })).spec.legs.every(l => l.length === 2));
+  // the real drawing: slip_image.py makes a PNG of the slip (and one with Kalshi's words under its legs)
+  const kreal = await A.drawSlip(A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, miaMem), { pic: true }).spec);
+  assert.ok(kreal.readUInt32BE(0) === 0x89504e47 && kreal.readUInt32BE(16) === 1000);
   const real = await A.drawSlip(sp);
   assert.ok(real.readUInt32BE(0) === 0x89504e47 && real.length > 10000);
   assert.strictEqual(real.readUInt32BE(16), 1000);   // 1000 px wide

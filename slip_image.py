@@ -7,6 +7,8 @@ picture and the message's text never disagree) and reads a PNG from stdout. Noth
   { "book": "Novig", "book_logo": "public/logos/novig.png", "evc_logo": "public/evc_logo.jpg",
     "tag": "", "game": "GSW @ NOP", "when": "Tue, Dec 8 · 7:10 PM ET", "badge": "SGP", "count": "2 Pick Parlay",
     "price": "+290", "legs": [["10+", "Charles Bassey Points"], ["", "Charles Bassey double-double"]],
+    (a leg may carry a third item, the book's own words with its side: ["+1.5", "MIA Heat Spread (1H)",
+     ["No", "MEM Grizzlies win by over 1.5 points in 1H"]]; a Kalshi slip's, novigAlerts.kalshiWords)
     "stats": [["Odds", "3.90x"], ["EV", "+11.4%", "good"], ["QK", "0.60u"], ["Bet down to", "3.68x (+268)"], ["Fair", "+250"]],
     "notes": ["Game-time decision: ..."] }
 
@@ -44,6 +46,7 @@ F = {
     'num': font('Bold', 36), 'leg': font('Regular', 36),
     'label': font('Medium', 24), 'value': font('Bold', 34), 'book': font('Bold', 36),
     'note': font('Regular', 26), 'tag': font('Bold', 24),
+    'bw': font('Regular', 28), 'chip': font('Bold', 22),
 }
 
 
@@ -145,7 +148,9 @@ def draw(spec):
     y += 84
 
     # A leg a line: a ring, the number in bold, a bar, then whose leg and the stat. Long legs wrap.
-    for num, text in spec.get('legs', []):
+    for leg in spec.get('legs', []):
+        num, text = leg[0], leg[1]
+        words = leg[2] if len(leg) > 2 else None
         cy = y + 22
         d.ellipse((PAD + 2, cy - 16, PAD + 34, cy + 16), outline=GREEN, width=3)
         d.ellipse((PAD + 11, cy - 7, PAD + 25, cy + 7), fill=GREEN)
@@ -159,6 +164,24 @@ def draw(spec):
         for i, ln in enumerate(lines):
             d.text((x, cy + i * 46), ln, font=F['leg'], fill=INK, anchor='lm')
         y += 46 * max(1, len(lines)) + 20
+        # The book's own words for the leg, under it in grey, with a red No or a green Yes: what to tap on the
+        # book's slip (Max, 12-16: a +1.5 leg was bet as the other team's -1.5; Kalshi's slip says "No · MEM
+        # Grizzlies win by over 1.5 points in 1H").
+        if words:
+            side, said = words
+            bx, by = PAD + 58, y - 6
+            lab = f"{spec.get('book', '')}:"
+            d.text((bx, by + 20), lab, font=F['bw'], fill=GREY, anchor='lm')
+            bx += F['bw'].getlength(lab) + 12
+            if side:
+                cw = F['chip'].getlength(side) + 22
+                d.rounded_rectangle((bx, by + 2, bx + cw, by + 38), 8, fill=RED if side == 'No' else GREEN)
+                d.text((bx + cw / 2, by + 20), side, font=F['chip'], fill='white', anchor='mm')
+                bx += cw + 12
+            said_lines = wrap(said, F['bw'], W - PAD - bx)
+            for i, ln in enumerate(said_lines):
+                d.text((bx, by + 20 + i * 38), ln, font=F['bw'], fill=(70, 70, 70), anchor='lm')
+            y += 38 * len(said_lines) + 18
 
     # A dotted line, as on a slip.
     y += 8

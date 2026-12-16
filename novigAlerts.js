@@ -228,6 +228,47 @@ function slipPairs(row, board) {
     return ['', `${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`];
   });
 }
+// Each leg as Kalshi's own slip words it, with its side, ["No", "MEM Grizzlies win by over 1.5 points in 1H"],
+// under the leg on a Kalshi slip's picture (Max, 12-16, after a +1.5 Heat leg was bet as Memphis -1.5: Kalshi's slip
+// says "No · MEM Grizzlies win by over 1.5 points in 1H", and the picture said "+1.5 │ MIA Heat Spread (1H)").
+// Kalshi lists a spread as "the team giving points wins by over N": the team getting them is the No on the other
+// team's market. A game's or team's Under is the No on its Over; a player's Under N.5 the No on his N+1 rung. The
+// words are worked out from the leg as the picture has it (pair: slipPairs'), not read off Kalshi; a leg whose
+// Yes or No disagrees with the row's own (L.yes, where the pass set it), or that is none of these, gets null.
+const K_STAT = { Points: 'points', Rebounds: 'rebounds', Assists: 'assists', Threes: 'threes', 'Pts + Reb + Ast': 'points + rebounds + assists',
+                 'Pts + Reb': 'points + rebounds', 'Pts + Ast': 'points + assists', 'Reb + Ast': 'rebounds + assists', 'Shots on Goal': 'shots on goal' };
+function kalshiWords(pair, L, game, board) {
+  const [num, text] = pair || [];
+  let m2;
+  const pts = /nhl|soccer/.test(String(board || '')) ? 'goals' : 'points';   // a hockey or soccer line is in goals
+  if (!text) return null;
+  const half = / \(1H\)$/.test(text) ? ' in 1H' : '';
+  const body = text.replace(/ \(1H\)$/, '');
+  const teams = String(game || '').split(/ @ | v /).map(t => t.trim()).filter(Boolean);
+  let out = null, m;
+  if ((m = /^(.+) Spread$/.exec(body)) && (m2 = /^([+-])(\d+(?:\.\d+)?)$/.exec(num))) {
+    const team = m[1], other = teams.length === 2 && teams.includes(team) ? teams.find(t => t !== team) : '';
+    if (m2[1] === '-') out = [true, `${team} win by over ${m2[2]} ${pts}${half}`];
+    else if (other) out = [false, `${other} win by over ${m2[2]} ${pts}${half}`];
+  } else if (/^(Game Total|Total Goals)$/.test(body) && (m = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(num))) {
+    out = [m[1] === 'Over', `Over ${m[2]} ${body === 'Total Goals' ? 'goals' : pts}${half}`];
+  } else if (!num && (m = /^(Over|Under) (\d+(?:\.\d+)?)( 1H)?$/.exec(text))) {   // "Over 118.5 1H", as the row has it
+    out = [m[1] === 'Over', `Over ${m[2]} ${pts}${m[3] ? ' in 1H' : ''}`];
+  } else if ((m = /^(.+) Team Total$/.exec(body)) && (m2 = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(num))) {
+    out = [m2[1] === 'Over', `${m[1]} over ${m2[2]} ${pts}${half}`];
+  } else if (num === 'ML' && (m = /^(.+) to Win$/.exec(body))) {
+    out = [true, `${m[1]} to win${half}`];
+  } else if (!half && (m = new RegExp(`^(.+) (${Object.keys(K_STAT).map(k => k.replace(/[+]/g, '\\+')).join('|')})$`).exec(body))) {
+    const stat = K_STAT[m[2]];
+    let n;
+    if ((n = /^(\d+)\+$/.exec(num))) out = [true, `${m[1]}: ${n[1]}+ ${stat}`];
+    else if ((n = /^Over (\d+)\.5$/.exec(num))) out = [true, `${m[1]}: ${Number(n[1]) + 1}+ ${stat}`];
+    else if ((n = /^Under (\d+)\.5$/.exec(num))) out = [false, `${m[1]}: ${Number(n[1]) + 1}+ ${stat}`];
+  }
+  if (!out) return null;
+  if (L && typeof L.yes === 'boolean' && L.yes !== out[0]) return null;
+  return [out[0] ? 'Yes' : 'No', out[1]];
+}
 const slipLegs = (row, board) => slipPairs(row, board).map(([n, t]) => (n ? `**${n}** │ ${t}` : `▸ ${t}`));
 
 // The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
@@ -396,13 +437,20 @@ function embed(S, board, row, extra) {
   // picture can't hold a Discord time.
   const clock = row.starts ? new Intl.DateTimeFormat('en-US', { timeZone: S.tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(row.starts)) : '';
   const pairs = slipPairs(row, board);
+  const gameFull = teamNames(board, game, row.team_names);
+  // A Kalshi slip: each leg in Kalshi's own words under it, with its Yes or No (kalshiWords; Max, 12-16: "For
+  // just Kalshi, do that"). The legs line up with the row's where there are as many of each.
+  const legsOut = !kalshi ? pairs : pairs.map((p, i) => {
+    const w = kalshiWords(p, (row.legs || []).length === pairs.length ? row.legs[i] : null, gameFull, board);
+    return w ? [p[0], p[1], w] : p;
+  });
   const spec = {
     book, book_logo: `public/logos/${bk}.png`, evc_logo: `public/${EVC_LOGO}`, tag: head.replace(/ · $/, ''),
-    game: teamNames(board, game, row.team_names), when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
+    game: gameFull, when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
     // The price as the decimal in bold with the American odds beside it in grey, "5.75x (+475)", and so no
     // Odds box: four boxes, EV, QK, bet down to, fair (Max, 12-8: "show +475 (5.75) so it's just 4 boxes
     // below"; the group, 12-8: "make the 4.62x the bold and the +362 less prominent ... Or flip it?").
-    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: `${row.slip_x.toFixed(2)}x`, decimal: `(${american(row.slip_x)})`, legs: pairs,
+    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: `${row.slip_x.toFixed(2)}x`, decimal: `(${american(row.slip_x)})`, legs: legsOut,
     // Always the four boxes; one with nothing to say has a dash (Max, 12-8: a slip with no bet-down price had
     // its Fair box across the whole row, "Looks weird").
     stats: [['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], ['QK', qk ? `${qk.toFixed(2)}u` : '—'],
@@ -666,7 +714,7 @@ function create(opts) {
   return { S, consider, verdict, test, push, status, heading, gameName, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
-module.exports = { create, settings, isPts3, gameOf, gameName, teamNames, embed, drawSlip, BOARD_NAME, heading };
+module.exports = { create, settings, isPts3, gameOf, gameName, teamNames, embed, drawSlip, BOARD_NAME, heading, kalshiWords };
 
 // node novigAlerts.js --dry [boards.json]: the saved boards' rows that would
 // alert now, whatever their age (a saved quote has long expired). Posts nothing.
