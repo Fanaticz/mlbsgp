@@ -52,7 +52,10 @@ CANT = {
     "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days",
                  "split": "Novig only (Max, 12-15: \"Just Novig\")"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
+    # 12-16 (Max: "And passers overs, over and under", for the number of scans a Kalshi pass asks): Passer + scorer, the
+    # 7 days to 12-16: 4 of 165 slips at +3% at any reading and none at +8%; its Unders 18 of 259 (3 at +8%), off with it
     "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days",
+               "feed": "off on Kalshi since 12-16 (Max: \"passers overs, over and under\"): 4 of 165 slips at +3% in 7 days, its Unders 18 of 259",
                "split": "Novig only (Max, 12-15: \"Just Novig\")"},   # Teammates split
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
                    "astpts": "kept off Polymarket for the number of scans", "swap": "needs Unders, not on Polymarket yet",
@@ -512,8 +515,8 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" in CANT["novig"] and "feed" not in CANT["kalshi"],
-       "Passer + scorer on Kalshi (off on Novig since 12-10, on ProphetX since 12-15)")
+    ok(all("feed" in CANT[b] for b in ("prophetx", "polymarket", "novig", "kalshi")),
+       "Passer + scorer off on every book (Novig since 12-10, ProphetX since 12-15, Kalshi since 12-16)")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%

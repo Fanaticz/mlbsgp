@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-16 session (Kalshi NBA: fewer slips asked a pass)
+
+Max, 12-16, with the Kalshi tab at "NBA scanning 2967/6319" and "4092 hidden (1h+ old)": "This seems like a lot of
+scans", then "See which ones we can remove", "Remove the nevers", "And the q1 total + team total Over. And passers
+overs, over and under".
+
+- **Why it showed**: the count was the usual one (about 450 slips a game, 13 games, every slip asked: 12-8). Kalshi
+  had put the cost of a request for quote up from 10 tokens to 100 (50 and 20 later), as it does for a key that asks
+  a lot and seldom accepts: the pass that took 7 minutes at 11:22 AM ET took 55 to 73 minutes in the afternoon, past
+  the boards' one hour, so slips went off the board before they were asked again. The server's log has the raised
+  cost on most days since 12-11.
+- **Game-line shapes off on Kalshi** (`builds.NBA_SHAPE_DROP["kalshi"]`, 19 more), by the 30 days to 12-16, any reading
+  (the `[shapes]` lines in the server's log):
+  - none at +3%: `dog_1q_win+dog_1h_win`, `dog_1q_win+fav_tt_under`, `dog_1q_win+over`, `dog_1q_win+under`,
+    `fav_1q_win+fav_1h_win`, `fav_1q_win+fav_ml`, `fav_1q_win+fav_tt_over`, `fav_1q_win+under` (511 slips).
+  - next to none (none at +8%, under 2.5% of the slips at +3%, the best +5.5%): `fav_cover+fav_tt_over` (5 of 566),
+    `fav_ml+fav_tt_over` (4 of 195), `fav_1h_win+fav_tt_over` (2 of 114), `dog_1q_cover+dog_cover` (3 of 203),
+    `dog_1q_win+dog_cover` (2 of 130), `dog_1q_win+dog_ml` (1 of 48), `dog_1h_cover+under` (2 of 213),
+    `fav_1q_cover+over` (1 of 130), `fav_1h_win+fav_ml` (1 of 55). The first shapes off with a +3% play on record.
+  - Max's call: `1q_over+fav_tt_over`, `1q_over+dog_tt_over`. The 30 days have 23 of 223 and 19 of 225 at +3% at some
+    reading (12 and 6 at +8%); one of 220 at the last reading before the start in six days. Said to Max.
+- **Passer + scorer off on Kalshi**, Overs and Unders (`nba_builds.CANT["kalshi"]["feed"]`; `builds.candidates` now
+  reads it): the 7 days to 12-16, 4 of 165 slips at +3% and none at +8%; its Unders 18 of 259 (3 at +8%). It is now
+  off on every book.
+- **The list Max was shown was wrong in part.** It was each slip's last reading before the start over six days, by
+  the legs' kinds. Some of its rows were shapes already off since 12-15, and some have plays earlier in the day in the
+  30 days: the 1Q total with the game total (`1q_over+over`, 20 of 273 at +3%), the 1Q total with the spread
+  (`1q_over+fav_cover`, 19 of 195), Best player + spread (23 of 447 in 7 days), Top teammates' Overs (8 of 284). Those
+  stay. So the cut is smaller than the 1,150 asks a pass first said.
+- `scripts/nba_q1_check.py` reads the builder with no shape off (its examples are shapes now off) and checks the
+  board as it runs first. `scripts/fixtures/builders/golden.json` rewritten (`--update`): Kalshi's `nba` 174 slips to
+  164, `nbaall` 355 to 334, `nbagame` 124 to 113; nothing new, no other book.
+
+**Checked**: `python3 scripts/builders_snapshot_check.py`, `nba_builds.py --check`, `scripts/nba_feed_check.py`,
+`nba_q1_check.py`, `px_builds_check.py`, `scanner_main_check.py`, `line_key_check.py`, `slip_rank_check.py`,
+`kalshi_game_lookup_check.py`, `nba_unders_check.py`, `kalshi_shard_check.py`, `scope_check.py`, `py_compile`.
+`scripts/rules_check.py` fails on ProphetX NHL's builders with and without this change.
+**Not checked**: a live pass. How many asks it saves is not measured: the next pass's `queue:` line says. Whether
+Kalshi's cost of a quote comes down with it is not known.
+
 ## 2026-12-16 session (Kalshi's words under every leg of the slip picture)
 
 (Max, 12-16, the NYK @ NOP Kalshi alert, Over 57.5 1Q + Over 115.5 1H, with a Kalshi line under the 1H leg alone:

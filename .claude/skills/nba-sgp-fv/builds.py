@@ -1099,7 +1099,7 @@ GAME_NEAR = rules.get(None, "nba", "game_near")   # 0.13: a game-line leg within
 # Shapes a book no longer asks (Max, 12-15: "Some of the game line ones are really good. How can we cut down on those but
 # still keep good ones", then "Can't you look into the data and do this. You have my permission"). Each made 50 or more
 # slips on that book in the 30 days to 12-15 and none showed +3% at any reading (the [shapes] lines in the server's log,
-# scanDb.shapeStats). A shape that made even one +3% play stays. Slips in the 30 days, each at 0 at +3%.
+# scanDb.shapeStats). A shape that made even one +3% play stays, but for Kalshi's marked below (12-16). Slips in the 30 days.
 NBA_SHAPE_DROP = {
     "novig": {"1h_over+dog_tt_over": 447, "dog_1h_cover+dog_tt_over": 484, "dog_1h_cover+fav_tt_under": 458,
               "dog_1h_cover+under": 660, "dog_1h_ml+dog_cover": 117, "dog_1h_ml+dog_tt_over": 136, "dog_1h_ml+under": 160,
@@ -1110,7 +1110,21 @@ NBA_SHAPE_DROP = {
                "dog_ml+dog_tt_over": 158, "fav_1h_cover+fav_cover": 345, "fav_1h_cover+fav_tt_over": 207,
                "fav_1h_win+fav_cover": 119, "fav_1q_cover+fav_1h_cover": 144, "fav_1q_cover+fav_1h_win": 61,
                "fav_1q_cover+fav_ml": 59, "fav_1q_cover+fav_tt_over": 91, "fav_1q_win+fav_1h_cover": 70,
-               "fav_1q_win+fav_cover": 80},
+               "fav_1q_win+fav_cover": 80,
+               # 12-16 (Max: "This seems like a lot of scans", "See which ones we can remove", "Remove the nevers"), the
+               # 30 days to 12-16. None at +3% at any reading:
+               "dog_1q_win+dog_1h_win": 51, "dog_1q_win+fav_tt_under": 85, "dog_1q_win+over": 55, "dog_1q_win+under": 39,
+               "fav_1q_win+fav_1h_win": 55, "fav_1q_win+fav_ml": 54, "fav_1q_win+fav_tt_over": 86, "fav_1q_win+under": 86,
+               # The same day, the shapes of the list Max was shown (none at +3% at its last reading before the start in
+               # six days) that the 30 days have next to nothing on: none at +8% at any reading, under 2.5% of the
+               # slips at +3% (5 of 566, 4 of 195, 2 of 114, 3 of 203, 2 of 130, 1 of 48, 2 of 213, 1 of 130, 1 of 55;
+               # the best +5.5%). The one place a shape with a +3% play is off.
+               "fav_cover+fav_tt_over": 566, "fav_ml+fav_tt_over": 195, "fav_1h_win+fav_tt_over": 114,
+               "dog_1q_cover+dog_cover": 203, "dog_1q_win+dog_cover": 130, "dog_1q_win+dog_ml": 48,
+               "dog_1h_cover+under": 213, "fav_1q_cover+over": 130, "fav_1h_win+fav_ml": 55,
+               # Max, 12-16: "And the q1 total + team total Over." His call, not the numbers': 23 of 223 and 19 of 225
+               # at +3% at some reading in the 30 days (12 and 6 at +8%), one of 220 at the last reading before the start.
+               "1q_over+fav_tt_over": 223, "1q_over+dog_tt_over": 225},
     "polymarket": {"1h_over+over": 60, "dog_tt_over+over": 87, "dog_tt_under+under": 94},
     "prophetx": {"1h_under+under": 335, "dog_1h_ml+dog_cover": 54, "dog_cover+under": 102, "fav_cover+over": 105},
 }
@@ -2130,7 +2144,8 @@ def candidates(a):
         # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board and
         # ProphetX's (scan_prophetx.px_build_candidates, whose book leaves book_of_ev Kalshi's): not built on Polymarket
         # yet (nba_builds.CANT), whose pass runs this same builder.
-        if a.league == "nba" and BOOK.book_of_ev == "kalshi":
+        # Off on Kalshi since 12-16 (nba_builds.CANT; Max: "And passers overs, over and under").
+        if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "feed" not in nba_builds.CANT.get(BOOK.name, {}):
             out += feed_rows(ps, nba_builds.feed_pairs())
         # Usage swap (nba_builds "swap"; Max, 12-15): Murray and Jokic, both ways, on Kalshi and ProphetX (Polymarket:
         # no Unders yet)

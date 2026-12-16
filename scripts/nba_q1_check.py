@@ -107,7 +107,19 @@ def run(name, rows, ex):
 
 EXK = [{"book": "kalshi", "teams": {"SAS", "MEM"}, "starts": ST,
         "rows": {(k, r.get("team") if k not in G.TOTALS else None, float(r["line"])): r for k, rs in kalshi[C].items() if k != "starts" for r in rs}}]
+# The builder is read here with no shape off: the shapes these checks are written on (the 1Q winner with the moneyline,
+# the underdog's 1Q spread with its spread) are off on Kalshi's board since 12-16 for what they paid, not how they are
+# built (builds.NBA_SHAPE_DROP; Max: "Remove the nevers"). The board as it runs is checked first.
+live = run("kalshi", kalshi, EXK)
+ok(live and not any(c["shape"] in B.NBA_SHAPE_DROP["kalshi"] for c in live), f"Kalshi's board as it runs: {len(live)} slips, none of a shape that is off (builds.NBA_SHAPE_DROP)")
+ok(all(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("fav_1q_win+fav_ml", "dog_1q_cover+dog_cover", "fav_cover+fav_tt_over", "1q_over+fav_tt_over", "1q_over+dog_tt_over"))
+   and not any(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("1q_over+over", "1q_over+1h_over", "fav_tt_over+over", "fav_cover+over", "dog_ml+under")),
+   "off on Kalshi since 12-16: the 1Q winner + moneyline, the 1Q total + a team total Over; the shapes that pay stay")
+KDROP = B.NBA_SHAPE_DROP["kalshi"]
+B.NBA_SHAPE_DROP["kalshi"] = {}
 cs = run("kalshi", kalshi, EXK)
+B.NBA_SHAPE_DROP["kalshi"] = KDROP
+ok(len(cs) > len(live) and {c["key"] for c in live} <= {c["key"] for c in cs}, f"with none off: {len(cs)} slips, the board's among them")
 by = {c["label"]: c for c in cs}
 print("  " + "\n  ".join(f"{c['shape']:26} {c['label']}  r {c['r']:+.3f}" for c in cs if any(x in c["shape"] for x in ("1q", "1h"))))
 q = by.get("SAS wins 1Q · SAS moneyline") or {}
