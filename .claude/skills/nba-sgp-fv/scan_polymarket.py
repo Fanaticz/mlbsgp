@@ -1131,6 +1131,9 @@ def reprice(c, a):
         if not book_util.is_line(L):
             b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
                                kname="polymarket", sport="nba")
+        if L.get("from") is not None and L.get("sell"):
+            # a sold leg on a fair moved off a higher Novig line: no price for its Under (builds.nba_under_leg, 12-16)
+            return f"{L.get('text') or name} has no book of its own, and its Under can't be read off another line"
         if b and L.get("from") is None:
             # A sold leg (an Under on a star build) is the Under's own worst-case fair value, as the pass and the NFL
             # refresh price it; it used to come back at the Over's (12-5: "Make it all tight under the hood").

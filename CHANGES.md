@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-16 session (no guessed fair on a low line, no Under off a moved line)
+
+Max, 12-16, on a Kalshi slip (U19.5 PTS · U0.5 3PM, in for $99.99 at +238): "Don't guess on lines this low". The
+U0.5 threes leg showed fair +164, "from Novig 1.5".
+
+Why it happened: with no tight book on Kalshi's 1+ threes, `builds.shift_leg` took the fair of Novig's nearest tight
+line above (2+ threes, 1.5) as it is (Max, 11-29: "always go up and don't adjust"). For an Over that is a ceiling, so
+the leg reads no likelier than it is. But the Under builds (`nba_unders`, Assists vs points, Usage swap, Teammates
+split) flip each leg with `no_p`: 1 - P(2+ threes) is P(0 or 1 three), which is the Under 1.5, not the Under 0.5. Every
+Under of a moved leg read longer than it is, worst on a 0.5 line.
+
+- `builds.shift_leg`: no fair moved onto a line under `SHIFT_MIN_LINE` (1.0: a 0.5 line, 1+). Such a milestone is read
+  off its own books (`pick_leg`, `scan.two_books`) or has no leg. 2+ and up are moved as before.
+- `builds.nba_under_leg`: no Under of a leg with `from` (moved off another line), on any line. That covers Kalshi's and
+  Polymarket's passes (the same builders) and every Under build that takes `under`. ProphetX never shifts (`step_down`).
+- `scan_kalshi.reprice` (a held leg with `from`) and `novig_leg`: a No leg off a moved fair is refused, with the reason,
+  so a row saved before this is not priced again on it. `scan_polymarket.reprice`: the same for a sold leg.
+- Novig's own board doesn't move a leg onto a low line (`scan.shifted` is Overs on 9.5 lines only): unchanged.
+- The pages, My bets and legFair.js already leave a `from` leg alone (no live read); a bet already placed on such a slip
+  keeps the fair it was bet at.
+
+Checked: new `python3 scripts/low_line_check.py` (a 0.5 milestone gets no moved leg, 1.5 still does; no Under of a
+moved leg; the refresh guards) PASS; `builders_snapshot_check.py` PASS unchanged (its slate has no such leg);
+`nba_unders_check.py`, `nba_astpts_check.py`, `nba_split_check.py`, `nba_swap_check.py`, `nba_builds.py --check`,
+`requote_price_only_check.py`, `poly_held_check.py`, `scanner_main_check.py`, `kalshi_shard_check.py`, `scope_check.py`,
+py_compile: PASS.
+Not checked: a live Kalshi pass. How many slips this takes off the Kalshi and Polymarket boards is not measured.
+
 ## 2026-12-15 session (Usage swap: main lines only)
 
 Max, 12-15, a screenshot of the Kalshi NBA tab filled with one Jamal Murray + Nikola Jokic Usage swap at every pairing

@@ -178,6 +178,9 @@ def step_down(who, stat):
     return who, False
 
 
+SHIFT_MIN_LINE = 1.0   # shift_leg moves no fair value onto a line under this (0.5: 1+); Max, 12-16
+
+
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
     """NBA: neither milestone beside the main line has a tight book of its own
     (Max, 11-18: use Novig for help on the main line). The nearer milestone
@@ -192,7 +195,9 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
     has none). The leg carries `from`, the line it was read off, and its slip
     is marked (*)."""
     nv = {r["line"]: r for r in nv_rows}
-    for k in sorted((k for k in kal if k["line"] in near), key=lambda k: abs(k["line"] - main["line"])):
+    # No guess on a line this low (Max, 12-16: "Don't guess on lines this low"): 1+ (a 0.5 line) is read off its own
+    # books or has no leg. Taking 2+ threes' fair for 1+ put Kalshi's U0.5 threes at +164 (from Novig 1.5).
+    for k in sorted((k for k in kal if k["line"] in near and k["line"] >= SHIFT_MIN_LINE), key=lambda k: abs(k["line"] - main["line"])):
         # Novig's nearest line above with a tight book: by the one rule (scan.two_books: Novig's book with Kalshi's and
         # Polymarket's on that line off their feeds), so a line an exchange is tight on where Novig is wide counts too
         # (12-14; it was Novig's own book alone). With no feed the answer is Novig's, as before.
@@ -1560,6 +1565,11 @@ def nba_under_leg(L):
     """An NBA prop leg's Under: a No on the same market, at its own worst-case fair value (no_p), with Novig's Under
     on the same line for Novig's price on the slip. None for a leg with no market of its own to say No on."""
     if L.get("stat") not in SERIES.values() or not L.get("id"):
+        return None
+    if L.get("from") is not None:
+        # A leg moved off a higher Novig line (shift_leg) has no fair of its own. The higher line's chance is a
+        # ceiling on the Over, so 1 - it is a floor on the Under, never its price: the Under read longer than it is
+        # (Kalshi's U0.5 threes at +164 off Novig's 1.5, 12-16; Max: "Don't guess on lines this low"). No Under.
         return None
     q = no_p(L)
     if not 0 < q < 1:

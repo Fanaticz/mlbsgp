@@ -1493,6 +1493,9 @@ def novig_leg(c, i, L, m, a, memo):
     n = pick_leg(stat, [k], rows.get(stat, []), a, who)
     if not n:
         return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
+    if n.get("from") is not None and not L.get("yes", True):
+        # its Under off another line's fair (shift_leg) is a guess on the wrong side (builds.nba_under_leg, 12-16)
+        return f"{text} has no tight book on Kalshi right now, and its Under can't be read off another Novig line"
     p = n["p"] if L.get("yes", True) else no_p(n)
     L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"], read_at=time.time())
     L.pop("from", None)
@@ -1757,6 +1760,10 @@ def reprice(c, a, read=None, memo=None):
             bid, offer, size = kalshi_now(L["id"], book[L["id"]])
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read"
+        if L.get("from") is not None and not L.get("yes", True):
+            # A No leg on a fair moved off a higher Novig line: that line's chance is the Over's ceiling, not the
+            # Under's price (builds.nba_under_leg, 12-16). A row saved before then is not priced again on it.
+            return f"{L.get('text') or 'a leg'} has no book of its own, and its Under can't be read off another line"
         if L.get("from") is not None and 0 < bid < offer < 1:
             # A leg read off a higher Novig line (shift_leg) has no tight book of its own: its
             # fair value stands, held inside Kalshi's bid and ask as they are now.
