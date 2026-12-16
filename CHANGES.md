@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-16 session (Kalshi's words under every leg of the slip picture)
+
+(Max, 12-16, the NYK @ NOP Kalshi alert, Over 57.5 1Q + Over 115.5 1H, with a Kalshi line under the 1H leg alone:
+"Only did one leg".)
+
+- `novigAlerts.js kalshiWords`: a leg's part of the game is any quarter or half ("1Q", "1H", "(1Q)", "Q1" ...), not
+  the first half alone: "Over 57.5 points in 1Q". A Yes leg the rules don't word (a double-double, a touchdown) gets
+  Yes with its own words, so every Yes leg has a line. A No leg they don't word is still left without one: its words
+  would be the other side's, and that guess is what put a bet on the wrong side.
+
+Checked: `node scripts/novig_alerts_check.js` (the NYK @ NOP slip's two legs, a 1Q spread, a double-double Yes),
+`node scripts/discord_push_price_check.js`. Not checked: Kalshi's real 1Q market titles (no access from here).
+
 ## 2026-12-16 session (Live FVs: pick two legs, see their joint fair value)
 
 (Max, 12-16: "Can we add something somewhere where I can select 2 legs and it prices out FV?")

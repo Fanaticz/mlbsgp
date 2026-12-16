@@ -242,8 +242,11 @@ function kalshiWords(pair, L, game, board) {
   let m2;
   const pts = /nhl|soccer/.test(String(board || '')) ? 'goals' : 'points';   // a hockey or soccer line is in goals
   if (!text) return null;
-  const half = / \(1H\)$/.test(text) ? ' in 1H' : '';
-  const body = text.replace(/ \(1H\)$/, '');
+  // a part of the game, as the picture writes it: "(1H)" after a game line's words, or "1Q" / "1H" after a bare total
+  const PER = { H1: '1H', Q1: '1Q', H2: '2H', Q2: '2Q', Q3: '3Q', Q4: '4Q' };
+  const per = t => { const m = /\b([1-4][QH]|[QH][1-4])\)?$/.exec(t); return m ? PER[m[1]] || m[1] : ''; };
+  const p0 = per(text), half = p0 ? ` in ${p0}` : '';
+  const body = text.replace(/ \(?\b([1-4][QH]|[QH][1-4])\)?$/, '');
   const teams = String(game || '').split(/ @ | v /).map(t => t.trim()).filter(Boolean);
   let out = null, m;
   if ((m = /^(.+) Spread$/.exec(body)) && (m2 = /^([+-])(\d+(?:\.\d+)?)$/.exec(num))) {
@@ -252,8 +255,8 @@ function kalshiWords(pair, L, game, board) {
     else if (other) out = [false, `${other} win by over ${m2[2]} ${pts}${half}`];
   } else if (/^(Game Total|Total Goals)$/.test(body) && (m = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(num))) {
     out = [m[1] === 'Over', `Over ${m[2]} ${body === 'Total Goals' ? 'goals' : pts}${half}`];
-  } else if (!num && (m = /^(Over|Under) (\d+(?:\.\d+)?)( 1H)?$/.exec(text))) {   // "Over 118.5 1H", as the row has it
-    out = [m[1] === 'Over', `Over ${m[2]} ${pts}${m[3] ? ' in 1H' : ''}`];
+  } else if (!num && (m = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(body))) {   // "Over 118.5 1H", "Over 57.5 1Q", as the row has it
+    out = [m[1] === 'Over', `Over ${m[2]} ${pts}${half}`];
   } else if ((m = /^(.+) Team Total$/.exec(body)) && (m2 = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(num))) {
     out = [m2[1] === 'Over', `${m[1]} over ${m2[2]} ${pts}${half}`];
   } else if (num === 'ML' && (m = /^(.+) to Win$/.exec(body))) {
@@ -265,7 +268,10 @@ function kalshiWords(pair, L, game, board) {
     else if ((n = /^Over (\d+)\.5$/.exec(num))) out = [true, `${m[1]}: ${Number(n[1]) + 1}+ ${stat}`];
     else if ((n = /^Under (\d+)\.5$/.exec(num))) out = [false, `${m[1]}: ${Number(n[1]) + 1}+ ${stat}`];
   }
-  if (!out) return null;
+  // A leg none of the above words (a double-double, a touchdown, a quarter's winner): where the row says it is a Yes,
+  // the leg's own words with Yes, so every leg has a line (Max, 12-16: "Only did one leg"). A No of one is left
+  // without: its words are the other side's, and a guess there is what put a bet on the wrong side.
+  if (!out) return L && L.yes === true ? ['Yes', `${num ? num + ' ' : ''}${text}`] : null;
   if (L && typeof L.yes === 'boolean' && L.yes !== out[0]) return null;
   return [out[0] ? 'Yes' : 'No', out[1]];
 }

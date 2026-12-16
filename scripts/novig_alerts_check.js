@@ -331,6 +331,12 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(A.kalshiWords(['15+', 'Jalen Duren Points'], null), ['Yes', 'Jalen Duren: 15+ points']);
   assert.deepStrictEqual(A.kalshiWords(['Under 220.5', 'Game Total'], null), ['No', 'Over 220.5 points']);
   assert.strictEqual(A.kalshiWords(['', 'Nikola Jokic Double-Double'], null), null);
+  // a first quarter's total as well as a half's (Max, 12-16, NYK @ NOP Over 57.5 1Q + Over 115.5 1H: "Only did one leg")
+  assert.deepStrictEqual(kw({ player: 'NYK @ NOP', team: 'NBA', event: '26DEC16NYKNOP', label: 'Over 57.5 1Q · Over 115.5 1H',
+    legs: [{ id: 'KXNBA1QTOTAL-26DEC16NYKNOP-57', yes: true }, { id: 'KXNBA1HTOTAL-26DEC16NYKNOP-115', yes: true }] }).map(l => l[2]),
+    [['Yes', 'Over 57.5 points in 1Q'], ['Yes', 'Over 115.5 points in 1H']]);
+  assert.deepStrictEqual(A.kalshiWords(['-2.5', 'NO Pelicans Spread (1Q)'], { yes: true }, 'NY Knicks @ NO Pelicans'), ['Yes', 'NO Pelicans win by over 2.5 points in 1Q']);
+  assert.deepStrictEqual(A.kalshiWords(['Double-Double', 'Nikola Jokic'], { yes: true }), ['Yes', 'Double-Double Nikola Jokic']);
   assert.ok(A.embed(A.settings({}), 'nba', row({ player: 'MIA @ MEM', label: 'MIA +1.5 1H · Over 118.5 1H' })).spec.legs.every(l => l.length === 2));
   // the real drawing: slip_image.py makes a PNG of the slip (and one with Kalshi's words under its legs)
   const kreal = await A.drawSlip(A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, miaMem), { pic: true }).spec);
