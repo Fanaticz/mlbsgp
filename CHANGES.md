@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-16 session (ProphetX NBA "failed" in the morning)
+
+Max (12-16, a screenshot of the ProphetX NBA tab: "NBA failed", "ProphetX's /mm/get_sport_events answered 404").
+
+Why: ProphetX's events list answers 404 (`data_not_found`) when a tournament has no game open for trading. It does
+that each morning between last night's games coming off and today's going up: on 12-16 from about 07:00 to 14:00 UTC
+(the server log's `px_list` lines: `pub132 0` and `nba_props: ... answered 404`), then 13 games. The same happened on
+12-9. The scan took the 404 as a failed read, so a Fetch in that gap left "NBA failed" on the board, and the chip
+stayed until the next Fetch. The key, the path and the tournament id are fine: the read worked again at 14:01 UTC.
+
+- `scan_prophetx.get`: a new `_empty` (statuses that are an empty answer, not a failure). `nba_props_raw` asks
+  `/mm/get_sport_events` with `_empty=(404,)`: no games, and no market read.
+- `scan_prophetx.px_lines` counts the games (`_NBAD`); `main` ends an NBA pass with no slip and no game with
+  "Nothing listed yet: ProphetX has no NBA game open ...", which every page shows as "none yet", not "failed"
+  (as the NFL, NHL, college and soccer boards already do).
+- `px_list.py` then saves `nba_props 0` in that gap, not an error.
+
+Checked: `python3 scripts/px_list_check.py` (new: a 404 on the NBA events is `nba_props 0`, `nba_props_raw` empty with
+no market read, `px_lines` empty with 0 games), `px_partner_check.py`, `px_builds_check.py`, `px_pace_check.py`,
+`scanner_main_check.py`, `builders_snapshot_check.py`, `scope_check.py`, `py_compile`. Not checked: against ProphetX
+itself (this session can't reach it); the 404's meaning is from ProphetX's docs and the server log, not a live call.
+
 ## 2026-12-16 session (old guessed-line slips off the boards; Rescan no longer keeps them)
 
 Max, 12-16, 6:54 PM ET, a screenshot of Compare after 8326379 was live: "Still says that" (Evan Mobley U19.5 PTS ·

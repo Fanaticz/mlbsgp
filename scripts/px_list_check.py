@@ -44,6 +44,8 @@ def http(url, body=None, headers=None, timeout=30):
         return 200, {"data": {"access_token": "tok"}}
     if "/mm/get_sport_events" in url:
         N["events"] += 1
+        if N.get("morning"):   # ProphetX's "data_not_found": no NBA game open yet (12-16, its morning gap)
+            return 404, {"code": "data_not_found"}
         return 200, {"data": {"sport_events": [{"event_id": 901, "name": "SAS @ BOS", "status": "not_started", "scheduled": SCHED}]}}
     if "/v4/mm/get_multiple_markets" in url:
         N["markets"] += 1
@@ -113,5 +115,16 @@ ok(r.get("ids") == ["o2"] and N["markets"] == c1["markets"] + 1 and not BL.BYPAS
 row["legs"][0]["line"] = 29.5
 r = S.price(row, "kalshi", "nba", ["prophetx"], find=True)["prophetx"]
 ok("does not list" in str(r.get("why")), f"a line not there at all: no ({r.get('why')})")
+# -- the morning gap (12-16): get_sport_events answers 404 with no NBA game open; an empty slate, not a failed read
+N["morning"] = 1
+X._SESSION.clear()
+said = px_list.read_once()
+ok(said.get("nba_props") == 0, f"a 404 on the NBA events: nba_props 0, not an error ({said.get('nba_props')})")
+ok(X.nba_props_raw() == {"evs": {}, "markets": {}}, "nba_props_raw on the 404: no games, no markets asked")
+X._NBAD.clear()
+BL.BYPASS["prophetx"] = True
+ok(X.px_lines() == {} and X._NBAD.get("games") == 0, "px_lines: no players, no games counted (the pass says 'Nothing listed yet')")
+BL.BYPASS["prophetx"] = False
+N["morning"] = 0
 print("ALL PX LIST CHECKS PASS" if not bad else f"{bad} PX LIST CHECK(S) FAILED")
 sys.exit(1 if bad else 0)

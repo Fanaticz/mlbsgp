@@ -231,6 +231,7 @@ NFL_KINDS = ("nfl", "nflline", "nfltri", "nflq1")   # nflq1: quarters and halves
 NFL_MAX = {"nfl": 0, "nflline": 0, "nfltri": 0, "nflq1": 0}   # slips a pass asks on each: 0, every one, since 12-8 (150 / 150 / 100; the pass is time-boxed)
 TICK = {}            # a row's "ticker" (its Yes side's line id) -> both sides' line ids, outcomes and quote lines
 _NFL = {}            # one read of ProphetX's NFL markets a run
+_NBAD = {}           # px_lines' count of NBA games not started
 
 
 def _http(url, body=None, headers=None, timeout=30):
@@ -247,8 +248,9 @@ def _http(url, body=None, headers=None, timeout=30):
             return e.code, None
 
 
-def get(path, **query):
-    """A read of the Trading API, logged in once a run with the access and secret key."""
+def get(path, _empty=(), **query):
+    """A read of the Trading API, logged in once a run with the access and secret key. A status in _empty is an
+    answer with nothing in it (None), not a failure."""
     if "token" not in _SESSION:
         ak, sk = os.environ.get("PROPHETX_ACCESS_KEY"), os.environ.get("PROPHETX_SECRET_KEY")
         if not ak or not sk:
@@ -269,6 +271,8 @@ def get(path, **query):
         if st != 429 or wait is None:
             break
         time.sleep(wait)
+    if st in _empty:
+        return None
     if st != 200 or not isinstance(j, dict):
         raise SystemExit(f"ProphetX's {path} answered {st}.")
     return j.get("data")
@@ -290,6 +294,7 @@ def px_lines(before=None):
     evs = {eid: (v[0], v[1]) for eid, v in (raw.get("evs") or {}).items() if v[1] > now and (not before or v[1] < before)}
     got = raw.get("markets") or {}
     out = {}
+    _NBAD["games"] = len(evs)   # for the pass's "Nothing listed yet" (main)
     if not evs:
         return out
     # soonest game first: a name on two nights' games keeps tonight's, as Novig's and Kalshi's reads of him do
@@ -335,7 +340,10 @@ def nba_props_raw():
     """ProphetX's NBA games not started ({"evs": {event id: [name, starts ms]}}) and their markets ({"markets": the
     get_multiple_markets answer}), read off the Trading API (the key). Up to 50 games a call."""
     evs = {}
-    for e in (get("/mm/get_sport_events", tournament_id=NBA) or {}).get("sport_events") or []:
+    # A 404 here is ProphetX's "data_not_found": no NBA game open for trading in the tournament. It answers that each
+    # morning between last night's games coming off and today's going up (12-16: 404 from about 07:00 to 14:00 UTC,
+    # then 13 games), so it is an empty slate, not a failed read: the board said "NBA failed" all morning.
+    for e in (get("/mm/get_sport_events", _empty=(404,), tournament_id=NBA) or {}).get("sport_events") or []:
         if e.get("status") != "not_started":
             continue
         try:
@@ -2141,6 +2149,10 @@ def main():
                          f"No slip to ask: ProphetX lists {n['matches']} soccer matches in the next 48 hours; {n['marketed']} have both "
                          f"teams' to Win (90 Min), and {n['matched']} were found on Pinnacle with prices near ProphetX's; none of those "
                          "has the legs of a slip with Pinnacle's price on each.")
+    # No NBA game open on ProphetX (its morning gap, 12-16; nba_props_raw): "none yet" on the board, not "failed"
+    if nba and not cands and a.json and not a.dry and not _NBAD.get("games"):
+        raise SystemExit("Nothing listed yet: ProphetX has no NBA game open for trading that has not started "
+                         "(it puts the day's games up in the morning). Fetch again later.")
     if nfl and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX has no open NFL player props on a game that has not started. Fetch again later."
                          if not _NFL.get("props") else
