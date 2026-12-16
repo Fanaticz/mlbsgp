@@ -28,6 +28,7 @@
 #                                STUB_LEGFV (a file, {key: {side: p}}), leg_fv.json is written with those of its legs
 #                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait).
 #                                While STUB_LOG + ".leghang" is there, a run writes nothing and hangs (the refresh gone stale).
+#   scan_kalshi.py --leg-fair (with STUB_LEGFAIR, a chance) every market at it, its No at 1 less it
 #   --review (with STUB_REVIEW)  (scripts/open_bets_live_check.js) each row as sent: its joint and its legs as they came
 #                                (the catalog's read here is the row's own), and its fair value when bet at its r (j0)
 #   anything else                {}
@@ -204,6 +205,11 @@ elif script == "leg_refresh.py" and "--once" in args:
     time.sleep(float(os.environ.get("STUB_LEGSECS") or 0))   # a slow run: the server must not start another meanwhile
     print(json.dumps({"type": "done", "legs": len(watch), "priced": len(legs), "props": len(legs), "lines": 0,
                       "left": len(watch) - len(legs), "started": 0, "seconds": 0.01, "timed_out": False, "errors": []}))
+elif "--leg-fair" in args and os.environ.get("STUB_LEGFAIR"):   # (scripts/kalshi_extra_leg_check.js) every market at this fair, Yes side
+    legs = json.load(sys.stdin)
+    note(legfair=[L.get("id") for L in legs])
+    p = float(os.environ["STUB_LEGFAIR"])
+    print(json.dumps([{"id": L.get("id"), "p": p if L.get("yes", True) else 1 - p, "width": 0.01} for L in legs]))
 elif "--review" in args and os.environ.get("STUB_REVIEW"):
     rows = json.load(sys.stdin)
     note(review=[c.get("key") for c in rows])

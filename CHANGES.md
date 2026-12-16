@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-16 session (a Kalshi combo with a leg from another game: matched to its slip and priced)
+
+(Max, 12-16, his Kalshi bet of the MIA Heat +1.5 1H · o118.5 1H slip, fair +255, bought as a 3-pick combo with the
+Rockets to win added, a leg Kalshi needed; My bets had it under "Can't price" and the board did not show the slip as
+bet: "I had to add dummy line. Price it out", then "I want the app to match it. So I don't bet it again".)
+
+- `server.js nvKposSplit`: a Kalshi combo of three or more legs over two or more games is split by game (the market
+  ID's middle part). Where one game's legs are a board's slip on any board (`nvRowLegKey`), that is its slip; the
+  other games' legs are its extra legs. Worked out once a minute a combo.
+- `nvKposOnSlip`: `/api/nba/kalshi-positions` sends such a position with `legs` its slip's markets alone (`allLegs`
+  every leg, `extra` the others in words). Every page matches a position to a slip by its legs (`nba_scan.html
+  posKey`, `best.html posHit`), so the slip now shows it held and its card counts the dollars, on every tab. The
+  nightly "I bet" check (`nvKalshiUnbet`) counts a note on the slip as held by it too.
+- `nvOpenBets` (My bets): the combo is priced as its slip, at today's fair, times each extra leg's own fair (a
+  different game: nothing joins them). An extra leg's fair (`nvXtraFair`) is a board's read of the same Kalshi
+  market where a row has it (its own leg, or the market beside it, `L.ex`; the newest, legFair's), else Kalshi's own
+  book on it, kept a minute, and its last fair before its game starts once it has (an in-game book is the score).
+  The leg is listed as a third leg, "HOU to win (another game)", the label says it, and the why line gives its price.
+  The fair when bet (no fair was kept: the scans' guess, `nvKposGuess`, at the combo's price less the extra legs at
+  their fair) and the price now for CLV take the extra legs at their fair now.
+- `scan_kalshi.py --leg-fair` (`leg_fair`): a list of Kalshi markets, each priced on its own off Kalshi's book (the
+  live feed, else the listing), by the one rule for a line (`book_util.line_fair`: worst-case devig, tight inside
+  `--kalshi-spread`). Only Kalshi's book: Novig's and Polymarket's are counted only where a board's row carries the
+  market. Nothing asked or bought.
+- Bet history is unchanged: a settled combo over two games is still kept outside the tool's bets (12-3 rule, "not one
+  game"), counted in the results and not in the edges.
+
+Max's bet, by hand at today's numbers: the slip 3.55x × the Rockets at about 1.11x = 3.94x fair, against 4.31x paid
+after fees: about +9%.
+
+Checked: `node scripts/kalshi_extra_leg_check.js` (new: the split, the position on its slip's markets and the pages'
+leg key matching the row's, a one-game combo and an unknown slip left alone, the extra leg's fair off a board's row and
+off Kalshi's book, held at its game's start; then a real server.js with the stand-in scripts: the positions route and
+My bets, 3.94x and +9.3% on Max's numbers), `python3 scripts/kalshi_leg_fair_check.py` (new: `--leg-fair` off a
+stand-in feed and listing), `node scripts/swap_bets_check.js`, `node scripts/open_bets_live_check.js`,
+`node scripts/kalshi_file_bet_check.js`, `node scripts/bet_books_e2e.js`, `node scripts/kalshi_group_check.js`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/flag_carry_check.js`, `node scripts/compare_file_bet_check.js`,
+`node scripts/kalshi_adopt_e2e.js`, `node scripts/bets_first_draw_check.js`, `python3 scripts/scope_check.py`,
+`python -m py_compile` on `scan_kalshi.py`.
+Not checked: Kalshi's real account and books (this container can't reach Kalshi); the Heat slip must be on a board
+for the match (it was on the Kalshi tab in Max's screenshot). A card's EV beside such a bet takes My bets' fair for
+the whole combo; that path was not run in a browser.
+
 ## 2026-12-16 session (Kalshi's own words under each leg on the Discord slip picture)
 
 (Max, 12-16, sending a Kalshi alert of "+1.5 │ MIA Heat Spread (1H)" that a group member bet as Memphis -1.5, beside

@@ -2138,6 +2138,55 @@ def review(rows, a):
     return out
 
 
+def leg_fair(legs, a):
+    """--leg-fair (My bets): the fair chance of single Kalshi markets, each on its own. legs: [{"id", "yes"}]. A Kalshi
+    combo with a leg from another game beside a board's slip (Max, 12-16, the Heat +1.5 1H and Over 118.5 1H slip
+    with the Rockets to win added "because Kalshi needed it": "I want the app to match it. So I don't bet it again") is
+    priced as the slip's fair value times each such leg's own: the games are not the same, so nothing joins them.
+    The server takes the leg off a board's row where one has it (every exchange's book, as everywhere); this is the
+    rest: Kalshi's own book on the market, off the live feed, else Kalshi's listing, priced by the one rule for a line
+    (book_util.line_fair: devigged worst case, the side walked to $1,000 where the feed has it, tight inside
+    --kalshi-spread). One answer a leg, in order: {"id", "p", "width", "starts"} or {"id", "why"}. Nothing asked or bought."""
+    out, rest = [], {}
+    need = [str(L.get("id") or "") for L in legs if L and not scan.live_books.book("kalshi", L.get("id"))]
+    need = [t for t in need if t]
+    for i in range(0, len(need), 40):
+        try:
+            _, d = call("GET", "/markets", query={"tickers": ",".join(need[i:i + 40]), "limit": 1000}, signed=False)
+            rest.update({m["ticker"]: m for m in d.get("markets") or []})
+        except Exception as e:  # noqa: BLE001  said on the leg
+            print(f"Kalshi's markets were not read ({e})", file=sys.stderr)
+    starts = {}
+    try:
+        b = scan.live_books._live("kalshi")
+        starts = ((scan.live_books._index("kalshi", b) or {}).get("starts") or {}) if b else {}
+    except Exception:  # noqa: BLE001  no start known
+        starts = {}
+    for L in legs:
+        mid, yes = str((L or {}).get("id") or ""), (L or {}).get("yes", True) is not False
+        got = scan.live_books.book("kalshi", mid) if mid else None
+        if not got and mid in rest:
+            m = rest[mid]
+            if m.get("status") not in (None, "open", "active"):
+                out.append({"id": mid, "why": f"{mid} is {m.get('status')} on Kalshi"})
+                continue
+            try:
+                got = kalshi_now(mid, m)
+            except (KeyError, TypeError, ValueError):
+                got = None
+        if not got:
+            out.append({"id": mid, "why": f"{mid} has no book on Kalshi right now"})
+            continue
+        bid, ask, size = got
+        f = line_fair([("kalshi",) + ((bid, ask) if yes else line_no(bid, ask)) + (size,)], a.max_spread, a.kalshi_spread)
+        st = starts.get(mid)
+        if not f:
+            out.append({"id": mid, "why": f"{mid} has no tight book on Kalshi right now", **({"starts": st} if st else {})})
+            continue
+        out.append({"id": mid, "p": f[0], "width": f[2], **({"starts": st} if st else {})})
+    return out
+
+
 def outside_fair(c, read):
     """--review of a college or soccer row. Its legs' fair values are another
     book's (Novig, Pinnacle), put on Kalshi's markets by matching games, and are
@@ -2224,6 +2273,8 @@ def main():
                     help="with --requote: the row's legs as they came (server.js: at the live refresh's reads), only Kalshi asked (scan.price_only)")
     ap.add_argument("--review", action="store_true",
                     help="re-price the rows given as a JSON list on stdin off Kalshi's public books, nothing asked or bought; print the answers as JSON (the page's Open bets)")
+    ap.add_argument("--leg-fair", action="store_true",
+                    help='the fair chance of each Kalshi market given as [{"id", "yes"}] on stdin, each on its own, off Kalshi\'s book; print the answers as JSON (My bets: a leg from another game on a slip)')
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
@@ -2433,6 +2484,9 @@ def main():
         return
     if a.review:
         print(json.dumps(review(json.load(sys.stdin), a)))
+        return
+    if a.leg_fair:
+        print(json.dumps(leg_fair(json.load(sys.stdin), a)))
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a)
