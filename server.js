@@ -1530,6 +1530,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
 // part is. who: { by: the member who pressed Fetch, accts: the keys (default: every pooled key with room left) }.
 // A tab of one board (Kalshi CBB, Kalshi NHL, Polymarket CBB, ...; Max, 12-4: "we have 3-4 members now so can have more
 // scans") is split between the keys the same way: its script's events then name no board, and are filed under that one.
+const NV_REST_N = {};   // tab -> how many Auto-scan Kalshi passes it has started since the server did
 function startKalshiGroup(name, wide, auto, who) {
   if (kRun(name)) return;
   const leagues = nvTabBoards(name), single = !NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`, poly = nvPoly(name), book = poly ? 'polymarket' : 'kalshi';
@@ -1541,6 +1542,9 @@ function startKalshiGroup(name, wide, auto, who) {
   for (const acct of accts) { const env = nvAcctEnv(acct); if (env) parts.push({ acct, env, err: '', ok: false, closed: false }); else unread.push(acct.name); }
   if (!parts.length) { for (const B of Bs.values()) B.error = `${unread.join(', ')}'s key can't be read: they add it again on the Group page`; return; }
   const n = parts.length, token = n > 1 ? require('crypto').randomBytes(6).toString('hex') : null;
+  // An Auto-scan Kalshi pass's number, the same for every key's part (scan_kalshi.queue, book_util.rested: an NBA slip
+  // last priced at -5% EV or worse is asked one pass in three; Max, 12-16: "This seems like a lot of scans").
+  const restN = auto && !poly ? (NV_REST_N[name] = (NV_REST_N[name] || 0) + 1) : 0;
   try {
     parts.forEach((P, i) => {
       const args = [NV_BOOKS[book].script].concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
@@ -1549,7 +1553,7 @@ function startKalshiGroup(name, wide, auto, who) {
       // Auto-scan's Kalshi pass makes no new combo past the week's 5,000 less NV_CYCLE_ROOM (scan_kalshi.new_allowed, 12-8):
       // the room is Fetch's, as the cycle's own hold keeps it (nvCycleHeld)
       const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {},
-        auto && !poly ? { NV_KALSHI_ROOM: String(NV_CYCLE_ROOM.kalshi) } : {});
+        auto && !poly ? { NV_KALSHI_ROOM: String(NV_CYCLE_ROOM.kalshi), NV_REST_N: String(restN) } : {});
       P.proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
       delete P.env;
     });

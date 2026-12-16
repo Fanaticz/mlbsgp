@@ -112,9 +112,9 @@ EXK = [{"book": "kalshi", "teams": {"SAS", "MEM"}, "starts": ST,
 # built (builds.NBA_SHAPE_DROP; Max: "Remove the nevers"). The board as it runs is checked first.
 live = run("kalshi", kalshi, EXK)
 ok(live and not any(c["shape"] in B.NBA_SHAPE_DROP["kalshi"] for c in live), f"Kalshi's board as it runs: {len(live)} slips, none of a shape that is off (builds.NBA_SHAPE_DROP)")
-ok(all(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("fav_1q_win+fav_ml", "dog_1q_cover+dog_cover", "fav_cover+fav_tt_over", "1q_over+fav_tt_over", "1q_over+dog_tt_over"))
-   and not any(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("1q_over+over", "1q_over+1h_over", "fav_tt_over+over", "fav_cover+over", "dog_ml+under")),
-   "off on Kalshi since 12-16: the 1Q winner + moneyline, the 1Q total + a team total Over; the shapes that pay stay")
+ok(all(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("fav_1q_win+fav_ml", "dog_1q_cover+dog_cover", "fav_cover+fav_tt_over"))
+   and not any(k in B.NBA_SHAPE_DROP["kalshi"] for k in ("1q_over+fav_tt_over", "1q_over+dog_tt_over", "1q_over+over", "1q_over+1h_over", "fav_tt_over+over", "fav_cover+over", "dog_ml+under")),
+   "off on Kalshi since 12-16: the 1Q winner + moneyline and the like; the shapes that pay stay (the 1Q total + a team total Over among them)")
 KDROP = B.NBA_SHAPE_DROP["kalshi"]
 B.NBA_SHAPE_DROP["kalshi"] = {}
 cs = run("kalshi", kalshi, EXK)

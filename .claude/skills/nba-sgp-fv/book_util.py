@@ -473,6 +473,20 @@ def take(order, new_max=None, is_new=None, cap=0):
     return out, new
 
 
+def rested(order, seen, n, every, under):
+    """A pass's known losers, rested (12-16; rules.py KALSHI_REST_EV, KALSHI_REST_EVERY): of a ranked list, the slips
+    asked this pass and how many were left out. A slip whose last EV on the book (seen: {key: [when, EV, kind]}) is
+    `under` or worse is asked one pass in `every`: the passes it is asked on go by its key (crc32) and the pass's
+    number n, so a third of them come up each pass and every one within `every` passes. A slip never asked, or last
+    over `under`, is asked every pass. every under 2, or n None (not an Auto-scan pass): nothing rests."""
+    if n is None or not every or every < 2:
+        return list(order), 0
+    import zlib
+    out = [c for c in order
+           if not ((seen.get(c.get("key")) or (0, 0))[1] <= under and (zlib.crc32(str(c.get("key")).encode()) + n) % every)]
+    return out, len(order) - len(out)
+
+
 def new_allowance(made, now, per_day, per_pass, week_cap, room=0):
     """Kalshi's new combos this pass may make (12-8): at most per_pass, at most per_day less what the key made in the
     last 24 hours, and never past week_cap less room in any 7 days (Kalshi's limit is a rolling week a key). made: the

@@ -1020,13 +1020,20 @@ def queue(a, cands, book, emit, is_new, allowed, in_order=False):
     # the key"). Among themselves and after them, the order is as before.
     q1_first = (lambda c: 0 if NFL_Q1_SHAPE(c) else 1) if sport == "nfl" else (lambda c: 0)
     order = sorted(order, key=q1_first)
+    # Kalshi's NBA boards on an Auto-scan pass (server.js sends the pass's number, NV_REST_N): a slip last priced at
+    # -5% EV or worse is asked one pass in three (book_util.rested; Max, 12-16: "This seems like a lot of scans"). A
+    # Fetch, a card's Rescan and every other book and sport ask as before.
+    n_rest = 0
+    if sport == "nba" and book == "kalshi" and re.fullmatch(r"\d+", os.environ.get("NV_REST_N", "")):
+        order, n_rest = book_util.rested(order, seen_ev, int(os.environ["NV_REST_N"]), int(rules.budget("KALSHI_REST_EVERY")),
+                                         -rules.budget("KALSHI_REST_EV") / 100)
     kept, n_new = book_util.take(order, allowed, is_new, a.allow)
     counts = {}
     for c in cands:
         counts.setdefault(c.get("build") or kind(c), [0, 0])[1] += 1
     for c in kept:
         counts[c.get("build") or kind(c)][0] += 1
-    print(f"queue: {len(kept)} of {len(cands)} asked, {n_new} of them new (this pass may make {allowed}); "
+    print(f"queue: {len(kept)} of {len(cands)} asked, {n_new} of them new (this pass may make {allowed}){f', {n_rest} resting' if n_rest else ''}; "
           + ", ".join(f"{b} {k}/{n}" for b, (k, n) in counts.items()), file=sys.stderr)
     if a.league in ONE_BOARD:
         emit({"type": "builds", "counts": counts})

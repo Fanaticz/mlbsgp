@@ -52,10 +52,7 @@ CANT = {
     "prophetx": {"feed": "off on ProphetX since 12-15: none of 135 slips at +3% in 30 days",
                  "split": "Novig only (Max, 12-15: \"Just Novig\")"},
     # 12-10, the Builds page's 7 days (Max: "Remove some others that you think"): 84 slips, none at +3%
-    # 12-16 (Max: "And passers overs, over and under", for the number of scans a Kalshi pass asks): Passer + scorer, the
-    # 7 days to 12-16: 4 of 165 slips at +3% at any reading and none at +8%; its Unders 18 of 259 (3 at +8%), off with it
     "kalshi": {"astpts": "off on Kalshi since 12-10: none of 84 slips at +3% in 7 days",
-               "feed": "off on Kalshi since 12-16 (Max: \"passers overs, over and under\"): 4 of 165 slips at +3% in 7 days, its Unders 18 of 259",
                "split": "Novig only (Max, 12-15: \"Just Novig\")"},   # Teammates split
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
                    "astpts": "kept off Polymarket for the number of scans", "swap": "needs Unders, not on Polymarket yet",
@@ -75,6 +72,11 @@ DROPPED = {"star_total": "removed 12-10: 5,218 slips in 7 days, 35 at +3% (Max)"
 # lines and the best players with a line (those builds already take the Under where it goes with the line).
 UNDER_BUILDS = ("pts3", "pairs", "three", "mates", "feed")
 ONE_PLAYER = ("pts3", "pairs", "three")
+# A build whose Over + Over slips a book does not ask while its Unders stay (the Overs are still built: the Unders are
+# made from them; builds.candidates drops them after). 12-16, Kalshi's Passer + scorer (Max: "And passers overs, over
+# and under", for the number of scans a Kalshi pass asks, then "Whatever you think is best"): the 7 days to 12-16, the
+# Overs 4 of 165 slips at +3% at any reading and none at +8%; the Unders 18 of 259 and 3 at +8%, so they stay.
+OVER_OFF = {"kalshi": {"feed": "Overs off on Kalshi since 12-16: 4 of 165 slips at +3% in 7 days (its Unders, 18 of 259, stay)"}}
 # What a book can't build as Unders, and why.
 CANT_UNDER = {
     # 12-7, Novig's keyless quote: one player's Under + Under is "400 Invalid parlay combination" on every pair tried
@@ -515,8 +517,9 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok(all("feed" in CANT[b] for b in ("prophetx", "polymarket", "novig", "kalshi")),
-       "Passer + scorer off on every book (Novig since 12-10, ProphetX since 12-15, Kalshi since 12-16)")
+    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" in CANT["novig"] and "feed" not in CANT["kalshi"]
+       and "feed" in OVER_OFF["kalshi"] and "feed" not in CANT_UNDER.get("kalshi", {}),
+       "Passer + scorer on Kalshi, its Unders alone since 12-16 (off on Novig since 12-10, on ProphetX since 12-15)")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%

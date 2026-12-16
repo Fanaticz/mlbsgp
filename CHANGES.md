@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-16 session (Kalshi NBA: a known loser asked one pass in three)
+
+Max, 12-16, after the shapes below came off and the 30 days' numbers disagreed with two of his calls: "What do you
+think is best??", then "Whatever you think is best". And: "Could we speed it up if we made all keys buy a bid every
+day or whatever that rule is", "Why do you think Kalshi slowed down".
+
+- **A known loser rests** (`book_util.rested`, `scan_kalshi.queue`; `rules.BUDGETS` `KALSHI_REST_EV` 5,
+  `KALSHI_REST_EVERY` 3): on an Auto-scan pass of Kalshi's NBA boards, a slip whose last price on the key was at -5% EV
+  or worse is asked one pass in three. Which pass goes by the slip's key and the pass's number, so a third of the
+  losers come up each pass and every one within three. A slip never asked on the key, or last over -5%, is asked every
+  pass. A Fetch, a card's Rescan, every other sport and every other book ask as before. `server.js startKalshiGroup`
+  counts a tab's Auto-scan Kalshi passes (`NV_REST_N`) and sends the number to every key's part. The `queue:` line in
+  the log says how many are resting. `KALSHI_REST_EVERY=0` turns it off.
+  Why: 71% of Kalshi's NBA slips were at -5% or worse at their last reading before the start (the six days to 12-16),
+  and Kalshi's docs (getting_started/rfqs, "Unaccepted RFQs", read 12-16) say a key that creates many requests of
+  which few end accepted pays more tokens a request, back to normal "as more of your RFQs end with an accepted quote".
+  A resting slip's row is not priced for up to three passes, so it goes off the board at an hour old like any other;
+  one that turns good between passes is seen up to two passes late.
+- **Put back on Kalshi**: the 1Q total Over with a team total Over (`1q_over+fav_tt_over`, `1q_over+dog_tt_over`: 42 of
+  448 slips at +3% at some reading in the 30 days, 18 at +8%), and Passer + scorer's Unders (18 of 259 at +3% in 7
+  days, 3 at +8%). Its Overs stay off (4 of 165, none at +8%): `nba_builds.OVER_OFF`, a build whose Overs a book does
+  not ask while its Unders stay; `builds.candidates` builds them for the Unders and drops them after.
+- **A bet a day a key** (not built): the rule is the share of a key's requests that end accepted and Kalshi gives no
+  number, so one accept against some thousands of requests a day is not expected to move it. Not tested.
+- `scripts/fixtures/builders/golden.json` rewritten (`--update`): Kalshi's `nba` 164 slips to 168 and `nbaall` 334 to
+  338, the four Passer + scorer Unders back.
+
+**Checked**: `python3 scripts/slip_rank_check.py` (the rest rule: each loser on one pass of any three, about a third a
+pass, the order kept, off with no pass number), `builders_snapshot_check.py`, `nba_builds.py --check`,
+`nba_feed_check.py`, `nba_q1_check.py`, `px_builds_check.py`, `scanner_main_check.py`, `nba_unders_check.py`,
+`kalshi_shard_check.py`, `scope_check.py`, `py_compile`; `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`kalshi_owner_pool_check.js`. `scripts/rules_check.py` fails on ProphetX NHL's builders with and without this.
+**Not checked**: a live pass; that the server's pass number reaches the scanner (no check reads it); how many asks
+rest on real slips, and whether Kalshi's cost of a quote comes down with them.
+
 ## 2026-12-16 session (Kalshi NBA: fewer slips asked a pass)
 
 Max, 12-16, with the Kalshi tab at "NBA scanning 2967/6319" and "4092 hidden (1h+ old)": "This seems like a lot of

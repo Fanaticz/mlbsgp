@@ -165,6 +165,23 @@ os.environ["PX_NHL_PASS_MIN"] = "x"
 ok(rules.budget("PX_NHL_PASS_MIN") == 5, "a budget variable that is not a number is passed over")
 os.environ.pop("PX_NHL_PASS_MIN")
 
+# ---- a known loser rests (12-16: book_util.rested; rules.py KALSHI_REST_EV, KALSHI_REST_EVERY; scan_kalshi.queue)
+slips = [{"key": f"k{i}"} for i in range(900)]
+seen = {f"k{i}": [0, -0.09 if i < 600 else 0.02, "pairs"] for i in range(800)}   # 600 losers, 200 near even, 100 never asked
+every, under = int(rules.budget("KALSHI_REST_EVERY")), -rules.budget("KALSHI_REST_EV") / 100
+ok(every == 3 and abs(under + 0.05) < 1e-12, "the rest rule: -5% EV or worse, one pass in three")
+passes = [U.rested(slips, seen, n, every, under) for n in (7, 8, 9)]
+keys = [{c["key"] for c in got} for got, _ in passes]
+ok(all({f"k{i}" for i in range(600, 900)} <= k for k in keys), "a slip never asked or last over -5% is asked every pass")
+ok(all(sum(f"k{i}" in k for k in keys) == 1 for i in range(600)), "each loser is asked on one pass of any three in a row")
+ok(all(150 < sum(1 for i in range(600) if f"k{i}" in k) < 250 and n == 900 - len(k) for k, (_, n) in zip(keys, passes)),
+   f"about a third of the losers a pass ({[len(k) - 300 for k in keys]} of 600), the rest counted as resting")
+ok([c["key"] for c in passes[0][0]] == [c["key"] for c in slips if c["key"] in keys[0]], "the ranking's order is kept")
+ok(U.rested(slips, seen, None, every, under) == (slips, 0) and U.rested(slips, seen, 4, 0, under) == (slips, 0)
+   and U.rested(slips, seen, 4, 1, under) == (slips, 0), "not an Auto-scan pass, or KALSHI_REST_EVERY 0 or 1: every slip asked")
+seen["k0"] = [0, -0.05, "pairs"]
+ok(sum("k0" in {c["key"] for c in U.rested(slips, seen, n, every, under)[0]} for n in (1, 2, 3)) == 1, "a slip at -5% itself rests")
+
 if fails:
     sys.exit(f"{len(fails)} SLIP RANK CHECKS FAILED")
 print("ALL SLIP RANK CHECKS PASS")

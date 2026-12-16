@@ -1121,10 +1121,10 @@ NBA_SHAPE_DROP = {
                # the best +5.5%). The one place a shape with a +3% play is off.
                "fav_cover+fav_tt_over": 566, "fav_ml+fav_tt_over": 195, "fav_1h_win+fav_tt_over": 114,
                "dog_1q_cover+dog_cover": 203, "dog_1q_win+dog_cover": 130, "dog_1q_win+dog_ml": 48,
-               "dog_1h_cover+under": 213, "fav_1q_cover+over": 130, "fav_1h_win+fav_ml": 55,
-               # Max, 12-16: "And the q1 total + team total Over." His call, not the numbers': 23 of 223 and 19 of 225
-               # at +3% at some reading in the 30 days (12 and 6 at +8%), one of 220 at the last reading before the start.
-               "1q_over+fav_tt_over": 223, "1q_over+dog_tt_over": 225},
+               "dog_1h_cover+under": 213, "fav_1q_cover+over": 130, "fav_1h_win+fav_ml": 55},
+               # (The 1Q total Over with a team total Over, 1q_over+fav_tt_over and 1q_over+dog_tt_over, was off for an
+               # hour on 12-16, Max: "And the q1 total + team total Over", and put back the same evening, "Whatever you
+               # think is best": 23 of 223 and 19 of 225 at +3% at some reading in the 30 days, 12 and 6 at +8%.)
     "polymarket": {"1h_over+over": 60, "dog_tt_over+over": 87, "dog_tt_under+under": 94},
     "prophetx": {"1h_under+under": 335, "dog_1h_ml+dog_cover": 54, "dog_cover+under": 102, "fav_cover+over": 105},
 }
@@ -2144,7 +2144,7 @@ def candidates(a):
         # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board and
         # ProphetX's (scan_prophetx.px_build_candidates, whose book leaves book_of_ev Kalshi's): not built on Polymarket
         # yet (nba_builds.CANT), whose pass runs this same builder.
-        # Off on Kalshi since 12-16 (nba_builds.CANT; Max: "And passers overs, over and under").
+        # On Kalshi the Overs are built for their Unders alone since 12-16 (nba_builds.OVER_OFF, dropped below).
         if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "feed" not in nba_builds.CANT.get(BOOK.name, {}):
             out += feed_rows(ps, nba_builds.feed_pairs())
         # Usage swap (nba_builds "swap"; Max, 12-15): Murray and Jokic, both ways, on Kalshi and ProphetX (Polymarket:
@@ -2163,6 +2163,11 @@ def candidates(a):
     # legs beside the player's lines (Zubac 15+ points with 10+ rebounds, +392) and needed teammates exempt.
     if a.league in ("nba", "nba3", "nbatri"):
         out += nba_unders(out, a)
+        # a build whose Overs are off on this book and whose Unders are not (nba_builds.OVER_OFF): the Overs were built
+        # for the Unders made from them, and go here
+        off = nba_builds.OVER_OFF.get(BOOK.name, {})
+        if off:
+            out = [c for c in out if c.get("under") or nba_builds.tag(c) not in off]
     out = [c for c in out if all(L["p"] >= a.leg_min - 1e-9 for L in c["legs"])]
     if a.max_fair:
         out = book_util.cut_long(out, a.max_fair)   # (a Usage swap kept: book_util.LONG_OK)

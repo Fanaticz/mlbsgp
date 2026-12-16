@@ -275,6 +275,13 @@ BUDGETS = {
     "KALSHI_NEW_A_DAY": 700,
     # ... and at most this many in one pass.
     "KALSHI_NEW_A_PASS": 1000,
+    # A known loser rests (Max, 12-16: "This seems like a lot of scans", then "Whatever you think is best"): on an
+    # Auto-scan pass of Kalshi's NBA boards, a slip whose last price on the key was at this many % under zero EV or worse
+    # is asked one pass in KALSHI_REST_EVERY (book_util.rested; 0 or 1: every pass, as before 12-16). 71% of Kalshi's
+    # NBA slips were at -5% or worse at their last reading before the start (the six days to 12-16), and Kalshi puts
+    # the cost of a quote up to ten times for a key that asks a lot and seldom accepts.
+    "KALSHI_REST_EV": 5,
+    "KALSHI_REST_EVERY": 3,
     "KALSHI_WEEK_CAP": 5000,   # the key's new combos in any 7 days (server.js NV_BOOKS.kalshi.comboCap, the same 5,000)
     # Polymarket: new combos are paced at what is left of the week's allowance (POLY_COMBO_CAP, 3,000, from Monday
     # 00:00 UTC; less the last 200 Auto-scan leaves for Fetch PM) over the days left to Monday, about 400 a day, NBA
