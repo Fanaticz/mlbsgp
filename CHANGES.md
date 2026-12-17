@@ -90,10 +90,17 @@ LIVE FV CHECKS PASS), `python -m py_compile` on every script, `python3 scripts/s
 Claude session, 12-17 evening, three games: 803 markets, 2,432 slips at -6% or better on the guess, 400 asked in 416
 seconds, 400 priced, none refused (Under + Under across two players is quoted), 19 at +3% EV or better.
 
-**Not checked:** the app's Live FVs read by `wide.py` against the deployed server (the route was still on the old
-code when this was written; that run priced every leg off Novig's own book). Whether the 19 are real: 16 rest on the
-prior r (no games together in the file), six share one leg (Caldwell-Pope Over 1.5 assists), which is as likely that
-leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162 quotes.
+Later the same evening (Max: "dont look for scans we are already doing on the app. tell it to look for other ones"):
+`wide.py app_builds`, `app_pairs` leave out the pairs the app's builds ask: Passer + scorer's (`nba_builds.feed_pairs`),
+a team's two top points lines (Top teammates), Teammates split's (`split_big`), Murray and Jokic's assists and points,
+and with `--app` any two players' two stats the app priced a slip of in two days (`/api/slips/history`). `--with-app`
+asks them too. Checked: `wide_scan_check.py` part 5, and a run against the deployed server after the deploy: 332 legs
+off the app's Live FVs, 27 pairs left to the app, 300 asked in 311 seconds, 14 at +3% or better.
+
+**Not checked:** whether the leads are real. Most rest on the prior r (no games together in the file), and six of the
+first run's 19 share one leg (Caldwell-Pope Over 1.5 assists, priced off Novig's own book: the app does not list it),
+which is as likely that leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162
+quotes.
 ## 2026-12-17 session (Pikkit: eight players a bet slip)
 
 (Max, 12-17: "can't we ask mutiple plays each time? as long as they arent in the same game? it should return more than

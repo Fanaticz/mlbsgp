@@ -64,5 +64,14 @@ ok(abs(ou["j"] - sgp.joint(-0.12, pa, L["fu"])) < 1e-12 and ou["j"] < pa * L["fu
 ok(c == sorted(c, key=lambda x: -x["pred"]), "... asked best first on the guessed price")
 g = sgp.joint(wide.NOVIG_R["ast+pts"], pa, pb)
 ok(abs(oo["pred"] - (oo["j"] * novig.slip_multiplier(g) - 1)) < 1e-12, "... the guess: Novig's price at its own median r for the two stats, after its fee")
+# 5. the app's own pairs are left out: a Passer + scorer pair, the team's two top points lines, a pair the app priced
+import nba_builds  # noqa: E402
+nba_builds._FEED[os.path.join(os.path.dirname(os.path.abspath(nba_builds.__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")] = {("1", "2"): (0.12, 2.1)}
+c2 = wide.candidates(rows, rs, prior, a)
+ok(len(c2) == 4 and all(x["legs"][1][1]["stat"] == "reb" for x in c2), f"5. his assists with the points of the teammate he feeds: Passer + scorer's, left out ({len(c2)} of 8 left)")
+c3 = wide.candidates(rows, rs, prior, a, {frozenset((("alpasser", "ast"), ("boscorer", "reb")))})
+ok(len(c3) == 0 and a.skipped == 2, "... a pair the app priced a slip of: left out, any line and side")
+a.with_app = True
+ok(len(wide.candidates(rows, rs, prior, a, {frozenset((("alpasser", "ast"), ("boscorer", "reb")))})) == 8, "... --with-app asks them all")
 print("ALL WIDE SCAN CHECKS PASS" if not fails else f"{fails} WIDE SCAN CHECK(S) FAILED")
 sys.exit(1 if fails else 0)

@@ -26,6 +26,11 @@ What it does:
      for the two stats (NOVIG_R), and slips are asked best first on that guess, down to --min-pred % EV, until --max
      quotes or --minutes are spent. The guess only orders the asks: the hits are Novig's far prices, which only a
      quote shows.
+     Pairs the app's own builds already ask are left out (Max, 12-17: "dont look for scans we are already doing on
+     the app. tell it to look for other ones"): Passer + scorer's pairs (nba_builds.feed_pairs: his assists with
+     that teammate's points), Top teammates (a team's two highest points lines, points + points), Teammates split's
+     (nba_builds.split_big: the same stat), Murray and Jokic's assists and points (Usage swap), and with --app any
+     two players' two stats the app priced a slip of in the last two days (/api/slips/history). --with-app asks them too.
   5. Prints the slips at --min-ev % or better on Novig's real price: EV = joint x payout - 1, quarter Kelly.
 
 A row is a lead, not a bet: the pair's r rests on a few dozen games at most, and the other books' same-game price
@@ -98,6 +103,53 @@ def pair_rs():
     return who, rs, cor.get("prior") or {}
 
 
+def app_pairs(url, days=2):
+    """{ frozenset of two (norm name, stat) }: every two players' two stats the app priced an NBA slip of in the last days."""
+    if not url:
+        return set()
+    req = urllib.request.Request(url.rstrip("/") + f"/api/slips/history?days={days}", headers={"Accept": "application/json"})
+    if os.environ.get("PAPER_READ_KEY"):
+        req.add_header("x-paper-key", os.environ["PAPER_READ_KEY"])
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            slips = json.load(r).get("slips") or []
+    except Exception as e:  # noqa: BLE001  the builds' own lists still leave the app's pairs out
+        print(f"wide: the app's slips were not read ({type(e).__name__}); its pairs are left out by its builds' lists alone", file=sys.stderr)
+        return set()
+    out = set()
+    for x in slips:
+        names = str(x.get("player") or "").split(" + ")
+        legs = x.get("legs") or []
+        if x.get("lg") == "nba" and len(names) == 2 and len(legs) == 2:
+            out.add(frozenset((novig.norm(n), str(L.get("stat"))) for n, L in zip(names, legs)))
+    return out
+
+
+def app_builds(rows):
+    """on(team key, id a, leg a, id b, leg b) -> the app's build that asks this pair, or None."""
+    import nba_builds
+    feed = nba_builds.feed_pairs()
+    split = {(frozenset((q["a"], q["b"])), q["stat"]) for q in nba_builds.split_big()}
+    swap = {frozenset(pair) for pair in nba_builds.SWAP_PAIRS}
+    top = {}   # a team's two highest points lines tonight
+    for key, players in rows.items():
+        pts = sorted(((L["line"], pid) for (_, pid), ls in players.items() for L in ls if L["stat"] == "pts"), reverse=True)
+        top[key] = {pid for _, pid in pts[:2]}
+
+    def on(key, ia, A, ib, B):
+        sa, sb = A["stat"], B["stat"]
+        if (sa, sb) == ("ast", "pts") and (ia, ib) in feed or (sa, sb) == ("pts", "ast") and (ib, ia) in feed:
+            return "feed"
+        if sa == sb == "pts" and ia in top[key] and ib in top[key]:
+            return "mates"
+        if sa == sb and (frozenset((ia, ib)), sa) in split:
+            return "split"
+        if frozenset((ia, ib)) in swap and {sa, sb} <= {"ast", "pts"}:
+            return "swap"
+        return None
+    return on
+
+
 def legs_of(markets, fairs, who, a):
     """{ (event, team): { player: [leg, ...] } }: each player's a.lines lines a stat nearest even money, both sides."""
     rows = {}
@@ -132,14 +184,19 @@ def legs_of(markets, fairs, who, a):
     return rows
 
 
-def candidates(rows, rs, prior, a):
-    out = []
+def candidates(rows, rs, prior, a, asked=frozenset()):
+    out, on = [], (lambda *x: None) if getattr(a, "with_app", False) else app_builds(rows)
+    a.skipped = 0
     for (event, team), players in rows.items():
         ps = sorted(players.items())
         for i, ((na, ia), la) in enumerate(ps):
             for (nb, ib), lb in ps[i + 1:]:
                 for A in la:
                     for B in lb:
+                        if on((event, team), ia, A, ib, B) or (not getattr(a, "with_app", False) and
+                                                               frozenset(((novig.norm(na), A["stat"]), (novig.norm(nb), B["stat"]))) in asked):
+                            a.skipped += 1
+                            continue
                         got = rs.get((ia, ib, A["stat"], B["stat"]))
                         r, n = got if got else (float(prior.get(f"{A['stat']}+{B['stat']}", 0.0)), 0)
                         nr = NOVIG_R.get("+".join(sorted((A["stat"], B["stat"]))), 0.0)
@@ -179,6 +236,7 @@ def main():
     ap.add_argument("--min-ev", type=float, default=3.0, help="print slips at this EV%% or better (3)")
     ap.add_argument("--unit", type=float, default=500.0, help="dollars a unit (500, the owner's)")
     ap.add_argument("--json", default="", metavar="FILE", help="write every asked slip here")
+    ap.add_argument("--with-app", action="store_true", help="ask the pairs the app's own builds ask too")
     ap.add_argument("--dry", action="store_true", help="list what would be asked and stop: no quote")
     a = ap.parse_args()
 
@@ -186,10 +244,11 @@ def main():
     who, rs, prior = pair_rs()
     markets = novig.fetch("NBA", STATS)
     rows = legs_of(markets, fairs, who, a)
-    cands = candidates(rows, rs, prior, a)
+    cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app))
     nlegs = sum(len(v) for t in rows.values() for v in t.values())
     print(f"wide: {len(markets)} Novig markets, {len(fairs)} legs off the app's Live FVs{' (' + why + ')' if why else ''}, "
-          f"{nlegs} legs kept on {len(rows)} teams, {len(cands)} slips at {a.min_pred:g}%+ on the guessed price", file=sys.stderr)
+          f"{nlegs} legs kept on {len(rows)} teams, {len(cands)} slips at {a.min_pred:g}%+ on the guessed price, "
+          f"{a.skipped} pairs left to the app's builds", file=sys.stderr)
     if a.dry:
         for c in cands[:40]:
             print(f"{c['pred'] * 100:+5.1f}%  r {c['r']:+.3f} n {c['n']:2d}  {c['team']}  {' · '.join(word(n, L, s) for n, L, s, _ in c['legs'])}")
