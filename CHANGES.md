@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-17 session (Pikkit: eight players a bet slip)
+
+(Max, 12-17: "can't we ask mutiple plays each time? as long as they arent in the same game? it should return more than
+just 1 player on each ask i think".) It does: three players of three games a slip went on earlier today, and the
+server's log of its first half hour has every shared slip priced whole (Herbert, Jacobs and Williams; Purdy and
+Darnold, 12 picks in one slip), no `not priced whole` line, 11 players priced in 10 minutes where it was 1 to 3.
+
+- `server.js NV_PKL_BATCH` (`PIKKIT_SLIP_PLAYERS`): 8 players a slip, was 3. One player a game, as before.
+- `nvPkLinesRun`: a slip Pikkit does not price whole halves the players a slip for the rest of the round (8, 4, 2, 1)
+  and says so once each time; it went straight to one.
+- `CLAUDE.md`: the switch.
+
+**Checked**: `node scripts/book_prices_check.js` (BOOK PRICES CHECKS PASS; its shared slips are of 3, set there).
+**Not checked**: a slip of 8 players (about 25 picks) against Pikkit: the most seen priced is 12 picks. The halving
+with more than 3 players has no check of its own. Watch the log for `not priced whole`.
+
 ## 2026-12-17 session (No Novig or Kalshi parlay price beside another book's row)
 
 Max, 12-17: "dont ask novig for parlay price. why are we doing that? might be way novig is going so slow", and before it

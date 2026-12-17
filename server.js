@@ -7827,7 +7827,12 @@ const NV_PKG_ODDS = new Map();   // 'AWAY@HOME' -> { at, event, data }: the game
 // 3 from 12-17, was 1: the games' line round has priced ten games' picks in one slip since 12-9, and the server's log of
 // 12-10 to 12-17 has no "not priced whole" line from it. Players' picks in one slip are still not seen against Pikkit:
 // the fallback below (one player a slip for the rest of the round, said once in the log) is what covers that.
-const NV_PKL_BATCH = Math.max(1, Math.min(12, Math.round(Number(process.env.PIKKIT_SLIP_PLAYERS)) || 3));
+// 8 the same evening (Max, 12-17: "can't we ask mutiple plays each time? as long as they arent in the same game? it
+// should return more than just 1 player on each ask i think"): the log of the first half hour at 3 has every shared slip
+// priced whole (Herbert, Jacobs and Williams; Purdy and Darnold's 12 picks), no "not priced whole" line. A slip of 8 is
+// about 25 picks, more than has been seen priced: a slip not priced whole now halves the players a slip for the rest
+// of the round (it went straight to one).
+const NV_PKL_BATCH = Math.max(1, Math.min(12, Math.round(Number(process.env.PIKKIT_SLIP_PLAYERS)) || 8));
 const NV_PK_IDS_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_ids.json') : null;
 try {
   if (NV_PK_IDS_FILE) {
@@ -8017,8 +8022,8 @@ async function nvPkLinesRun() {
               // (said once: what Pikkit answered, never the session)
               const m = together.miss;
               console.log('[pikkit-lines] a slip of ' + preps.length + ' players was not priced whole: Pikkit answered ' + m.status + ', ' + m.lost.length + ' of ' + m.of + ' picks with no straight entry' +
-                (m.lost.length ? ' (' + m.lost.slice(0, 6).join(', ') + (m.lost.length > 6 ? ', ...' : '') + ')' : '') + '. One player a slip for the rest of this round (PIKKIT_SLIP_PLAYERS=' + NV_PKL_BATCH + ').');
-              batch = 1; together = null;
+                (m.lost.length ? ' (' + m.lost.slice(0, 6).join(', ') + (m.lost.length > 6 ? ', ...' : '') + ')' : '') + '. ' + (batch >> 1 > 1 ? (batch >> 1) + ' players' : 'One player') + ' a slip for the rest of this round (PIKKIT_SLIP_PLAYERS=' + NV_PKL_BATCH + ').');
+              batch = Math.max(1, batch >> 1); together = null;
             }
           }
           for (let i = 0; i < preps.length; i++) {
@@ -8037,7 +8042,7 @@ async function nvPkLinesRun() {
   const asks = NV_PK_BG_N - round.asks;
   // one line a round, to read the saving off the log (Max, 12-9: "is this something we can pull all at once from pikkit?")
   if (round.read) console.log('[pikkit-lines] round done: ' + round.read + ' players read, ' + round.priced + ' priced, ' + asks + ' asks (' + (asks / round.read).toFixed(1) + ' a player), ' +
-    Math.round((Date.now() - round.at) / 1000) + ' s' + (NV_PKL_BATCH > 1 ? ' · slips of up to ' + NV_PKL_BATCH + ' players: ' + round.slips + ' asked' + (batch === 1 ? ', then one player a slip (see above)' : '') +
+    Math.round((Date.now() - round.at) / 1000) + ' s' + (NV_PKL_BATCH > 1 ? ' · slips of up to ' + NV_PKL_BATCH + ' players: ' + round.slips + ' asked' + (batch === 1 ? ', then one player a slip (see above)' : batch < NV_PKL_BATCH ? ', then ' + batch + ' a slip (see above)' : '') +
     ' (one player a game)' : ''));
   if (NV_PKL.size > 2000) { const cut = Date.now() - Math.max(3 * 3600 * 1000, NV_PKL_OLD); for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
 }

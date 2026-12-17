@@ -134,8 +134,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   `PIKKIT_GAME_LINES` (3): the lines of a stat or a game market asked; `PIKKIT_BG_GAP_MS` (3000): its spacing;
   `PIKKIT_AHEAD_MIN` (10): how often it goes round; which games it reads is `pkWindow.js` (tonight's, else the next
   day's; the NFL's week to Monday night: `node scripts/pk_window_check.js`); `PIKKIT_LINES_TTL_MIN` (20): when a player is read again; `PIKKIT_LINES_SHOW_H` (6): how old a read is still shown (its age on the line past an hour).
-  `PIKKIT_SLIP_PLAYERS` (3; 1 until 12-17): that many players' picks in one bet slip, one player a game (players' picks
-  together are not yet seen against Pikkit, the games' are: it falls back to one player a slip and says so in the log).
+  `PIKKIT_SLIP_PLAYERS` (8; 1 until 12-17): that many players' picks in one bet slip, one player a game (three players
+  together are seen priced by Pikkit, 12-17; a slip it does not price whole halves the number for the round and says so in the log).
   Game lines, every sport (NBA, NFL, NHL, CBB, CFB, soccer's goals), are read in one round (`server.js nvPkLineRound`):
   only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
   own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read
