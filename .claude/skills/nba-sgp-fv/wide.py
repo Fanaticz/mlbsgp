@@ -215,7 +215,8 @@ def candidates(rows, rs, prior, a, asked=frozenset()):
 
 
 def word(name, L, side):
-    return f"{name.split(' ', 1)[-1]} {'O' if side == 'over' else 'U'}{num(L['line'])} {NAMES[L['stat']]}"
+    # the player's whole name (Max, 12-17: "always add last full player names"): two Johnsons on one team read as one
+    return f"{name} {'O' if side == 'over' else 'U'}{num(L['line'])} {NAMES[L['stat']]}"
 
 
 def american(x):
