@@ -156,7 +156,7 @@ const STAT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "
 function legShort(x) {
   if (x.side !== "x" && x.stat === "dd") return x.side === "under" ? "No double-double" : "Double-double";
   if (x.side !== "x" && STAT[x.stat] && Number.isFinite(x.line))
-    return legShow((x.side === "under" ? "U" + x.line : Math.round(x.line + 0.5) + "+") + " " + STAT[x.stat]);   // (utils/legtext.js: "30+ PA", not "30+ PASS ATT")
+    return legShow((x.side === "under" ? "U" + x.line : Math.round(x.line + 0.5) + "+") + " " + STAT[x.stat]);   // (utils/legtext.js: "30+ ATT", not "30+ PASS ATT")
   const t = typeof legText === "function" ? legShow(legText(x.text)) : x.text;
   return t || x.key;
 }

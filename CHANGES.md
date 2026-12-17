@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-17 session (pass attempts read ATT)
+
+(Max, 12-17, with a list of the NFL's common short names, "CMP / ATT: Completions / attempts": "Should be CMP & ATT")
+
+- **A pass attempts leg reads "27+ ATT"**, not "27+ PA" (`utils/legtext.js legShow`), on every page that words a slip:
+  "27+ ATT, 18+ CMP, PHI Eagles +11.5". Shown only: `legText`'s words, which slips are matched by, are unchanged.
+  The other words stay (pass yards, rush yards, rec yards, pass TD).
+
+**Checked:** `node scripts/game_card_check.js`, `nfl_compare_e2e.js`, `live_fv_check.js`, `bet_row_words_check.js`,
+`swap_bets_check.js`, `pair_fv_check.js`, `name_filter_check.js` (all pass). **Not checked:** by eye on a page or a phone.
+
 ## 2026-12-17 session (NFL: a fit for big favourites)
 
 (Max, 12-17, of a Novig slip of Purdy 30+ attempts, 21+ completions and the Chargers +10.5 that DraftKings paid at
