@@ -274,6 +274,10 @@ node scripts/kalshi_owner_pool_check.js
 # Expected final line: "ALL BET BOOK E2E CHECKS PASS"
 node scripts/bet_books_e2e.js
 
+# Kalshi's history on Bet history: a combo bought twice, a hedge (Yes and No), dated when bought.
+# Expected final line: "KALSHI REBUY CHECKS PASS"
+node scripts/kalshi_rebuy_check.js
+
 # Any Python: CI stops on a script that does not parse. It prints nothing when all parse.
 python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```

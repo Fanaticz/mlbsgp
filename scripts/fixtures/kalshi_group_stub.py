@@ -6,7 +6,8 @@
 #   scan_kalshi.py --bet         {"error": "stub: not bet"}; with STUB_BETOK=1 a bet on the Yes side, its combo
 #                                ticker naming the account (KXMVE-<account or owner>-B1)
 #                                (with STUB_BETREFUSE=x: refused as "Kalshi now pays x", the row sent back priced at x)
-#   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
+#   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won);
+#                                with STUB_SETTLE (a file), that file's list
 #   scan_polymarket.py --history / --positions   [] (nothing held)
 #   scan_kalshi.py --positions   [] (nothing held); with STUB_BETS (a file), one combo per --bet run when it
 #                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
@@ -115,6 +116,10 @@ elif "--bet" in args:
         print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
     else:
         print(json.dumps({"error": "stub: not bet"}))
+elif "--settlements" in args and os.environ.get("STUB_SETTLE"):   # the account's settlements, as given (scripts/kalshi_rebuy_check.js)
+    note()
+    with open(os.environ["STUB_SETTLE"]) as f:
+        print(f.read().strip())
 elif "--settlements" in args:
     note()
     who = acct or "owner"

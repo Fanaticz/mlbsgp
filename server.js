@@ -5750,6 +5750,9 @@ function nvExportBoards() {
   return n;
 }
 if (nvExportBoards()) nvLedgerSave();   // the ones brought in before this
+// When a combo of Kalshi's history was bought: its first buy in the account's fills (kalshi_api.settled_legs, the
+// combos settled in the last 12 days), in ms, or null.
+const nvBought = h => (Array.isArray(h && h.buys) && h.buys.length && h.buys[0][0] > 0 ? h.buys[0][0] * 1000 : null);
 function nvLedgerBackfill() {
   const env = nvLbEnv();
   if (env === null) return Promise.resolve({ error: 'your Kalshi key can\'t be read: add it again on the Group page' });
@@ -5767,32 +5770,63 @@ function nvLedgerBackfill() {
       const notSgp = [], outside = [];
       // (a combo let go below, as the tool's bet, is kept outside it: Bet history counts it)
       const keepOut = (h, why) => { const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100; if (!(stake > 0)) return;
-        const at = h.at ? h.at * 1000 : Date.now(), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
-        outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: Math.round(h.yes / stake * 10000) / 10000,
-          res: h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, label: String(h.title || h.ticker), legs, src: 'kalshi' }); };
-      // Each combo settled in the last two days, and what was made of it, in the log (Max, 12-17: Pikkit has five of his
-      // Kalshi bets of 12-16 Bet history does not).
+        const at = nvBought(h) || (h.at ? h.at * 1000 : Date.now()), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
+        const pnl = Math.round(((h.revenue || 0) - stake) * 100) / 100, both = h.no > 0;   // (No held too, a hedge: the dollars in and out are the account's, its price none)
+        outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: both ? null : Math.round(h.yes / stake * 10000) / 10000,
+          res: both ? (pnl > 0.005 ? 'won' : pnl < -0.005 ? 'lost' : 'void') : h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl, label: String(h.title || h.ticker), legs, src: 'kalshi' }); };
+      // A combo the ledger has (the Bet button's buy, a note) that the account holds more of: bought again, on Kalshi's
+      // app or with the button once more (Max, 12-17, Pikkit's 12-16 against Bet history's: a combo with $499.96 in on
+      // Kalshi and $249.98 in the ledger). The rest is kept outside the tool, so Bet history's dollars in and result on
+      // the combo are the account's: what Kalshi took less the ledger's stakes, what it paid less the ledger's results.
+      const rest = [], restGone = [];
+      const keepRest = (h, mine) => {
+        const id = 'ks+:' + h.ticker, C = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100, S = mine.reduce((a, b) => a + (b.stake || 0), 0);
+        if (!(C - S > Math.max(1, 0.02 * C))) { if (nvLb().others[id]) restGone.push(id); return; }
+        if (mine.some(b => !b.res || typeof b.pnl !== 'number')) return;   // (the ledger's own not graded yet: next read)
+        const stake = Math.round((C - S) * 100) / 100, pnl = Math.round(((h.revenue || 0) - C - mine.reduce((a, b) => a + b.pnl, 0)) * 100) / 100;
+        const last = Math.max(...mine.map(b => b.at || 0)), later = (Array.isArray(h.buys) ? h.buys : []).find(B => B[0] * 1000 > last + 60000);
+        const won = pnl > 0.005, left = (h.yes || 0) - mine.reduce((a, b) => a + (b.contracts || 0), 0);
+        const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
+        rest.push({ id, outside: 'bought again on Kalshi', book: 'kalshi', lg: mine[0].lg || (legs.length ? nvKLeague(String(h.legs[0].id || '')) : ''), at: later ? later[0] * 1000 : last, stake,
+          x: won ? Math.round((1 + pnl / stake) * 10000) / 10000 : h.no > 0 || !(left > 0) ? null : Math.round(left / stake * 10000) / 10000,
+          res: won ? 'won' : pnl < -0.005 ? 'lost' : 'void', pnl, label: String(mine[0].label || h.title || h.ticker), player: mine[0].player || '', legs: mine[0].legs || legs, src: 'kalshi' }); };
+      // Each combo settled in the last two days that the ledger does not have at the account's dollars, and what was made
+      // of it, in the log (Max, 12-17: Pikkit had five of his Kalshi bets of 12-16 Bet history did not).
       const seen = [];
       for (const h of list) {
-        if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;
+        if (!h || !/^KXMVE/.test(String(h.ticker || ''))) continue;
+        const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '';
+        if (have.has(h.ticker) || (lk && haveLegs.has(lk))) {
+          keepRest(h, Object.values(nvLb().ledger).filter(b => b && b.via !== 'history' && b.book === 'kalshi' && (b.ticker === h.ticker || (lk && b.legkey === lk))));
+          if (!have.has(h.ticker)) delete nvLb().ledger['ks:' + h.ticker];
+          continue;
+        }
+        if (nvLb().others['ks+:' + h.ticker]) restGone.push('ks+:' + h.ticker);
+        // Held on both sides (Yes and No: a hedge), or on No alone: not the tool's bet, and kept outside it, as the
+        // account has it (12-17: such a combo was left out of Bet history altogether, Pikkit counts it).
+        if (h.no > 0) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, h.yes > 0 ? 'Yes and No both held' : 'the No side'); continue; }
+        if (!(h.yes > 0)) continue;
         // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
         // them"): every leg on one event (the market ID's middle part: KXNFLRECYDS-25DEC04KCLAR-...), two or more.
         const evs = new Set((Array.isArray(h.legs) ? h.legs : []).map(L => String(L.id || '').split('-')[1] || '?'));
         if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, 'not one game'); continue; }
-        if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete nvLb().ledger['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
         const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => {
           const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]] || NV_KLINE[t[0]] || t[0].replace(/^KX/, '').toLowerCase(), num = t[t.length - 1], under = L.side === 'no';
           return { text: (/^\d+$/.test(num) && NV_KSTAT[t[0]] ? (under ? 'under ' + num + ' ' : num + '+ ') : under ? 'no ' : '') + st, stat: st, side: under ? 'under' : 'over', line: /^\d+$/.test(num) ? Number(num) - 0.5 : null, p: null };
         });
-        const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
+        const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', settledAt = h.at ? h.at * 1000 : Date.now();
+        // Dated when it was bought, as Pikkit and the Bet button's bets are (12-17: dated when it settled, a combo bet on
+        // the 15th that settled after midnight counted on the 16th); the time of a combo settled before the buys were
+        // read is kept, else when it settled.
+        const was = nvLb().ledger['ks:' + h.ticker], at = nvBought(h) || (was && was.boughtAt) || settledAt;
         const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
         if (!NV_KEEP_KLG.has(lg_)) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, 'league ' + (lg_ || '?')); continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
         nvLb().ledger['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
-          res, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: at, graded: 'kalshi' };
+          res, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: settledAt, boughtAt: at !== settledAt ? at : undefined, graded: 'kalshi' };
         // A picture's bet that is this combo, kept as Novig's because the account could not be read when the picture
         // was (nvLedgerPicture leaves out what is held on Kalshi): the same legs and dollars, kept once, as Kalshi's.
         const parts = legs.map(nvLegPart).sort().join(',');
@@ -5800,19 +5834,24 @@ function nvLedgerBackfill() {
         n++;
       }
       if (notSgp.length) { nvDbDrop(notSgp); nvLb().review.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
-      nvOthersKeep(outside);
+      // (a combo kept outside before, held on one side now, and the other way round: each kept once)
+      for (const o of outside) if (nvLb().ledger[o.id] && nvLb().ledger[o.id].via === 'history') { delete nvLb().ledger[o.id]; notSgp.push(o.id); }
+      nvOthersKeep(outside.concat(rest), restGone);
+      if (rest.length) console.log('[ledger] Kalshi combos bought again, the rest kept: ' + rest.map(r => String(r.id).slice(-12) + ' $' + r.stake + ' ' + r.res + ' ' + r.pnl).join(', '));
       if (n || notSgp.length) nvLedgerSave();
       console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
       const said = () => { for (const h of list) {
         if (h && /^KXMVE/.test(String(h.ticker || '')) && h.at && Date.now() - h.at * 1000 < 2 * 86400000) {
           const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '', twin = lk && haveLegs.has(lk) ? Object.values(nvLb().ledger).find(b => b.legkey === lk && b.via !== 'history' && b.book === 'kalshi') : null;
           const btn = have.has(h.ticker) ? Object.values(nvLb().ledger).find(b => b.ticker === h.ticker && b.via !== 'history') : null;
+          const C = (h.cost || 0) + (h.fees || 0);
+          if (btn && Math.abs(btn.stake - C) <= Math.max(1, 0.02 * C)) continue;   // (the ledger's own at the account's dollars: nothing to say)
           seen.push(String(h.ticker).slice(-12) + ' $' + Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100 + ' yes ' + h.yes + ' no ' + h.no + ' ' + (h.result || '?') + ' ' + new Date(h.at * 1000).toISOString().slice(5, 16) +
             ' legs ' + (Array.isArray(h.legs) ? h.legs.length : '?') + ' → ' + (btn ? 'the bet ' + btn.id + ' ($' + btn.stake + ', ' + new Date(btn.at).toISOString().slice(5, 16) + ')' : twin ? 'same legs as ' + twin.id + ' ($' + twin.stake + ', ' + new Date(twin.at).toISOString().slice(5, 16) + ')' : nvLb().ledger['ks:' + h.ticker] ? 'kept' : nvLb().others['ks:' + h.ticker] ? 'outside' : 'not kept'));
         }
       } };
       said();
-      if (seen.length) console.log('[ledger] Kalshi combos settled in two days: ' + seen.join(' | '));
+      if (seen.length) console.log('[ledger] Kalshi combos settled in two days, not at the ledger\'s dollars: ' + seen.join(' | '));
       done({ settled: list.length, kept: n });
     });
   });

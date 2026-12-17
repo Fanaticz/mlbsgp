@@ -287,7 +287,7 @@ function render() {
   if (skipped) read += `${skipped} bet${skipped === 1 ? " has" : "s have"} no fair value kept (Kalshi's history, or a note saved without one): counted in the results and the dollars in, not in the edges. `;
   if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
   const out = list.filter(b => b.outside && b.stake > 0).length;
-  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool (a single, a parlay across games, another league or book, from Pikkit or Kalshi's account): counted in the results and the dollars in, as Pikkit counts them.`;
+  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool (a single, a parlay across games, another league or book, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in, as Pikkit counts them.`;
   $("read").innerHTML = read;
   $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";
   const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);

@@ -481,6 +481,45 @@ def settlements(since=None):
     return out
 
 
+def fills(since):
+    """The account's buys since `since` (epoch seconds; GET /portfolio/fills, every page, at most 50):
+    {ticker: [[at (epoch seconds), side ("yes"/"no"), contracts], ...]}, oldest first. Sells are left out. Read only.
+    For Bet history: when each combo was bought (a settlement says only when it settled), and a combo bought twice.
+    A read Kalshi refuses part way gives what was read."""
+    out, cursor = {}, None
+    for _ in range(50):
+        q = {"limit": 200, "min_ts": int(since)}
+        if cursor:
+            q["cursor"] = cursor
+        st, d = call("GET", "/portfolio/fills", query=q)
+        if st != 200 or not isinstance(d, dict):
+            break
+        for f in d.get("fills") or []:
+            if not isinstance(f, dict) or str(f.get("action") or "buy") != "buy":
+                continue
+            t = f.get("ticker") or f.get("market_ticker")
+            try:
+                at = calendar.timegm(time.strptime(str(f.get("created_time"))[:19], "%Y-%m-%dT%H:%M:%S"))
+            except (TypeError, ValueError):
+                at = f.get("ts") if isinstance(f.get("ts"), (int, float)) else None
+            n = None
+            for k in ("count_fp", "count"):
+                try:
+                    if f.get(k) is not None:
+                        n = float(f[k])
+                        break
+                except (TypeError, ValueError):
+                    pass
+            if t and at:
+                out.setdefault(t, []).append([at, f.get("side"), n])
+        cursor = d.get("cursor")
+        if not cursor or not d.get("fills"):
+            break
+    for v in out.values():
+        v.sort(key=lambda x: x[0])
+    return out
+
+
 def settled_legs(rows):
     """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
@@ -493,6 +532,16 @@ def settled_legs(rows):
                      signed=False)
         if st == 200:
             info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
+    # When each was bought: the buys of the combos settled in the last 12 days (one read of the account's fills).
+    recent = [h for h in held if h.get("at") and h["at"] > time.time() - 12 * 86400]
+    if recent:
+        try:
+            got = fills(min(h["at"] for h in recent) - 6 * 86400)
+        except Exception:
+            got = {}
+        for h in recent:
+            if got.get(h["ticker"]):
+                h["buys"] = got[h["ticker"]]
     for h in held:
         m = info.get(h["ticker"])
         if m:

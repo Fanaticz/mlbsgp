@@ -3,14 +3,35 @@
 ## 2026-12-17 session (Bet history against Pikkit's day)
 
 Max, 12-17, Pikkit's Yesterday (47-53, 102 bets, +$15,490.12) beside Bet history's (97 bets, 43-50, +$12,742.74):
-"Not matching".
+"Not matching". Then, of five Kalshi bets Pikkit had and Bet history did not: "Those are all mine".
 
-- First, the log (`server.js nvPkDayLog`, called by `nvPikkitSync`): each sync writes Pikkit's own yesterday and today
-  by book (W-L, open, profit; days in Central time, as Max's phone) and Bet history's for the same days, with Kalshi's
-  history combos (dated when they settled) apart. A Pikkit row's time fields are named once. Pikkit sends Kalshi's
-  bets too (the open-bets line: kalshi 43 on 12-16), which Bet history takes from Kalshi's account instead.
-- **Checked**: `node scripts/pikkit_sync_check.js` (PASS; the lines printed against its stand-in Pikkit).
-- **Not checked**: the real Pikkit's rows (read off the log after the next sync).
+What the logs showed: Novig (35 bets) and ProphetX (2) matched Pikkit to the cent; the gap was Kalshi (Pikkit 63, Bet
+history 60). Kalshi's account read three things short:
+- **A combo bought twice** (the Bet button, then more on Kalshi's app, or the button again) was kept once: the ledger's
+  first buy, and the history read skipped the ticker as the ledger's. 12-16 had seven, e.g. $499.96 in on Kalshi
+  against $249.98 in the ledger. Now `server.js nvLedgerBackfill` (`keepRest`) keeps the rest outside the tool
+  (`ks+:<ticker>`, "bought again on Kalshi"): what Kalshi took less the ledger's stakes, what it paid less the
+  ledger's results, dated by the first buy after the ledger's. The same for a combo known by its legs alone.
+- **A combo held on both Yes and No** (a hedge) was left out altogether (`h.no > 0`). Now kept outside the tool, the
+  account's dollars in and out, no price. One on No alone the same.
+- **The history's own combos were dated when they settled**, Pikkit and the Bet button's bets when bought: a combo
+  bet on the 15th that settled after midnight counted on the 16th. `kalshi_api.fills` reads the account's buys
+  (`/portfolio/fills`, from 6 days before the oldest combo settled in the last 12 days), `settled_legs` puts them on
+  each combo (`buys`), and the history's combo and one kept outside are dated by the first (`nvBought`; the settle
+  time kept as `settled`; `boughtAt` kept for when the buys are no longer read).
+- Bet history's line on the bets outside the tool names these (`public/bet_review.html`).
+- The logs (kept): each Pikkit sync writes Pikkit's own yesterday and today by book against Bet history's, and
+  Kalshi's bets one by one where they differ (`nvPkDayLog`); each history read writes the combos settled in two days
+  the ledger does not have at the account's dollars, and the rests kept.
+- Pikkit itself is not exact either: its app said 102 bets yesterday, its API sent 100; and it lacked three of the
+  Bet button's Kalshi buys the account has. Kalshi's account stays the truth for Kalshi.
+- **Checked**: new `node scripts/kalshi_rebuy_check.js` (a stand-in account: a combo bought twice, a hedge, a
+  history combo, one bought once; PASS; `kalshi_group_stub.py` takes STUB_SETTLE), `node scripts/bet_books_e2e.js`,
+  `node scripts/kalshi_group_e2e.js`, `node scripts/pikkit_sync_check.js`, `node scripts/ledger_fill_check.js`,
+  `python3 scripts/scope_check.py` (all PASS); `kalshi_api.fills` against a made-up page of fills.
+- **Not checked**: Kalshi's real `/portfolio/fills` answer (field names `ticker`, `action`, `side`, `count_fp`,
+  `created_time` as documented; a read refused or empty leaves the dates at settlement, as before). The totals
+  against Pikkit after the next history read.
 
 ## 2026-12-17 session (Compare reads the wide boards with Wide books ticked)
 

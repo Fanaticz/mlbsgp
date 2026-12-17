@@ -1,0 +1,70 @@
+// Bet history's Kalshi dollars are the account's (Max, 12-17, Pikkit's 12-16 against Bet history's: "Not matching").
+// A real server.js with the stand-in Python (scripts/fixtures/kalshi_group_stub.py) giving the account's settlements:
+//   - a combo the ledger has once (an "I bet" note, $10) that the account bought twice ($20 in): the second buy kept
+//     outside the tool, $10 in, its result the account's less the note's, dated by its own buy;
+//   - a combo held on both Yes and No (a hedge): kept outside the tool, the account's dollars in and out;
+//   - a combo of the history alone: dated when it was bought (its first buy), not when it settled;
+//   - a combo the ledger has at the account's own dollars: nothing more kept.
+// Expected final line: "KALSHI REBUY CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalshi-rebuy-'));
+const PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const H = 3600000, now = Date.now(), s = t => Math.floor(t / 1000);
+const legs = ev => [{ id: 'KXNBAPTS-26DEC16' + ev + '-P20', side: 'yes' }, { id: 'KXNBAAST-26DEC16' + ev + '-P5', side: 'yes' }];
+const SETTLE = [
+  { ticker: 'KXMVE-TWICE', title: 'twice', result: 'yes', yes: 40, no: 0, cost: 20, fees: 0, revenue: 40, at: s(now - 2 * H), legs: legs('AAABBB'), buys: [[s(now - 8 * H), 'yes', 20], [s(now - 6 * H), 'yes', 20]] },
+  { ticker: 'KXMVE-HEDGE', title: 'hedge', result: 'no', yes: 10, no: 10, cost: 12, fees: 0, revenue: 10, at: s(now - 2 * H), legs: legs('CCCDDD'), buys: [[s(now - 9 * H), 'yes', 10], [s(now - 5 * H), 'no', 10]] },
+  { ticker: 'KXMVE-HIST', title: 'history', result: 'no', yes: 10, no: 0, cost: 3, fees: 0, revenue: 0, at: s(now - 1 * H), legs: legs('EEEFFF'), buys: [[s(now - 30 * H), 'yes', 10]] },
+  { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
+];
+fs.writeFileSync(path.join(dir, 'settle.json'), JSON.stringify(SETTLE));
+fs.chmodSync(STUB, 0o755);
+const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'),
+  NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', DATABASE_URL: '' });
+for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];
+const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+async function call(method, url, body) {
+  const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { method, headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) { j = { text: t }; }
+  return { s: r.status, j };
+}
+(async () => {
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
+    const kn = (id, combo, stake, x, ago) => ({ id, board: 'kalshinbaall', key: 'kk-' + id, player: 'Kal Player', label: '20+ points · 5+ assists', stake, x, fair: 150, at: now - ago * H, starts: now - 4 * H, row: { combo } });
+    let r = await call('POST', '/api/nba/bet-ledger', { notes: [kn('twice01', 'KXMVE-TWICE', 10, 2, 8), kn('once001', 'KXMVE-ONCE', 10, 2, 7)] });
+    ok(r.s === 200 && r.j.changed === 2, 'two "I bet" notes on Kalshi combos kept (' + JSON.stringify(r.j).slice(0, 200) + ')');
+    await call('GET', '/api/nba/bet-ledger?settle=1');   // (the notes given Kalshi's results)
+    let j = null;
+    for (let i = 0; i < 60; i++) {
+      j = (await call('GET', '/api/nba/bet-ledger')).j;
+      const all = (j.bets || []).concat(j.others || []);
+      if (all.some(b => b.id === 'ks+:KXMVE-TWICE') && all.some(b => b.id === 'ks:KXMVE-HIST')) break;
+      if (i === 30) await call('GET', '/api/nba/bet-ledger?settle=1');
+      await sleep(500);
+    }
+    const all = (j.bets || []).concat(j.others || []), by = id => all.find(b => b.id === id);
+    const tw = by('n:twice01');
+    ok(tw && tw.res === 'won' && tw.pnl === 10, 'the note on the combo bought twice: graded by Kalshi, $10 in, +$10');
+    const rest = by('ks+:KXMVE-TWICE');
+    ok(rest && rest.outside && rest.stake === 10 && rest.res === 'won' && rest.pnl === 10, 'the second buy kept outside the tool: $10 in, won +$10 (' + JSON.stringify(rest && { s: rest.stake, r: rest.res, p: rest.pnl }) + ')');
+    ok(rest && rest.at === (now - 6 * H) - ((now - 6 * H) % 1000), 'dated by its own buy, not the note\'s nor the settlement');
+    const sum = all.filter(b => /TWICE|twice/.test(b.id)).reduce((a, b) => [a[0] + b.stake, a[1] + b.pnl], [0, 0]);
+    ok(sum[0] === 20 && sum[1] === 20, 'the combo on Bet history: $20 in, +$20, as the account has it');
+    const hd = by('ks:KXMVE-HEDGE');
+    ok(hd && hd.outside && hd.stake === 12 && hd.pnl === -2 && hd.res === 'lost' && hd.x === null, 'the hedge (Yes and No both) kept outside the tool: $12 in, -$2 (' + JSON.stringify(hd && { s: hd.stake, p: hd.pnl, r: hd.res, o: hd.outside }) + ')');
+    const hi = by('ks:KXMVE-HIST');
+    ok(hi && hi.via === 'history' && hi.at === (now - 30 * H) - ((now - 30 * H) % 1000) && hi.settled === (now - H) - ((now - H) % 1000), 'the history\'s own combo dated when it was bought, its settlement kept apart');
+    ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
+    ok(/Kalshi combos bought again, the rest kept: .*TWICE \$10 won 10/.test(p.out), 'the log names the second buy');
+  } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-3000)); }
+  p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true });
+  console.log(fails ? fails + ' FAILED' : 'KALSHI REBUY CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();
