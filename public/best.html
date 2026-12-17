@@ -689,7 +689,8 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
     t = moneyText(k.on, L.cap, L.cap - k.on, { line: true, label: lineMax(L.cards.length, L.line ? L.line + " tonight" : "one line (shared skaters)", L.cap) });
-  } else if ((every || cs).length && rowGame((every || cs)[0]) === n) {
+  } else if ((every || cs).length && (rowGame((every || cs)[0]) === n || pairCard((every || cs)[0]))) {
+    // (a pair's card, both ways round since 12-17, "Why 2 groups": each way its own side, as a game's teams)
     // a game's card (one card a game since 12-12): both teams' slips and the game's own, each side ("SF vs LAR") its
     // own stake, so the header adds the sides up: money in, QK $, room (Max, 12-12: "Not adding", the Rams @ 49ers
     // card saying "No bets" over a $500 bet on SF's slip). The book tabs the same (nba_scan.html kcardMoney, ncardMoney).
@@ -1043,7 +1044,7 @@ function render1() {
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
   const cards = new Map();
-  for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : rowGame(c) || c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
+  for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : rowGame(c) || pairName(c.player) || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   // The order (Sort; Max, 12-8: "Groups sort by best EV by default"). A slip with no fresh price goes under the fresh
   // ones, and a card headed by one under the fresh cards (Max, 12-3: an NFL pass running, and 7-hour-old prices at the
   // top), on Best EV and Growth $; the pass that reaches it brings it back up. Start time: the cards by their game.
@@ -1090,10 +1091,12 @@ function render1() {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
     // (a game's card: its start time alone under "Falcons @ Browns", Max, 12-12: "Inconsistent naming"; utils/fmt.js rowGame)
     const sub = rowGame(h) && n === rowGame(h) ? "" : gameLine(cs.find(c => c.game) || h, spOf(h));
+    // (a pair's card: its names in the slips' own order where all go one way round; A-Z where both do, utils/fmt.js pairName)
+    const pairOne = pairCard(h) && cs.every(c => c.player === h.player);
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : pairOne ? h.player : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };

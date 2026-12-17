@@ -107,13 +107,15 @@ const srv = http.createServer((req, res) => {
           if (e.matches('.slip:not(.offbet)')) out.slips.push({ k: e.dataset.k, mine: (e.querySelector('.mine') || {}).innerText || '' });
           e = e.nextElementSibling; }
         out.t = out.t.replace(/\s+/g, ' '); return out; }); };
-    const jc = await read('Nikola Jokic + Jamal Murray'), mc = await read('Jamal Murray + Nikola Jokic');
-    if (process.env.DEBUG) console.log(JSON.stringify({ jc, mc }, null, 1));
+    // one card for the pair both ways round (Max, 12-17: "Why 2 groups"; utils/fmt.js pairCard): the Jokic-way slip on it too
+    const two = await page.$('.pc[data-n="Nikola Jokic + Jamal Murray"]'), mc = await read('Jamal Murray + Nikola Jokic');
+    if (process.env.DEBUG) console.log(JSON.stringify({ mc }, null, 1));
     if (process.env.DEBUG) console.log(await page.evaluate(() => JSON.stringify({ k: KPOS.length, p: PPOS.length, on: onName('Jamal Murray + Nikola Jokic'), html: document.querySelector('.pc').outerHTML.slice(0, 1500) })));
     ok(!errs.length, 'no page error ' + errs.join(' '));
-    ok(mc && jc, 'both cards drawn');
-    ok(jc && !jc.off.length && !/\$2[0-9]{2}\.|\$274|\$284/.test(jc.t), 'the Jokić-way card: none of the bets, nothing in: ' + (jc && jc.t.slice(0, 160)));
-    ok(mc && /\$284\.89/.test(mc.t), 'the Murray-way card counts the three bets once, $284.89: ' + (mc && mc.t.slice(0, 160)));
+    ok(mc && !two, 'one card, "Jamal Murray + Nikola Jokic", no "Nikola Jokic + Jamal Murray" card');
+    const j1 = mc && mc.slips.find(s => s.k === 'kalshinbaall|j1');
+    ok(j1 && !j1.mine, 'the Jokić-way slip on the one card, none of the bets on it: ' + JSON.stringify(mc && mc.slips));
+    ok(mc && /\$284\.89/.test(mc.t), 'the card counts the three bets once, $284.89: ' + (mc && mc.t.slice(0, 160)));
     const kb = mc && mc.off.find(o => /\$249\.89/.test(o));
     ok(kb && !/no Jamal|yes Nikola/.test(kb) && /^Murray 25\+ PTS, Joki. U24\.5 PTS, Murray U5\.5 AST, Joki. 10\+ AST/.test(kb), 'the Kalshi bet in words: ' + kb);
     ok(kb && /\+1500/.test(kb) && /\+8\.6%/.test(kb), '... with its fair (+1500) and the EV at his +1637 (+8.6%): ' + kb);

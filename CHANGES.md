@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-17 session (one card for two players both ways round)
+
+(Max, 12-17, "Why 2 groups", Compare's All tab with "Nikola Jokic + Jamal Murray" (+6.2%, no bets, QK $579) and "Jamal
+Murray + Nikola Jokic" (+19.3%, $249.65 in) as two cards for the same two players.)
+
+- Why two: a card was keyed by the slip's player string, and a builder names a pair in its own order: the Usage swap
+  both ways (nba_builds.SWAP_PAIRS), and the pairs that put Jokic first. Same two players, two strings, two cards.
+- `utils/fmt.js pairName`, `pairCard`: a two-player row's card is the pair A-Z, whichever way round it was named.
+- Compare (`best.html`): cards keyed by `pairName`; `moneyLine` treats a pair's card as a game's card is treated:
+  each way round its own side, its own QK $ and room, the header adding them up (each way kept its own QK before, on its
+  own card; that is unchanged). Title: A-Z with both ways on the card, else the slips' own order.
+- Book tabs (`nba_scan.html`): `cardOf` keys pairs by `pairCard` on the Novig, ProphetX and Kalshi/Polymarket NBA
+  tabs; `ncardMoney`, `kcardMoney` add up the ways; `placeBets` puts each way's bets on its own slips and `offLine`
+  words each in its own order; `cardMaxed` is maxed only when each way is; the Newest feed's tag reads the slip's
+  own way. `cardName` / `cardTitle`: A-Z only with both ways on the card. NHL line cards are untouched.
+- `scripts/swap_bets_check.js`: one card now, the Jokic-way slip on it with none of the bets, $284.89 counted once.
+- New `scripts/pair_card_check.js`: the Novig and Kalshi NBA tabs, one card A-Z, the header QK the two ways' sum, a
+  one-way pair keeps its order (fails 4 of 10 on the old pages).
+
+**Checked**: `node scripts/pair_card_check.js`, `swap_bets_check.js`, `tab_line_cards_check.js`,
+`compare_file_bet_check.js`, `kalshi_file_bet_check.js`, `game_card_check.js`, `novig_bet_slip_check.js`,
+`feed_view_check.js`, `name_filter_check.js`, `flag_carry_check.js`, `search_first_check.js`, `compare_line_cap_check.js`,
+`bet_row_words_check.js` (all PASS). `open_bets_live_check.js` and `bet_seen_check.js` fail with and without this change
+(one check each; not looked into here).
+**Not checked**: the live board on a phone.
+
 ## 2026-12-17 session (a book tab left blank)
 
 Max, 12-17, two screenshots at 8:36 a minute apart: "Page randomly messes up sometimes". The Novig tab was fine; the

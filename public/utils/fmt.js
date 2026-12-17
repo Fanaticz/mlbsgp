@@ -148,6 +148,14 @@ const rowGame = c => { const p = String((c && c.player) || ""), g = String((c &&
 const gameCard = c => { const g = rowGame(c); if (!g) return "";
   const t = c.starts ? new Date(typeof c.starts === "number" && c.starts < 1e12 ? c.starts * 1000 : c.starts) : null;
   return "g|" + g + "|" + (t && !isNaN(t) ? new Date(t.getTime() - 5 * 3600e3).toISOString().slice(0, 10) : ""); };
+// One card two players, both ways round (Max, 12-17, "Why 2 groups": Compare had "Nikola Jokic + Jamal Murray" and "Jamal
+// Murray + Nikola Jokic" as two cards, the Usage swap's two ways and the pairs a builder names Jokic first). pairName(p):
+// the pair's names in A-Z order, "Jamal Murray + Nikola Jokic", any other name as it is. pairCard(c): the card a two-player
+// row shares with the same two the other way round, "" for any other row. Each way round keeps its own QK $ inside the
+// card (a side, as a game card's teams: best.html moneyLine, nba_scan.html ncardMoney, kcardMoney); a bet goes on its
+// own way's slips (dirFits).
+const pairName = p => { const s = String(p || ""); return s.includes(" + ") ? s.split(" + ").map(x => x.trim()).sort((a, b) => a.localeCompare(b)).join(" + ") : s; };
+const pairCard = c => { const p = String((c && c.player) || ""); return p.includes(" + ") && !rowGame(c) ? "2|" + plain(pairName(p)) : ""; };
 const gameNick = (c, lg) => { const g = rowGame(c); if (!g) return "";
   const n = c.team_names || {}, L = teamLg(c, lg);
   return g.split(" @ ").map(p => (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(" @ "); };

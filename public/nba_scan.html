@@ -1186,6 +1186,14 @@ const posOnSlip = (h, c, who) => { const bk = h.bk === "Polymarket" ? "polymarke
     sameLegs(h.bk ? h.title : kposLabel(h), c, who) || (!!legSig(h.title, who) && legSig(h.title, who) === legSig(c.label, who)); };
 function placeBets(head, slips, card) {
   if (isShut(card)) return;
+  // a pair's card holds both ways round (utils/fmt.js pairCard, 12-17): each way's bets on its own slips, as on its own card before
+  if (pairCard(head) && slips.some(c => c.player !== head.player) && slips.every(c => pairCard(c) === pairCard(head))) {
+    const ways = new Map();
+    for (const c of slips) (ways.get(c.player) || ways.set(c.player, []).get(c.player)).push(c);
+    const off = [];
+    for (const g of ways.values()) for (const b of placeBets(g[0], g, card) || []) off.push(Object.assign(b, { who: g[0].player }));   // (b: [bet, $, x, book]; who: its way's names, offLine)
+    return off;
+  }
   const name = plain(head.player || ""), who = head.player;
   if (name.length < 5) return;
   const off = [];   // this device's notes and the tracker's bets that no slip of the card is (offLine)
@@ -1208,15 +1216,16 @@ function placeBets(head, slips, card) {
 function offLine(off, who) {
   if (!off.length) return "";
   // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
-  const legs = b => legShow(String(window.legTextOn(b.label || "", who) || b.label || ""));
+  // (on a pair's card, each bet's own way round: placeBets' who)
+  const legs = (b, w) => legShow(String(window.legTextOn(b.label || "", w || who) || b.label || ""));
   // drawn as a slip's row, as Compare draws it (Max, 12-15: "Why are these not consistent"): its legs, the fair value My bets
   // last gave it (the server's file, p; a note of this device's by its id, FILEP), the price he got on the book he bet, the
   // EV at that price. It can't be opened or swiped.
   const BKEY = { novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" };
-  return off.sort((a, b) => b[1] - a[1]).slice(0, 6).map(([b, v, x, bk], i, all) => {
+  return off.sort((a, b) => b[1] - a[1]).slice(0, 6).map((e, i, all) => { const [b, v, x, bk] = e;
     const p = b.p > 0 ? b.p : FILEP.get(String(b.id)) || 0, ev = p > 0 && x > 1 ? p * x - 1 : null, key = BKEY[String(bk || "").toLowerCase()] || "";
     return `<div class="row slip grid offbet has${i === all.length - 1 ? " last" : ""}" title="A bet of yours on this name that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(legs(b))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)}</small></div>` +
+      `<div class="cbet"><span class="slab">${esc(legs(b, e.who))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)}</small></div>` +
       `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
       priceCellHtml({}, x > 1 ? (window.bookLogo && key ? window.bookLogo(key, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
       `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
@@ -1332,11 +1341,12 @@ const slipOn = c => liveBets().filter(b => b.key === c.key && b.stake > 0).reduc
 // A card's title and the line under it: a game's card (a game line, a team's quarter and half lines: utils/fmt.js gameCard)
 // is "Falcons @ Browns" over its start time (Max, 12-12: "Inconsistent naming. Falcons etc"); a player's is his name over
 // his game.
-const cardName = h => gameNick(h, LEAGUE) || gameFull(h, LEAGUE);
+// (all: the card's slips; a pair's card with both ways round on it is named A-Z, utils/fmt.js pairCard, else in the slips' order)
+const cardName = (h, all) => gameNick(h, LEAGUE) || (pairCard(h) && (all || []).some(c => c.player !== h.player) ? pairName(h.player) : gameFull(h, LEAGUE));
 const cardSub = h => (rowGame(h) ? "" : gameLine(h, LEAGUE));
 // the teams' logos (utils/fmt.js gameLogos): in a game's card's title, on the line under a player's name
 // (a logo at each end of the game: gameHtml; a soccer game's in its title too, gameRow)
-const cardTitle = h => (gameRow(h) ? gameHtml(cardName(h), h, LEAGUE) : esc(cardName(h)));
+const cardTitle = (h, all) => (gameRow(h) ? gameHtml(cardName(h), h, LEAGUE) : esc(cardName(h, all)));
 const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, LEAGUE));
 // A Novig or ProphetX card's money, as kcardMoney on the Kalshi tabs: a player's card is one stake (what is on his name
 // against his best slip with room); a game's card adds up its sides ("SF vs LAR", "LAR vs SF", the game's own "LAR @
@@ -1344,7 +1354,7 @@ const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, L
 function ncardMoney(head, slips, every) {
   const one = (pool, on) => { const f = pool.find(c => nqk(c) - on >= 1);
     return { on, cap: f ? nqk(f) : Math.max(0, ...pool.map(nqk)), togo: f ? Math.round(nqk(f) - on) : 0 }; };
-  if (!gameCard(head)) { const on = nameOn(head).on; return Object.assign(one(slips, on), { sideOn: () => on }); }
+  if (!gameCard(head) && !pairCard(head)) { const on = nameOn(head).on; return Object.assign(one(slips, on), { sideOn: () => on }); }
   const sides = new Map(), ons = new Map(), t = { on: 0, cap: 0, togo: 0 };
   for (const c of every) (sides.get(c.player) || sides.set(c.player, []).get(c.player)).push(c);
   for (const [p, g] of sides) {
@@ -1379,7 +1389,7 @@ function ncard(head, slips, card, below, grp) {
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardTitle(head)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) || gameCard(head) ? "" : offLine(off, head.player));
@@ -1752,6 +1762,10 @@ async function requoteCard(card, keys) {
 // left under its QK $, as the card's header works it out: QK $ on, over it, or no slip above fair now.
 function cardMaxed(head, slips) {
   if (lineOf(head)) { const L = lineOf(head); return L.on > 0 && L.cap - L.on < 1; }
+  // (a pair's card both ways round, 12-17: maxed when each way is)
+  if (pairCard(head) && slips.some(c => c.player !== head.player)) { const ways = new Map();
+    for (const c of slips) (ways.get(c.player) || ways.set(c.player, []).get(c.player)).push(c);
+    return [...ways.values()].every(g => cardMaxed(g[0], g)); }
   if (NC()) { const k = nameOn(head); return k.on > 0 && !slips.some(c => nqk(c) - k.on >= 1); }
   const first = slips.find(c => c.ev > 0 && kbetStake(c) > 0);
   return !first && kbetOn(head) + kbetOther(head) > 0;
@@ -1779,7 +1793,7 @@ function kcardMoney(head, slips, every, first) {
   // (pool: the slips whose QK $ is the cap where none has room; ref: whose money in is read)
   const one = (pool, f, ref) => ({ on: kbetOn(ref) + kbetOther(ref), cap: f ? kbetFull(f) : Math.max(0, ...pool.filter(c => c.ev > 0 && c.qk > 0).map(kbetFull)), togo: f ? kbetOwn(f) : 0 });
   first = KALT.on ? slips.find(c => c.ev > 0 && kbetOwn(c) > 0) : first;   // his first slip with room, not hers
-  if (!gameCard(head)) return one(slips, first, first || head);
+  if (!gameCard(head) && !pairCard(head)) return one(slips, first, first || head);   // (a pair's card both ways round: each way a side, 12-17)
   const sides = new Map();
   for (const c of every) { const k = String(c.id == null ? c.player : c.id); (sides.get(k) || sides.set(k, []).get(k)).push(c); }
   const t = { on: 0, cap: 0, togo: 0 };
@@ -1814,7 +1828,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   placeBets(head, every, card);
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardTitle(head)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -2434,7 +2448,8 @@ function slipIn(c) {
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
   const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]), t = foundAt(c);
-  const L = lineOf(G.head), all = L ? L.on : NC() ? nameOn(G.head).on : kbetOn(G.head) + kbetOther(G.head);
+  const H = pairCard(G.head) ? c : G.head;   // (a pair's card: the slip's own way round's money, 12-17)
+  const L = lineOf(G.head), all = L ? L.on : NC() ? nameOn(H).on : kbetOn(H) + kbetOther(H);
   const other = Math.round(all - slipIn(c));
   const n = G.slips.concat(G.below || []).filter(o => o !== c && rk(o) !== rk(c) && betOnSlip(o)).length;
   const what = n === 1 ? "other slip" : "other slips";
@@ -2524,7 +2539,7 @@ function render() {
   const rankO = c => +(stayed(c) ? stayed(c).old : stale(c));
   const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
   const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
-  const cardOf = LASTCARD = c => lineKeyOf(c) || ((NC() || KNBA()) && gameCard(c)) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
+  const cardOf = LASTCARD = c => lineKeyOf(c) || ((NC() || KNBA()) && (gameCard(c) || pairCard(c))) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   setLineCards(byId, c => (!(c.ev > 0) ? 0 : NC() ? nqk(c) : kbetFull(c)));
   const mainOf = g => g.find(c => c.main) ||
