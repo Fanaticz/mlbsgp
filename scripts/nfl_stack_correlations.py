@@ -569,6 +569,43 @@ def ptd_lines(*stats):
     return [({"at": L}, {"ptd": L}) for L in PTD_AT] if "ptd" in stats else [({}, None)]
 
 
+def line_pairs(lines: dict) -> list[dict]:
+    """Two game lines of one game, for the promo finder (.claude/skills/novig-promo/promo.py; Max, 12-17, on slips of
+    SF -10.5 with Over 50.5 and SF's moneyline with Over 50.5: "i was just giving you an example of plays"): a team's
+    win and its cover each with the game Over, by the team's side of the closing spread (nfl side: dog 3.5+, even,
+    fav 3.5+, bigfav 7.5+ inside fav). r is the Gaussian-copula r that gives how often both landed, at the rates each
+    landed alone; a push or a tie is left out. Every regular-season game the schedule file has a closing line for."""
+    from statistics import NormalDist
+    inv = NormalDist().inv_cdf
+    out = []
+    for la in ("win", "cover"):
+        for side in ("dog", "even", "fav", "bigfav"):
+            rows = []
+            for L in lines.values():
+                by, fav = abs(L["sp"]), L["sp"] > 0
+                sd = "even" if by < 3.5 else "fav" if fav else "dog"
+                if (sd == side or (side == "bigfav" and sd == "fav" and by >= BIG_FAV)) and L[la] != 0 and L["over"] != 0:
+                    rows.append((L[la] > 0, L["over"] > 0))
+            n = len(rows)
+            if n < 200:
+                continue
+            pa, pb = sum(x for x, _ in rows) / n, sum(y for _, y in rows) / n
+            both = sum(1 for x, y in rows if x and y) / n
+            if not 0.02 < pa < 0.98 or not 0.02 < pb < 0.98:
+                continue
+            x, y, lo, hi = inv(pa), inv(pb), -0.95, 0.95
+            for _ in range(40):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if joint(mid, x, y, pa * pb) < both else (lo, mid)
+            r = (lo + hi) / 2
+            # (the r's standard error, off the rate both landed at: how far r moves for one se of that rate)
+            se_both = math.sqrt(both * (1 - both) / n)
+            d = (joint(r + 0.01, x, y, pa * pb) - joint(r - 0.01, x, y, pa * pb)) / 0.02
+            out.append({"a": la, "b": "over", "side": side, "r": round(r, 3), "se": round(se_both / d, 3) if d > 0 else None,
+                        "games": n, "pa": round(pa, 4), "pb": round(pb, 4), "both": round(both, 4)})
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seasons", type=int, nargs="+", default=None, help="default: the last 10, through this one")
@@ -680,6 +717,7 @@ def main() -> None:
         "stack": stack,
         "game": game,
         "versus": versus,
+        "line_pairs": line_pairs(lines),
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     write_json(args.out, payload, separators=(",", ":"))

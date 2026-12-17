@@ -1,6 +1,6 @@
 ---
 name: novig-promo
-description: Finds a simple +EV slip on Novig for a Novig promo token (Parlay+ token, profit boost), from a screenshot of the promo, for a group taking it at $10 each. Triggers on a Novig promo screenshot, "promo play", "find a play for this promo", "Parlay+ token", "run the promo finder".
+description: Finds a +EV slip on Novig for a Novig promo token (Parlay+ token, profit boost), from a screenshot of the promo, for a group taking it at $10 each. Triggers on a Novig promo screenshot, "promo play", "find a play for this promo", "Parlay+ token", "run the promo finder".
 ---
 
 # Novig promo finder
@@ -30,8 +30,11 @@ These instructions live in the repo so they can be changed from any session. Fol
    python3 .claude/skills/novig-promo/promo.py --league nfl --game "SF @ LAC" --kind nofee --app https://big4bot.up.railway.app
    ```
 
-   With no row, run once more with `--min-ev -5` to see how near the best ones are, and say so. Only if Max asks for
-   more: `--max-legs 3`, or `--markets any` (halves, quarters, attempts, completions).
+   The defaults are Max's (12-17: "you dont have to stick that basic. you are allowed to cook a little. but dont
+   send like +150 ones. at least +400"): two or three legs, halves, carries, attempts and completions allowed, and
+   nothing paying under +400 with the promo on. Do not lower `--min-price` unless he says so. With no row, run once
+   more with `--min-ev -5` to see how near the best ones are, and say so. `--markets simple --max-legs 2` if he asks
+   for plainer plays; `--markets any` if he asks for everything.
 4. Post the table as it prints, best EV first. Then name **one pick** for the group: the best EV, unless a row
    within 2 points of it hits more often or has no "(thin)" mark; say why in one line.
 5. Under it, a message Max can paste to the group: the legs in Novig's words with each player's full name, the game,
@@ -42,7 +45,11 @@ These instructions live in the repo so they can be changed from any session. Fol
 
 - Every fair value and correlation is the app's (its own Novig slips, at its live leg reads). If the script says the
   app was not read, say so and stop. Never price a slip another way, and never off Novig's own line.
-- A slip the app's builds do not ask is not priced. If Max names a slip that is not in the table, say that.
+- The slips are the app's own Novig slips, and for the NFL three shapes the script builds itself ("Priced by: here"
+  in the table): a team's moneyline or spread, or the game Over, with one of its players' anytime TD, and a moneyline
+  or spread with the game total. Any other slip is not priced. If Max names a slip that is not in the table, say that.
+- A moneyline or spread with the game total is near break-even even with a token: the two are unrelated in the NFL
+  (r about 0 on 7,000 games). Say so if he asks for one.
 - If the promo has expired or its game has started, say so and do not run.
 - One run at a time. Never run copies in parallel: Novig's keyless limit is 10 quotes, then 1 a second.
 - Read only. Never place a bet, never change the app, never commit.

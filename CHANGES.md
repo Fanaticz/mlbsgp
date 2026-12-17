@@ -12,8 +12,8 @@ What the Parlay+ token does was read off his two slips: it takes Novig's parlay 
 quote: 1 / 0.42 = 2.381) and 8.18x became 9.17x (a 0.109 quote: 1 / 0.109 = 9.174), both to the cent.
 
 - `.claude/skills/novig-promo/promo.py` (new): run by a Claude session, never by the server. It reads the app's own
-  Novig slips for a league, keeps the simple ones (two legs, the promo's game, no quarter / half / attempts leg, every
-  leg 25% to 80% and read live off two exchanges or more), asks Novig for each one's price now and prints those that
+  Novig slips for a league, keeps the ones a group can take (the promo's game, see the defaults below; every
+  leg read live off two exchanges or more), asks Novig for each one's price now and prints those that
   are +EV with the promo on: `--kind nofee` (the token: pays 1 / quote) or `--kind boost --boost N`. Each row has the
   dollars a person at $10 and for 25 people, and the lowest payout still worth taking. It models nothing: every fair
   value and r is the app's.
@@ -24,13 +24,28 @@ quote: 1 / 0.42 = 2.381) and 8.18x became 9.17x (a 0.109 quote: 1 / 0.109 = 9.17
   read key (`PAPER_READ_KEY`) or both passcodes, as Live FVs. A read: nothing is asked, bet or stored.
 - `scripts/novig_promo_check.py` (new), `scripts/live_fv_check.js` (1d to 1h: the new route), `CLAUDE.md`, `TESTING.md`.
 
+- The shapes of his example slips, built in `promo.py` itself for the NFL (`own_nfl`; he sent SF -10.5 + Over 50.5,
+  SF moneyline + Over 50.5 and LAC moneyline + Omarion Hampton anytime TD; "Add shapes and push"): a team's moneyline
+  or main spread, or the game Over, with one of its players' anytime TD, at the r the app's own builds use for a prop
+  with a game line (`scan.line_r`); and a moneyline or spread with the game Over or Under, at a new measured r.
+  Every leg's fair is still the app's Live FV. `--no-own` turns them off.
+- `scripts/nfl_stack_correlations.py` `line_pairs` (new), the file's `line_pairs`: a team's win and its cover each with
+  the game Over, by its side of the spread. On the schedule file's 7,175 games every r is within 0.04 of 0 (a big
+  favourite's cover with the Over +0.037, the rest under 0.01), so those slips are near break-even with a token. The
+  data file is not rewritten here: the daily job writes the new key, and until then `promo.py` builds no two-line slip.
+- The defaults after (Max, 12-17: "you dont have to stick that basic. you are allowed to cook a little. but dont send
+  like +150 ones. at least +400"): two or three legs, halves, carries, attempts and completions allowed (`--markets
+  more`; quarters, the first TD, double-doubles, steals and blocks stay out), legs 15% to 85%, and `--min-price +400`:
+  nothing paying under +400 with the promo on.
+
 **Checked:** `python3 scripts/novig_promo_check.py` (ALL NOVIG PROMO CHECKS PASS: the token's payout against Max's two
 slips, the filters, the EV and dollars, a boost with a price floor), `node scripts/live_fv_check.js` (ALL LIVE FV CHECKS
 PASS: the route behind the read key, by game), `py_compile`, `python3 scripts/scope_check.py`.
-**Not checked:** a live run. The route is not on the deployed app until this is on `main`, so `promo.py` has not read
-real slips or asked Novig a real price end to end. A profit boost's payout formula is assumed (no slip of one seen).
-Whether Novig's price holds through 25 orders is not known. A slip the app's builds do not ask (a moneyline with the
-game total) is not priced.
+`own_nfl` was run once against the live app's Live FVs and Novig's real quotes (283 slips built over the week's games;
+LAC +9.5 + Omarion Hampton anytime TD 3.68x, 3.95x with the token, +8.3%).
+**Not checked:** a whole live run. The route is not on the deployed app until this is on `main`, so `promo.py` has not read
+the app's real slips end to end. `line_pairs` was run on the real schedule file but the stack script was not run whole. A profit boost's payout formula is assumed (no slip of one seen).
+Whether Novig's price holds through 25 orders is not known.
 
 ## 2026-12-17 session (the wide scan: every leg at the app's fair value, none off Novig's own line)
 
