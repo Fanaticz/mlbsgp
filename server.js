@@ -1581,7 +1581,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
   proc.stderr.on('data', c => { err = (err + c).slice(-4000); });
@@ -1616,7 +1616,10 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
       const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
       console.log('[prophetx] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
         seconds: Math.round((Date.now() - B.started) / 1000), why: Object.entries(B.why || {}).sort((a, b) => b[1] - a[1]).slice(0, 4),
+        // (12-17) slips asked, Novig's thread, and where the workers' time went (scan_prophetx.TIMES)
+        ...(ok && B.pxDone ? B.pxDone : {}),
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
+      B.pxDone = null;
     }
     // A Novig pass in the log too (12-10): its slips, how long it took, and how long before its first slip was asked
     // (reading Novig's lines and building the slips: time the quote limit is not used).

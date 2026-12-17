@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-17 session (ProphetX finding almost no plays)
+
+Max, 12-17, a picture of the ProphetX All tab (NFL scanning 83/3191, 5 at +3% or better): "ProphetX is finding almost
+no plays".
+
+What the server log showed: every ProphetX pass priced about one slip in 6 seconds, whatever its board or time box.
+NBA 124 slips in its 10 minutes (of 576), NFL 127 of 2,997 in 15, NHL 72 of 755 in 5, CBB 56 in 335 s, CFB 198 in
+25 minutes; the same since at least 12-14. Few slips asked, so few plays.
+
+Why (the likely cause; see "not checked"): each of the pass's 8 workers asked Novig's price for the same slip, to show
+beside ProphetX's, inline, after ProphetX answered and before it asked its next slip. Novig's keyless quote is one a
+second for the whole server (`novig.gate`), shared with the Novig Auto-scan that runs beside ProphetX's ("still on
+(novig, prophetx)") and the Kalshi passes' Novig thread. So a worker with ProphetX's price in hand waited its turn in
+that queue, seconds at a time. Kalshi's passes had the same trouble on 12-1 and moved Novig's price to a thread of its
+own; ProphetX's never did.
+
+- `scan_prophetx.main`: Novig's price is asked on a thread of its own (`novig_loop`, `nv_put`), as `scan_kalshi.main`
+  does. The row goes out as soon as ProphetX prices it; Novig's price follows as a `"novig"` event, which `server.js`
+  already puts on the row (the Kalshi passes' event). The best row waiting is asked first, a lost quote goes back in
+  the queue (3 tries), and the pass ends at most 60 s (`NV_TAIL_S`) after ProphetX's last answer. A row Novig had not
+  got to by then shows no Novig price; its ↻ asks.
+- `scan_prophetx.TIMES`: where a pass's time goes (worker-seconds waiting for a turn at ProphetX's quote, waiting on its
+  answer, sends, 429s, the gap at the end). The `done` event carries it and the Novig thread's counts.
+- `server.js startNovigScan`: the `[prophetx] pass` log line adds `asked` (slips asked), `novig` and `times`, so the next
+  passes say whether the pass is now held by ProphetX's own pace (`turn_s`, `r429`, `gap`: raise `PX_WORKERS` or lower
+  `PX_QUOTE_GAP_S`) or by its answers (`quote_s`).
+
+**Checked:** `python3 scripts/scanner_main_check.py` (every book's real main; ProphetX's NBA and NFL passes now emit a
+`novig` event for most rows: NFL 219 rows, 203 Novig prices), `python3 scripts/px_pace_check.py`,
+`python3 scripts/px_builds_check.py`, `node scripts/px_pass_log_check.js`, `python3 scripts/scope_check.py`, `py_compile`.
+**Not checked:** against ProphetX and Novig themselves (this session can't reach them). That the Novig wait was the
+whole of the 6 s a slip is reasoned from the code and the log's rate, not measured; the new `times` on the
+`[prophetx] pass` line will say. If ProphetX's own 429 pace turns out to be the limit too, that is the next knob.
 ## 2026-12-17 session (Pikkit's read-ahead: the high EV slips' lines first, and more of them)
 
 (Max, 12-17, with a Discord shot of another user "able to get pikkit to pull more data": "can we look at that? i would
