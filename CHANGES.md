@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-16 session (a phone's tabs: a row of logos at the bottom; a player's game by its codes)
+
+Max, 12-16, after the tabs went to the foot of a phone as the old row of words: "Move the buttons back up. When you
+slide on the bottom, it moves the app. Make them a little fatter as well. Instead of just saying Chargers, say SF @
+LAC with logos." Then, with Pikkit's floating row of icons: "Move the buttons back below and just make them the
+logos. Smart."
+
+- **A phone's tabs are logos in a floating bar at the bottom** (`public/index.html`: `.sport-bar` under
+  `max-width:760px`, `.tab-ic`, `.tab-tx`, `fitFrame`, `toggleMenu`). Novig, Kalshi, Polymarket and ProphetX are their
+  own logos; Compare (two arrows), Scanner (a radar) and My bets (a receipt) are drawn; ☰ is as it was. All eight fit
+  across the screen, so the row does not slide: the old row had to be slid sideways, and a slide along the foot of an
+  iPhone changes apps. The bar is rounded and clear of the edges, 22px up in the saved app on an iPhone
+  (`html.ios-app`). The open tab has a green ring. The frame stops just above the bar; the ☰ menu opens upward; its
+  buttons are a little fatter. A tab's name is its `title` and `aria-label`. A PC keeps the row of words at the top,
+  now with each tab's logo before its name.
+- **Under a player's name: "SF @ LAC" with both logos** (`public/utils/fmt.js gameLine`): the NBA, NFL and NHL by
+  their codes, where it was the nicknames ("49ers @ Chargers", 12-12); a college still by its school. A game's own
+  card keeps its title, "Falcons @ Browns".
+- **The game is known after a redeploy** (`server.js nvServeGame`, new `nvGamesWant`, `NV_GAMES_ASKED`): Hampton's card
+  said "LAC" alone because Novig's list of games is kept in memory and was only read by a pass's plan or the game
+  picker, so every redeploy emptied it. A player's row served with no game now asks for the league's list in the
+  background (NBA, NFL, NHL; at most once every 5 minutes a league; only for a game still to start). The next read of
+  the board names the game.
+
+**Checked:** the app at phone size in Chromium: the bar of eight logos at the foot (778 to 836 of 844), the frame from
+0 to 774, the page not scrolling, the ☰ menu above the bar, "NYK @ NOP" with both logos under a player's name.
+`node scripts/game_card_check.js` (its line for a player's card now expects "ATL @ CLE"), `page_top_check`,
+`push_alerts_check`, `name_filter_check`, `search_first_check`, `feed_view_check`, `compare_file_bet_check`,
+`tab_line_cards_check`, and the server's `nfl_compare_e2e`, `leg_fair_e2e`, `kalshi_group_e2e`,
+`novig_live_server_check`, `novig_alerts_check`, `bet_seen_check`.
+
+**Not checked:** a real iPhone (where the bar sits against the Home bar: `html.ios-app .sport-bar`'s `bottom`; that a
+tap or a slide on it no longer moves the app); the background read of Novig's games on the live server (the checks'
+stand-in for Novig answers it; the real catalog was not asked from here).
+
 ## 2026-12-16 session (the tabs at the bottom of a phone)
 
 Max, 12-16, a screenshot of the Novig tab on his iPhone: "Idk if you can tell but the top is fuzzy because of the

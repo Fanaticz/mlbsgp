@@ -1246,7 +1246,25 @@ function nvFound(league, row, ev) {
 }
 function nvServeGame(league, row) {
   if (!row || row.game || / @ | v /.test(String(row.player || ''))) return '';
-  try { return nvGameName(league, row) || ''; } catch (_) { return ''; }
+  let g = '';
+  try { g = nvGameName(league, row) || ''; } catch (_) { g = ''; }
+  if (!g) nvGamesWant(league, row);
+  return g;
+}
+// A player's row with no game to name (Max, 12-16, Omarion Hampton's card with "LAC" alone under his name: "say SF @
+// LAC"): Novig's list of the league's games was only read by a pass's plan or the game picker, so after a redeploy the
+// cards said the team alone until one ran. Now a row served with no game asks for the list in the background, at most
+// once every 5 minutes a league and only for a game still to start; the next read of the board names it.
+const NV_GAMES_ASKED = new Map();   // python league -> when the list was last asked for a row with no game
+function nvGamesWant(league, row) {
+  if (!row.team || !(Number(row.starts) > Date.now())) return;
+  let lg = '';
+  try { lg = NV_PY_LEAGUE(league); } catch (_) { return; }
+  if (!['nba', 'nfl', 'nhl'].includes(lg) || Date.now() - (NV_GAMES_ASKED.get(lg) || 0) < 300000) return;   // (the boards with players)
+  const hit = NV_GAMES.get(lg);
+  if (hit && Date.now() - hit.at < 300000) return;   // just read, and his game is not on it: asking again won't help
+  NV_GAMES_ASKED.set(lg, Date.now());
+  try { nvGames(lg, () => {}); } catch (_) { /* the card keeps the team alone */ }
 }
 // ---- The price a Bet was offered, over the price the scans were offered (Max, 12-10: "Not consistent", Panarin 2+ PTS ·
 // Laferriere 1+ PTS on Compare at Kalshi +286 and +31.4%, $685, while his Bet had been refused twice that evening at

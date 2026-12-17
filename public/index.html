@@ -32,6 +32,9 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 .sport-btn .sport-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45;}
 @media(max-width:600px){.sport-bar{padding:10px 12px;gap:6px;}.sport-btn{padding:8px 11px;}.sport-btn .sport-dot{display:none;}.sport-bar .sport-label{margin-right:0;}}
 .sport-btn.active .sport-dot{opacity:1;}
+/* a tab's logo before its name (12-16): the book's own, a drawn one for Compare, Scanner and My bets; a phone's bar shows it alone */
+.sport-btn .tab-ic{width:16px;height:16px;border-radius:4px;flex:none;display:block;}
+.sport-bar .sport-btn:has(.tab-ic) .sport-dot{display:none;}
 /* Phone / saved web app: one swipeable row of small tabs, close under the status bar (Max, 12-1: make these
    buttons smaller and less blank space up top; the row was 22px under the status bar's own space, its tabs
    13px in 9px of padding). Then 6px lower (Max, 12-4: "Move this down a smidge"; it sat right under the clock).
@@ -41,19 +44,24 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   .sport-bar{padding:max(calc(10px + min(env(safe-area-inset-top), 20px)), env(safe-area-inset-top)) 10px 6px;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
   .sport-bar::-webkit-scrollbar{display:none;}
   .sport-bar .sport-label{font-size:10px;color:#9aa7b4;flex:none;padding:4px 2px;}
-  .sport-btn{flex:none;white-space:nowrap;font-size:11px;letter-spacing:.4px;padding:5px 10px;border-radius:12px;color:#d5dde5;border-color:#3a4652;}
-  .sport-btn .sport-dot{opacity:.5;}
-  .sport-btn.active{color:#0d0f14;border-color:var(--ac);}
-  .sport-btn.active .sport-dot{opacity:1;}
-  /* The tabs at the bottom of a phone (Max, 12-16, the tabs fuzzy under the iPhone's island: "Can we move it down
-     some. Or should we maybe move the buttons to the bottom??"; the third time the top has been in the way, after 12-4
-     "Move this down a smidge" and 12-9 "Sometimes I'm not able to go to the top"). The same row, fixed to the foot of
-     the screen where a thumb reaches it; the open tab's frame runs from the top of the page down to it (fitFrame), so
-     nothing sits under the clock but the board's own first line. In the saved app on an iPhone (html.ios-app) a
-     little more room under it, clear of the Home bar. The ☰ menu opens upward from it (toggleMenu). */
-  .sport-bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:7px 10px calc(7px + env(safe-area-inset-bottom, 0px));border-bottom:0;border-top:1px solid var(--b2);}
-  html.ios-app .sport-bar{padding-bottom:calc(20px + env(safe-area-inset-bottom, 0px));}
-  body{padding-bottom:64px;}
+  /* (a little fatter since 12-16, for the ☰ menu's buttons: Max, "Make them a little fatter as well") */
+  .sport-btn{flex:none;white-space:nowrap;font-size:12px;letter-spacing:.4px;padding:9px 13px;border-radius:14px;color:#d5dde5;border-color:#3a4652;}
+  /* The tabs at the foot of a phone, each its logo (Max, 12-16, with Pikkit's floating row of icons: "Move the buttons
+     back below and just make them the logos. Smart."). Twice that day already: at the foot as the old row of words,
+     which had to be slid sideways to reach the last tabs, and a slide along the foot of an iPhone changes apps ("When
+     you slide on the bottom, it moves the app"); then back at the top, in the strip the phone blurs under its island
+     ("the top is fuzzy"). As logos all eight fit across the screen, so nothing slides: touch-action none, no sideways
+     scroll. A rounded bar clear of the edges; the open tab's frame stops above it (fitFrame); the ☰ menu opens upward
+     (toggleMenu). In the saved app on an iPhone (html.ios-app) it sits higher, clear of the Home bar. A tab's name is
+     its aria-label and title. */
+  .sport-bar{position:fixed;left:8px;right:8px;bottom:8px;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:2px;padding:6px 8px;
+    overflow:visible;background:rgba(22,25,32,.96);border:1px solid var(--b2);border-radius:22px;box-shadow:0 8px 26px rgba(0,0,0,.55);touch-action:none;}
+  html.ios-app .sport-bar{bottom:22px;}
+  .sport-bar .sport-label, .sport-bar .tab-tx, .sport-bar .menu-now, .sport-bar .sport-dot{display:none;}
+  .sport-bar .sport-btn{flex:1 1 0;max-width:54px;height:44px;padding:0;justify-content:center;border-radius:13px;background:none;border:1px solid transparent;font-size:18px;color:#d5dde5;}
+  .sport-bar .sport-btn .tab-ic{width:26px;height:26px;border-radius:7px;}
+  .sport-bar .sport-btn.active{background:rgba(62,207,110,.16);border-color:var(--ac);color:var(--ac);}
+  body{padding-bottom:76px;}
   html.frame-fit body{padding-bottom:0;}
   /* A board tab fitted to the screen (fitFrame): the page does not scroll, the board in its frame does. */
   html.frame-fit, html.frame-fit body{overflow:hidden;overscroll-behavior:none;}
@@ -78,15 +86,15 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <button class="sport-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More tabs" onclick="toggleMenu()">☰<span class="menu-now"></span></button>
   <span class="sport-label" id="sportLabel">EVC</span>
   <!-- Compare (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
-  <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>COMPARE</button>
-  <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
+  <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" title="Compare" aria-label="Compare" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h13"/><path d="m17 12 4 4-4 4"/><path d="M21 16H8"/></svg><span class="tab-tx">COMPARE</span></button>
+  <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" title="Novig" aria-label="Novig" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span><img class="tab-ic" src="logos/novig.png" alt=""><span class="tab-tx">NOVIG</span></button>
   <!-- Novig, then Kalshi, then Polymarket (Max, 12-1). -->
-  <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
-  <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span>POLYMARKET</button>
-  <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span>PROPHETX</button>
+  <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" title="Kalshi" aria-label="Kalshi" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span><img class="tab-ic" src="logos/kalshi.png" alt=""><span class="tab-tx">KALSHI</span></button>
+  <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" title="Polymarket" aria-label="Polymarket" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span><img class="tab-ic" src="logos/polymarket.png" alt=""><span class="tab-tx">POLYMARKET</span></button>
+  <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" title="ProphetX" aria-label="ProphetX" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span><img class="tab-ic" src="logos/prophetx.png" alt=""><span class="tab-tx">PROPHETX</span></button>
   <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
-  <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
-  <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>MY BETS</button>
+  <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" title="Scanner" aria-label="Scanner" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18.4 5.6"/></svg><span class="tab-tx">SCANNER</span></button>
+  <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" title="My bets" aria-label="My bets" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5"/><path d="M9.5 12h5"/></svg><span class="tab-tx">MY BETS</span></button>
 </div>
 <!-- The ☰ menu's tabs (see .more-menu above); the bell is added at its foot by utils/push.js. -->
 <div class="more-menu" id="moreMenu" hidden>
@@ -193,7 +201,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
 <script>
-/* the saved app on an iPhone: room under the bottom tabs for the Home bar */
+/* the saved app on an iPhone: the bottom tabs clear of the Home bar */
 if(window.navigator.standalone === true) document.documentElement.classList.add('ios-app');
 function getSportFromUrl(){
   var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
@@ -211,8 +219,8 @@ function fitFrame(){
   if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches){ root.classList.remove('frame-fit'); return; }
   var f = document.querySelector('.page.active > iframe');
   if(!f){ root.classList.remove('frame-fit'); return; }
-  /* (the tabs are fixed at the foot of a phone since 12-16: the frame stops at their top) */
-  var bar = document.getElementById('sportBar'), foot = bar && getComputedStyle(bar).position === 'fixed' ? bar.offsetHeight : 0;
+  /* (a phone's tabs float at the foot since 12-16: the frame stops just above them) */
+  var bar = document.getElementById('sportBar'), foot = bar && getComputedStyle(bar).position === 'fixed' ? Math.round(window.innerHeight - bar.getBoundingClientRect().top + 4) : 0;
   var h = Math.round(window.innerHeight - f.getBoundingClientRect().top - (window.scrollY || 0) - foot);
   if(h > 240){ f.style.height = h + 'px'; root.classList.add('frame-fit'); window.scrollTo(0, 0); }
   else root.classList.remove('frame-fit');

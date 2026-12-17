@@ -132,7 +132,9 @@ const nickName = (L, code) => { const f = teamName(L, code); return f ? f.split(
 const gameLine = (c, lg) => { const g = String((c && c.game) || "");
   if (!/ @ | v /.test(g) || / @ | v /.test(String(c.player || ""))) return String((c && c.team) || "");
   const n = c.team_names || {}, L = teamLg(c, lg);
-  return g.split(/( @ | v )/).map(p => / @ | v /.test(p) ? p : (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(""); };
+  // The NBA, NFL and NHL by their codes since 12-16, beside the two logos (Max, with Omarion Hampton's card saying his
+  // team alone: "Instead of just saying Chargers, say SF @ LAC with logos"); a college still by its school.
+  return g.split(/( @ | v )/).map(p => / @ | v /.test(p) ? p : L ? p.trim() : n[p.trim()] || p.trim()).join(""); };
 // One card a game, one name for it (Max, 12-12: "Inconsistent naming. Falcons etc", the Kalshi NFL tab with Falcons @
 // Browns as three cards: "CLE vs ATL", "ATL vs CLE" and "ATL Falcons @ CLE Browns · game"). rowGame(c): a game's own row
 // (a game line, "ATL @ CLE"; a team's quarter and half lines, "CLE vs ATL", builds.nflq1_candidates) is its game, away @

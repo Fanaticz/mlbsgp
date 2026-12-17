@@ -62,7 +62,8 @@ const srv = http.createServer((req, res) => {
   ok(titles.filter(t => t.b === 'Falcons @ Browns').length === 1 && titles.filter(t => t.b === 'Broncos @ Jets').length === 1, 'each game one card, "Falcons @ Browns", "Broncos @ Jets"');
   ok(titles.filter(t => / vs |game/.test(t.b + t.s)).length === 0, 'no "CLE vs ATL" title and no "game" under one');
   const bj = titles.find(t => t.b === 'Bijan Robinson');
-  ok(bj && /^Falcons @ Browns · /.test(bj.s), 'a player\'s card stays his, his game under his name');
+  // (by its codes since 12-16, beside the two logos: Max, "Instead of just saying Chargers, say SF @ LAC with logos")
+  ok(bj && /^ATL @ CLE · /.test(bj.s), 'a player\'s card stays his, his game under his name, by its codes: ' + (bj && bj.s));
   const fal = await page.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
     return c ? c.dataset.c : ''; });
   ok(/^g\|ATL @ CLE\|/.test(fal), 'the card is keyed by its game: ' + fal);
