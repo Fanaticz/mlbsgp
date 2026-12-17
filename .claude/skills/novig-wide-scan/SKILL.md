@@ -1,6 +1,6 @@
 ---
 name: novig-wide-scan
-description: The second Novig scanner. Scans Novig's NBA board for +EV two-teammate slips the app's own builds do not ask (any two teammates, any two stats), priced at the app's live fair values, and posts the leads. Triggers on "run the wide scan", "wide scan", "second scanner", "random Novig plays", or a scheduled run of the scanner project.
+description: The second Novig scanner. Scans Novig's NBA, NHL, NFL and college basketball boards for +EV two-leg slips the app's own builds do not ask (any two teammates' props; in college any two of a game's lines), priced at the app's live fair values, and posts the leads with the correlation used and why. Triggers on "run the wide scan", "wide scan", "second scanner", "random Novig plays", or a scheduled run of the scanner project.
 ---
 
 # Novig wide scan
@@ -13,19 +13,30 @@ These instructions live in the repo so they can be changed from any session. Fol
 
 ## Each run
 
-1. `git pull` on `main`, then run:
+1. `git pull` on `main`. Then one league at a time, never two at once (they share one Novig budget):
 
    ```bash
-   python3 .claude/skills/nba-sgp-fv/wide.py --app https://big4bot.up.railway.app --max 600 --minutes 15 --min-ev 3
+   python3 .claude/skills/nba-sgp-fv/wide.py --league nba --app https://big4bot.up.railway.app --max 600 --minutes 12 --min-ev 3
+   python3 .claude/skills/nba-sgp-fv/wide.py --league nhl --app https://big4bot.up.railway.app --max 400 --minutes 8 --min-ev 3
+   python3 .claude/skills/nba-sgp-fv/wide.py --league cbb --app https://big4bot.up.railway.app --max 400 --minutes 8 --min-ev 3
+   python3 .claude/skills/nba-sgp-fv/wide.py --league nfl --app https://big4bot.up.railway.app --max 400 --minutes 8 --min-ev 3
    ```
 
-   Never pass `--with-app`: the app's own pairs are left out on purpose.
-2. Post the table it prints, best EV first. If it says no slip, say so in one line.
-3. Under the table, flag in plain words:
+   Run the leagues Max asked for; with none named, every league with a game in the next 24 hours (the NFL from
+   Thursday to Monday). Never pass `--with-app`: the app's own builds are left out on purpose (Max, 12-17: "dont
+   do builds form app, jsut here").
+2. Post each league's table as it prints, best EV first, with every column: the slip, the game, Novig's price, the
+   fair price, our r, Novig's r, why our r is what it is, the stake, where the fair came from. If a league says no
+   slip, say so in one line.
+3. Under each table, flag in plain words:
    - any leg that is in three or more rows (its fair value may be wrong, not Novig's price);
-   - rows marked "prior" (the pair has no games together in the data);
-   - rows whose fair is "nv" (Novig's own book, not the app's).
-4. If the first line of output says 0 legs off the app's Live FVs, say the app's fair values were not read.
+   - rows whose r is the league's and not the pair's own (they have too few games together);
+   - rows whose fair is "nv" (Novig's own book, not the app's);
+   - college rows in a game with a 30+ point spread (the measured r has the fewest games behind it there).
+4. If a league's first line says 0 legs off the app's Live FVs, say the app's fair values were not read.
+
+What to expect (probes of 12-17): the NBA gives the most leads, about 1 quote in 25. The NHL and NFL about 1 in 100.
+College about 1 in 50, mostly in blowouts. A run with no slip is normal.
 
 ## Rules
 

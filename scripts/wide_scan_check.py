@@ -7,6 +7,7 @@
 Expected final line: "ALL WIDE SCAN CHECKS PASS"
 """
 import argparse
+import json
 import os
 import sys
 
@@ -39,7 +40,7 @@ markets = [mk(1, "Al Passer", "ASSISTS", 7.5, 0.50, 0.46), mk(2, "Bo Scorer", "P
            mk(5, "Di Other", "POINTS", 20.5, 0.49, 0.49, event="E1")]  # the other team
 who = {novig.norm("Al Passer"): ("1", "AAA"), novig.norm("Bo Scorer"): ("2", "AAA"), novig.norm("Cy Wide"): ("3", "AAA"),
        novig.norm("Di Other"): ("4", "BBB")}
-rs = {("1", "2", "ast", "pts"): (0.12, 14)}
+rs = {("1", "2", "ast", "pts"): (0.12, 14, 0.33)}
 prior = {"ast+reb": -0.007}
 fairs = {"nba|al passer|ast|7.5": {"over": 0.55, "under": 0.45}, "nba|bo scorer|reb|4.5": {"over": 0.4, "under": 0.6}}
 a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_pred=-100.0)
@@ -54,7 +55,7 @@ ok(not any(n == "Cy Wide" for n, _ in legs), "... a wide book the app doesn't li
 ok(wide.app_key("P.J. Washington Jr.") == "pj washington" and wide.num(10.0) == "10" and wide.num(7.5) == "7.5", "... the app's key: name and line as the app writes them")
 c = wide.candidates(rows, rs, prior, a)
 ok(len(c) == 8 and all(x["team"] == "AAA" for x in c), f"2. two teammates, two stat pairs, four ways each (8: {len(c)}); the other team's player in none")
-by = {(x["legs"][0][1]["stat"], x["legs"][1][1]["stat"], x["legs"][0][2], x["legs"][1][2]): x for x in c}
+by = {(x["legs"][0]["stat"], x["legs"][1]["stat"], x["legs"][0]["side"], x["legs"][1]["side"]): x for x in c}
 oo, ou = by[("ast", "pts", "over", "over")], by[("ast", "pts", "over", "under")]
 ok(oo["r"] == 0.12 and oo["n"] == 14 and ou["r"] == -0.12, "3. the pair's own r, turned round for Over + Under")
 ok(by[("ast", "reb", "over", "over")]["r"] == -0.007 and by[("ast", "reb", "over", "over")]["n"] == 0, "... no games together: the stat pair's prior")
@@ -68,10 +69,63 @@ ok(abs(oo["pred"] - (oo["j"] * novig.slip_multiplier(g) - 1)) < 1e-12, "... the 
 import nba_builds  # noqa: E402
 nba_builds._FEED[os.path.join(os.path.dirname(os.path.abspath(nba_builds.__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")] = {("1", "2"): (0.12, 2.1)}
 c2 = wide.candidates(rows, rs, prior, a)
-ok(len(c2) == 4 and all(x["legs"][1][1]["stat"] == "reb" for x in c2), f"5. his assists with the points of the teammate he feeds: Passer + scorer's, left out ({len(c2)} of 8 left)")
+ok(len(c2) == 4 and all(x["legs"][1]["stat"] == "reb" for x in c2), f"5. his assists with the points of the teammate he feeds: Passer + scorer's, left out ({len(c2)} of 8 left)")
 c3 = wide.candidates(rows, rs, prior, a, {frozenset((("alpasser", "ast"), ("boscorer", "reb")))})
 ok(len(c3) == 0 and a.skipped == 2, "... a pair the app priced a slip of: left out, any line and side")
 a.with_app = True
 ok(len(wide.candidates(rows, rs, prior, a, {frozenset((("alpasser", "ast"), ("boscorer", "reb")))})) == 8, "... --with-app asks them all")
+# 6. college basketball: two of one game's lines, the app's own shapes left out, r off the games on disk
+a.with_app, a.max_r, a.league = False, 0.9, "cbb"
+rs2 = wide.cbb_rs()
+cor = json.load(open(os.path.join(HERE, "..", "public", "data", "cbb_line_correlations.json")))["shapes"]
+near = lambda x, y, k: abs(rs2[("all", x, y)][0] - cor[k]["all"]["r"]) < 0.02   # noqa: E731
+ok(near("tot", "fav_tt", "fav_tt_under+under") and near("cover", "dog_tt", "dog_cover+dog_tt_under") and near("tot", "h1tot", "1h_over+over"),
+   "6. the r's measured here agree with the app's file on the shapes both have (within 0.02)")
+
+
+def line(n, kind, strike, names, bids, subs=(None, None), desc=None):
+    return {"marketId": f"c{n}", "eventId": "G1", "marketType": kind, "strike": str(strike), "status": "OPEN", "startsTs": 1,
+            "description": desc or f"{kind} {strike}",
+            "outcomes": [{"outcomeId": f"c{n}{i}", "name": names[i], "subjectId": subs[i], "bid": {"price": str(bids[i]), "qty": 900}} for i in (0, 1)]}
+
+
+cm = [line(1, "SPREAD", -5.5, ("IU -5.5", "MIZ +5.5"), (0.48, 0.49), ("s1", "s2")),
+      line(2, "TOTAL", 145.5, ("Over 145.5", "Under 145.5"), (0.48, 0.49), desc="MIZ @ IU t145.5"),
+      line(3, "TEAM_TOTAL", 75.5, ("Over 75.5", "Under 75.5"), (0.48, 0.49), ("s1", "s1"), "Indiana 75.5 TEAM_TOTAL"),
+      line(4, "TEAM_TOTAL_1H", 35.5, ("Over 35.5", "Under 35.5"), (0.48, 0.49), ("s1", "s1"), "Indiana 35.5 TEAM_TOTAL_1H"),
+      line(5, "TOTAL_1H", 68.5, ("Over 68.5", "Under 68.5"), (0.30, 0.40))]   # 30c wide: out
+gm = wide.cbb_games(cm, {}, a)
+ok(len(gm) == 1 and gm[0]["game"] == "MIZ @ IU" and gm[0]["spread"] == 5.5 and set(gm[0]["legs"]) == {"cover", "tot", "fav_tt", "fav_h1tt"},
+   f"... a game's lines by group, the favourite off the spread, a wide book left out ({sorted(gm[0]['legs']) if gm else gm})")
+ok(any(L["text"] == "Indiana team total Over 75.5" for L in gm[0]["legs"]["fav_tt"]) and any(L["text"] == "1H Indiana team total Under 35.5" for L in gm[0]["legs"]["fav_h1tt"]),
+   "... a team total worded with the team's whole name, the first half's marked 1H")
+cc = wide.cbb_candidates(gm, rs2, a)
+shapes = {x["shape"] for x in cc}
+app = wide.cbb_app_shapes()
+ok(cc and not any(frozenset(s.split("+")) in app for s in shapes), f"... none of the app's {len(app)} shapes is asked ({len(cc)} slips, {a.skipped} left to the app)")
+ok("fav_cover+over" not in shapes and "fav_tt_over+fav_1h_tt_over" in shapes, "... the app's spread + Over is left out; a team total with its first-half team total is asked")
+x = next(x for x in cc if x["shape"] == "fav_tt_over+fav_1h_tt_under")
+ok(x["r"] < -0.5 and x["j"] < x["legs"][0]["p"] * x["legs"][1]["p"], f"... a way round that turns one side: r turned ({x['r']:+.2f}), the joint below the legs' product")
+
+# 7. NFL and NHL: two teammates off the game logs; the app's own slips left out
+pl = {"a": {"name": "A", "team": "T", "grp": "WR", "games": {}}, "b": {"name": "B", "team": "T", "grp": "WR", "games": {}},
+      "q": {"name": "Q", "team": "T", "grp": "QB", "games": {}}}
+import random  # noqa: E402
+rnd = random.Random(3)
+for g in range(400):
+    z = rnd.gauss(0, 1)
+    pl["a"]["games"][g] = {"yds": 50 + 20 * (z + rnd.gauss(0, 1)), "rec": 4 + rnd.gauss(0, 2)}
+    pl["b"]["games"][g] = {"yds": 50 + 20 * (z + rnd.gauss(0, 1)), "rec": 4 + rnd.gauss(0, 2)}
+    pl["q"]["games"][g] = {"pyds": 240 + 40 * (z + rnd.gauss(0, 1))}
+pr = wide.log_priors(pl, ("yds", "rec", "pyds"))
+ok(0.35 < pr[("WR", "WR", "yds", "yds")][0] < 0.65 and abs(pr[("WR", "WR", "rec", "rec")][0]) < 0.15, f"7. the prior: two stats made to move together read so ({pr[('WR', 'WR', 'yds', 'yds')][0]:+.2f}), two that don't read near 0 ({pr[('WR', 'WR', 'rec', 'rec')][0]:+.2f})")
+A, B = {"stat": "yds", "line": 49.5}, {"stat": "yds", "line": 52.5}
+r, n, why = wide.log_r(pl, pr, "a", A, "b", B)
+ok(n == 400 and 0.35 < r < 0.65, f"... the pair's own r at tonight's lines, held toward the prior ({r:+.2f}, {n} games)")
+ok("400 games together" in why and "held toward" in why and "under 10 games together" in by[("ast", "reb", "over", "over")]["why"] and "14 games together" in oo["why"],
+   "... every slip says why its r is what it is: the pair's own games, or the league's r where they have too few")
+on = wide.log_app("nfl", pl)
+ok(on("a", A, "b", B, "over", "over") and not on("a", A, "b", B, "under", "under") and not on("a", A, "b", {"stat": "rec", "line": 3.5}, "over", "over"),
+   "... two receivers' yards Over + Over is the app's (Teammates); Under + Under and yards + receptions are asked here")
 print("ALL WIDE SCAN CHECKS PASS" if not fails else f"{fails} WIDE SCAN CHECK(S) FAILED")
 sys.exit(1 if fails else 0)

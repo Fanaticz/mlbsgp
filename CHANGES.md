@@ -196,6 +196,26 @@ the scanner's instructions moved into the repo: `.claude/skills/novig-wide-scan/
 text is one line, "run the novig-wide-scan skill", and any session changes the rest by pushing. Not checked: a run
 started from the project itself.
 
+Max: "do CBB here as well. dont do builds form app, jsut here", then "add nfl as well, and nhl.", then, on Brown
+Over 15.5 points + Caldwell-Pope Over 1.5 assists: "what correlation did you use that? and reason? can you add that
+to the final readback as well?". `wide.py --league cbb | nhl | nfl`:
+- College (`cbb_rs`, `cbb_games`, `cbb_candidates`): two of one game's lines (spread, total, moneyline, each team's
+  total, the first half's spread, total and team totals), every pair but the 41 shapes the app's board asks. r is
+  measured here on `public/data/cbb_game_lines.json` the app's way; on the shapes both have it agrees with the app's
+  file within 0.02 (the check holds that). The first half's moneyline is left out (the void on a tied half).
+- NFL and NHL (`sport_logs`, `log_priors`, `log_r`, `log_candidates`, `log_app`): two teammates, any two stats, four
+  ways. r: the pair's own games together at tonight's lines, held by 150 games toward a prior pooled over every pair
+  of teammates by position and stat. Left to the app: QB stacks, Teammates' Over + Over stats, the NHL teammates
+  build's pairs, and with `--app` any pair the app priced in two days. The NHL asks no shots on goal.
+- The table: our r, the r Novig's price implies, and why ours is what it is (the pair's own games, or the league's
+  r where they have too few). `--probe` asks in no order; `--json` keeps Novig's r for every slip.
+- `.claude/skills/novig-wide-scan/SKILL.md`: the four leagues, one at a time, and what to flag.
+Probes that evening, each with the app's fair values: college 330 quotes, Novig's r within 0.05 of ours on every
+shape, 7 at +3% or better, all in 30+ point spreads; NHL 260 quotes, 4 at +3% (119 shots-on-goal slips, none within
+9% of fair, so shots were taken out); NFL 280 quotes, 2 at +3%. Checked: `wide_scan_check.py` parts 6 and 7.
+Not checked: the NFL and NHL priors against anything but this script's own made-up players; the NHL run after
+shots were taken out; any of these leads against another book's price.
+
 **Not checked:** whether the leads are real. Most rest on the prior r (no games together in the file), and six of the
 first run's 19 share one leg (Caldwell-Pope Over 1.5 assists, priced off Novig's own book: the app does not list it),
 which is as likely that leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162

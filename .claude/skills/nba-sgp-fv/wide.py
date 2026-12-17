@@ -6,7 +6,20 @@ Not a board and not run by the server. It is run from outside (a Claude session)
 quotes come out of its own Novig budget (10, then 1 a second) and none of the app's.
 
   python3 .claude/skills/nba-sgp-fv/wide.py --app https://<the app>     # tonight's NBA, a table
+  python3 .claude/skills/nba-sgp-fv/wide.py --league cbb --app ...       # college basketball: two of a game's lines
+  python3 .claude/skills/nba-sgp-fv/wide.py --league nhl --app ...       # NHL, and --league nfl: two teammates' props
   python3 .claude/skills/nba-sgp-fv/wide.py --json out.json --max 900
+  python3 .claude/skills/nba-sgp-fv/wide.py --league nfl --probe --json out.json   # asks in no order: Novig's own r by shape
+
+The NBA is described here; college basketball, the NFL and the NHL each have a block of comments above their code.
+The table says, for every slip, our r, the r Novig's price implies, and why ours is what it is (Max, 12-17: "what
+correlation did you use that? and reason? can you add that to the final readback as well?").
+What a probe of each found on 12-17 (--probe, a few hundred quotes each):
+  college: Novig's r and ours agree within 0.05 on every shape (330 quotes), so few plays: 7 at +3% or better, all in
+    games with a 30+ point spread, where the measured r has the fewest games behind it.
+  NHL: 4 of 260 at +3% or better, all one skater's assists or points Under with a linemate's Over, where Novig's r was
+    0.15 to 0.25 under ours. Shots on goal are not asked (see LOG_STATS).
+  NFL: 2 of 280, both Over + Over (Novig's r -0.26 and -0.08); at the median its r is 0.1 above ours, which is its hold.
 
 What it does:
   1. Reads Novig's open NBA points, rebounds, assists and threes markets.
@@ -52,7 +65,10 @@ import sgp  # noqa: E402
 
 DATA = os.path.join(HERE, "..", "..", "..", "public", "data")
 STATS = ("pts", "reb", "ast", "tpm")
-NAMES = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM"}
+NAMES = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM",
+         # the NFL's and NHL's, as the app's rows word them
+         "rec": "REC", "yds": "REC YDS", "td": "TD", "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH + REC YDS", "att": "PASS ATT",
+         "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT", "g": "G", "sog": "SOG", "blk": "BLK"}
 # The r Novig's price implied for two teammates' legs the same way, at the median, by stat pair (12-17: 162 quotes on
 # random pairs, see the docstring; its hold is inside it). The opposite way is taken as its negative.
 NOVIG_R = {"ast+ast": -0.01, "ast+pts": -0.03, "ast+reb": 0.02, "ast+tpm": 0.09, "pts+pts": -0.14, "pts+reb": -0.06,
@@ -71,11 +87,12 @@ def num(x):
     return str(int(x)) if float(x) == int(x) else str(float(x))
 
 
-def app_fairs(url, max_age_s=1200):
-    """{ "nba|player|stat|line": { "over": p, "under": p } } off the app's Live FVs; {} where it can't be read."""
+def app_fairs(url, sport="nba", max_age_s=1200):
+    """{ "nba|player|stat|line": { "over": p, "under": p } } off the app's Live FVs ({ "cbb|o|<Novig outcome>": { "x": p } }
+    for a game's line); {} where it can't be read."""
     if not url:
         return {}, "no --app"
-    req = urllib.request.Request(url.rstrip("/") + "/api/nba/live-fv?sport=nba", headers={"Accept": "application/json"})
+    req = urllib.request.Request(url.rstrip("/") + f"/api/nba/live-fv?sport={sport}", headers={"Accept": "application/json"})
     if os.environ.get("PAPER_READ_KEY"):
         req.add_header("x-paper-key", os.environ["PAPER_READ_KEY"])
     try:
@@ -86,7 +103,7 @@ def app_fairs(url, max_age_s=1200):
     out, now = {}, float(d.get("now") or time.time())
     for L in d.get("legs") or []:
         p, at = L.get("p"), L.get("read") or L.get("at")
-        if not L.get("live") or not isinstance(p, (int, float)) or not 0 < p < 1 or L.get("side") not in ("over", "under"):
+        if not L.get("live") or not isinstance(p, (int, float)) or not 0 < p < 1 or L.get("side") not in ("over", "under", "x"):
             continue
         if at and now - float(at) > max_age_s:
             continue
@@ -99,11 +116,11 @@ def pair_rs():
     logs = json.load(open(os.path.join(DATA, "nba_teammate_logs.json")))
     cor = json.load(open(os.path.join(DATA, "nba_teammate_correlations.json")))
     who = {novig.norm(p["name"]): (str(p["id"]), p["team"]) for p in logs["players"]}
-    rs = {(str(p["a"]), str(p["b"]), p["x"], p["y"]): (float(p["rs"]), int(p["n"])) for p in cor["pairs"]}
+    rs = {(str(p["a"]), str(p["b"]), p["x"], p["y"]): (float(p["rs"]), int(p["n"]), float(p.get("r") or 0)) for p in cor["pairs"]}
     return who, rs, cor.get("prior") or {}
 
 
-def app_pairs(url, days=2):
+def app_pairs(url, days=2, lg="nba"):
     """{ frozenset of two (norm name, stat) }: every two players' two stats the app priced an NBA slip of in the last days."""
     if not url:
         return set()
@@ -120,7 +137,7 @@ def app_pairs(url, days=2):
     for x in slips:
         names = str(x.get("player") or "").split(" + ")
         legs = x.get("legs") or []
-        if x.get("lg") == "nba" and len(names) == 2 and len(legs) == 2:
+        if x.get("lg") == lg and len(names) == 2 and len(legs) == 2:
             out.add(frozenset((novig.norm(n), str(L.get("stat"))) for n, L in zip(names, legs)))
     return out
 
@@ -150,11 +167,11 @@ def app_builds(rows):
     return on
 
 
-def legs_of(markets, fairs, who, a):
+def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
     """{ (event, team): { player: [leg, ...] } }: each player's a.lines lines a stat nearest even money, both sides."""
     rows = {}
     for m in markets:
-        if novig.STAT.get(m.get("marketType")) not in STATS or m.get("status") != "OPEN":
+        if novig.STAT.get(m.get("marketType")) not in stats or m.get("status") != "OPEN":
             continue
         name = novig.player_name(m)
         me = who.get(novig.norm(name))
@@ -166,9 +183,11 @@ def legs_of(markets, fairs, who, a):
             continue
         if "over" not in q["ids"] or "under" not in q["ids"]:
             continue
-        app = fairs.get(f"nba|{app_key(name)}|{q['stat']}|{num(q['line'])}") or {}
-        if app.get("over") and app.get("under"):
-            fo, fu, src = app["over"], app["under"], "app"
+        app = fairs.get(f"{sport}|{app_key(name)}|{q['stat']}|{num(q['line'])}") or {}
+        if app.get("over") or app.get("under"):
+            # (the app lists the side its slips are on; a side it doesn't list is one less the other)
+            fo = app.get("over") or 1 - app["under"]
+            fu, src = app.get("under") or 1 - fo, "app"
         elif q["fo"] is not None and q["spread"] is not None and q["spread"] <= a.max_spread:
             fo, fu, src = q["fo"], q["fu"], "nv"
         else:
@@ -198,7 +217,11 @@ def candidates(rows, rs, prior, a, asked=frozenset()):
                             a.skipped += 1
                             continue
                         got = rs.get((ia, ib, A["stat"], B["stat"]))
-                        r, n = got if got else (float(prior.get(f"{A['stat']}+{B['stat']}", 0.0)), 0)
+                        p0 = float(prior.get(f"{A['stat']}+{B['stat']}", 0.0))
+                        r, n = got[:2] if got else (p0, 0)
+                        # why this r, for the readback (Max, 12-17: "what correlation did you use that? and reason?")
+                        why = (f"their own: {n} games together read {got[2]:+.2f}, held toward the league's {p0:+.2f}" if got else
+                               f"the league's r for a teammate's {NAMES[A['stat']]} with another's {NAMES[B['stat']]}: under 10 games together")
                         nr = NOVIG_R.get("+".join(sorted((A["stat"], B["stat"]))), 0.0)
                         for sa, sb in (("over", "over"), ("under", "under"), ("over", "under"), ("under", "over")):
                             pa, pb = A["fo" if sa == "over" else "fu"], B["fo" if sb == "over" else "fu"]
@@ -208,15 +231,400 @@ def candidates(rows, rs, prior, a, asked=frozenset()):
                             pred = j * novig.slip_multiplier(guess) - 1
                             if pred * 100 < a.min_pred:
                                 continue
-                            out.append({"team": team, "event": event, "starts": A["starts"], "a": na, "b": nb, "r": way * r, "n": n, "j": j,
-                                        "pred": pred, "legs": [(na, A, sa, pa), (nb, B, sb, pb)]})
+                            out.append({"team": team, "event": event, "starts": A["starts"], "r": way * r, "n": n, "j": j, "pred": pred,
+                                        "why": why, "legs": [leg(na, A, sa, pa), leg(nb, B, sb, pb)]})
     out.sort(key=lambda c: -c["pred"])
     return out
 
 
-def word(name, L, side):
-    # the player's whole name (Max, 12-17: "always add last full player names"): two Johnsons on one team read as one
-    return f"{name} {'O' if side == 'over' else 'U'}{num(L['line'])} {NAMES[L['stat']]}"
+def leg(name, L, side, p):
+    """A slip's leg as the table and the file carry it. text: the player's whole name (Max, 12-17: "always add last
+    full player names"): two Johnsons on one team read as one."""
+    return {"who": name, "stat": L["stat"], "line": L["line"], "side": side, "p": p, "src": L["src"], "id": L["ids"][side],
+            "text": f"{name} {'O' if side == 'over' else 'U'}{num(L['line'])} {NAMES[L['stat']]}"}
+
+
+def label(c):
+    return " · ".join(L["text"] for L in c["legs"])
+
+
+def implied_r(q, pa, pb):
+    """The r at which the copula gives Novig's price q for legs at pa and pb: Novig's own r, its hold inside it."""
+    lo, hi = -0.99, 0.99
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if sgp.joint(m, pa, pb) < q:
+            lo = m
+        else:
+            hi = m
+    return (lo + hi) / 2
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# College basketball (--league cbb; Max, 12-17: "do CBB here as well. dont do builds form app, jsut here"). Novig
+# lists no college player props, only a game's lines, so a slip is two of one game's lines: its spread, total,
+# moneyline, each team's total, and the first half's spread, total and each team's total. The app's CBB board asks
+# 41 shapes of those (the keys of public/data/cbb_line_correlations.json "shapes"); this asks every other pair, each
+# way round. The first half's moneyline is left out (a tied half voids it on Novig: scan.void_fold's job).
+# r is measured here the way the app's is (scripts/cbb_line_correlations.py): on every game of
+# public/data/cbb_game_lines.json against its closing lines, the two legs' hit record turned into the copula's r,
+# all games and by size of spread (a band's r held toward the all-games r by CBB_K games).
+CBB_TYPES = "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,TEAM_TOTAL_1H"
+CBB_BANDS = ((0, 6), (6, 12), (12, 20), (20, 99))
+CBB_K = 3000
+# group -> (the side that is its base, the other side); a pair's r is the two bases', its sign turned once a side
+CBB_SIDES = {"cover": ("fav_cover", "dog_cover"), "tot": ("over", "under"), "ml": ("fav_ml", "dog_ml"),
+             "fav_tt": ("fav_tt_over", "fav_tt_under"), "dog_tt": ("dog_tt_over", "dog_tt_under"),
+             "h1cover": ("fav_1h_cover", "dog_1h_cover"), "h1tot": ("1h_over", "1h_under"),
+             "fav_h1tt": ("fav_1h_tt_over", "fav_1h_tt_under"), "dog_h1tt": ("dog_1h_tt_over", "dog_1h_tt_under")}
+# Novig's own r for two groups' bases, where a probe measured it (filled from a run's --json "novig_r"); a pair not
+# here is guessed at our r, so its asks are ordered by nothing and come after the ones that are.
+NOVIG_R_CBB = {}
+
+
+def cbb_rs(path=None):
+    """{ (group a, group b): [r in each of CBB_BANDS], and ("all", a, b): (r, n) } off the games on disk."""
+    d = json.load(open(path or os.path.join(DATA, "cbb_game_lines.json")))
+    cor = json.load(open(os.path.join(DATA, "cbb_line_correlations.json")))
+    slope, share = float(cor.get("first_half_slope") or 0.546), float(cor.get("first_half_share") or 0.471)
+    hits = []   # (size of spread, { group: True / False / None (a push) })
+    for g in d["games"]:
+        try:
+            hs, as_, h1, a1, sp, tot = (float(x) for x in g[2:8])
+        except (TypeError, ValueError):
+            continue
+        if sp == 0:
+            continue
+        s = abs(sp)
+        f, dg, f1, d1 = (hs, as_, h1, a1) if sp < 0 else (as_, hs, a1, h1)
+        s1, t1 = s * slope, tot * share
+        cmpv = lambda v, line: None if v == line else v > line   # noqa: E731
+        hits.append((s, {"cover": cmpv(f - dg, s), "tot": cmpv(f + dg, tot), "ml": cmpv(f - dg, 0),
+                         "fav_tt": cmpv(f, (tot + s) / 2), "dog_tt": cmpv(dg, (tot - s) / 2),
+                         "h1cover": cmpv(f1 - d1, s1), "h1tot": cmpv(f1 + d1, t1),
+                         "fav_h1tt": cmpv(f1, (t1 + s1) / 2), "dog_h1tt": cmpv(d1, (t1 - s1) / 2)}))
+
+    def r_of(rows, x, y):
+        ok = [(h[x], h[y]) for _, h in rows if h[x] is not None and h[y] is not None]
+        n = len(ok)
+        if n < 200:
+            return None, n
+        pa, pb, both = sum(u for u, _ in ok) / n, sum(v for _, v in ok) / n, sum(u and v for u, v in ok) / n
+        if not (0.02 < pa < 0.98 and 0.02 < pb < 0.98):
+            return None, n
+        return implied_r(both, pa, pb), n
+
+    out, gs = {}, list(CBB_SIDES)
+    for i, x in enumerate(gs):
+        for y in gs[i + 1:]:
+            ra, na = r_of(hits, x, y)
+            if ra is None:
+                continue
+            out[("all", x, y)] = (ra, na)
+            band = []
+            for lo, hi in CBB_BANDS:
+                rb, nb = r_of([h for h in hits if lo <= h[0] < hi], x, y)
+                band.append(ra if rb is None else (nb * rb + CBB_K * ra) / (nb + CBB_K))
+            out[(x, y)] = band
+    return out
+
+
+def cbb_app_shapes():
+    """The pairs the app's CBB board asks: { frozenset of two sides' names }."""
+    cor = json.load(open(os.path.join(DATA, "cbb_line_correlations.json")))
+    return {frozenset(k.split("+")) for k in (cor.get("shapes") or {}) if len(set(k.split("+"))) == 2}
+
+
+def cbb_two_way(m, fairs, a):
+    """[(outcome, fair, src), (outcome, fair, src)] for a two-outcome line, or None: the app's fair where it lists
+    both sides, else Novig's own book where it is no wider than --max-spread, each side devigged worst case."""
+    o = m.get("outcomes") or []
+    if len(o) != 2:
+        return None
+    app = [(fairs.get(f"cbb|o|{x.get('outcomeId')}") or {}).get("x") for x in o]
+    if all(app):
+        return [(o[0], app[0], "app"), (o[1], app[1], "app")]
+    try:
+        b0, b1 = float(o[0]["bid"]["price"]), float(o[1]["bid"]["price"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not 0 < b0 < 1 - b1 < 1 or (1 - b1) - b0 > a.max_spread:
+        return None
+    p0, p1 = sgp.devig_worst(1 - b1, 1 - b0)
+    return [(o[0], p0, "nv"), (o[1], p1, "nv")]
+
+
+def cbb_games(markets, fairs, a):
+    """[{ game, starts, spread, legs: { group: [side leg, other side leg] } }]: each group's line nearest even money."""
+    by = {}
+    for m in markets:
+        by.setdefault(m["eventId"], []).append(m)
+    out = []
+    for ms in by.values():
+        name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
+        if not name:
+            continue
+        sub = {}   # Novig's subject id -> the team's short name, as the spread and moneyline spell it (scan.cfb_candidates)
+        for m in ms:
+            if m["marketType"] in ("MONEY", "SPREAD"):
+                for o in m["outcomes"]:
+                    sub[o.get("subjectId")] = o["name"] if m["marketType"] == "MONEY" else o["name"].rpartition(" ")[0]
+        full = {m["outcomes"][0].get("subjectId"): m["description"].rsplit(" ", 2)[0] for m in ms if m["marketType"] == "TEAM_TOTAL"}
+        nm = {t: full.get(i, t) for i, t in sub.items()}   # the team's whole name where a team total gives it
+        rungs = {}   # group -> [(|fair - 0.5|, [leg, leg])]
+        # the favourite: the side giving points on the full-game spread nearest even money
+        sps = [t for m in ms if m["marketType"] == "SPREAD" for t in [cbb_two_way(m, fairs, a)] if t]
+        if not sps:
+            continue
+        t0 = min(sps, key=lambda t: abs(t[0][1] - 0.5))
+        tm0, _, ln0 = t0[0][0]["name"].rpartition(" ")
+        tm1 = t0[1][0]["name"].rpartition(" ")[0]
+        fav, dog, spread = (tm0, tm1, abs(float(ln0))) if float(ln0) < 0 else (tm1, tm0, abs(float(ln0)))
+        for m in ms:
+            typ = m["marketType"]
+            if typ not in CBB_TYPES.split(","):
+                continue
+            t = cbb_two_way(m, fairs, a)
+            if not t or not all(a.leg_lo <= p <= a.leg_hi for _, p, _ in t):
+                continue
+            half, pre = typ.endswith("_1H"), "1H " if typ.endswith("_1H") else ""
+            legs = []
+            for i, (o, p, src) in enumerate(t):
+                L = {"id": o["outcomeId"], "p": p, "src": src, "line": float(m["strike"]), "who": ""}
+                if typ == "MONEY":
+                    if o["name"] not in (fav, dog):
+                        break
+                    L.update(group="ml", side="fav_ml" if o["name"] == fav else "dog_ml", text=f"{nm.get(o['name'], o['name'])} ML")
+                elif typ in ("SPREAD", "SPREAD_1H"):
+                    tm, _, ln = o["name"].rpartition(" ")
+                    if tm not in (fav, dog):
+                        break
+                    g = "h1cover" if half else "cover"
+                    L.update(group=g, line=float(ln), side=CBB_SIDES[g][0 if tm == fav else 1], text=f"{pre}{nm.get(tm, tm)} {ln}")
+                elif typ in ("TOTAL", "TOTAL_1H"):
+                    g = "h1tot" if half else "tot"
+                    L.update(group=g, side=CBB_SIDES[g][i], text=f"{pre}{'Over' if i == 0 else 'Under'} {L['line']:g}")
+                else:
+                    tm = sub.get(o.get("subjectId"))
+                    if tm not in (fav, dog):
+                        break
+                    g = ("fav" if tm == fav else "dog") + ("_h1tt" if half else "_tt")
+                    L.update(group=g, side=CBB_SIDES[g][i], text=f"{pre}{nm.get(tm, tm)} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
+                L["stat"] = L["side"]
+                legs.append(L)
+            if len(legs) == 2:
+                rungs.setdefault(legs[0]["group"], []).append((abs(legs[0]["p"] - 0.5), legs))
+        if len(rungs) < 2:
+            continue
+        out.append({"game": name, "starts": ms[0].get("startsTs"), "spread": spread,
+                    "legs": {g: [L for _, pair in sorted(v, key=lambda x: x[0])[:a.lines] for L in pair] for g, v in rungs.items()}})
+    return out
+
+
+def cbb_candidates(games, rs, a):
+    app = set() if getattr(a, "with_app", False) else cbb_app_shapes()
+    out, a.skipped = [], 0
+    for G in games:
+        band = next((i for i, (lo, hi) in enumerate(CBB_BANDS) if lo <= G["spread"] < hi), len(CBB_BANDS) - 1)
+        gs = [g for g in CBB_SIDES if g in G["legs"]]
+        for i, x in enumerate(gs):
+            for y in gs[i + 1:]:
+                if (x, y) not in rs:
+                    continue
+                r0, n = rs[(x, y)][band], rs[("all", x, y)][1]
+                if abs(r0) >= a.max_r:   # one leg all but decides the other (a moneyline and its spread): not a slip
+                    continue
+                nr0 = NOVIG_R_CBB.get(f"{x}+{y}")
+                for A in G["legs"][x]:
+                    for B in G["legs"][y]:
+                        if frozenset((A["side"], B["side"])) in app:
+                            a.skipped += 1
+                            continue
+                        way = (1 if A["side"] == CBB_SIDES[x][0] else -1) * (1 if B["side"] == CBB_SIDES[y][0] else -1)
+                        j = sgp.joint(way * r0, A["p"], B["p"])
+                        if not 0.02 < j < 0.9:
+                            continue
+                        guess = min(0.99, max(0.01, sgp.joint(way * nr0, A["p"], B["p"]) if nr0 is not None else j * 1.02))
+                        pred = j * novig.slip_multiplier(guess) - 1
+                        if pred * 100 < a.min_pred:
+                            continue
+                        out.append({"game": G["game"], "starts": G["starts"], "shape": f"{A['side']}+{B['side']}", "known": nr0 is not None,
+                                    "r": way * r0, "n": n, "j": j, "pred": pred, "legs": [dict(A), dict(B)],
+                                    "why": f"measured: {n:,} college games against their closing lines, games with a {CBB_BANDS[band][0]} to "
+                                           f"{CBB_BANDS[band][1]} point spread held toward all games"})
+    out.sort(key=lambda c: (not c["known"], -c["pred"]))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# NFL and NHL (--league nfl, nhl; Max, 12-17: "add nfl as well, and nhl."): two teammates, any two stats, all four
+# ways, as the NBA's. r comes off the game logs here, since the app's files hold only the pairs its builds ask:
+#   the pair's own: the games both played for one team, each leg hit or missed at tonight's line, as the copula's r;
+#   a prior: every two current teammates in the league with LOG_MIN games together, by their positions and the two
+#     stats, each leg hit or missed at the player's own median, pooled into one r;
+#   the pair's own held toward the prior by LOG_K games (150, the NBA file's k: an NFL pair has 30 games at most, so it is mostly the prior).
+# Left to the app: NFL, a QB with a teammate where the stacks file has the two stats' row (QB stacks), and two
+# non-QB teammates' Over + Over on the stats Teammates asks (scan.NFL_MATE_STATS); NHL, Over + Over for two skaters
+# the teammates file gives r 0.20 or better, their own 0.25, half their 5-on-5 minutes on one line (rules.py
+# mate_r, nhl_own, line_share); and with --app any two players' two stats the app priced in two days.
+LOG_MIN, LOG_K = 8, 150
+# NHL: no shots on goal. On 12-17 Novig's price for a shots leg with any teammate's leg implied an r of +0.3 to +0.99
+# whichever way the two were picked (119 quotes, none within 9% of fair): its hold on those, not a view.
+LOG_STATS = {"nfl": ("rec", "yds", "td", "car", "ryds", "rry", "att", "cmp", "pyds", "ptd", "int"), "nhl": ("g", "ast", "pts", "blk")}
+LOG_LEAGUE = {"nfl": "NFL", "nhl": "NHL"}
+
+
+def sport_logs(league):
+    """{ id: { name, team, grp, games: { game key: { stat: value } } } }: a game key is the same for two players
+    only where they played that game for one team."""
+    out = {}
+    if league == "nfl":
+        d = json.load(open(os.path.join(DATA, "nfl_correlations.json")))
+        for p in d["players"]:
+            games = p.get("games")
+            games = json.loads(games) if isinstance(games, str) else games or []
+            by = {}
+            for g in games:
+                v = {k: float(g[k]) for k in ("rec", "yds", "td", "car", "ryds", "att", "cmp", "pyds", "ptd", "int") if isinstance(g.get(k), (int, float))}
+                if "ryds" in v and "yds" in v:
+                    v["rry"] = v["ryds"] + v["yds"]
+                by[(g.get("s"), g.get("wk"), g.get("opp"))] = v
+            out[str(p["athlete_id"])] = {"name": p["name"], "team": p["team_abbr"], "grp": p["group"], "games": by}
+    else:
+        d = json.load(open(os.path.join(DATA, "nhl_game_logs.json")))
+        cur = {p["key"]: p for p in json.load(open(os.path.join(DATA, "nhl_correlations.json")))["players"]}
+        for key, p in d["players"].items():
+            c = cur.get(key)
+            if not c:
+                continue
+            by = {(g[0], g[1]): {"g": float(g[2]), "ast": float(g[3]), "pts": float(g[2] + g[3]), "sog": float(g[4]), "blk": float(g[5])}
+                  for g in p["games"] if len(g) >= 7 and g[6] >= 600}   # 10+ minutes, as the app's files count a game
+            out[key] = {"name": c["name"], "team": c["team_abbr"], "grp": c["grp"], "games": by}
+    return out
+
+
+def _two_by_two(rows):
+    """The copula's r of [(hit a, hit b)], or None where a leg nearly always or never hits."""
+    n = len(rows)
+    if not n:
+        return None
+    pa, pb, both = sum(u for u, _ in rows) / n, sum(v for _, v in rows) / n, sum(u and v for u, v in rows) / n
+    if not (0.03 < pa < 0.97 and 0.03 < pb < 0.97):
+        return None
+    return implied_r(both, pa, pb)
+
+
+def log_priors(players, stats):
+    """{ (grp a, grp b, stat x, stat y): (r, games) } pooled over every two current teammates with LOG_MIN games together."""
+    import statistics
+    teams = {}
+    for pid, p in players.items():
+        teams.setdefault(p["team"], []).append(pid)
+    med = {pid: {s: statistics.median(v) for s in stats for v in [[g[s] for g in p["games"].values() if s in g]] if len(v) >= LOG_MIN}
+           for pid, p in players.items()}
+    pool = {}
+    for ids in teams.values():
+        for i, ia in enumerate(ids):
+            for ib in ids[i + 1:]:
+                A, B = players[ia], players[ib]
+                shared = [k for k in A["games"] if k in B["games"]]
+                if len(shared) < LOG_MIN:
+                    continue
+                for x, mx in med[ia].items():
+                    for y, my in med[ib].items():
+                        rows = [(A["games"][k][x] > mx, B["games"][k][y] > my) for k in shared if x in A["games"][k] and y in B["games"][k]]
+                        pool.setdefault((A["grp"], B["grp"], x, y), []).extend(rows)
+                        pool.setdefault((B["grp"], A["grp"], y, x), []).extend((v, u) for u, v in rows)
+    out = {}
+    for k, rows in pool.items():
+        r = _two_by_two(rows) if len(rows) >= 300 else None
+        if r is not None:
+            out[k] = (r, len(rows))
+    return out
+
+
+def log_r(players, prior, ia, A, ib, B):
+    """(r, games together, why) for teammates ia's leg A and ib's leg B, both as Overs; None with nothing to go on."""
+    pa, pb = players[ia], players[ib]
+    pr = prior.get((pa["grp"], pb["grp"], A["stat"], B["stat"]))
+    rows = [(ga[A["stat"]] > A["line"], gb[B["stat"]] > B["line"]) for k, ga in pa["games"].items() for gb in [pb["games"].get(k)]
+            if gb and A["stat"] in ga and B["stat"] in gb]
+    own = _two_by_two(rows) if len(rows) >= LOG_MIN else None
+    if pr is None and own is None:
+        return None
+    p0 = pr[0] if pr else 0.0
+    what = f"a {pa['grp']}'s {NAMES[A['stat']]} with a teammate {pb['grp']}'s {NAMES[B['stat']]}"
+    if own is None:
+        return p0, 0, f"the league's r for {what} ({pr[1]:,} games of such pairs): under {LOG_MIN} games together"
+    return ((len(rows) * own + LOG_K * p0) / (len(rows) + LOG_K), len(rows),
+            f"their own: {len(rows)} games together read {own:+.2f} at these lines, held toward the league's {p0:+.2f} for {what}")
+
+
+def log_app(league, players):
+    """on(ia, A, ib, B, side a, side b) -> True where the app's own builds ask this slip."""
+    if league == "nfl":
+        try:
+            stack = {(e["qb"], e["stat"]) for e in json.load(open(os.path.join(DATA, "nfl_stack_correlations.json"))).get("stack") or []}
+        except (OSError, ValueError):
+            stack = set()
+        mates = {"RR": {("yds", "yds"), ("rec", "rec"), ("td", "td")}, "BR": {("ryds", "yds"), ("td", "td")},
+                 "RB": {("yds", "ryds"), ("td", "td")}, "BB": {("ryds", "ryds"), ("td", "td")}}   # scan.NFL_MATE_STATS
+        kind = lambda g: "R" if g in ("WR", "TE") else "B" if g == "RB" else "Q"   # noqa: E731
+
+        def on(ia, A, ib, B, sa, sb):
+            ka, kb = kind(players[ia]["grp"]), kind(players[ib]["grp"])
+            if ka == "Q" or kb == "Q":
+                q, o = (A, B) if ka == "Q" else (B, A)
+                return (q["stat"], o["stat"]) in stack
+            return sa == sb == "over" and (A["stat"], B["stat"]) in mates.get(ka + kb, ())
+        return on
+    try:
+        M = json.load(open(os.path.join(DATA, "nhl_teammate_correlations.json"))).get("pairs") or {}
+    except (OSError, ValueError):
+        M = {}
+
+    def on(ia, A, ib, B, sa, sb):
+        if not sa == sb == "over":
+            return False
+        for a_, b_, x, y in ((ia, ib, A, B), (ib, ia, B, A)):
+            e = M.get(f"{a_}>{b_}") or {}
+            v = (e.get(f"{x['stat']}_{y['stat']}") or {}).get(f"{num(x['line'])}|{num(y['line'])}")
+            if v and v[0] >= 0.20 and v[1] >= 0.25 and (e.get("line") or [0, 0])[1] >= 0.5:
+                return True
+        return False
+    return on
+
+
+def log_candidates(rows, players, prior, a, asked=frozenset()):
+    on = (lambda *x: False) if a.with_app else log_app(a.league, players)
+    out, a.skipped = [], 0
+    for (event, team), ps in rows.items():
+        ps = sorted(ps.items())
+        for i, ((na, ia), la) in enumerate(ps):
+            for (nb, ib), lb in ps[i + 1:]:
+                for A in la:
+                    for B in lb:
+                        got = log_r(players, prior, ia, A, ib, B)
+                        if got is None:
+                            continue
+                        r, n, why = got
+                        hist = not a.with_app and frozenset(((novig.norm(na), A["stat"]), (novig.norm(nb), B["stat"]))) in asked
+                        for sa, sb in (("over", "over"), ("under", "under"), ("over", "under"), ("under", "over")):
+                            if hist or on(ia, A, ib, B, sa, sb):
+                                a.skipped += 1
+                                continue
+                            pa, pb = A["fo" if sa == "over" else "fu"], B["fo" if sb == "over" else "fu"]
+                            way = 1 if sa == sb else -1
+                            j = sgp.joint(way * r, pa, pb)
+                            if not 0.02 < j < 0.9:
+                                continue
+                            pred = j * novig.slip_multiplier(min(0.99, pa * pb)) - 1   # Novig's price guessed at r 0
+                            if pred * 100 < a.min_pred:
+                                continue
+                            out.append({"team": team, "event": event, "starts": A["starts"], "r": way * r, "n": n, "j": j, "pred": pred,
+                                        "why": why, "legs": [leg(na, A, sa, pa), leg(nb, B, sb, pb)]})
+    out.sort(key=lambda c: -c["pred"])
+    return out
 
 
 def american(x):
@@ -225,12 +633,16 @@ def american(x):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--league", default="nba", choices=("nba", "cbb", "nfl", "nhl"),
+                    help="nba, nfl, nhl: two teammates' props. cbb: two of a game's lines")
+    ap.add_argument("--max-r", type=float, default=0.9, help="cbb: leave out a pair whose |r| is this or more (0.9)")
+    ap.add_argument("--probe", action="store_true", help="ask in no order (a sample of every shape), to measure Novig's own r")
     ap.add_argument("--app", default=os.environ.get("WIDE_APP_URL", ""), help="the app's address, for its Live FVs (else Novig's own books)")
     ap.add_argument("--lines", type=int, default=1, help="lines a player's stat, nearest even money first (1)")
     ap.add_argument("--leg-lo", type=float, default=0.25, help="a leg's Over is at least this likely (0.25)")
     ap.add_argument("--leg-hi", type=float, default=0.75, help="and at most this (0.75)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg the app doesn't list (0.05)")
-    ap.add_argument("--min-pred", type=float, default=-6.0, help="ask only slips at this EV%% or better on the guessed price (-6)")
+    ap.add_argument("--min-pred", type=float, default=None, help="ask only slips at this EV%% or better on the guessed price (nba -6, nfl and nhl -9, cbb -12)")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once (3; Novig's pace is kept by novig.gate)")
     ap.add_argument("--max", type=int, default=600, help="quotes at most (600: ten minutes)")
     ap.add_argument("--minutes", type=float, default=20.0, help="stop asking after this long (20)")
@@ -241,24 +653,43 @@ def main():
     ap.add_argument("--dry", action="store_true", help="list what would be asked and stop: no quote")
     a = ap.parse_args()
 
-    fairs, why = app_fairs(a.app)
-    who, rs, prior = pair_rs()
-    markets = novig.fetch("NBA", STATS)
-    rows = legs_of(markets, fairs, who, a)
-    cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app))
-    # the game a row is in (Max, 12-17: "can you list the game this is?"): the two teams with legs in its event
-    games = {}
-    for event, team in rows:
-        games.setdefault(event, set()).add(team)
-    for c in cands:
-        c["game"] = " vs ".join([c["team"]] + sorted(games[c["event"]] - {c["team"]}))
-    nlegs = sum(len(v) for t in rows.values() for v in t.values())
-    print(f"wide: {len(markets)} Novig markets, {len(fairs)} legs off the app's Live FVs{' (' + why + ')' if why else ''}, "
-          f"{nlegs} legs kept on {len(rows)} teams, {len(cands)} slips at {a.min_pred:g}%+ on the guessed price, "
-          f"{a.skipped} pairs left to the app's builds", file=sys.stderr)
+    if a.min_pred is None:
+        a.min_pred = -100.0 if a.probe else {"nba": -6.0, "cbb": -12.0}.get(a.league, -9.0)
+    fairs, why = app_fairs(a.app, a.league)
+    if a.league == "cbb":
+        markets = novig.catalog({"league": "NCAAB", "eventStatus": "OPEN_PREGAME", "marketType": CBB_TYPES})
+        games = cbb_games(markets, fairs, a)
+        cands = cbb_candidates(games, cbb_rs(), a)
+        nlegs, where = sum(len(v) for G in games for v in G["legs"].values()), f"{len(games)} games"
+    else:
+        if a.league == "nba":
+            who, rs, prior = pair_rs()
+            markets = novig.fetch("NBA", STATS)
+            rows = legs_of(markets, fairs, who, a)
+            cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app))
+        else:
+            players = sport_logs(a.league)
+            who = {novig.norm(p["name"]): (pid, p["team"]) for pid, p in players.items()}
+            markets = novig.fetch(LOG_LEAGUE[a.league], LOG_STATS[a.league])
+            rows = legs_of(markets, fairs, who, a, LOG_STATS[a.league], a.league)
+            cands = log_candidates(rows, players, log_priors(players, LOG_STATS[a.league]), a,
+                                   set() if a.with_app else app_pairs(a.app, lg=a.league))
+        # the game a row is in (Max, 12-17: "can you list the game this is?"): the two teams with legs in its event
+        games = {}
+        for event, team in rows:
+            games.setdefault(event, set()).add(team)
+        for c in cands:
+            c["game"] = " vs ".join([c["team"]] + sorted(games[c["event"]] - {c["team"]}))
+        nlegs, where = sum(len(v) for t in rows.values() for v in t.values()), f"{len(rows)} teams"
+    if a.probe:
+        import random
+        random.Random(7).shuffle(cands)
+    print(f"wide {a.league}: {len(markets)} Novig markets, {len(fairs)} legs off the app's Live FVs{' (' + why + ')' if why else ''}, "
+          f"{nlegs} legs kept on {where}, {len(cands)} slips at {a.min_pred:g}%+ on the guessed price, "
+          f"{a.skipped} left to the app's builds", file=sys.stderr)
     if a.dry:
         for c in cands[:40]:
-            print(f"{c['pred'] * 100:+5.1f}%  r {c['r']:+.3f} n {c['n']:2d}  {c['game']}  {' · '.join(word(n, L, s) for n, L, s, _ in c['legs'])}")
+            print(f"{c['pred'] * 100:+5.1f}%  r {c['r']:+.3f} n {c['n']:5d}  {c['game']}  {label(c)}")
         return
     from concurrent.futures import ThreadPoolExecutor
     done, t0 = [], time.time()
@@ -266,7 +697,7 @@ def main():
     def ask(c):
         if time.time() - t0 > a.minutes * 60:
             return c, None, "out of time"
-        return (c,) + tuple(novig.parlay([L["ids"][s] for _, L, s, _ in c["legs"]]))
+        return (c,) + tuple(novig.parlay([L["id"] for L in c["legs"]]))
 
     asked = 0
     with ThreadPoolExecutor(max(1, a.workers)) as pool:
@@ -280,6 +711,7 @@ def main():
             continue
         x = novig.slip_multiplier(price)
         c["x"], c["q"], c["ev"] = x, price, c["j"] * x - 1
+        c["nr"] = implied_r(price, c["legs"][0]["p"], c["legs"][1]["p"])
         b = x - 1
         c["qk"] = max(0.0, (c["j"] * b - (1 - c["j"])) / b) * 0.25 * 100   # units, as scan.py's rows
         c["at"] = time.time()
@@ -288,24 +720,25 @@ def main():
     errs = sum(1 for c in cands if c.get("err"))
     print(f"wide: asked {asked} in {time.time() - t0:.0f}s, {len(done)} priced, {errs} refused, {len(cands) - asked} not asked", file=sys.stderr)
     if a.json:
-        keep = [{"team": c["team"], "game": c["game"], "starts": c["starts"], "label": " · ".join(word(n, L, s) for n, L, s, _ in c["legs"]),
-                 "players": [c["a"], c["b"]], "r": c["r"], "n": c["n"], "j": round(c["j"], 4), "x": round(c["x"], 4), "ev": round(c["ev"], 4),
+        keep = [{"league": a.league, "game": c["game"], "starts": c["starts"], "label": label(c), "shape": c.get("shape"),
+                 "r": c["r"], "n": c["n"], "why": c.get("why"), "novig_r": round(c["nr"], 3), "j": round(c["j"], 4), "x": round(c["x"], 4), "ev": round(c["ev"], 4),
                  "pred": round(c["pred"], 4), "qk": round(c["qk"], 2), "at": c["at"],
-                 "legs": [{"player": n, "stat": L["stat"], "line": L["line"], "side": s, "p": round(p, 4), "src": L["src"], "id": L["ids"][s]}
-                          for n, L, s, p in c["legs"]]} for c in done]
+                 "legs": [dict(L, p=round(L["p"], 4)) for L in c["legs"]]} for c in done]
         with open(a.json, "w") as f:
             json.dump({"at": time.time(), "asked": asked, "slips": keep}, f)
     hits = [c for c in done if c["ev"] * 100 >= a.min_ev]
     if not hits:
         print(f"No slip at {a.min_ev:g}% EV or better ({len(done)} priced).")
         return
-    print("| EV | Slip | Game | Novig | Fair | r (games) | QK $ | Fair from |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    # Our r, Novig's (the r its price implies) and why ours is what it is: a play is the gap between the two
+    print("| EV | Slip | Game | Novig | Fair | Our r | Novig's r | Why our r | QK $ | Fair from |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for c in hits:
-        src = "app" if all(L["src"] == "app" for _, L, _, _ in c["legs"]) else "nv" if all(L["src"] == "nv" for _, L, _, _ in c["legs"]) else "app + nv"
-        legs = " · ".join(f"{word(n, L, s)} ({p * 100:.0f}%)" for n, L, s, p in c["legs"])
+        srcs = {L["src"] for L in c["legs"]}
+        src = "app" if srcs == {"app"} else "nv" if srcs == {"nv"} else "app + nv"
+        legs = " · ".join(f"{L['text']} ({L['p'] * 100:.0f}%)" for L in c["legs"])
         print(f"| {c['ev'] * 100:+.1f}% | {legs} | {c['game']} | {american(c['x'])} | {american(1 / c['j'])} | "
-              f"{c['r']:+.2f} ({c['n'] or 'prior'}) | ${c['qk'] * a.unit:,.0f} | {src} |")
+              f"{c['r']:+.2f} | {c['nr']:+.2f} | {c.get('why') or ''} | ${c['qk'] * a.unit:,.0f} | {src} |")
 
 
 if __name__ == "__main__":
