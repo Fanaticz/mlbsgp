@@ -208,7 +208,7 @@ ok("ex" not in cg[4] and cg[4]["p"] == base[4]["p"], "a first-half total no exch
 Lc = scan.ex_leg({}, cg[1], 1)
 ok(near(scan.ex_p(Lc, base[1], 1), f[0]), "a ↻ reads the same books (ex_p)")
 import leg_refresh  # noqa: E402
-run = types.SimpleNamespace(max_spread=scan.NV_LINE["max"], outcome=lambda sport, oid: (cms[1], 1))   # the pass's limit on Novig's book, as the server runs both
+run = types.SimpleNamespace(books={}, lines_off=set(), max_spread=scan.NV_LINE["max"], outcome=lambda sport, oid: (cms[1], 1))   # the pass's limit on Novig's book, as the server runs both
 got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "ex": Lc["ex"], "kalshi": {"id": "KC-TT", "yes": True}}, run, 0.05)
 ok(got and near(got[0]["x"], f[0], 1e-5) and got[1] == "kalshi+polymarket", f"the refresh reads the same books as the pass: {got}")
 run.max_spread = 0.08   # (the checks below read Novig's 6c book alone)

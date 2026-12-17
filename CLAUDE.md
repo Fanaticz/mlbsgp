@@ -16,7 +16,10 @@ Fair value is the same idea everywhere:
   books count, the 5c rule, is still read off the top of the book), each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
   prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
   college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
-  (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
+  (Max, 12-9: "Only FV we use pinny for is soccer"), and a college basketball or football game line, where the
+  sportsbooks' no-vig price (through Pikkit) counts as one more book while no exchange book on the line is deep (Max, 12-17:
+  "for far our games, like CFB, its a good help for FV, where the liquidity might be low on PMs"; `book_fv.py`,
+  `book_util.line_fair`'s "books", `server.js nvBookFvWrite`; the leg's `fvb` says "books"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
   The sportsbooks' prices on a leg (FanDuel, DraftKings, Pinnacle ... through Pikkit) are SHOWN under it and never used
   (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used"): the server reads
   them ahead and writes them on the row it sends a page (`server.js nvLegNotes`, `L.sharp`; the line is
@@ -141,6 +144,10 @@ Feature switches are environment variables. With one unset, its feature is off a
   only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
   own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read
   for the NBA, NFL and NHL; each read is marked with its league.
+- `BOOK_FV=0` takes the sportsbooks' price out of a college game line's fair value (on unless 0; `BOOK_PRICES=0` does too).
+  The server writes `book_lines.json` once a minute: a college line a slip is on, by its Novig outcome, Pinnacle's and FanDuel's
+  no-vig price where either has it, else three books' average. `BOOK_FV_MAX_AGE_MIN` (90): how old the Pikkit read may be,
+  `BOOK_FV_NEAR_MIN` (30) inside 3 hours of the start. Not counted beside a deep exchange book, or 0.15 from the exchanges' fair.
 - `INJURY_REPORT=0`: ESPN's and the NBA's injury reports are not read (no player's rows hidden as out). For the checks, which set it: they need no network.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
@@ -224,6 +231,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `node scripts/px_pass_log_check.js` (a ProphetX pass's line in the server log), `python3 scripts/px_pace_check.py` (ProphetX's quote paced across a pass's workers after a 429, the next pass starting from it; about 40 s), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/feed_wait_check.py` (a pass waits for a feed still starting after a redeploy: `live_books.wait_live`), `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | The Bet button's early accept, `keepalive.py` (one connection a host; the books' answers asked gzipped) | `python3 scripts/bet_poll_check.py`, `python3 scripts/keepalive_gzip_check.py` |
+| The sportsbooks' price in a college game line's fair (`book_fv.py`, `book_util.line_fair`'s "books", `scan.two_way`'s `sb`, `leg_refresh.price_line`; `server.js nvBookFvWrite`, `nvBookFvOf`) | `python3 scripts/book_fv_check.py`, `node scripts/book_prices_check.js` (part 10: the file), `python3 scripts/builders_snapshot_check.py` |
 | A slip rule's value on any book (`rules.py`: the table every scanner's rule options default to) | `python3 scripts/rules_check.py` (each board's rule options against the values before the move; the UNEXPLAINED overrides listed) |
 | The one ranking and each book's budget (`book_util.rank_slips`, `take`, `rested`, `new_allowance`, `poly_new_allowance`, `TimeBox`; `rules.BUDGETS`) | `python3 scripts/slip_rank_check.py` |
 | College basketball's slips (the CBB boards' team totals, first half, moneyline; `builds.cfb_candidates` with sport "cbb", each book's `cbb_games`, `cbb_line_correlations.py`) | `python3 scripts/cbb_lines_check.py`, `python3 scripts/kalshi_curve_check.py` (Kalshi's college rungs Novig doesn't list, priced along the curve: `scan.curve_legs`, `scan_kalshi.college_again`), `python3 scripts/h1_ml_check.py` (a first-half moneyline with the game's: two-way and three-way), `python3 scripts/college_own_lines_check.py` (a line Novig doesn't list, off Kalshi's and Polymarket's own books: `scan.college_own_legs`) |

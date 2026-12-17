@@ -109,7 +109,9 @@ function hitsFirst(cards, lows, hits, slipsOf) {
 // just dont know if i want them used").
 // o: { name(L), the leg's words; fair(L), the html of its number in place of "fair -111" (My bets: its fair when bet →
 // now) }.
-const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle" };
+// "books": the sportsbooks' no-vig price counted in a college game line's fair where the exchanges are thin (Max, 12-17:
+// "for far our games, like CFB, its a good help for FV"; server.js nvBookFvWrite). No logo: the word "+books".
+const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle", books: "the sportsbooks (through Pikkit)" };
 function fvBooks(L) {
   const order = Object.keys(FVB_NAME);   // Novig first, as the venues are listed
   const b = Array.isArray(L.fvb) ? L.fvb.filter(x => FVB_NAME[x]).sort((x, y) => order.indexOf(x) - order.indexOf(y)) : [];
@@ -117,7 +119,7 @@ function fvBooks(L) {
   const names = b.map(x => FVB_NAME[x]);
   const tip = b.length > 1 ? `Fair value from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}: each book's own, vig out, weighed by its size over its width`
     : `Fair value from ${names[0]}'s ${b[0] === "pinnacle" ? "no-vig price" : "book alone: no other exchange has a tight book on this line"}`;
-  return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => window.bookLogo(x, "lgbki")).join("")}</span>`;
+  return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => (x === "books" ? '<small class="fvbsb">+books</small>' : window.bookLogo(x, "lgbki"))).join("")}</span>`;
 }
 // A leg's words where it has none of its own (L.text), the same on every tab and Compare (Max, 12-10, a phone's slip page
 // from Compare read "7+ PTS · 2+ TPM" and one from the Novig tab "PTS o7.5": "Why are these views different"): the way

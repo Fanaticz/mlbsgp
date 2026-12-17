@@ -280,6 +280,7 @@ def depth_fair(nv, ex, hold=None, thin_size=THIN):
     return fo, fu, width, src, [src]
 
 
+BOOKS_FAR = 0.15   # a "books" entry this far (in chance) from the exchanges' own fair is not counted: a wrong read
 CURVE_PT_W = 0.01   # each point a rung is from the main line widens the curve's book by this (a far rung leans on it less)
 
 
@@ -316,13 +317,22 @@ def line_fair(books, max_spread, ex_spread, names=None):
     A "curve" entry (curve_book: ("curve", fair, width, size)) is the game's main line moved to the rung (an NBA alt
     total or team total; Max, 12-15: "Curve from the main line"). It counts beside the books, weighed as one by its
     size over its width, only where at least one book counts and none of them is deep (THIN or more on its thinner
-    side): a thin rung leans on the main line, a deep book on the rung still carries it. It is never in names or src."""
-    nv, ex, hold, seen, curve = None, [], None, set(), None
+    side): a thin rung leans on the main line, a deep book on the rung still carries it. It is never in names or src.
+
+    A "books" entry (book_fv.book: ("books", fair, width, size)) is the sportsbooks' no-vig price on a college line
+    (Max, 12-17: "for far our games, like CFB, its a good help for FV, where the liquidity might be low on PMs"). By
+    the same rule as the curve: beside the books, weighed as one, only where at least one book counts and none is
+    deep. Left out where it is more than BOOKS_FAR (0.15, in chance) from the exchanges' own fair: a wrong read
+    (Pikkit has had a college game's teams the wrong way round). It is in names ("books"); src is "both" with it."""
+    nv, ex, hold, seen, curve, sb = None, [], None, set(), None, None
     for b in books:
         if not b:
             continue
         if b[0] == "curve":
             curve = b
+            continue
+        if b[0] == "books":
+            sb = b
             continue
         name, bid, ask = b[:3]
         size = b[3] if len(b) > 3 else None
@@ -344,9 +354,12 @@ def line_fair(books, max_spread, ex_spread, names=None):
     got = depth_fair(nv, ex, hold)
     if not got:
         return None
+    if sb and sb[3] and not any(x is not None and x >= THIN for x in [nv[3] if nv else None] + [e[4] for e in ex if e[3] != "curve"]) \
+            and abs(sb[1] - got[0]) <= BOOKS_FAR:
+        got = depth_fair(nv, ex + [(sb[2], sb[1], 1 - sb[1], "books", sb[3])], hold) or got
     if names is not None:
         names[:] = [n for n in got[4] if n != "curve"]
-    return got[:3] + ("both" if got[3] == "curve" else got[3],)
+    return got[:3] + ("both" if got[3] in ("curve", "books") else got[3],)
 
 
 def line_no(bid, ask):

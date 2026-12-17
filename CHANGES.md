@@ -1,5 +1,61 @@
 # Changes
 
+## 2026-12-17 session (college game lines: the sportsbooks' price in the fair where the exchanges are thin)
+
+(Max, 12-17: "do you think this is enough to incorporate some of these FVs into our FV calc?"; "i think for far our
+games, like CFB, its a good help for FV, where the liquidity might be low on PMs."; on the plan below, "yes, build it".)
+This takes back, for college basketball's and football's game lines only, the 12-9 rule that a sportsbook's price is
+shown and never used. Props, the NBA, NFL, NHL, soccer and tennis are as they were.
+
+- **The file** (`server.js nvBookFvWrite`, `nvBookFvLegs`, `nvBookFvOf`): once a minute the server writes
+  `book_lines.json` beside the feeds: each college line a board's slip is on, by its Novig outcome id, with the books'
+  fair on that outcome (`p`), their average hold (`w`), which books (`bk`) and when read. From the games' line round's
+  reads (`NV_PKG`), the leg's own side as the note under the leg has it, each book's vig out worst case.
+  Pinnacle's and FanDuel's alone where either has the line, else the average of at least 3 books; a book 0.15 or more
+  from the books' middle is left out first. The read no older than 90 minutes (`BOOK_FV_MAX_AGE_MIN`), 30 inside 3
+  hours of the start (`BOOK_FV_NEAR_MIN`). A line's own read time is kept now (`lat`; a game's `at` was its newest line's).
+- **The rule** (`book_util.line_fair`, new `book_fv.py`): a "books" entry is one more book, weighed as every book is
+  (size over width; its size counted in full, its width the books' hold). Only where at least one exchange book
+  counts and none is deep ($500 on its thinner side), as the main-line curve is. Not where it is 0.15 or more from
+  the exchanges' own fair (`BOOKS_FAR`): a wrong read. Never alone: no leg is priced off the sportsbooks without an exchange book.
+- **Where it is read**: `scan.two_way` (every pass's price of a Novig line; `sb`, and `fvb` names "books"),
+  `scan.ex_p` and `scan_kalshi`'s `books_on` (a refair), `leg_refresh.price_line` (the minute refresh, college only).
+  Only an outcome in the file is touched, and only college lines are in the file.
+- Which lines count is as it was: a line's width is still the exchanges' (`spread`), so no new line becomes a leg.
+- **The games' round** (`nvPkLinesWarm`): after the games with no read in the last hour, college games go before the
+  others, so their reads stay new.
+- **The page**: `+books` after the fair value's logos (`utils/slipview.js fvBooks`, `slipview.css .fvbsb`;
+  `server.js NV_FVB`), the hover naming the sportsbooks.
+- `BOOK_FV=0` turns it off. `CLAUDE.md`: the fair-value paragraph, the switch, the check.
+- `scripts/feed_lines_check.py` failed before this (its stand-in refresh run had no `books`): given one.
+
+How much it moves a leg: beside a Novig book 6c wide with $120 on its thinner side, the books carry about 85% of the
+weight (0.4897 alone, 0.5493 with the books at 0.56). Beside a tighter or bigger book they carry less; beside a deep one, nothing.
+
+**Checked**
+- New `python3 scripts/book_fv_check.py` (BOOK FV CHECKS PASS): the weights against the rule by hand; not beside a
+  deep book; not 0.16 off; never alone; the file read, an old file and `BOOK_FV=0` read as none; `scan.two_way` priced
+  with the books and saying so, another market in the same pass the same to the digit.
+- `node scripts/book_prices_check.js` (BOOK PRICES CHECKS PASS), new part 10: the file off the check's college board:
+  FanDuel's no-vig price by outcome, "Utah State +6.5" and its moneyline turned round, a line only DraftKings has and
+  two books 0.4 apart not written, no other sport's leg, nothing with `BOOK_PRICES=0`.
+- `builders_snapshot_check.py` (no difference), `scanner_main_check.py`, `cbb_lines_check.py`, `leg_refresh_check.py`,
+  `leg_fair_check.py`, `feed_lines_check.py`, `depth_check.py`, `line_curve_check.py`, `college_own_lines_check.py`,
+  `kalshi_curve_check.py`, `h1_ml_check.py`, `novig_void_check.py`, `forced_total_check.py`, `nba_q1_check.py`,
+  `scope_check.py`; `fv_books_check.js`, `leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`,
+  `pk_game_lines_check.js`, `live_fv_check.js`, `wide_view_check.js`: each its PASS line. `py_compile` on every script.
+
+**Not checked**
+- Anything live: how many college lines have a fresh Pikkit read with Pinnacle or FanDuel on them, how often the
+  exchanges are thin there, and how far the books sit from our fair. The log line `[book-fv] N college line sides
+  with the sportsbooks' price` says the first.
+- Whether the weight is right. It is the one rule's, not a fitted one: no result has been graded with and without it.
+- Only lines of slips at 0% EV or better are read from Pikkit, so a slip the books would lift from under 0% is not
+  found: the books can take a slip down more often than bring one up.
+- A college line Novig does not list (`scan.college_own_legs`, `curve_legs`) is not given the books.
+- The Live FVs page's table of books does not list the sportsbooks' share (`leg_refresh.book_list` is the exchanges').
+- `+books` on a phone: drawn by the same function the checks run, not looked at.
+
 ## 2026-12-17 session (the wide scan: a second Novig scanner run from outside the server; the read key reads Live FVs)
 
 Max, 12-17, with a Pikkit screenshot (Cooper Flagg Over 7.5 assists + Morez Johnson Over 10.5 points: Novig +342,

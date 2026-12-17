@@ -252,3 +252,4 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 
 /* a card's own box in the list (slipview.js patchCards): no box of its own in the layout */
 .cw { display:contents; }
+.tleg .fvbsb { margin-left:3px; font-size:10px; opacity:.75; white-space:nowrap; }   /* "+books": the sportsbooks counted in a college line's fair (12-17) */

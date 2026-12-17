@@ -386,6 +386,19 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     const fred = t.slips.filter(ids => whoIn(ids)[0] === 'fredthree'), adam9 = t.slips.filter(ids => whoIn(ids)[0] === 'adamone');
     ok(fred.length === 2 && fred.every(ids => ids.length === 1 && ids[0].includes('|pts|')) && adam9.every(ids => ids.length === 2), `a stat none of his slips is on is not asked (Fred's rebounds: ${fred.map(ids => ids.join()).join(' / ')})`);
     ok(/3 players of 3 on the boards, 2 on a slip at 0% EV or better first/.test(P5.out), 'the log says how many players are on a slip at the EV or better');
+
+    // ---- 10. the books' price on a college line, written for the scanners (book_lines.json; Max, 12-17: "for far our
+    // games, like CFB, its a good help for FV"): by Novig's outcome id, the leg's own side, FanDuel's where it has the line
+    const bl = d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'book_lines.json'), 'utf8')); } catch (_) { return null; } };
+    for (let i = 0; i < 100 && !bl(A.dir); i++) await sleep(300);
+    const fa = bl(A.dir) || { legs: {} }, fb = bl(B.dir), E = n => fa.legs[U(n)];
+    // sgp.devig_worst(0.55, 0.5)[0], (0.56, 0.48)[1], (0.74, 0.3)[1]: each the lowest of the four devigs
+    ok(E(17) && near4(E(17).p, n1.fv.dk[0]) && E(17).bk.join() === 'fd' && E(17).n === 1 && near4(E(17).w, 0.05), `a college team total FanDuel has: its no-vig Over (${E(17) && E(17).p}, width ${E(17) && E(17).w})`);
+    ok(E(19) && E(19).p > 0.44 && E(19).p < 0.47 && E(20) && E(20).p > 0.27 && E(20).p < 0.29, `"Utah State +6.5" and its moneyline: the other team's line turned round (${E(19) && E(19).p}, ${E(20) && E(20).p})`);
+    ok(!E(18), 'a line only DraftKings has: not written (Pinnacle or FanDuel, else three books)');
+    ok(!E(23), 'two books 0.4 apart on a line: neither is written');
+    ok(Object.keys(fa.legs).every(id => [17, 19, 20, 24].some(n => U(n) === id)), `no prop, NBA, NFL, NHL or soccer leg is in the file (${Object.keys(fa.legs).length} college sides)`);
+    ok(!fb || !Object.keys(fb.legs || {}).length, 'BOOK_PRICES=0: nothing written');
   } catch (e) {
     fails++; console.log('FAIL the check stopped: ' + (e && e.stack || e));
     for (const p of servers) if (/Error|error/.test(p.out)) console.log(p.out.slice(-1500));

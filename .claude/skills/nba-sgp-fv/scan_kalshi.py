@@ -1641,7 +1641,7 @@ def college_again(c, a, read=None, memo=None):
         """(chance, width) of side k off Novig's book and the exchanges' (ex, off their feeds), by the one rule, as
         two_way prices it on the pass; Novig's alone (its own width) with no exchange book."""
         xb = scan.ex_books({"ex": ex}) if ex else []
-        f = scan.line_fair([scan.nv_side(t, k)] + xb, max(a.max_spread, scan.NV_LINE["max"]), scan.KALSHI["spread"]) if xb else None
+        f = scan.line_fair([scan.nv_side(t, k)] + xb + [(t.get("sb") or (None, None))[k]], max(a.max_spread, scan.NV_LINE["max"]), scan.KALSHI["spread"]) if xb else None
         return (f[0], f[2]) if f else (t["p"][k], t["spread"])   # the books' width on every board (12-14), as the pass
     def own_now(ex):
         """(chance, width) of a line off the exchanges' own books it was read off on the pass (scan.college_own_legs),
