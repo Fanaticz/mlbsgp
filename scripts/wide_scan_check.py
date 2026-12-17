@@ -43,7 +43,7 @@ who = {novig.norm("Al Passer"): ("1", "AAA"), novig.norm("Bo Scorer"): ("2", "AA
 rs = {("1", "2", "ast", "pts"): (0.12, 14, 0.33)}
 prior = {"ast+reb": -0.007}
 fairs = {"nba|al passer|ast|7.5": {"over": 0.55, "under": 0.45}, "nba|bo scorer|reb|4.5": {"over": 0.4, "under": 0.6}}
-a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_size=100, min_pred=-100.0)
+a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_size=100, min_pred=-100.0, own_books=True)
 rows = wide.legs_of(markets, fairs, who, a)
 team = rows[("E1", "AAA")]
 legs = {(n, L["stat"]): L for (n, _), ls in team.items() for L in ls}
@@ -56,6 +56,10 @@ ok(not any(L["stat"] == "pts" for ls in wide.legs_of([thin], fairs, who, a).get(
 L = legs[("Bo Scorer", "pts")]
 ok(L["src"] == "nv" and 0.47 <= L["fo"] <= 0.50 and 0.50 <= L["fu"] <= 0.53, f"... a tight Novig book the app doesn't list: Novig's own, each side devigged worst case ({L['fo']:.3f}, {L['fu']:.3f})")
 ok(legs[("Bo Scorer", "reb")]["src"] == "app", "... a wide book the app lists: the app's fair")
+a0 = argparse.Namespace(**dict(vars(a), own_books=False))   # as a run is: the app's fair or none
+own = [L for ls in wide.legs_of(markets, fairs, who, a0).get(("E1", "AAA"), {}).values() for L in ls]
+ok(own and all(L["src"] == "app" for L in own) and not any(L["stat"] == "pts" for L in own),
+   f"... without --own-books only the legs the app lists are priced ({len(own)}): the tight Novig book it doesn't list is left out")
 ok(not any(n == "Cy Wide" for n, _ in legs), "... a wide book the app doesn't list: left out")
 ok(wide.app_key("P.J. Washington Jr.") == "pj washington" and wide.num(10.0) == "10" and wide.num(7.5) == "7.5", "... the app's key: name and line as the app writes them")
 c = wide.candidates(rows, rs, prior, a)

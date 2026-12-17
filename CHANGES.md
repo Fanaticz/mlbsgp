@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-17 session (the wide scan: every leg at the app's fair value, none off Novig's own line)
+
+(Max, 12-17: "can you tell the scanner to use the app vs just using the lines on novig")
+
+The wide scan took the app's Live FV for a leg the app lists, and Novig's own two-way book for every other leg
+("nv"). The six Ja Morant leads were all "nv". Now a leg is priced at the app's fair or not at all.
+
+- `.claude/skills/nba-sgp-fv/wide.py`: `legs_of` and `cbb_two_way` price off Novig's own book only with the new
+  `--own-books` (off). `main` stops with one line where the app's Live FVs were not read or list no leg of the
+  league; it does not go on at Novig's books.
+- `.claude/skills/novig-wide-scan/SKILL.md`: the scanner never passes `--own-books`, and says so where the app was not read.
+- `scripts/wide_scan_check.py`: without `--own-books` only the legs the app lists are priced.
+
+**Checked:** `python3 scripts/wide_scan_check.py` (ALL WIDE SCAN CHECKS PASS), `py_compile`.
+**Not checked:** a live run (no Novig or app read from here). The app lists only legs its own slips are on, so a run
+now has fewer legs and fewer leads; how many fewer is not measured.
+
 ## 2026-12-17 session (NHL: three forwards of one line as one Novig slip)
 
 (Max, 12-17, with a Novig slip of Nico Hischier 1+ goal, Arseny Gritsyuk 1+ points, Luke Evangelista 1+ points at

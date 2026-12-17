@@ -24,8 +24,10 @@ What a probe of each found on 12-17 (--probe, a few hundred quotes each):
 What it does:
   1. Reads Novig's open NBA points, rebounds, assists and threes markets.
   2. A leg's fair value is the app's own (GET /api/nba/live-fv: the exchanges' books, each side walked to $1,000),
-     where the app lists the leg and --app is given. Else Novig's own two-way book, devigged worst case, where it is
-     no wider than --max-spread. A slip with a leg priced that second way is marked "nv".
+     and only that (Max, 12-17: "can you tell the scanner to use the app vs just using the lines on novig"): a leg
+     the app doesn't list is not priced, and with no --app, or the app not read, the run stops. --own-books brings
+     back the old second way: Novig's own two-way book, devigged worst case, where it is no wider than --max-spread
+     and has --min-size on its thinner side. A slip with a leg priced that way is marked "nv".
   3. Every two teammates, every stat with every stat, each player's line nearest even money (--lines: more of them),
      all four ways (Over + Over, Under + Under, Over + Under both ways). r is the pair's own this season, shrunk
      (public/data/nba_teammate_correlations.json "rs": the games both played 20+ minutes, 10 at least), else the
@@ -257,7 +259,7 @@ def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
             # (the app lists the side its slips are on; a side it doesn't list is one less the other)
             fo = app.get("over") or 1 - app["under"]
             fu, src = app.get("under") or 1 - fo, "app"
-        elif q["fo"] is not None and q["spread"] is not None and q["spread"] <= a.max_spread and top_usd(m) >= a.min_size:
+        elif a.own_books and q["fo"] is not None and q["spread"] is not None and q["spread"] <= a.max_spread and top_usd(m) >= a.min_size:
             # Novig's own book prices a leg only with --min-size on its thinner side (Max, 12-17, on Ja Morant Under
             # 24.5 points + assists, $22 on one side and nothing on the other, in six leads: "this is not deep
             # enough to price FV"). The top of the book is all the catalog gives.
@@ -429,6 +431,8 @@ def cbb_two_way(m, fairs, a):
     app = [(fairs.get(f"cbb|o|{x.get('outcomeId')}") or {}).get("x") for x in o]
     if all(app):
         return [(o[0], app[0], "app"), (o[1], app[1], "app")]
+    if not a.own_books:   # the app's fair or none (main's --own-books)
+        return None
     try:
         b0, b1 = float(o[0]["bid"]["price"]), float(o[1]["bid"]["price"])
     except (KeyError, TypeError, ValueError):
@@ -724,7 +728,8 @@ def main():
                     help="nba, nfl, nhl: two teammates' props. cbb: two of a game's lines")
     ap.add_argument("--max-r", type=float, default=0.9, help="cbb: leave out a pair whose |r| is this or more (0.9)")
     ap.add_argument("--probe", action="store_true", help="ask in no order (a sample of every shape), to measure Novig's own r")
-    ap.add_argument("--app", default=os.environ.get("WIDE_APP_URL", ""), help="the app's address, for its Live FVs (else Novig's own books)")
+    ap.add_argument("--app", default=os.environ.get("WIDE_APP_URL", ""), help="the app's address, for its Live FVs: every leg's fair value")
+    ap.add_argument("--own-books", action="store_true", help="price a leg the app doesn't list off Novig's own book (off: the app's fair or none)")
     ap.add_argument("--lines", type=int, default=1, help="lines a player's stat, nearest even money first (1)")
     ap.add_argument("--leg-lo", type=float, default=0.25, help="a leg's Over is at least this likely (0.25)")
     ap.add_argument("--leg-hi", type=float, default=0.75, help="and at most this (0.75)")
@@ -744,6 +749,11 @@ def main():
     if a.min_pred is None:
         a.min_pred = -100.0 if a.probe else {"nba": -6.0, "cbb": -12.0}.get(a.league, -9.0)
     fairs, why = app_fairs(a.app, a.league)
+    if not fairs and not a.own_books:
+        # (Max, 12-17: "use the app vs just using the lines on novig") nothing is priced off Novig's lines in its place
+        print(f"wide {a.league}: the app's Live FVs were not read ({why or 'it lists no ' + a.league + ' leg now'}): "
+              "no slip priced. Give --app and PAPER_READ_KEY; --own-books prices off Novig's own books.", file=sys.stderr)
+        return
     if a.league == "cbb":
         markets = novig.catalog({"league": "NCAAB", "eventStatus": "OPEN_PREGAME", "marketType": CBB_TYPES})
         games = cbb_games(markets, fairs, a)
