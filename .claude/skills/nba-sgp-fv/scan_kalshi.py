@@ -917,6 +917,7 @@ ACCOUNT = os.environ.get("KALSHI_ACCOUNT", "").strip()
 # pass that has to do it). SHARD["n"] also spaces each pass's keyless Novig quotes n times further apart, since all
 # n share the server's one Novig quote a second.
 SHARD = {"i": 1, "n": 1}
+KNOWN = "_known"      # on a slip of a shared slate: its combo was already made when part 1 built it (known_stamp)
 SHARD_WAIT_S = 120
 # The keys do not ask at the same speed (Max, 12-6: "Can we check scans? Seems slow"). Kalshi charges an RFQ 10 tokens
 # on some accounts and 100 on others, against a bucket of 100 or 300 a second: the evening of 12-5, Max's and Kshock's
@@ -1054,6 +1055,23 @@ def queue(a, cands, book, emit, is_new, allowed, in_order=False):
 # others the same way. One that fails, or a slate that doesn't come within SLATE_WAIT_S, and a part builds its own, as
 # before. seen: the dicts the build fills that the pass reads after it (SEEN, for the reason an empty pass gives).
 SLATE_WAIT_S = 480
+# shared: this part's slate is part 1's, every slip marked as part 1 saw it (known_stamp), so every part agrees on
+# which slips a key out of new combos may ask (shard_take).
+SLATE = {"shared": False}
+
+
+def known_stamp(got):
+    """Part 1 of a split Kalshi pass marks each slip whose combo is already made (KNOWN), before the slate is shared:
+    every part then reads the same answer, where each one's own read of the combo cache could differ by a few."""
+    if BOOK.book_of_ev != "kalshi" or not isinstance(got, tuple) or not got or not isinstance(got[0], list):
+        return
+    have = combos()
+    for c in got[0]:
+        if isinstance(c, dict) and c.get("legs"):
+            try:
+                c[KNOWN] = combo_key(c) in have
+            except (KeyError, TypeError):
+                pass
 
 
 def shard_slate(a, build_fn, seen=()):
@@ -1088,7 +1106,9 @@ def shard_slate(a, build_fn, seen=()):
         except BaseException:
             put({"fail": True})
             raise
+        known_stamp(got)
         put({"ok": got, "seen": [dict(x) for x in seen]})
+        SLATE["shared"] = os.path.exists(f)
         return got
     until = time.time() + SLATE_WAIT_S
     while time.time() < until:
@@ -1103,6 +1123,7 @@ def shard_slate(a, build_fn, seen=()):
                 x.clear()
                 x.update(y)
             print("slate read from part 1", file=sys.stderr, flush=True)
+            SLATE["shared"] = True
             return obj["ok"]
         if obj.get("exit"):
             raise SystemExit(obj["exit"])
@@ -1192,7 +1213,9 @@ def shard_take(a, cands, boards):
     try:
         tmp = path_of(i) + f".{os.getpid()}"
         with open(tmp, "w") as h:
-            json.dump({"games": mine, "speed": shard_speed(), "acct": ACCOUNT}, h)   # its games, how fast its key asks, whose key
+            # its games, how fast its key asks, whose key; room: the new combos it may make this pass (Kalshi's)
+            json.dump({"games": mine, "speed": shard_speed(), "acct": ACCOUNT, "shared": SLATE["shared"],
+                       "room": new_allowed(a) if BOOK.book_of_ev == "kalshi" else None}, h)
         os.replace(tmp, path_of(i))
     except OSError:
         pass
@@ -1226,21 +1249,58 @@ def shard_take(a, cands, boards):
         # listed the game. Only the games no key holds yet are shared out by speed.
         acct_of = {k: v.get("acct") for k, v in lists.items()}
         part_of = {v: k for k, v in acct_of.items() if isinstance(v, str)}
+        # A key out of new combos for the week (room 0) still asks the combos already made (12-17): it takes no game of
+        # its own, so a game's new combos are made on a key that can make them, and takes a share of the known slips
+        # below. Every part must have read part 1's slate (SLATE), so all of them agree on which slips are known.
+        # Before, such a key was left out of the pass, and the pass ran on the keys Kalshi charges most for an RFQ.
+        # (A part that built its own slate: the keys out of combos sit this pass out, as before. Every key out: each
+        # takes games as before, and asks the ones already made.)
+        full = {k for k, v in lists.items() if v.get("room") == 0}
+        if len(full) == n:
+            full = set()
+        spread = bool(full) and all(v.get("shared") for v in lists.values())
         held = game_keys() if len(part_of) == n else {}
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             k = part_of.get(held.get(g.split("|", 1)[-1]))
-            if k and g in of[k]:
+            if k and k not in full and g in of[k]:
                 owner[g] = k
                 load[k - 1] += cnt
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             if g in owner:
                 continue
-            have = [k - 1 for k in range(1, n + 1) if g in of[k]] or list(range(n))
+            have = [k - 1 for k in range(1, n + 1) if g in of[k] and k not in full] or [k - 1 for k in range(1, n + 1) if k not in full]
             j = min(have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
             owner[g] = j + 1
             load[j] += cnt
         if len(part_of) == n:
             game_keys_note({g.split("|", 1)[-1]: acct_of[k] for g, k in owner.items()})
+        if spread:
+            # The known slips, a player's at once (his slips stay seconds apart, on one key), the biggest first: each
+            # stays on its game's key unless a key out of new combos would be done with it sooner at its own speed.
+            # Only onto those keys: with every key able to make combos, the split is as before.
+            groups = {}
+            for c in cands:
+                if c.get(KNOWN):
+                    groups.setdefault((shard_game(c), str(c.get("id"))), []).append(c)
+            moved = {}
+            for (g, pid), cs in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+                k0 = owner.get(g)
+                if not k0:
+                    continue
+                cnt = len(cs)
+                j = min((k - 1 for k in sorted(full)), key=lambda x: ((load[x] + cnt) / speed[x], x))
+                if (load[j] + cnt) / speed[j] < load[k0 - 1] / speed[k0 - 1]:   # (the group is already in load[k0 - 1])
+                    load[k0 - 1] -= cnt
+                    load[j] += cnt
+                    for c in cs:
+                        moved[id(c)] = j + 1
+            if moved and i in full:
+                print(f"split: {sum(1 for v in moved.values() if v == i)} known slips to this key"
+                      + " (out of new combos this week)", file=sys.stderr, flush=True)
+            if moved:
+                keep = [c for c in cands if moved.get(id(c), owner.get(shard_game(c))) == i]
+                ids = {id(c) for c in keep}
+                return keep, [(b, [c for c in cs if id(c) in ids]) for b, cs in boards]
     else:
         owner = {g: int(hashlib.sha1(g.encode()).hexdigest(), 16) % n + 1 for g in mine}
     keep = [c for c in cands if owner.get(shard_game(c)) == i]

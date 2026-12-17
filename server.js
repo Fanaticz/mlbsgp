@@ -1662,7 +1662,9 @@ function startKalshiGroup(name, wide, auto, who) {
   const leagues = nvTabBoards(name), single = !NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`, poly = nvPoly(name), book = poly ? 'polymarket' : 'kalshi';
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   const by = (who && who.by) || null;
-  let accts = (who && who.accts) || (who && who.acct ? [who.acct] : null) || nvPassAccts(book, 1);
+  // (Kalshi: every pooled key, those out of the week's new combos too: they ask the combos already made, at their own
+  // RFQ cost, and the keys with combos left make the new ones: scan_kalshi.shard_take, 12-17)
+  let accts = (who && who.accts) || (who && who.acct ? [who.acct] : null) || nvPassAccts(book, poly ? 1 : -Infinity);
   if (!accts.length) accts = [nvPassAcct(0, book) || KA.owner];   // every key at the week's limit: the one with the most left still asks (its combos already made cost nothing)
   const parts = [], unread = [];
   for (const acct of accts) { const env = nvAcctEnv(acct); if (env) parts.push({ acct, env, err: '', ok: false, closed: false }); else unread.push(acct.name); }
@@ -2470,7 +2472,8 @@ function nvCycleMarkets() {
     if (!pick) continue;
     // on the pooled key with the most of its week left (a Kalshi group), the owner's otherwise
     // (a Kalshi group: split between every pooled key with Auto-scan's room left; one of them for a single board)
-    let accts = book === 'prophetx' ? [] : nvPassAccts(book, NV_CYCLE_ROOM[book]);
+    // (Kalshi: every pooled key, as a Fetch; the pass waits above, nvCycleHeld, until one key has Auto-scan's room)
+    let accts = book === 'prophetx' ? [] : nvPassAccts(book, book === 'kalshi' ? -Infinity : NV_CYCLE_ROOM[book]);
     if (book === 'polymarket' && !accts.length) accts = nvPassAccts(book, -Infinity);   // every key near its week: they still price the combos they have
     const who = book === 'prophetx' ? null : { accts, acct: accts[0], by: null };   // (ProphetX asks with no key)
     if (NV_KGROUPS[pick.t] || nvKalshi(pick.t)) startKalshiGroup(pick.t, C.wide, true, who);   // (a single Kalshi or Polymarket board is split between the keys too)

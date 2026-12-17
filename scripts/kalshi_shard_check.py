@@ -68,6 +68,41 @@ def slate_part(i, n, token, d, mode, q):
         q.put((i, ("failed",)))
 
 
+def full_part(i, n, token, d, full, shared, q):
+    """A part of a pass where the keys in `full` have made their week's new combos (room 0, 12-17). The slate is part
+    1's (shared): every even slip of a game is marked known. shared False: as a part that built its own slate."""
+    os.environ["NBA_DATA_DIR"] = d
+    import scan_kalshi as K
+    K.ACCOUNT = f"acct{i:02d}"
+    ap = argparse.ArgumentParser()
+    K.shard_args(ap)
+    a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
+    a.new_max = 0 if i in full else 300
+    K.SLATE["shared"] = shared
+    cands = slate()
+    for c in cands:
+        c["id"] = c["player"].split("-")[0] + ("a" if int(c["player"].split("-")[1]) < 3 else "b")   # two players a game
+        c[K.KNOWN] = int(c["player"].split("-")[1]) % 2 == 0
+    keep, bds = K.shard_take(a, cands, [(None, cands)])
+    q.put((i, [(c["player"], bool(c[K.KNOWN])) for c in keep], sum(len(cs) for _, cs in bds)))
+
+
+def run_full(n, full, shared=True, speeds=None):
+    d = tempfile.mkdtemp(prefix="kfull-")
+    import json, time
+    for i, rate in (speeds or {}).items():
+        with open(os.path.join(d, f"kalshi_speed.acct{i:02d}.json"), "w") as h:
+            json.dump({"rate": rate, "at": time.time()}, h)
+    q, ps, token = mp.Queue(), [], os.urandom(6).hex()
+    for i in range(1, n + 1):
+        p = mp.Process(target=full_part, args=(i, n, token, d, full, shared, q))
+        p.start(); ps.append(p)
+    out = [q.get(timeout=60) for _ in ps]
+    for p in ps:
+        p.join()
+    return {i: (keep, kb) for i, keep, kb in out}
+
+
 LOCK_DIR = {}
 
 
@@ -189,6 +224,32 @@ if __name__ == "__main__":
     ok(len(keep) == len(c), "no --shard: every slip")
     keep, _ = K.shard_take(ap.parse_args(["--shard", "1/1", "--shard-id", "abcdef"]), c, [(None, c)])
     ok(len(keep) == len(c), "--shard 1/1: every slip")
+
+    # keys out of new combos for the week (12-17: the Kalshi NFL pass ran on the two keys Kalshi charges 50 and 100
+    # tokens an RFQ, while the keys at 10 and 20 were left out for having made their 5,000): they ask known slips only
+    every_slip = sorted(c["player"] for c in slate())
+    r = run_full(3, {3}, speeds={1: 0.5, 2: 1.0, 3: 5.0})
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip, f"a key out of combos in the pass: every slip asked once ({len(got)} of {len(every_slip)})")
+    ok(r[3][0] and all(k for _, k in r[3][0]), f"the key out of combos asks only slips already made ({len(r[3][0])} of them)")
+    ok(all(v[1] == len(v[0]) for v in r.values()), "a part's boards hold the same slips as its list")
+    new_on = {p.split("-")[0] for i in (1, 2) for p, k in r[i][0] if not k}
+    ok(not any(not k for _, k in r[3][0]) and len(new_on) == 11, "every game's new slips on a key that can make them (11 games have one)")
+    pl = {}
+    for i, v in r.items():
+        for p, k in v[0]:
+            if k:
+                pl.setdefault(p.split("-")[0] + ("a" if int(p.split("-")[1]) < 3 else "b"), set()).add(i)
+    ok(all(len(x) == 1 for x in pl.values()), "a player's known slips stay on one key")
+    r = run_full(3, {3}, shared=False)
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip and not r[3][0], "a part built its own slate: the key out of combos sits it out, every slip still asked once")
+    r = run_full(2, {1, 2})
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip and r[1][0] and r[2][0], "every key out of combos: the games split as before")
+    r = run_full(3, set())
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip and all(v[0] for v in r.values()), "no key out: as before")
 
     # the slate built once, by part 1, and read by the others (shard_slate, Max 12-6: "Don't rebuild the slate")
     for mode in ("ok", "exit", "fail"):

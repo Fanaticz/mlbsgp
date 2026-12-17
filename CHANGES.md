@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-17 session (Kalshi passes on every pooled key, those out of the week's combos too)
+
+(Max, 12-17: "Kalshi is really slow", a phone screenshot of the Kalshi NFL tab at "Props scanning 42/447", then 78/447
+two minutes later: about 18 slips a minute.)
+
+- **Why** (Railway's log, `[kalshi] pass` lines since 12-16): a Kalshi group pass ran only on the pooled keys with
+  new combos left for the week (`nvPassAccts(book, 1)` on a Fetch, `NV_CYCLE_ROOM` on Auto-scan). By 14:33 UTC that
+  was Jimmy and Johnny alone: Ninja (Kalshi charges its RFQs 10 tokens), Gordon (20) and Kshock (10) had made their
+  5,000 and were left out. Jimmy's RFQs cost 100 tokens and Johnny's 50, against Basic's 100 a second: the 15:35 NFL
+  pass took 8.5 minutes with 8,700 seconds of 429 waits on Jimmy's part (247 slips), where the 12:30 one on four keys
+  took about two. Every pooled key is on Kalshi's Basic tier (`limit 100, refill 100` on every part).
+- **The change**: every pooled Kalshi key is in a pass again (`server.js startKalshiGroup`, `nvCycleMarkets`; Auto-scan
+  still waits for one key with its room, `nvCycleHeld`). A key with no new combos left (`room` 0 in its shard list,
+  `scan_kalshi.new_allowed`) takes no game of its own, so a game's new combos are still made on one key that can make
+  them (the 12-13 lock, `game_keys`, now skips a key out of combos). It asks the slips whose combo is already made: part
+  1 marks them on the shared slate (`scan_kalshi.known_stamp`, `KNOWN`), and `shard_take` moves a player's known slips
+  together onto such a key where it would be done with them sooner at its own speed (`shard_speed`). With every key
+  able to make combos the split is as before. A part that built its own slate: those keys sit the pass out, as before.
+  Re-asking a combo that exists does not count against Kalshi's 5,000 (12-13 note).
+- **Not changed, for Max**: the five members' keys are still on Basic (100 write tokens a second). Advanced is 300,
+  free and permanent: each member asks on their own key from the Kalshi tab, More, "Kalshi API tier" (the owner's key
+  got it 12-1). Kalshi's higher RFQ cost on keys that rarely accept is not something the server can change.
+
+**Checked:** `python3 scripts/kalshi_shard_check.py` (new: three keys, one out of combos: every slip asked once, that
+key only known slips, a player's on one key, every game's new slips on a key with room; a part that built its own
+slate; every key out; none out), `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`node scripts/kalshi_owner_pool_check.js`, `python3 scripts/scanner_main_check.py`, `python3 scripts/kalshi_ask_size_check.py`,
+`python3 scripts/slip_rank_check.py`, `python3 scripts/scope_check.py`.
+**Not checked:** a real pass on Kalshi: that a key at its 5,000 is let RFQ a combo another key made (the 12-13 docs
+read says re-making one is free; an RFQ is not a make), and how much faster the NFL pass is.
+
 ## 2026-12-17 session (the Railway bill: the books' answers asked gzipped)
 
 (Max, 12-17: "how can we optimize the app for lower bill?", with Railway's usage page: $17.54 in 8 days, memory
