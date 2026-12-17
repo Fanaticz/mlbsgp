@@ -1017,7 +1017,7 @@ def nhl_mate_candidates(markets, d, a):
     at its milestones), the pairing both ways round and the count a skater stay Novig's."""
     M = json.load(open(NHL_MATES))
     find = nhl_find(d)
-    sides = {}   # (event, team) -> [(skater, main lines, starts)]
+    sides, half = {}, {}   # (event, team) -> [(skater, main lines, starts)]; skater's key -> his 0.5 lines
     for nm in sorted({novig.player_name(m) for m in markets}):
         p = find(nm)
         if not p:
@@ -1031,6 +1031,8 @@ def nhl_mate_candidates(markets, d, a):
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         if not main:
             continue
+        # his 1+ points and 1+ goal lines, for the three-forward slips (nhl_line3_candidates: never a 2+ line)
+        half[p["key"]] = {s: r for s in ("pts", "g") for r in rows.get(s, []) if r["line"] == 0.5 and usable(r, a.max_spread)}
         eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
         starts = min(r["starts"] for v in rows.values() for r in v)
         sides.setdefault((eid, p.get("team_abbr")), []).append((p, main, starts))
@@ -1077,7 +1079,89 @@ def nhl_mate_candidates(markets, d, a):
                                  "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
             out += top(sorted(mine, key=lambda c: -c["r"]), a.per)   # --per 0 (rules.py since 12-8): every one
     out.sort(key=lambda c: -c["r"])
-    return out[:a.max] if a.max else out
+    out = out[:a.max] if a.max else out
+    return out + nhl_line3_candidates(M, sides, half, a)   # three forwards on one line tonight (12-17), after the pairs
+
+
+# Three forwards on one line tonight, each a leg (Max, 12-17, a Novig slip of Hischier 1+ goal, Gritsyuk 1+ points,
+# Evangelista 1+ points at 7.71x: "want to add a 3 leg hockey line SGP ... no FVs over 700 (or whatever rule we
+# already have) so want these to actually hit if we add them"). NHL_LINE3=0 turns them off. NHL_LINE3_LINES: the
+# forward lines on Daily Faceoff's page they are built for (the top six: the pairs' F3 and F4 are cut too, 12-8).
+# NHL_LINE3_MAX_FAIR: no slip longer than this (+700, Max's number; the pairs' rule is +1000).
+# NHL_LINE3_FIX: what the three pair r's joint is cut by. On nhl_game_logs.json (12-17), trios whose three pairs each
+# share half their ice time, 15+ games with all three on 10+ minutes, each priced at the trio's own rates in those
+# games and the teammates file's shrunk r's: all three a point in 494 of 1,755 games against 515 modelled (0.96), a
+# goal + the other two's points 800 of 5,026 against 832 (0.96). The NBA's three legs take the same cut (TRI_FIX).
+NHL_LINE3 = os.environ.get("NHL_LINE3") != "0"
+NHL_LINE3_LINES = tuple(x.strip().lower() for x in (os.environ.get("NHL_LINE3_LINES") or "f1,f2").split(",") if x.strip())
+NHL_LINE3_MAX_FAIR = float(os.environ.get("NHL_LINE3_MAX_FAIR") or 700)
+NHL_LINE3_FIX = float(os.environ.get("NHL_LINE3_FIX") or 0.96)
+
+
+def nhl_line3_candidates(M, sides, half, a):
+    """NHL three-leg slips, Novig's board only: the three forwards of one line tonight (Daily Faceoff's page;
+    NHL_LINE3_LINES), every leg a Yes at the 1+ line. Four slips a line: all three 1+ points, and each one's 1+ goal
+    with the other two's 1+ points. M: the teammates file; sides: nhl_mate_candidates' {(event, team): [(skater, main
+    lines, starts)]}; half: {skater's key: {"pts", "g": his 0.5 row}}. Each pair's r is the pairs' own
+    (nhl_mate_r: their shrunk r at 15+ games together, else their positions' average, at tonight's share of ice
+    time); a trio with a pair that has none, or none above 0, is not built. The three are joined by tri_safe and cut
+    by NHL_LINE3_FIX; the row keeps "rs" and "tri_fix", so the refresh and the pages price it again the same way
+    (refair, legFair.js moveJoint). No slip longer than NHL_LINE3_MAX_FAIR. Built off the page alone: with the lines
+    not read (or --no-tonight) there are none, where a pair is kept as before."""
+    if not NHL_LINE3 or not getattr(a, "tonight", True):
+        return []
+    cut = 100 / (NHL_LINE3_MAX_FAIR + 100) - 1e-9 if NHL_LINE3_MAX_FAIR else 0
+    out = []
+    for (_, team), group in sides.items():
+        lines = {}
+        for p, _, starts in group:
+            ev = nhl_tonight.ev_line(team, p["name"]) if p.get("grp") == "F" and half.get(p["key"], {}).get("pts") else None
+            if ev in NHL_LINE3_LINES:
+                lines.setdefault(ev, []).append((p, starts))
+        for ev, trio in sorted(lines.items()):
+            if len(trio) != 3:   # one of the three with no tight 1+ points line, or the page lists the line oddly
+                continue
+            P, starts = [p for p, _ in trio], min(s for _, s in trio)
+
+            def r_of(i, k, x, y):
+                return nhl_mate_r(M, P[i], P[k], x, 0.5, y, 0.5, team)
+
+            pp = {(i, k): r_of(i, k, "pts", "pts") for i in range(3) for k in range(i + 1, 3)}
+            if any(v[0] is None or v[0] <= 0 for v in pp.values()):
+                continue
+            tline = f"{team} {ev.upper()}"
+            names = nhl_tonight.line_names(team, P[0]["name"], P[1]["name"]) or [p["name"] for p in P]
+            games = min(v[1] for v in pp.values())
+            note = f"{ev.upper()} tonight, all three"
+            shapes = [((0, 1, 2), ("pts", "pts", "pts"), [pp[0, 1][0], pp[0, 2][0], pp[1, 2][0]])]
+            for i in range(3):
+                o = [k for k in range(3) if k != i]
+                if not half[P[i]["key"]].get("g"):
+                    continue
+                gp = [r_of(i, k, "g", "pts")[0] for k in o]
+                if any(v is None or v <= 0 for v in gp):
+                    continue
+                shapes.append(((i, o[0], o[1]), ("g", "pts", "pts"), gp + [pp[o[0], o[1]][0]]))
+            for who, stats, rs in shapes:
+                legs = []
+                for i, s in zip(who, stats):
+                    L = leg(s, half[P[i]["key"]][s], 1)
+                    L["text"], L["pl"] = f"{P[i]['name'].split()[-1]} {leg_text(L)}", P[i]["name"]
+                    legs.append(L)
+                ps = [L["p"] for L in legs]
+                j = min(tri_safe(ps, rs) * NHL_LINE3_FIX, min(ps))
+                if not priceable(j) or j < cut:
+                    continue
+                out.append({"key": ",".join(L["id"] for L in legs), "tier": 2, "player": " + ".join(P[i]["name"] for i in who),
+                            "id": P[who[0]]["athlete_id"], "team": team or "", "starts": starts, "legs": legs, "kind": "line3",
+                            "shape": "+".join(stats), "label": " · ".join(L["text"] for L in legs), "r": min(rs),
+                            "rs": [round(r, 3) for r in rs], "tri_fix": NHL_LINE3_FIX, "j": j, "forced": False, "devig_r": None,
+                            "games": games, "tonight": note, "tonight_ok": True, "nhl_line": tline, "nhl_line_names": names,
+                            "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
+    out.sort(key=lambda c: -c["j"])
+    if out:
+        print(f"NHL line threes: {len(out)} slips on {len({c['nhl_line'] for c in out})} lines", file=sys.stderr)
+    return out
 
 
 def inside(po, bid, ask):

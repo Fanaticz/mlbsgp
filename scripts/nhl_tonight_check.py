@@ -251,6 +251,67 @@ Mold = {"priors": {"values": {"FF": {"g_ast": {"0.5|0.5": {"knots": [[15, 0.12]]
 ok(scan.nhl_share_r(Mold, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B") == (0.40, None),
    "a teammates file from before 12-5 (no share averages): the r as it was")
 
+# 4b. three forwards on one line tonight, each a leg (scan.nhl_line3_candidates; Max, 12-17: Hischier 1+ goal,
+# Gritsyuk 1+ points, Evangelista 1+ points). The real teammates file and skaters; Novig's lines made up.
+D3 = {p["name"]: p for p in json.load(open(os.path.join(HERE, "..", "public", "data", "nhl_correlations.json")))["players"]}
+TRIO = ("Nico Hischier", "Arseny Gritsyuk", "Luke Evangelista")
+tk = [D3[n]["key"] for n in TRIO if n in D3]
+if len(tk) < 3 or any(not M["pairs"].get(f"{x}>{y}") for x in tk for y in tk if x != y):
+    print("skip the line threes: Hischier, Gritsyuk, Evangelista not all in today's files")
+else:
+    NJ = nhl_tonight.SLUG["NJ"]
+    row = lambda nm, s, fo: {"line": 0.5, "fo": fo, "fu": 1 - fo, "spread": 0.03, "bid": fo - 0.015, "ask": fo + 0.015,  # noqa: E731
+                             "ids": {"over": f"{nm}-{s}-o", "under": f"{nm}-{s}-u"}, "volume": 1}
+    PT, GL = {TRIO[0]: 0.58, TRIO[1]: 0.50, TRIO[2]: 0.52}, {TRIO[0]: 0.30, TRIO[1]: 0.22, TRIO[2]: 0.18}
+    half = {D3[n]["key"]: {"pts": row(n, "pts", PT[n]), "g": row(n, "g", GL[n])} for n in TRIO}
+    sides = {("ev1", "NJ"): [(D3[n], {}, 1e12 + i) for i, n in enumerate(TRIO)]}
+    A3 = argparse.Namespace(tonight=True)
+    reset()
+    PAGES[NJ] = page({"f1": list(TRIO), "f2": ["Jack Hughes", "Jesper Bratt"], "pp1": ["Nico Hischier", "Jack Hughes"]})
+    capped = scan.nhl_line3_candidates(M, sides, half, A3)
+    cap, scan.NHL_LINE3_MAX_FAIR = scan.NHL_LINE3_MAX_FAIR, 0   # no cap: all four
+    cs = scan.nhl_line3_candidates(M, sides, half, A3)
+    scan.NHL_LINE3_MAX_FAIR = cap
+    ok(len(cs) == 4 and all(c["kind"] == "line3" and len(c["legs"]) == 3 and c["nhl_line"] == "NJ F1" for c in cs),
+       f"one line tonight: 4 slips, each three legs on NJ F1 ({[c['label'] for c in cs]})")
+    ok(all(c["nhl_line_names"] == list(TRIO) and all(L["pl"] in TRIO and L["line"] == 0.5 and L["side"] == "over" for L in c["legs"])
+           and len({L["pl"] for L in c["legs"]}) == 3 for c in cs), "every leg a Yes at 1+, one a skater, each with his full name")
+    ok(sorted(c["shape"] for c in cs) == ["g+pts+pts"] * 3 + ["pts+pts+pts"], "all three 1+ points, and each one's goal with the other two's points")
+    g = next(c for c in cs if c["legs"][0]["pl"] == "Nico Hischier" and c["legs"][0]["stat"] == "g")
+    ps = [L["p"] for L in g["legs"]]
+    ok(abs(g["j"] - scan.tri_safe(ps, g["rs"]) * g["tri_fix"]) < 2e-3 and g["tri_fix"] == scan.NHL_LINE3_FIX
+       and ps[0] * ps[1] * ps[2] < g["j"] < min(ps),
+       f"Hischier G + Gritsyuk + Evangelista: j {g['j']:.3f} (fair {scan.sgp.american(g['j'])}), rs {g['rs']}: the row's rs and fix give it again")
+    ok(capped and [c["key"] for c in capped] == [c["key"] for c in cs if c["j"] >= 100 / (cap + 100) - 1e-9] and len(capped) < 4,
+       f"none longer than +{cap:g}: {len(capped)} of the 4 kept ({[(c['label'], scan.sgp.american(c['j'])) for c in cs]})")
+    c2 = [dict(c) for c in cs]
+    for c in c2:   # the refresh's rule (scan.refair): the legs moved, the same rs and fix
+        new = [min(L["p"] + 0.02, 0.99) for L in c["legs"]]
+        c["j2"] = scan.tri_safe(new, c["rs"]) * c["tri_fix"]
+    ok(all(c["j2"] > c["j"] for c in c2), "priced again off rs and tri_fix with each leg 2 points likelier: every joint up")
+    low = {k: {"pts": row(k, "pts", 0.30), "g": row(k, "g", 0.08)} for k in half}
+    cs = scan.nhl_line3_candidates(M, sides, low, A3)
+    ok(all(c["shape"] == "pts+pts+pts" or c["j"] >= 0.125 - 1e-9 for c in cs) and not any(c["shape"] == "g+pts+pts" for c in cs),
+       f"long shots (a goal at 8%, points at 30%): no goal slip past +700 ({[(c['shape'], round(c['j'], 3)) for c in cs]})")
+    reset()
+    PAGES[NJ] = page({"f1": list(TRIO[:2]), "f2": [TRIO[2], "Jack Hughes", "Jesper Bratt"]})
+    ok(scan.nhl_line3_candidates(M, sides, half, A3) == [], "one of the three on another line tonight: none")
+    reset()
+    PAGES[NJ] = page({"f3": list(TRIO)})
+    ok(scan.nhl_line3_candidates(M, sides, half, A3) == [], "the third line: none (NHL_LINE3_LINES f1, f2)")
+    reset()
+    PAGES.pop(NJ, None)
+    ok(scan.nhl_line3_candidates(M, sides, half, A3) == [], "lines not read: none (a trio is built off the page alone)")
+    PAGES[NJ] = page({"f1": list(TRIO)})
+    reset()
+    ok(scan.nhl_line3_candidates(M, sides, half, argparse.Namespace(tonight=False)) == [], "--no-tonight: none")
+    no_pts = dict(half)
+    no_pts[D3[TRIO[1]]["key"]] = {"g": half[D3[TRIO[1]]["key"]]["g"]}
+    ok(scan.nhl_line3_candidates(M, sides, no_pts, A3) == [], "one of the three with no tight 1+ points line: none")
+    old, scan.NHL_LINE3 = scan.NHL_LINE3, False
+    ok(scan.nhl_line3_candidates(M, sides, half, A3) == [], "NHL_LINE3=0: off")
+    scan.NHL_LINE3 = old
+
 # 5. the nightly script's shares off a shift chart (nhl_fetch_correlations.game_shares, pair_share)
 sys.path.insert(0, HERE)
 try:

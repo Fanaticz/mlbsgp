@@ -235,6 +235,17 @@ def line_names(team, a, b, now=None):
     return []
 
 
+def ev_line(team, name, now=None):
+    """The forward line or defence pair a skater is on tonight ("f1", "d2"), or None: the lines not read or too old,
+    or he is not on them. For the three-forward slips (scan.nhl_line3_candidates), which are built off the page alone."""
+    L = lines(team)
+    now = now or time.time()
+    if not L or (L.get("updated") and now - L["updated"] > STALE_H * 3600):
+        return None
+    p = _who(L, name)
+    return (p or {}).get("ev") or None
+
+
 # The bottom six (Max, 12-8, "yes cut F3 and F4, all books"): two forwards on the third or fourth line tonight are not
 # paired unless they also share a power-play unit. On the teammates file, F1 pairs run r 0.38 and get a point 56% of
 # games; F3 pairs r 0.32 and 33%, F4 0.32 and 30%, on about 13 minutes a night (F1 18).

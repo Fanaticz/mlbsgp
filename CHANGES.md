@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-17 session (NHL: three forwards of one line as one Novig slip)
+
+(Max, 12-17, with a Novig slip of Nico Hischier 1+ goal, Arseny Gritsyuk 1+ points, Luke Evangelista 1+ points at
+7.71x: "want to add a 3 leg hockey line SGP ... no FVs over 700 (or whatever rule we already have) so want these to
+actually hit if we add them.") Another session had written a builder for this and not pushed it; this one is written
+again here, to the same plan.
+
+- `scan.py` `nhl_line3_candidates` (new), called at the end of `nhl_mate_candidates`: Novig's NHL board only. The three
+  forwards who are one line on Daily Faceoff's page tonight (`NHL_LINE3_LINES`: F1 and F2), every leg a Yes at the 1+
+  line, never a 2+ line. Four slips a line: all three 1+ points, and each one's 1+ goal with the other two's 1+
+  points. Each pair's r is the pairs' own (`nhl_mate_r`: their shrunk r at tonight's share of ice time, the
+  positions' average for a pair under 15 games together); a trio with a pair at no r, or none above 0, is not built.
+  The three are joined by `tri_safe` and cut by `NHL_LINE3_FIX`. The row: kind `line3`, `shape`, `rs`, `tri_fix`,
+  `nhl_line`, `nhl_line_names`, each leg's `pl`. With the lines not read there are none (a pair is kept as before).
+- The rule on long shots: `NHL_LINE3_MAX_FAIR`, +700, Max's number. The NHL pairs' own rule is +1000
+  (`nhl_max_fair`) and is left alone. On Max's line at made-up legs (Hischier a goal 30%, points 58 / 50 / 52%): all
+  three points fair +306, Hischier's goal + two points +655, kept; Gritsyuk's goal (22%) +804 and Evangelista's (18%)
+  +1007, not asked.
+- `NHL_LINE3_FIX` is 0.96. Measured 12-17 on `nhl_game_logs.json`: trios whose three pairs each share half their
+  ice time, 15+ games with all three on 10+ minutes, priced at the trio's own rates in those games and the
+  teammates file's shrunk r's. All three a point: 494 of 1,755 games against 515 modelled (0.96). A goal + the other
+  two's points: 800 of 5,026 against 832 (0.96). The other session measured 0.99 on its sample; the lower is used.
+  The NBA's three legs take the same cut (`TRI_FIX`).
+- `nhl_tonight.py` `ev_line` (new): the line one skater is on tonight.
+- `NHL_LINE3=0` turns them off. `CLAUDE.md`: the switches and the check.
+- Nothing in `server.js` or the pages is changed. A three-leg row with `rs` is priced again by `scan.refair` and
+  `legFair.js moveJoint` as the NBA's and NFL's three-leg rows are; a leg's skater is read off `pl`.
+
+**Checked:** `python3 scripts/nhl_tonight_check.py` (new part 4b: Max's line off the real teammates file, Novig's
+lines made up: the four slips, the +700 rule, one of the three on another line, F3, lines not read, `--no-tonight`,
+a missing points line, the switch), `python3 scripts/builders_snapshot_check.py` (`--update`: 4 new slips on
+novig:nhl, Kucherov / Point / Guentzel, nothing else moved), `python3 scripts/scanner_main_check.py` (Novig's real
+`main()` with the threes on the slate), `python3 scripts/nhl_saves_check.py`, `node scripts/leg_fair_check.js`,
+`python3 scripts/leg_fair_check.py`, `python3 scripts/scope_check.py`, `py_compile`.
+`python3 scripts/rules_check.py` fails one check (prophetx nhl's builders list) with and without this change.
+
+**Not checked:** Novig itself: whether it quotes these three-skater slips on every game, and at what price (this
+container reaches neither Novig nor Daily Faceoff). The pages with a `line3` row on them (the line cards, Compare's
+cap per line, the bet matching) were read, not run: no check draws a three-skater NHL row yet.
+
 ## 2026-12-17 session (Novig's size is in cents: every Novig book was counted 100 times too deep)
 
 (Max, 12-17, "yes", to: "Want me to check the app's Novig sizes against the live feed and fix the units if they are

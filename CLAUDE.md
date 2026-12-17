@@ -110,6 +110,9 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `NOVIG_VOID=0`: Novig's slips with a two-way 1H ML (college, the NBA Team board's game lines, the NFL's prop + 1H
   moneyline) are priced given no tied half again. On unless 0: a tied half voids the leg and the slip pays at the leg's
   fair market value, counted in the fair (`scan.void_fold`, `tie_half`, `nfl_tie_half`, the row's `void`). `NOVIG_PUSH_FMV` (unset: the leg's own fair chance) pins the value a tied half's leg settles at, e.g. 0.5.
+- `NHL_LINE3=0` turns off Novig's three-leg NHL slips: the three forwards of one line tonight, each a leg at 1+ (all three
+  1+ points; each one's goal with the other two's points; `scan.nhl_line3_candidates`, 12-17). `NHL_LINE3_LINES` (f1,f2):
+  the lines built; `NHL_LINE3_MAX_FAIR` (700): the longest fair value; `NHL_LINE3_FIX` (0.96): the cut on the three r's joint.
 - `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
@@ -225,7 +228,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | A fair moved off another line (`builds.shift_leg`: none onto a 0.5 line; `nba_under_leg`: no Under of a moved leg; `server.js nvDropGuessed`, `nvPriceOnly`'s guard) | `python3 scripts/low_line_check.py` |
 | The NBA builds list, Passer + scorer, Usage swap, Teammates split, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_split_check.py` (two teammates' same stat, the 15 pairs a stat with the biggest r this season off `public/data/nba_teammate_correlations.json`, made by `scripts/nba_teammate_correlations.py`: Novig only), `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_swap_check.py` (Murray and Jokic's four-leg swap on Novig), `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
 | Novig's forced game-total slips (both team totals Over + the game Over at their sum; a team's Over + the other's Under + the game Over: `scan.forced_total_slips`; a leg marked `implied` in `book_util.forced_again`, `legFair.js moveJoint`) | `python3 scripts/forced_total_check.py`, `python3 scripts/builders_snapshot_check.py` |
-| NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
+| NHL teammates, tonight's lines (Daily Faceoff); Novig's three forwards of one line (`scan.nhl_line3_candidates`, kind `line3`) | `python3 scripts/nhl_tonight_check.py` (part 4b: the threes), `python3 scripts/builders_snapshot_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
 | Novig's void on a tied first half in a slip's fair value (`scan.void_fold`, `tie_half`, `nfl_tie_half`, `nfl_void`; each data file's `tie_1h` / `h1_tie`) | `python3 scripts/novig_void_check.py`, `python3 scripts/cbb_lines_check.py` (the college boards' rows) |
 | A thin NBA alt total or team total weighed against the main line (`novig.curve_mark`, `book_util.curve_book`, line_fair's "curve") | `python3 scripts/line_curve_check.py` |
