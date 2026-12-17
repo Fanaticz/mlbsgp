@@ -318,6 +318,7 @@
   <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as the NFL book tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
     <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, no name header, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
+  <label class="muted chk" id="widel" title="Also lists the slips with a leg on a book wider than 5c (~), from each book's wide board, with the regular board's; Fetch all 4 then prices the wide boards. The same switch as the Novig tab's."><input type="checkbox" id="wide" /> Wide books</label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed. The same switch as the book tabs'."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
   <div id="tbr">
     <button type="button" id="fetch" title="Runs every book's pass for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX (those with a board for the sport), each in its own slot. Kalshi's and Polymarket's games are split between the group's keys. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
@@ -663,6 +664,14 @@ const sizeOf = c => { const b = c._best || bestOf(c); return b && b.ev > 0 ? Mat
 // the card's line, in the main tab's words (nba_scan.html ncard)
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
 let HIDEBETS = false;
+// Wide books (Max, 12-17, Compare CBB with 1 play at +5% beside his Novig CBB tab with 8, Wide books on there:
+// "Inconsistencies"): Compare read the regular boards alone. Now it has the Novig tab's box, the same switch on this
+// device (kept in the Novig tab's settings, nbaNovigScan): ticked, every book's wide board is read with its regular
+// board, as the book tabs read them (server.js nvViewRows), and Fetch all 4 prices the wide boards.
+const WIDELS = "nbaNovigScan";
+let WIDE = false;
+const wideRead = () => { try { return !!(JSON.parse(localStorage.getItem(WIDELS) || "{}") || {}).wide; } catch (_) { return false; } };
+WIDE = wideRead();
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
@@ -749,7 +758,7 @@ function rsBtn(n, cs) {
 // the −1% rule left 2 of the PSG game's slips); the server takes the first NV_RESCAN_MAX of them.
 const gameOf = cs => gameSlips(cs, GAME_ALL).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
 async function rescan(cs, label) {
-  const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
+  const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "", wide: !!c.wide }));
   if (!items.length) return;
   try {
     const r = await fetch("/api/nba/rescan", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ items, label }) });
@@ -998,6 +1007,7 @@ function render1() {
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
   document.getElementById("hidebets").checked = HIDEBETS;
+  document.getElementById("wide").checked = WIDE;
   const running = S.status.some(s => s.mine);   // Compare's own passes (Auto-scan's on this sport aren't stopped from here)
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : `Fetch all ${bks().length}`; f.classList.toggle("stop", running);
@@ -1203,12 +1213,12 @@ async function poll(extra) {
   if (!KEY || !KKEY) return lock("");
   pullNotes(hdr()).then(ch => { if (ch) render(); });   // the flags made or taken off on the login's other devices
   try {
-    const r = await fetch(`/api/nba/best?sport=${SPORT}${Q ? "&q=" + encodeURIComponent(Q) : ""}${extra || ""}`, { cache: "no-store", headers: hdr() });
+    const r = await fetch(`/api/nba/best?sport=${SPORT}${Q ? "&q=" + encodeURIComponent(Q) : ""}${WIDE ? "&wide=1" : ""}${extra || ""}`, { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
     if (!r.ok) { document.getElementById("status").textContent = j.error || `error ${r.status}`; }
-    else if (j.sport === SPORT) {
-      S = j; GOT = Date.now(); CACHE.set(SPORT, { S, at: GOT });
+    else if (j.sport === SPORT && !!j.wide === WIDE) {
+      S = j; GOT = Date.now(); CACHE.set(SPORT + (WIDE ? "~" : ""), { S, at: GOT });
       document.getElementById("rows").style.minHeight = "";
       document.getElementById("lock").style.display = "none"; document.getElementById("controls").style.display = "";
       lateCheck();
@@ -1239,7 +1249,7 @@ async function fetchPm(k) {
   BUSY.add(k); MSG.delete(k); render();
   let wait = false;
   try {
-    const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key, soon: true }) });
+    const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: !!c.wide, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
     if (j.pending) wait = true;
     else if (!r.ok) MSG.set(k, "Fetch PM: " + (j.error || `not fetched (${r.status})`));
@@ -1253,7 +1263,7 @@ async function fetchPk(k) {
   PKBUSY.add(k); PKMSG.delete(k); render();
   let wait = false;
   try {
-    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key, soon: true }) });
+    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: !!c.wide, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
     if (j.pending) wait = true;
     else if (r.ok && j.pikkit) { c.pikkit = j.pikkit; if (j.legsWhy) PKMSG.set(k, "Pikkit: legs not priced again: " + j.legsWhy); }   // (the legs priced again come in with the poll below)
@@ -1314,7 +1324,7 @@ async function bet(k) {
   BETTING = true; MSG.set(k, `placing $${stake}…`); render();
   try {
     // (named and sent with soon: an answer the phone lost is asked for, never bet again; betSend)
-    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head(hdr()), { league: best.board, wide: false, key: best.key, stake, x: best.x },
+    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head(hdr()), { league: best.board, wide: !!best.wide, key: best.key, stake, x: best.x },
                               () => { MSG.set(k, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
     if (got.lost) throw new Error(got.lost);
     const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
@@ -1346,7 +1356,7 @@ async function pushDiscord(k) {
   let said;
   try {
     const r = await fetch("/api/nba/novig-push", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
-      body: JSON.stringify({ league: c.board, wide: false, key: c.key, book: best.b }) });
+      body: JSON.stringify({ league: c.board, wide: !!c.wide, key: c.key, book: best.b }) });
     const j = await r.json().catch(() => ({}));
     said = r.ok ? (j.dry ? "dry run: not posted" : "sent ✓") : String(j.error || r.status);
   } catch (_) { said = "no connection"; }
@@ -1382,7 +1392,7 @@ function note(k) {
 document.getElementById("clearall").onclick = async () => {
   if (!confirm(`Clear every priced ${SPORT.toUpperCase()} slip on every book? Your bets stay.`)) return;
   try {
-    const r = await fetch("/api/nba/clear-rows", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ sport: SPORT }) });
+    const r = await fetch("/api/nba/clear-rows", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ sport: SPORT, wide: WIDE }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) alert(j.error || `Could not clear: ${r.status}`);
   } catch (_) { alert("Could not clear: no connection."); }
@@ -1392,6 +1402,13 @@ document.getElementById("clearall").onclick = async () => {
 document.getElementById("slate").onclick = () => { slateSet(!SLATE); if (S) render(); };
 // the switch set on an NFL book tab in this browser: Compare follows
 addEventListener("storage", e => { if (e.key === SLATE_LS) { slateSet(e.newValue === "1"); if (S) render(); } });
+document.getElementById("wide").onchange = () => {
+  WIDE = document.getElementById("wide").checked;
+  try { const v = JSON.parse(localStorage.getItem(WIDELS) || "{}") || {}; v.wide = WIDE; localStorage.setItem(WIDELS, JSON.stringify(v)); } catch (_) {}
+  S = null; poll();
+};
+// the box ticked or unticked on the Novig tab in this browser: Compare follows
+addEventListener("storage", e => { if (e.key === WIDELS && wideRead() !== WIDE) { WIDE = wideRead(); S = null; poll(); } });
 document.getElementById("hidebets").onchange = () => {
   HIDEBETS = document.getElementById("hidebets").checked;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
@@ -1411,7 +1428,7 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
   if (b.dataset.sport !== SPORT && Q) { Q = ""; document.getElementById("search").value = ""; }
   SPORT = b.dataset.sport; LAZY.reset(); save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
   SHEET.k = null; SEL = null;
-  const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
+  const hit = CACHE.get(SPORT + (WIDE ? "~" : "")), rows = document.getElementById("rows");
   if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }
   else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
     S = null; rows.style.minHeight = rows.offsetHeight + "px";

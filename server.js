@@ -2898,10 +2898,13 @@ function nvBestRows(sport, wide, now, q) {
   const sp = NV_BEST[sport];
   const groups = [], bySig = new Map();
   let out = 0, old = 0;
+  // Wide books ticked (Max, 12-17, Compare CBB with 1 play at +5% beside his Novig CBB tab, Wide books on, with 8:
+  // "Inconsistencies"): Compare read the wide boards alone, and before that never asked for them, while the book tabs
+  // read the wide board and the tight board together (nvViewRows). Now Compare reads them as the tabs do. A tight
+  // board's row on a wide read is marked tight, so its Fetch PM, Bet and Discord ask on the board it is kept on.
   for (const league of nvBestBoards(sp)) {
-    const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`);
-    if (!B) continue;
-    for (const r of B.rows.values()) {
+    for (const v of nvViewRows(league, wide)) {
+      const r = v.r;
       if (r.starts && r.starts <= now) continue;
       if (nvLong(league, r)) continue;
       if (nvOut(league, r)) { out++; continue; }
@@ -2909,7 +2912,7 @@ function nvBestRows(sport, wide, now, q) {
       const sigs = nvSigs(league, r);
       let g = sigs.map(x => bySig.get(x)).find(Boolean);
       if (!g) { g = { rows: [] }; groups.push(g); }
-      g.rows.push({ league, r });
+      g.rows.push({ league, r, wide: wide && !v.tight });
       for (const x of sigs) bySig.set(x, g);
     }
   }
@@ -2937,7 +2940,7 @@ function nvBestRows(sport, wide, now, q) {
       if (!b || (books[b] && books[b].board && books[b].at >= at)) continue;
       // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
       const kept = books[b] && books[b].x > 1 && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
-      books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
+      books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, wide: !!o.wide, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
         b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
         // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
         b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
@@ -2948,7 +2951,7 @@ function nvBestRows(sport, wide, now, q) {
     if (!(game && game.has(base.r)) && !g.rows.some(o => bets.has(o.r.key))) for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
     nvSeenBooks(nvSigs(base.league, base.r), books);   // a Bet's own price held over the scans' (nvSeenCap)
     if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
-    const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
+    const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, wide: !!base.wide, books, boards: g.rows.map(o => o.league) });
     return row;
   }).filter(Boolean);
   return { rows, out, old };
@@ -3082,8 +3085,9 @@ app.get('/api/nba/best', (req, res) => {
   const { rows, out, old } = nvBestRows(sport, wide, now, String(req.query.q || '').trim().toLowerCase().slice(0, 80));
   const status = NV_BOOKS4.filter(has).map(b => {
     const boards = nvBestOf(sp, b);
-    const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});
     const R = runs[b](), slot = b === 'novig' ? NV_RUN : kRun(sp[b]);
+    // (a wide read: each board's newer pass of the two, as the book tabs' chips: nvViewEnd; a book pricing now, its own)
+    const Bs = boards.map(l => { const B = NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {}; return wide && !R ? Object.assign({}, B, nvViewEnd(l, wide, B)) : B; });
     return { book: b, scanning: !!R, mine: !!(R && R.prio), busy: !R && slot ? slot.key.split(':')[0] : null,
              after: NV_RESUME[b].length ? NV_RESUME[b][0].key.split(':')[0] : null,   // what it goes back to after Compare's pass
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
@@ -8353,7 +8357,7 @@ function nvRescanNext() {
   if (NV_BFETCH) { R.cur = null; return setTimeout(nvRescanNext, 2000); }   // an opened slip's Fetch PM goes first
   const it = R.items[R.i];
   R.cur = it;
-  nvBooksFetch(it.league, false, it.key, (code, out) => {
+  nvBooksFetch(it.league, !!it.wide, it.key, (code, out) => {   // (wide: a wide board's row on Compare with Wide books ticked)
     if (code === 200) R.ok++;
     else { R.fail++; R.why.push(`${it.who || it.key}: ${(out && out.error) || 'error ' + code}`); }
     R.i++; R.cur = null;
@@ -8374,7 +8378,7 @@ app.post('/api/nba/rescan', (req, res) => {
   }
   const okLeague = NV_LEAGUES.concat('nba');
   const items = (Array.isArray(b.items) ? b.items : []).map(it => ({ league: String((it && it.league) || ''), key: String((it && it.key) || '').slice(0, 300),
-    who: String((it && it.who) || '').slice(0, 60), acct })).filter(it => okLeague.includes(it.league) && it.key);
+    who: String((it && it.who) || '').slice(0, 60), wide: !!(it && it.wide), acct })).filter(it => okLeague.includes(it.league) && it.key);
   if (!items.length) return res.status(400).json({ error: 'no slips to rescan' });
   const label = String(b.label || 'rescan').slice(0, 60);
   const R = NV_RESCAN && !NV_RESCAN.done ? NV_RESCAN : null;

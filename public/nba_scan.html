@@ -3111,6 +3111,12 @@ minev.oninput = () => { const v = parseFloat(minev.value); MINEV = Number.isFini
 const wide = document.getElementById("wide");
 wide.checked = WIDE;
 wide.onchange = () => { WIDE = wide.checked; save(); OPEN.clear(); poll(); };
+// Compare's Wide books box is this one (12-17): ticked or unticked there in this browser, the Novig tab follows
+if (LS === "nbaNovigScan") addEventListener("storage", e => {
+  if (e.key !== LS) return;
+  let w = WIDE; try { w = !!(JSON.parse(e.newValue || "{}") || {}).wide; } catch (_) {}
+  if (w !== WIDE) { WIDE = w; wide.checked = w; OPEN.clear(); poll(); }
+});
 
 poll();
 setInterval(() => poll(true), 4000);

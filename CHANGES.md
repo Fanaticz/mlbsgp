@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-17 session (Compare reads the wide boards with Wide books ticked)
+
+Max, 12-17, two phone screenshots of CBB a minute apart: Compare with 1 play at +5% (Manhattan @ Wagner +5.7%, 25 slips)
+and the Novig tab with 8 (Holy Cross @ Texas A&M +11.4%, Coppin State @ Liberty +7.3%, Manhattan @ Wagner +10.3%, 549
+slips priced, "wide books on"): "Inconsistencies".
+
+- Why: the Novig tab had Wide books ticked, so it listed the wide board's slips (a leg on a book wider than 5c) with the
+  regular board's (`nvViewRows`, 12-14). Compare never asked for the wide boards (the page had no box and sent no
+  `wide`), and `nvBestRows` with `wide` read the wide boards alone. So every wide slip was on the Novig tab and not on Compare.
+- `server.js nvBestRows`: reads each book's boards through `nvViewRows`, as the tabs do: with `wide`, the wide board and the
+  regular board together, a slip on both the one priced last. Each line says which board it is kept on (`row.wide`, and
+  `books[b].wide` for each book's own row). `/api/nba/best`'s chips on a wide read are each board's newer pass of the two
+  (`nvViewEnd`), unless the book is pricing now.
+- `server.js /api/nba/rescan`, `nvRescanNext`: an item can carry `wide`; Compare's rescans ask a wide row on its wide board.
+- `public/best.html`: a Wide books box in More, the Novig tab's own switch on this device (kept in `nbaNovigScan`'s `wide`),
+  so ticking it on either page ticks both. Ticked: `/api/nba/best` is asked with `wide=1` (Fetch all 4 then prices the
+  wide boards, as the Novig tab's Fetch does), and Fetch PM, Pikkit, Bet, Discord and Rescan send each row's own board
+  (`c.wide`, `best.wide`) in place of `wide: false`. Clear all sends `WIDE`, as the tabs' Clear all does. The cache of the
+  last list a sport is kept per setting.
+- `public/nba_scan.html`: the Novig tab follows the box when it is changed on Compare in the same browser (a `storage`
+  listener). The Kalshi, Polymarket and ProphetX tabs keep their own box, as before.
+
+Checked: `node scripts/compare_wide_check.js` (new: a real server with a regular and a wide soccer board; Compare in
+Chromium follows the Novig tab's box and back), `node scripts/wide_view_check.js`, `node scripts/soccer_compare_e2e.js`,
+`node scripts/compare_switch_check.js`, `node scripts/compare_file_bet_check.js`, `node scripts/kalshi_group_e2e.js`,
+`node scripts/fetch_pm_check.js`, `node scripts/rescan_game_check.js`, `node scripts/rescan_floor_check.js`,
+`node scripts/nfl_compare_e2e.js`, `node scripts/compare_speed_check.js`, `node scripts/compare_unders_check.js`,
+`node scripts/flag_carry_check.js`, `node --check server.js`.
+Not checked: Railway's own boards. That the three CBB cards Compare lacked were wide slips is read off the screenshots
+(the Novig header's "wide books on", 549 slips there against Compare's 25), not off the live boards.
+
 ## 2026-12-17 session (a check in place of a full stake bar)
 
 A card whose stake is in for max now shows a green check where the bar was (Max, 12-17: "When the bar is full, do a
