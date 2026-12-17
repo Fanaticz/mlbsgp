@@ -73,6 +73,14 @@ async function call(method, url, body) {
     ok(hd && hd.outside && hd.stake === 12 && hd.pnl === -2 && hd.res === 'lost' && hd.x === null, 'the hedge (Yes and No both) kept outside the tool: $12 in, -$2, the $10 Kalshi paid when it netted the two sides counted (' + JSON.stringify(hd && { s: hd.stake, p: hd.pnl, r: hd.res, o: hd.outside }) + ')');
     const hi = by('ks:KXMVE-HIST');
     ok(hi && hi.via === 'history' && hi.at === (now - 30 * H) - ((now - 30 * H) % 1000) && hi.settled === (now - H) - ((now - H) % 1000), 'the history\'s own combo dated when it was bought, its settlement kept apart');
+    ok(rest && rest.settled === (now - 2 * H) - ((now - 2 * H) % 1000) && hd && hd.settled > 0 && by('kw:KXMVE-HERS') && by('kw:KXMVE-HERS').settled === (now - 3 * H) - ((now - 3 * H) % 1000), 'the ones kept outside the tool keep when Kalshi settled them (Bet history counts a settled bet on its day)');
+    // Bet history's day for a bet (Max, 12-17: "Should be day settled"): the page's own rule, run on made-up bets
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'bet_review.html'), 'utf8'), m = src.match(/const dayAt = [^;]+;/);
+    const dayAt = m && new Function(m[0] + ' return dayAt;')(), T = Date.UTC(2026, 11, 16, 1), D1 = 86400000;
+    ok(dayAt && dayAt({ at: T - D1 }) === T - D1, 'an open bet: the day it was bought');
+    ok(dayAt && dayAt({ at: T - D1, res: 'won', starts: T, settled: T + D1, graded: 'export' }) === T, 'a settled Pikkit bet bought the day before: its game\'s day, not when it was read');
+    ok(dayAt && dayAt({ at: T - D1, res: 'lost', settled: T, via: 'history' }) === T && dayAt({ at: T - D1, res: 'lost', settled: T, src: 'kalshi', outside: 'x' }) === T, 'a Kalshi combo with no game time: when Kalshi settled it');
+    ok(dayAt && dayAt({ at: T - D1, res: 'won', settled: T, graded: 'hand' }) === T - D1, 'a hand result with no game time: the day it was bought (its settled time is only when it was marked)');
     ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
     const hers = by('kw:KXMVE-HERS'), single = by('kw:KXNBAPTS-26DEC16IIIJJJ-P25');
     ok(j.wife === 'Jess', 'the page is told the Wife account\'s name');

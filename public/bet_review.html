@@ -253,6 +253,12 @@ function cutTable(name, key, ordered, list) {
     `<th title="The same at the fair value in the last quarter hour before the game, over the bets that have one">Edge at close</th><th title="Share of the bets with a close whose fair chance rose after they were bought">Beat close</th>` +
     `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
 }
+// The day a bet counts on (Max, 12-17: "Should be day settled"): a settled bet on the day its game was played, as
+// Pikkit's app counts it (Pikkit sends no time a bet settled); with no game time kept, the time Kalshi or Polymarket
+// settled it; else the time it was bought. An open bet on the day it was bought. (The game's day, not the settle
+// time, so a late game that ends after midnight stays on its night.)
+const dayAt = b => !b.res ? b.at : b.starts > 0 && b.starts <= Date.now() ? b.starts :
+  b.settled > 0 && (b.graded === "kalshi" || b.graded === "polymarket" || b.src === "kalshi" || b.via === "history") ? b.settled : b.at;
 function view() {
   const book = $("fbook").value, lg = $("flg").value, acct = D.wife ? $("facct").value : "", span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
   // From and to: today and yesterday run midnight to midnight; a picked day the same; 7 and 30 days count back from now.
@@ -265,7 +271,7 @@ function view() {
   $("fday").max = ymd(Date.now());
   // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest,
   // or either account alone.
-  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!acct || (acct === "wife") === (b.acct === "wife")) && b.at >= from && b.at < to).sort((a, b) => b.at - a.at);
+  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!acct || (acct === "wife") === (b.acct === "wife")) && dayAt(b) >= from && dayAt(b) < to).sort((a, b) => dayAt(b) - dayAt(a) || b.at - a.at);
 }
 function render() {
   if (!D) return;
@@ -299,7 +305,7 @@ function render() {
   const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);
   let day = "", html = "";
   for (const b of shown) {
-    const d = new Date(b.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    const d = new Date(dayAt(b)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
     const e = ev0(b), c = evc(b);
     const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :

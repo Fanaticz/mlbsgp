@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-17 session (Bet history: a settled bet on its game's day)
+
+(Max, 12-17, Pikkit's 12/16 Novig at +$12,063 against Bet history's +$10,498, 2 wins apart: "Should be day settled. Yes")
+Bet history put every bet on the day it was bought. Pikkit's app puts a settled bet on its game's day, so a bet made
+on 12-15 for a 12-16 game counted on different days.
+
+- `public/bet_review.html dayAt`: the day a bet counts on. A settled bet's day is its game's start (`starts`). Pikkit
+  sends no time a bet settled: its `settled` is when the sync read it. With no game time kept, a Kalshi or Polymarket
+  bet's own settle time is used, else the time it was bought. An open bet stays on the day it was bought. The game's
+  day and not the settle time, so a late game ending after midnight stays on its night. The day filters
+  (Today, Yesterday, a picked day, 7 and 30 days), the list's order and its day headers all go by it.
+- `server.js`: the bets kept outside the tool off Kalshi's account now keep when Kalshi settled them (`settled`):
+  `nvLedgerBackfill keepOut` (hedges, the No side), `keepRest` (a combo bought again; it also takes the ledger bet's
+  `starts`), `nvWifeHistory`; `nvOthersKeep` keeps the field. Ones already kept take it at the next history read
+  (Bet history's Refresh).
+
+Checked: `node scripts/kalshi_rebuy_check.js` (new: the settle times kept; the page's `dayAt` run on made-up bets:
+an open bet, a Pikkit bet bought the day before its game, a Kalshi combo with no game time, a hand result), PASS;
+`node scripts/bet_books_e2e.js`, `node scripts/pikkit_sync_check.js`, PASS.
+Not checked: against the live ledger. A parlay across games counts on its first game's day (Pikkit gives the first
+start only). Whether Pikkit's app really dates by game day is read off Max's 12/16 numbers, not its docs.
+
 ## 2026-12-17 session (Kalshi every night at midnight; a bet given the account's dollars; Refresh reads Kalshi)
 
 Max, 12-17: "Just make it auto pull from Kalshi every night at midnight to double check I didn't add any bets on
