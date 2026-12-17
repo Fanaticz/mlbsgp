@@ -1093,7 +1093,9 @@ def px_nhl_saves_candidates(a):
     lo, hi = scan.NHL_GAME_BAND
     games = px_nhl_lines(a)
     nvs = {}   # goalie -> [(Novig's two-way saves book on a line, start)]
-    for m in builds.nv_catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES"}):
+    sv_items = builds.nv_catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES"})
+    scan.saves_feed(sv_items)   # Kalshi's book on the line where it lists it (12-17), as on Novig's board
+    for m in sv_items:
         t = scan.two_way(m)
         if t and t["spread"] <= a.max_spread + 1e-9 and scan.over_first(m):
             nvs.setdefault(novig.norm(novig.player_name(m)), []).append((t, m.get("startsTs")))
@@ -1144,7 +1146,8 @@ def px_nhl_saves_candidates(a):
                     o = oc[OVER if s_ == 0 else UNDER]
                     ls = {"stat": "sv", "side": ("over", "under")[s_], "line": sv["strike"], "p": sv["p"][s_], "fair": sgp.american(sv["p"][s_]),
                           "width": sv["spread"], "id": o["lineID"], "market": m["id"], "outcome": o["id"], "qline": sv["strike"],
-                          "nv": sv["ids"][s_], "src": "novig", "fvb": ["novig"]}
+                          "nv": sv["ids"][s_], "src": "novig", "fvb": list((sv.get("fvb") or (["novig"], ["novig"]))[s_])}
+                    scan.ex_leg(ls, sv, s_)   # (Kalshi's market and the books counted, where Kalshi's counted: saves_feed)
                     ls["text"] = scan.leg_text(ls)   # "25+ SV", "U24.5 SV": the slip's player is the goalie
                     lb = dict(lb)
                     if lb["stat"] == "over":   # the game named on a total beside a goalie's saves, as on Novig's board

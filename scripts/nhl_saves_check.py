@@ -187,5 +187,31 @@ sv = X.px_nhl_saves_candidates(A)
 ok(len(sv) > 0 and all(c["legs"][0]["src"] == "novig" and c["legs"][0]["nv"].startswith("o") and c["legs"][1].get("fvb") == ["kalshi"] for c in sv),
    f"ProphetX: a saves slip there: the saves leg Novig's book (the one book with saves), the game line Kalshi's: {len(sv)} slips")
 
+# Kalshi's book on the goalie's line (KXNHLSAVE; Max, 12-17: "we dont use saves for anything but might as well add
+# them"): counted in the saves leg's fair beside Novig's, its market kept on the leg for the refresh (scan.saves_feed)
+import live_books  # noqa: E402
+_find = live_books.find
+live_books.find = lambda src, sport, name, stat, line: ("KXNHLSAVE-X-24", 0.54, 0.55, 2000) \
+    if (src, sport, stat, float(line)) == ("kalshi", "nhl", "sv", 24.5) and novig.norm(name) == novig.norm(G["name"]) else None
+X.builds.feed_more = feed_more
+_cat, novig.catalog = novig.catalog, catalog   # (Novig's whole stand-in catalog again for its board; ProphetX's below reads the saves alone)
+kv = scan.nhl_saves_candidates(SOG, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+o = next((c["legs"][0] for c in kv if c["legs"][0]["side"] == "over"), None)
+u = next((c["legs"][0] for c in kv if c["legs"][0]["side"] == "under"), None)
+ok(o and u and o["p"] > 0.51 and abs(o["p"] + u["p"] - 1) < 0.02 and o.get("fvb") == ["kalshi", "novig"]
+   and o["ex"]["kalshi"] == {"id": "KXNHLSAVE-X-24", "yes": True} and u["ex"]["kalshi"]["yes"] is False,
+   f"Novig's board: Kalshi's 54 / 55 on his 24.5 moves the saves Over up off Novig's 50, both books named: {o and (round(o['p'], 3), o.get('fvb'))}")
+novig.catalog = _cat
+X._NHL_LINES.clear()
+pv = X.px_nhl_saves_candidates(A)
+po = next((c["legs"][0] for c in pv if c["legs"][0]["side"] == "over"), None)
+ok(po and po["p"] > 0.51 and po.get("fvb") == ["kalshi", "novig"] and po["ex"]["kalshi"]["yes"] is True,
+   f"ProphetX: the same saves leg off both books: {po and (round(po['p'], 3), po.get('fvb'))}")
+live_books.find = lambda *x: None
+novig.catalog = catalog
+nk = scan.nhl_saves_candidates(SOG, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and "ex" not in c["legs"][0] for c in nk), "no Kalshi line: the saves leg is Novig's alone, as before")
+live_books.find = _find
+
 print("FAIL" if fails else "PASS")
 sys.exit(1 if fails else 0)

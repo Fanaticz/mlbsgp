@@ -69,7 +69,7 @@ QUIET_S = 300.0   # a subscription with nothing on it this long is made again (K
 # The player props the scanners read, by sport, each series with its stat (the scanners' own names).
 PROPS = {"nba": dict(sk.SERIES, **sk.STOCK_SERIES, **sk.NEST_SERIES, **sk.DD_SERIES),
          "nfl": dict(sk.NFL_SERIES),
-         "nhl": dict(sk.NHL_SERIES)}
+         "nhl": dict(sk.NHL_SERIES, KXNHLSAVE="sv")}   # a goalie's saves (12-17, Max: "might as well add them"): the saves legs' fair, not the Kalshi NHL board's
 # The game lines they read: watched, not indexed.
 LINES = list(dict.fromkeys(list(sk.NBA_GAME_SERIES) + list(sk.LINE_SERIES) + list(sk.NFL_LINE_SERIES)
                            + list(sk.CBB_SERIES) + list(sk.CFB_SERIES)

@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-17 session (goalie saves: Kalshi's book in the fair)
+
+(Max, 12-17: "we dont use saves for anything but might as well add them.") Kalshi lists a goalie's saves
+(`KXNHLSAVE`, one rung a goalie, new 12-17). The saves legs on Novig's and ProphetX's NHL boards were Novig's book alone.
+- `kalshi_live.py` watches `KXNHLSAVE` as "sv" beside the NHL props.
+- `scan.saves_feed`: each Novig saves market looks for Kalshi's rung of the same goalie and line in the feed
+  (`live_books.find`), and puts its book on the market's `_feed` (Over = Yes), so `two_way` weighs it with Novig's by
+  the 5c rule and size over width, as every other leg. A market with no Kalshi rung has its old `_feed` cleared.
+  `nhl_saves_candidates` and `scan_prophetx.px_nhl_saves_candidates` call it; the leg carries `ex` and `fvb`, so the
+  minute refresh reads Kalshi's book too.
+- Saves are still on no Kalshi or Polymarket board (the 12-15 cut stands); only the fair of the existing legs changes.
+
+**Checked:** `nhl_saves_check.py` (new: Kalshi's 54c / 55c rung moves the Over's fair, `fvb` kalshi + novig, the `ex`
+ids; with no rung the leg is Novig's alone, on Novig's and ProphetX's boards), `builders_snapshot_check.py`,
+`kalshi_live_check.py`, `leg_refresh_check.py`, `feed_lines_check.py`, `scope_check.py`, `py_compile`.
+**Not checked:** the live feed subscribing to `KXNHLSAVE` on Railway; a real goalie's rung matched by name.
+
 ## 2026-12-17 session (the three feeds against what the books list: Polymarket's dropped games, its double-doubles)
 
 (Max, 12-17, after Kalshi's NHL team totals turned out never to be read (below): "pull all 3 websockets and see if

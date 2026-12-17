@@ -818,6 +818,33 @@ def nhl_saves_r(T, p, ev, strike, sk=None):
 NHL_SAVES_R = 0.0
 
 
+def saves_feed(items):
+    """Kalshi's book on a goalie's saves line, off its live feed (KXNHLSAVE, "Connor Hellebuyck: 24+"; Max, 12-17: "we
+    dont use saves for anything but might as well add them"), put on Novig's SAVES market as feed_blend puts the
+    exchanges' books on a game line (m["_feed"]): two_way then prices each side off Novig's and Kalshi's books by the
+    one rule, and the leg carries Kalshi's market ("ex"), so the minute refresh reads it again. Only where Kalshi lists
+    Novig's own line (its 24+ is Novig's 23.5); no feed or no such line, nothing changes. Polymarket lists no saves."""
+    if live_books is None:
+        return
+    for m in items:
+        if m.get("marketType") != "SAVES" or len(m.get("outcomes") or []) != 2:
+            continue
+        m.pop("_feed", None)   # (a catalog kept between reads: an earlier read's book is not this one's)
+        try:
+            got = live_books.find("kalshi", "nhl", novig.player_name(m), "sv", float(m["strike"]))
+        except Exception:  # noqa: BLE001  a feed that can't be read adds no book
+            got = None
+        if not got:
+            continue
+        mid, bid, ask, size = got[0], got[1], got[2], got[3] if len(got) > 3 else None
+        nb, na = line_no(bid, ask)
+        over = 0 if over_first(m) else 1   # (the side that is the Over: Kalshi's Yes)
+        fd = [None, None]
+        fd[over] = ([("kalshi", bid, ask, size)], {"kalshi": {"id": mid, "yes": True}})
+        fd[1 - over] = ([("kalshi", nb, na, size)], {"kalshi": {"id": mid, "yes": False}})
+        m["_feed"] = fd
+
+
 def nhl_saves_candidates(markets, d, a):
     """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
     goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
@@ -837,6 +864,7 @@ def nhl_saves_candidates(markets, d, a):
     lo, hi = NHL_GAME_BAND
     items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES,MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
     feed_blend(items, "nhl", a, lambda n: NHL_TEAM.get(n, n))
+    saves_feed(items)
     events, saves = {}, {}
     for m in items:
         ev = events.setdefault(m["eventId"], {"teams": None, "lines": [], "starts": m.get("startsTs")})
@@ -899,6 +927,7 @@ def nhl_saves_candidates(markets, d, a):
             for s in (0, 1):   # saves Over with the side that goes with it; saves Under with the other
                 ls = {"stat": "sv", "side": ("over", "under")[s], "line": sv["strike"], "p": sv["p"][s], "fair": sgp.american(sv["p"][s]),
                       "width": sv["spread"], "id": sv["ids"][s]}
+                ex_leg(ls, sv, s)   # (Kalshi's book on his line, where it counted: saves_feed)
                 ls["text"] = leg_text(ls)   # "25+ SV", "U24.5 SV": the slip's player is the goalie
                 j_ = i if (r > 0) == (s == 0) else 1 - i
                 if sk is not None:
