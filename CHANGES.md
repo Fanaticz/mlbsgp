@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-17 session (soccer rows: the second club's name back, a long leg set smaller, goals said)
+
+(Max, 12-17, Novig's Soccer tab, a row reading "RB Leipzig win / RB Leipzig U5.5 corn… / O4.5 corners / o2.5":
+"Soccer is weird")
+
+- **The other club's name is back on its leg**, "Dortmund O4.5 corners" (`utils/legtext.js legTextOn`). The rule that
+  takes a player's name off a row under his own card read "RB Leipzig v Dortmund" as a player called Dortmund: a
+  card of a game was known by " @ " and " vs ", not soccer's " v ".
+- **A leg wider than its line is set smaller until it fits**, not cut (`utils/fmt.js fitLegs`, down to 9.5px; a
+  row's legs all take the size of its widest). Every page and sport: it runs once a frame after a page is drawn, the
+  widths all read before a size is written. "RB Leipzig U5.5 corners" is a few pixels wider than a phone row at 12px.
+- **A club by its short name in a leg**, as on the card's title ("Gladbach U5.5 corners"), and **a bare goals total
+  says goals**, "o2.5 goals" (`utils/fmt.js slipWords`, soccer only).
+- Not changed: a team's corners read "O4.5" / "U5.5" with a capital and a game's total "o2.5", as props and totals do
+  on the other sports.
+
+**Checked:** `node scripts/game_card_check.js`, `tab_line_cards_check.js`, `compare_file_bet_check.js`,
+`soccer_compare_e2e.js`, `soccer_bets_check.js`, `bet_row_words_check.js`, `swap_bets_check.js`,
+`name_filter_check.js`, `kalshi_tab_speed_check.js`, `compare_speed_check.js` (all pass); Novig's Soccer tab in
+Chromium at phone width with a made-up row of those four legs, by eye. **Not checked:** a real iPhone; real soccer
+rows off the server; Compare's soccer rows by eye.
+
 ## 2026-12-17 session (one line a leg; attempts and completions spelled out; a team total by its code)
 
 (Max, 12-17, the Kalshi NFL tab, "31+ PA, 21+ CMP," over "CHI 1H ML" and "SEA Seahawks TT o..." cut short under

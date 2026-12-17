@@ -97,7 +97,7 @@
   var bare = function (t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim(); };
   window.legTextOn = function (s, who) {
     var w = bare(who);
-    if (!w || / \+ | @ | vs\.? /.test(w)) return window.legText(s);
+    if (!w || / \+ | @ | vs?\.? /.test(w)) return window.legText(s);   // (" v ": a soccer match, 12-17: "Dortmund O4.5 corners" lost its club under "RB Leipzig v Dortmund")
     var last = w.split(/\s+/).pop();
     return window.legText(String(s == null ? "" : s).split(" · ").map(function (t) {
       var b = bare(t), cut = b.indexOf(w + " ") === 0 ? w.length + 1 : b.indexOf(last + " ") === 0 && last !== w ? last.length + 1 : 0;

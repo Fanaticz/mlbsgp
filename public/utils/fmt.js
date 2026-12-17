@@ -211,6 +211,19 @@ const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // only (Max, 12-17, "27+ PA, 18+ CMP, PHI" over "+11.5": "Don't ever break up a leg"). utils/rows.css .leg1.
 // (later that day: "Let's always do one line per leg": each leg a line of its own, no comma)
 const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map(x => `<span class="leg1">${esc(x)}</span>`).join("");
+// fitLegs: a leg wider than its line set smaller until it fits, down to 9.5px (Max, 12-17, "RB Leipzig U5.5 corn…":
+// "cuts off"). Run after anything is drawn (a watch on the page's own changes, once a frame): the widths are all read
+// first, then the sizes written, so a page of slips is laid out once.
+const fitLegs = () => { const els = [...document.querySelectorAll(".leg1:not([data-fit])")].filter(e => e.clientWidth > 0);
+  const need = els.map(e => [e, e.scrollWidth, e.clientWidth, parseFloat(getComputedStyle(e).fontSize) || 12]).filter(x => x[1] > x[2] + 0.5);
+  els.forEach(e => e.setAttribute("data-fit", "1"));
+  // (every leg of the slip the size of its widest, so a row's legs are one size)
+  const by = new Map(); need.forEach(x => { const f = Math.max(9.5, Math.floor(x[3] * x[2] / x[1] * 10) / 10), p = x[0].parentNode; by.set(p, Math.min(f, by.get(p) || 99)); });
+  by.forEach((f, p) => p.querySelectorAll(".leg1").forEach(e => { e.style.fontSize = f + "px"; })); };
+if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") { let due = 0;
+  const go = () => { if (due) return; due = requestAnimationFrame(() => { due = 0; try { fitLegs(); } catch (e) {} }); };
+  const start = () => { new MutationObserver(go).observe(document.body, { childList: true, subtree: true }); go(); };
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start); }
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 // slipWords: a slip's row and title as shown (Max, 12-17: "30+ PA, 21+ CMP"): legtext.js legShow's words, a team in
@@ -218,7 +231,14 @@ const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 // add back team in the bets PHI Eagles +10.5").
 // A team total keeps the team's code, "SEA TT o27.5" (Max, 12-17, "SEA Seahawks TT o..." cut short on a phone: "cuts
 // off"; his own wording that morning was "SF TT 31+"): the name in full does not fit the row's one line.
-const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x; return w(teamLegs(String(t == null ? "" : t).replace(/ TT\b/g, "\u00a0TT"), c, lg)); };
+const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x;
+  let s = w(teamLegs(String(t == null ? "" : t).replace(/ TT\b/g, "\u00a0TT"), c, lg));
+  // Soccer (Max, 12-17: "Soccer is weird"): a club by its short name, as on the card's title, and a bare goals total
+  // said as one, "o2.5 goals".
+  const g = c && /soccer/.test(String(c.board || lg || "")) ? String(c.game || c.player || "") : "";
+  if (/ v /.test(g)) { g.split(" v ").map(x => x.trim()).filter(Boolean).forEach(n => { const sh = soccerShort(n); if (sh !== n) s = s.split(n).join(sh); });
+    s = s.split(", ").map(x => x.replace(/^([ou]\d+(?:\.\d+)?)( 1H)?$/, "$1 goals$2")).join(", "); }
+  return s; };
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
   return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };
