@@ -118,6 +118,9 @@ and with `--app` any two players' two stats the app priced a slip of in two days
 asks them too. Checked: `wide_scan_check.py` part 5, and a run against the deployed server after the deploy: 332 legs
 off the app's Live FVs, 27 pairs left to the app, 300 asked in 311 seconds, 14 at +3% or better.
 
+Max, on the first table: "can you list the game this is? ha". A row now says its game, its own team first ("PHI vs
+DAL"), in place of the team alone (`wide.py main`; the JSON's "game"). Checked: a `--dry` run on tonight's slate.
+
 **Not checked:** whether the leads are real. Most rest on the prior r (no games together in the file), and six of the
 first run's 19 share one leg (Caldwell-Pope Over 1.5 assists, priced off Novig's own book: the app does not list it),
 which is as likely that leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162

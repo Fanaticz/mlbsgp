@@ -245,13 +245,19 @@ def main():
     markets = novig.fetch("NBA", STATS)
     rows = legs_of(markets, fairs, who, a)
     cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app))
+    # the game a row is in (Max, 12-17: "can you list the game this is?"): the two teams with legs in its event
+    games = {}
+    for event, team in rows:
+        games.setdefault(event, set()).add(team)
+    for c in cands:
+        c["game"] = " vs ".join([c["team"]] + sorted(games[c["event"]] - {c["team"]}))
     nlegs = sum(len(v) for t in rows.values() for v in t.values())
     print(f"wide: {len(markets)} Novig markets, {len(fairs)} legs off the app's Live FVs{' (' + why + ')' if why else ''}, "
           f"{nlegs} legs kept on {len(rows)} teams, {len(cands)} slips at {a.min_pred:g}%+ on the guessed price, "
           f"{a.skipped} pairs left to the app's builds", file=sys.stderr)
     if a.dry:
         for c in cands[:40]:
-            print(f"{c['pred'] * 100:+5.1f}%  r {c['r']:+.3f} n {c['n']:2d}  {c['team']}  {' · '.join(word(n, L, s) for n, L, s, _ in c['legs'])}")
+            print(f"{c['pred'] * 100:+5.1f}%  r {c['r']:+.3f} n {c['n']:2d}  {c['game']}  {' · '.join(word(n, L, s) for n, L, s, _ in c['legs'])}")
         return
     from concurrent.futures import ThreadPoolExecutor
     done, t0 = [], time.time()
@@ -281,7 +287,7 @@ def main():
     errs = sum(1 for c in cands if c.get("err"))
     print(f"wide: asked {asked} in {time.time() - t0:.0f}s, {len(done)} priced, {errs} refused, {len(cands) - asked} not asked", file=sys.stderr)
     if a.json:
-        keep = [{"team": c["team"], "starts": c["starts"], "label": " · ".join(word(n, L, s) for n, L, s, _ in c["legs"]),
+        keep = [{"team": c["team"], "game": c["game"], "starts": c["starts"], "label": " · ".join(word(n, L, s) for n, L, s, _ in c["legs"]),
                  "players": [c["a"], c["b"]], "r": c["r"], "n": c["n"], "j": round(c["j"], 4), "x": round(c["x"], 4), "ev": round(c["ev"], 4),
                  "pred": round(c["pred"], 4), "qk": round(c["qk"], 2), "at": c["at"],
                  "legs": [{"player": n, "stat": L["stat"], "line": L["line"], "side": s, "p": round(p, 4), "src": L["src"], "id": L["ids"][s]}
@@ -292,12 +298,12 @@ def main():
     if not hits:
         print(f"No slip at {a.min_ev:g}% EV or better ({len(done)} priced).")
         return
-    print("| EV | Slip | Team | Novig | Fair | r (games) | QK $ | Fair from |")
+    print("| EV | Slip | Game | Novig | Fair | r (games) | QK $ | Fair from |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for c in hits:
         src = "app" if all(L["src"] == "app" for _, L, _, _ in c["legs"]) else "nv" if all(L["src"] == "nv" for _, L, _, _ in c["legs"]) else "app + nv"
         legs = " · ".join(f"{word(n, L, s)} ({p * 100:.0f}%)" for n, L, s, p in c["legs"])
-        print(f"| {c['ev'] * 100:+.1f}% | {legs} | {c['team']} | {american(c['x'])} | {american(1 / c['j'])} | "
+        print(f"| {c['ev'] * 100:+.1f}% | {legs} | {c['game']} | {american(c['x'])} | {american(1 / c['j'])} | "
               f"{c['r']:+.2f} ({c['n'] or 'prior'}) | ${c['qk'] * a.unit:,.0f} | {src} |")
 
 
