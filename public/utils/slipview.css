@@ -133,7 +133,8 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 #sheet.shnew { animation:shdim .2s ease-out; } #sheet.shnew .shpop { animation:shup .22s ease-out; }
 @media (prefers-reduced-motion:reduce) { #sheet.shnew, #sheet.shnew .shpop { animation:none; } }
 #sheet .shtop { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; padding:7px 10px 3px 12px; background:var(--bg); border-radius:16px 16px 0 0; }
-#sheet .shgrab { flex:1; display:flex; justify-content:center; } #sheet .shgrab i { width:38px; height:4px; border-radius:2px; background:var(--line); }
+#sheet .shgrab { flex:1; display:flex; justify-content:center; } #sheet .shgrab i { display:none; }   /* (the little bar at the top is gone, 12-17: Max, "Remove that. Idk what it is"; the span still holds the ✕ to the right) */
+#sheet .shgrab b { width:38px; height:4px; border-radius:2px; background:var(--line); }
 #sheet .shx { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--panel); color:var(--txt); font-size:15px; line-height:1; cursor:pointer; padding:0; }
 #sheet .shtop .re, #sheet .shtop button[data-re], #sheet .shtop button[data-rsk] { flex:none; width:auto; height:36px; margin:0; padding:0 13px; border-radius:9px; border:1px solid var(--line);
   background:none; color:var(--txt); font:inherit; font-size:13px; font-weight:600; cursor:pointer; animation:none; }

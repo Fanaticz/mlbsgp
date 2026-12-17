@@ -854,7 +854,7 @@ function slipRow(c, last, lo) {
   const p = fairP(c), k = rk(c), best = betPrice(c, p) || c._best;
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
   const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
-  const rTag = rTxt(c) ? `<span class="rused" title="The correlation of the legs the fair value was built with">${rTxt(c)}</span>` : null;
+  const rTag = null;   // (the legs' r is not shown since 12-17: Max, "Remove the rs. I don't need them")
   // The price is the link into the book on a PC; on a phone too where the best price is Novig's or ProphetX's and
   // fresh (Max, 12-9: "Make the green box of the odds a link for Novig and PX. I click it all the time"): those links
   // put the legs on the slip. The rest of the row still opens it.
@@ -898,7 +898,7 @@ function ticketOf(c) {
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
     priced: !best ? "No price yet" : old ? `<span class="stale">Priced ${when} · stale: rescan before betting</span>` : `Priced ${when} · goes stale at ${STALE_MS / 60000}m`,
     rescan: reBtn(c, "Rescan"), primary: a.primary, primaryForm: a.form, ibet: a.ibet, dc: a.dc, msg: msgOf(k, c), mine: mineOf(c),
-    r: rTxt(c), legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
+    r: "", legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {
   const el = document.getElementById("ticket");

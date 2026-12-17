@@ -1419,7 +1419,8 @@ function slipCells(c, o) {
   // under the bet, as on Compare: one r for two legs, each pair's for three. None on a slip priced
   // without one (a nested slip, a saved bet not priced).
   const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
-  const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
+  // (the legs' r is not shown on a row or in the open slip since 12-17: Max, "Remove the rs. I don't need them")
+  const rTag = "";
   // How many makers answered the slip's request for quote (Max, 12-4: "should we add" makers per combo): Kalshi's
   // and Polymarket's answers name each maker; ProphetX's don't, so its count is offers. One, in amber: the price is
   // that one maker's, not a market, and the maker can still turn the bet down when it is accepted.
@@ -2315,7 +2316,7 @@ function ticketOf(t) {
     priced: stale(c) ? `<span class="stale">Priced ${agoOf(c)} · stale: rescan before betting</span>` : `Priced ${agoOf(c)} · goes stale at ${STALE_MS / 60000}m`,
     rescan: t.re ? t.re.replace(/>↻<\/button>$/, `>${BUSY.has(k) ? "Pricing…" : "Rescan"}</button>`) : "",
     primary: t.primary, primaryForm: t.pm, ibet: t.ibet, dc: t.dc, msg: t.msg, mine: t.inn, form: betsForm(c),
-    r: rs.length ? "r " + rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ") : "",
+    r: "",   // (not shown since 12-17)
     legs: legsOf(c), more: mkList(c) + kalTechOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {

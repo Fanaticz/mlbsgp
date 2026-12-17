@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-17 session (the legs' r off the rows and the open slip; the pop-up's little bar gone)
+
+(Max, 12-17, the Novig tab's rows with "r +0.87 +0.29 +0.45" under each: "Remove the rs. I don't need them". And the
+small bar at the top of a slip's pop-up, circled: "Remove that. Idk what it is")
+
+- **The r is not shown** under a slip's row or beside "Legs" in the open slip, on the book tabs and Compare
+  (`nba_scan.html` `rTag`, the ticket's `r`; `best.html` the same). The r is still on the row the server sends and in
+  the fair value; only the text is gone. Live FVs' Pick 2 still says the r it used.
+- **The pop-up's bar** (`utils/slipview.css #sheet .shgrab i`) is not drawn. It was a handle that did nothing.
+
+**Checked:** `game_card_check`, `tab_line_cards_check`, `compare_file_bet_check`, `feed_view_check`, `stay_drop_check`,
+`swap_bets_check`, `leg_fair_e2e`, `nfl_compare_e2e`, `kalshi_file_bet_check`, `novig_bet_slip_check`,
+`compare_unders_check`: pass.
+
+**Not checked:** by eye, on a phone or in Chromium.
+
 ## 2026-12-17 session (a slip's words shorter; the top the same with a pass running and on NFL)
 
 (Max, 12-17, the Novig tab's rows on three lines: "The bet looks a little crowded over there. And I don't like the all
