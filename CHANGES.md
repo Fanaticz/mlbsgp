@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-17 session (No Novig or Kalshi parlay price beside another book's row)
+
+Max, 12-17: "dont ask novig for parlay price. why are we doing that? might be way novig is going so slow", and before it
+"I dont care about NV or kalshi SGP price". (It came from Max, 12-2: "Maybe always show Novig since those scans are
+free". They were not free: Novig's keyless quote is one a second for the whole server, the same one the Novig scan runs on.)
+
+- `scan_kalshi.no_others` (new): takes another book's parlay price off a row (`novig_x`, `novig_ev`, `kalshi_x`,
+  `kalshi_ev`, `kalshi_qk`, `kalshi_why`).
+- `scan_kalshi.main`: the Novig thread's `nv_put` asks nothing (the thread starts and ends empty). `scan_kalshi.requote`
+  (↻): no Novig price, `no_others` in place of `scan.carried` / `novig_price`.
+- `scan_polymarket.others`: asks neither Novig nor Kalshi (each Polymarket worker waited on Novig's queue, then on a
+  Kalshi request for quote, for every slip it priced); it only clears the row. `requote`: `no_others`.
+- Left alone: Novig's own boards (their price is Novig's), Fetch PM (`scan_books`: you press it to see every book),
+  the Discord button's Novig price, the `/nba-sgp-fv` skill's `--payout novig`.
+- `scripts/requote_price_only_check.py`: Kalshi's and Polymarket's ↻ now ask no other book and carry no Novig price.
+
+**Checked:** `python3 scripts/scanner_main_check.py`, `python3 scripts/requote_price_only_check.py`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+`python3 scripts/kalshi_ask_size_check.py`, `node scripts/poly_adopt_e2e.js`, `node scripts/kalshi_adopt_e2e.js`,
+`python3 scripts/kalshi_leg_fair_check.py`, `python3 scripts/poly_week_check.py`, `python3 scripts/poly_held_check.py`,
+`python3 scripts/books_busy_check.py`, `python3 scripts/h1_ml_check.py`, `node scripts/discord_push_price_check.js`,
+`python3 scripts/scope_check.py`, `py_compile`. **Not checked:** live passes; whether the Novig scan is now faster
+(the `[novig] pass` lines' priced and seconds will say).
+
 ## 2026-12-17 session (four checks that failed, fixed: the checks' servers read no injury report)
 
 (Max, 12-17, on the one failure named in the session below: "fix the failure".) None was a fault in a page or a price.

@@ -101,7 +101,7 @@ def check(book, run, price_key, x_of):
     ok(abs(got["slip_x"] - x) < 1e-9 and abs(got["ev"] - (sgp.prob(sgp.american(c0["j"])) if book != "polymarket" and book != "prophetx" else c0["j"]) * x + 1) < 1e-9
        and got["at"] >= t and got["wager"] == got["qk"] * 250,
        f"{book}: the new price, EV, stake and at ({x:.3f}x, {got['ev']:+.1%})")
-    if book == "prophetx":   # no Novig price on a ProphetX row since 12-17 (Max: "I dont care about NV or kalshi SGP price")
+    if book != "novig":   # no Novig price on another book's row since 12-17 (Max: "dont ask novig for parlay price")
         ok("novig_x" not in got and "novig_ev" not in got, f"{book}: no Novig price on the row, an old one dropped")
     else:
         ok(got["novig_x"] == 4.2 and abs(got["novig_ev"] - (c0["j"] * 4.2 - 1)) < 1e-12,
@@ -150,7 +150,7 @@ COUNT.clear()
 K.reprice = counted("K.reprice", ret=None)
 K.novig_price = counted("K.novig_price", ret="priced")
 k_run(json.loads(json.dumps(c0)), False)
-ok(COUNT.get("K.reprice") == 1 and COUNT.get("K.novig_price") == 1, "kalshi: without --price-only the legs are read again (reprice), Novig asked beside")
+ok(COUNT.get("K.reprice") == 1 and not COUNT.get("K.novig_price"), "kalshi: without --price-only the legs are read again (reprice), Novig not asked (12-17)")
 K.reprice, K.novig_price = counted("K.reprice", boom=True), counted("K.novig_price", boom=True)
 # a game already started is refused on either path, before anything is asked
 COUNT.clear()
@@ -174,7 +174,7 @@ COUNT.clear()
 pm.reprice = counted("pm.reprice", ret=None)
 pm.others = counted("pm.others", ret=None)
 p_run(json.loads(json.dumps(c0)), False)
-ok(COUNT.get("pm.reprice") == 1 and COUNT.get("pm.others") == 1, "polymarket: without --price-only the legs are read again (reprice, its hold rule), the others asked")
+ok(COUNT.get("pm.reprice") == 1 and not COUNT.get("pm.others"), "polymarket: without --price-only the legs are read again (reprice, its hold rule), no other book asked (12-17)")
 pm.reprice, pm.others = counted("pm.reprice", boom=True), counted("pm.others", boom=True)
 
 # ---- ProphetX (scan_prophetx.py): px.ask is the ask; requote reads its row from stdin and prints the answer

@@ -1316,6 +1316,10 @@ def market(slug):
 def others(c, a, kboard, nv_lock=None, nv_last=None):
     """Novig's and Kalshi's price for the same slip, set on the row: novig_x / novig_ev (scan_kalshi.novig_price)
     and kalshi_x / kalshi_ev / kalshi_qk, or kalshi_why. Kalshi is asked only where it lists every leg on the same line."""
+    # Neither is asked since 12-17 (Max: "I dont care about NV or kalshi SGP price"; "dont ask novig for parlay price"):
+    # each Polymarket worker waited on Novig's one quote a second and then on a Kalshi request for quote (scan_kalshi.no_others).
+    K.no_others(c)
+    return
     if nv_lock:
         with nv_lock:   # one keyless Novig quote at a time (paced by novig.parlay, for every script on the server)
             K.novig_price(c)
@@ -1401,10 +1405,7 @@ def requote(c, a, kboard):
         return None, why
     finish(c, p, a.unit, a.kelly)
     K.flag_too_good(c, "Polymarket")
-    if only:
-        scan.carried(c, a.kelly)
-    else:
-        others(c, a, kboard)
+    K.no_others(c)   # (no Novig or Kalshi price beside it since 12-17: an old one taken off the row)
     return tidy(c), None
 
 

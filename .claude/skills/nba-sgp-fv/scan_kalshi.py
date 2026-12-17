@@ -1460,6 +1460,18 @@ def ask(c, a, fresh=False):
     return 1 - best, None
 
 
+# No other book's parlay price is asked beside a row's own (Max, 12-17: "dont ask novig for parlay price. why are we
+# doing that? might be way novig is going so slow", and "I dont care about NV or kalshi SGP price"): a Kalshi or
+# Polymarket pass asked Novig's keyless quote for every +EV row, out of the one a second the whole server has, which
+# the Novig scan itself runs on; a Polymarket pass also asked Kalshi for the same slip. The fair value never came from
+# either. Rows drop any such price they carried (no_others). novig_price stays for scan_books' own use: none.
+def no_others(c):
+    """Take another book's parlay price off a row: Novig's (novig_x / novig_ev) and Kalshi's on a Polymarket row."""
+    for k in ("novig_x", "novig_ev", "kalshi_x", "kalshi_ev", "kalshi_qk", "kalshi_why"):
+        c.pop(k, None)
+    return c
+
+
 def novig_price(c):
     """Novig's price for the same slip, as a second opinion beside Kalshi's:
     c["novig_x"] (what its slip pays after its parlay fee) and c["novig_ev"]
@@ -2164,10 +2176,7 @@ def requote(c, a):
         return None, why
     finish(c, yes, a.unit, a.kelly)
     flag_too_good(c)
-    if only:
-        scan.carried(c, a.kelly)
-    else:
-        novig_price(c)
+    no_others(c)   # (no Novig price beside it since 12-17)
     return c, None
 
 
@@ -2665,6 +2674,7 @@ def main():
     NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "no_id": 0, "seconds": 0.0}
 
     def nv_put(c, tries=0):
+        return   # (no Novig price beside a Kalshi row since 12-17: Max, "dont ask novig for parlay price"; no_others)
         if not all(L.get("nv") for L in c["legs"]):
             NV["no_id"] += 1   # Novig lists a leg on another line, or not at all: nothing to ask
             return
