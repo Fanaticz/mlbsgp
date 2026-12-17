@@ -255,6 +255,7 @@ node scripts/rescan_game_check.js
 node scripts/stay_drop_check.js     # ALL STAY DROP CHECKS PASS
 node scripts/search_below_check.js   # ALL SEARCH BELOW CHECKS PASS
 node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
+node scripts/card_head_ev_check.js   # ALL CARD HEAD EV CHECKS PASS
 node scripts/page_top_check.js
 node scripts/frame_blank_check.js   # ALL FRAME BLANK CHECKS PASS
 node scripts/price_link_check.js

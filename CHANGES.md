@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (a card's header EV is its first slip's)
+
+(Max, 12-17, a screenshot of the Novig NBA tab with a pass running, 349 of 529: Daniel Gafford's card listed 8+ REB ·
+2+ BLK at +14.7% (22m ago) over 13+ PTS · 8+ REB at +0.5% (5m ago), and its header said +0.5%.)
+
+- Why: the card lists its slips with one over 30 minutes old under the fresh ones (`byQk`'s `rankO`, `stale`). The
+  header's EV (`nba_scan.html pcBest`) also put under the fresh ones any slip priced before the pass now running
+  (`isOld`), so mid-pass it took the one slip the pass had reached, at +0.5%. The card was still ranked by +14.7%, so it
+  sat at the top of the list with +0.5% on it.
+- `pcStale` is now `stale` alone, the list's rule: the header says the first slip's EV. A slip from before the pass now
+  running keeps its age beside the EV in the header (`pcEv`: "+14.7% 22m"), as Obi Toppin's "+7.4% 19m" did. A slip
+  over 30 minutes old still goes under a fresh one in both. `belowOrder` (a searched card's slips under Min EV) uses the
+  same `pcStale`, so it orders by 30 minutes too. Every book tab (`nba_scan.html` serves them all); Compare has its own
+  header and is unchanged.
+- New `scripts/card_head_ev_check.js`: the screenshot's case mid-pass, phone and PC (fails 4 of 12 on the old page).
+
+**Checked**: `node scripts/card_head_ev_check.js`, `game_card_check.js`, `search_first_check.js`, `stay_drop_check.js`,
+`pair_card_check.js`, `name_filter_check.js`, `feed_view_check.js` (all PASS). `bet_seen_check.js` fails 2 with and
+without this change (as in the session below).
+**Not checked**: the live board on a phone.
+
 ## 2026-12-17 session (one card for two players both ways round)
 
 (Max, 12-17, "Why 2 groups", Compare's All tab with "Nikola Jokic + Jamal Murray" (+6.2%, no bets, QK $579) and "Jamal

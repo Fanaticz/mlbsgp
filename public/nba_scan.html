@@ -1714,7 +1714,12 @@ const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(car
 // A slip priced now wins over any old one (Max, 12-3: the header showed +23% from a kept slip the last Fetch did
 // not price, over the card's live +19.6%): an old slip's EV stands in the header only when nothing on the card
 // is priced now.
-const pcStale = c => !!(c && (isOld(c) || stale(c)));
+// The header picks by the card's own order (Max, 12-17, a screenshot: Gafford's header said +0.5% over a card whose
+// first slip was +14.7%): a slip goes under the fresh ones only when priced over 30 minutes ago (stale), as the card
+// lists them (byQk's rankO). One priced before the pass now running (isOld) but inside 30 minutes heads the header as it
+// heads the list, with its age beside the EV (pcEv). Before, isOld counted here too, so during a pass the header took
+// the one slip that pass had reached, at +0.5%, and the card still sorted by +14.7%.
+const pcStale = c => !!(c && stale(c));
 const pcBest = slips => {
   const ok = slips.filter(c => Number.isFinite(c.ev)), top = a => a.reduce((m, c) => !m || c.ev > m.ev ? c : m, null);
   return top(ok.filter(c => !pcStale(c))) || top(ok);
@@ -1723,7 +1728,7 @@ const pcLegs = c => shortLegs(c.label);
 function pcEv(slips) {
   const c = pcBest(slips);
   if (!c) return "";
-  const v = 100 * c.ev, cls = v < 0 ? "neg" : v >= 10 ? "hi" : v >= MINEV ? "ok" : "lo", old = pcStale(c);
+  const v = 100 * c.ev, cls = v < 0 ? "neg" : v >= 10 ? "hi" : v >= MINEV ? "ok" : "lo", old = pcStale(c) || isOld(c);
   return `<span class="pev ${cls}${old ? " stale" : ""}" title="${esc((old ? "Best EV when last priced, " + agoOf(c) + ": " : "Best EV on the card: ") + pcLegs(c))}">${pct(c.ev)}${old && c.at ? `<small>${age(c)}</small>` : ""}</span>`;
 }
 // Refresh the player (Max, 12-2): ↻ on the header prices every slip on the card again, one after another, as
