@@ -1,5 +1,50 @@
 # Changes
 
+## 2026-12-16 session (darker pages, the slip as a pop-up, team logos, GTD beside the name)
+
+Max, 12-16, with screenshots and a recording of another site (Statloom): "Any design you like form this we can steal??",
+"I do like they darker colors", "I do like it popping up like a pop up and close it on the site. Instead of ours and
+back arrow", "Love that pop up", "Idk if I like the bars. Not needed", "Mock up that. Current layout but darker", then
+"Can we add logos?", "Team logos like that", "Do it", "Now do college", and with Deebo Samuel's card: "Can we make GTD
+badge on the same line as the player?". The layout has not moved: no bars, no new lines on a card.
+
+- **Darker** (`public/utils/theme.css`): the one palette, each role on a near-black base (`--bg` #0b0e13, `--panel`
+  #151a21, `--row` #0f1319, `--line` #262d38, `--txt` #eef1f5, `--muted` #8490a1; the old values are in the comment
+  there). Amber, green and red are as they were. Every page that links the file takes it. `public/index.html`'s four
+  frames carry the new `--bg` so a tab does not flash the old colour as it loads.
+- **The slip is a pop-up on a phone** (`public/utils/slipview.js sheetHtml`, `sheetEl`, `sheetOpen`, `sheetDraw`;
+  `slipview.css #sheet`, `.shpop`, `.shx`): the ticket slides up from the bottom over the dimmed list, as tall as it
+  needs and at most 92% of the screen (it scrolls inside), an ✕ at its top right where "‹ Back" was. The ✕, a tap on
+  the dimmed list, Escape and the phone's back gesture close it. It slides only as it opens, not each time its numbers
+  are drawn again. What is in it is the same ticket; the Wife button stays in its top bar. Every book tab and Compare
+  (they share the code). A PC keeps its ticket at the side.
+- **Team logos** (`public/utils/fmt.js teamLogo`, `collegeLogo`, `collegeKey`, `gameLogos`; `.tlogo` in `theme.css`):
+  both teams' logos before a game, away then home, 16px on the line that was already there: in a game's card's title,
+  on the line under a player's name, on the ticket's line, on Live FVs' cards (`nba_scan.html cardLogo` and both card
+  headers, `best.html`, `live_fv.html`, the ticket's `t.logos`). NBA, NFL and NHL: `public/logos/teams/<league>/<code>.png`,
+  94 files, named by the first code `utils/teamnames.js` has for the team. College: the 365 Division I schools,
+  `public/logos/teams/ncaa/<ESPN id>.png`, found by the name Novig gives the school (the row's `team_names`), then its
+  code read as a name, then the code; the index is `public/utils/collegelogos.js`, written with the logos by the new
+  `scripts/college_logos_fetch.py` (by hand, not in the daily job). A school it can't find has no logo and the card is
+  as before. Soccer and tennis: none. The logos are ESPN's, 48px, its dark-page version where it has one.
+- **GTD beside the name** on a phone (`nba_scan.html`, `best.html`: `.pwho .tag.q`, `.who .tag.q`): the name is no
+  longer a block of its own, so the badge sits after it and the card is a line shorter.
+
+**Checked:** the real Novig tab in Chromium off a made-up slate (phone and PC): logos drawn and loaded, the pop-up
+opened by a tap and closed by the ✕, by a tap on the dimmed list and by Back; a made-up college slate (Robert Morris,
+Duquesne, Siena, Albany, Mississippi St., St. John's found; a made-up school left bare); GTD on the name's line.
+`node scripts/` `game_card_check`, `tab_line_cards_check`, `stay_drop_check`, `flag_carry_check`,
+`bets_first_draw_check`, `name_filter_check`, `search_first_check`, `feed_view_check`, `compare_file_bet_check`,
+`compare_switch_check`, `compare_line_cap_check`, `page_top_check`, `live_fv_check`, `bet_row_words_check`,
+`novig_bet_slip_check`, `kalshi_file_bet_check`, `swap_bets_check`, `rescan_game_check`, `wide_view_check`,
+`book_all_tab_check`, `nfl_slate_check`, `pair_fv_check`: all pass.
+
+**Not checked:** a real phone (the pop-up's feel in Safari, the safe area at the bottom); the darker colours on the
+pages other than the book tabs (My bets, Bet history, Auto-scan, Synth, Paper, the Kalshi group: they take the palette
+from the same file, not looked at one by one); Compare and Live FVs with logos by eye (their checks pass); the live
+books' real college names against the index (a name the books write another way shows no logo until it is added to
+`ALIAS` in the fetch script).
+
 ## 2026-12-16 session (Kalshi NBA: a known loser asked one pass in three)
 
 Max, 12-16, after the shapes below came off and the 30 days' numbers disagreed with two of his calls: "What do you

@@ -118,23 +118,29 @@
 /* a book's logo before its name: the venues, the price column's head, the ticket's price (Max, 12-8: "i like the logos") */
 .logo.vlg { width:15px; height:15px; border-radius:4px; vertical-align:-3px; margin-right:6px; display:inline-block; }
 
-/* A slip's own page on a phone (slipview.js sheetHtml; Max, 12-10: "click into a bet instead of everthing expanding 3
-   times"). It covers the list; the list keeps its place under it. */
-#sheet { position:fixed; inset:0; z-index:60; background:var(--bg); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
-  display:flex; flex-direction:column; color:var(--txt); font-variant-numeric:tabular-nums; }
+/* A slip opened on a phone (slipview.js sheetHtml; Max, 12-10: "click into a bet instead of everthing expanding 3
+   times"). A pop-up since 12-16 (Max: "Love that pop up"): #sheet is the dimmed cover over the list, .shpop the ticket
+   that slides up from the bottom, as tall as it needs and no taller than 92% of the screen (it scrolls inside), so a
+   strip of the list always shows above it. The list keeps its place under it. */
+#sheet { position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.62); display:flex; flex-direction:column; justify-content:flex-end;
+  overscroll-behavior:contain; color:var(--txt); font-variant-numeric:tabular-nums; }
 #sheet[hidden] { display:none; }
 html.sheeton, html.sheeton body { overflow:hidden; }
-#sheet .shtop { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--bg); border-bottom:1px solid var(--line); }
-#sheet .shback { flex:none; width:34px; height:34px; border-radius:8px; border:0; background:none; color:var(--txt); font-size:28px; line-height:1; cursor:pointer; padding:0 0 3px; }
-#sheet .shti { flex:1; min-width:0; }
-#sheet .shti b { display:block; font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#sheet .shti small { display:block; color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sheet .shpop { display:flex; flex-direction:column; width:100%; max-width:640px; margin:0 auto; max-height:92%; overflow-y:auto; overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch; background:var(--bg); border:1px solid var(--line); border-bottom:0; border-radius:16px 16px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.45); }
+@keyframes shup { from { transform:translateY(100%); } to { transform:none; } }
+@keyframes shdim { from { background:rgba(0,0,0,0); } }
+#sheet.shnew { animation:shdim .2s ease-out; } #sheet.shnew .shpop { animation:shup .22s ease-out; }
+@media (prefers-reduced-motion:reduce) { #sheet.shnew, #sheet.shnew .shpop { animation:none; } }
+#sheet .shtop { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; padding:7px 10px 3px 12px; background:var(--bg); border-radius:16px 16px 0 0; }
+#sheet .shgrab { flex:1; display:flex; justify-content:center; } #sheet .shgrab i { width:38px; height:4px; border-radius:2px; background:var(--line); }
+#sheet .shx { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--panel); color:var(--txt); font-size:15px; line-height:1; cursor:pointer; padding:0; }
 #sheet .shtop .re, #sheet .shtop button[data-re], #sheet .shtop button[data-rsk] { flex:none; width:auto; height:36px; margin:0; padding:0 13px; border-radius:9px; border:1px solid var(--line);
   background:none; color:var(--txt); font:inherit; font-size:13px; font-weight:600; cursor:pointer; animation:none; }
 #sheet .shtop .kalt { flex:none; height:34px; padding:0 13px; border-radius:9px; border:1px solid #556; background:transparent; color:var(--txt); font:inherit; font-weight:600; cursor:pointer; }
 #sheet .shtop .kalt.on { background:#b4361f; border-color:#e0573d; color:#fff; }
 #sheet .shtop button[disabled] { opacity:.6; }
-#sheet .shbody { flex:1; padding:10px 10px 16px; display:flex; flex-direction:column; gap:10px; }
+#sheet .shbody { flex:1; padding:4px 10px calc(16px + env(safe-area-inset-bottom, 0px)); display:flex; flex-direction:column; gap:10px; }
 #sheet .shps { display:flex; flex-wrap:wrap; gap:6px; }
 #sheet .shpills { justify-content:center; }
 #sheet .shp { display:inline-block; padding:3px 8px; border-radius:7px; border:1px solid var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, transparent);
@@ -222,7 +228,6 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 #sheet .shsum .evb, #sheet .shsum .evt { font-size:17px; font-weight:700; }
 /* the phone's slip page is the PC's ticket (Max, 12-10: "it needs to look like what we already have on PC") */
 #sheet .shtk { background:var(--row); border:1px solid var(--line); border-radius:12px; padding:16px 14px 18px; }
-#sheet .shti b { font-size:15px; font-weight:600; color:var(--muted); }
 #sheet .tk .tka a.ab, #sheet .tk .tka button.kb { white-space:normal; line-height:1.2; font-size:14px; }
 #sheet .tk .tka input.stk { width:80px; }
 #sheet .shgone { background:color-mix(in srgb, var(--accent) 12%, var(--row)); border:1px solid var(--accent); color:var(--txt); border-radius:10px; padding:9px 12px; font-size:13px; }

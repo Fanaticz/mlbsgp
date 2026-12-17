@@ -191,7 +191,7 @@ function venueList(o) {
 // among them: "Venues" on every tab and Compare, Max 12-10), pikkit }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
-  return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${esc(t.who)}</div>` +
+  return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${t.logos || ""}${esc(t.who)}</div>` +
     `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
@@ -234,9 +234,14 @@ function ticketStick(e) {
 // gone: the slip has left the board since it was opened (a Rescan priced it under the board's floor). The page stays
 // on it, at its last price, and says so (Max, 12-10: "I refreshed one slip, it dropped, but it took my back to Novig
 // page instead of keeping me on the slip page").
+// A pop-up since 12-16, not a page with a way back (Max, with another site's sheet: "I do like it popping up like a pop
+// up and close it on the site. Instead of ours and back arrow", "Love that pop up"): the ticket slides up from the
+// bottom over the dimmed list (.shpop inside #sheet, which is now the dimmed cover), an ✕ at its top right in place of
+// "‹ Back". The ✕, a tap on the dimmed list, Escape and the phone's back gesture all close it. What is in it has not moved.
 function sheetHtml(ticket, gone) {
-  return `<div class="shtop"><button type="button" class="shback" data-shback="1" aria-label="Back to the list">‹</button><div class="shti"><b>Back</b></div>${window.KALT && KALT.small ? KALT.small() : ""}</div>` +
-    `<div class="shbody">${gone ? `<div class="shgone">Off the board since its last price. Shown as last priced.</div>` : ""}<div class="shtk">${ticket}</div></div>`;
+  return `<div class="shpop" role="dialog" aria-modal="true" aria-label="Selected slip"><div class="shtop">${window.KALT && KALT.small ? KALT.small() : ""}<span class="shgrab"><i></i></span>` +
+    `<button type="button" class="shx" data-shback="1" aria-label="Close">✕</button></div>` +
+    `<div class="shbody">${gone ? `<div class="shgone">Off the board since its last price. Shown as last priced.</div>` : ""}<div class="shtk">${ticket}</div></div></div>`;
 }
 // The page's state: SHEET.k, the slip open (a page's own key for it), or null. sheetInit(redraw) once a page; the
 // page's render calls sheetDraw(html, wire) with the page's html for SHEET.k (null closes it). The phone's back gesture
@@ -249,7 +254,8 @@ function sheetInit(redraw) {
 }
 function sheetEl() {
   let el = document.getElementById("sheet");
-  if (!el) { el = document.createElement("div"); el.id = "sheet"; el.hidden = true; document.body.appendChild(el); }
+  if (!el) { el = document.createElement("div"); el.id = "sheet"; el.hidden = true; document.body.appendChild(el);
+    el.addEventListener("click", e => { if (e.target === el) sheetClose(); }); }   // a tap on the dimmed list, not on the pop-up
   return el;
 }
 function sheetOpen(k) {
@@ -257,7 +263,7 @@ function sheetOpen(k) {
   SHEET.k = k;
   try { if (was) history.replaceState({ sheet: k }, ""); else history.pushState({ sheet: k }, ""); } catch (_) {}
   SHEET.html = ""; SHEET.redraw();
-  sheetEl().scrollTop = 0;
+  const pop = sheetEl().querySelector(".shpop"); if (pop) pop.scrollTop = 0;
 }
 function sheetClose() {
   if (!SHEET.k) return;
@@ -273,8 +279,11 @@ function sheetDraw(html, wire) {
   const ae = document.activeElement;
   if (ae && ae.tagName === "INPUT" && el.contains(ae)) return;
   if (html === SHEET.html) return;
-  const top = el.scrollTop;
-  el.innerHTML = html; SHEET.html = html; el.scrollTop = top;
+  // (the pop-up is what scrolls; it slides up only as it opens, shnew, not each time its numbers are drawn again)
+  const was = el.querySelector(".shpop"), top = was ? was.scrollTop : 0;
+  el.classList.toggle("shnew", !SHEET.html);
+  el.innerHTML = html; SHEET.html = html;
+  const pop = el.querySelector(".shpop"); if (pop) pop.scrollTop = top;
   el.querySelectorAll("[data-shback]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetClose(); });
   el.querySelectorAll("[data-kalt]").forEach(b => b.onclick = e => { e.stopPropagation(); KALT.flip(); });   // the Wife button (utils/kalshialt.js)
   el.querySelectorAll("[data-shk]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetOpen(b.dataset.shk); });

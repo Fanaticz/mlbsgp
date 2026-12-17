@@ -197,8 +197,9 @@
     /* the player's team and time on a line of their own under his name, the same place on every card */
     .pc { padding:8px 10px; column-gap:6px; grid-template-columns:minmax(0,1fr) 4.2em 5.6em 0.8em; }
     .pc .who { display:block; }
-    .pc .who > b, .pc .who > small:first-of-type { display:block; }
-    .pc .who .tag.q { display:inline-block; margin:2px 0 0; }
+    .pc .who > small:first-of-type { display:block; }
+    /* GTD beside his name, not on a line of its own under it (Max, 12-16: "on the same line as the player") */
+    .pc .who .tag.q { display:inline-block; margin:0 0 0 7px; vertical-align:2px; }
     .pc .pcnt { display:none; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
     .pc .rs { font-size:11px; padding:1px 4px; }
@@ -310,6 +311,7 @@
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
 <script src="utils/teamnames.js"></script>
+<script src="utils/collegelogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
@@ -865,7 +867,7 @@ function ticketOf(c) {
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
     name: teamLegs(legText(c.label), c),
-    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "), logos: gameLogos(c, SPORT),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -1034,7 +1036,7 @@ function render1() {
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(sub)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${rowGame(h) && n === rowGame(h) ? gameLogos(h, SPORT) : ""}${esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${rowGame(h) && n === rowGame(h) ? "" : gameLogos(cs.find(c => c.game) || h, SPORT)}${esc(sub)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };

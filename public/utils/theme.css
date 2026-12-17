@@ -1,9 +1,17 @@
 /* The one palette for the app's pages (Max, 12-8: use Compare's colours everywhere). A page links this before its
    own <style> and keeps in its own :root only the variables it adds. --row is a slip inside a card. */
-:root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
+/* Darker since 12-16 (Max, with another site's near-black pages: "I do like they darker colors", then the mock-up,
+   "Current layout but darker": "Do it"): the same roles, each on a near-black base. Before: --bg #1b212a, --panel
+   #2a323e, --row #222933, --line #3d4857, --txt #f1f4f8, --muted #9aa6b6. index.html's frames carry --bg too. */
+:root { --bg:#0b0e13; --panel:#151a21; --row:#0f1319; --line:#262d38; --txt:#eef1f5; --muted:#8490a1;
   --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
 /* No page scrolls sideways (Max, 12-8, Compare pushed off the side of a phone by a long status line: "Don't want to
    be able to scroll left or right"). Each page also keeps its own lines inside the screen; this is the guard behind
    that. clip, not hidden, on the body: hidden would make it a scroll box of its own and stop the sticky toolbars. */
 html { overflow-x:hidden; overscroll-behavior-x:none; }
 body { overflow-x:clip; max-width:100%; overscroll-behavior-x:none; }
+/* A team's logo beside its game on a card and a ticket (utils/fmt.js gameLogos): the text's height, so no line is taller. */
+.tlogo { width:16px; height:16px; object-fit:contain; vertical-align:-3px; margin-right:3px; }
+
+/* in a card's title, a little bigger: the title's own height */
+b > .tlogo, h3 > .tlogo { width:18px; height:18px; vertical-align:-3px; margin-right:4px; }

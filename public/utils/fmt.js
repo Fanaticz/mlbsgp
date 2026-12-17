@@ -149,6 +149,27 @@ const gameCard = c => { const g = rowGame(c); if (!g) return "";
 const gameNick = (c, lg) => { const g = rowGame(c); if (!g) return "";
   const n = c.team_names || {}, L = teamLg(c, lg);
   return g.split(" @ ").map(p => (L && nickName(L, p.trim())) || n[p.trim()] || p.trim()).join(" @ "); };
+// Team logos beside a game (Max, 12-16, another site's "WAS @ ARI" with both logos: "Can we add logos?", "Team logos like
+// that"): public/logos/teams/<league>/<code>.png, a file a team under the first code utils/teamnames.js has for it. NBA,
+// NFL and NHL here, college below: "" in soccer and tennis. gameLogos(c, lg): both teams' of a row's game, away then home;
+// his team's alone where no game is known. HTML, not text: beside esc(...), never inside it.
+const TEAM_LOGO = {};
+const teamLogo = (L, code) => { const T = typeof window !== "undefined" && window.TEAM_FULL; if (!T || !T[L] || !code) return "";
+  if (!TEAM_LOGO[L]) { TEAM_LOGO[L] = {}; for (const codes of Object.keys(T[L])) for (const k of codes.split(" ")) TEAM_LOGO[L][k] = codes.split(" ")[0]; }
+  const f = TEAM_LOGO[L][code]; return f ? `<img class="tlogo" src="logos/teams/${L}/${f}.png" alt="">` : ""; };
+// College (Max, 12-16: "Now do college"): a school by the name Novig gives it (the row's team_names), then by its
+// code read as a name ("Siena"), then by the code itself where one school has it: utils/collegelogos.js, written by
+// scripts/college_logos_fetch.py with the 365 Division I schools' logos. collegeKey is that script's norm(): small
+// letters, no marks, "St." State where it ends the name or follows Cal, Saint elsewhere. A school not found: no logo.
+const collegeKey = s => { const w = String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’`]/g, "").replace(/&/g, " and ")
+  .replace(/[^a-z0-9]+/g, " ").trim().split(" "); return w.map((x, i) => x === "st" ? (i === w.length - 1 || (i && w[i - 1] === "cal") ? "state" : "saint") : x).join(" "); };
+const collegeLogo = (code, names) => { const T = typeof window !== "undefined" && window.COLLEGE_LOGO; if (!T || !code) return "";
+  const id = T.names[collegeKey((names || {})[code])] || T.names[collegeKey(code)] || T.codes[String(code).toUpperCase()];
+  return id ? `<img class="tlogo" src="logos/teams/ncaa/${id}.png" alt="">` : ""; };
+const gameLogos = (c, lg) => { if (!c) return "";
+  const L = teamLg(c, lg), col = !L && /cbb|cfb/.test(String(c.board || lg || "")); if (!L && !col) return "";
+  const g = rowGame(c) || (/ @ | v /.test(String(c.game || "")) ? String(c.game) : "");
+  return (g ? g.split(/ @ | v /) : [c.team]).map(p => String(p || "").trim()).map(p => col ? collegeLogo(p, c.team_names) : teamLogo(L, p)).join(""); };
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
