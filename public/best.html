@@ -312,6 +312,7 @@
 <script src="utils/kalshialt.js"></script>
 <script src="utils/teamnames.js"></script>
 <script src="utils/collegelogos.js"></script>
+<script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
@@ -1036,7 +1037,7 @@ function render1() {
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${rowGame(h) && n === rowGame(h) ? gameLogos(h, SPORT) : ""}${esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${rowGame(h) && n === rowGame(h) ? "" : gameLogos(cs.find(c => c.game) || h, SPORT)}${esc(sub)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, SPORT) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, SPORT)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };

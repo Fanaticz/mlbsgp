@@ -168,10 +168,24 @@ const collegeKey = s => { const w = String(s || "").normalize("NFKD").replace(/[
 const collegeLogo = (code, names) => { const T = typeof window !== "undefined" && window.COLLEGE_LOGO; if (!T || !code) return "";
   const id = T.names[collegeKey((names || {})[code])] || T.names[collegeKey(code)] || T.codes[String(code).toUpperCase()];
   return id ? `<img class="tlogo" src="logos/teams/ncaa/${id}.png" alt="">` : ""; };
-const gameLogos = (c, lg) => { if (!c) return "";
-  const L = teamLg(c, lg), col = !L && /cbb|cfb/.test(String(c.board || lg || "")); if (!L && !col) return "";
-  const g = rowGame(c) || (/ @ | v /.test(String(c.game || "")) ? String(c.game) : "");
-  return (g ? g.split(/ @ | v /) : [c.team]).map(p => String(p || "").trim()).map(p => col ? collegeLogo(p, c.team_names) : teamLogo(L, p)).join(""); };
+// Soccer (Max, 12-16: "So big team soccer logos"): a club by its name on the row ("Arsenal v Chelsea"), off
+// utils/soccerlogos.js, the clubs of the eight leagues the soccer boards scan. soccerKey is the fetch script's
+// soccer_norm(): collegeKey less the words every club has (FC, CF ...).
+const soccerKey = s => collegeKey(s).split(" ").filter(x => !/^(fc|cf|afc|sc|cd|club|de)$/.test(x)).join(" ");
+const soccerLogo = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO; if (!T || !name) return "";
+  const id = T.names[soccerKey(name)]; return id ? `<img class="tlogo" src="logos/teams/soccer/${id}.png" alt="">` : ""; };
+// gameSides(c, lg): each side's logo, away then home ("" for a side with none); his team's alone where no game is known.
+const gameSides = (c, lg) => { if (!c) return [];
+  const b = String(c.board || lg || ""), L = teamLg(c, lg), col = !L && /cbb|cfb/.test(b), soc = !L && !col && /soccer/.test(b); if (!L && !col && !soc) return [];
+  const g = rowGame(c) || [c.player, c.game].map(x => String(x || "")).find(x => / @ | v /.test(x)) || "";
+  return (g ? g.split(/ @ | v /) : [c.team]).map(p => String(p || "").trim()).map(p => soc ? soccerLogo(p) : col ? collegeLogo(p, c.team_names) : teamLogo(L, p)); };
+const gameLogos = (c, lg) => gameSides(c, lg).join("");
+// gameHtml(text, c, lg): a game as the page words it behind both teams' logos, away then home: "[SF][LAC] SF @ LAC"
+// (Max, 12-16, with the other site's "WAS @ ARI" behind its two logos: "Logos like this"; for an hour that day each
+// logo sat on its own team's side). The words are text, escaped here.
+const gameHtml = (text, c, lg) => gameLogos(c, lg) + esc(text);
+// a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
+const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);

@@ -561,6 +561,7 @@
 <script src="utils/kalshialt.js"></script>
 <script src="utils/teamnames.js"></script>
 <script src="utils/collegelogos.js"></script>
+<script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
@@ -1294,7 +1295,9 @@ const slipOn = c => liveBets().filter(b => b.key === c.key && b.stake > 0).reduc
 const cardName = h => gameNick(h, LEAGUE) || gameFull(h, LEAGUE);
 const cardSub = h => (rowGame(h) ? "" : gameLine(h, LEAGUE));
 // the teams' logos (utils/fmt.js gameLogos): in a game's card's title, on the line under a player's name
-const cardLogo = (h, title) => (!!rowGame(h) === !!title ? gameLogos(h, LEAGUE) : "");
+// (both logos, then the game: gameHtml; a soccer game's in its title too, gameRow)
+const cardTitle = h => (gameRow(h) ? gameHtml(cardName(h), h, LEAGUE) : esc(cardName(h)));
+const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, LEAGUE));
 // A Novig or ProphetX card's money, as kcardMoney on the Kalshi tabs: a player's card is one stake (what is on his name
 // against his best slip with room); a game's card adds up its sides ("SF vs LAR", "LAR vs SF", the game's own "LAR @
 // SF"), each held to its own QK $, and each slip's room is its side's (Max, 12-12: "Not adding").
@@ -1336,7 +1339,7 @@ function ncard(head, slips, card, below, grp) {
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardLogo(head, 1)}${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardLogo(head)}${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) || gameCard(head) ? "" : offLine(off, head.player));
@@ -1770,7 +1773,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   placeBets(head, every, card);
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardLogo(head, 1)}${esc(cardName(head))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardLogo(head)}${esc(cardSub(head))}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -2644,7 +2647,7 @@ function render() {
   } else {
     const one = (c, sub, others, group) =>
       `<div class="row${sub ? " sub" : ""}${isOld(c) ? " old" : ""}${kbetOn(c) > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${cardLogo(c, 1)}${esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${cardLogo(c)}${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
+      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${gameRow(c) ? gameHtml(gameFull(c, LEAGUE), c, LEAGUE) : esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${gameRow(c) ? esc(c.team) : gameHtml(c.team, c, LEAGUE)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
       `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +

@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-16 session (soccer clubs' logos; logos on a game's own card everywhere)
+
+Max, 12-16, with the Novig tab's "SF @ LAC" behind its two logos: "Do logos on the team sides. So big team soccer
+logos", then the other site's "WAS @ ARI" again: "Logos like this".
+
+- **Soccer** (`public/utils/fmt.js soccerKey`, `soccerLogo`, `gameSides`; `public/utils/soccerlogos.js`;
+  `public/logos/teams/soccer/<ESPN id>.png`): the 159 clubs of the eight leagues the soccer boards scan (EPL, La Liga,
+  Serie A, Bundesliga, Ligue 1, the Champions League, MLS, Liga MX), found by the club's name on the row ("Arsenal v
+  Chelsea"): ESPN's names for it, a list of the books' short names (`SOCCER_ALIAS`: "Spurs", "PSG", "Inter"), and any
+  first word only one club starts with ("Tottenham"). A club not found has no logo. Written with the college ones by
+  `scripts/college_logos_fetch.py` (`soccer()`).
+- **A game's own card has its logos in its title** on every board (`fmt.js gameRow`, `gameHtml`;
+  `nba_scan.html cardTitle`, `cardUnder`; `best.html`; `live_fv.html`): a soccer game's card was not counted as a
+  game's card, so it had none.
+- **Both logos first, then the game**, as the other site writes it. For an hour each logo sat beside its own team
+  (my reading of "on the team sides"); "Logos like this" put them back together.
+
+**Checked:** the real Novig tab in Chromium off made-up slates: soccer (Arsenal, Chelsea, Real Madrid, Barcelona,
+Inter Miami CF, LAFC, Tottenham found; a made-up club left bare), college and the NBA as before. `node scripts/`
+`game_card_check`, `tab_line_cards_check`, `stay_drop_check`, `flag_carry_check`, `name_filter_check`,
+`search_first_check`, `feed_view_check`, `compare_file_bet_check`, `compare_switch_check`, `compare_line_cap_check`,
+`live_fv_check`, `bet_row_words_check`, `soccer_compare_e2e`, `swap_bets_check`, `rescan_game_check`, `pair_fv_check`.
+
+**Not checked:** the live boards' real club names against the index (a club the books name another way shows no logo
+until it is added to `SOCCER_ALIAS`); clubs outside the eight leagues (none fetched); Compare's soccer cards by eye.
+
 ## 2026-12-16 session (a phone's tabs: a row of logos at the bottom; a player's game by its codes)
 
 Max, 12-16, after the tabs went to the foot of a phone as the old row of words: "Move the buttons back up. When you
