@@ -26,6 +26,10 @@ see in my Novig screenshot it first rendered in the old code. Delete all the old
 `game_card_check`, `tab_line_cards_check`, `page_top_check`, `stay_drop_check`, `kalshi_group_e2e`,
 `compare_file_bet_check`, `novig_alerts_check`: pass. The Novig tab in Chromium at a phone's width: one row.
 
+`compare_switch_check` failed twice after these pushes and passes now: it waited for the header's button (now the
+second account's name), and it expected "Real Madrid v Real Betis" where the soccer short names now say "Betis"
+(that one was broken by the push before this and not run then).
+
 **Not checked:** a real iPhone (the row at its width; the name box is about 70px wide with Fetch on the row). The P2
 button on a PC by eye. The games file on the live server, and whether the picture's first draw was this and nothing
 else: the EV low in the card there is the layout pushed a few minutes before the next one. Compare's toolbar is its

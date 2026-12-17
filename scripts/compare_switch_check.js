@@ -98,7 +98,7 @@ const srv = http.createServer((req, res) => {
     await page.click('#sport button[data-sport="soccer"]');
     await page.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && /Arsenal/.test(document.getElementById('rows').textContent), null, { timeout: 5000 });
     const sr = await rows();
-    ok(/Arsenal v Fulham/.test(sr) && /Real Madrid v Real Betis/.test(sr) && !/Kucherov/.test(sr), 'Soccer tapped: Novig\'s and Kalshi\'s soccer slips');
+    ok(/Arsenal v Fulham/.test(sr) && /Real Madrid v Betis/.test(sr) && !/Kucherov/.test(sr), 'Soccer tapped: Novig\'s and Kalshi\'s soccer slips, a club by its short name (Real Betis: Betis)');
     ok(await page.$eval('#fetch', e => e.textContent) === 'Fetch all 2', 'and Fetch is "Fetch all 2" (Novig and Kalshi: ProphetX lists no corners, no Polymarket for now)');
     ok(await page.evaluate(() => JSON.parse(localStorage.getItem('bestBoard')).sport) === 'soccer', 'the tab is kept on the device');
 
@@ -124,7 +124,7 @@ const srv = http.createServer((req, res) => {
       localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: -100 })); });
     ph.on('pageerror', e => errs.push(String(e)));
     await ph.goto(base + '/best.html');
-    await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && document.getElementById('kaltBtn'), null, { timeout: 10000 });
+    await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && window.KALT && KALT.name, null, { timeout: 10000 });
     const at = () => ph.evaluate(() => ['#sport', '#search', '#fetch', '#rescan', '#clearall', '#hidebets', '#minevl', '#rows'].map(q => document.querySelector(q).getBoundingClientRect()).map(r => [r.left, r.top, r.width].map(Math.round).join('/')).join(','));
     const a0 = await at(), seen = [];
     for (const sp of ['nfl', 'nhl', 'cbb', 'soccer', 'nba', 'nhl', 'nfl']) {
