@@ -68,6 +68,10 @@ history 60). Kalshi's account read three things short:
   ticker (one with another ticker is another combo's). Bets with no dollars (a flag) are not the ledger's dollars on
   it; with none left, the whole combo is kept outside. A combo whose ledger bet has no result yet waits, and the log
   says so. A rest no longer needed is let go.
+- And a hedge's money (`nvKPaid`): Kalshi nets a Yes and a No to a dollar when the second side is bought, so a combo
+  held on both settles with no revenue. Its Yes-and-No pairs are counted as paid (12-16's Miami combo: $1,324.53 in,
+  -$18.37 as Pikkit has it, not -$1,324.53). With it, the logged 12-16 Kalshi total for Max's own account comes to
+  Pikkit's to the cent (+$4,021.90 against +$4,021.87).
 - **Checked**: new `node scripts/kalshi_rebuy_check.js` (a stand-in account: a combo bought twice, a hedge, a
   history combo, one bought once; PASS; `kalshi_group_stub.py` takes STUB_SETTLE), `node scripts/bet_books_e2e.js`,
   `node scripts/kalshi_group_e2e.js`, `node scripts/pikkit_sync_check.js`, `node scripts/ledger_fill_check.js`,

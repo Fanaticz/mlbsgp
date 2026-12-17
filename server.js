@@ -5786,6 +5786,11 @@ function nvExportBoards() {
 if (nvExportBoards()) nvLedgerSave();   // the ones brought in before this
 // When a combo of Kalshi's history was bought: its first buy in the account's fills (kalshi_api.settled_legs, the
 // combos settled in the last 12 days), in ms, or null.
+// What a settled Kalshi market paid the account: its revenue at settlement, and a dollar for each Yes and No contract
+// held together (12-17: a combo bought on Yes and then on No, $1,324.53 in, settled with no revenue, read as a loss of
+// it all, where Pikkit has -$18.37: Kalshi nets a Yes and a No to a dollar when the second side is bought, so that
+// dollar is paid then, not at settlement).
+const nvKPaid = h => (Number(h && h.revenue) || 0) + Math.min(Number(h && h.yes) || 0, Number(h && h.no) || 0);
 const nvBought = h => (Array.isArray(h && h.buys) && h.buys.length && h.buys[0][0] > 0 ? h.buys[0][0] * 1000 : null);
 function nvLedgerBackfill() {
   const env = nvLbEnv();
@@ -5805,7 +5810,7 @@ function nvLedgerBackfill() {
       // (a combo let go below, as the tool's bet, is kept outside it: Bet history counts it)
       const keepOut = (h, why) => { const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100; if (!(stake > 0)) return;
         const at = nvBought(h) || (h.at ? h.at * 1000 : Date.now()), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
-        const pnl = Math.round(((h.revenue || 0) - stake) * 100) / 100, both = h.no > 0;   // (No held too, a hedge: the dollars in and out are the account's, its price none)
+        const pnl = Math.round((nvKPaid(h) - stake) * 100) / 100, both = h.no > 0;   // (No held too, a hedge: the dollars in and out are the account's, its price none)
         outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: both ? null : Math.round(h.yes / stake * 10000) / 10000,
           res: both ? (pnl > 0.005 ? 'won' : pnl < -0.005 ? 'lost' : 'void') : h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl, label: String(h.title || h.ticker), legs, src: 'kalshi' }); };
       // A combo the ledger has (the Bet button's buy, a note) that the account holds more of: bought again, on Kalshi's
@@ -5817,7 +5822,7 @@ function nvLedgerBackfill() {
         const id = 'ks+:' + h.ticker, C = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100, S = mine.reduce((a, b) => a + (b.stake || 0), 0);
         if (!(C - S > Math.max(1, 0.02 * C))) { if (nvLb().others[id]) restGone.push(id); return; }
         if (mine.some(b => !b.res || typeof b.pnl !== 'number')) { restWait.push(String(h.ticker).slice(-12)); return; }   // (the ledger's own not graded yet: next read)
-        const stake = Math.round((C - S) * 100) / 100, pnl = Math.round(((h.revenue || 0) - C - mine.reduce((a, b) => a + b.pnl, 0)) * 100) / 100;
+        const stake = Math.round((C - S) * 100) / 100, pnl = Math.round((nvKPaid(h) - C - mine.reduce((a, b) => a + b.pnl, 0)) * 100) / 100;
         // (no bet of the ledger's with dollars on it, a flag alone: the whole combo, dated by its first buy)
         const last = mine.length ? Math.max(...mine.map(b => b.at || 0)) : (nvBought(h) || (h.at ? h.at * 1000 : Date.now())) - 61000, later = (Array.isArray(h.buys) ? h.buys : []).find(B => B[0] * 1000 > last + 60000);
         const won = pnl > 0.005, left = (h.yes || 0) - mine.reduce((a, b) => a + (b.contracts || 0), 0);
@@ -6306,7 +6311,7 @@ function nvWifeHistory() {
       if (!h || !h.ticker) continue;
       const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
       if (!(stake > 0)) continue;
-      const pnl = Math.round(((h.revenue || 0) - stake) * 100) / 100, one = h.yes > 0 && !(h.no > 0) ? h.yes : h.no > 0 && !(h.yes > 0) ? h.no : 0;
+      const pnl = Math.round((nvKPaid(h) - stake) * 100) / 100, one = h.yes > 0 && !(h.no > 0) ? h.yes : h.no > 0 && !(h.yes > 0) ? h.no : 0;
       const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
       const lg = nvKLeague(String((legs[0] && legs[0].text) || h.ticker));
       keep.push({ id: 'kw:' + h.ticker, outside: KA.alt.name + '\'s account', acct: 'wife', book: 'kalshi', lg: lg || '', at: nvBought(h) || (h.at ? h.at * 1000 : Date.now()), stake,

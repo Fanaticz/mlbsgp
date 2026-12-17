@@ -20,7 +20,7 @@ const H = 3600000, now = Date.now(), s = t => Math.floor(t / 1000);
 const legs = ev => [{ id: 'KXNBAPTS-26DEC16' + ev + '-P20', side: 'yes' }, { id: 'KXNBAAST-26DEC16' + ev + '-P5', side: 'yes' }];
 const SETTLE = [
   { ticker: 'KXMVE-TWICE', title: 'twice', result: 'yes', yes: 40, no: 0, cost: 20, fees: 0, revenue: 40, at: s(now - 2 * H), legs: legs('AAABBB'), buys: [[s(now - 8 * H), 'yes', 20], [s(now - 6 * H), 'yes', 20]] },
-  { ticker: 'KXMVE-HEDGE', title: 'hedge', result: 'no', yes: 10, no: 10, cost: 12, fees: 0, revenue: 10, at: s(now - 2 * H), legs: legs('CCCDDD'), buys: [[s(now - 9 * H), 'yes', 10], [s(now - 5 * H), 'no', 10]] },
+  { ticker: 'KXMVE-HEDGE', title: 'hedge', result: 'no', yes: 10, no: 10, cost: 12, fees: 0, revenue: 0, at: s(now - 2 * H), legs: legs('CCCDDD'), buys: [[s(now - 9 * H), 'yes', 10], [s(now - 5 * H), 'no', 10]] },
   { ticker: 'KXMVE-HIST', title: 'history', result: 'no', yes: 10, no: 0, cost: 3, fees: 0, revenue: 0, at: s(now - 1 * H), legs: legs('EEEFFF'), buys: [[s(now - 30 * H), 'yes', 10]] },
   { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
 ];
@@ -64,7 +64,7 @@ async function call(method, url, body) {
     const sum = all.filter(b => /TWICE|twice/.test(b.id)).reduce((a, b) => [a[0] + b.stake, a[1] + b.pnl], [0, 0]);
     ok(sum[0] === 20 && sum[1] === 20, 'the combo on Bet history: $20 in, +$20, as the account has it');
     const hd = by('ks:KXMVE-HEDGE');
-    ok(hd && hd.outside && hd.stake === 12 && hd.pnl === -2 && hd.res === 'lost' && hd.x === null, 'the hedge (Yes and No both) kept outside the tool: $12 in, -$2 (' + JSON.stringify(hd && { s: hd.stake, p: hd.pnl, r: hd.res, o: hd.outside }) + ')');
+    ok(hd && hd.outside && hd.stake === 12 && hd.pnl === -2 && hd.res === 'lost' && hd.x === null, 'the hedge (Yes and No both) kept outside the tool: $12 in, -$2, the $10 Kalshi paid when it netted the two sides counted (' + JSON.stringify(hd && { s: hd.stake, p: hd.pnl, r: hd.res, o: hd.outside }) + ')');
     const hi = by('ks:KXMVE-HIST');
     ok(hi && hi.via === 'history' && hi.at === (now - 30 * H) - ((now - 30 * H) % 1000) && hi.settled === (now - H) - ((now - H) % 1000), 'the history\'s own combo dated when it was bought, its settlement kept apart');
     ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
