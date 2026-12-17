@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-17 session (one line a leg; attempts and completions spelled out; a team total by its code)
+
+(Max, 12-17, the Kalshi NFL tab, "31+ PA, 21+ CMP," over "CHI 1H ML" and "SEA Seahawks TT o..." cut short under
+Charbonnet's card: "Let's always do one line per leg. Also, like cuts off on char")
+
+- **Each leg on a line of its own**, no comma, on a slip's row and the slip's title, every book tab and Compare
+  (`utils/fmt.js slipHtml`; `utils/rows.css .leg1` is a block). A leg is still never broken.
+- **A team total keeps the team's code**, "SEA TT o27.5" (`utils/fmt.js slipWords`): "SEA Seahawks TT o27.5" is wider
+  than a phone row's words column, so it was cut with "…". A spread and a moneyline keep the team in full ("PHI Eagles
+  +11.5"), which fits. A leg wider than the column is still cut rather than wrapped.
+- **Attempts and completions spelled out**, "30+ attempts", "21+ completions" (`utils/legtext.js legShow`; Max, once
+  each leg had its line: "Might as well spell out attempts and completions?"). They were "ATT" and "CMP".
+- Not changed: the small grey line under the legs ("27m ago · 3-Leg · 5 makers") is one line and cut when long, as before.
+
+**Checked:** `node scripts/game_card_check.js`, `tab_line_cards_check.js`, `compare_file_bet_check.js`,
+`nfl_compare_e2e.js`, `bet_row_words_check.js`, `swap_bets_check.js`, `name_filter_check.js`, `feed_view_check.js`,
+`novig_bet_slip_check.js`, `kalshi_file_bet_check.js`, `compare_unders_check.js`, `search_first_check.js`,
+`stay_drop_check.js`, `live_fv_check.js`, `pair_fv_check.js` (all pass); a book tab in Chromium at phone width with made-up slips, by eye. **Not checked:** a real
+iPhone; Compare and the slip's pop-up by eye.
+
 ## 2026-12-17 session (NFL: a favourite of 7.5+ priced off its own rows)
 
 (Max, 12-17, asked whether the scanners should price big favourites off the 7.5+ fit: "Yes. Update as you think is

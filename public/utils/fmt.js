@@ -209,13 +209,16 @@ const sportPills = el => { if (!el) return;
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // slipHtml: slipWords as html, each leg in a piece that is never broken across two lines; a row wraps between legs
 // only (Max, 12-17, "27+ PA, 18+ CMP, PHI" over "+11.5": "Don't ever break up a leg"). utils/rows.css .leg1.
-const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map((x, i, a) => `<span class="leg1">${esc(x)}${i < a.length - 1 ? "," : ""}</span>`).join(" ");
+// (later that day: "Let's always do one line per leg": each leg a line of its own, no comma)
+const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map(x => `<span class="leg1">${esc(x)}</span>`).join("");
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 // slipWords: a slip's row and title as shown (Max, 12-17: "30+ PA, 21+ CMP"): legtext.js legShow's words, a team in
 // full as teamLegs writes it, "PHI Eagles +10.5" (the code alone, "PHI +10.5", for a few hours that day; then: "Legs
 // add back team in the bets PHI Eagles +10.5").
-const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x; return w(teamLegs(t, c, lg)); };
+// A team total keeps the team's code, "SEA TT o27.5" (Max, 12-17, "SEA Seahawks TT o..." cut short on a phone: "cuts
+// off"; his own wording that morning was "SF TT 31+"): the name in full does not fit the row's one line.
+const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x; return w(teamLegs(String(t == null ? "" : t).replace(/ TT\b/g, "\u00a0TT"), c, lg)); };
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
   return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };

@@ -11,7 +11,7 @@
 .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
 .slip:last-child { border-radius:0 0 10px 10px; }
 .slab { font-size:15px; font-weight:600; display:block; }
-.leg1 { white-space:nowrap; display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:top; }   /* one leg, never broken across lines (utils/fmt.js slipHtml) */
+.leg1 { white-space:nowrap; display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; }   /* one leg a line, never broken (utils/fmt.js slipHtml; Max, 12-17: "Let's always do one line per leg") */
 .csub { color:var(--muted); font-size:12px; display:block; }
 /* the price: a box, the best price outlined in green */
 .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
