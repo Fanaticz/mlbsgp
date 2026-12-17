@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-17 session (the wide scan: a second Novig scanner run from outside the server; the read key reads Live FVs)
+
+Max, 12-17, with a Pikkit screenshot (Cooper Flagg Over 7.5 assists + Morez Johnson Over 10.5 points: Novig +342,
+Fanatics +215, the others +200 and under): "how can i make claude another novig scanner for me? i want it to look for
+more random plays like this". On where it reports: "how about just post here?". On the app's fair values: "are you able
+to connect into the bot to see the live FVs?", then "yes, i'm fine claude reading the FVs".
+
+What it is: a scan that no board runs. A Claude session runs it on its own machine, so its quotes come out of that
+IP's Novig budget (10, then 1 a second) and none of the server's. It is not ten scanners on ten IPs: Novig said no to a
+higher keyless limit on 12-10, and that was not built.
+
+- `.claude/skills/nba-sgp-fv/wide.py` (new). Novig's open NBA points, rebounds, assists and threes; every two
+  teammates, every stat with every stat, each player's line nearest even money, all four ways. r: the pair's own this
+  season, shrunk (`public/data/nba_teammate_correlations.json` "rs"), else the stat pair's prior, marked "prior".
+  A leg's fair: the app's (`/api/nba/live-fv`, `--app`) where it lists the leg, else Novig's own two-way book where
+  it is 5c or tighter; the table says which ("app", "nv"). EV on Novig's price after its fee, quarter Kelly at $500.
+  `--dry` lists what it would ask and asks nothing; `--json FILE` keeps every priced slip.
+- What it asks first (`NOVIG_R`, `candidates`). Measured 12-17 on 162 quotes for 81 random pairs: Novig has its own r
+  for two teammates. The same way it is under 0 for most stat pairs (points + points -0.14 at the median, points +
+  rebounds -0.06, assists + points -0.03), the opposite way above 0 by about as much, and inside one stat pair it ran
+  from -0.32 to +0.14. Its fee is about 7% at these prices, so a play is a slip where its r is far under the real one;
+  6 of the 162 were +3% or better, all Over + Over. A slip is given the price Novig would pay at its median r for the
+  two stats and the asks go best first on that guess. (Three days of the server's own slips, 346 Novig quotes on Top
+  teammates and Teammates split, said the same: implied r -0.02 and +0.08 at the median.)
+- `server.js` `/api/nba/live-fv`: the read key (`PAPER_READ_KEY`, the `x-paper-key` header) reads it with no
+  passcode. A read: no quote, no bet. The pick-two pricer and every other route are as they were.
+- `scripts/wide_scan_check.py` (new), `scripts/live_fv_check.js` (1a to 1c: the read key reads it, a wrong key
+  doesn't, the key does not open `/api/nba/pair-fv`). `CLAUDE.md`: the map, the switch, the checks.
+
+**Checked:** `python3 scripts/wide_scan_check.py` (ALL WIDE SCAN CHECKS PASS), `node scripts/live_fv_check.js` (ALL
+LIVE FV CHECKS PASS), `python -m py_compile` on every script, `python3 scripts/scope_check.py`. A real run from a
+Claude session, 12-17 evening, three games: 803 markets, 2,432 slips at -6% or better on the guess, 400 asked in 416
+seconds, 400 priced, none refused (Under + Under across two players is quoted), 19 at +3% EV or better.
+
+**Not checked:** the app's Live FVs read by `wide.py` against the deployed server (the route was still on the old
+code when this was written; that run priced every leg off Novig's own book). Whether the 19 are real: 16 rest on the
+prior r (no games together in the file), six share one leg (Caldwell-Pope Over 1.5 assists), which is as likely that
+leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162 quotes.
 ## 2026-12-17 session (Pikkit: eight players a bet slip)
 
 (Max, 12-17: "can't we ask mutiple plays each time? as long as they arent in the same game? it should return more than

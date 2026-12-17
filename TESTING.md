@@ -309,3 +309,6 @@ price whole falls back to one player a slip.
 
 # Which games the other books' prices are read ahead for (pkWindow.js): tonight's, else the next day's; the NFL's week.
 node scripts/pk_window_check.js        # pk_window_check: 10 checks · PASS
+
+# The wide scan (wide.py): a leg's fair off the app or Novig's own book, teammates paired all four ways, the guess.
+python3 scripts/wide_scan_check.py     # ALL WIDE SCAN CHECKS PASS

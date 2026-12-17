@@ -2969,10 +2969,15 @@ function nvBestRows(sport, wide, now, q) {
 app.get('/api/nba/live-fv', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
-  const sc = nvCheck(req, 'scan');
-  if (!sc.ok) return nvDeny(res, sc);
-  const kc = nvCheck(req, 'kalshi');
-  if (!kc.ok) return nvDeny(res, kc);
+  // The read key (PAPER_READ_KEY, x-paper-key) reads this too (Max, 12-17: "i'm fine claude reading the FVs"): a
+  // second scanner outside the server prices its legs at the app's fair. A read: no quote is asked, nothing is bet.
+  const rk = req.get('x-paper-key');
+  if (!(PAPER_READ_KEY.length >= 16 && rk && nvSame(rk, PAPER_READ_KEY))) {
+    const sc = nvCheck(req, 'scan');
+    if (!sc.ok) return nvDeny(res, sc);
+    const kc = nvCheck(req, 'kalshi');
+    if (!kc.ok) return nvDeny(res, kc);
+  }
   const sport = NV_LIVEFV_SPORTS.includes(req.query.sport) ? req.query.sport : 'nba';
   try { res.json(nvLiveFv(sport)); } catch (e) { console.log('[live-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
@@ -3480,7 +3485,8 @@ app.get('/api/paper.csv', (req, res) => {
 // GET /api/paper/history, /api/bets/history, /api/slips/history?days=: the database read back, to look at what was taken
 // and how it went (Max, 12-7: "Review paper trader and see why it's getting crushed"; "Can you get every trade? Not
 // just paper"). Reads only. Behind both passcodes, as the Paper tab, or PAPER_READ_KEY (16+ chars) in an x-paper-key
-// header: a key that reads these three and nothing else, for a look from outside the browser ("You may do it. Always.").
+// header: a key that reads these three and nothing else, for a look from outside the browser ("You may do it. Always.")
+// (12-17: it also reads /api/nba/live-fv, for the wide scan.)
 //   paper: every run (tickets with legs and box-score numbers, every later price, every decision) and the rules.
 //   bets: every real bet in the ledgers, every account's for the owner and the read key, a member's own for him
 //   ({ acct, name, ... }; name: the group's name for the account).

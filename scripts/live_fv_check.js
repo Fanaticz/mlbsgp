@@ -14,7 +14,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawn } 
 
 const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'read-key-0123456789';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
@@ -45,7 +45,7 @@ function boot(dir) {
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
     STUB_SECS: '1', STUB_LEGFV: path.join(dir, 'moves.json'), STUB_LEGSECS: '0', LEG_REFRESH_S: '1',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
-    POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
+    POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', PAPER_READ_KEY: READKEY });
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.port = port; p.out = '';
@@ -67,6 +67,14 @@ async function get(p, url, keys = true) {
     const before = fs.readFileSync(path.join(dir, 'novig_scan_boards.json'), 'utf8');
     let r = await get(srv, '/api/nba/live-fv?sport=nfl', false);
     ok([401, 403, 423].includes(r.s), `1. the scanner passcode alone is turned away (${r.s})`);
+    // the read key alone reads it (Max, 12-17: "i'm fine claude reading the FVs"); a wrong one does not, and it opens no other route
+    const byKey = async (url, k) => { const q = await fetch(`http://127.0.0.1:${srv.port}${url}`, { headers: { 'x-paper-key': k } }); let j = null; try { j = await q.json(); } catch (_) {} return { s: q.status, j }; };
+    let rk = await byKey('/api/nba/live-fv?sport=nfl', READKEY);
+    ok(rk.s === 200 && Array.isArray(rk.j && rk.j.legs), `1a. the read key alone reads Live FVs (${rk.s})`);
+    rk = await byKey('/api/nba/live-fv?sport=nfl', READKEY + 'x');
+    ok([401, 403, 423].includes(rk.s), `1b. a wrong read key is turned away (${rk.s})`);
+    rk = await byKey('/api/nba/pair-fv?sport=nfl&a=x&b=y', READKEY);
+    ok([401, 403, 423].includes(rk.s), `1c. the read key does not open the pick-two pricer (${rk.s})`);
     let x = null;
     for (let i = 0; i < 40 && !(x && x.live); i++) {
       await sleep(250);
