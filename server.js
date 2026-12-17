@@ -3038,6 +3038,47 @@ app.get('/api/nba/pair-fv', (req, res) => {
   try { nvPairFv(req.query, out => res.status(out.error ? 400 : 200).json(out), nvUnitOf(kc.acct)); }
   catch (e) { console.log('[pair-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
+// Each book's pass on Compare: the run in its slot, if it is one of this sport's.
+function nvBestRuns(sp, wide) {
+  return { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
+           kalshi: () => (sp.kalshi && kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => nvTabBoards(sp.kalshi).includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
+           polymarket: () => (sp.polymarket && kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => nvTabBoards(sp.polymarket).includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
+           prophetx: () => (sp.prophetx && kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
+}
+// Each book's chip on Compare for a sport: pricing now, busy with another board, its last pass.
+function nvBestStatus(sp, wide, runs) {
+  return NV_BOOKS4.filter(b => nvBestOf(sp, b).length).map(b => {
+    const boards = nvBestOf(sp, b);
+    const R = runs[b](), slot = b === 'novig' ? NV_RUN : kRun(sp[b]);
+    // (a wide read: each board's newer pass of the two, as the book tabs' chips: nvViewEnd; a book pricing now, its own)
+    const Bs = boards.map(l => { const B = NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {}; return wide && !R ? Object.assign({}, B, nvViewEnd(l, wide, B)) : B; });
+    return { book: b, scanning: !!R, mine: !!(R && R.prio), busy: !R && slot ? slot.key.split(':')[0] : null,
+             after: NV_RESUME[b].length ? NV_RESUME[b][0].key.split(':')[0] : null,   // what it goes back to after Compare's pass
+             done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
+             finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
+  });
+}
+// Compare's All tab (Max, 12-17: "On compare tab, add an all button like the other tabs have"): every sport's Compare
+// rows in one list, each row with its sport (the page draws each by its own). Read only, as the book tabs' All: no
+// Fetch or Clear all here, those stay on each sport's tab. A book's chip is its chips across the sports put together:
+// pricing if it prices any of them, its newest pass.
+function nvBestAll(wide, now, q) {
+  let rows = [], out = 0, old = 0;
+  const per = new Map();
+  for (const sport of Object.keys(NV_BEST)) {
+    const sp = NV_BEST[sport], got = nvBestRows(sport, wide, now, q);
+    for (const r of got.rows) r.sport = sport;
+    rows = rows.concat(got.rows); out += got.out; old += got.old;
+    for (const s of nvBestStatus(sp, wide, nvBestRuns(sp, wide))) { if (!per.has(s.book)) per.set(s.book, []); per.get(s.book).push(s); }
+  }
+  const status = NV_BOOKS4.filter(b => per.has(b)).map(b => {
+    const ss = per.get(b), R = ss.find(s => s.scanning);
+    return { book: b, scanning: !!R, mine: false, busy: R ? null : ss.every(s => s.busy) ? ss[0].busy : null, after: R ? R.after : null,
+             done: R ? R.done : 0, total: R ? R.total : 0,
+             finished: Math.max(0, ...ss.map(s => s.finished || 0)), error: ss.every(s => s.error) ? ss[0].error : null };
+  });
+  return { rows, out, old, status, books: NV_BOOKS4.filter(b => per.has(b)) };
+}
 app.get('/api/nba/best', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -3046,15 +3087,17 @@ app.get('/api/nba/best', (req, res) => {
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
   const acct = kc.acct, grp = KA.count() > 0;
+  const wide0 = req.query.wide === '1';
+  if (req.query.sport === 'all') {   // Compare's All tab: every sport, read only (nvBestAll)
+    nvOutRefresh();
+    const A = nvBestAll(wide0, Date.now(), String(req.query.q || '').trim().toLowerCase().slice(0, 80));
+    return res.json({ now: Date.now(), sport: 'all', wide: wide0, books: A.books, rows: A.rows, out: A.out, old: A.old, oldH: NV_BEST_OLD_H, status: A.status, started: [], rescan: nvRescanState(), late: nvLateNow() });
+  }
   const sport = NV_BEST[req.query.sport] ? req.query.sport : 'nba', sp = NV_BEST[sport], wide = req.query.wide === '1', now = Date.now();
   // the injury report, read again here too (Max, 12-3: "Injuries isn't coming in": Harden questionable, no GTD on Compare,
   // which never asked for ESPN's list, so it was whatever another tab or Auto-scan last read)
   nvOutRefresh();
-  // each book's pass: the run in its slot, if it is one of this sport's
-  const runs = { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
-                 kalshi: () => (sp.kalshi && kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => nvTabBoards(sp.kalshi).includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
-                 polymarket: () => (sp.polymarket && kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => nvTabBoards(sp.polymarket).includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
-                 prophetx: () => (sp.prophetx && kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
+  const runs = nvBestRuns(sp, wide);
   const has = b => nvBestOf(sp, b).length > 0;   // the books with a board for this sport
   // Stop: the passes Compare's Fetch started end (Auto-scan's own pass on this sport runs on), and each book goes back
   // to what it was doing before the Fetch (nvResume). A Kalshi group: only the starter's or the owner's.
@@ -3083,16 +3126,7 @@ app.get('/api/nba/best', (req, res) => {
     nvSaveBoards();
   }
   const { rows, out, old } = nvBestRows(sport, wide, now, String(req.query.q || '').trim().toLowerCase().slice(0, 80));
-  const status = NV_BOOKS4.filter(has).map(b => {
-    const boards = nvBestOf(sp, b);
-    const R = runs[b](), slot = b === 'novig' ? NV_RUN : kRun(sp[b]);
-    // (a wide read: each board's newer pass of the two, as the book tabs' chips: nvViewEnd; a book pricing now, its own)
-    const Bs = boards.map(l => { const B = NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {}; return wide && !R ? Object.assign({}, B, nvViewEnd(l, wide, B)) : B; });
-    return { book: b, scanning: !!R, mine: !!(R && R.prio), busy: !R && slot ? slot.key.split(':')[0] : null,
-             after: NV_RESUME[b].length ? NV_RESUME[b][0].key.split(':')[0] : null,   // what it goes back to after Compare's pass
-             done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
-             finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
-  });
+  const status = nvBestStatus(sp, wide, runs);
   res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, old, oldH: NV_BEST_OLD_H, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // Synth (Max, 12-7: "Make a synth tab. Would need 2 columns with the 2 bets and then a 3rd showing the focused single vs

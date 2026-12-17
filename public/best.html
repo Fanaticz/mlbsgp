@@ -176,7 +176,7 @@
     header { padding:7px 10px 5px; } h1, .hlinks { display:none; }
     #status .bk .st { padding:0 6px 0 3px; font-size:10.5px; }
     .controls { position:sticky; top:0; z-index:6; padding:6px 8px; gap:6px; }   /* held at the top while the list scrolls (Max, 12-10: "When I scroll down, I want this to lock here") */
-    #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(7, 1fr); }   /* (six sports since soccer, 12-8; seven with tennis, 12-11) */
+    #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(8, 1fr); }   /* (six sports since soccer, 12-8; seven with tennis, 12-11; All, 12-17) */
     #sport button { padding:6px 0; font-size:12px; }
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
@@ -305,6 +305,7 @@
 </header>
 <div class="controls" id="controls" style="display:none">
   <div class="toggle" id="sport">
+    <button data-sport="all" title="Every sport's slips in one list, best first, as each book's All tab. Fetch all 4 and Clear all are on each sport's tab.">All</button>
     <button data-sport="nba" class="on">NBA</button>
     <button data-sport="nfl">NFL</button>
     <button data-sport="cbb" title="College basketball: Novig, Kalshi, Polymarket and ProphetX (ProphetX lists no team totals)">CBB</button>
@@ -362,6 +363,10 @@ const BOOKS = Object.keys(BK);
 // The books with a board for this sport, as the server says (CBB has no ProphetX; NHL is Novig and Kalshi): the columns.
 const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
+// The All tab (Max, 12-17: "On compare tab, add an all button like the other tabs have"): every sport in one list, read
+// only as the book tabs' All (server.js nvBestAll). Each row carries its sport there, and is drawn by it (spOf).
+const ALLTAB = () => SPORT === "all";
+const spOf = c => (ALLTAB() ? (c && c.sport) || "nba" : SPORT);
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
 // the Sort control, as the book tabs' (Max, 12-8: "Groups sort by best EV by default; add a Sort control")
 let SORT = "ev";
@@ -369,7 +374,7 @@ let SORT = "ev";
 // under Min EV (Max, 12-8: "a search should show all legs, regardless of min EV in box"). Without one, neither is
 // listed (Max, 12-10: "remove the 'show 3 below min EV' button. only show all the legs if i search that player").
 const SEARCHING = () => !!document.getElementById("search").value.trim();
-try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl", "soccer", "tennis"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["all", "nfl", "cbb", "cfb", "nhl", "soccer", "tennis"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
   if (["ev", "growth", "time", "new"].includes(v.sort)) SORT = v.sort; } catch (_) {}
 // A PC: the frame 1100px or wider gets two panes, the list and the ticket of the slip picked (SEL, kept by its key
 // through every poll); under that, the list alone, and a tap opens the slip as a page of its own (sheetOf, 12-10). As on the book tabs.
@@ -561,7 +566,8 @@ const mates = n => String(n || "").split(" + ").map(s => s.trim()).filter(Boolea
 const onAny = names => onName(null, names).on;
 function setLines(rows) {
   LINES = new Map(); LCARD = new Map();
-  if (SPORT !== "nhl") return;
+  if (SPORT !== "nhl" && !ALLTAB()) return;
+  if (ALLTAB()) rows = rows.filter(c => spOf(c) === "nhl");   // (the All tab: its NHL slips)
   const cards = new Map();
   for (const c of rows) if (mates(c.player).length > 1) { const n = c.player; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   const up = new Map(), find = x => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
@@ -777,7 +783,7 @@ const tnTag = c => { const t = window.nhlTonight ? nhlTonight(c) : null;
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
 const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
-const warnDay = ms => SPORT !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
+const warnDay = (ms, sp) => (sp || SPORT) !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
 const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
 const rk = c => c.board + "|" + c.key;
 // Each book's price for the slip, best first; its EV at this slip's fair value.
@@ -884,7 +890,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${feedWho(c, SPORT)}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, SPORT)}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${feedWho(c, spOf(c))}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, spOf(c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -911,10 +917,10 @@ function ticketOf(c) {
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
-    name: slipWords(legText(c.label), c, SPORT), nameHtml: slipHtml(legText(c.label), c, SPORT),
-    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    name: slipWords(legText(c.label), c, spOf(c)), nameHtml: slipHtml(legText(c.label), c, spOf(c)),
+    who: [gameNick(c, spOf(c)) || gameFull(c), rowGame(c) ? "" : gameLine(c, spOf(c)), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
-    whoHtml: [gameRow(c) ? gameHtml(gameNick(c, SPORT) || gameFull(c), c, SPORT) : esc(gameNick(c, SPORT) || gameFull(c)), rowGame(c) ? "" : gameRow(c) ? esc(gameLine(c, SPORT)) : gameHtml(gameLine(c, SPORT), c, SPORT), c.starts ? esc(tip(c.starts)) : "", esc(board)].filter(Boolean).join(" · "),
+    whoHtml: [gameRow(c) ? gameHtml(gameNick(c, spOf(c)) || gameFull(c), c, spOf(c)) : esc(gameNick(c, spOf(c)) || gameFull(c)), rowGame(c) ? "" : gameRow(c) ? esc(gameLine(c, spOf(c))) : gameHtml(gameLine(c, spOf(c)), c, spOf(c)), c.starts ? esc(tip(c.starts)) : "", esc(board)].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -1011,6 +1017,8 @@ function render1() {
   const running = S.status.some(s => s.mine);   // Compare's own passes (Auto-scan's on this sport aren't stopped from here)
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : `Fetch all ${bks().length}`; f.classList.toggle("stop", running);
+  // (the All tab is read only, as the book tabs': Fetch and Clear all are on each sport's tab; held in place, unseen)
+  f.style.visibility = ALLTAB() ? "hidden" : ""; document.getElementById("clearall").style.display = ALLTAB() ? "none" : "";
   // One card a player (or an NHL line), as the book tabs' (Max, 12-8: "Min EV filters per slip, not per player"): his
   // slips at Min EV or better, then the rest behind "Show N below min EV"; a card with none behind one line at the foot.
   const q = Q.toLowerCase();
@@ -1025,7 +1033,7 @@ function render1() {
     .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && onSlate(c, sday));
   // a team by its name, nickname or city too (utils/fmt.js); and every slip of the game it finds, old prices too (the
   // server keeps them for a search: Max, 12-12, "Always show game"; utils/slipview.js gameSlips)
-  const hits = q ? base.filter(c => slipHit(c, q, SPORT)) : null;
+  const hits = q ? base.filter(c => slipHit(c, q, spOf(c))) : null;
   const rows = q ? gameSlips(hits, base) : base;
   // a card's Rescan with a name in the search box: the whole game, those the search hides too (Max, 12-12; utils/slipview.js
   // gameSlips). The sport's rows as the list reads them, before the search; null with no search.
@@ -1074,18 +1082,18 @@ function render1() {
   }
   if (!list.length && !low.length) {
     el.innerHTML = `<div class="empty">${S.rows.length ? (q ? `No slip for “${esc(Q)}” on this tab. <a href="#" class="qclear">Clear the name</a>.` : "No slip here has a price and a fair value.") :
-      `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
+      `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. ${ALLTAB() ? "Press <b>Fetch all</b> on a sport's tab." : `Press <b>Fetch all ${bks().length}</b>.`}`}</div>`;
     CARDS = []; SEL = null; drawTicket(); drawSheet(); return;
   }
   if (SORT === "new") { feedDraw(el, list, low, FOCUS); return; }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
     // (a game's card: its start time alone under "Falcons @ Browns", Max, 12-12: "Inconsistent naming"; utils/fmt.js rowGame)
-    const sub = rowGame(h) && n === rowGame(h) ? "" : gameLine(cs.find(c => c.game) || h, SPORT);
+    const sub = rowGame(h) && n === rowGame(h) ? "" : gameLine(cs.find(c => c.game) || h, spOf(h));
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, SPORT) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, SPORT) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, SPORT)}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };
@@ -1136,7 +1144,7 @@ function feedDraw(el, list, low, FOCUS) {
   if (SEARCHING()) for (const d of low) for (const c of d.below) items.push({ c, d, lo: true });   // (a search: his slips under Min EV too, under the plays)
   items.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c._best.ev - a.c._best.ev);
   FEEDSUB.clear(); FEEDOTH.clear(); FEEDWHO.clear();
-  for (const f of items) FEEDWHO.set(rk(f.c), rowGame(f.c) ? gameNick(f.c, SPORT) || rowGame(f.c) : gameFull(f.c) || f.c.player || "");
+  for (const f of items) FEEDWHO.set(rk(f.c), rowGame(f.c) ? gameNick(f.c, spOf(f.c)) || rowGame(f.c) : gameFull(f.c) || f.c.player || "");
   for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)
   for (const f of items) {
     const t = foundAt(f.c);
@@ -1421,7 +1429,7 @@ document.getElementById("rescan").onclick = async () => {
   }
   rescan(TOP, "Top 10");
 };
-document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
+document.getElementById("fetch").onclick = () => ALLTAB() ? null : poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
   // A name searched on one sport is not carried to the next (Max, 12-15: a name left in the box hid every play on the
   // next tab, with only "No combo for that name" to say why: "Clear out search when you switch tabs").

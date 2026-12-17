@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (Compare's All tab)
+
+Max, 12-17: "On compare tab, add an all button like the other tabs have".
+
+Compare has an **All** pill first in its sport row: every sport's Compare slips (NBA, NFL, CBB, CFB, NHL, soccer,
+tennis) in one list, best first, each slip with every book's price as on its sport's tab.
+- `server.js`: `/api/nba/best?sport=all` answers from `nvBestAll`: each sport's `nvBestRows` put together, each row
+  marked with its `sport`. A book's chip is its chips across the sports (pricing if it prices any; its newest pass).
+  Read only, as each book's All tab: `now=1` / `stop=1` start or stop nothing there. The runs and chips of one sport
+  moved out of the route into `nvBestRuns` and `nvBestStatus`, unchanged.
+- `public/best.html`: the All pill (`ALLTAB`); each row drawn by its own sport (`spOf`: its words, game title, logos,
+  name search, the later-day ⚠️). NHL line caps are worked out off the All tab's NHL slips. Fetch all is held in place
+  unseen and Clear all is left out of More on All; both stay on each sport's tab. The pills' phone grid is 8 wide.
+
+**Checked**: `node scripts/compare_all_tab_check.js` (new: a soccer and a tennis board; All lists both, each row its
+sport, each sport's tab its own alone, the chips, now=1 starts nothing; in Chromium the pill, both cards, Fetch and
+Clear all hidden on All and back on a sport). Also `compare_wide_check`, `compare_switch_check`, `compare_speed_check`,
+`all_tab_floor_check`, `book_all_tab_check`, `compare_file_bet_check`, `game_card_check`, `feed_view_check`,
+`name_filter_check`: PASS. `bet_seen_check` fails 2 of its checks (a bet's slip under Min EV unfolded on Compare and
+the Kalshi tab) with and without this change: not this change's, not looked into.
+**Not checked**: a full live slate on All (how quick it draws with every sport's slips together on a phone).
 ## 2026-12-17 session (the Wife account's P&L on Bet history)
 
 Max, 12-17: "Can you add wife's P&L to app? All in one view". (And: "Pikkit doesn't have poly".)
