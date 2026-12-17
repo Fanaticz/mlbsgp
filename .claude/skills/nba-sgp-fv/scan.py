@@ -3367,6 +3367,31 @@ def cbb_tri(measured, shape, spread):
     return [g["r"] for g in got], t["fix"], min(g["n"] for g in got)
 
 
+# Against the grain (Max, 12-17, on Holy Cross +43.5 with Texas A&M's team total Over 104.5, a lead of the wide scan
+# that Novig paid +684 on against a fair +585: "can we add that to the official app instead of here? make it a build
+# just for novig"). The board's own pairs with one leg turned to its other side: two legs that fight each other, so a
+# long price. Novig's CBB board only (kind "against"). Each is priced at minus the r of the pair the file measures
+# (cbb_r). On 12-17 Novig's price on these sat within 0.05 of that r on 330 quotes and now and then well past it
+# (-0.75 against -0.60 on the slip above); most rows are under fair, as the board's others. A game total with a team
+# total turned (r -0.83) is not here: 16 of those quotes ran -11% to -30%.
+# (The underdog's spread with his own total Under also fights, and is the board's already.) By size of spread where the
+# file has a curve: the first is -0.55 at an 8-point spread and -0.73 at 35.
+CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
+               "dog_cover+fav_1h_cover", "fav_cover+dog_1h_cover", "fav_tt_over+dog_tt_under", "fav_tt_under+dog_tt_over")
+_CBB_TURN = {"over": "under", "under": "over", "fav_cover": "dog_cover", "dog_cover": "fav_cover", "fav_ml": "dog_ml", "dog_ml": "fav_ml",
+             "fav_1h_cover": "dog_1h_cover", "dog_1h_cover": "fav_1h_cover", "1h_over": "1h_under", "1h_under": "1h_over"}
+
+
+def cbb_turn(side):
+    """A leg's other side by its name in a shape: "fav_tt_over" -> "fav_tt_under", "dog_cover" -> "fav_cover"; None for one not known."""
+    if side in _CBB_TURN:
+        return _CBB_TURN[side]
+    for a_, b_ in (("_over", "_under"), ("_under", "_over")):
+        if side.endswith(a_):
+            return side[:-len(a_)] + b_
+    return None
+
+
 def cbb_r(measured, shape, spread):
     """A CBB shape's measured r at this size of spread ({"r", "n"}), or None
     for a shape that wasn't measured. Its curve by spread where the curve is
@@ -3376,6 +3401,20 @@ def cbb_r(measured, shape, spread):
     own were tried first: four bands missed the fall and nine were noise."""
     v = (measured.get("shapes") or {}).get(shape)
     if not v:
+        # A shape the file measures the other way round: one leg turned to its other side is the same r with its sign
+        # turned (the Against the grain slips, CBB_AGAINST: the underdog's spread with the favourite's team total Over
+        # is minus the r of that spread with the Under). Both legs turned is the same r.
+        legs = shape.split("+") if isinstance(shape, str) else []
+        if len(legs) == 2 and not getattr(cbb_r, "_turning", False):
+            cbb_r._turning = True
+            try:
+                for a_, b_, sign in ((legs[0], cbb_turn(legs[1]), -1), (cbb_turn(legs[0]), legs[1], -1), (cbb_turn(legs[0]), cbb_turn(legs[1]), 1)):
+                    for name in (f"{a_}+{b_}", f"{b_}+{a_}"):
+                        got = cbb_r(measured, name, spread) if a_ and b_ else None
+                        if got:
+                            return {"r": round(sign * got["r"], 3), "n": got["n"]}
+            finally:
+                cbb_r._turning = False
         return None
     c = v.get("curve")
     if not (c and c["used"]):
@@ -3711,6 +3750,12 @@ def cfb_candidates(a, listed=None, drop=None):
                        ("half", "dog_1h_cover+dog_cover", [pick("cover", dog, half=True), pick("cover", dog)]),
                        ("half", "1h_under+under", [pick("tot", side="under", half=True), under]),
                        ("half", "1h_over+over", [pick("tot", half=True), over])]
+            if listed is None and a.league == "cbb":
+                # Against the grain (CBB_AGAINST): Novig's board only, the pairs above with one leg turned
+                fav_c, dog_c = pick("cover", fav), pick("cover", dog)
+                by = {"fav_cover": fav_c, "dog_cover": dog_c, "fav_tt_over": fav_tto, "fav_tt_under": fav_ttu, "dog_tt_over": dog_tto,
+                      "dog_tt_under": dog_ttu, "fav_1h_cover": pick("cover", fav, half=True), "dog_1h_cover": pick("cover", dog, half=True)}
+                shapes += [("against", sh, [by[x] for x in sh.split("+")]) for sh in CBB_AGAINST]
             if CBB_TRIPLES and listed is None and a.league == "cbb":
                 # three legs each (CBB_TRIPLE_SHAPES), each the same leg the pair slips above take: Novig's board only
                 h1o, h1u = pick("tot", half=True), pick("tot", side="under", half=True)

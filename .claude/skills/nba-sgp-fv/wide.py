@@ -280,6 +280,10 @@ CBB_SIDES = {"cover": ("fav_cover", "dog_cover"), "tot": ("over", "under"), "ml"
 # Novig's own r for two groups' bases, where a probe measured it (filled from a run's --json "novig_r"); a pair not
 # here is guessed at our r, so its asks are ordered by nothing and come after the ones that are.
 NOVIG_R_CBB = {}
+# The app's Against the grain build (scan.CBB_AGAINST, 12-17: the board's pairs with one leg turned, once this scan's
+# leads): the app's now, so left out here. The check holds this list to scan.py's.
+CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
+               "dog_cover+fav_1h_cover", "fav_cover+dog_1h_cover", "fav_tt_over+dog_tt_under", "fav_tt_under+dog_tt_over")
 
 
 def cbb_rs(path=None):
@@ -332,7 +336,7 @@ def cbb_rs(path=None):
 def cbb_app_shapes():
     """The pairs the app's CBB board asks: { frozenset of two sides' names }."""
     cor = json.load(open(os.path.join(DATA, "cbb_line_correlations.json")))
-    return {frozenset(k.split("+")) for k in (cor.get("shapes") or {}) if len(set(k.split("+"))) == 2}
+    return {frozenset(k.split("+")) for k in list(cor.get("shapes") or {}) + list(CBB_AGAINST) if len(set(k.split("+"))) == 2}
 
 
 def cbb_two_way(m, fairs, a):

@@ -103,6 +103,9 @@ cc = wide.cbb_candidates(gm, rs2, a)
 shapes = {x["shape"] for x in cc}
 app = wide.cbb_app_shapes()
 ok(cc and not any(frozenset(s.split("+")) in app for s in shapes), f"... none of the app's {len(app)} shapes is asked ({len(cc)} slips, {a.skipped} left to the app)")
+import scan  # noqa: E402
+ok(tuple(scan.CBB_AGAINST) == tuple(wide.CBB_AGAINST) and "fav_cover+fav_tt_under" not in shapes and "fav_tt_under+fav_cover" not in shapes,
+   "... the app's Against the grain shapes (scan.CBB_AGAINST) are left out too, and the list here is scan.py's")
 ok("fav_cover+over" not in shapes and "fav_tt_over+fav_1h_tt_over" in shapes, "... the app's spread + Over is left out; a team total with its first-half team total is asked")
 x = next(x for x in cc if x["shape"] == "fav_tt_over+fav_1h_tt_under")
 ok(x["r"] < -0.5 and x["j"] < x["legs"][0]["p"] * x["legs"][1]["p"], f"... a way round that turns one side: r turned ({x['r']:+.2f}), the joint below the legs' product")

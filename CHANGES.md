@@ -181,6 +181,43 @@ weight (0.4897 alone, 0.5493 with the books at 0.56). Beside a tighter or bigger
 - The Live FVs page's table of books does not list the sportsbooks' share (`leg_refresh.book_list` is the exchanges').
 - `+books` on a phone: drawn by the same function the checks run, not looked at.
 
+## 2026-12-17 session (Against the grain: a new build on Novig's college basketball board)
+
+Max, 12-17, on a lead of the wide scan (Holy Cross +43.5 with Texas A&M's team total Over 104.5, Novig +684, fair
++585): "isn't that one of the combos we scan for already?", then "can we add that to the official app instead of
+here? make it a build just for novig".
+
+It was not one the board asked. The board asks the underdog's spread with the favourite's team total **Under** (they
+move together, +0.60) and never the Over, which fights the spread. The new build is those: the board's own pairs with
+one leg turned to its other side.
+
+- `scan.py CBB_AGAINST`, kind `against`, in `cfb_candidates`: seven shapes a game. The underdog's spread with the
+  favourite's team total Over; the favourite's spread with his own team total Under; the favourite's spread with the
+  underdog's team total Over; each team's spread with the other's first-half spread; one team total Over with the
+  other's Under, both ways. Novig's CBB board only (`listed is None`): Kalshi's, Polymarket's and ProphetX's boards
+  are as they were. Each leg is the one the board's other slips take (`pick`), and each spread leg on its next rungs.
+- The r (`cbb_r`, `cbb_turn`): a shape the file doesn't hold is the shape it does with one leg turned, the same r
+  with its sign turned, by size of spread where the file has a curve. The first shape is -0.55 at an 8-point spread
+  and -0.73 at 35. No data file changed.
+- A game total with a team total turned (r -0.83) is not in it: 16 quotes of those ran -11% to -30%.
+- `wide.py cbb_app_shapes`, `CBB_AGAINST`: the wide scan leaves these shapes out now. The check holds its list to
+  `scan.py`'s.
+
+What this says about the lead itself: the wide scan priced it at r -0.60 (its own band of 20+ point spreads). The
+board's curve gives -0.73 at a spread that size, and Novig's price implied -0.75. So on the board that slip is
+about fair, not +14.5%. Expect this build to be under fair on most rows, as the board's others are.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (novig:cbb 113 slips -> 157, 44 new, 0 gone, nothing else
+moved; `--update` run, the change is meant), `cbb_lines_check.py`, `scanner_main_check.py`, `novig_void_check.py`,
+`scope_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`, `wide_scan_check.py`: all pass.
+`python3 scripts/rules_check.py` fails one line ("prophetx nhl: builders ['K.nhl_candidates'], were
+['K.nhl_candidates', 'scan.nhl_game_candidates']"); it fails the same with this change taken out, so it is not this.
+
+**Not checked:** a real pass of the Novig CBB board with the build on (how many more quotes a pass asks: seven
+shapes on a board of about fifteen, so roughly half again, on the board with no time box); a row of kind `against`
+on the pages, in the alerts and in the builds' stats (it carries the fields every college row does); its EV on any
+real slate.
+
 ## 2026-12-17 session (the wide scan: a second Novig scanner run from outside the server; the read key reads Live FVs)
 
 Max, 12-17, with a Pikkit screenshot (Cooper Flagg Over 7.5 assists + Morez Johnson Over 10.5 points: Novig +342,
