@@ -43,11 +43,16 @@ who = {novig.norm("Al Passer"): ("1", "AAA"), novig.norm("Bo Scorer"): ("2", "AA
 rs = {("1", "2", "ast", "pts"): (0.12, 14, 0.33)}
 prior = {"ast+reb": -0.007}
 fairs = {"nba|al passer|ast|7.5": {"over": 0.55, "under": 0.45}, "nba|bo scorer|reb|4.5": {"over": 0.4, "under": 0.6}}
-a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_pred=-100.0)
+a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_size=2, min_pred=-100.0)
 rows = wide.legs_of(markets, fairs, who, a)
 team = rows[("E1", "AAA")]
 legs = {(n, L["stat"]): L for (n, _), ls in team.items() for L in ls}
 ok(legs[("Al Passer", "ast")]["fo"] == 0.55 and legs[("Al Passer", "ast")]["src"] == "app", "1. a leg the app lists: the app's fair")
+thin = mk(9, "Bo Scorer", "POINTS", 10.5, 0.47, 0.50)
+thin["outcomes"][1]["bid"]["qty"] = 1   # (cents of payout: half a cent to take)
+ok(abs(wide.top_usd(mk(9, "x", "POINTS", 1.5, 0.54, 0.455)) - 500 * 0.46 / 100) < 1e-9, "... a book's size in dollars a taker can stake: qty x (1 - bid) / 100, the thinner side")
+ok(not any(L["stat"] == "pts" for ls in wide.legs_of([thin], fairs, who, a).get(("E1", "AAA"), {}).values() for L in ls),
+   "... the same book with a 1 cent order on one side prices nothing (--min-size)")
 L = legs[("Bo Scorer", "pts")]
 ok(L["src"] == "nv" and 0.47 <= L["fo"] <= 0.50 and 0.50 <= L["fu"] <= 0.53, f"... a tight Novig book the app doesn't list: Novig's own, each side devigged worst case ({L['fo']:.3f}, {L['fu']:.3f})")
 ok(legs[("Bo Scorer", "reb")]["src"] == "app", "... a wide book the app lists: the app's fair")

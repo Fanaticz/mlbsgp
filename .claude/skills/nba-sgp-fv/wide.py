@@ -227,6 +227,16 @@ def nba_block_priors(path=None):
     return out, flat
 
 
+def top_usd(m):
+    """The dollars a taker can stake at the top of the thinner side of a Novig market. The catalog's qty is in cents
+    of payout: Ja Morant 24.5 points + assists, 12-17, Over bid 0.54 qty 4900 was the $22 Novig's page showed to take
+    the Under at 46 (4900 x 0.46 / 100), and the Under's bid, qty 1, the $0.00 on the other side."""
+    try:
+        return min(float(o["bid"]["qty"]) * (1 - float(o["bid"]["price"])) / 100 for o in m["outcomes"])
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
 def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
     """{ (event, team): { player: [leg, ...] } }: each player's a.lines lines a stat nearest even money, both sides."""
     rows = {}
@@ -248,14 +258,17 @@ def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
             # (the app lists the side its slips are on; a side it doesn't list is one less the other)
             fo = app.get("over") or 1 - app["under"]
             fu, src = app.get("under") or 1 - fo, "app"
-        elif q["fo"] is not None and q["spread"] is not None and q["spread"] <= a.max_spread:
+        elif q["fo"] is not None and q["spread"] is not None and q["spread"] <= a.max_spread and top_usd(m) >= a.min_size:
+            # Novig's own book prices a leg only with --min-size on its thinner side (Max, 12-17, on Ja Morant Under
+            # 24.5 points + assists, $22 on one side and nothing on the other, in six leads: "this is not deep
+            # enough to price FV"). The top of the book is all the catalog gives.
             fo, fu, src = q["fo"], q["fu"], "nv"
         else:
             continue
         if not a.leg_lo <= fo <= a.leg_hi:
             continue
         rows.setdefault((m["eventId"], me[1]), {}).setdefault((name, me[0]), {}).setdefault(q["stat"], []).append(
-            {"stat": q["stat"], "line": q["line"], "fo": fo, "fu": fu, "src": src, "ids": q["ids"], "starts": q["starts"],
+            {"stat": q["stat"], "line": q["line"], "fo": fo, "fu": fu, "src": src, "usd": top_usd(m), "ids": q["ids"], "starts": q["starts"],
              "ask": {"over": q["ask"], "under": 1 - q["bid"]}})
     for team in rows.values():
         for pl, by in team.items():
@@ -309,7 +322,7 @@ def candidates(rows, rs, prior, a, asked=frozenset(), blocks=None):
 def leg(name, L, side, p):
     """A slip's leg as the table and the file carry it. text: the player's whole name (Max, 12-17: "always add last
     full player names"): two Johnsons on one team read as one."""
-    return {"who": name, "stat": L["stat"], "line": L["line"], "side": side, "p": p, "src": L["src"], "id": L["ids"][side],
+    return {"who": name, "stat": L["stat"], "line": L["line"], "side": side, "p": p, "src": L["src"], "usd": L.get("usd"), "id": L["ids"][side],
             "text": f"{name} {'O' if side == 'over' else 'U'}{num(L['line'])} {NAMES[L['stat']]}"}
 
 
@@ -423,6 +436,8 @@ def cbb_two_way(m, fairs, a):
         return None
     if not 0 < b0 < 1 - b1 < 1 or (1 - b1) - b0 > a.max_spread:
         return None
+    if top_usd(m) < a.min_size:   # (too thin to price a leg off: legs_of)
+        return None
     p0, p1 = sgp.devig_worst(1 - b1, 1 - b0)
     return [(o[0], p0, "nv"), (o[1], p1, "nv")]
 
@@ -463,7 +478,7 @@ def cbb_games(markets, fairs, a):
             half, pre = typ.endswith("_1H"), "1H " if typ.endswith("_1H") else ""
             legs = []
             for i, (o, p, src) in enumerate(t):
-                L = {"id": o["outcomeId"], "p": p, "src": src, "line": float(m["strike"]), "who": ""}
+                L = {"id": o["outcomeId"], "p": p, "src": src, "usd": top_usd(m), "line": float(m["strike"]), "who": ""}
                 if typ == "MONEY":
                     if o["name"] not in (fav, dog):
                         break
@@ -714,6 +729,7 @@ def main():
     ap.add_argument("--lines", type=int, default=1, help="lines a player's stat, nearest even money first (1)")
     ap.add_argument("--leg-lo", type=float, default=0.25, help="a leg's Over is at least this likely (0.25)")
     ap.add_argument("--leg-hi", type=float, default=0.75, help="and at most this (0.75)")
+    ap.add_argument("--min-size", type=float, default=100, help="least dollars at the top of the thinner side of Novig's book for a leg the app doesn't list (100)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg the app doesn't list (0.05)")
     ap.add_argument("--min-pred", type=float, default=None, help="ask only slips at this EV%% or better on the guessed price (nba -6, nfl and nhl -9, cbb -12)")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once (3; Novig's pace is kept by novig.gate)")
@@ -809,6 +825,9 @@ def main():
     for c in hits:
         srcs = {L["src"] for L in c["legs"]}
         src = "app" if srcs == {"app"} else "nv" if srcs == {"nv"} else "app + nv"
+        thin = [L["usd"] for L in c["legs"] if L["src"] == "nv" and L.get("usd") is not None]
+        if thin:   # how much stood behind the thinnest leg Novig's own book priced
+            src += f" (${min(thin):,.0f} at the top)"
         legs = " · ".join(f"{L['text']} ({L['p'] * 100:.0f}%)" for L in c["legs"])
         print(f"| {c['ev'] * 100:+.1f}% | {legs} | {c['game']} | {american(c['x'])} | {american(1 / c['j'])} | "
               f"{c['r']:+.2f} | {c['nr']:+.2f} | {c.get('why') or ''} | ${c['qk'] * a.unit:,.0f} | {src} |")

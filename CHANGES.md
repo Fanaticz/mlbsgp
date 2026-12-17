@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-17 session (the wide scan: no leg priced off a thin Novig book)
+
+(Max, 12-17, on six leads all with Ja Morant Under 24.5 points + assists, Novig's page showing $22 to take one side
+and $0.00 the other: "this is not deep enough to price FV")
+
+The wide scan priced a leg the app doesn't list off Novig's own two-way book whenever it was 5c wide or less. It never
+looked at how much stood there. A 1 cent order made that book look tight.
+
+- `.claude/skills/nba-sgp-fv/wide.py`: `top_usd` is the dollars a taker can stake at the top of the thinner side.
+  `legs_of` and `cbb_two_way` price a leg off Novig's book only with `--min-size` (100) there. A lead with such a leg
+  says the dollars in its last column: "nv ($140 at the top)". A leg the app lists is priced as before.
+- The catalog's `qty` is in cents of payout, not dollars: Morant's Over bid, 0.54 with qty 4900, is the $22 on the
+  page (4900 x 0.46 / 100), and the Under's bid, qty 1, the $0.00.
+- What it leaves, NBA board 12-17, tight books with a fair of 25 to 75%: 23 of 319 at $100 (93 at $50, 167 at $25;
+  the median book had $26). So with no app fair values a run now has few legs: the app's Live FVs are the fair to use.
+- `.claude/skills/novig-wide-scan/SKILL.md`: the scanner says the dollars and never lowers the floor.
+
+**Checked:** `python3 scripts/wide_scan_check.py` (a book's size in dollars; a tight book with a 1 cent order on one
+side prices nothing): ALL WIDE SCAN CHECKS PASS. A dry NBA run. `py_compile`, `scripts/scope_check.py`.
+**Not checked:** the cents reading rests on one market against Max's screenshot. **Open, not changed:** the app's own
+code reads Novig's `qty` as dollars (`book_util.THIN` 500, `depth.py`'s $1,000 walk). If the feed's sizes are cents
+too, a Novig book counts as deep at $5 and is walked to $10. To be looked at before anything is changed.
+
 ## 2026-12-17 session (Pikkit game lines: a line kept as soon as it is priced, so a redeploy does not lose the round)
 
 Max, 12-17, with a slip of Holy Cross @ Texas A&M whose other books' prices said "1h old": "why are these an hour old?"

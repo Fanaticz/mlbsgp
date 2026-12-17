@@ -31,7 +31,9 @@ These instructions live in the repo so they can be changed from any session. Fol
 3. Under each table, flag in plain words:
    - any leg that is in three or more rows (its fair value may be wrong, not Novig's price);
    - rows whose r is the league's and not the pair's own (they have too few games together);
-   - rows whose fair is "nv" (Novig's own book, not the app's);
+   - rows whose fair is "nv" (Novig's own book, not the app's), with the dollars at the top of that book as the row
+     prints them. A leg with under $100 there is not priced at all (`--min-size`; Max, 12-17: "this is not deep
+     enough to price FV"). Never lower it;
    - college rows in a game with a 30+ point spread (the measured r has the fewest games behind it there).
 4. If a league's first line says 0 legs off the app's Live FVs, say the app's fair values were not read.
 
