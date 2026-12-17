@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-17 session (a row's team in full again; the row's words at DraftKings' size)
+
+(Max, 12-17, of DraftKings' slip: "Like NE Patriots +10.5 font size. I like that for most of the size. Legs add back
+team in the bets PHI Eagles +10.5")
+
+- **The team in full on a slip's row and title again**, "PHI Eagles +10.5" (`utils/fmt.js slipWords`: `teamLegs` on
+  every league; it was the code alone for a few hours). The rest of the day's wording stays: commas, PA, small letters.
+- **The row's words 12px** on a phone (`utils/rows.css .slab`; 11.5 an hour before, 12.5 before today): the size of
+  DraftKings' "NE Patriots +10.5" off his picture. The numbers are 12px too.
+
+**Checked:** the Novig tab in Chromium at a phone's width. `game_card_check`, `tab_line_cards_check`,
+`compare_file_bet_check`, `nfl_compare_e2e`, `name_filter_check`: pass.
+
+**Not checked:** a real iPhone. "For most of the size" was read as the rows' words and numbers; the card's title
+(14px) and the small grey lines (10.5 to 11px) are as they were.
+
 ## 2026-12-17 session (a leg never broken across two lines; a phone's row text a little smaller)
 
 (Max, 12-17, a row reading "27+ PA, 18+ CMP, PHI" over "+11.5", and a DraftKings bet slip: "Don't ever break up a leg.

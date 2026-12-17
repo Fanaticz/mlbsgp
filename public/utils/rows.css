@@ -66,8 +66,8 @@
   .grid > .px.top { display:block; order:0; }
   .px.top b::before { content:none; }
   /* (a little smaller since 12-17: Max, a DraftKings bet slip beside ours, "lets make the font smaller. Use DK as an
-     example of appropriate size": the bet 11.5px where it was 12.5, the numbers 12 where they were 13) */
-  .slab { font-size:11.5px; line-height:1.35; }
+     example of appropriate size": the bet and the numbers 12px, where they were 12.5 and 13) */
+  .slab { font-size:12px; line-height:1.35; }   /* (12px: the size of DraftKings' "NE Patriots +10.5", Max, 12-17: "I like that for most of the size") */
   .csub { font-size:10.5px; }
   .slip { padding:7px 8px; }
   .px { padding:2px 1px; border-radius:7px; }
