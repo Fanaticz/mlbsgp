@@ -478,7 +478,7 @@ function nvSaveBoards() {
   NV_SAVE_T = setTimeout(() => { NV_SAVE_T = null; nvSaveBoardsNow(false); }, Math.min(15000, Math.max(NV_SAVE_MS, 20 * NV_SAVE_TOOK)));
 }
 // Railway stops the old server with SIGTERM on a redeploy: a save still waiting is made first.
-for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (NV_SAVE_T) nvSaveBoardsNow(true); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (NV_SAVE_T) nvSaveBoardsNow(true); try { nvPkLinesFlush(); } catch (_) { /* nothing waiting */ } process.exit(0); });
 // The server held up for over a second is said in the log, with how long, so a slow spell shows when it happened.
 (() => { let last = Date.now(); setInterval(() => { const now = Date.now(), lag = now - last - 500; last = now; if (lag > 1000) console.log(`[lag] the server was held ${lag} ms`); }, 500).unref(); })();
 try {
@@ -1271,7 +1271,7 @@ function nvLegNote(league, L, row, i) {
     if (!k) return null;
     const ok = e => e && e.lines && now - e.at <= NV_PKL_OLD && e.lines[k.key];
     const e = [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null].find(ok);
-    return e ? nvNoteNear(nvNoteOf(e.lines[k.key], e.names, e.at, k.no !== (nvLegSide(L) === 'under')), L) : null;
+    return e ? nvNoteNear(nvNoteOf(e.lines[k.key], e.names, (e.lat && e.lat[k.key]) || e.at, k.no !== (nvLegSide(L) === 'under')), L) : null;   // the line's own read (lat): a game's newest read is not this line's
   }
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
   if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
@@ -7598,9 +7598,15 @@ try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('f
 let NV_PKL_SAVE = null;
 function nvPkLinesSave() {
   if (!NV_PKL_FILE || NV_PKL_SAVE) return;
-  NV_PKL_SAVE = setTimeout(() => { NV_PKL_SAVE = null; const cut = Date.now() - NV_PKL_OLD; nvWriteWhole(NV_PKL_FILE, JSON.stringify(Object.fromEntries([...NV_PKL].filter(([, v]) => (v.tried || v.at) > cut))));
+  NV_PKL_SAVE = setTimeout(nvPkLinesWrite, 5000);
+}
+// a redeploy's SIGTERM writes a save still waiting (the last lines a round priced are not lost)
+function nvPkLinesFlush() { if (NV_PKL_SAVE) { clearTimeout(NV_PKL_SAVE); nvPkLinesWrite(true); } }   // written before the exit, not after
+function nvPkLinesWrite(sync) {
+  const put = sync === true ? (f, t) => { const fsx = require('fs'); fsx.writeFileSync(f + '.tmp', t); fsx.renameSync(f + '.tmp', f); } : nvWriteWhole;
+  { NV_PKL_SAVE = null; const cut = Date.now() - NV_PKL_OLD; put(NV_PKL_FILE, JSON.stringify(Object.fromEntries([...NV_PKL].filter(([, v]) => (v.tried || v.at) > cut))));
     nvPkIdsSave();
-    if (NV_PKG_FILE) nvWriteWhole(NV_PKG_FILE, JSON.stringify(Object.fromEntries([...NV_PKG].filter(([, v]) => v.lines && v.at > cut).map(([k, v]) => [k, { at: v.at, lines: v.lines, lat: v.lat, names: v.names || {} }])))); }, 5000);
+    if (NV_PKG_FILE) put(NV_PKG_FILE, JSON.stringify(Object.fromEntries([...NV_PKG].filter(([, v]) => v.lines && v.at > cut).map(([k, v]) => [k, Object.assign({ at: v.at, lines: v.lines, lat: v.lat, names: v.names || {} }, v.part ? { part: v.part } : {})])))); }
 }
 const NV_PKL_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_SHARP_LINES) || 2));
 const NV_PKL_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry', 'g', 'sog', 'saves']);   // the NHL's goals, shots, saves (12-9); its points and assists are pts, ast
@@ -8187,13 +8193,21 @@ function nvPkLinesWarm() {
     g.ev = Math.max(g.ev, Number(r.ev));
   }
   const lend = new Map([...lstarts].map(([lg, st]) => [lg, PK_WINDOW.until(lg, st, now)]));
-  const fresh = e => e && now - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000);
+  // a game a round was cut on (part: some of its lines kept, a redeploy before the rest) is asked the rest first, not
+  // the lines it has (12-17: 20 redeploys in 100 minutes, every round cut before it kept anything: "why are these an hour old?")
+  for (const [k, g] of lgames) {
+    const e = NV_PKG.get(k);
+    if (!e || !e.part) continue;
+    for (const x of [...g.want.keys()]) if (e.lat && now - (e.lat[x] || 0) < NV_PKL_TTL) g.want.delete(x);
+    if (!g.want.size) delete e.part;
+  }
+  const fresh = e => e && !e.part && now - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000);
   // a game with no read in the last hour goes first (12-17: by EV alone, the same 32 of 81 games were read in turn and
   // the rest never), then the best slip's EV
-  const gold = k => { const e = NV_PKG.get(k); return !e || now - (e.tried || e.at || 0) > NV_PKL_STALE ? 1 : 0; };
+  const gold = k => { const e = NV_PKG.get(k); return !e || e.part || now - (e.tried || e.at || 0) > NV_PKL_STALE ? 1 : 0; };
   // then college games: their books' prices are in the fair value where the exchanges are thin (nvBookFvWrite), so they are kept newest
   const col = g => (NV_BOOK_FV && NV_BOOK_FV_SPORTS.has(g.G.lg) ? 1 : 0);
-  const lwant = [...lgames.entries()].filter(([k, g]) => !(g.at && (g.at <= now || g.at > (lend.get(g.G.lg) || 0))) && !fresh(NV_PKG.get(k)))
+  const lwant = [...lgames.entries()].filter(([k, g]) => g.want.size && !(g.at && (g.at <= now || g.at > (lend.get(g.G.lg) || 0))) && !fresh(NV_PKG.get(k)))
     .sort((a, b) => gold(b[0]) - gold(a[0]) || col(b[1]) - col(a[1]) || b[1].ev - a[1].ev).slice(0, NV_PK_LINE_GAMES).map(([, g]) => g);
   // a game's lines: its slips' best PIKKIT_LINE_WANT (10), by the EV of the best slip on each (a round's slips are two for
   // each line of its game with the most: 14 games took 42 slips, 12-17)
@@ -8396,7 +8410,7 @@ async function nvPkLinePart(list, out) {
         catch (e) { if (e.code === 401) throw e; r = { why: 'Pikkit could not be reached: ' + e.message }; }
         // each game as it is found or not, with how (12-9: a round's one line at its end never came, a redeploy first)
         console.log('[pikkit-game] ' + k + ': ' + (r && r.why ? r.why : 'found' + (r && r.event ? ' ' + r.event : '')) + (r && r.notes && r.notes.length ? ' · ' + r.notes.join(' · ').slice(0, 600) : ''));
-        gs.push({ k, g, r, lines: {}, names: {}, picks: (r && r.collect || []).flatMap(c => [{ k: c.k, id: c.y, side: 0 }, { k: c.k, id: c.n, side: 1 }]) });
+        gs.push({ k, g, r, lines: {}, names: {}, kept: {}, picks: (r && r.collect || []).flatMap(c => [{ k: c.k, id: c.y, side: 0 }, { k: c.k, id: c.n, side: 1 }]) });
       }
       const put = (G, p, got) => { for (const b of got) { const L = G.lines[p.k] || (G.lines[p.k] = {}), pair = L[b.key] || (L[b.key] = [null, null]); pair[p.side] = Math.round(10000 / b.x) / 10000; G.names[b.key] = b.label; } };
       const ask = async items => {   // items: [{ G, p }], one a game; returns the items Pikkit left out
@@ -8410,6 +8424,23 @@ async function nvPkLinePart(list, out) {
       // slot j: every game's j-th pick (one a game); the Yes sides of slot j and the No sides never share a slip
       const deep = Math.max(0, ...gs.map(G => G.picks.length));
       let lost = [], slips = 0, said = null;
+      // A line is kept as soon as a book has both its sides (every second slot), marked `part` until the round's end:
+      // a redeploy mid-round loses only the lines not yet asked, and the next round asks those (nvPkLinesWarm). 12-17:
+      // a part kept nothing until its last slip, 2 to 3 minutes in, and the server was redeployed every 2 to 6.
+      const two = bk => Object.fromEntries(Object.entries(bk).filter(([, pr]) => pr[0] > 0 && pr[1] > 0));
+      const keepNow = () => {
+        const t = Date.now(); let any = false;
+        for (const G of gs) {
+          const done = Object.keys(G.lines).filter(k => !G.kept[k] && Object.keys(two(G.lines[k])).length);
+          if (!done.length) continue;
+          const had = NV_PKG.get(G.k), keep = had && had.lines && t - had.at < NV_PKL_OLD ? had : null;
+          const lines = Object.assign({}, keep && keep.lines), lat = Object.assign({}, keep && (keep.lat || Object.fromEntries(Object.keys(keep.lines).map(x => [x, keep.at]))));
+          for (const k of done) { lines[k] = two(G.lines[k]); lat[k] = G.kept[k] = t; }
+          NV_PKG.set(G.k, { at: t, part: t, lines, lat, names: Object.assign({}, keep && keep.names, G.names), event: G.r.event, notes: G.r.notes });
+          any = true;
+        }
+        if (any) nvPkLinesSave();
+      };
       for (let j = 0; j < deep; j++) {
         const slot = gs.filter(G => G.picks[j]).map(G => ({ G, p: G.picks[j] }));
         for (let i = 0; i < slot.length; i += NV_PK_LINE_SLIP) {
@@ -8417,6 +8448,7 @@ async function nvPkLinePart(list, out) {
           if (r.lost.length && !said) said = 'a slip of ' + Math.min(NV_PK_LINE_SLIP, slot.length - i) + ' games was not priced whole: Pikkit answered ' + r.status + ', ' + r.lost.length + ' picks left out';
           lost = lost.concat(r.lost);
         }
+        if (j % 2) keepNow();
       }
       // the picks left out: a game's, of one side, in a slip of their own
       const again = new Map();
@@ -8432,7 +8464,7 @@ async function nvPkLinePart(list, out) {
         // only this round's lines were asked: the ones read before stay beside them (not past NV_PKL_OLD)
         const keep = had && had.lines && Date.now() - had.at < NV_PKL_OLD ? had : null;
         // lat: when each line was read (the game's `at` is its newest read's; a line kept from an earlier round is older)
-        const t = Date.now(), lat = Object.assign({}, keep && (keep.lat || Object.fromEntries(Object.keys(keep.lines).map(x => [x, keep.at]))), Object.fromEntries(Object.keys(G.lines).map(x => [x, t])));
+        const t = Date.now(), lat = Object.assign({}, keep && (keep.lat || Object.fromEntries(Object.keys(keep.lines).map(x => [x, keep.at]))), Object.fromEntries(Object.keys(G.lines).map(x => [x, G.kept[x] || t])));
         if (n) NV_PKG.set(G.k, { at: t, lines: Object.assign({}, keep && keep.lines, G.lines), lat, names: Object.assign({}, keep && keep.names, G.names), event: G.r.event, notes: G.r.notes });
         else NV_PKG.set(G.k, Object.assign({}, keep || { lines: null }, { at: keep ? keep.at : Date.now(), why: G.r.why || 'no book prices on the slips\' lines', tried: Date.now(), notes: G.r.notes }));
         if (!n && G.r.usedKept) NV_PKG_ODDS.delete(G.k);   // a kept list that priced nothing: read again next round

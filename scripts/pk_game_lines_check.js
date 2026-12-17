@@ -154,7 +154,15 @@ function boot(sid, extra) {
     PIKKIT_AHEAD_MIN: '0.1', PIKKIT_MAX_5MIN: '900', PIKKIT_GAP_MS: '20', PIKKIT_BG_GAP_MS: '20', PIKKIT_LINES_TTL_MIN: '0.05' }, extra || {});
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'BOOK_PRICES']) delete env[k];
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  p.out = ''; p.dir = dir; p.port = PORT;
+  p.out = ''; p.dir = dir; p.port = PORT; p.env0 = env;
+  p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+  return p;
+}
+// the same state directory started again (a redeploy)
+function again(p0, extra) {
+  const env = Object.assign({}, p0.env0, { PORT: String(++PORT) }, extra || {});
+  const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.out = ''; p.dir = p0.dir; p.port = PORT;
   p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
   return p;
 }
@@ -169,7 +177,7 @@ async function until(p, k, ms) { const t = Date.now(); while (rounds(p) < k && D
 
 (async () => {
   await new Promise(r => pk.listen(0, '127.0.0.1', r));
-  const A = boot('sid-a'), B = boot('sid-b');
+  const A = boot('sid-a'), B = boot('sid-b'); let C = null;
   ASKS['sid-b'] = { log: [], mode: 'drop' };
   try {
     await Promise.all([up(A), up(B)]);
@@ -219,8 +227,31 @@ async function until(p, k, ms) { const t = Date.now(); while (rounds(p) < k && D
     await until(A, 2, 40000);
     ok(rounds(A) >= 2 && la.filter(x => x.kind === 'odds').length === odds1 && la.filter(x => x.kind === 'search').length === search1,
       `a second round: no game searched again, no list of markets read again (${rounds(A)} rounds)`);
+    // ---- 6. a redeploy in the middle of a round (12-17: 20 in 100 minutes, and no round kept a line): the lines
+    // priced so far are under their legs and in the file, and the server started again asks only the rest
+    C = boot('sid-c', { PIKKIT_BG_GAP_MS: '1500', PIKKIT_GAP_MS: '1500' });
+    ASKS['sid-c'] = { log: [], mode: '' };
+    await up(C);
+    const lc = ASKS['sid-c'].log, gslips = l => l.filter(x => x.kind === 'slip' && x.ids.every(id => id.startsWith('ev-'))), nslip = () => gslips(lc).length;   // the games' slips, not a player's
+    for (let i = 0; i < 600 && nslip() < 3; i++) await sleep(100);
+    await sleep(400);
+    const mid = Object.fromEntries((await rowsOf(C)).map(r => [r.label, r])), tt6 = mid['Utah State +6.5 · u164.5'];   // its spread is the game's first line asked
+    ok(nslip() >= 3 && !rounds(C) && tt6 && tt6.legs.some(L => L.sharp && L.sharp.fv && L.sharp.fv.fd), `mid-round, ${nslip()} slips in: a line with both sides read is under its leg already`);
+    C.kill('SIGTERM'); await new Promise(r => C.once('exit', r));
+    const total = g => Object.values(g).reduce((a, x) => a + Object.keys(x.lines).length, 0);
+    const kept = JSON.parse(fs.readFileSync(path.join(C.dir, 'pikkit_game_lines.json'), 'utf8')), kg = Object.values(kept), keptN = total(kept), mark = lc.length;
+    ok(kg.length && kg.every(g => g.part && Object.keys(g.lines).length), `the stop wrote them: ${keptN} lines of ${kg.length} games kept, each game marked part`);
+    const C2 = again(C, { PIKKIT_BG_GAP_MS: '20', PIKKIT_GAP_MS: '20', PIKKIT_LINES_TTL_MIN: '5' });   // a line read seconds ago is not due again
+    try {
+      await up(C2); await until(C2, 1, 40000);
+      const all2 = new Set(gslips(lc.slice(mark)).flatMap(x => x.ids));
+      ok(rounds(C2) >= 1 && all2.size > 0 && all2.size <= 36 - 2 * keptN, `started again: the round asks ${all2.size} picks, the lines not kept (36 less the ${keptN} kept lines' two sides)`);
+      await sleep(6000);
+      const fin = JSON.parse(fs.readFileSync(path.join(C.dir, 'pikkit_game_lines.json'), 'utf8'));
+      ok(Object.keys(fin).length === 8 && !Object.values(fin).some(g => g.part) && total(fin) === 18, `and at its end all 18 lines of the 8 games are kept, none marked part (${total(fin)} of ${Object.keys(fin).length})`);
+    } finally { C2.kill('SIGKILL'); }
   } catch (e) { fails++; console.log('FAIL ' + e.stack); }
-  finally { if (fails) console.log(A.out.split('\n').filter(l => /pikkit-game/.test(l)).slice(-8).join('\n')); stop(A); stop(B); pk.close(); }
+  finally { if (C) stop(C); if (fails) console.log(A.out.split('\n').filter(l => /pikkit-game/.test(l)).slice(-8).join('\n')); stop(A); stop(B); pk.close(); }
   console.log(fails ? fails + ' PK GAME LINES CHECK(S) FAILED' : 'PK GAME LINES CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

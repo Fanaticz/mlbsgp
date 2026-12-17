@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-17 session (Pikkit game lines: a line kept as soon as it is priced, so a redeploy does not lose the round)
+
+Max, 12-17, with a slip of Holy Cross @ Texas A&M whose other books' prices said "1h old": "why are these an hour old?"
+
+Why: the server was redeployed 20 times between 19:07 and 20:40 UTC (two sessions pushing to `main`), and the games'
+line round kept nothing until a part's last slip, 2 to 3 minutes in. The log shows Holy Cross @ Texas A&M's markets
+read 8 times from 19:47 to 20:41 and no round's "N of M games priced" line after 18:58. Each restart began the same
+games again and was cut again.
+
+- `server.js nvPkLinePart`: a line is kept (`keepNow`) as soon as a book has both its sides, after every second
+  slot, with the game marked `part` until the round's end. The end of the part writes the game whole as before.
+- `server.js nvPkLinesWarm`: a game marked `part` goes first and is asked only the lines it has no read of in the
+  last `PIKKIT_LINES_TTL_MIN` (20); with none left the mark is dropped.
+- `server.js nvPkLinesFlush`, `nvPkLinesWrite`: a redeploy's SIGTERM writes the Pikkit lines' save still waiting,
+  before the exit (the save is 5 s behind; `nvWriteWhole` alone is not done when the process exits).
+- `server.js nvLegNote`: the age under a game-line leg is its own line's read (`lat`), not the game's newest.
+- `scripts/pk_game_lines_check.js` part 6: a server stopped mid-round and started again on the same state.
+
+**Checked:** `node scripts/pk_game_lines_check.js` (PASS; part 6: a line under its leg 3 slips in, 8 lines of 8 games
+written at the stop, the server started again asks 20 picks, not 36, and ends with all 18 lines, none marked part),
+`node scripts/book_prices_check.js`, `node scripts/pikkit_sync_check.js`, `python3 scripts/book_fv_check.py` (each PASS).
+The cause is read off Railway's log (20 "Starting Container" lines, the game's reads, no round's last line).
+
+**Not checked:** the live server after this deploy. Players' lines were not looked at (they are kept a slip at a
+time already). A redeploy still costs the first minute after it (the round starts 60 s in) and the lines not yet asked.
 ## 2026-12-17 session (the wide scan: the league's r by blocks of the two players' size)
 
 (Max, 12-17, on Jaylen Brown Over 15.5 points with Kentavious Caldwell-Pope Over 1.5 assists, priced at the league's
