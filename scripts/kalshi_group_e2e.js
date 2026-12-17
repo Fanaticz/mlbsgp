@@ -21,7 +21,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 function boot(extra) {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_MISS: MISS, STUB_SECS: '2', STUB_BETS: BETS, STUB_POS_SECS: '1.5',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_MISS: MISS, STUB_SECS: '2', STUB_BETS: BETS, STUB_POS_SECS: '1.5',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max',
     POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: '' }, extra);
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });

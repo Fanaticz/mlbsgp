@@ -91,7 +91,7 @@ async function e2e() {
   fs.chmodSync(STUB, 0o755);
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'kalshinbagame:0': { started: now, finished: now, total: 1, done: 1, rows: [row] } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
+  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
     STUB_SECS: '1', STUB_REVIEW: '1', STUB_LEGFAIR: '0.9', STUB_POS: JSON.stringify([POS]), LEG_REFRESH: '0',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', PIKKIT_SYNC_MIN: '', POS_REVIEW: '0' });

@@ -34,7 +34,7 @@ fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'cbb
 
 function boot() {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: 'pm-id', POLYMARKET_SECRET_KEY: 'pm-secret', DATABASE_URL: '', DISCORD_WEBHOOK_URL: 'https://example.invalid/hook',
     ALERTS_ENABLED: '1', ALERTS_DRY_RUN: '1', LEG_REFRESH: '0', KALSHI_LIVE: '0', POLY_LIVE: '0', PX_LIST: '0', BOOK_PRICES: '0', PUSH: '0' });

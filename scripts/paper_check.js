@@ -194,7 +194,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     await pgAdmin.query('CREATE DATABASE ' + pgName);
     const u = new URL(process.env.PAPER_PG); u.pathname = '/' + pgName; PG = u.toString();
   }
-  const boot = d => { const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: d, PYTHON: STUB,
+  const boot = d => { const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: d, PYTHON: STUB,
     STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG, PAPER_READ_KEY: READKEY }) });
     p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; }); return p; };
   const up = async () => { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); return; } catch (_) { await sleep(200); } } };

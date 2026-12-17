@@ -1782,8 +1782,11 @@ const NV_OUT = { nfl: { at: 0, names: new Map(), last: new Map(), maybe: new Map
 const NV_OUT_EVERY_MS = 10 * 60 * 1000;
 const nvName = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').replace(/\s+/g, ' ').trim();
 let NV_OUT_BUSY = false;
+// INJURY_REPORT=0: neither report is read (ESPN's here, the NBA's own below). For the checks, which must need no
+// network: on 12-17 two of them failed because their made-up board's Jalen Johnson was really out that day.
+const NV_OUT_READ = process.env.INJURY_REPORT !== '0';
 async function nvOutRefresh() {
-  if (NV_OUT_BUSY) return;
+  if (NV_OUT_BUSY || !NV_OUT_READ) return;
   NV_OUT_BUSY = true;
   for (const [lg, sport] of [['nfl', 'football/nfl'], ['nba', 'basketball/nba']]) {
     if (Date.now() - NV_OUT[lg].at < NV_OUT_EVERY_MS) continue;
@@ -1878,7 +1881,7 @@ async function nvNbaReport(newerThan) {
 let NV_NBA_BUSY = false, NV_NBA_TRIED = 0, NV_NBA_WAIT_MS = 60000;
 async function nvNbaRefresh() {
   const now = Date.now(), slot = Math.floor(now / NV_NBA_SLOT_MS) * NV_NBA_SLOT_MS, held = NV_OUT.nba.league;
-  if (NV_NBA_BUSY || now - NV_NBA_TRIED < NV_NBA_WAIT_MS) return;
+  if (!NV_OUT_READ || NV_NBA_BUSY || now - NV_NBA_TRIED < NV_NBA_WAIT_MS) return;
   if (held && (held.slot >= slot || now - slot < 60000)) return;   // this quarter hour's is held, or it is not a minute old yet
   NV_NBA_BUSY = true; NV_NBA_TRIED = now; NV_NBA_WAIT_MS = 60000;
   try {

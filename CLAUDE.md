@@ -140,6 +140,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
   own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read
   for the NBA, NFL and NHL; each read is marked with its league.
+- `INJURY_REPORT=0`: ESPN's and the NBA's injury reports are not read (no player's rows hidden as out). For the checks, which set it: they need no network.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
   `PUSH_MAX_HOUR` (12), `PUSH_MIN_EV` (10, a new phone's bar), `PUSH_BET_SHARE` (0.9: a slip with that share of its QK $

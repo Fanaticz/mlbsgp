@@ -13,7 +13,7 @@ let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
 function boot(port, dir, extra) {
-  const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, PYTHON: path.join(__dirname, 'fixtures', 'py_envlog.sh'),
+  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: path.join(__dirname, 'fixtures', 'py_envlog.sh'),
     ENVLOG: path.join(dir, 'env.log'), NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem',
     DATABASE_URL: '' }, extra);
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];

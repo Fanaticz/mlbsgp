@@ -14,7 +14,7 @@ const L0 = {
   'pb:caoc-E:1': bet('pb:caoc-E:1', { combo: 'caoc-E' }),                                                                     // waiting: lost
 };
 fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify(L0));
-const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: path.join(__dirname, 'fixtures', 'poly_history_stub.py'), NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER,
+const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: path.join(__dirname, 'fixtures', 'poly_history_stub.py'), NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER,
   KALSHI_KEY_ID: 'K-1234', KALSHI_PRIVATE_KEY: 'pem', POLYMARKET_KEY_ID: 'p', POLYMARKET_SECRET_KEY: 's' });
 for (const k of ['DATABASE_URL', 'HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];
 const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });

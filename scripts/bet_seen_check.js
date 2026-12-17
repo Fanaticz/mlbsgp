@@ -46,7 +46,7 @@ fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
 
 function boot() {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETREFUSE: '2.84',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETREFUSE: '2.84',
     STUB_POS: JSON.stringify([{ ticker: 'KXMVE-LAF1-2', contracts: 410, cost: 99.96, fees: 0, title: 'yes Artemi Panarin: 1+ goals, yes Alex Laferriere: 1+ assists', legs: [{ id: U(4), side: 'yes' }, { id: U(5), side: 'yes' }] }]),
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', LEG_REFRESH: '0', PUSH: '0', BOOK_PRICES: '0' });
@@ -154,7 +154,8 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
           // the Kalshi tab had "In: $99.96 at +322" on it, Compare had folded it; 12-15: "I want to know my play vs these")
           await page.waitForFunction(() => /In: \$99\.96/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});
           const t = await page.innerText('body');
-          ok(/Panarin 1\+ G · Laferriere 1\+ AST/i.test(t) && /In: \$99\.96/.test(t), `${name}: the slip with $99.96 in on it is on the card, unfolded`);
+          ok(/Panarin 1\+ G\s*·?\s*Laferriere 1\+ AST/i.test(t) && /In: \$99\.96/.test(t),   // (the legs a line each now, no dot between)
+             `${name}: the slip with $99.96 in on it is on the card, unfolded`);
           ok(!errs.length, `${name}: no page error ${errs.join(' | ')}`);
           await page.close();
           continue;

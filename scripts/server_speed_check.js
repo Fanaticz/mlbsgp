@@ -90,7 +90,8 @@ const WANT = { 'novig:nfl': ['nfl', 770], 'kalshi:nfl': ['kalshinfl', 2900], 'ka
 function slate(now) {
   const out = {};
   for (const [g, [board, n]] of Object.entries(WANT)) {
-    const src = GOLD[g].rows, rows = [];
+    // (the golden file has no Polymarket NFL 1Q slip since 12-16: Kalshi's of the same board stand in, so the slate is as big)
+    const src = GOLD[g].rows.length ? GOLD[g].rows : GOLD[g.replace(/^polymarket:/, 'kalshi:')].rows, rows = [];
     for (let i = 0; rows.length < n; i++) {
       const c = Math.floor(i / src.length), r0 = src[i % src.length];
       let t = JSON.stringify(r0);
@@ -107,7 +108,7 @@ function slate(now) {
 }
 function boot(dir, port, extra) {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
+  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
     STUB_LEGFV: path.join(dir, 'moves.json'), LEG_REFRESH_S: '5', LEG_FAST: '0', PUSH: '0',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', PROPHETX_ACCESS_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', NOVIG_READ_KEY_ID: '' }, extra || {});

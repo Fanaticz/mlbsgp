@@ -33,7 +33,7 @@ fs.writeFileSync(path.join(dir, 'wife.json'), JSON.stringify([
   { ticker: 'KXMVE-HERS', title: 'hers', result: 'yes', yes: 30, no: 0, cost: 10, fees: 0.5, revenue: 30, at: s(now - 3 * H), legs: legs('IIIJJJ'), buys: [[s(now - 10 * H), 'yes', 30]] },
   { ticker: 'KXNBAPTS-26DEC16IIIJJJ-P25', title: 'single', result: 'no', yes: 10, no: 0, cost: 4, fees: 0, revenue: 0, at: s(now - 3 * H) }]));
 fs.chmodSync(STUB, 0o755);
-const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'), NV_NIGHT_TZ: (h => h === 0 ? 'Etc/GMT' : h <= 12 ? 'Etc/GMT+' + h : 'Etc/GMT-' + (24 - h))(new Date().getUTCHours()),
+const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'), NV_NIGHT_TZ: (h => h === 0 ? 'Etc/GMT' : h <= 12 ? 'Etc/GMT+' + h : 'Etc/GMT-' + (24 - h))(new Date().getUTCHours()),
   KALSHI_WIFE_KEY_ID: 'WIFEKEY-1', KALSHI_WIFE_PRIVATE_KEY: 'wife pem', KALSHI_WIFE_NAME: 'Jess',
   NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', DATABASE_URL: '' });
 for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];

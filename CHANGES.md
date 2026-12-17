@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-17 session (four checks that failed, fixed: the checks' servers read no injury report)
+
+(Max, 12-17, on the one failure named in the session below: "fix the failure".) None was a fault in a page or a price.
+
+- `scripts/book_prices_check.js` ("two players on a slip") and `scripts/pk_game_lines_check.js` ("Kalshi's player +
+  line slip"): both checks' made-up Kalshi NBA row is Jalen Johnson's, the check's server read ESPN's real injury
+  report, and he is out today, so `nvOut` hid the row. The checks are meant to need no network. New switch
+  `INJURY_REPORT=0` (`server.js NV_OUT_READ`: `nvOutRefresh` and `nvNbaRefresh` read nothing); on unless 0, so the
+  site is as it was. Set in the server's environment of all 35 check scripts that start one (`INJURY_REPORT: '0'`
+  beside `NBA_DATA_DIR`).
+- `scripts/server_speed_check.js` stopped on `JSON.parse(undefined)`: the builders' golden file has no Polymarket NFL
+  1Q slip since 12-16, and the check copies its slate from there. Kalshi's slips of the same board stand in (`slate`).
+- `scripts/bet_seen_check.js` (2 FAILs, "the slip with $99.96 in on it"): the pages show the slip and its "In: $99.96";
+  the check looked for its two legs on one line with a dot between, and the pages draw a leg a line. The check's wording.
+- `CLAUDE.md`: the switch.
+
+**Checked**
+- `node scripts/book_prices_check.js` (BOOK PRICES CHECKS PASS), `node scripts/pk_game_lines_check.js` (PK GAME LINES
+  CHECKS PASS), `node scripts/server_speed_check.js` (ALL SERVER SPEED CHECKS PASS), `node scripts/bet_seen_check.js`
+  (ALL BET SEEN CHECKS PASS).
+- The other 31 check scripts given the switch: each ended on its PASS line. `python3 scripts/builders_snapshot_check.py`
+  (ALL BUILDERS SNAPSHOT CHECKS PASS), `node --check` on `server.js` and every `scripts/*.js`.
+
+**Not checked**
+- The checks that start no server this way (the other half of `scripts/`), and the Python checks but the snapshot:
+  not run here.
+- Why the golden file has no Polymarket NFL 1Q slip: the snapshot check passes with it, so it was written that way on 12-16.
 ## 2026-12-17 session (ProphetX: no Novig price beside it)
 
 Max, 12-17, on the fix below ("for each slip ProphetX priced, the scan also asked Novig's price to show beside it"):
