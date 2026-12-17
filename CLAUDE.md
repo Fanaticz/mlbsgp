@@ -97,6 +97,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   `bbo` channel (the best bid alone; its legs then priced off the top). With a feed down, the catalog and the REST
   listings give the top alone, so those legs are priced off the top. `python3 scripts/depth_report.py` (on the
   server) says how far each book's legs moved.
+- `NOVIG_QTY_UNIT` (0.01): Novig's `qty` is in cents of payout; every read of it is made contracts (`depth.novig_qty`, 12-17). 1 reads it as contracts, as before.
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those
   in place of REST while under `BOOK_LIST_MAX_AGE_S` (300) old. `BOOK_LIST=0` turns that off. `px_list.py` does the same for ProphetX (no websocket: its lists every `PX_LIST_REFRESH_S`, 60) with

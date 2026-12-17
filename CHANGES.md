@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-17 session (Novig's size is in cents: every Novig book was counted 100 times too deep)
+
+(Max, 12-17, "yes", to: "Want me to check the app's Novig sizes against the live feed and fix the units if they are
+off?" It came from his screenshot of Ja Morant 24.5 points + assists, "this is not deep enough to price FV".)
+
+Novig's `qty` is in cents of payout, not contracts. The app read it as contracts since the first size rule (12-9), so:
+a Novig book counted as deep (`book_util.THIN`, 500) with $5 on it, it took its full weight in a leg's fair
+(`DEPTH`), the "$1,000 walk" (`depth.py`, 12-10) stopped after $10, and a college line's sportsbook price and the NBA
+total curve, which count only while no book is deep, were shut out by a $5 Novig book.
+
+- How it is known: Novig's page offered $22 to take Morant's Under at 46; the catalog's Over bid was 0.54 with qty
+  4900 (49 contracts x 0.46 = $22.54). The other side's bid, qty 1, showed as $0.00. Novig's docs call qty "the
+  remaining quantity in Minimum Currency Units" (its order and order book channel pages).
+- `depth.py` `novig_qty`: Novig's qty as contracts (x 0.01). `NOVIG_QTY_UNIT=1` reads it as contracts again.
+- `novig.py` `http_catalog`: every outcome's bid qty through it. `novig_live.py`: the book channel's orders
+  (snapshot, `add`, `update`'s `remaining`) and the bbo channel's best bids through it, so `novig_live.json` holds
+  contracts and `from_orders` walks real dollars.
+- `wide.py` `top_usd`: no longer divides by 100 itself.
+- What moves, NBA props 12-17 (683 tight Novig books): 606 counted as deep before, 4 now. So where Kalshi or
+  Polymarket has a book on a leg, the fair leans on them far more than on Novig; a leg only Novig lists is still priced
+  off Novig alone, as a thin book. With the feed live Novig's side is now walked to a real $1,000 (within 15c).
+  Fair values, EVs and stakes on every board move with this.
+- Old comments' dollar figures for Novig books (Hunter Henry in `depth.py`, SAS @ CLE in `novig.py`) were read the
+  old way: they are 100 times too big. Left as written.
+
+**Checked:** `python3 scripts/depth_check.py` (new: 4900 at 0.54 is 49 contracts, $22.54; the switch; its feed
+fixtures now in cents), `python3 scripts/wide_scan_check.py`, `novig_live_check.py`, `builders_snapshot_check.py` (no
+slip changed: its slate does not go through `http_catalog`), `scanner_main_check.py`, `leg_fair_check.py`,
+`feed_lines_check.py`, `line_curve_check.py`, `book_fv_check.py`, `leg_refresh_check.py`, `cbb_lines_check.py`,
+`novig_void_check.py`, `forced_total_check.py`, `college_own_lines_check.py`, `kalshi_curve_check.py`, `nba_q1_check.py`,
+`novig_cache_check.py`, `novig_gate_check.py`, `scope_check.py`, `node scripts/novig_live_server_check.js`,
+`leg_refresh_e2e.js`, `leg_fair_e2e.js`, `live_fv_check.js`: all pass. The live catalog read with the fix.
+**Not checked:** the websocket's qty against the page. The app's Novig feed was reconnecting the whole time, and
+this session has no feed key. It rests on Novig's docs and on the catalog using the same unit. The first thing to look
+at after the deploy: Live FVs, a Novig book's size on a prop (tens, not thousands) and whether the fair values look
+right against Kalshi's. `NOVIG_QTY_UNIT=1` puts it back without a deploy of code.
+
 ## 2026-12-17 session (the wide scan: no leg priced off a thin Novig book)
 
 (Max, 12-17, on six leads all with Ja Morant Under 24.5 points + assists, Novig's page showing $22 to take one side

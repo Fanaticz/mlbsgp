@@ -87,21 +87,27 @@ os.environ["NOVIG_BOOK"] = "0"
 ok(novig_live.channel() == "bbo" and novig_live.cost() == 8, "NOVIG_BOOK=0: bbo, as before")
 os.environ.pop("NOVIG_BOOK")
 
+ok(near(depth.novig_qty(4900), 49.0) and near(depth.novig_qty("4900") * 0.46, 22.54) and depth.novig_qty(None) is None,
+   "Novig's qty in cents of payout: 4900 at an Over bid of 0.54 is 49 contracts, $22.54 to take the Under")
+os.environ["NOVIG_QTY_UNIT"] = "1"
+ok(depth.novig_qty(4900) == 4900, "NOVIG_QTY_UNIT=1: read as contracts, as before")
+os.environ.pop("NOVIG_QTY_UNIT")
 d = tempfile.mkdtemp()
+# (the wire's qty is in cents of payout: depth.novig_qty)
 F = novig_live.Feed("k", None, ["NBA"], d)
 OV, UN = "o-over", "o-under"
 F.items["M1"] = {"marketId": "M1"}
 F.apply_snapshot({"M1": {"book": {"seq": 5, "orders": {
-    OV: [{"orderId": "a", "price": "0.515", "qty": 10 / .485}],
-    UN: [{"orderId": "b", "price": "0.48", "qty": 3070 / .52}]}}, "lifecycle": {"seq": 1}}})
+    OV: [{"orderId": "a", "price": "0.515", "qty": 100 * 10 / .485}],
+    UN: [{"orderId": "b", "price": "0.48", "qty": 100 * 3070 / .52}]}}, "lifecycle": {"seq": 1}}})
 s = F.mk["M1"]
 ok(s["bids"][OV][0] == "0.515" and s["bids"][UN][0] == "0.48" and len(s["lv"][OV]) == 1, "a snapshot: the best bids as bbo gave them, and the levels")
 F.apply_delta({"M1": {"book": {"seq": 6, "deltas": [
-    {"kind": "add", "orderId": "c", "outcomeId": OV, "price": "0.5", "qty": 799 / .5},
-    {"kind": "add", "orderId": "e", "outcomeId": OV, "price": "0.495", "qty": 252 / .505},
-    {"kind": "add", "orderId": "x", "outcomeId": OV, "price": "0.49", "qty": 50}]}}})
+    {"kind": "add", "orderId": "c", "outcomeId": OV, "price": "0.5", "qty": 100 * 799 / .5},
+    {"kind": "add", "orderId": "e", "outcomeId": OV, "price": "0.495", "qty": 100 * 252 / .505},
+    {"kind": "add", "orderId": "x", "outcomeId": OV, "price": "0.49", "qty": 5000}]}}})
 ok(len(F.mk["M1"]["lv"][OV]) == 3, f"adds: the Over's levels walked to $1,000, the rest not kept ({F.mk['M1']['lv'][OV]})")
-F.apply_delta({"M1": {"book": {"seq": 7, "deltas": [{"kind": "update", "orderId": "a", "remaining": 1}]}}})
+F.apply_delta({"M1": {"book": {"seq": 7, "deltas": [{"kind": "update", "orderId": "a", "remaining": 100}]}}})
 ok(abs(F.mk["M1"]["orders"]["a"][2] - 1) < 1e-9, "an update: the order's remaining")
 F.apply_delta({"M1": {"book": {"seq": 9, "deltas": [{"kind": "remove", "orderId": "a"}]}}})
 ok("a" in F.mk["M1"]["orders"] and "M1" in F.resnap, "a seq gap: not applied, a snapshot asked")

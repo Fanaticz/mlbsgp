@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 
 import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+import depth  # noqa: E402  novig_qty: Novig's qty in contracts
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
@@ -191,6 +192,10 @@ def http_catalog(query):
                 if attempt == 5:
                     raise
                 time.sleep(2 + 2 * attempt)
+        for m in page.get("items", []):   # (qty in cents of payout -> contracts: depth.novig_qty)
+            for o in m.get("outcomes") or []:
+                if isinstance(o.get("bid"), dict) and o["bid"].get("qty") is not None:
+                    o["bid"]["qty"] = depth.novig_qty(o["bid"]["qty"])
         out += page.get("items", [])
         after = page.get("next")
         if not after:

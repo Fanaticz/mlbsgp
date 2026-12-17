@@ -24,6 +24,19 @@ FILL = 1000.0   # dollars walked on a side (LEG_DEPTH_USD)
 RANGE = 0.15    # how far below a side's best price a level is still walked (LEG_DEPTH_RANGE)
 
 
+# Novig's qty is in cents of payout ("Minimum Currency Units", docs.novig.com), not contracts: Ja Morant 24.5 points +
+# assists, 12-17, Over bid 0.54 with qty 4900 was the $22 Novig's page offered to take the Under at 46 (49 contracts x
+# 0.46), and an Under bid with qty 1 its $0.00. Read as contracts until 12-17, so a Novig book counted as deep at $5
+# and was "walked to $1,000" over $10. Every read of Novig's qty (novig.http_catalog, novig_live's orders and best
+# bids) goes through novig_qty. NOVIG_QTY_UNIT=1 reads it as contracts again.
+def novig_qty(q):
+    """Novig's qty as contracts of $1 payout, or None."""
+    try:
+        return float(q) * float(os.environ.get("NOVIG_QTY_UNIT") or 0.01)
+    except (TypeError, ValueError):
+        return None
+
+
 def fill():
     """The dollars a side is walked to; 0 is the top of the book alone."""
     try:

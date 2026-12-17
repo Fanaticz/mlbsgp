@@ -47,6 +47,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import depth  # novig_qty: Novig's qty in contracts (same folder)
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
@@ -621,14 +623,14 @@ class Feed:
                     for o, rows in (bk.get("orders") or {}).items():
                         for r in rows or []:
                             try:
-                                orders[r["orderId"]] = [o, str(r["price"]), float(r["qty"])]
+                                orders[r["orderId"]] = [o, str(r["price"]), depth.novig_qty(r["qty"]) + 0.0]
                             except (KeyError, TypeError, ValueError):
                                 continue
                     bids, lv = from_orders(orders)
                     seq = bk.get("seq", 0)
                 else:
                     orders, lv = None, None
-                    bids = {o: [str(v.get("price")), v.get("qty")] for o, v in (bb.get("bbo") or {}).items() if v}
+                    bids = {o: [str(v.get("price")), depth.novig_qty(v.get("qty"))] for o, v in (bb.get("bbo") or {}).items() if v}
                     seq = bb.get("seq", 0)
                 changed = not cur or cur["bids"] != bids or cur.get("lv") != lv
                 self.mk[mid] = {"bids": bids, "orders": orders, "lv": lv, "seq": seq, "lseq": lc.get("seq", 0),
@@ -678,9 +680,9 @@ class Feed:
                         k, oid = x.get("kind"), x.get("orderId")
                         try:
                             if k == "add" and oid and x.get("outcomeId"):
-                                od[oid] = [x["outcomeId"], str(x["price"]), float(x["qty"])]
+                                od[oid] = [x["outcomeId"], str(x["price"]), depth.novig_qty(x["qty"]) + 0.0]
                             elif k == "update" and oid in od:
-                                od[oid][2] = float(x["remaining"])
+                                od[oid][2] = depth.novig_qty(x["remaining"]) + 0.0
                             elif k == "remove":
                                 od.pop(oid, None)
                         except (KeyError, TypeError, ValueError):
@@ -696,7 +698,7 @@ class Feed:
                     if not o:
                         continue
                     if v:
-                        s["bids"][o] = [str(v.get("price")), v.get("qty")]
+                        s["bids"][o] = [str(v.get("price")), depth.novig_qty(v.get("qty"))]
                     else:
                         s["bids"].pop(o, None)
                 s["seq"], s["t"] = seq, t

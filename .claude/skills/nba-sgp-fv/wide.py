@@ -228,11 +228,10 @@ def nba_block_priors(path=None):
 
 
 def top_usd(m):
-    """The dollars a taker can stake at the top of the thinner side of a Novig market. The catalog's qty is in cents
-    of payout: Ja Morant 24.5 points + assists, 12-17, Over bid 0.54 qty 4900 was the $22 Novig's page showed to take
-    the Under at 46 (4900 x 0.46 / 100), and the Under's bid, qty 1, the $0.00 on the other side."""
+    """The dollars a taker can stake at the top of the thinner side of a Novig market. A bid of q contracts
+    at p is q x (1 - p) dollars for the taker of the other side (the catalog's qty is contracts: depth.novig_qty)."""
     try:
-        return min(float(o["bid"]["qty"]) * (1 - float(o["bid"]["price"])) / 100 for o in m["outcomes"])
+        return min(float(o["bid"]["qty"]) * (1 - float(o["bid"]["price"])) for o in m["outcomes"])
     except (KeyError, TypeError, ValueError):
         return 0.0
 
