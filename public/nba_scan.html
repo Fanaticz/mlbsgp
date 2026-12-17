@@ -2324,6 +2324,7 @@ function ticketOf(t) {
     rescan: t.re ? t.re.replace(/>↻<\/button>$/, `>${BUSY.has(k) ? "Pricing…" : "Rescan"}</button>`) : "",
     primary: t.primary, primaryForm: t.pm, ibet: t.ibet, dc: t.dc, msg: t.msg, mine: t.inn, form: betsForm(c),
     r: "",   // (not shown since 12-17)
+    trend: slipTrend(c, fairP(c), c.slip_x > 1 ? c.slip_x : 0, c.ev),   // (which way its fair is moving: utils/slipview.js)
     legs: legsOf(c), more: mkList(c) + kalTechOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {

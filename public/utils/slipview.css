@@ -32,6 +32,9 @@
 /* the other books' prices on the leg, a line of its own under it (utils/legbooks.js): for reference, not in the fair value */
 .tleg .tlb { grid-column:1 / -1; text-align:right; font-variant-numeric:tabular-nums; line-height:1.7; }
 .tleg .tlb:empty { display:none; }
+/* which way the leg's fair is moving (utils/slipview.js legTrend): a line of its own under the leg, only on a leg that moved */
+.tleg .tlt { grid-column:1 / -1; text-align:right; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; line-height:1.6; }
+.tleg .tlt b.up, .tk .trs.up, .tk .tktr.up b { color:var(--pos); } .tleg .tlt b.dn, .tk .trs.dn, .tk .tktr.dn b { color:var(--neg); }
 .tleg .lgsh { font-size:12.5px; }
 .tleg .lgsh .lgbk { white-space:nowrap; margin-left:6px; }
 .lgsh .lgold { margin-left:6px; color:var(--warn, #d9a441); white-space:nowrap; }
@@ -85,6 +88,13 @@
 @media (max-width:760px) { .tk .tkst { gap:6px; } .tk .tkst > div { padding:8px 7px 9px; } .tk .tkst b { font-size:clamp(13px, 4.1vw, 18px); letter-spacing:-.01em; } }
 .tk .tkst small { display:block; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tk .tkst .pos { color:var(--pos); } .tk .tkst .neg { color:var(--neg); }
+/* which way the slip's fair is moving (utils/slipview.js slipTrend): the fair an hour ago under the Fair box's number,
+   and a line over "Priced ..." saying it and what it did to the EV at this price */
+.tk .tkst small .trs { font-weight:600; }
+.tk .tktr { margin-top:12px; padding:9px 11px; border-radius:9px; font-size:13px; line-height:1.45; border:1px solid var(--line); }
+.tk .tktr.dn { border-color:color-mix(in srgb, var(--neg) 35%, transparent); background:color-mix(in srgb, var(--neg) 8%, transparent); }
+.tk .tktr.up { border-color:color-mix(in srgb, var(--pos) 35%, transparent); background:color-mix(in srgb, var(--pos) 8%, transparent); }
+.tk .tktr b { display:block; font-weight:700; } .tk .tktr span { color:var(--txt); opacity:.85; font-variant-numeric:tabular-nums; }
 .tk .tkp { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; color:var(--muted); font-size:13px; }
 .tk .tkp .stale { color:var(--accent); font-weight:600; }
 .tk .tkp .re { width:auto; height:34px; border-radius:8px; padding:0 14px; font-size:13px; font-weight:600; color:var(--txt); margin:0; }

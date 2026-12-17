@@ -130,6 +130,29 @@ function legWords(L) {
   const st = LEG_STAT[L.stat] || String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
   return !Number.isFinite(ln) ? st : Math.abs(ln % 1) === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st;
 }
+// ── Which way a fair value is moving (Max, 12-16: "Do you think we should show a trend of what the FV is doing? Like if
+// it's going up or down?", 12-17 after the mock-up: "Sure. Let's do it"). The server keeps every leg's fair for two
+// hours and writes on a row what it was (server.js nvTrend): L.tr = { p, m } on a leg that has moved 1.5 points of
+// chance or more in 30 minutes, c.tr = { j, m } on a slip 2% or more off its chance of an hour ago. Shown only, the
+// same on every book tab and Compare. Red: less likely than it was (a bet on it is worth less at any price); green:
+// more likely. The arrow says it too.
+const trAgo = m => (m >= 60 ? (m >= 120 ? Math.round(m / 60) + " hours" : "an hour") : m + " minutes");
+function legTrend(L) {
+  const t = L && L.tr, p = Number(L && L.p);
+  if (!t || !(t.p > 0 && t.p < 1) || !(p > 0 && p < 1) || p === t.p) return "";
+  const up = p > t.p;
+  return `<span class="tlt" title="This leg's fair chance ${trAgo(t.m)} ago: ${(100 * t.p).toFixed(1)}%. Now ${(100 * p).toFixed(1)}%."><b class="${up ? "up" : "dn"}">${up ? "▲" : "▼"} ${(100 * Math.abs(p - t.p)).toFixed(1)} pts</b> in ${t.m}m · was ${amx(1 / t.p)}</span>`;
+}
+// A slip's trend for its ticket. c: the slip; p: its fair chance now; x: the price shown (decimal), or 0; ev: its EV at
+// that price as the ticket shows it. { sub: under the Fair box's number, box: the line over "Priced ..." }, or null.
+function slipTrend(c, p, x, ev) {
+  const t = c && c.tr;
+  if (!t || !(t.j > 0 && t.j < 1) || !(p > 0 && p < 1) || p === t.j) return null;
+  const up = p > t.j, cls = up ? "up" : "dn", ar = up ? "▲" : "▼", was = amx(1 / t.j), ago = trAgo(t.m);
+  const evs = x > 1 && Number.isFinite(ev) ? ` At ${amx(x)} the EV was ${pct(t.j * x - 1)}, now ${pct(ev)}.` : "";
+  return { sub: `<span class="trs ${cls}">${ar} ${was} ${t.m >= 60 ? Math.round(t.m / 60) + "h" : t.m + "m"}</span>`,
+    box: `<div class="tktr ${cls}"><b>${ar} ${up ? "More" : "Less"} likely than ${ago} ago</b><span>Fair ${was} ${ago} ago, ${amx(1 / p)} now.${evs}${up ? "" : " Rescan before betting."}</span></div>` };
+}
 function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
@@ -138,7 +161,7 @@ function legList(legs, o) {
     // Just put FV and pinny logo". The logos after the fair value say where it came from.)
     const how = L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "";
     const bk = window.legBooks ? window.legBooks(L, { bare: true }) : "";
-    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span></div>`;
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span>${legTrend(L)}</div>`;
   }).join("");
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }
@@ -188,11 +211,12 @@ function venueList(o) {
 // <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
 // is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues (every book's, the slip's own
-// among them: "Venues" on every tab and Compare, Max 12-10), pikkit }.
+// among them: "Venues" on every tab and Compare, Max 12-10), pikkit, trend (slipTrend's: which way the fair is moving) }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
   return `<div class="tk"><div class="tkl">Selected slip${window.KALT && KALT.small ? KALT.small() : ""}</div><div class="tkn">${t.nameHtml || esc(t.name)}${t.marks || ""}</div><div class="tks">${t.whoHtml || esc(t.who)}</div>` +
-    `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
+    `<div class="tkst">${st("Fair", t.fair, t.trend ? t.trend.sub : "")}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
+    (t.trend ? t.trend.box : "") +
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
     (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +

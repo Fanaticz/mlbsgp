@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-17 session (which way a fair value is moving: on a slip's page, its legs, and Live FVs)
+
+(Max, 12-16, with a slip's page: "Do you think we should show a trend of what the FV is doing? Like if it's going up or
+down? Idk if do able or helpful"; 12-17, after the mock-up: "Sure. Let's do it")
+
+- **A trail of every leg's fair** (`legTrail.js`, new; `server.js nvTrailTick`): nothing kept a leg's past fair, the
+  minute's refresh writes over its last answer. Every 5 minutes (`FV_TREND_STEP_S`, 300) the server now keeps the
+  newest fair of every leg on the boards (`nvLegIdx`), for two hours, in `leg_trail.json` beside the boards. A read
+  over 20 minutes old is not kept as the leg's fair. A redeploy keeps the trail where the state directory is a volume.
+- **On a row that goes to a page** (`server.js nvTrend`, in `nvServe`): a leg whose chance moved 1.5 points or more in
+  30 minutes (`FV_TREND_LEG_PTS`) carries what it was (`L.tr`); a slip 2% or more off its chance of an hour ago
+  (`FV_TREND_SLIP_PCT`) carries its fair then (`row.tr`), the slip priced at its legs' fairs of an hour ago by
+  `legFair.reprice`, the same sums as the live repricing. Only where every leg with a key has a fair from then. The
+  three-leg joints for it are worked out on the worker threads with the rest (`nvTriWarm`).
+- **Shown only.** No p, fair, joint, EV or stake is worked out from the trail; a stored row and the row a Bet is sent
+  never carry it. `FV_TREND=0` turns it off.
+- **A slip's page, every book tab and Compare** (`utils/slipview.js slipTrend`, `legTrend`, `ticketHtml`, `legList`;
+  `slipview.css .tktr`, `.trs`, `.tlt`; `nba_scan.html` and `best.html ticketOf`): under the Fair box's number,
+  "▲ +167 1h"; over "Priced ...", "▲ More likely than an hour ago. Fair +167 an hour ago, +142 now. At +190 the EV was
+  +8.7%, now +19.8%."; under a leg that moved, "▲ 4.0 pts in 30m · was −117". Green and ▲: more likely than it was.
+  Red and ▼: less likely, and the line ends "Rescan before betting." A leg or slip that has not moved says nothing.
+- **Live FVs** (`server.js nvLegTrend`, `live_fv.html detail`): the same on a leg's breakdown.
+- The mock-up said red and green could differ by book. They can't: a slip less likely than it was is worth less at
+  any price, so red is always "less likely".
+
+**Checked:** `node scripts/fv_trend_check.js` (new: the trail by itself; a real server with a kept trail and a leg the
+refresh moves; the same rows with `FV_TREND=0` have the same p, fair, j, EV and stake; the Novig tab's and Compare's
+slip page and Live FVs in Chromium at a phone's width; a server with no trail starts one). `leg_fair_check.js`,
+`leg_fair_e2e`, `live_fv_check`, `leg_refresh_e2e`, `pair_fv_check`, `open_bets_live_check`, `fv_books_check`,
+`compare_speed_check`, `kalshi_tab_speed_check`, `stay_drop_check`, `tab_line_cards_check`, `feed_view_check`: pass.
+By hand: 5,000 made-up slips priced at their legs of an hour ago in about 40 ms, once every 20 seconds a board.
+
+**Not checked:** `server_speed_check` (it stops building its slate, `JSON.parse` of an undefined golden row),
+`bet_seen_check` (2 fail: "the slip with $99.96 in on it ... unfolded") and `book_prices_check` (2 fail): all three
+fail the same way with this change taken out, so they were not a measure of it. A real slate, a real phone. Soccer
+and tennis keep their own fair values (not in `legFair`'s index) and show no trend. The Synth tab and My bets do not
+show it. The first half hour after the deploy shows nothing, the slip's line nothing for the first hour.
+
 ## 2026-12-17 session (pass attempts read ATT)
 
 (Max, 12-17, with a list of the NFL's common short names, "CMP / ATT: Completions / attempts": "Should be CMP & ATT")
@@ -54,6 +92,7 @@ little tighter now")
 **Checked:** `node scripts/game_card_check.js`, `tab_line_cards_check.js`, `compare_file_bet_check.js`,
 `compare_switch_check.js`, `bets_first_draw_check.js` (all pass); the Novig NBA tab and Compare in Chromium at phone
 width with made-up slips, by eye. **Not checked:** a real iPhone; a card whose money line wraps onto two lines.
+
 
 ## 2026-12-17 session (a row's team in full again; the row's words at DraftKings' size)
 

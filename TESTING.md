@@ -80,6 +80,7 @@ python3 scripts/poly_live_check.py
 python3 scripts/leg_refresh_check.py
 node scripts/leg_refresh_e2e.js
 node scripts/live_fv_check.js        # ALL LIVE FV CHECKS PASS
+node scripts/fv_trend_check.js      # ALL FV TREND CHECKS PASS
 node scripts/pair_fv_check.js        # ALL PAIR FV CHECKS PASS
 
 # ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's

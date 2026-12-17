@@ -945,7 +945,7 @@ function nvLiveFv(sport) {
     e.top.sort((a, b) => b.ev - a.ev);
     out.push({ key: e.key, side: e.side, text: e.text, who: e.who, team: e.team, game: e.game, starts: e.starts, stat: e.stat, line: e.line,
                slips: e.slips, top: e.top.slice(0, 5),
-               p: live ? live.p : null, at: live ? live.at : null, live: !!fromLive,
+               p: live ? live.p : null, at: live ? live.at : null, live: !!fromLive, tr: live ? nvLegTrend(e.key + '#' + e.side, live.p, now / 1000) : null,
                read: fromLive ? Number(live.read != null ? live.read : live.at) || null : (live ? live.at : null),
                pass: was ? { p: was.p, at: was.at, board: was.board } : null,
                src: fromLive && typeof src[e.key] === 'string' ? src[e.key].split('+').filter(Boolean) : [], books: fromLive ? bk : {} });
@@ -956,11 +956,95 @@ function nvLiveFv(sport) {
   NV_LIVEFV.set(sport, { made: now, legAt: NV_LEGLIVE.at, out: res });
   return res;
 }
+// A leg's trend for the Live FVs page: { p, m } as a row's leg carries it (nvTrend), or null.
+function nvLegTrend(id, p, nowS) {
+  if (!NV_TREND_ON || !NV_TRAIL.T.ticks.length || !(p > 0 && p < 1)) return null;
+  const was = LEG_TRAIL.was(NV_TRAIL.T, id, NV_TREND_LEG_S, nowS);
+  return was != null && Math.abs(p - was) >= NV_TREND_LEG ? { p: was, m: NV_TREND_LEG_S / 60 } : null;
+}
 // A row at its legs' newest reads (the row itself where none is newer). opt: legFair.reprice's (stamp: the Bet's).
 function nvLegFresh(league, row, opt) {
   const sport = nvLegSport(league);
   if (!sport || !row) return row;
   try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
+}
+// Which way a fair value is moving (legTrail.js; Max, 12-16: "Do you think we should show a trend of what the FV is
+// doing? Like if it's going up or down?", 12-17 after the mock-up: "Sure. Let's do it"). Every FV_TREND_STEP_S (300)
+// the newest fair of every leg (nvLegIdx) is kept, for two hours, in leg_trail.json beside the boards (a redeploy
+// keeps it where that is a volume). A row that goes to a page then carries, for the page only:
+//   L.tr = { p, m }  on a leg whose chance has moved FV_TREND_LEG_PTS (1.5) points or more in the last 30 minutes:
+//                    its chance then (p) and how long ago (m, minutes);
+//   row.tr = { j, m } where the slip's chance is FV_TREND_SLIP_PCT (2) percent or more off what it was an hour ago:
+//                    the slip priced at its legs' fairs of an hour ago (legFair.reprice on the trail's index: the same
+//                    sums as the live repricing). Only where every leg with a key has a fair from then.
+// Nothing is priced off these: p, fair, j, ev and the stake are what they were, and a stored row and the row a Bet is
+// sent never carry them. FV_TREND=0 turns it off. A new deploy with no file shows nothing for the first half hour.
+const LEG_TRAIL = require('./legTrail.js');
+const NV_TREND_ON = process.env.FV_TREND !== '0';
+const NV_TREND_LEG = (Number(process.env.FV_TREND_LEG_PTS) > 0 ? Number(process.env.FV_TREND_LEG_PTS) : 1.5) / 100;
+const NV_TREND_SLIP = (Number(process.env.FV_TREND_SLIP_PCT) > 0 ? Number(process.env.FV_TREND_SLIP_PCT) : 2) / 100;
+const NV_TREND_LEG_S = 1800, NV_TREND_SLIP_S = 3600;
+const NV_TRAIL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'leg_trail.json') : null;
+const NV_TRAIL = { T: LEG_TRAIL.make(), idx: null, idxAt: 0, memo: new Map() };
+if (NV_TREND_ON && NV_TRAIL_FILE) try { NV_TRAIL.T = LEG_TRAIL.load(fs.readFileSync(NV_TRAIL_FILE, 'utf8'), Date.now() / 1000); } catch (_) { /* none yet */ }
+function nvTrailTick() {
+  if (!NV_TREND_ON) return;
+  const T = NV_TRAIL.T, nowS = Date.now() / 1000, last = T.ticks.length ? T.ticks[T.ticks.length - 1] : 0;
+  if (nowS - last < LEG_TRAIL.STEP - 1) return;
+  let idx = null;
+  try { idx = nvLegIdx(); } catch (_) { return; }
+  if (!idx || !idx.size) return;
+  LEG_TRAIL.sample(T, idx, nowS);
+  NV_TRAIL.idxAt = 0;
+  if (NV_TRAIL_FILE) nvWriteWhole(NV_TRAIL_FILE, LEG_TRAIL.dump(T));
+  setImmediate(() => { try { nvTriWarm(); } catch (_) { /* a read works them out */ } });
+}
+if (NV_TREND_ON) setInterval(nvTrailTick, 15000).unref();
+// Every leg as it was an hour ago (legFair's index), built again when the tick an hour back is another one.
+function nvTrailIdx() {
+  const now = Date.now();
+  if (NV_TRAIL.idx && now - NV_TRAIL.idxAt < 20000) return NV_TRAIL.idx;
+  NV_TRAIL.idxAt = now;
+  NV_TRAIL.memo.clear();   // (the legs' 30 minutes ago moves on with the clock too)
+  const i = LEG_TRAIL.tickAt(NV_TRAIL.T, NV_TREND_SLIP_S, now / 1000), t = i >= 0 ? NV_TRAIL.T.ticks[i] : 0;
+  if (!NV_TRAIL.idx || t !== NV_TRAIL.tick) { NV_TRAIL.idx = LEG_TRAIL.index(NV_TRAIL.T, NV_TREND_SLIP_S, now / 1000); NV_TRAIL.tick = t; }
+  return NV_TRAIL.idx;
+}
+// base: the row as kept (its own legs); f: the same row at its legs' newest reads (nvLegFresh). f with the notes.
+function nvTrend(league, base, f) {
+  if (!NV_TREND_ON || !base || !f || !Array.isArray(base.legs) || !Array.isArray(f.legs) || f.legs.length !== base.legs.length || !NV_TRAIL.T.ticks.length) return f;
+  const sport = nvLegSport(league);
+  if (!sport) return f;
+  try {
+    const widx = nvTrailIdx(), mk = base.key != null ? league + '|' + base.key + '|' + base.at + '|' + base.j : null;
+    let w = mk ? NV_TRAIL.memo.get(mk) : null;
+    if (!w) {
+      // what the slip's legs were: each leg's chance 30 minutes ago (lw), and the slip an hour ago (jw)
+      const nowS = Date.now() / 1000, lw = [];
+      let all = widx.size > 0, keyed = 0;
+      base.legs.forEach((L, i) => {
+        const k = L && typeof L === 'object' && L.from == null && L.src !== 'held' ? LEG_FAIR.legKey(sport, L, base, i) : '';
+        if (!k) { lw.push(null); return; }
+        keyed++;
+        const sd = LEG_FAIR.keySide(k, L);
+        lw.push(LEG_TRAIL.was(NV_TRAIL.T, k + '#' + sd, NV_TREND_LEG_S, nowS));
+        if (all && !(widx.get(k) || {})[sd]) all = false;
+      });
+      let jw = null;
+      if (all && keyed) { const r = LEG_FAIR.reprice(sport, base, widx).row; jw = Number(r.j) > 0 && Number(r.j) < 1 ? Number(r.j) : null; }
+      w = { lw, jw };
+      if (mk) { if (NV_TRAIL.memo.size > 60000) NV_TRAIL.memo.clear(); NV_TRAIL.memo.set(mk, w); }
+    }
+    let legs = null;
+    f.legs.forEach((L, i) => {
+      const p = L && Number(L.p), was = w.lw[i];
+      if (was == null || !(p > 0 && p < 1) || Math.abs(p - was) < NV_TREND_LEG) return;
+      if (!legs) legs = f.legs.slice();
+      legs[i] = Object.assign({}, L, { tr: { p: was, m: NV_TREND_LEG_S / 60 } });
+    });
+    const j = Number(f.j), slip = w.jw != null && j > 0 && j < 1 && Math.abs(j / w.jw - 1) >= NV_TREND_SLIP ? { j: w.jw, m: NV_TREND_SLIP_S / 60 } : null;
+    return legs || slip ? Object.assign({}, f, legs ? { legs } : {}, slip ? { tr: slip } : {}) : f;
+  } catch (e) { console.log('[trend] ' + e.message); return f; }
 }
 // The three-leg joints, worked out before a board is read and off this thread (Max, 12-13, a full NFL slate: "Very
 // slow this morning"; Railway's log: the server held 2 to 4 s at a time, every page waiting behind one read). A read of
@@ -993,10 +1077,18 @@ function nvTriPool() {
 function nvTriWarm() {
   let idx = null;
   try { idx = nvLegIdx(); } catch (_) { return Promise.resolve(); }
-  if (NV_TRI.off || !idx || NV_TRI.idx === idx) return NV_TRI.wait || Promise.resolve();
-  NV_TRI.idx = idx;
+  // (and the same slips at their legs of an hour ago, for the trend a row carries: nvTrend)
+  let widx = null;
+  try { widx = NV_TREND_ON && NV_TRAIL.T.ticks.length ? nvTrailIdx() : null; } catch (_) { widx = null; }
+  if (widx && !widx.size) widx = null;
+  if (NV_TRI.off || !idx || (NV_TRI.idx === idx && NV_TRI.widx === widx)) return NV_TRI.wait || Promise.resolve();
   let jobs = [];
-  try { jobs = LEG_FAIR.triWanted(nvLegItems(Date.now()), idx); } catch (e) { console.log('[tri] ' + e.message); }
+  try {
+    const items = nvLegItems(Date.now());
+    if (NV_TRI.idx !== idx) jobs = LEG_FAIR.triWanted(items, idx);
+    if (widx && NV_TRI.widx !== widx) jobs = jobs.concat(LEG_FAIR.triWanted(items, widx));
+  } catch (e) { console.log('[tri] ' + e.message); }
+  NV_TRI.idx = idx; NV_TRI.widx = widx;
   const pool = jobs.length ? nvTriPool() : null;
   if (!pool) return NV_TRI.wait || Promise.resolve();
   const t0 = Date.now(), per = Math.ceil(jobs.length / pool.length);
@@ -1216,9 +1308,10 @@ function nvLegNotes(league, row) {
   });
   return any ? Object.assign({}, row, { legs }) : row;
 }
-// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
+// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), which way its fair is moving (nvTrend: shown only), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
 function nvServe(league, row, all) {
-  const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvLegFresh(league, nvSeenCap(league, nvFlag(league, row)))))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+  const pre = nvSeenCap(league, nvFlag(league, row));
+  const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvTrend(league, pre, nvLegFresh(league, pre))))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
   // game: a player's game, "CAR @ KC" (Max, 12-12: "Always show game. CAR panthers @ KC Chiefs"), for the card's line
   // under his name (nvGameName: Novig's games as last read, else the row's own Kalshi or Polymarket game code)
   const gm = nvServeGame(league, row);

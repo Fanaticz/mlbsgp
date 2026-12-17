@@ -192,6 +192,8 @@ function detail(x) {
   const m = moved(x), bits = [];
   if (x.read) bits.push(`Read <b>${secs(nowS() - x.read)} ago</b>${x.live ? "" : " (a board's pass)"}`);
   if (x.pass) bits.push(`${m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span> since` : "same as"} the pass priced it (${(100 * x.pass.p).toFixed(1)}%, ${ago(1000 * (nowS() - x.pass.at), "ago")}${x.pass.board && window.BOARD_NAMES && BOARD_NAMES[x.pass.board] ? `, ${esc(BOARD_NAMES[x.pass.board])}` : ""})`);
+  // which way it is moving (server.js nvLegTrend: only a leg that moved 1.5 points or more in 30 minutes, as a slip's page says it)
+  if (x.tr && x.p != null) bits.push(`<span class="${x.p > x.tr.p ? "up" : "dn"}">${x.p > x.tr.p ? "▲" : "▼"} ${(100 * Math.abs(x.p - x.tr.p)).toFixed(1)} pts</span> in ${x.tr.m}m (was ${(100 * x.tr.p).toFixed(1)}%, ${odds(x.tr.p)})`);
   if (bits.length) h += `<p>${bits.join(" · ")}</p>`;
   if (x.top.length) h += `<p>On slips: ${x.top.map(t => `${esc(typeof legText === "function" ? legShow(legText(t.label)) : t.label)} (<span class="${t.ev >= 0 ? "up" : "dn"}">${pct(t.ev)}</span>)`).join(", ")}${x.slips > x.top.length ? ` · ${x.slips - x.top.length} more` : ""}</p>`;
   h += `<div class="pk"><button type="button" class="tbtn sm" data-pick="${esc(legId(x))}">${PICK.includes(legId(x)) ? "Unpick" : "Pick for 2-leg FV"}</button></div>`;
