@@ -124,6 +124,11 @@ DAL"), in place of the team alone (`wide.py main`; the JSON's "game"). Checked: 
 Max: "always add last full player names". A leg is worded with the player's whole name ("Cooper Flagg O7.5 AST"), in
 the table, the `--dry` list and the JSON's label (`wide.py word`). Checked: a `--dry` run.
 
+Max: "can you update scanner instructions form here?". A session cannot edit a claude.ai project's instructions, so
+the scanner's instructions moved into the repo: `.claude/skills/novig-wide-scan/SKILL.md` (new). The project's own
+text is one line, "run the novig-wide-scan skill", and any session changes the rest by pushing. Not checked: a run
+started from the project itself.
+
 **Not checked:** whether the leads are real. Most rest on the prior r (no games together in the file), and six of the
 first run's 19 share one leg (Caldwell-Pope Over 1.5 assists, priced off Novig's own book: the app does not list it),
 which is as likely that leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162
