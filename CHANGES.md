@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-17 session (a check in place of a full stake bar)
+
+A card whose stake is in for max now shows a green check where the bar was (Max, 12-17: "When the bar is full, do a
+check instead of show the bar", a phone screenshot of Compare's NBA cards). `utils/fmt.js moneyText`: the full and the
+over-QK cases draw `<span class="mdone">✓</span>` (a small green disc) in place of `bar(1, "full")`; "In for max" stays
+at the right, how far over still in its title. A card with room keeps its bar and "$26 left". `utils/rows.css .mdone`.
+The green side stripe on a full card keyed on `.mbar.full`; it now keys on `.mdone` (`best.html`, `nba_scan.html`).
+Every page that draws `moneyText` gets it: Compare and every book tab.
+
+**Checked:** `node scripts/flag_carry_check.js`, `node scripts/bets_first_draw_check.js`,
+`node scripts/game_card_check.js` (PASS); `moneyText` drawn in Chromium at phone width with rows.css (left, full,
+over, no bets). **Not checked:** on Max's phone; the side stripe on a live board (same CSS rule, new class).
+
 ## 2026-12-17 session (the owner's unit $500; everyone else's $250)
 
 (Max, 12-17: "Change my units to $500. Just mine. Everyone [else] should see $250")

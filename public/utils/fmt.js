@@ -335,11 +335,13 @@ function moneyText(on, cap, togo, o) {
   const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
   if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mck" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
   if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
-  // Over his QK $ and full read the same: a green bar and "In for max" (Max, 12-15: "I don't like the red bar", then
-  // "Rather just say In for Max in green vs grey bar"). How far over is in the title.
-  if ((o.line || cap > 0) && on > cap * QK_OVER) return row(bar(1, "full"), `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
+  // Over his QK $ and full read the same: a green check in place of the bar, and "In for max" (Max, 12-15: "I don't
+  // like the red bar", then "Rather just say In for Max in green vs grey bar"; 12-17: "When the bar is full, do a check
+  // instead of show the bar"). How far over is in the title. .mdone is also what puts the green stripe on the card.
+  const done = `<span class="mdone" title="In for max">✓</span>`;
+  if ((o.line || cap > 0) && on > cap * QK_OVER) return row(done, `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
   if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);
-  if (o.line || cap > 0) return row(bar(1, "full"), `${pin} / ${his}${max}`, ["pgo", "In for max"]);
+  if (o.line || cap > 0) return row(done, `${pin} / ${his}${max}`, ["pgo", "In for max"]);
   return `${pin} in · ${o.none || "no slip here is above fair now"}`;
 }
 // An NHL line card's "line max $150", its title saying why: pairs, how many pairs on the line; where, "TB F2 tonight".
