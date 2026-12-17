@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (ProphetX: paced under its 429 limit, a second ask only where it can matter)
+
+Max, 12-17: "ProphetX is finding almost no plays". With the Novig price off (below), the first passes' new log line
+said what is left: ProphetX's own limit. CBB, twice: 134 and 136 sends in about 240 s, 23 and 27 of them 429s, the
+workers 840 and 952 s waiting their turn against 32 and 38 s on ProphetX's answers, the gap ending near 2 s. Each 429
+holds every worker 5 s, and an answer eased the gap by a tenth, so the pace kept running back into the limit. And each
+slip is asked twice.
+
+- `scan_prophetx.EASE` (`PX_GAP_EASE`, 0.97; was 0.9): an answer eases the gap more slowly, so it settles under the
+  limit instead of drawing a 429 every few sends.
+- `scan_prophetx.AGAIN_EV` (`PX_AGAIN_EV`, -0.10): `ask` asks a slip a second time only where the first answer is
+  within 10% of 0% EV at the slip's fair (`c["j"]`). A slip further off isn't made a play by the second answer (12-2:
+  the second paid more on most slips, by up to about 20% of the payout, e.g. +116 to +136). A slip with no fair asks twice as before.
+
+**Checked:** `python3 scripts/px_pace_check.py`, `python3 scripts/scanner_main_check.py`,
+`python3 scripts/requote_price_only_check.py`, `python3 scripts/px_event_check.py`, `python3 scripts/books_busy_check.py`,
+`python3 scripts/poly_week_check.py`, `python3 scripts/scope_check.py`, `py_compile`; and by hand: a first answer at
++150 on a 30% slip is asked once, at +225 and +300 twice. **Not checked:** ProphetX's real limit (not published); the
+`[prophetx] pass` line's `times` (r429, turn_s, sends) will say whether the pace now holds. NBA, NFL and NHL passes
+had not finished since the first change (the server was redeployed at 20:27 UTC), so only CBB's numbers are known.
+
 ## 2026-12-17 session (goalie saves: Kalshi's book in the fair)
 
 (Max, 12-17: "we dont use saves for anything but might as well add them.") Kalshi lists a goalie's saves

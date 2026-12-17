@@ -132,6 +132,16 @@ GAP_MIN = max(0.0, float(os.environ.get("PX_QUOTE_GAP_S") or 0.25))   # the leas
 GAP_MAX = 6.0
 GIVE_UP_S = float(os.environ.get("PX_GIVE_UP_S") or 240)   # a pass stops when nothing but 429s has come back this long
 _PACE = {"gap": GAP_MIN, "next": 0.0, "ok": 0.0, "shared": False}
+# How fast an answer eases the gap back (12-17). At 0.9 an answer, ten answers took a 2 s gap back under 1 s, into the
+# limit again: the first passes after the Novig price came off (CBB, 136 sends in 234 s) drew a 429 on one send in five
+# (27), each holding every worker 5 s, and the workers spent 952 s waiting their turn against 38 s on ProphetX's
+# answers. At 0.97 the gap settles just under ProphetX's limit instead of bouncing off it.
+EASE = min(0.999, max(0.5, float(os.environ.get("PX_GAP_EASE") or 0.97)))
+# A slip's second ask only where it can matter (12-17, Max: "ProphetX is finding almost no plays"): two asks a slip
+# halve the slips a pass gets through ProphetX's limit. The second answer pays more on most slips (12-2: +116 to +136
+# among them), so it is kept for a slip whose first answer is within PX_AGAIN_EV (-0.10) of a 0% EV; one further off
+# than that is not turned into a play by the second answer.
+AGAIN_EV = float(os.environ.get("PX_AGAIN_EV") or -0.10)
 
 
 def _pace_path():
@@ -197,7 +207,7 @@ def _answered(st, wait=0):
             _PACE["next"] = max(_PACE["next"], _HOLD[0])
         else:
             _PACE["ok"] = time.time()
-            _PACE["gap"] = max(GAP_MIN, _PACE["gap"] * 0.9)
+            _PACE["gap"] = max(GAP_MIN, _PACE["gap"] * EASE)
     if st == 429:
         _pace_save()
 
@@ -1634,7 +1644,8 @@ STAKE = 500.0   # dollars a slip's price is filled for, from the best offer down
 def ask(c, stake):
     """ProphetX's public price for the slip: (decimal for `stake` dollars filled from the best
     offer down, dollars the offers cover, the best offer's American price), or (None, why).
-    Asked twice, AGAIN_S apart, and the better answer kept: the first ask of a slip is sent
+    Asked twice, AGAIN_S apart, and the better answer kept (since 12-17 the second only where the first
+    is within AGAIN_EV of 0% EV): the first ask of a slip is sent
     to the makers and returns after about a second with whoever has answered, and the next
     returns what they all sent (12-2, 12 slips asked four times each: 7 paid more on the
     second ask, +116 to +136 and -143 to +103 among them; 2 more on the third). An offer
@@ -1692,6 +1703,9 @@ def ask(c, stake):
             best = got
             c["offers"] = len(offers)   # (Max, 12-4: how many makers per combo) the offers in the answer kept
             c["offer_list"] = [[odds, size] for odds, size in offers]   # best first; finish turns them into payouts
+        j = c.get("j")
+        if not n and isinstance(j, (int, float)) and 0 < j < 1 and j * slip_x(best[0]) - 1 < AGAIN_EV:
+            break   # (the second ask can't make this one a play: AGAIN_EV, above)
     return (best, None) if best else (None, why)
 
 
