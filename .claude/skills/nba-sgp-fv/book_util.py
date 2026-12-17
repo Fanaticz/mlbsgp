@@ -503,13 +503,37 @@ def week_start(now):
     return (d - dt.timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
+def poly_day_start(now):
+    """When the day `now` is in began, for the pace of Polymarket's new combos (12-17): POLY_DAY_ET_H (6) o'clock in
+    New York, not midnight UTC. Midnight UTC is 7 PM ET, in the middle of the slate: the evening's passes spent the
+    next day's share, and the next morning's Fetch for that night's games could make none (Max, 12-17: "Why only 4
+    scans for poly", "We still have a good bit of scans left"). Never before Monday 00:00 UTC, where the week begins."""
+    import datetime as dt
+    try:
+        h = float(os.environ.get("POLY_DAY_ET_H") or 6)
+    except ValueError:
+        h = 6
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("America/New_York")
+    except Exception:   # no time-zone data on the machine: Eastern Standard Time
+        tz = dt.timezone(dt.timedelta(hours=-5))
+    d = dt.datetime.fromtimestamp(now, tz)
+    start = d.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(hours=h)
+    if start > d:
+        start -= dt.timedelta(days=1)
+    return max(start.timestamp(), week_start(now))
+
+
 def poly_new_allowance(made, now, cap, room=0):
     """Polymarket's new combos this pass may make (12-8): what is left of the week's allowance (cap less room, less
     what was made since Monday 00:00 UTC before today) spread over the days left to Monday (today one of them, so
-    about 400 a day at 3,000 less 200), less what was made today (UTC). made: the times of the account's new combos."""
+    about 400 a day at 3,000 less 200), less what was made today. made: the times of the account's new combos.
+    A day starts at 6 AM ET (poly_day_start, 12-17; midnight UTC before), so each night's slate has its own share.
+    Sunday evening, from 7 PM ET to Monday's 6 AM, is the new week's first share."""
     ws = week_start(now)
-    day0 = ws + int((now - ws) // 86400) * 86400
-    days_left = max(1, round((ws + 7 * 86400 - day0) / 86400))
+    day0 = poly_day_start(now)
+    days_left = max(1, math.ceil((ws + 7 * 86400 - day0) / 86400 - 1e-6))
     before = sum(1 for t in made if ws <= t < day0)
     today = sum(1 for t in made if day0 <= t <= now)
     left = cap - room - before

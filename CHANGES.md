@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-17 session (Polymarket's day of new combos starts at 6 AM ET)
+
+Max, 12-17, on the Polymarket NBA tab pricing 4 slips with three games listed: "Why only 4 scans for poly", then, with
+the tab's "Combo creations (since Mon) 1,716 / 3,000": "We still have a good bit of scans left".
+
+Why: the week's 3,000 new combos are paced, what is left over the days to Monday, less what was made "today"
+(`book_util.poly_new_allowance`). "Today" began at midnight UTC, which is 7 PM ET: the previous evening's NBA and NFL
+passes made the new combos of the day that started then, and the next morning's Fetch for that night's games could make
+none. It re-asked only the combos Polymarket had made before (4 slips). The log said the same on 12-16 at 19:17 UTC:
+"queue: 23 of 2387 asked, 0 of them new (this pass may make 0)".
+
+- `book_util.poly_day_start`: a day of the pace starts at `POLY_DAY_ET_H` (6) o'clock in New York (DST from the
+  machine's time-zone data; Eastern Standard Time without it), never before Monday 00:00 UTC. Sunday from 7 PM ET to
+  Monday 6 AM ET is the new week's first share.
+- `book_util.poly_new_allowance` counts "today" from it; the days left are rounded up. The weekly total is unchanged;
+  Polymarket's own week still starts Monday 00:00 UTC.
+- `scripts/slip_rank_check.py`: the Polymarket cases moved onto ET days, and 12-17's case (1,716 made, 450 of them the
+  evening before): 321 new combos this morning, where it was 0.
+
+**Checked:** `python3 scripts/slip_rank_check.py`, `python3 scripts/poly_week_check.py`, `python3 scripts/scanner_main_check.py`,
+`python3 scripts/scope_check.py` all PASS.
+**Not checked:** a live Polymarket pass after the deploy (no network here). The count of combos made since 6 AM ET on
+the server is not known here; the 321 is the check's made-up split of the 1,716.
+
 ## 2026-12-17 session (the legs' r's back in the open slip)
 
 (Max, 12-17: "Add the correlation Rs when you click into a bet". Earlier the same day he had them taken off: "Remove

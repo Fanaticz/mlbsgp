@@ -116,18 +116,27 @@ a2.new_max = 5
 ok(K.new_allowed(a2) == 5, "--new-max on the command line wins")
 ok(K.combo_key({"legs": [{"id": "X", "yes": True}, {"id": "Y", "yes": False}]}) == "X:yes|Y:no", "combo_key: the key ask() keeps a combo under")
 
-# ---- Polymarket: what's left of the week over the days to Monday 00:00 UTC
-mon = U.week_start(now)   # 2026-12-07 00:00 UTC
+# ---- Polymarket: what's left of the week over the days to Monday 00:00 UTC; a day starts at 6 AM ET (12-17)
+mon = U.week_start(now)   # 2026-12-07 00:00 UTC (Sunday 7 PM ET); 6 AM ET is 11:00 UTC in December
 D = 86400
 ok(_t.strftime("%a %H:%M", _t.gmtime(mon)) == "Mon 00:00", "week_start: Monday 00:00 UTC")
-ok(U.poly_new_allowance([], mon + 3 * H, 3000, 200) == 400, "Polymarket Monday, none made: (3,000 - 200) / 7 = 400")
-ok(U.poly_new_allowance([mon + H] * 150, mon + 3 * H, 3000, 200) == 250, "Polymarket Monday, 150 made today: 250 more")
-ok(U.poly_new_allowance([mon + H] * 400, mon + 20 * H, 3000, 200) == 0, "Polymarket Monday, 400 made: none until Tuesday")
-ok(U.poly_new_allowance([mon + H] * 400, mon + D + H, 3000, 200) == 400, "Tuesday: (2,800 - 400) / 6 = 400")
-ok(U.poly_new_allowance([mon + H] * 100, mon + 6 * D + H, 3000, 200) == 2700, "Sunday, 100 made all week: the 2,700 left, one day to go")
+ok(U.poly_day_start(mon + 3 * H) == mon, "Sunday 10 PM ET: the day began at the week's start, not Sunday 6 AM")
+ok(U.poly_day_start(mon + 20 * H) == mon + 11 * H, "Monday 3 PM ET: the day began Monday 6 AM ET (11:00 UTC)")
+ok(U.poly_day_start(mon + D + H) == mon + 11 * H, "Monday 8 PM ET (Tuesday 01:00 UTC): still Monday's day")
+ok(U.poly_new_allowance([], mon + 3 * H, 3000, 200) == 400, "Polymarket Sunday night, none made: (3,000 - 200) / 7 = 400")
+ok(U.poly_new_allowance([mon + H] * 150, mon + 3 * H, 3000, 200) == 250, "Sunday night, 150 made: 250 more")
+ok(U.poly_new_allowance([mon + H] * 400, mon + 20 * H, 3000, 200) == 343, "Monday afternoon after 400 Sunday night: Monday's own share, 2,400 / 7")
+ok(U.poly_new_allowance([mon + 12 * H] * 400, mon + D + H, 3000, 200) == 0, "400 made Monday, Monday 8 PM ET: none until Tuesday 6 AM ET")
+ok(U.poly_new_allowance([mon + 12 * H] * 400, mon + D + 20 * H, 3000, 200) == 400, "Tuesday: (2,800 - 400) / 6 = 400")
+ok(U.poly_new_allowance([mon + H] * 100, mon + 6 * D + 20 * H, 3000, 200) == 2700, "Sunday afternoon, 100 made all week: the 2,700 left, one day to go")
 ok(U.poly_new_allowance([mon + H] * 2800, mon + 3 * D, 3000, 200) == 0, "the week's 2,800 used: none")
 ok(U.poly_new_allowance([mon - H] * 2800, mon + H, 3000, 200) == 400, "last week's combos don't count on Monday")
-ok(U.poly_new_allowance([mon + 2 * D + H] * 50, mon + 2 * D + 5 * H, 3000, 0) == 550, "no room (a Fetch): 3,000 / 5 days = 600, less 50 today")
+ok(U.poly_new_allowance([mon + 2 * D + 12 * H] * 50, mon + 2 * D + 16 * H, 3000, 0) == 550, "no room (a Fetch): 3,000 / 5 days = 600, less 50 today")
+# 12-17: 1,716 of 3,000 made by Thursday 11 AM ET, 450 of them Wednesday evening after 7 PM ET (past midnight UTC).
+# Before, those 450 were "today" and the morning's Fetch could make none; now they are Wednesday's.
+thu = mon + 3 * D
+wk = [mon + 12 * H] * 1266 + [thu + 2 * H] * 450
+ok(U.poly_new_allowance(wk, thu + 16 * H, 3000, 0) == 321, f"Thursday 11 AM ET, 1,716 made: (3,000 - 1,716) / 4 = 321 ({U.poly_new_allowance(wk, thu + 16 * H, 3000, 0)})")
 
 import scan_polymarket as PM  # noqa: E402
 pf = os.path.join(os.path.dirname(K._combo_file()), "polymarket_created.json")
