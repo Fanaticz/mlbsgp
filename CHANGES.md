@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-16 session (a logo at each end of the game, a little bigger)
+
+Max, 12-16: "Logo LAC @ SF logo", then "Make logos a little bigger".
+
+- **The away team's logo before the game, the home team's after it** (`public/utils/fmt.js gameHtml`; `.tside`,
+  `.tlogo.tend` in `theme.css`): "[SF] SF @ LAC [LAC]", on a player's line, in a game's card's title, on Compare and
+  Live FVs. The home logo stays on the line of the game's last word. His team alone (no game known): its logo first.
+- **The ticket's line the same** (`slipview.js ticketHtml`'s `t.whoHtml`; `nba_scan.html`, `best.html`): the game on
+  the ticket has its logos at its ends too, where both were at the front of the line.
+- **Bigger** (`theme.css .tlogo`): 20px under a name where it was 16, 22px in a card's title where it was 18.
+
+**Checked:** the real Novig tab in Chromium off made-up NBA, college and soccer slates, by eye (cards and the
+pop-up's ticket). `node scripts/` `game_card_check`, `tab_line_cards_check`, `stay_drop_check`, `flag_carry_check`,
+`compare_switch_check`, `compare_file_bet_check`, `live_fv_check`, `soccer_compare_e2e`, `name_filter_check`,
+`feed_view_check`.
+
+**Not checked:** a real phone; Compare and Live FVs by eye (their checks pass).
+
 ## 2026-12-16 session (soccer clubs' logos; logos on a game's own card everywhere)
 
 Max, 12-16, with the Novig tab's "SF @ LAC" behind its two logos: "Do logos on the team sides. So big team soccer

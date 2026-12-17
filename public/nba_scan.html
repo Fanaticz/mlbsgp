@@ -1295,7 +1295,7 @@ const slipOn = c => liveBets().filter(b => b.key === c.key && b.stake > 0).reduc
 const cardName = h => gameNick(h, LEAGUE) || gameFull(h, LEAGUE);
 const cardSub = h => (rowGame(h) ? "" : gameLine(h, LEAGUE));
 // the teams' logos (utils/fmt.js gameLogos): in a game's card's title, on the line under a player's name
-// (both logos, then the game: gameHtml; a soccer game's in its title too, gameRow)
+// (a logo at each end of the game: gameHtml; a soccer game's in its title too, gameRow)
 const cardTitle = h => (gameRow(h) ? gameHtml(cardName(h), h, LEAGUE) : esc(cardName(h)));
 const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, LEAGUE));
 // A Novig or ProphetX card's money, as kcardMoney on the Kalshi tabs: a player's card is one stake (what is on his name
@@ -2273,7 +2273,9 @@ function ticketOf(t) {
   const g = growTag(c);
   return ticketHtml({
     name: teamLegs(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
-    who: [cardName(c), cardSub(c), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "), logos: gameLogos(c, LEAGUE),
+    who: [cardName(c), cardSub(c), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
+    // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
+    whoHtml: [cardTitle(c), cardUnder(c), c.starts ? esc(tip(c.starts)) : "", esc(sport)].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
     stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",

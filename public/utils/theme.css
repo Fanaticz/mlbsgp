@@ -10,8 +10,11 @@
    that. clip, not hidden, on the body: hidden would make it a scroll box of its own and stop the sticky toolbars. */
 html { overflow-x:hidden; overscroll-behavior-x:none; }
 body { overflow-x:clip; max-width:100%; overscroll-behavior-x:none; }
-/* A team's logo beside its game on a card and a ticket (utils/fmt.js gameLogos): the text's height, so no line is taller. */
-.tlogo { width:16px; height:16px; object-fit:contain; vertical-align:-3px; margin-right:3px; }
+/* A team's logo beside its game on a card and a ticket (utils/fmt.js gameLogos): about the text's height. */
+/* (a little bigger since 12-16: 20px where it was 16, 22 in a title where it was 18; Max: "Make logos a little bigger") */
+.tlogo { width:20px; height:20px; object-fit:contain; vertical-align:-5px; margin-right:4px; }
 
 /* in a card's title, a little bigger: the title's own height */
-b > .tlogo, h3 > .tlogo { width:18px; height:18px; vertical-align:-3px; margin-right:4px; }
+b > .tlogo, h3 > .tlogo, b .tside > .tlogo, h3 .tside > .tlogo { width:22px; height:22px; vertical-align:-5px; margin-right:5px; }
+/* the home team's logo, after the game's words (utils/fmt.js gameHtml) */
+.tside { white-space:nowrap; } .tlogo.tend, b .tlogo.tend, h3 .tlogo.tend { margin:0 0 0 5px; }

@@ -868,7 +868,9 @@ function ticketOf(c) {
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
     name: teamLegs(legText(c.label), c),
-    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "), logos: gameLogos(c, SPORT),
+    who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
+    whoHtml: [gameRow(c) ? gameHtml(gameNick(c, SPORT) || gameFull(c), c, SPORT) : esc(gameNick(c, SPORT) || gameFull(c)), rowGame(c) ? "" : gameRow(c) ? esc(gameLine(c, SPORT)) : gameHtml(gameLine(c, SPORT), c, SPORT), c.starts ? esc(tip(c.starts)) : "", esc(board)].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",

@@ -180,10 +180,14 @@ const gameSides = (c, lg) => { if (!c) return [];
   const g = rowGame(c) || [c.player, c.game].map(x => String(x || "")).find(x => / @ | v /.test(x)) || "";
   return (g ? g.split(/ @ | v /) : [c.team]).map(p => String(p || "").trim()).map(p => soc ? soccerLogo(p) : col ? collegeLogo(p, c.team_names) : teamLogo(L, p)); };
 const gameLogos = (c, lg) => gameSides(c, lg).join("");
-// gameHtml(text, c, lg): a game as the page words it behind both teams' logos, away then home: "[SF][LAC] SF @ LAC"
-// (Max, 12-16, with the other site's "WAS @ ARI" behind its two logos: "Logos like this"; for an hour that day each
-// logo sat on its own team's side). The words are text, escaped here.
-const gameHtml = (text, c, lg) => gameLogos(c, lg) + esc(text);
+// gameHtml(text, c, lg): a game as the page words it with a logo at each end, the away team's before it and the home
+// team's after: "[LAC] LAC @ SF [SF]" (Max, 12-16: "Logo LAC @ SF logo"; that day it was first both logos in front,
+// then one before each team's name). The home logo stays on the line of the last word (.tside). Where the words are
+// not two sides (his team alone), the logos go first. The words are text, escaped here.
+const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), t = String(text == null ? "" : text);
+  if (s.length !== 2 || !/ @ | v /.test(t) || !s[1]) return s.join("") + esc(t);
+  const k = t.lastIndexOf(" ");
+  return s[0] + esc(t.slice(0, k + 1)) + `<span class="tside">${esc(t.slice(k + 1))}${s[1].replace('class="tlogo"', 'class="tlogo tend"')}</span>`; };
 // a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
