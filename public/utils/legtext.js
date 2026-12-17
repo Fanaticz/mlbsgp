@@ -77,6 +77,18 @@
     if (v === undefined) { if (SEEN.size > 20000) SEEN.clear(); v = legText0(s); SEEN.set(s, v); }
     return v;
   };
+  // legShow(s): a slip's words as a page shows them, from legText's (Max, 12-17, the Novig tab's rows, "30+ PASS ATT ·
+  // 21+ CMP · LA Chargers +10.5" on three lines: "The bet looks a little crowded over there. And I don't like the all
+  // caps. 30+ PA, 21+ CMP, LAC +10.5 ... 65+ rush yards, 1+ TD"). A comma between legs; a stat that was two words in
+  // capitals is said short or in small letters (PA, pass yards, rush yards, rec yards, pass TD); a stat's own short
+  // name stays (CMP, TD, PTS, REB). Shown only: legText's words are what slips are matched and ordered by.
+  var SHOW = [[/\bRUSH\+REC YDS\b/g, "rush+rec yards"], [/\bPASS ATT\b/g, "PA"], [/\bPASS YDS\b/g, "pass yards"], [/\bRUSH YDS\b/g, "rush yards"],
+    [/\bPASS TD\b/g, "pass TD"], [/\bYDS\b/g, "rec yards"]];
+  window.legShow = function (s) {
+    var t = String(s == null ? "" : s);
+    SHOW.forEach(function (w) { t = t.replace(w[0], w[1]); });
+    return t.split(" · ").join(", ");
+  };
   // A bet's legs under a player's card, as that card's slips word them: the card's player's name taken off each leg, then
   // the one order (Max, 12-16, a bet under Khaman Maluach's card read "Khaman Maluach 2+ AST · Khaman Maluach 5+ PTS"
   // over slips reading "10+ PTS · 1+ STL": "Worded weird"). who: the card's player. A card of two players ("A + B") or a

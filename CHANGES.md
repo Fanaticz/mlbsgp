@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-17 session (a slip's words shorter; the top the same with a pass running and on NFL)
+
+(Max, 12-17, the Novig tab's rows on three lines: "The bet looks a little crowded over there. And I don't like the all
+caps. 30+ PA, +21+ CMP, LAC +10.5 / +65 rush yards, 1+ TD, SF TT 31+". Then the NFL tabs, one with Slate on a second
+row and one with "Soccer is running" and "Stop Soccer and fetch": "When something is running, shifts down." Then, of a
+row that began with the card's player: "There is no reason to say the player name under the card. It's implied.")
+
+- **A slip's words as shown** (`utils/legtext.js legShow`, `utils/fmt.js slipWords`): a comma between legs, not " · ";
+  "30+ PA" for PASS ATT; "pass yards", "rush yards", "rec yards", "rush+rec yards", "pass TD" in small letters; a
+  stat's own short name stays (CMP, REC, TD, PTS, REB, AST, 3PM). On a slip's row and title an NBA, NFL or NHL team is
+  its code ("LAC +10.5", not "LA Chargers +10.5"); a college or a club keeps its name; a leg on its own line in the
+  open slip keeps the team in full. A team total is still "SF TT o30.5" (his 12-9 wording). On the book tabs, Compare,
+  Live FVs, My bets, Bet history and Paper. `legText` itself is as it was: slips are matched and ordered by it.
+- **No player's name on a row under his own card** (`legTextOn(c.label, c.player)` on the book tabs' and Compare's
+  rows): the boards' own labels did not have it; a row whose label does now loses it. A two-player card keeps names.
+- **A phone's top the same with a pass running** (`nba_scan.html`): what is running ("Soccer is running") goes first
+  on the count's line, so the header is two lines always; Fetch says "■ Fetch" there, not "Stop Soccer and fetch"
+  (the press is the same: it stops that pass and fetches this tab), and "Scanning…" for someone else's pass.
+- **NFL's Slate** is at the header's right on a phone, beside the boards' chips (`placeMore`), so an NFL tab's buttons
+  are one row. A PC is as it was.
+
+**Checked:** the Novig tab in Chromium at a phone's width, a made-up slate with another board running: two header
+lines, one row of buttons, Slate top right, the rows' words. `game_card_check`, `tab_line_cards_check`,
+`bet_row_words_check`, `compare_file_bet_check`, `swap_bets_check`, `name_filter_check`, `search_first_check`,
+`feed_view_check`, `flag_carry_check`, `nfl_compare_e2e`, `nfl_slate_check`, `novig_bet_slip_check`,
+`kalshi_file_bet_check`, `bet_refused_check`, `stay_drop_check`, `compare_unders_check`, `page_top_check`,
+`open_bets_live_check`, `paper_check`, `live_fv_check`, `pair_fv_check`: pass (the last two and `swap_bets_check` had
+a line each on the old words; they now expect "rec yards" and commas).
+
+**Not passing, and not from this:** `book_prices_check` fails 2 lines ("two players on a slip: each leg its own
+player's books", "a row saved before 12-9 with the blend's note"). It fails the same two at `1fc1306`, before today's
+work. Not looked into.
+
+**Not checked:** a real iPhone. Compare's, My bets', Bet history's and Paper's words by eye. The Discord picture's
+words are as they were (not asked).
+
 ## 2026-12-17 session (P2's button in the slip alone; one toolbar row on every tab; the games kept over a redeploy)
 
 (Max, 12-17, pictures of the Kalshi, Polymarket and ProphetX tabs beside Novig's: "Change wife to P2. And just move the

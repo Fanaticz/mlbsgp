@@ -137,7 +137,7 @@ async function get(p, url, keys = true) {
       await pg.click('#pickBtn');
       ok(await pg.$eval('#pair', e => e.style.display !== 'none' && /tap a leg/.test(e.textContent)), '... Pick 2 shows it, asking for two legs');
       await pg.click('.r:has-text("U4.5 REC")');
-      await pg.click('.r:has-text("U50.5 YDS")');
+      await pg.click('.r:has-text("U50.5 rec yards")');
       ok((await pg.$$('.r.picked')).length === 2, '... a tap picks a leg (marked)');
       await pg.waitForFunction(() => /indep\./.test(document.getElementById('pair').textContent), null, { timeout: 5000 }).catch(() => {});
       let t = await pg.$eval('#pair', e => e.textContent);

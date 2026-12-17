@@ -114,7 +114,7 @@ async function get(p, url, keys = true) {
       const row = await pg.$$eval('.r', rs => rs.map(r => r.textContent));
       ok(row.length === 4 && row.some(t => /^U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /57·59/.test(t) && /56·60/.test(t) && /~55·70/.test(t)),
          `... the leg in Novig's words off its stat and line, its books in cents, the wide one marked ~ (${row[0]})`);
-      ok(row.some(t => /^U2\.5 CAR/.test(t)) && row.some(t => /^U50\.5 YDS/.test(t)), '... every leg worded off its stat, line and side');
+      ok(row.some(t => /^U2\.5 CAR/.test(t)) && row.some(t => /^U50\.5 rec yards/.test(t)), '... every leg worded off its stat, line and side');
       await pg.selectOption('#sort', 'stat');
       cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
       ok(cards.join(',') === 'YDS,REC,CAR' && true, `by stat: one card a stat (${cards})`);

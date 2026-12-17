@@ -701,7 +701,7 @@ function offLine(n) {
   // line): its legs, the fair value My bets last gave it (l[5]), the price he got on the book he bet, the EV at that price
   return off.map((l, i) => { const p = l[5], x = l[1], ev = p > 0 && x > 1 ? p * x - 1 : null, bk = BKEY(l[2]);
     return `<div class="row slip grid offbet has${i === off.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(String(n).includes(" + ") ? legText(lastNames(l[3])) : legTextOn(l[3], n))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
+      `<div class="cbet"><span class="slab">${esc(legShow(String(n).includes(" + ") ? legText(lastNames(l[3])) : legTextOn(l[3], n)))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
       `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
       priceCellHtml({}, x > 1 ? (window.bookLogo && bk ? window.bookLogo(bk, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
       `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
@@ -789,7 +789,7 @@ const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href
 // legWords, the book tabs' too)
 const legName = L => legWords(L);
 // each leg's fair value and the books it came from, one line a leg, as on the book tabs (utils/slipview.js legList)
-const legsOf = c => legList(c.legs, { name: L => teamLegs(legName(L), c) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
+const legsOf = c => legList(c.legs, { name: L => legShow(teamLegs(legName(L), c)) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
 const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
 const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
@@ -862,7 +862,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(slipWords(legTextOn(c.label, c.player), c, SPORT))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -889,7 +889,7 @@ function ticketOf(c) {
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
-    name: teamLegs(legText(c.label), c),
+    name: slipWords(legText(c.label), c, SPORT),
     who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
     whoHtml: [gameRow(c) ? gameHtml(gameNick(c, SPORT) || gameFull(c), c, SPORT) : esc(gameNick(c, SPORT) || gameFull(c)), rowGame(c) ? "" : gameRow(c) ? esc(gameLine(c, SPORT)) : gameHtml(gameLine(c, SPORT), c, SPORT), c.starts ? esc(tip(c.starts)) : "", esc(board)].filter(Boolean).join(" · "),

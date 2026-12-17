@@ -115,7 +115,7 @@ const srv = http.createServer((req, res) => {
     ok(jc && !jc.off.length && !/\$2[0-9]{2}\.|\$274|\$284/.test(jc.t), 'the Jokić-way card: none of the bets, nothing in: ' + (jc && jc.t.slice(0, 160)));
     ok(mc && /\$284\.89/.test(mc.t), 'the Murray-way card counts the three bets once, $284.89: ' + (mc && mc.t.slice(0, 160)));
     const kb = mc && mc.off.find(o => /\$249\.89/.test(o));
-    ok(kb && !/no Jamal|yes Nikola/.test(kb) && /^Murray 25\+ PTS · Joki. U24\.5 PTS · Murray U5\.5 AST · Joki. 10\+ AST/.test(kb), 'the Kalshi bet in words: ' + kb);
+    ok(kb && !/no Jamal|yes Nikola/.test(kb) && /^Murray 25\+ PTS, Joki. U24\.5 PTS, Murray U5\.5 AST, Joki. 10\+ AST/.test(kb), 'the Kalshi bet in words: ' + kb);
     ok(kb && /\+1500/.test(kb) && /\+8\.6%/.test(kb), '... with its fair (+1500) and the EV at his +1637 (+8.6%): ' + kb);
     ok(mc && mc.off.length === 2 && mc.off.some(o => /\$25 /.test(o) && /\+1500/.test(o)), 'the $25 Polymarket bet of the same legs: its own row with the fair: ' + JSON.stringify(mc && mc.off));
     const m2 = mc && mc.slips.find(s => s.k === 'kalshinbaall|m2');

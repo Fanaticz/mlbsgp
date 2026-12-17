@@ -355,7 +355,7 @@ function render() {
 function card(b) {
   const key = keyOf(b), open = OPEN.has(key);
   const name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
-  const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? window.legText(b.label) : "";
+  const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? window.legShow(window.legText(b.label)) : "";
   const meta = [b.called ? "" : b.team, b.done ? "final" : b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
   // (the reason in words, not a ⚠: Max, 12-8, on the book tabs' legs, "Replace the warning triangle ... with its reason in text")

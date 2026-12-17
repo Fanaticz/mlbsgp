@@ -209,6 +209,10 @@ const sportPills = el => { if (!el) return;
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
+// slipWords: a slip's row and title, short (Max, 12-17: "30+ PA, 21+ CMP, LAC +10.5"): legtext.js legShow's words, and
+// an NBA, NFL or NHL team by its code, not in full (a college's or a club's name stays: its code says little). A leg
+// on a line of its own in the open slip keeps the team in full (teamLegs).
+const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x; return w(teamLg(c, lg) ? String(t == null ? "" : t) : teamLegs(t, c, lg)); };
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
   return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };

@@ -353,7 +353,12 @@
     /* One row under the tabs on every tab (Max, 12-17, the Kalshi, Polymarket and ProphetX tabs beside Novig's All:
        "Make all the tops line up. It's annoying watching them jump around."): with Fetch on the row, Rescan 10 went
        to a second one, and the list started lower than on a tab with no Fetch. The name box gives up the width. */
-    .controls > input[type=search] { flex:1 1 56px; }
+    .controls > input[type=search] { flex:1 1 40px; }
+    /* NFL's Slate switch is at the header's right on a phone (placeMore), beside the boards' chips, so an NFL tab has
+       no second row of buttons (Max, 12-17: "Make all the tops line up"; 12-10 he wanted it out of More: "Where") */
+    header { position:relative; }
+    header > #slate { position:absolute; right:8px; top:9px; width:auto; height:26px; padding:0 11px; font-size:12px; background:var(--bg); z-index:1; }
+    header:has(> #slate:not([style*="hidden"])) #status .ln.bds { padding-right:76px; }
     #minevl input { width:44px; margin-left:5px; }
     #more { display:inline-block; }
     #more[aria-expanded=true] { border-color:var(--txt); }
@@ -1196,7 +1201,7 @@ function placeBets(head, slips, card) {
 function offLine(off, who) {
   if (!off.length) return "";
   // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
-  const legs = b => String(window.legTextOn(b.label || "", who) || b.label || "");
+  const legs = b => legShow(String(window.legTextOn(b.label || "", who) || b.label || ""));
   // drawn as a slip's row, as Compare draws it (Max, 12-15: "Why are these not consistent"): its legs, the fair value My bets
   // last gave it (the server's file, p; a note of this device's by its id, FILEP), the price he got on the book he bet, the
   // EV at that price. It can't be opened or swiped.
@@ -1429,7 +1434,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(slipWords(window.legTextOn(c.label, c.player), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -2287,7 +2292,7 @@ const betsForm = c => { const mine = liveBets().filter(b => b.key === c.key && b
 // Kalshi's own words for each leg (the team is named, so a slip put on another game shows)
 const kalTechOf = c => c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
 // (a leg with no words of its own is named as Compare names it, "8+ PTS": utils/slipview.js legWords)
-const legsOf = c => legList(c.legs, { name: L => teamLegs(legWords(L), c, LEAGUE) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
+const legsOf = c => legList(c.legs, { name: L => legShow(teamLegs(legWords(L), c, LEAGUE)) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
 function detail(c, t) {
   return `<div class="det">${legsOf(c)}${mkList(c)}${kalTechOf(c)}${t ? phoneActs(t) : ""}${venues(c)}${pkPanel(c)}${betsForm(c)}</div>`;
 }
@@ -2300,7 +2305,7 @@ function ticketOf(t) {
   const sport = String(BOARD[c.board || LEAGUE] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const g = growTag(c);
   return ticketHtml({
-    name: teamLegs(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
+    name: slipWords(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
     who: [cardName(c), cardSub(c), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
     whoHtml: [cardTitle(c), cardUnder(c), c.starts ? esc(tip(c.starts)) : "", esc(sport)].filter(Boolean).join(" · "),
@@ -2628,7 +2633,9 @@ function render() {
   const line2 = boards.map(chip).join("");
   const extra = [S.busy ? `<span style="color:var(--accent)">${esc(busyName)} is running</span>` : "", NOTE ? `<span style="color:var(--accent)">${esc(NOTE)}</span>` : ""].filter(Boolean).join(" · ");
   // (Compare's order, Max, 12-8: the ages first, then the count)
-  st.innerHTML = `<div class="ln bds">${line2}</div><div class="ln cnt" title="${esc(tip1)}">${line1}</div>` + (extra ? `<div class="ln xtra">${extra}</div>` : "");
+  // (a phone: what is running goes first on the count's line, not on a third line, so the header is two lines always)
+  const ph = matchMedia("(max-width:760px)").matches;
+  st.innerHTML = `<div class="ln bds">${line2}</div><div class="ln cnt" title="${esc(tip1)}">${ph && extra ? extra + " · " : ""}${line1}</div>` + (extra && !ph ? `<div class="ln xtra">${extra}</div>` : "");
   const run = ALL() ? S.boards.find(b => b.scanning) : S.scanning && S;
   document.getElementById("bar").style.width = run && run.total ? `${Math.round(100 * run.done / run.total)}%` : "0";
 
@@ -2680,7 +2687,7 @@ function render() {
       `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${gameRow(c) ? gameHtml(gameFull(c, LEAGUE), c, LEAGUE) : esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${gameRow(c) ? esc(c.team) : gameHtml(c.team, c, LEAGUE)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(slipWords(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${am(c.fair)}</div>` +
       `<div class="num">${`<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${nvLink(c, ax2(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, ax2(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</div>` +
@@ -2834,8 +2841,11 @@ function groupBanner() {
 }
 // The button while a pass runs: Stop, or who is scanning when this caller may not stop it.
 const noStop = () => !!(S && S.run && S.run.canStop === false && (S.scanning || S.busy));
-const nowText = () => noStop() ? `Scanning (${S.run.byName || "someone"})…` :
-  S.scanning ? "Stop" : S.busy ? `Stop ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} and fetch` : "Fetch";
+// (a phone: short, so the toolbar stays one row while another board runs; the header says which. Max, 12-17, the NFL tab
+// with "Stop Soccer and fetch": "When something is running, shifts down.")
+const nowText = () => { const ph = matchMedia("(max-width:760px)").matches;
+  return noStop() ? (ph ? "Scanning…" : `Scanning (${S.run.byName || "someone"})…`) :
+    S.scanning ? "Stop" : S.busy ? (ph ? "■ Fetch" : `Stop ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} and fetch`) : "Fetch"; };
 
 // READ: the read of this tab's board that is on its way. The 4-second turn does not start another behind it (30 s at
 // most): with the server slow, eight reads of a 1 MB board were on their way from one phone at once, each making the
@@ -2972,7 +2982,7 @@ document.querySelectorAll("#league button").forEach(b => {
   b.classList.toggle("on", b.dataset.league === tabOf(LEAGUE));
   b.onclick = () => go(b.dataset.league);
 });
-if (matchMedia("(max-width:760px)").matches) document.getElementById("search").placeholder = "Name…";   // (a phone: the box is narrow, one row with the buttons)
+if (matchMedia("(max-width:760px)").matches) { document.getElementById("search").placeholder = "Name…"; }   // (a phone: the box is narrow, one row with the buttons)
 sportPills(document.getElementById("league"));   // (utils/fmt.js: the tabs as pills with league logos, a row that slides)
 document.getElementById("top10").onclick = () => { unstay(); requoteTop(); };
 topBtn();   // a phone's shorter name for it
@@ -3029,7 +3039,8 @@ function placeMore() {
     // On a line of their own after More, as Compare's (Max, 12-10: "Since we can fit more buttons next to more, let's add
     // some"): Rescan top 10, then NFL's Slate (12-10, a screenshot of More: "Where": it
     // was in the panel). Clear all and the rest stay in the panel.
-    more.after(t10, sl);
+    more.after(t10);
+    if (sl.parentNode.tagName !== "HEADER") document.querySelector("header").appendChild(sl);   // (12-17: at the header's right, so the row of buttons is one row on NFL too)
   } else {
     if (t10.parentNode !== box) { document.getElementById("hidemax").after(t10); }   // (back in the panel's order: Hide maxed, Rescan top 10)
     if (sl.previousElementSibling !== mv) mv.after(sl);
