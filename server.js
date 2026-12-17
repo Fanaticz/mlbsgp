@@ -6579,6 +6579,24 @@ function nvPikkitDrop(nhl) {
   if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB, CFB and soccer (NHL kept but for Novig), and bets that are not same-game parlays'); }
   return ids.length;
 }
+// Pikkit's own day against Bet history's, by book, in the log (Max, 12-17, yesterday: Pikkit 102 bets +$15,490, Bet
+// history 97 +$12,743: "Not matching"). Days are Central time, as Max's phone has them. A Pikkit row's time-like
+// fields are named once, so the day Pikkit groups a bet by can be told.
+function nvPkDayLog(rows, bets) {
+  const tz = 'America/Chicago', day = t => new Date(t).toLocaleDateString('en-CA', { timeZone: tz });
+  const want = [day(Date.now() - 86400000), day(Date.now())];
+  const keys = rows[0] ? Object.keys(rows[0]).filter(k => /time|date|_at$|settle|placed|created/i.test(k)) : [];
+  if (keys.length && !nvPkDayLog.said) { nvPkDayLog.said = 1; console.log('[pikkit] a bet row\'s time fields: ' + keys.map(k => k + '=' + String(rows[0][k]).slice(0, 30)).join(', ')); }
+  const tally = (list, dayOf) => { const o = {}; for (const b of list) { const d = dayOf(b); if (!want.includes(d) || !(b.stake > 0)) continue; const k = d + ' ' + (b.book || '?'), t = o[k] = o[k] || { n: 0, w: 0, l: 0, pnl: 0, open: 0 };
+    t.n++; if (b.res === 'won') t.w++; else if (b.res === 'lost') t.l++; else if (!b.res) t.open++; t.pnl += Number(b.pnl) || 0; } return o; };
+  const fmt = o => Object.keys(o).sort().map(k => k + ' ' + o[k].n + ' (' + o[k].w + '-' + o[k].l + (o[k].open ? ', ' + o[k].open + ' open' : '') + ', ' + (o[k].pnl >= 0 ? '+' : '') + o[k].pnl.toFixed(2) + ')').join('; ') || 'none';
+  const byId = new Map(rows.map(r => [String(r._id), r]));
+  const pkAt = b => { const r = byId.get(String(b.xid || '').split('-').pop()) || {}; return r.time_placed || r.placed_at || r.time_created || null; };
+  console.log('[pikkit] day by Pikkit\'s id time: ' + fmt(tally(bets, b => day(b.at))));
+  if (bets.some(pkAt)) console.log('[pikkit] day by Pikkit\'s placed time: ' + fmt(tally(bets, b => { const t = pkAt(b); return t ? day(typeof t === 'number' && t < 1e12 ? t * 1000 : t) : ''; })));
+  const mine = Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).concat(Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]));
+  console.log('[pikkit] day on Bet history: ' + fmt(tally(mine, b => day(b.at))) + ' · Kalshi history combos (dated when settled): ' + fmt(tally(mine.filter(b => b.via === 'history' || (b.src === 'kalshi' && b.outside)), b => day(b.at))));
+}
 async function nvPikkitSync() {
   if (!nvLb().pikkit) { const e = new Error('Pikkit is not connected'); e.code = 409; throw e; }
   const sid = nvLb().pikkit.sid, now = Date.now();
@@ -6632,6 +6650,7 @@ async function nvPikkitSync() {
     console.log('[pikkit] open bets read' + nvPkWho() + ': ' + (Object.entries(by).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + ' (' + openRows.length + ' open rows, filter ' + (open ? 'found' : 'NOT found') + (openRows.cut ? ', cut short' : '') + ')' +
       (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
       (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
+  try { nvPkDayLog(rows, read.bets); } catch (e) { console.log('[pikkit] day tally not made: ' + e.message); }
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   // Every other Novig and ProphetX bet Pikkit has, kept outside the tool for Bet history (nvOthersKeep). Not another
   // book's (Max, 12-15: "Ignore fanatics and all other books we don't focus on"); Kalshi's and Polymarket's are read

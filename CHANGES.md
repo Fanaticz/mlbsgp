@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-17 session (Bet history against Pikkit's day)
+
+Max, 12-17, Pikkit's Yesterday (47-53, 102 bets, +$15,490.12) beside Bet history's (97 bets, 43-50, +$12,742.74):
+"Not matching".
+
+- First, the log (`server.js nvPkDayLog`, called by `nvPikkitSync`): each sync writes Pikkit's own yesterday and today
+  by book (W-L, open, profit; days in Central time, as Max's phone) and Bet history's for the same days, with Kalshi's
+  history combos (dated when they settled) apart. A Pikkit row's time fields are named once. Pikkit sends Kalshi's
+  bets too (the open-bets line: kalshi 43 on 12-16), which Bet history takes from Kalshi's account instead.
+- **Checked**: `node scripts/pikkit_sync_check.js` (PASS; the lines printed against its stand-in Pikkit).
+- **Not checked**: the real Pikkit's rows (read off the log after the next sync).
+
 ## 2026-12-17 session (Compare reads the wide boards with Wide books ticked)
 
 Max, 12-17, two phone screenshots of CBB a minute apart: Compare with 1 play at +5% (Manhattan @ Wagner +5.7%, 25 slips)
