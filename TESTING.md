@@ -236,6 +236,7 @@ node scripts/notes_sync_check.js
 #   rescan_game_check: with a name in the search box, a card's Rescan carries its whole game at −1% EV or better.
 #   stay_drop_check: a slip's ↻ that brings it under Min EV takes it (and a card left with nothing) off the board; kept only while its page is open.
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
+#   frame_blank_check: a tab's frame whose page never came (a load cut off, an empty answer) is loaded again (index.html frameWatch).
 #   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
 #     box, not just its number); a Kalshi or stale price stays part of the row.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL BETS FIRST DRAW CHECKS PASS" (`scripts/bets_first_draw_check.js`), "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
@@ -255,6 +256,7 @@ node scripts/stay_drop_check.js     # ALL STAY DROP CHECKS PASS
 node scripts/search_below_check.js   # ALL SEARCH BELOW CHECKS PASS
 node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
 node scripts/page_top_check.js
+node scripts/frame_blank_check.js   # ALL FRAME BLANK CHECKS PASS
 node scripts/price_link_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across

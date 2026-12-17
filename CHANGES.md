@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-17 session (a book tab left blank)
+
+Max, 12-17, two screenshots at 8:36 a minute apart: "Page randomly messes up sometimes". The Novig tab was fine; the
+Kalshi tab showed nothing at all, not its status line, sport pills or toolbar. Its colour was the frame's own
+(#0f1419, the iframe's background in `index.html`), not the board's (#0b0e13): the frame had no page painted in it. Its
+header is plain HTML, so this was not a script error in the board. Two ways that happens on an iPhone, and the screenshots
+can't say which: the frame's page never came (a load lost on the phone's network; a redeploy had swapped the server at
+14:30 UTC, six minutes before), or WebKit not painting a frame again when its tab is shown after `display:none` or the
+app comes back to the front.
+
+- `public/index.html frameWatch`, `frameDoc`, `frameWatchSoon`: each time a tab is shown (`setSport`), the app comes
+  back (`visibilitychange`, `pageshow`), and every 4 s, the open tab's frame is looked at. One that loaded with no page in
+  it (no body, an empty body, a browser's error page), or with no load at all after 10 s, is loaded again, at most once
+  in 15 s, and says so in the console (`[frame] ... loading it again`). One with its page is made to paint again: a
+  layer put on the frame for two frames and taken off. A frame never opened is left alone.
+
+Checked: `node scripts/frame_blank_check.js` (new; the Kalshi frame's page cut off after its head, and answered empty:
+each loaded again by itself with its toolbar and list, asked twice and no more; good frames through four tab switches
+and the app coming back: asked once each, no transform left), `node scripts/page_top_check.js`.
+Not checked: on Max's iPhone. Which of the two causes it was is a guess; the paint nudge is for the second and can't be
+tested in Chromium. A server error page (Railway's 502 during a redeploy) has text in it, so it is not counted as blank.
+
 ## 2026-12-17 session (Bet history: a settled bet on its game's day)
 
 (Max, 12-17, Pikkit's 12/16 Novig at +$12,063 against Bet history's +$10,498, 2 wins apart: "Should be day settled. Yes")

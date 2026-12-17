@@ -252,6 +252,42 @@ document.addEventListener('focusout', pinSoon);
 document.querySelectorAll('.page > iframe').forEach(function(f){
   f.addEventListener('load', function(){ try { f.contentDocument.addEventListener('focusout', pinSoon); } catch(_){} });
 });
+/* The open tab's frame never left blank (Max, 12-17, two screenshots a minute apart: the Novig tab fine, then the
+   Kalshi tab nothing at all, not even its toolbar: only the frame's own dark colour, #0f1419, with no page in it).
+   Two ways that happens on an iPhone: the frame's page never came (a load lost on the phone's network, or one made
+   while a redeploy swapped the server), and WebKit not painting a frame again when its tab is shown after
+   display:none or the app comes back to the front. So each time a tab is shown or the app comes back, and every few
+   seconds while it is open: a frame loaded with no page in it, or with none after 10 s, is loaded again, at most once
+   in 15 s; a frame with its page is made to paint again (a layer put on it for two frames and taken off). */
+function frameDoc(f){
+  try {
+    var d = f.contentDocument;
+    if(!d || !d.body || d.URL === 'about:blank') return null;
+    return d;
+  } catch(_){ return null; }   /* a browser's error page: not ours */
+}
+function frameWatch(nudge){
+  var f = document.querySelector('.page.active > iframe');
+  if(!f || !f.getAttribute('src') || document.hidden) return;
+  var now = Date.now(), at = f._srcAt || (f._srcAt = now), d = frameDoc(f);
+  /* loaded with nothing in it, or no load at all after 10 s */
+  var bad = f._loadAt ? (!d || !d.body.firstElementChild) && now - f._loadAt > 1500 : now - at > 10000 && !(d && d.body.firstElementChild);
+  if(bad && now - (f._reAt || 0) > 15000){
+    f._reAt = now; f._srcAt = now; f._loadAt = 0;
+    if(window.console) console.log('[frame] ' + f.id + ' had no page; loading it again');
+    f.setAttribute('src', f.getAttribute('src'));
+    return;
+  }
+  if(nudge && d && d.body.firstElementChild){
+    f.style.transform = 'translateZ(0)';
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ f.style.transform = ''; }); });
+  }
+}
+document.querySelectorAll('.page > iframe').forEach(function(f){ f.addEventListener('load', function(){ f._loadAt = Date.now(); }); });
+var frameWatchSoon = function(){ setTimeout(function(){ frameWatch(true); }, 50); setTimeout(function(){ frameWatch(false); }, 3000); };
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) frameWatchSoon(); });
+window.addEventListener('pageshow', frameWatchSoon);
+setInterval(function(){ frameWatch(false); }, 4000);
 window.addEventListener('resize', fitFrame);
 window.addEventListener('load', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
@@ -283,7 +319,7 @@ function menuMark(){
   if(n) n.textContent = a ? ' ' + a.textContent.trim() : '';
 }
 function setSport(sport){
-  setTimeout(fitFrame, 0);
+  setTimeout(fitFrame, 0); frameWatchSoon();
   if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'livefv' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
   document.body.classList.toggle('sport-nbacorr', sport==='nbacorr');
   document.body.classList.toggle('sport-nfl', sport==='nfl');
