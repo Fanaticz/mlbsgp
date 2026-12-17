@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-17 session (the wide scan: the league's r by blocks of the two players' size)
+
+(Max, 12-17, on Jaylen Brown Over 15.5 points with Kentavious Caldwell-Pope Over 1.5 assists, priced at the league's
++0.083: "should we update the R for a block of points and a block of assist? might need to make a new correlation
+table. like 2 isn't very many.")
+
+The +0.083 was one number for any teammate's assists with another's points, and it was measured only on players
+averaging 3+ assists and 10+ points (`scripts/nba_teammate_correlations.py` `LOW`). A 1.5 assists line was never in it.
+
+- `.claude/skills/nba-sgp-fv/wide.py`: `nba_block_priors` makes the table at the start of an NBA run, off
+  `public/data/nba_teammate_logs.json`: every two current teammates, each season, the games both played 15+ minutes
+  (10 at least), each leg hit or missed at the player's own median line, pooled by the two stats and a block of each
+  player's average (`NBA_BLOCKS`: points 8 / 13 / 20, rebounds 3 / 5 / 8, assists 2 / 3.5 / 5.5, threes 0.8 / 1.6 / 2.5;
+  16 stat pairs, 16 cells each). A cell's r is held toward its stat pair's by 3,000 games (`NBA_BLOCK_K`).
+  `candidates` takes the cell tonight's two lines fall in (`nba_block`) as the league's r, and holds a pair's own read
+  toward it (150 games, as the file does) in place of the file's one number. The row's "why" names the block and its games.
+- What it reads, 12-17 (r, games): assists with a teammate's points, all +0.064. A passer under 2 a game with a 20+
+  scorer +0.010 (5,404), with a 13 to 20 scorer +0.047 (11,111); 2 to 3.5 with a 13 to 20 scorer +0.107 (8,200);
+  5.5+ with a 20+ scorer +0.089 (1,486). Two scorers' points -0.028, every cell between -0.05 and 0. Two 5.5+ passers'
+  assists -0.034 (766). A 5.5+ passer with a teammate under 0.8 threes +0.005, with one at 2.5+ +0.099.
+  So the Brown / Caldwell-Pope slip is priced near +0.01 to +0.05, not +0.083. Novig's own r there was about -0.30:
+  still a lead, a little smaller.
+- The app's builds and `nba_teammate_correlations.json` are not changed: the wide scan only.
+
+**Checked:** `python3 scripts/wide_scan_check.py` (new part 4b: 256 cells; the low passer's cell under the stat pair's,
+the high passer's above; a pair's own read held toward its cell; the why's words): ALL WIDE SCAN CHECKS PASS.
+`python -m py_compile`, `python3 scripts/scope_check.py`.
+**Not checked:** a live Novig run with the table; the blocks' edges are my pick, not fitted; a block is of the
+player's average in the logs but is picked by tonight's line.
+
 ## 2026-12-17 session (CFB first-half team totals in the builds, every book)
 
 (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds.") A team's first-half points are a leg on

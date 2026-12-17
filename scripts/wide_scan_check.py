@@ -65,6 +65,17 @@ ok(abs(ou["j"] - sgp.joint(-0.12, pa, L["fu"])) < 1e-12 and ou["j"] < pa * L["fu
 ok(c == sorted(c, key=lambda x: -x["pred"]), "... asked best first on the guessed price")
 g = sgp.joint(wide.NOVIG_R["ast+pts"], pa, pb)
 ok(abs(oo["pred"] - (oo["j"] * novig.slip_multiplier(g) - 1)) < 1e-12, "... the guess: Novig's price at its own median r for the two stats, after its fee")
+# 4b. the league's r by blocks of the two players' size, in place of one r a stat pair
+bl, flat = wide.nba_block_priors()
+lo, hi = bl[("ast", "pts", 0, 3)], bl[("ast", "pts", 3, 3)]
+ok(len(bl) == 256 and lo[0] < flat[("ast", "pts")][0] < hi[0], f"4b. assists with a teammate's points: a passer under 2 a game with a 20+ scorer ({lo[0]:+.3f}) under the stat pair's ({flat[('ast', 'pts')][0]:+.3f}), a 5.5+ passer with one above it ({hi[0]:+.3f})")
+cb = wide.candidates(rows, rs, prior, a, blocks={("ast", "pts", 3, 1): (0.2, 5000), ("ast", "reb", 3, 1): (0.05, 4000)})
+bb = {(x["legs"][0]["stat"], x["legs"][1]["stat"], x["legs"][0]["side"], x["legs"][1]["side"]): x for x in cb}
+ok(abs(bb[("ast", "pts", "over", "over")]["r"] - (14 * 0.33 + 150 * 0.2) / 164) < 1e-9 and bb[("ast", "reb", "over", "over")]["r"] == 0.05,
+   "... a pair's own read held toward its block's r; a pair with no games together takes the block's r")
+ok("5.5+ AST" in bb[("ast", "pts", "over", "over")]["why"] and "8 to 13 PTS" in bb[("ast", "pts", "over", "over")]["why"] and "5,000 games" in bb[("ast", "pts", "over", "over")]["why"],
+   "... and the why names the block and its games")
+
 # 5. the app's own pairs are left out: a Passer + scorer pair, the team's two top points lines, a pair the app priced
 import nba_builds  # noqa: E402
 nba_builds._FEED[os.path.join(os.path.dirname(os.path.abspath(nba_builds.__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")] = {("1", "2"): (0.12, 2.1)}

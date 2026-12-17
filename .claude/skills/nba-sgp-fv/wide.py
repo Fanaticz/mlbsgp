@@ -167,6 +167,66 @@ def app_builds(rows):
     return on
 
 
+# The league's r by blocks (Max, 12-17, on Caldwell-Pope Over 1.5 assists priced at the league's +0.083 with a
+# teammate's points: "should we update the R for a block of points and a block of assist? might need to make a new
+# correlation table. like 2 isn't very many."). The file's prior is one number a stat pair, and it is measured only on
+# players averaging 3+ assists, 10+ points, 4+ rebounds, 1.2+ threes (nba_teammate_correlations.py LOW): a 1.5 assists
+# line was never in it. Here: every two current teammates, each season of the logs, the games both played 15+ minutes
+# (10 at least), each leg hit or missed at the player's own median line, pooled by the two stats and by a block of
+# each player's average; a block's r held toward the stat pair's by NBA_BLOCK_K games. 12-17, a teammate's assists
+# with another's points: a passer under 2 a game with a 20+ scorer -0.02, with a 13 to 20 scorer +0.04; a 5.5+ passer
+# with a 20+ scorer +0.14. Tonight's line picks the block.
+NBA_BLOCKS = {"pts": (8, 13, 20), "reb": (3, 5, 8), "ast": (2, 3.5, 5.5), "tpm": (0.8, 1.6, 2.5)}
+NBA_BLOCK_K, NBA_BLOCK_MIN = 3000, 15
+_COL = {"pts": 3, "reb": 4, "ast": 5, "tpm": 6}
+
+
+def nba_block(stat, v):
+    return sum(v >= e for e in NBA_BLOCKS[stat])
+
+
+def block_name(stat, i):
+    e = NBA_BLOCKS[stat]
+    return f"under {e[0]:g}" if i == 0 else f"{e[-1]:g}+" if i == len(e) else f"{e[i - 1]:g} to {e[i]:g}"
+
+
+def nba_block_priors(path=None):
+    """{ (x, y, block of A's x, block of B's y): (r, games) } and { (x, y): (r, games) } off the teammate logs."""
+    import math
+    import statistics
+    d = json.load(open(path or os.path.join(DATA, "nba_teammate_logs.json")))
+    teams = {}
+    for p in d["players"]:
+        teams.setdefault(p["team"], []).append(str(p["id"]))
+    pool = {}
+    for season in d["seasons"]:
+        logs = {pid: {r[0]: r for r in rows if r[1] == season and r[2] >= NBA_BLOCK_MIN} for pid, rows in d["logs"].items()}
+        for ids in teams.values():
+            for ia in ids:
+                for ib in ids:
+                    if ia == ib:
+                        continue
+                    games = sorted(set(logs.get(ia, {})) & set(logs.get(ib, {})))
+                    if len(games) < 10:   # (two who met as opponents share four games a season at most)
+                        continue
+                    for x, cx in _COL.items():
+                        xs = [logs[ia][g][cx] for g in games]
+                        lx, bx = math.floor(statistics.median(xs)) + 0.5, nba_block(x, sum(xs) / len(xs))
+                        for y, cy in _COL.items():
+                            ys = [logs[ib][g][cy] for g in games]
+                            ly, by = math.floor(statistics.median(ys)) + 0.5, nba_block(y, sum(ys) / len(ys))
+                            pool.setdefault((x, y, bx, by), []).extend((u > lx, v > ly) for u, v in zip(xs, ys))
+    flat = {}
+    for (x, y, _, _), rows in pool.items():
+        flat.setdefault((x, y), []).extend(rows)
+    flat = {k: (_two_by_two(v) or 0.0, len(v)) for k, v in flat.items()}
+    out = {}
+    for k, rows in pool.items():
+        r, r0 = _two_by_two(rows), flat[k[:2]][0]
+        out[k] = ((len(rows) * (r0 if r is None else r) + NBA_BLOCK_K * r0) / (len(rows) + NBA_BLOCK_K), len(rows))
+    return out, flat
+
+
 def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
     """{ (event, team): { player: [leg, ...] } }: each player's a.lines lines a stat nearest even money, both sides."""
     rows = {}
@@ -203,7 +263,7 @@ def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
     return rows
 
 
-def candidates(rows, rs, prior, a, asked=frozenset()):
+def candidates(rows, rs, prior, a, asked=frozenset(), blocks=None):
     out, on = [], (lambda *x: None) if getattr(a, "with_app", False) else app_builds(rows)
     a.skipped = 0
     for (event, team), players in rows.items():
@@ -219,9 +279,18 @@ def candidates(rows, rs, prior, a, asked=frozenset()):
                         got = rs.get((ia, ib, A["stat"], B["stat"]))
                         p0 = float(prior.get(f"{A['stat']}+{B['stat']}", 0.0))
                         r, n = got[:2] if got else (p0, 0)
+                        what = f"a teammate's {NAMES[A['stat']]} with another's {NAMES[B['stat']]}"
+                        cell = blocks and blocks.get((A["stat"], B["stat"], nba_block(A["stat"], A["line"]), nba_block(B["stat"], B["line"])))
+                        if cell:
+                            # the league's r for players of these two sizes (nba_block_priors), and the pair's own
+                            # read held toward that, by the file's 150 games, in place of the one r a stat pair
+                            p0 = cell[0]
+                            r = (n * got[2] + 150 * p0) / (n + 150) if got else p0
+                            what = (f"a player at {block_name(A['stat'], nba_block(A['stat'], A['line']))} {NAMES[A['stat']]} with a teammate at "
+                                    f"{block_name(B['stat'], nba_block(B['stat'], B['line']))} {NAMES[B['stat']]} ({cell[1]:,} games of such pairs)")
                         # why this r, for the readback (Max, 12-17: "what correlation did you use that? and reason?")
-                        why = (f"their own: {n} games together read {got[2]:+.2f}, held toward the league's {p0:+.2f}" if got else
-                               f"the league's r for a teammate's {NAMES[A['stat']]} with another's {NAMES[B['stat']]}: under 10 games together")
+                        why = (f"their own: {n} games together read {got[2]:+.2f}, held toward the league's {p0:+.2f} for {what}" if got else
+                               f"the league's r for {what}: under 10 games together")
                         nr = NOVIG_R.get("+".join(sorted((A["stat"], B["stat"]))), 0.0)
                         for sa, sb in (("over", "over"), ("under", "under"), ("over", "under"), ("under", "over")):
                             pa, pb = A["fo" if sa == "over" else "fu"], B["fo" if sb == "over" else "fu"]
@@ -670,7 +739,7 @@ def main():
             who, rs, prior = pair_rs()
             markets = novig.fetch("NBA", STATS)
             rows = legs_of(markets, fairs, who, a)
-            cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app))
+            cands = candidates(rows, rs, prior, a, set() if a.with_app else app_pairs(a.app), nba_block_priors()[0])
         else:
             players = sport_logs(a.league)
             who = {novig.norm(p["name"]): (pid, p["team"]) for pid, p in players.items()}
