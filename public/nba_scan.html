@@ -241,7 +241,7 @@
   .tag.mx { display:block; margin:1px 0 0; border:none; padding:0; font-size:12px; font-weight:700; color:var(--muted); }   /* Newest: the dollars in on his other slips, a line of its own under the bet (Max, 12-15: "Maxed tag too harsh", "Maybe just say like $xxx other slip", then "$160 other slips doesn't stand out") */
   .tag.mx.out { color:#e0a82e; }   /* (amber where his name is maxed; not red: Max, 12-15, "I don't like the red bar") */
   .fnew { color:var(--accent); }
-  .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }
+  /* (Newest: whose slip it is, .fwho: utils/rows.css) */
   .fwho .tag.q { margin:0 0 0 6px; font-size:10.5px; }   /* Newest: GTD by his name, as on his card (Max, 12-15: "No injury tag") */   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; }   /* Newest: one slip, no header */
   /* its corners rounded on the slip itself, not clipped with overflow:hidden: on an iPhone a clipped card that grew in
@@ -1442,7 +1442,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${slipHtml(window.legTextOn(c.label, c.player), c, LEAGUE)}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${feedWho(c, LEAGUE)}</b>` : ""}<span class="slab">${slipHtml(window.legTextOn(c.label, c.player), c, LEAGUE)}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +

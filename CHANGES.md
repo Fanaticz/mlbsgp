@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (Newest: a slip's top line redone; a game's total says "Total")
+
+(Max, 12-17, Novig's NFL tab sorted by Newest, "Deebo Samuel / Sr. GTD" over two lines and "George Kittle + / Deebo
+Samuel / Sr." over three: "Need to redesign this now. This is when [sorted] by newest"; and of a row reading "Purdy 3+
+pass TD / 1+ TD / o50.5": "What does [o50.5] mean? Bug")
+
+- **Newest: the name on one line across the whole row**, over the legs and the numbers, in the card title's letters
+  (14px, white), GTD beside it, and at the right the game by its codes with the two logos; on a PC its time too
+  (`utils/fmt.js feedWho`, `utils/rows.css .fwho`; `nba_scan.html` and `best.html` both call it). It sat in the
+  legs' narrow column, grey, and broke there. A name too long for the line is cut with "…".
+- **Newest: one border a card** (`utils/rows.css .feed .row.slip`): the slip inside drew a second line along the top.
+- **A game's total says it is one**: "Total o50.5", "1H total o22.5" (`utils/fmt.js slipWords`, every sport but
+  soccer, which says "o2.5 goals"). That "o50.5" was the game's Over 50.5 in a quarterback + receiver + game line
+  slip (`scan.py`'s stackline): right, and not said. Shown only; `legText`'s words are unchanged.
+
+**Checked:** `node scripts/feed_view_check.js`, `game_card_check.js`, `tab_line_cards_check.js`,
+`compare_file_bet_check.js`, `compare_switch_check.js`, `nfl_compare_e2e.js`, `soccer_compare_e2e.js`,
+`bet_row_words_check.js`, `swap_bets_check.js`, `name_filter_check.js`; the Novig tab and Compare on Newest in
+Chromium at phone width with made-up slips, by eye. **Not checked:** a real iPhone; the Kalshi tab's Newest by eye; a
+PC's Newest by eye; that the "o50.5" on his phone was that slip's game total (read off the build, not off the server).
+
 ## 2026-12-17 session (soccer legs by club code)
 
 (Max, 12-17, of the soccer legs set smaller to fit: "That's ugly. Hmm"; then, of a picture of three ways (A smaller

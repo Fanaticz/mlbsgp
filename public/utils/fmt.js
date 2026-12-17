@@ -242,6 +242,9 @@ const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legS
   const g = c && /soccer/.test(String(c.board || lg || "")) ? String(c.game || c.player || "") : "";
   if (/ v /.test(g)) { g.split(" v ").map(x => x.trim()).filter(Boolean).forEach(n => { const sh = soccerCode(n); if (sh !== n) s = s.split(n).join(sh); });
     s = s.split(", ").map(x => x.replace(/^([ou]\d+(?:\.\d+)?)( 1H)?$/, "$1 goals$2")).join(", "); }
+  // Any other sport: a game's total says it is one, "Total o50.5", "1H total o22.5" (Max, 12-17, "o50.5" alone under a
+  // receiver's name: "What does [it] mean? Bug").
+  else s = s.split(", ").map(x => x.replace(/^([ou]\d+(?:\.\d+)?)(?: (1H|1Q))?$/, (m, a, h) => (h ? h + " total " : "Total ") + a)).join(", ");
   return s; };
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
@@ -545,3 +548,11 @@ function posKeep(kind, who, j, at) {
     localStorage.setItem(POSKEEP_LS, JSON.stringify(all));
   } catch (_) { try { localStorage.removeItem(POSKEEP_LS); } catch (__) {} }   // (full: dropped, the page reads as before)
 }
+// feedWho: the top line of a slip on the Newest sort, across the whole row (Max, 12-17, "Deebo Samuel / Sr. GTD"
+// broken over two lines in the legs' column: "Need to redesign this now"): whose slip it is, as his card's title
+// says it (a game with its logos), GTD beside it, and at the right the game by its codes with the logos, and its time
+// where there is room. utils/rows.css .fwho.
+const feedWho = (c, lg) => { const g = gameRow(c), n = gameNick(c, lg) || gameFull(c, lg) || (c && c.player) || "";
+  const sub = rowGame(c) ? "" : g ? esc(gameLine(c, lg)) : gameHtml(gameLine(c, lg), c, lg);
+  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}` +
+    `<span class="fg">${sub}${c.starts ? `<span class="ft">${sub ? " · " : ""}${esc(tip(c.starts))}</span>` : ""}</span>`; };

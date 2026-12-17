@@ -106,7 +106,7 @@
   .tag.mx { display:block; margin:1px 0 0; border:none; padding:0; font-size:12px; font-weight:700; color:var(--muted); }   /* Newest: the dollars in on his other slips, a line of its own under the bet (Max, 12-15: "Maxed tag too harsh", "Maybe just say like $xxx other slip", then "$160 other slips doesn't stand out") */
   .tag.mx.out { color:#e0a82e; }   /* (amber where his name is maxed; not red: Max, 12-15, "I don't like the red bar") */
   .fnew { color:var(--accent); }
-  .fwho { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:2px; }
+  /* (Newest: whose slip it is, .fwho: utils/rows.css) */
   .fwho .tag.q { border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-left:6px; }   /* Newest: GTD by his name, as on his card (Max, 12-15: "No injury tag") */   /* Newest: whose slip it is */   /* Newest: how long ago it became a play */
   .feed { margin-bottom:8px; border:1px solid var(--line); border-radius:12px; }   /* Newest: one slip, no header */
   /* its corners rounded on the slip itself, not clipped with overflow:hidden: on an iPhone a clipped card that grew in
@@ -875,7 +875,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, SPORT)}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${feedWho(c, SPORT)}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, SPORT)}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
