@@ -4952,6 +4952,18 @@ def review(rows, league, max_spread):
     out = []
     for c in rows:
         read = []
+        if league == "soccer":
+            # A soccer row's legs are Pinnacle's no-vig prices: read again off Pinnacle, as a refresh does (soccer_repin).
+            # Max, 12-17, My bets' college and soccer bets at +0.0 since they were bet: "Why can't these be matched".
+            try:
+                why = soccer_repin(c)
+            except Exception as e:  # noqa: BLE001  a saved row missing a field
+                why = f"could not be priced again: {type(e).__name__} {e}"
+            pins = [n for n, L in enumerate(c["legs"]) if L.get("sharp") is True or L.get("src") == "pinnacle"]
+            out.append({"key": c.get("key"), "why": why} if why else
+                       {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in pins} for i, L in enumerate(c["legs"])], "at": time.time(),
+                        **({"j0": was_joint(c, c["was"])} if c.get("was") else {})})
+            continue
         try:
             where = where_of(c)
         except Exception as e:  # noqa: BLE001  Novig not read: the row says so
@@ -5576,7 +5588,7 @@ def main():
         print(json.dumps(games(a.league)))
         return
     if a.review:
-        print(json.dumps(review(json.load(sys.stdin), a.league, a.max_spread) if a.league in REFAIR else
+        print(json.dumps(review(json.load(sys.stdin), a.league, a.max_spread) if a.league in REFAIR or a.league == "soccer" else
                          [{"key": c.get("key"), "why": "this board's fair values are not re-read off a book"} for c in json.load(sys.stdin)]))
         return
     if a.price:

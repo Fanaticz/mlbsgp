@@ -4198,8 +4198,12 @@ function nvReviewer(board, row) {
   // (a college or soccer row is not read again off its own book, but is held to Kalshi's book on the markets the bet is on)
   if (nvPoly(board) || row.book === 'polymarket') return null;   // a Polymarket row's legs are not Kalshi markets
   if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
+  // Soccer on Novig and ProphetX: the legs are Pinnacle's no-vig prices, read again off Pinnacle (scan.soccer_repin, as a
+  // ↻ does). College on Novig: its legs off Novig's book (scan.REFAIR has cbb and cfb since 12-9; this list did not, so
+  // My bets held every college bet at the fair value it was bet at: Max, 12-17, "Why can't these be matched").
+  if (lg === 'soccer') return { py: NV_SCAN_PY, lg };
   if (NV_OWN_SCRIPT[board]) return null;
-  return ['nba', 'nfl', 'nhl'].includes(lg) ? { py: NV_SCAN_PY, lg } : null;
+  return ['nba', 'nfl', 'nhl', 'cbb', 'cfb'].includes(lg) ? { py: NV_SCAN_PY, lg } : null;
 }
 function nvReviewRun(py, lg, rows) {
   return new Promise(done => {
@@ -4615,7 +4619,12 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     // not priced again: the newest copy of the same slip on any board, where it is ten minutes newer than this one's
     const nb = !fresh && !it.begun && it.row ? newestOf.get(slipSig(it.row)) : null;
     const newer = nb && nb.row !== it.row && (nb.row.at || 0) > (it.row.at || 0) + 600 ? nb : null;
-    const row = newer ? Object.assign({}, newer.row, { legs: it.row.legs.map(L => Object.assign({}, L, { p: ((newer.row.legs || []).find(M => legSig(M) === legSig(L)) || {}).p || L.p })) }) : it.row;
+    const row0 = newer ? Object.assign({}, newer.row, { legs: it.row.legs.map(L => Object.assign({}, L, { p: ((newer.row.legs || []).find(M => legSig(M) === legSig(L)) || {}).p || L.p })) }) : it.row;
+    // Not priced again by a review (a ProphetX college row, a review that failed): at the boards' newest read of each
+    // leg, the joint moved with them, as every board serves its rows (nvLegFresh; Max, 12-17: college bets on My bets
+    // at +0.0 since they were bet, the boards' fair values moving on). A sport not in legFair's index (soccer) is unchanged.
+    const row = !fresh && !it.begun && row0 && !it.no ? nvLegFresh(it.board, row0) : row0;
+    const legMoved = row !== row0 && row && row.legfair && row.legfair.moved && row.legfair.moved.length ? row.legfair.moved.length : 0;
     // (a started bet's close: only with the slip's row, whose legs it is read by)
     const close = it.begun && row && !it.no ? it.close : null;
     // today's fair value, the close of a bet whose game has started, or the row's as it was last priced
@@ -4636,6 +4645,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
+      : legMoved && !newer ? 'priced at the boards\' newest read of ' + (legMoved === 1 ? 'one leg, the joint moved with it' : legMoved + ' legs, the joint moved with them') + (got && got.why ? ' (' + String(got.why) + ')' : '')
       : newer ? 'the fair value of the same slip on the ' + (/^kalshipoly/.test(newer.league) ? 'Polymarket' : /^kalshi/.test(newer.league) ? 'Kalshi' : /^px/.test(newer.league) ? 'ProphetX' : /^dk/.test(newer.league) ? 'DraftKings' : 'Novig') + ' board, read ' + nvAgo((newer.row.at || 0) * 1000) + ' (this bet\'s own board was last scanned ' + nvAgo((it.row.at || 0) * 1000) + ')'
       : got ? String(got.why || 'not priced') : 'this board\'s fair values are not re-read: shown as last priced';
     // The scanner's own rule (scan_kalshi.too_good): a price over twice our fair payout says the fair value is wrong, not that the bet is that good.

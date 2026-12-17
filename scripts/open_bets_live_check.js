@@ -8,6 +8,9 @@
 //   1. a Novig "I bet" note on a board's slip: the leg the refresh moved is at the refresh's read, the joint moved with it
 //      at the slip's r, the leg marked live; the leg it did not move is the review's; the fair value when bet (p0r) is there.
 //   2. LEG_REFRESH=0: the review's numbers alone, as before.
+//   3. college (Max, 12-17, My bets' college bets at +0.0 since they were bet: "Why can't these be matched"): a Novig CBB
+//      note is reviewed now (it was never sent to the review), its moved leg at the refresh's read; a ProphetX CBB note
+//      (no review: its own book's script) is priced at the boards' newest read of its legs (nvLegFresh), the joint moved.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const F = require('../legFair.js');
 
@@ -26,13 +29,23 @@ const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team
   r: 0.87, j: nj, fair: 172, fair_x: 1 / nj, slip_x: 2.99, ev: nj * 2.99 - 1, qk: 120, wager: 301, at: now / 1000 - 600, starts,
   legs: [{ id: U(1), stat: 'rec', line: 4.5, side: 'under', p: np[0], fair: 144, text: 'U4.5 REC' },
          { id: U(2), stat: 'yds', line: 50.5, side: 'under', p: np[1], fair: -103, text: 'U50.5 YDS' }] };
-const MOVE = { 'nfl|isaiah likely|rec|4.5': { over: 0.69, under: 0.30 } };
+// a college game's two team totals Under (Novig's outcome ids; ProphetX's row carries them as L.nv)
+const cp = [0.52, 0.50], cj = F.joint(0.35, cp[0], cp[1]);
+const cbbLegs = nv => [{ id: nv ? 'px-1' : U(3), nv: nv ? U(3) : undefined, stat: 'tt', line: 78.5, side: 'under', p: cp[0], text: 'LIB TT u78.5' },
+                       { id: nv ? 'px-2' : U(4), nv: nv ? U(4) : undefined, stat: 'tt', line: 58.5, side: 'under', p: cp[1], text: 'COPP TT u58.5' }];
+const cbbRow = nv => ({ key: nv ? 'px-1,px-2' : `${U(3)},${U(4)}`, type: 'row', player: 'COPP @ LIB', team: '', label: 'LIB TT u78.5 · COPP TT u58.5',
+  r: 0.35, j: cj, fair_x: 1 / cj, slip_x: 2.77, ev: cj * 2.77 - 1, qk: 50, wager: 125, at: now / 1000 - 900, starts, legs: cbbLegs(nv) });
+const MOVE = { 'nfl|isaiah likely|rec|4.5': { over: 0.69, under: 0.30 }, ['cbb|o|' + U(3)]: { x: 0.60 } };
+const ncbb = cbbRow(false), pcbb = cbbRow(true);
+const cnote = { id: 'cbb123def', stake: 100, x: 2.77, fair: 150, board: 'cbb', key: ncbb.key, player: ncbb.player, label: ncbb.label, starts, at: now - 900e3, row: ncbb };
+const pnote = { id: 'pxc123def', stake: 100, x: 2.77, fair: 150, board: 'pxcbb', key: pcbb.key, player: pcbb.player, label: pcbb.label, starts, at: now - 900e3, row: pcbb };
 const note = { id: 'abc123def', stake: 100, x: 2.99, fair: 172, board: 'nfl', key: nov.key, player: 'Isaiah Likely', team: 'NYG', label: nov.label,
   starts, at: now - 600e3, row: nov };
 
 function boot(dir, extra) {
   fs.chmodSync(STUB, 0o755);
-  fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] } }));
+  fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] },
+    'cbb:0': { started: now, finished: now, total: 1, done: 1, rows: [ncbb] }, 'pxcbb:0': { started: now, finished: now, total: 1, done: 1, rows: [pcbb] } }));
   fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(MOVE));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
@@ -46,10 +59,10 @@ function boot(dir, extra) {
   return p;
 }
 async function up(p) { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${p.port}/`); return; } catch (_) { await sleep(200); } } throw new Error('server did not start'); }
-async function bets(p) {
-  const r = await fetch(`http://127.0.0.1:${p.port}/api/nba/open-bets`, { method: 'POST', headers: { 'X-Scan-Key': SCAN, 'Content-Type': 'application/json' }, body: JSON.stringify({ bets: [note] }) });
+async function bets(p, which) {
+  const r = await fetch(`http://127.0.0.1:${p.port}/api/nba/open-bets`, { method: 'POST', headers: { 'X-Scan-Key': SCAN, 'Content-Type': 'application/json' }, body: JSON.stringify({ bets: [note, cnote, pnote] }) });
   const j = await r.json().catch(() => ({}));
-  return (j.bets || []).find(b => b.id === 'n:' + note.id) || null;
+  return (j.bets || []).find(b => b.id === 'n:' + (which || note).id) || null;
 }
 async function until(f, secs) { const end = Date.now() + secs * 1000; while (Date.now() < end) { try { const v = await f(); if (v) return v; } catch (_) {} await sleep(400); } return null; }
 
@@ -74,6 +87,17 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
       ok(b.legs[0].live === true && b.legs[0].read === true, 'the leg says it is the live read');
       ok(Math.abs(b.legs[1].p - np[1]) < 1e-9 && !b.legs[1].live, 'the leg the refresh did not move is the review\'s');
     }
+    // 3. college: the Novig CBB note reviewed, the ProphetX one at the boards' newest reads
+    const cwant = F.moveJoint(ncbb, cp, [0.60, cp[1]]);
+    let cl = null, pl = null;
+    const c = await until(async () => { const x = cl = await bets(s, cnote); return x && x.fresh && Math.abs(x.legs[0].p - 0.60) < 1e-9 && x; }, 20);
+    if (!c) console.log(JSON.stringify(cl));
+    ok(!!c && Math.abs(c.p - cwant) < 1e-6, `Novig CBB: reviewed (fresh), LIB TT u78.5 at the refresh's 0.60, fair ${c ? c.p.toFixed(4) : '?'} (want ${cwant.toFixed(4)}, bet at ${cj.toFixed(4)})`);
+    const px = await until(async () => { const x = pl = await bets(s, pnote); return x && Math.abs(x.legs[0].p - 0.60) < 1e-9 && x; }, 20);
+    if (!px) console.log(JSON.stringify(pl));
+    ok(!!px && Math.abs(px.p - cwant) < 2e-3 && !px.fresh, `ProphetX CBB: at the boards' newest read of its leg, fair ${px ? px.p.toFixed(4) : '?'} (want ${cwant.toFixed(4)}, to the fair odds' rounding)`);
+    ok(!!px && /newest read of one leg/.test(px.why || ''), 'ProphetX CBB: the bet says where its fair value came from: ' + (px && px.why));
+    ok(!!px && Math.abs(px.legs[1].p - cp[1]) < 1e-9, 'ProphetX CBB: the leg with no newer read keeps its own');
     // 2. LEG_REFRESH=0: the review's alone
     const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bets-live-')); dirs.push(dir2);
     const s2 = boot(dir2, { LEG_REFRESH: '0' }); servers.push(s2);

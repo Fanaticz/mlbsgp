@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-17 session (My bets: college and soccer bets priced again)
+
+Max, 12-17, a screenshot of My bets (a ProphetX CFB spread + total, two Novig CBB team-total Unders, a ProphetX CBB
+spread + total, two Novig soccer winner + corners slips, each "+X% when bet" with the same EV now and a 0.0 move):
+"Why can't these be matched".
+
+Why: they were matched to their slips; they were never priced again. `server.js nvReviewer` sent only NBA, NFL and
+NHL rows to `scan.py --review` (CBB and CFB have been in `scan.REFAIR` since 12-9, the list here never caught up), and
+a ProphetX row or a soccer row went to no review at all. Such a row kept the fair value it was last priced at, which
+for a bet is the one it was bet at, so EV now = EV when bet, a 0.0 move.
+
+- `server.js nvReviewer`: Novig's CBB and CFB rows go to `scan.py --review` (each leg off Novig's book, as a ↻), and
+  every soccer row on Novig and ProphetX too. The boards' newest leg reads are then put on (`nvOpenLegsLive`), as for
+  the NBA.
+- `server.js nvOpenBets`: a row no review priced (a ProphetX college row, or a review that failed) is priced at the
+  boards' newest read of each leg, the joint moved with them (`nvLegFresh`, what every board serves). The bet says so
+  ("priced at the boards' newest read of one leg, the joint moved with it"). Soccer is not in legFair's index, so this
+  leaves it alone.
+- `scan.py review` with `--league soccer`: each row's Pinnacle legs read again off Pinnacle and the joint rebuilt
+  (`soccer_repin`, what a soccer ↻ does; `pinnacle.board_kept` keeps Pinnacle's board for a few minutes, so My bets' minute does not ask Pinnacle each time), with the fair value when bet at today's r (`j0`).
+
+Checked: `node scripts/open_bets_live_check.js` (new case 3: a Novig CBB note is reviewed and its moved leg is at the
+refresh's read; a ProphetX CBB note, no review, is at the boards' newest read with the joint moved and says so; PASS),
+`soccer_bets_check.js`, `game_bets_check.js`, `swap_bets_check.js`, `ledger_fill_check.js`, `leg_fair_check.js`,
+`scope_check.py`, `py_compile`; `scan.review` on a soccer row with `soccer_repin` stubbed (its legs marked read, `j0`
+there; a failed re-read comes back as its reason). Not checked: against Pinnacle or Novig live (no network here), or
+on the real bets in the screenshot. `kalshi_extra_leg_check.js` in CLAUDE.md's table is not in `scripts/`.
 ## 2026-12-17 session (Kalshi passes on every pooled key, those out of the week's combos too)
 
 (Max, 12-17: "Kalshi is really slow", a phone screenshot of the Kalshi NFL tab at "Props scanning 42/447", then 78/447
