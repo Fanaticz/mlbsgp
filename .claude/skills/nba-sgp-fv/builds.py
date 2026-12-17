@@ -740,7 +740,7 @@ def nflline_candidates(a):
             continue   # no lines on his game, or he has changed teams since the data was built
         them = next(t for t in g["teams"] if t != me)
         info["starts"] = g["starts"]
-        side = None if "fav" not in g else "even" if g["spread"] < 3.5 else "fav" if g["fav"] == me else "dog"
+        side = None if "fav" not in g else scan.nfl_side(g["spread"], g["fav"] == me)
 
         def lleg(_p, line, way, g=g, me=me, them=them):   # his team's side when way > 0, the other's when < 0 (nfl_line_leg)
             sided = line.endswith("cover") or line.endswith("win")
@@ -1391,7 +1391,7 @@ def nfltri_candidates(a):
         if g and (len(g["teams"]) != 2 or me not in g["teams"]):
             g = None   # no lines on his game: the slips of props alone are still asked
         them = next(t for t in g["teams"] if t != me) if g else None
-        side = None if not g or "fav" not in g else "even" if g["spread"] < 3.5 else "fav" if g["fav"] == me else "dog"
+        side = None if not g or "fav" not in g else scan.nfl_side(g["spread"], g["fav"] == me)
 
         def lleg(_p, line, way, g=g, them=them, me=me):   # the other team covering and an Under are No legs
             sided = line.endswith("cover") or line.endswith("win")

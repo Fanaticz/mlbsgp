@@ -65,9 +65,14 @@ already expected to trail, and its attempts line says so). A lead back's
 carries with covering: +0.22 as a favourite, +0.54 otherwise. So each of
 those four lines also gets one fit per side (`side`: dog, even, fav), fitted
 within 3-point bands of the closing spread like the moneyline. Favourites of
-7.5+ get one more (`bigfav`), to read beside fav: a QB's attempts against his
-team covering are -0.49 there and his completions -0.31, fav's within the
-error (-0.45, -0.29). The scanners do not read it. Totals show
+7.5+ get one more (`bigfav`), which the scanners price a favourite of 7.5+
+off. Its games are a third of fav's, so its own fit is rough: a QB's attempts
+against his team covering -0.49 ±0.08 there, fav's -0.45 ±0.05. Each bigfav
+row's `r` is therefore fav's r moved toward its own fit (`fit`) by `w`, the
+share of the gap between the two that is real and not the smaller sample's
+noise (big_shrink: the players' own r's are shrunk the same way). On ten
+seasons the gaps are smaller than the noise alone, w is about 0.1, and a
+bigfav r sits within 0.01 of fav's. Totals show
 no such split and keep one r.
 
 First halves: halftime scores are ESPN's (its scoreboard's line scores, one
@@ -153,11 +158,14 @@ BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands o
 # Lines whose r depends on whether his team is the underdog: one more fit per
 # side of the closing spread (points his team is favoured by).
 SIDED = ("cover", "win", "h1cover", "h1win")
+BIG_FAV = 7.5        # a big favourite: favoured by this many points or more (scan.BIG_FAV is the same number)
+BIG_TAU = (0.02, 0.05)   # the real spread between a bigfav r and fav's is held inside this, as the players' own r's are
 SIDES = {"dog": lambda sp: sp <= -3.5, "even": lambda sp: -3.5 < sp < 3.5, "fav": lambda sp: sp >= 3.5,
          # Big favourites, 7.5+, fitted again alone (Max, 12-17, of Purdy's attempts and completions with the Chargers
-         # +10.5: "Can you add a new run for big favorites??"). A run to read beside "fav", which still holds these
-         # games: no scanner prices off it (role_r is asked for dog, even or fav). 561 QB games against fav's 1,494.
-         "bigfav": lambda sp: sp >= 7.5}
+         # +10.5: "Can you add a new run for big favorites??"; then "Yes. Update as you think is correct"). "fav"
+         # still holds these games. 561 QB games against fav's 1,494, so a bigfav row is priced as fav's r moved
+         # toward its own fit by the share of the gap that is real (big_shrink).
+         "bigfav": lambda sp: sp >= BIG_FAV}
 ESPN = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
 
 
@@ -529,6 +537,32 @@ def buckets(rows: list[tuple[float, list]], edges: tuple, sx: str, sy: str, band
     return out
 
 
+def big_shrink(game: list[dict]) -> dict:
+    """Each bigfav row's r, in place: fav's r moved toward the row's own fit
+    (kept as `fit`) by `w`. A favourite of 7.5+ is fitted on a third of fav's
+    games, so most of the gap between the two fits is the smaller sample's
+    noise. Its variance is se_big^2 - se_fav^2 (bigfav's games are inside
+    fav's). tau^2, the real part, is the rows' mean squared gap less their mean
+    noise, one number for every row, held to BIG_TAU; w = tau^2 / (tau^2 +
+    the row's noise). A row with no fav row beside it keeps fav's place: w 0
+    is not possible there, so it is dropped and the scanners fall back to fav."""
+    key = lambda g: (g["line"], g["stat"], g["pos"], g["by"], g.get("at"), g["min"], g["max"])   # noqa: E731
+    fav = {key(g): g for g in game if g["side"] == "fav"}
+    has = lambda g: key(g) in fav and g["se"] and fav[key(g)]["se"]   # noqa: E731  a fav row beside it, both with an error
+    big = [(g, fav[key(g)]) for g in game if g["side"] == "bigfav" and has(g)]
+    game[:] = [g for g in game if g["side"] != "bigfav" or has(g)]
+    if not big:
+        return {"rows": 0}
+    noise = [max(g["se"] ** 2 - f["se"] ** 2, 1e-6) for g, f in big]
+    gap2 = statistics.mean((g["r"] - f["r"]) ** 2 for g, f in big)
+    tau2 = min(max(gap2 - statistics.mean(noise), BIG_TAU[0] ** 2), BIG_TAU[1] ** 2)
+    for (g, f), v in zip(big, noise):
+        w = tau2 / (tau2 + v)
+        g.update(fit=g["r"], fav_r=f["r"], w=round(w, 3), r=round(f["r"] + w * (g["r"] - f["r"]), 3))
+    return {"rows": len(big), "tau": round(math.sqrt(tau2), 4), "gap": round(math.sqrt(gap2), 4),
+            "noise": round(math.sqrt(statistics.mean(noise)), 4)}
+
+
 def ptd_lines(*stats):
     """The passing-TD lines a pairing is fitted at: [(extra row keys, `at`)].
     One plain fit for a pairing with no passing TDs."""
@@ -619,6 +653,7 @@ def main() -> None:
                         for b in buckets(rows, EDGES[by] if by else (0.0,), line, sy, bands=True, at=at):
                             game.append({"line": line, "stat": sy, "pos": pos, "by": by, "side": side, **extra, **b})
 
+    big = big_shrink(game)
     payload = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
         "source": "nflverse-data (stats_player_week, schedules); halftime scores from ESPN's scoreboard",
@@ -632,9 +667,10 @@ def main() -> None:
                   "that season's targets or carries a game; check = the same at upper-third lines. "
                   "win and h1win are fitted within 3-point bands of the closing spread; rows with a side "
                   "(dog: underdog of 3.5+, fav: favourite of 3.5+, even: between; bigfav: favourite of 7.5+, "
-                  "inside fav, read beside it and not priced off) are the spread and "
+                  "inside fav: its r is fav's moved toward its own fit, `fit`, by `w`, see big_fav) are the spread and "
                   "moneyline lines fitted on those games alone, the same way; the first-half "
                   "total and spread are cut at straight-line fits on the closing total and spread",
+        "big_fav": {"points": BIG_FAV, **big},
         "lines": {"over": "game total Over the closing total", "cover": "his team covers the closing spread",
                   "tt": "his team Over its implied total, (total -/+ spread) / 2",
                   "win": "his team wins (the moneyline)",

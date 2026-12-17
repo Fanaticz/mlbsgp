@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-17 session (NFL: a favourite of 7.5+ priced off its own rows)
+
+(Max, 12-17, asked whether the scanners should price big favourites off the 7.5+ fit: "Yes. Update as you think is
+correct")
+
+- **A team favoured by 7.5 or more is now priced off the `bigfav` rows** on every book's NFL boards
+  (`scan.nfl_side`, new: the one place a side is chosen; `scan.side_of` for Novig, both NFL builders in `builds.py`
+  for Kalshi, Polymarket and ProphetX; `scan.BIG_FAV`). Off Novig's moneyline, with no spread, 78% or more.
+  `scan.line_r` takes fav's row where the data file has no bigfav row, so nothing moves until the daily run writes
+  them (11:00 UTC). There is no big underdog side: he asked for the favourites.
+- **A bigfav row's r is fav's r moved toward its own fit, not the fit itself**
+  (`scripts/nfl_stack_correlations.py big_shrink`, `BIG_TAU`). The 7.5+ fit has a third of fav's games. Over the 128
+  rows the gap between the two fits is 0.07 and the smaller sample's noise alone is 0.15: the data shows no real
+  difference. So the real spread is held at 0.02 (the floor the players' own r's use), each row gets
+  `w = tau^2 / (tau^2 + its noise)`, about 0.01 to 0.1, and `r = fav + w x (fit - fav)`. The row keeps `fit`, `fav_r`
+  and `w`; the file's `big_fav` says the gap, the noise and tau. If a real gap opens, w grows by itself, to 0.05.
+
+  | QB, his team covering | fav | 7.5+ fit | w | priced at |
+  | --- | --- | --- | --- | --- |
+  | pass attempts | -0.449 | -0.486 | 0.09 | -0.452 |
+  | completions | -0.287 | -0.312 | 0.06 | -0.289 |
+  | passing yards | -0.119 | -0.036 | 0.05 | -0.115 |
+
+  No r moves by more than 0.008. Purdy's slip (30+ attempts, 21+ completions, Chargers +10.5) stays at about +266.
+- This replaces this morning's note that no scanner reads the rows.
+
+**Checked:** the script run on the ten seasons to a scratch file: every row without the new side is the same as the
+site's file; 128 bigfav rows. `scan.line_r` on the site's file (bigfav gives fav's -0.449) and on the new one
+(-0.452); `nfl_side` at 3, 3.5, 7, 7.5 and 10.5 points both ways; `side_of` on "SF -10.5". `builders_snapshot_check`,
+`nfl_versus_check`, `nfl_q1_check`, `scanner_main_check`, `px_builds_check`, `scope_check`, `nfl_compare_e2e`,
+`py_compile` of every script: pass. **Not checked:** a live pass with the new rows (they arrive with the daily run);
+no check's made-up slate has a 7.5-point favourite, so the bigfav path was tried by hand only.
 ## 2026-12-17 session (which way a fair value is moving: on a slip's page, its legs, and Live FVs)
 
 (Max, 12-16, with a slip's page: "Do you think we should show a trend of what the FV is doing? Like if it's going up or

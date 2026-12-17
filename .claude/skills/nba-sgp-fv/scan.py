@@ -1937,10 +1937,22 @@ def prop_leg(p, s, main, who="", side=1):
 SIDED = ("cover", "win", "h1cover", "h1win")   # lines whose r depends on who is favoured
 
 
+BIG_FAV = 7.5   # a big favourite: favoured by this many points or more (nfl_stack_correlations.py BIG_FAV, its `bigfav` rows)
+
+
+def nfl_side(by, fav=True):
+    """'even', 'fav', 'bigfav' or 'dog' for a team `by` points from even (a
+    spread's size) that is the favourite or not. A favourite of 7.5+ is priced
+    off its own rows (Max, 12-17: "Can you add a new run for big favorites??").
+    There is no big underdog: he asked for the favourites."""
+    return "even" if by < 3.5 else "dog" if not fav else "bigfav" if by >= BIG_FAV else "fav"
+
+
 def side_of(ev, team):
-    """'dog', 'even' or 'fav': his team against today's spread (3.5 points
-    either way), from Novig's main spread, else its moneyline (63.5% is
-    about 3.5 points). None when neither has a tight book."""
+    """'dog', 'even', 'fav' or 'bigfav': his team against today's spread (3.5
+    points either way; favoured by 7.5+ is bigfav), from Novig's main spread,
+    else its moneyline (63.5% is about 3.5 points, 78% about 7.5). None when
+    neither has a tight book."""
     ms = ev["lines"].get("SPREAD", [])
     if ms:
         m = min(ms, key=lambda m: (abs(m["p"][0] - 0.5) + m["spread"], -m["volume"]))
@@ -1948,13 +1960,13 @@ def side_of(ev, team):
             who, _, pts = n.partition(" ")
             try:
                 if who == team:   # "TEN +10.5": he gets points, so favoured by -10.5
-                    return "dog" if float(pts) >= 3.5 else "fav" if float(pts) <= -3.5 else "even"
+                    return nfl_side(abs(float(pts)), float(pts) < 0)
             except ValueError:
                 pass
     for m in ev["lines"].get("MONEY", []):
         for n, q in zip(m["names"], m["p"]):
             if n.split()[0] == team:
-                return "fav" if q >= 0.635 else "dog" if q <= 0.365 else "even"
+                return "bigfav" if q >= 0.78 else "fav" if q >= 0.635 else "dog" if q <= 0.365 else "even"
     return None
 
 
@@ -1964,11 +1976,15 @@ def line_r(S, vol, p, s, line, side=None, at=None):
     his TD go by his carries, everything else by targets; a QB has one role.
     With the spread, the moneyline and their first-half versions the r is the
     one for his team's side of the spread (a QB's attempts go against his
-    team covering at -0.44 as a favourite and -0.15 as an underdog)."""
+    team covering at -0.44 as a favourite and -0.15 as an underdog; a
+    favourite of 7.5+ has its own rows, `bigfav`)."""
     by_ = None if p["group"] == "QB" else "car" if p["group"] == "RB" and s in ("ryds", "car", "rry", "td") else "tgt"
     v = by_ and vol(p, by_ + "_mean")
-    r = role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=side) if side and line in SIDED else None
-    return r if r is not None else role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=None)
+    for sd in ((side, "fav") if side == "bigfav" else (side,)) if side and line in SIDED else ():   # no bigfav row (an older data file): fav's
+        r = role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=sd)
+        if r is not None:
+            return r
+    return role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=None)
 
 
 def line_leg(ev, p, team, line, side):
