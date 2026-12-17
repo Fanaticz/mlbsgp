@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-17 session (Compare's card the same as a book tab's on a phone)
+
+(Max, 12-17, the Novig NFL tab and Compare's side by side: "Make these consistent. Ev% is in a different spots")
+
+- `best.html`, the `max-width:760px` rules: Compare's card has its EV where a book tab's has it, centred on the two
+  lines under the title (it was on the line under Rescan since "Move 5.5% up" that morning); Rescan is the book tabs'
+  size, centred on the title's line; the two right columns are the book tabs' widths (78px, 11px). The money line
+  keeps 104px clear at its right, so "In for max" sits left of the EV.
+
+**Checked:** Compare's card with a bet on it in Chromium at a phone's width, beside the Novig tab's. `game_card_check`,
+`compare_switch_check`, `compare_file_bet_check`, `compare_speed_check`, `feed_view_check`: pass.
+
+**Not checked:** a real iPhone. Compare's toolbar is still its own two rows (Fetch all, More, Rescan top 10, Slate):
+not asked, left.
+
 ## 2026-12-17 session (the legs' r off the rows and the open slip; the pop-up's little bar gone)
 
 (Max, 12-17, the Novig tab's rows with "r +0.87 +0.29 +0.45" under each: "Remove the rs. I don't need them". And the
