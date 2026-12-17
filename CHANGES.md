@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-17 session (the Wife account's P&L on Bet history)
+
+Max, 12-17: "Can you add wife's P&L to app? All in one view". (And: "Pikkit doesn't have poly".)
+
+- `server.js nvWifeHistory`, run with Kalshi's history (`nvLedgerHistory`, hourly while Bet history is open): every
+  market the Wife account (`KALSHI_WIFE_*`) settled, read on her key with `scan_kalshi.py --settlements --legs`,
+  kept outside the tool as hers (`kw:<ticker>`, `acct: 'wife'`, `nvOthersKeep` now keeps `acct`): her dollars in
+  (cost and fees) and out as Kalshi has them, dated by the first buy where the fills were read (the last 12 days),
+  else when it settled. The owner's ledger alone; nothing of hers on My bets, the cards or the boards (12-6 stands).
+  `GET /api/nba/bet-ledger` says her name (`wife`).
+- `public/bet_review.html`: her bets count with the rest (one view); an Account box (Both accounts, Mine, hers by
+  name) shows when there is a Wife account; the summary says how many of the day's bets are hers and their result.
+- **Checked**: `node scripts/kalshi_rebuy_check.js` (now with her account: a combo and a single kept as hers, read on
+  her key, none in the ledger itself), `node scripts/kalshi_wife_check.js`, `node scripts/bet_books_e2e.js`,
+  `node scripts/kalshi_group_e2e.js` (all PASS); the page's script parses.
+- **Not checked**: her real account's read (Kalshi's answer to her key), and the page drawn in a browser.
+
 ## 2026-12-17 session (Bet history against Pikkit's day)
 
 Max, 12-17, Pikkit's Yesterday (47-53, 102 bets, +$15,490.12) beside Bet history's (97 bets, 43-50, +$12,742.74):

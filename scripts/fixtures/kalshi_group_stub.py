@@ -116,9 +116,9 @@ elif "--bet" in args:
         print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
     else:
         print(json.dumps({"error": "stub: not bet"}))
-elif "--settlements" in args and os.environ.get("STUB_SETTLE"):   # the account's settlements, as given (scripts/kalshi_rebuy_check.js)
-    note()
-    with open(os.environ["STUB_SETTLE"]) as f:
+elif "--settlements" in args and os.environ.get("STUB_SETTLE"):   # the account's settlements, as given (scripts/kalshi_rebuy_check.js);
+    note()                                                          # the Wife account's (KALSHI_ACCOUNT spouse) from STUB_SETTLE_WIFE
+    with open(os.environ["STUB_SETTLE_WIFE"] if acct == "spouse" and os.environ.get("STUB_SETTLE_WIFE") else os.environ["STUB_SETTLE"]) as f:
         print(f.read().strip())
 elif "--settlements" in args:
     note()

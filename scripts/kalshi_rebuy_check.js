@@ -4,7 +4,9 @@
 //     outside the tool, $10 in, its result the account's less the note's, dated by its own buy;
 //   - a combo held on both Yes and No (a hedge): kept outside the tool, the account's dollars in and out;
 //   - a combo of the history alone: dated when it was bought (its first buy), not when it settled;
-//   - a combo the ledger has at the account's own dollars: nothing more kept.
+//   - a combo the ledger has at the account's own dollars: nothing more kept;
+//   - the Wife account's settlements (Max, 12-17: "Can you add wife's P&L to app? All in one view"): each kept outside
+//     the tool as hers (acct 'wife'), her dollars, and the page told her name.
 // Expected final line: "KALSHI REBUY CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -23,8 +25,12 @@ const SETTLE = [
   { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
 ];
 fs.writeFileSync(path.join(dir, 'settle.json'), JSON.stringify(SETTLE));
+fs.writeFileSync(path.join(dir, 'wife.json'), JSON.stringify([
+  { ticker: 'KXMVE-HERS', title: 'hers', result: 'yes', yes: 30, no: 0, cost: 10, fees: 0.5, revenue: 30, at: s(now - 3 * H), legs: legs('IIIJJJ'), buys: [[s(now - 10 * H), 'yes', 30]] },
+  { ticker: 'KXNBAPTS-26DEC16IIIJJJ-P25', title: 'single', result: 'no', yes: 10, no: 0, cost: 4, fees: 0, revenue: 0, at: s(now - 3 * H) }]));
 fs.chmodSync(STUB, 0o755);
-const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'),
+const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'),
+  KALSHI_WIFE_KEY_ID: 'WIFEKEY-1', KALSHI_WIFE_PRIVATE_KEY: 'wife pem', KALSHI_WIFE_NAME: 'Jess',
   NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', DATABASE_URL: '' });
 for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];
 const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -45,7 +51,7 @@ async function call(method, url, body) {
     for (let i = 0; i < 60; i++) {
       j = (await call('GET', '/api/nba/bet-ledger')).j;
       const all = (j.bets || []).concat(j.others || []);
-      if (all.some(b => b.id === 'ks+:KXMVE-TWICE') && all.some(b => b.id === 'ks:KXMVE-HIST')) break;
+      if (all.some(b => b.id === 'ks+:KXMVE-TWICE') && all.some(b => b.id === 'ks:KXMVE-HIST') && all.some(b => b.id === 'kw:KXMVE-HERS')) break;
       if (i === 30) await call('GET', '/api/nba/bet-ledger?settle=1');
       await sleep(500);
     }
@@ -62,6 +68,13 @@ async function call(method, url, body) {
     const hi = by('ks:KXMVE-HIST');
     ok(hi && hi.via === 'history' && hi.at === (now - 30 * H) - ((now - 30 * H) % 1000) && hi.settled === (now - H) - ((now - H) % 1000), 'the history\'s own combo dated when it was bought, its settlement kept apart');
     ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
+    const hers = by('kw:KXMVE-HERS'), single = by('kw:KXNBAPTS-26DEC16IIIJJJ-P25');
+    ok(j.wife === 'Jess', 'the page is told the Wife account\'s name');
+    ok(hers && hers.acct === 'wife' && hers.outside && hers.stake === 10.5 && hers.pnl === 19.5 && hers.res === 'won' && hers.lg === 'nba' && hers.at === (now - 10 * H) - ((now - 10 * H) % 1000), 'her combo kept as hers: $10.50 in, +$19.50, dated by its buy (' + JSON.stringify(hers && { a: hers.acct, s: hers.stake, p: hers.pnl, lg: hers.lg }) + ')');
+    ok(single && single.acct === 'wife' && single.pnl === -4 && single.res === 'lost', 'her single kept too, lost $4');
+    ok(!(j.bets || []).some(b => b.acct === 'wife'), 'none of hers in the ledger itself (My bets, the boards)');
+    const runs = fs.readFileSync(path.join(dir, 'stub.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.args.includes('--settlements'));
+    ok(runs.some(x => x.account === 'spouse' && x.kid === 'WIFEKEY-1'), 'hers read on her own key');
     ok(/Kalshi combos bought again, the rest kept: .*TWICE \$10 won 10/.test(p.out), 'the log names the second buy');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-3000)); }
   p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true });

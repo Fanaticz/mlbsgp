@@ -77,6 +77,7 @@
   <div class="bar">
     <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="prophetx">ProphetX</option></select>
     <select id="flg"><option value="">Every league</option></select>
+    <select id="facct" style="display:none"><option value="">Both accounts</option><option value="me">Mine</option><option value="wife">Wife's</option></select>
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="y">Yesterday</option><option value="7">7 days</option><option value="30">30 days</option><option value="d">Pick a day</option></select>
     <span id="dayPick" style="display:none"><button type="button" class="ghost" id="dayPrev" title="The day before">‹</button> <input type="date" id="fday" /> <button type="button" class="ghost" id="dayNext" title="The day after">›</button></span>
     <button type="button" id="again" title="Reads Kalshi's and Polymarket's results now. Kalshi's and Polymarket's history is read on its own, hourly, while this page is opened.">Refresh</button>
@@ -167,6 +168,8 @@ async function load(settle) {
     const lgs = [...new Set(j.bets.map(b => b.lg))].sort(), cur = $("flg").value;
     $("flg").innerHTML = `<option value="">Every league</option>` + lgs.map(l => `<option value="${esc(l)}">${esc(LG[l] || l)}</option>`).join("");
     $("flg").value = lgs.includes(cur) ? cur : "";
+    $("facct").style.display = j.wife ? "" : "none";
+    if (j.wife) $("facct").options[2].textContent = j.wife + "'s";
     render();
     // (the history being read on the server: the page loads again once it is in)
     clearTimeout(HISTT); if (!j.history || j.history.busy) HISTT = setTimeout(() => load(false), 30000);
@@ -174,7 +177,7 @@ async function load(settle) {
   BUSY = false; $("again").disabled = false;
 }
 $("again").onclick = () => load(true);
-["fbook", "flg", "fdays", "fday"].forEach(id => $(id).onchange = render);
+["fbook", "flg", "facct", "fdays", "fday"].forEach(id => $(id).onchange = render);
 // One day's bets (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example").
 // Days are the phone's own, midnight to midnight, as the list below groups them.
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -251,7 +254,7 @@ function cutTable(name, key, ordered, list) {
     `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
 }
 function view() {
-  const book = $("fbook").value, lg = $("flg").value, span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
+  const book = $("fbook").value, lg = $("flg").value, acct = D.wife ? $("facct").value : "", span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
   // From and to: today and yesterday run midnight to midnight; a picked day the same; 7 and 30 days count back from now.
   let from = 0, to = Infinity;
   if (span === "1") from = today;
@@ -260,7 +263,9 @@ function view() {
   else if (+span) from = Date.now() - +span * 86400000;
   $("dayPick").style.display = span === "d" ? "" : "none";
   $("fday").max = ymd(Date.now());
-  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && b.at >= from && b.at < to).sort((a, b) => b.at - a.at);
+  // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest,
+  // or either account alone.
+  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!acct || (acct === "wife") === (b.acct === "wife")) && b.at >= from && b.at < to).sort((a, b) => b.at - a.at);
 }
 function render() {
   if (!D) return;
@@ -286,7 +291,8 @@ function render() {
   if (s.ssn >= 10 && z !== null) read += `<b>The results</b> are ${Math.abs(z) < 1 ? "about what the fair values expected" : Math.abs(z) < 2 ? (z > 0 ? "a little better than expected, within luck" : "a little worse than expected, within luck") : z > 0 ? "well above what the fair values expected" : "well below what the fair values expected: more than luck usually gives"} (${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} standard deviations over ${s.ssn} settled bets). `;
   if (skipped) read += `${skipped} bet${skipped === 1 ? " has" : "s have"} no fair value kept (Kalshi's history, or a note saved without one): counted in the results and the dollars in, not in the edges. `;
   if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
-  const out = list.filter(b => b.outside && b.stake > 0).length;
+  const out = list.filter(b => b.outside && b.acct !== "wife" && b.stake > 0).length, hers = list.filter(b => b.acct === "wife" && b.stake > 0);
+  if (hers.length) { const hp = hers.reduce((a, b) => a + (Number(b.pnl) || 0), 0); read += `${hers.length} bet${hers.length === 1 ? " is" : "s are"} on ${esc(D.wife)}'s Kalshi account (${sgn(hp)}): counted in the results and the dollars in, from her account's history. `; }
   if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool (a single, a parlay across games, another league or book, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in, as Pikkit counts them.`;
   $("read").innerHTML = read;
   $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";

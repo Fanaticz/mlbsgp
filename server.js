@@ -4745,7 +4745,7 @@ function nvOthersKeep(list, gone) {
   for (const b of list) {
     if (!b || !b.id || !(b.stake > 0) || lb.ledger[b.id]) continue;
     const o = lb.others[b.id], k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
-      pnl: b.pnl, label: String(b.label || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side })), starts: b.starts || null, src: b.src };
+      pnl: b.pnl, label: String(b.label || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side })), starts: b.starts || null, src: b.src, acct: b.acct || undefined };
     if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
     lb.others[b.id] = k; n++;
   }
@@ -6249,10 +6249,39 @@ app.get('/api/nba/db', async (req, res) => {
   if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the owner's passcode: the database holds every account's bets, each under its acct)
   try { res.json(await SCAN_DB.stats()); } catch (e) { res.status(502).json({ error: 'the database did not answer: ' + e.message }); }
 });
+// The Wife account's Kalshi bets on Bet history (Max, 12-17: "Can you add wife's P&L to app? All in one view"): every
+// market her account settled, read with her key (KALSHI_WIFE_*; read only, as the Bet button's buys are hers), each
+// kept outside the tool (kw:<ticker>, acct 'wife'), her dollars in and out as Kalshi has them, dated by its first
+// buy where the fills were read, else when it settled. The owner's ledger alone; nothing of hers on My bets or the
+// boards (Max, 12-6: positions and results of hers are not wanted there).
+function nvWifeHistory() {
+  if (!nvLb().owner || !KA.alt) return Promise.resolve(null);
+  const env = nvAcctEnv(KA.alt);
+  if (!env) return Promise.resolve({ error: 'her key can\'t be read' });
+  return new Promise(done => nvPyFile([NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+    let list = null;
+    try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
+    if (!Array.isArray(list)) { const why = String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200); console.log('[ledger] ' + KA.alt.name + '\'s Kalshi history not read: ' + why); return done({ error: why }); }
+    const keep = [];
+    for (const h of list) {
+      if (!h || !h.ticker) continue;
+      const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
+      if (!(stake > 0)) continue;
+      const pnl = Math.round(((h.revenue || 0) - stake) * 100) / 100, one = h.yes > 0 && !(h.no > 0) ? h.yes : h.no > 0 && !(h.yes > 0) ? h.no : 0;
+      const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
+      const lg = nvKLeague(String((legs[0] && legs[0].text) || h.ticker));
+      keep.push({ id: 'kw:' + h.ticker, outside: KA.alt.name + '\'s account', acct: 'wife', book: 'kalshi', lg: lg || '', at: nvBought(h) || (h.at ? h.at * 1000 : Date.now()), stake,
+        x: one ? Math.round(one / stake * 10000) / 10000 : null, res: pnl > 0.005 ? 'won' : pnl < -0.005 ? 'lost' : 'void', pnl, label: String(h.title || h.ticker), legs, src: 'kalshi' });
+    }
+    nvOthersKeep(keep);
+    console.log('[ledger] ' + KA.alt.name + '\'s Kalshi history read: ' + list.length + ' settled markets, ' + keep.length + ' kept');
+    done({ name: KA.alt.name, kept: keep.length });
+  }));
+}
 function nvLedgerHistory(force) {
   if (nvLb().hist.busy) return nvLb().hist.busy;
   if (!force && Date.now() - nvLb().hist.at < 3600 * 1000) return Promise.resolve(nvLb().hist.last);
-  nvLb().hist.busy = (async () => Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }))()
+  nvLb().hist.busy = (async () => Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true), wife: await nvWifeHistory().catch(e => ({ error: e.message })) }))()
     .catch(e => ({ error: e.message }))
     .then(h => { nvLb().hist = { at: Date.now(), busy: null, last: h }; nvLb().review.at = 0; return h; });
   return nvLb().hist.busy;
@@ -6267,7 +6296,7 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   nvLedgerHistory(false);
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })),
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })),
     others: Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]) });   // (the bets outside the tool: Bet history's totals alone, nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
