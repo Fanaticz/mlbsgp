@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-17 session (the three feeds against what the books list: Polymarket's dropped games, its double-doubles)
+
+(Max, 12-17, after Kalshi's NHL team totals turned out never to be read (below): "pull all 3 websockets and see if
+they dont have a match. double check all other items") Polymarket's own listing of every league (the poly-markets
+branch, 13:07 UTC), Kalshi's series looked up one by one, and the server's log for the feeds, against what each feed
+watches and what the boards' legs are.
+- **Polymarket dropped a game's markets for a few minutes** (`poly_live.Feed.relist`, `listing`'s new `unread`;
+  `scan_polymarket.GAMES_UNREAD`). Each read of the games (every 3 minutes) reads every game on its own; one turned away
+  (429) left that game out of the read, so its markets came off the feed until the next read. The log had it all day
+  ("watching 6739 markets ... 2518 gone", back three minutes on). A pass in those minutes priced the game's legs without
+  Polymarket's book, and the minute refresh only reads the books a pass found, so the leg stayed without it until its
+  next pass. Now a game not read keeps what was watched for it, as a whole league not read already did.
+- **Polymarket's double-doubles were not read** (`scan_polymarket.DD_TYPES`, `poly_live.PROPS`): Polymarket lists a
+  player's double-double (25 on 12-17) with no line; it is now the scanners' dd at 0.5, as Kalshi's KXNBA2D, so a board's
+  double-double leg has Polymarket's book in its fair beside Novig's and Kalshi's. The Polymarket boards build as before.
+- Looked at and left: Kalshi lists goalie saves (KXNHLSAVE: one rung a goalie, first listed 12-17 with $2 traded) and
+  the saves legs are still Novig's alone; Kalshi's NBA and CFB first-half team totals, its NFL first TD scorer and NHL
+  first goalscorer, and Polymarket's NBA and NHL quarters / periods, NFL player first TD, regulation winner and the like
+  are on no board's leg, so no fair is missing them.
+- The feeds' log also shows every redeploy restarting all three (Kalshi's four connections closing together at 19:27,
+  19:35, 19:44, 19:54, 20:04): a pass in the minute or two after one is priced off whatever feed is back.
+
+**Checked:** `poly_live_check.py` (new part 9: a game whose own read was turned away keeps its markets and its props in
+the index; a game read and gone is dropped; Polymarket's double-double read as dd 0.5; the fake's "type no scanner reads"
+is now a triple-double), `feed_lines_check.py`, `leg_refresh_check.py`, `book_lists_check.py`,
+`builders_snapshot_check.py`, `scope_check.py`, `py_compile`. **Not checked:** the feed on Railway with a real 429;
+a double-double leg's fair with Polymarket's book in it on a live pass. Novig's own catalog was not read (this session
+can't reach it): the audit is of Kalshi's and Polymarket's lists against the legs the boards build.
+
 ## 2026-12-17 session (NHL team totals: Kalshi's book in the fair)
 
 (Max, 12-17, with Kalshi's TOR @ NJ team totals, TOR o2.5 at 1.97x / 1.86x, and the Live FVs row of TOR TT u2.5 at

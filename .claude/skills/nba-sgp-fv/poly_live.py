@@ -59,7 +59,7 @@ BOOK = "polymarket"
 URL = os.environ.get("POLY_WS_URL") or "wss://api.polymarket.us/v1/ws/markets"
 LEAGUES = ("nba", "nfl", "nhl", "cbb", "cfb")   # nhl since 12-9 (Max: "Add Polymarket websocket for nhl")
 # The props the scanners read, by sport, and the game lines (watched, not indexed: the boards' legs carry their slugs).
-PROPS = {"nba": dict(P.TYPES, **P.STOCK_TYPES), "nfl": P.NFL_TYPES, "nhl": P.NHL_TYPES}
+PROPS = {"nba": dict(P.TYPES, **P.STOCK_TYPES, **P.DD_TYPES), "nfl": P.NFL_TYPES, "nhl": P.NHL_TYPES}   # (double-doubles since 12-17)
 # The NFL's quarters, halves and first TD (Q1_TYPES' game markets, not its player ones) are read too, but watched only
 # where a board holds the leg (12-12, Max: "It should cover ALL FVs"): LINES_ALWAYS keeps the NFL's to NFL_LINES.
 NFL_Q1_LINES = {t: k for t, k in P.Q1_TYPES.items() if not t.startswith("football_player_") and t not in P.NFL_LINES}
@@ -190,13 +190,14 @@ def board_slugs(d):
     return out
 
 
-def listing(leagues, gap=None, want=None, every=None, save=False):
+def listing(leagues, gap=None, want=None, every=None, save=False, unread=None):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
     `want` (wanted()): only the markets a fair value can use; None: every market of the types the scanners read.
     `every` (a dict): filled with {league: {name: {stat: [line, ...]}}}, every open prop line read, watched or not, for
     scan_books.off_ladder (Max, 12-8: a Fetch PM is turned down at once for a line Polymarket doesn't list).
-    save: each league's games as read, saved for the scanners and Fetch PM to read in place of REST (book_lists)."""
+    save: each league's games as read, saved for the scanners and Fetch PM to read in place of REST (book_lists).
+    `unread` (a dict): filled with {league: {game slug}}, the games of a league read that could not be read themselves."""
     out = {}
     wp, ws = (want or {}).get("props"), (want or {}).get("slugs")
     for lg in leagues:
@@ -226,7 +227,9 @@ def listing(leagues, gap=None, want=None, every=None, save=False):
                 board = ws is not None and s in ws
                 if stat:   # a prop: the Over line in the scanners' terms ("25+" is 24.5), the name as Novig's key
                     try:
-                        line, name = str(float(m["line"]) - 0.5), novig.norm((m.get("metadata") or {})["playerName"])
+                        # (a double-double has no line: Yes is one, the scanners' 0.5)
+                        line = "0.5" if stat == "dd" and m.get("line") is None else str(float(m["line"]) - 0.5)
+                        name = novig.norm((m.get("metadata") or {})["playerName"])
                     except (KeyError, TypeError, ValueError):
                         continue
                     if not name:
@@ -239,6 +242,8 @@ def listing(leagues, gap=None, want=None, every=None, save=False):
                     continue   # (a game line no board holds, and not one a board would price a leg off)
                 watch[s], starts[s] = lg, st
         out[lg] = (watch, idx, starts)
+        if unread is not None:
+            unread[lg] = set(P.GAMES_UNREAD.get(lg) or ())
         if every is not None and lg in PROPS:
             every[lg] = {n: {k: sorted(v, key=float) for k, v in by.items()} for n, by in seen.items()}
     return out
@@ -352,9 +357,9 @@ class Feed:
         loop never waits on them; the main loop takes the answer (relist) when it comes."""
         def go():
             try:
-                every = {}
-                got = listing(self.leagues, want=wanted(self.dir), every=every, save=True)
-                got = dict(got, **{"~every": every})
+                every, unread = {}, {}
+                got = listing(self.leagues, want=wanted(self.dir), every=every, save=True, unread=unread)
+                got = dict(got, **{"~every": every, "~unread": unread})
             except Exception as e:  # noqa: BLE001  (a listing that broke: the markets stay as they were)
                 print(f"poly_live: the games could not be read: {e}", file=sys.stderr, flush=True)
                 got = {}
@@ -366,9 +371,9 @@ class Feed:
     def relist(self, got=None):
         """Read the games again. A league not read keeps what was watched for it. A new index when the list changed."""
         if got is None:
-            every = {}
-            got = dict(listing(self.leagues, want=wanted(self.dir), every=every, save=True), **{"~every": every})
-        every = got.get("~every") or {}
+            every, unread = {}, {}
+            got = dict(listing(self.leagues, want=wanted(self.dir), every=every, save=True, unread=unread), **{"~every": every, "~unread": unread})
+        every, unread = got.get("~every") or {}, got.get("~unread") or {}
         watch, props, starts, missed = {}, {s: {} for s in SPORTS}, {}, []
         lines = {s: {} for s in SPORTS}
         with self.lock:
@@ -385,7 +390,22 @@ class Feed:
                 w, idx, st = got[lg]
                 watch.update(w)
                 starts.update(st)
+                # A game of the league that could not be read itself (a 429 on its one read) keeps what was watched
+                # for it, as a league not read does: its markets were dropped for the two minutes to the next read,
+                # and a pass in those minutes priced its legs without Polymarket's book (12-17, Max: "pull all 3
+                # websockets and see if they dont have a match"; the log had "2518 gone" and back three minutes on).
+                miss = unread.get(lg) or ()
+                kept = {s for s, l2 in self.watch.items() if l2 == lg and s not in w and any(g in s for g in miss)}
+                for s in kept:
+                    watch[s], starts[s] = lg, self.starts.get(s)
                 if lg in PROPS:
+                    if kept:
+                        idx = {n: {k: dict(v) for k, v in by.items()} for n, by in idx.items()}
+                        for n, by in (self.props.get(lg) or {}).items():
+                            for k, v in by.items():
+                                for ln, s in v.items():
+                                    if s in kept:
+                                        idx.setdefault(n, {}).setdefault(k, {}).setdefault(ln, s)
                     props[lg] = idx
                     lines[lg] = every.get(lg, {})
             changed = watch != self.watch or props != self.props or starts != self.starts or lines != self.lines

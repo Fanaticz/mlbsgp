@@ -92,7 +92,7 @@ nba += [mk("nba-lebron-pts-25", "basketball_player_points", 25, "LeBron James"),
         mk("nba-davis-stl-2", "basketball_player_steals", 2, "Anthony Davis"),
         mk("nba-spread", "basketball_team_full_game_spread", -3.5), mk("nba-total", "basketball_team_full_game_total", 228.5),
         mk("nba-winner", "basketball_team_full_game_winner"),
-        mk("nba-dd-lebron", "basketball_player_double_double", 1, "LeBron James"),   # a type no scanner reads
+        mk("nba-td-lebron", "basketball_player_triple_double", 1, "LeBron James"),   # a type no scanner reads (a double-double is read since 12-17)
         mk("nba-nocombo-pts-15", "basketball_player_points", 15, "Player 1", comboEnabled=False)]   # not open for combos
 EVENTS = {
     "nba": [{"slug": "nba-lal-bos", "startTime": SOON, "teams": TEAMS, "markets": nba},
@@ -107,7 +107,7 @@ EVENTS = {
     "cfb": [{"slug": "cfb-osu-mich", "startTime": SOON, "teams": TEAMS,
              "markets": [mk("cfb-winner", "football_team_full_game_winner"), mk("cfb-total", "football_game_first_half_total", 24.5)]}],
 }
-NOT = {"nba-old-pts-20", "nba-dd-lebron", "nba-nocombo-pts-15"}
+NOT = {"nba-old-pts-20", "nba-td-lebron", "nba-nocombo-pts-15"}
 GHOST = "nba-ghost-pts-30"
 WATCH = {m["slug"] for evs in EVENTS.values() for ev in evs for m in ev["markets"]} - NOT
 LIVE = WATCH - {GHOST}
@@ -354,6 +354,33 @@ for told in (True, False):
         f3.terminate()
         f3.wait(10)
         lf.close()
+
+# ------------------------------------------------------------------- 9. a game not read keeps its markets (12-17)
+# Max, 12-17: "pull all 3 websockets and see if they dont have a match". The server's log had the watch drop by 2,500
+# markets and come back on the next read three minutes on: one game's own read turned away (429) took its markets off
+# the feed, and a pass in those minutes priced its legs without Polymarket's book. Now they stay, as a league's do.
+d9 = tempfile.mkdtemp(prefix="polylive9-")
+F = PL.Feed(["nhl"], d9)
+TT, PTS, OTHER = "tsc-nhl-tor-nj-2026-12-17-tt-tor-2pt5", "astatc-nhl-tor-nj-2026-12-17-pts-jachug-gte1", "tsc-nhl-det-was-2026-12-17-tt-det-2pt5"
+F.watch = {TT: "nhl", PTS: "nhl", OTHER: "nhl"}
+F.starts = {TT: 4102444800000, PTS: 4102444800000, OTHER: 4102444800000}
+F.props["nhl"] = {"jackhughes": {"pts": {"0.5": PTS}}}
+F.relist({"nhl": ({"tsc-nhl-cgy-tb-2026-12-17-tt-tb-2pt5": "nhl"}, {}, {"tsc-nhl-cgy-tb-2026-12-17-tt-tb-2pt5": 4102444800000}),
+          "~every": {}, "~unread": {"nhl": {"nhl-tor-nj-2026-12-17"}}})
+ok(TT in F.watch and PTS in F.watch, "a game whose own read was turned away keeps its markets watched")
+ok(F.props["nhl"].get("jackhughes", {}).get("pts", {}).get("0.5") == PTS, "... and its props in the index")
+ok(OTHER not in F.watch and "tsc-nhl-cgy-tb-2026-12-17-tt-tb-2pt5" in F.watch, "a game read and gone is dropped; a new one added")
+F.relist({"nhl": ({}, {}, {}), "~every": {}, "~unread": {"nhl": set()}})
+ok(TT not in F.watch, "read again and not listed: dropped")
+
+# A double-double has no line on Polymarket: the scanners' dd at 0.5, as Kalshi's (12-17)
+DDM = {"slug": "astatc-nba-dal-phi-2026-12-17-dd-coofla", "sportsMarketType": "basketball_player_double_double", "line": None,
+       "metadata": {"playerName": "Cooper Flagg"}, "active": True, "closed": False, "status": "MARKET_STATUS_OPEN", "comboEnabled": True}
+_ev9 = P.events
+P.events = lambda lg, *a, **k: [(4102444800000, "nba-dal-phi-2026-12-17", {"markets": [DDM]})] if lg == "nba" else []
+w9, ix9, _ = PL.listing(["nba"], gap=0)["nba"]
+P.events = _ev9
+ok(ix9.get("cooperflagg", {}).get("dd", {}).get("0.5") == DDM["slug"] and DDM["slug"] in w9, f"Polymarket's double-double read as dd 0.5: {ix9}")
 
 print(f"({time.time() - T0:.0f} s)")
 print(f"{fails} POLY LIVE CHECK(S) FAILED" if fails else "ALL POLY LIVE CHECKS PASS")

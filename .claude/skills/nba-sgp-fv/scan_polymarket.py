@@ -122,6 +122,11 @@ TYPES = {"basketball_player_points": "pts", "basketball_player_rebounds": "reb",
 # Steals and blocks (Max, 12-1: the Steals + Blocks board, scan_kalshi.stock_candidates). Polymarket lists no
 # steals + blocks market. Read only for that board (poly_props stocks=True): the other boards' slips are as they were.
 STOCK_TYPES = {"basketball_player_steals": "stl", "basketball_player_blocks": "blk"}
+# A player's double-double (12-17, Max: "pull all 3 websockets and see if they dont have a match"): listed by
+# Polymarket with no line (Yes: he has one), the scanners' "dd" at 0.5 as Kalshi's KXNBA2D. Read by the live feed only
+# (poly_live.PROPS), so a board's double-double leg has Polymarket's book in its fair beside Novig's and Kalshi's; the
+# Polymarket boards' own builds are as they were.
+DD_TYPES = {"basketball_player_double_double": "dd"}
 # NFL (Max, 12-1: add NFL and CBB): the props the Kalshi NFL boards read, and the game lines. Scrimmage yards is
 # rushing + receiving yards. A team's first-half total is not asked: the Kalshi boards have none.
 NFL_TYPES = {"football_player_receptions": "rec", "football_player_receiving_yards": "yds", "football_player_touchdowns": "td",
@@ -304,6 +309,7 @@ def _open(m):
 
 
 _EVENTS = {}
+GAMES_UNREAD = {}   # league -> the slugs of its games events() could not read on its last read (a 429 on one game)
 
 
 def events(league, before=None, workers=4, gap=0.0, fresh=False):
@@ -354,6 +360,7 @@ def events(league, before=None, workers=4, gap=0.0, fresh=False):
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
         got = [x for x in pool.map(one, sorted(want)) if x]
     SEEN[league + "_unread"] = len(failed)
+    GAMES_UNREAD[league] = {x[1] for x in want} - {x[1] for x in got}   # the games not read this time (poly_live keeps their markets)
     if want and not got:
         raise SystemExit(f"Polymarket's {league.upper()} games could not be read, not one of {len(want)} ({failed[0] if failed else 'no answer'})")
     _EVENTS[league] = got
