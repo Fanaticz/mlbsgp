@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-17 session (a phone's card header tighter)
+
+(Max, 12-17, a Kalshi card beside DraftKings' slip: "So you can compare size. I feel like we can make player card a
+little tighter now")
+
+- **A card's header on a phone is about 12px shorter** (87px to 75px on a card with a money line), on the book tabs
+  and Compare alike (`nba_scan.html` and `best.html`, the phone rules for `.pc`, `.p2`): 6px of padding top and
+  bottom (8), the title's line 20px high (24), the money line 2px under the game's (5), 9px between cards (12).
+  Rescan stays centred on the title's line and the EV on the two lines under it. Nothing in a slip's row changed.
+
+**Checked:** `node scripts/game_card_check.js`, `tab_line_cards_check.js`, `compare_file_bet_check.js`,
+`compare_switch_check.js`, `bets_first_draw_check.js` (all pass); the Novig NBA tab and Compare in Chromium at phone
+width with made-up slips, by eye. **Not checked:** a real iPhone; a card whose money line wraps onto two lines.
+
 ## 2026-12-17 session (a row's team in full again; the row's words at DraftKings' size)
 
 (Max, 12-17, of DraftKings' slip: "Like NE Patriots +10.5 font size. I like that for most of the size. Legs add back

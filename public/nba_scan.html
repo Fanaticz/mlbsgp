@@ -427,6 +427,13 @@
     .pc:has(> .p2) .ptail .pchev { grid-row:1; }
     .pc:has(> .p2) .pev { font-size:15px; padding:0; }
     .pc > .p2 { padding-right:104px; }
+    /* The card's header tighter (Max, 12-17, beside DraftKings' slip: "I feel like we can make player card a little
+       tighter now"): less padding, the title's line 20px high, the money line closer under the game, less between cards. */
+    .pc { padding:6px 10px; margin-top:9px; }
+    .pc .p1 .pwho > b { line-height:20px; }
+    .pc:has(> .p2) .ptail { height:20px; }
+    .pc:has(> .p2) .ptail .pslot:nth-child(1) { top:26px; bottom:6px; }
+    .pc .p2 { margin-top:2px; }
   }
   /* the phone's opened slip: the second row of buttons is a neutral outline, "I bet" filled so it stands out more than Discord */
   #rows .acts .a2 button { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
