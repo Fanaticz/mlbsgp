@@ -8,6 +8,9 @@ over-QK cases draw `<span class="mdone">✓</span>` (a small green disc) in plac
 at the right, how far over still in its title. A card with room keeps its bar and "$26 left". `utils/rows.css .mdone`.
 The green side stripe on a full card keyed on `.mbar.full`; it now keys on `.mdone` (`best.html`, `nba_scan.html`).
 Every page that draws `moneyText` gets it: Compare and every book tab.
+Then (Max, 12-17, phone screenshots: "Make it [the] check mark but a like bolder and bigger"): the green disc became
+the plain check, as on a flagged card, drawn as a 22px SVG with a thick stroke so it reads bigger and bolder than the
+flag's check (`.mdone svg`).
 
 **Checked:** `node scripts/flag_carry_check.js`, `node scripts/bets_first_draw_check.js`,
 `node scripts/game_card_check.js` (PASS); `moneyText` drawn in Chromium at phone width with rows.css (left, full,

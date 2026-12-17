@@ -337,8 +337,9 @@ function moneyText(on, cap, togo, o) {
   if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
   // Over his QK $ and full read the same: a green check in place of the bar, and "In for max" (Max, 12-15: "I don't
   // like the red bar", then "Rather just say In for Max in green vs grey bar"; 12-17: "When the bar is full, do a check
-  // instead of show the bar"). How far over is in the title. .mdone is also what puts the green stripe on the card.
-  const done = `<span class="mdone" title="In for max">✓</span>`;
+  // instead of show the bar", then "Make it [the] check mark but a like bolder and bigger": the plain
+  // check, not a disc). How far over is in the title. .mdone is also what puts the green stripe on the card.
+  const done = `<span class="mdone" title="In for max"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span>`;
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(done, `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
   if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);
   if (o.line || cap > 0) return row(done, `${pin} / ${his}${max}`, ["pgo", "In for max"]);

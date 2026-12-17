@@ -114,8 +114,8 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
 .mbar.over i { background:var(--muted); }   /* over the QK $: grey, not red (Max, 12-15: "I don't like the red bar") */
 .mbar u { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--panel, #1e2430); }
 /* In for max: a green check where the bar was (Max, 12-17: "When the bar is full, do a check instead of show the bar"). */
-.mrow .mdone { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%;
-  background:var(--pos); color:#0b0f14; font-size:12px; font-weight:800; line-height:1; }
+.mrow .mdone { flex:0 0 auto; display:inline-flex; width:22px; height:22px; color:var(--pos); }
+.mrow .mdone svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }   /* the plain check, bolder and bigger (Max, 12-17) */
 .mrow.mnone { color:var(--muted); opacity:.8; }
 .mrow .mno { font-size:.88em; font-weight:600; letter-spacing:.02em; padding:0 7px; line-height:17px; border:1px dashed var(--line); border-radius:9px; }
 /* Flagged "I bet", Pikkit's dollars not in yet: a small green check, no words (Max, 12-15: "Just a small little check"). */
