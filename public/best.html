@@ -928,7 +928,7 @@ function ticketOf(c) {
     priced: !best ? "No price yet" : old ? `<span class="stale">Priced ${when} · stale: rescan before betting</span>` : `Priced ${when} · goes stale at ${STALE_MS / 60000}m`,
     rescan: reBtn(c, "Rescan"), primary: a.primary, primaryForm: a.form, ibet: a.ibet, dc: a.dc, msg: msgOf(k, c), mine: mineOf(c),
     trend: slipTrend(c, p, best ? best.x : 0, best && best.ev != null ? best.ev : NaN),   // (which way its fair is moving: utils/slipview.js)
-    r: "", legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
+    r: slipRs(c), legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {
   const el = document.getElementById("ticket");

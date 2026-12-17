@@ -206,11 +206,22 @@ function venueList(o) {
   }).join("") + `</div>${msg}`;
 }
 
+// The r's the slip's fair value was built with, beside "Legs" in the open slip (Max, 12-17: "Add the correlation Rs when
+// you click into a bet"; the same day he had them taken off the rows: "Remove the rs. I don't need them", so they are
+// in the open slip only). One r for two legs; each pair's for three or more (c.rs, else c.pair_rs), else the one c.r.
+// None on a slip priced without one (a nested slip, a saved bet not priced).
+function slipRs(c) {
+  const rs = [c && c.rs, c && c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (c && Number.isFinite(c.r) ? [c.r] : []);
+  if (!rs.length) return "";
+  const tip = rs.length > 1 ? "The correlation of each pair of legs the fair value was built with" : "The correlation of the two legs the fair value was built with";
+  return `<span class="tkr" title="${tip}">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>`;
+}
+
 // The ticket of the slip picked (a PC; Max, 12-8: "Right (sticky, ~440px): the ticket for the selected slip, top to
 // bottom: slip name + player/game, four stats (fair, Novig, EV, stake), priced age + Rescan, 'Open on Novig at <price> ·
 // <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
-// is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues (every book's, the slip's own
+// is in it), ibet, dc, msg, mine, form, r (slipRs: the legs' r's, html), legs, more (makers, Kalshi's words), venues (every book's, the slip's own
 // among them: "Venues" on every tab and Compare, Max 12-10), pikkit, trend (slipTrend's: which way the fair is moving) }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;

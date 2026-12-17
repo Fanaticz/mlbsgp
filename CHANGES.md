@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-17 session (the legs' r's back in the open slip)
+
+(Max, 12-17: "Add the correlation Rs when you click into a bet". Earlier the same day he had them taken off: "Remove
+the rs. I don't need them", of the rows.)
+
+- **The r's beside "Legs" in the open slip** (the PC's ticket and the phone's pop-up), on every book tab and Compare:
+  "r +0.31" for two legs, each pair's for three or more ("r +0.87 +0.29 +0.45"), as before 12-17. One helper for both
+  pages, `utils/slipview.js slipRs` (c.rs, else c.pair_rs, else c.r); `nba_scan.html ticketOf` and `best.html ticketOf`
+  pass it as the ticket's `r`. Compare's ticket showed only the smallest r before; it now shows each pair's too.
+- The rows still show no r. My bets already says a bet's r under it (unchanged).
+
+**Checked:** `compare_file_bet_check`, `feed_view_check`, `stay_drop_check`, `game_card_check`, `nfl_compare_e2e`,
+`kalshi_file_bet_check`, `novig_bet_slip_check`, `swap_bets_check`: pass. In Chromium (a phone, made-up rows): a
+two-leg slip's pop-up reads "Legs r +0.31", a three-leg one "r +0.87 +0.29 +0.45"; no r on the rows; no page error.
+
+**Not checked:** on a real phone, or Compare's ticket by eye.
+
 ## 2026-12-17 session (a card's header EV is its first slip's)
 
 (Max, 12-17, a screenshot of the Novig NBA tab with a pass running, 349 of 529: Daniel Gafford's card listed 8+ REB ·

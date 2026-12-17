@@ -1436,7 +1436,8 @@ function slipCells(c, o) {
   // under the bet, as on Compare: one r for two legs, each pair's for three. None on a slip priced
   // without one (a nested slip, a saved bet not priced).
   const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
-  // (the legs' r is not shown on a row or in the open slip since 12-17: Max, "Remove the rs. I don't need them")
+  // (the legs' r is not shown on a row since 12-17: Max, "Remove the rs. I don't need them"; it is in the open slip,
+  // beside "Legs": Max, 12-17, "Add the correlation Rs when you click into a bet", utils/slipview.js slipRs)
   const rTag = "";
   // How many makers answered the slip's request for quote (Max, 12-4: "should we add" makers per combo): Kalshi's
   // and Polymarket's answers name each maker; ProphetX's don't, so its count is offers. One, in amber: the price is
@@ -2330,7 +2331,6 @@ function detail(c, t) {
 let SEL = null, TKHTML = "";
 function ticketOf(t) {
   const c = t.c, k = rk(c), play = !t.lo && playable(c), qk = c.qk > 0;
-  const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
   const sport = String(BOARD[c.board || LEAGUE] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const g = growTag(c);
   return ticketHtml({
@@ -2344,7 +2344,7 @@ function ticketOf(t) {
     priced: stale(c) ? `<span class="stale">Priced ${agoOf(c)} · stale: rescan before betting</span>` : `Priced ${agoOf(c)} · goes stale at ${STALE_MS / 60000}m`,
     rescan: t.re ? t.re.replace(/>↻<\/button>$/, `>${BUSY.has(k) ? "Pricing…" : "Rescan"}</button>`) : "",
     primary: t.primary, primaryForm: t.pm, ibet: t.ibet, dc: t.dc, msg: t.msg, mine: t.inn, form: betsForm(c),
-    r: "",   // (not shown since 12-17)
+    r: slipRs(c),   // (the legs' r's beside "Legs": in the open slip only, not on the rows; utils/slipview.js)
     trend: slipTrend(c, fairP(c), c.slip_x > 1 ? c.slip_x : 0, c.ev),   // (which way its fair is moving: utils/slipview.js)
     legs: legsOf(c), more: mkList(c) + kalTechOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
