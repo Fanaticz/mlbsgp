@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-16 session (the tabs at the bottom of a phone)
+
+Max, 12-16, a screenshot of the Novig tab on his iPhone: "Idk if you can tell but the top is fuzzy because of the
+iPhone island thing. Can we move it down some. Or should we maybe move the buttons to the bottom??" The top has been
+in the way twice before (12-4 "Move this down a smidge", 12-9 "Sometimes I'm not able to go to the top"), so: the bottom.
+
+- **The tab row is fixed to the foot of the screen on a phone** (`public/index.html`: `.sport-bar` under
+  `max-width:760px`, `fitFrame`, `toggleMenu`). The same row of tabs, a thumb's reach away. The open tab's frame runs
+  from the top of the page down to it, so the board's own first line is what sits under the clock. The ☰ menu opens
+  upward from the row. In the saved app on an iPhone (`html.ios-app`, `navigator.standalone`) the row has 20px under
+  it, clear of the Home bar. A PC is as before: the row at the top.
+
+**Checked:** the app at phone size in Chromium off a made-up slate: the row at the bottom (801 to 844 of 844), the
+frame from 0 to 801, the page not scrolling, the ☰ menu above the row. `node scripts/page_top_check.js`,
+`node scripts/push_alerts_check.js`: pass.
+
+**Not checked:** a real iPhone. Whether the saved app's page already stops above the Home bar is not known here: if
+it does, the row sits 20px higher than it needs to; if the row is too low or too high there, the number is
+`html.ios-app .sport-bar`'s padding.
+
 ## 2026-12-16 session (darker pages, the slip as a pop-up, team logos, GTD beside the name)
 
 Max, 12-16, with screenshots and a recording of another site (Statloom): "Any design you like form this we can steal??",
