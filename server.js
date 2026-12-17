@@ -6586,7 +6586,7 @@ function nvPkDayLog(rows, bets) {
   const tz = 'America/Chicago', day = t => new Date(t).toLocaleDateString('en-CA', { timeZone: tz });
   const want = [day(Date.now() - 86400000), day(Date.now())];
   const keys = rows[0] ? Object.keys(rows[0]).filter(k => /time|date|_at$|settle|placed|created/i.test(k)) : [];
-  if (keys.length && !nvPkDayLog.said) { nvPkDayLog.said = 1; console.log('[pikkit] a bet row\'s time fields: ' + keys.map(k => k + '=' + String(rows[0][k]).slice(0, 30)).join(', ')); }
+  if (rows[0] && !nvPkDayLog.said) { nvPkDayLog.said = 1; console.log('[pikkit] a bet row\'s fields: ' + Object.keys(rows[0]).join(', ') + (keys.length ? ' · times: ' + keys.map(k => k + '=' + String(rows[0][k]).slice(0, 30)).join(', ') : '')); }
   const tally = (list, dayOf) => { const o = {}; for (const b of list) { const d = dayOf(b); if (!want.includes(d) || !(b.stake > 0)) continue; const k = d + ' ' + (b.book || '?'), t = o[k] = o[k] || { n: 0, w: 0, l: 0, pnl: 0, open: 0 };
     t.n++; if (b.res === 'won') t.w++; else if (b.res === 'lost') t.l++; else if (!b.res) t.open++; t.pnl += Number(b.pnl) || 0; } return o; };
   const fmt = o => Object.keys(o).sort().map(k => k + ' ' + o[k].n + ' (' + o[k].w + '-' + o[k].l + (o[k].open ? ', ' + o[k].open + ' open' : '') + ', ' + (o[k].pnl >= 0 ? '+' : '') + o[k].pnl.toFixed(2) + ')').join('; ') || 'none';
@@ -6595,6 +6595,15 @@ function nvPkDayLog(rows, bets) {
   console.log('[pikkit] day by Pikkit\'s id time: ' + fmt(tally(bets, b => day(b.at))));
   if (bets.some(pkAt)) console.log('[pikkit] day by Pikkit\'s placed time: ' + fmt(tally(bets, b => { const t = pkAt(b); return t ? day(typeof t === 'number' && t < 1e12 ? t * 1000 : t) : ''; })));
   const mine = Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).concat(Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]));
+  // Kalshi's bets, one by one: Pikkit's against Bet history's, matched by dollars in and price; those left over named.
+  { const pk = bets.filter(b => b.book === 'kalshi' && want.includes(day(b.at)) && b.stake > 0), us = mine.filter(b => b.book === 'kalshi' && b.stake > 0 && Math.abs(b.at - Date.now()) < 4 * 86400000), used = new Set(), left = [];
+    for (const b of pk.sort((a, c) => a.at - c.at)) {
+      let best = null, bd = Infinity;
+      for (const o of us) { if (used.has(o.id) || Math.abs(o.stake - b.stake) > Math.max(0.05, 0.015 * b.stake) || (b.x && o.x && Math.abs(o.x / b.x - 1) > 0.04)) continue; const d = Math.abs(o.at - b.at); if (d < bd) { bd = d; best = o; } }
+      if (best) { used.add(best.id); if (day(best.at) !== day(b.at)) left.push('dated ' + day(best.at) + ' here, ' + day(b.at) + ' on Pikkit (' + (best.via || '') + '): $' + b.stake + ' x' + b.x + ' ' + (b.res || 'open') + ' ' + String(b.label).slice(0, 50)); }
+      else left.push('Pikkit only: ' + day(b.at) + ' $' + b.stake + ' x' + b.x + ' ' + (b.res || 'open') + ' ' + (b.pnl || 0) + ' legs ' + (b.legs || []).length + (b.sgp ? ' sgp' : '') + ' ' + String(b.label).slice(0, 60)); }
+    for (const o of us.filter(o => !used.has(o.id) && want.includes(day(o.at)))) left.push('Bet history only: ' + day(o.at) + ' $' + o.stake + ' x' + o.x + ' ' + (o.res || 'open') + ' ' + (o.pnl || 0) + ' ' + (o.via || '') + (o.outside ? ' outside ' + o.outside : '') + ' ' + String(o.label || o.ticker || '').slice(0, 60));
+    console.log('[pikkit] Kalshi bets, Pikkit ' + pk.length + ' against Bet history: ' + (left.join(' | ') || 'all matched')); }
   console.log('[pikkit] day on Bet history: ' + fmt(tally(mine, b => day(b.at))) + ' · Kalshi history combos (dated when settled): ' + fmt(tally(mine.filter(b => b.via === 'history' || (b.src === 'kalshi' && b.outside)), b => day(b.at))));
 }
 async function nvPikkitSync() {
