@@ -32,6 +32,7 @@ site's file; 128 bigfav rows. `scan.line_r` on the site's file (bigfav gives fav
 `nfl_versus_check`, `nfl_q1_check`, `scanner_main_check`, `px_builds_check`, `scope_check`, `nfl_compare_e2e`,
 `py_compile` of every script: pass. **Not checked:** a live pass with the new rows (they arrive with the daily run);
 no check's made-up slate has a 7.5-point favourite, so the bigfav path was tried by hand only.
+
 ## 2026-12-17 session (which way a fair value is moving: on a slip's page, its legs, and Live FVs)
 
 (Max, 12-16, with a slip's page: "Do you think we should show a trend of what the FV is doing? Like if it's going up or
