@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-17 session (ProphetX: no Novig price beside it)
+
+Max, 12-17, on the fix below ("for each slip ProphetX priced, the scan also asked Novig's price to show beside it"):
+"why? we have the live feed of FV pricing. I dont care about NV or kalshi SGP price".
+
+- `scan_prophetx.main`: no Novig price is asked on a ProphetX pass at all; the Novig thread from the entry below is gone.
+  `_novig_price` is gone. A ProphetX worker goes straight from one slip to the next.
+- `scan_prophetx.requote` (↻, Fetch): no Novig price either, and no carried one (`scan.carried` no longer called).
+- `scan_prophetx.finish`: drops a `novig_x` / `novig_ev` an old row carried, so no stale Novig price stays on a row.
+  The book tabs' "other venues" can still show Novig's price off Novig's own board's scan of the same legs (no ask).
+- The fair value is unchanged: it never came from Novig's parlay price.
+- `scripts/requote_price_only_check.py`: on ProphetX it now checks the row has no Novig price.
+
+**Checked:** `python3 scripts/scanner_main_check.py`, `python3 scripts/requote_price_only_check.py`,
+`python3 scripts/px_pace_check.py`, `python3 scripts/px_builds_check.py`, `python3 scripts/px_event_check.py`,
+`node scripts/px_pass_log_check.js`, `python3 scripts/scope_check.py`, `py_compile`. **Not checked:** a live pass;
+the `[prophetx] pass` log line's `times` and `asked` will say how fast passes now go.
+Kalshi's and Polymarket's passes still ask Novig's price on their own thread; not changed here.
+
 ## 2026-12-17 session (ProphetX finding almost no plays)
 
 Max, 12-17, a picture of the ProphetX All tab (NFL scanning 83/3191, 5 at +3% or better): "ProphetX is finding almost

@@ -101,8 +101,11 @@ def check(book, run, price_key, x_of):
     ok(abs(got["slip_x"] - x) < 1e-9 and abs(got["ev"] - (sgp.prob(sgp.american(c0["j"])) if book != "polymarket" and book != "prophetx" else c0["j"]) * x + 1) < 1e-9
        and got["at"] >= t and got["wager"] == got["qk"] * 250,
        f"{book}: the new price, EV, stake and at ({x:.3f}x, {got['ev']:+.1%})")
-    ok(got["novig_x"] == 4.2 and abs(got["novig_ev"] - (c0["j"] * 4.2 - 1)) < 1e-12,
-       f"{book}: Novig's price the row carries is kept, its EV at the row's fair value ({got['novig_ev']:+.1%})")
+    if book == "prophetx":   # no Novig price on a ProphetX row since 12-17 (Max: "I dont care about NV or kalshi SGP price")
+        ok("novig_x" not in got and "novig_ev" not in got, f"{book}: no Novig price on the row, an old one dropped")
+    else:
+        ok(got["novig_x"] == 4.2 and abs(got["novig_ev"] - (c0["j"] * 4.2 - 1)) < 1e-12,
+           f"{book}: Novig's price the row carries is kept, its EV at the row's fair value ({got['novig_ev']:+.1%})")
     ok(got["legs"][0]["read_at"] == c0["legs"][0]["read_at"] and got["legs"][1]["read_at"] == at and got["fv_at"] == c0["fv_at"],
        f"{book}: the stamped leg keeps its read_at, the other is given the row's old at (not the ↻'s), fv_at kept")
     return c0

@@ -72,7 +72,6 @@ not in ProphetX's published API: it can change or be refused without notice.
 """
 import argparse
 import calendar
-import itertools
 import json
 import math
 import os
@@ -217,8 +216,6 @@ def slip_x(raw, fee=None):
     p = 1 / raw
     return 1 / min(0.999, p * (1 + (fee_rate(p) if fee is None else fee)))
 
-def _novig_price(c):
-    return kal.novig_price(c)   # (paced by novig.parlay: a 10 burst, then 1 a second, for every script on the server)
 
 # NFL (Max, 12-3: add NFL to ProphetX). Read off prophetx.co's public market data (no key): the props the
 # Kalshi and Polymarket NFL boards read, and the game lines. A row is put in the shape scan_kalshi reads
@@ -1625,11 +1622,7 @@ def requote(a):
     if not got:
         return out({"error": f"ProphetX: {why}"})
     finish(c, got, a)
-    if only:
-        scan.carried(c, a.kelly)   # Novig's price the row carries, not asked again
-    elif c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
-        kal.novig_price(c)
-    out(c)
+    out(c)   # (no Novig price beside it since 12-17: Max, "I dont care about NV or kalshi SGP price")
 
 
 STAKE = 500.0   # dollars a slip's price is filled for, from the best offer down (Max, 12-8: "For Px, switch liquidity to $500"; it was $100)
@@ -1706,6 +1699,8 @@ def finish(c, got, a):
     p = c["j"]
     b = dec - 1
     qk = max(0.0, (p * b - (1 - p)) / b) * a.kelly * 100
+    c.pop("novig_x", None)   # (no Novig price on a ProphetX row since 12-17; a row priced again drops an old one)
+    c.pop("novig_ev", None)
     c.update(fair=sgp.american(p), fair_x=1 / p, quote=q, raw_x=raw, slip_x=dec, slip=sgp.american(q), top=top, room=room,
              ev=p * dec - 1, qk=qk, wager=qk * a.unit, at=time.time())
     # Each offer, best first, as what $1 pays at it after the fee, with the dollars it takes (Max, 12-4: "I don't see
@@ -2188,42 +2183,10 @@ def main():
         print(f"{len(cands)} slips, {sum(1 for c in cands if c['rough'])} rough")
         return
     rows, refused, stop, again = [], [0], threading.Event(), []
-    # Novig's price beside ProphetX's, on a thread of its own, as on the Kalshi passes since 12-1 (12-17, Max: "ProphetX
-    # is finding almost no plays"). It was asked inside each of the 8 workers, after ProphetX's answer: Novig's keyless
-    # quote is one a second for the whole server (novig.gate), shared with the Novig Auto-scan running beside it, so a
-    # worker with a price in hand sat in that queue for seconds before it asked ProphetX its next slip. Every pass priced
-    # about one slip in 6 s (NBA 124 in its 10 minutes, NFL 127 of 2,997 in 15, NHL 72 of 755), whatever its time box.
-    # The row now goes out at once and Novig's price follows as a "novig" event (server.js puts it on the row); the best
-    # row waiting is asked first, a lost quote goes back in the queue, and the pass ends at most NV_TAIL_S after
-    # ProphetX's last answer (a row Novig had not got to shows none; its ↻ asks).
-    import queue as pyqueue
-    NV_TAIL_S, NV_TRIES = 60, 3
-    nv_q, nv_stop, nv_n = pyqueue.PriorityQueue(), [None], itertools.count()
-    NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "seconds": 0.0}
-
-    def nv_put(c, tries=0):
-        NV["wanted"] += 0 if tries else 1
-        nv_q.put((-c["ev"], next(nv_n), tries, c))
-
-    def novig_loop():
-        while True:
-            _, _, tries, c = nv_q.get()
-            if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
-                return
-            got, t_ = {"legs": c["legs"], "j": c["j"]}, time.time()
-            how = _novig_price(got)
-            NV["asked"] += 1
-            NV["seconds"] += time.time() - t_
-            if how == "lost" and tries + 1 < NV_TRIES:
-                nv_put(c, tries + 1)
-            else:
-                NV[how] += 1
-            if got.get("novig_x"):
-                c["novig_x"], c["novig_ev"] = got["novig_x"], got["novig_ev"]
-                with _LOCK:
-                    emit({"type": "novig", "key": c["key"], "set": {"novig_x": got["novig_x"], "novig_ev": got["novig_ev"]}})
-    nv_thread = threading.Thread(target=novig_loop, daemon=True)
-    nv_thread.start()
+    # No Novig price beside ProphetX's (Max, 12-17: "we have the live feed of FV pricing. I dont care about NV or kalshi
+    # SGP price"). It was asked for every slip ProphetX priced, out of Novig's one quote a second for the whole server
+    # (novig.gate, shared with the Novig Auto-scan), and each worker waited its turn before asking ProphetX its next slip:
+    # every pass priced about one slip in 6 s (NBA 124 in its 10 minutes, NFL 127 of 2,997 in 15, NHL 72 of 755).
     pace_load()   # the last pass's gap and any 429 hold still running (12-13)
     _PACE["ok"] = max(_PACE["ok"], time.time())
 
@@ -2250,11 +2213,6 @@ def main():
             with _LOCK:
                 rows.append(c)
                 emit(dict(c, type="row"))
-            # Novig's price for the same legs, on the row (Max, 12-2: always show Novig, those scans are free): one
-            # keyless quote, where Novig lists every leg on the same line, asked on the Novig thread (above). Not a
-            # combined-stat slip: Novig won't combine those.
-            if c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
-                nv_put(c)
         else:
             with _LOCK:
                 emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
@@ -2270,10 +2228,6 @@ def main():
         for c in again:
             emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": "refused"})
     _pace_save()
-    nv_stop[0] = time.time() + NV_TAIL_S
-    nv_q.put((float("inf"), next(nv_n), 0, None))   # after every row still waiting
-    nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60 s timeout)
-    NV.update(seconds=round(NV["seconds"]), left=max(0, NV["wanted"] - NV["priced"] - NV["refused"] - NV["lost"]))
     if stop.is_set() and not rows:
         # Its own line on stderr: server.js shows the last one as the board's error.
         raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
@@ -2283,7 +2237,7 @@ def main():
         print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
     nba_builds.save_ev("prophetx", rows, sport)   # what each priced slip paid, for the next pass's order
     emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "at": time.time(),
-          "novig": NV, "times": dict(TIMES, turn_s=round(TIMES["turn_s"]), quote_s=round(TIMES["quote_s"]), gap=round(_PACE["gap"], 2))})
+          "times": dict(TIMES, turn_s=round(TIMES["turn_s"]), quote_s=round(TIMES["quote_s"]), gap=round(_PACE["gap"], 2))})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:
