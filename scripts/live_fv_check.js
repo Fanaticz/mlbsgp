@@ -75,6 +75,22 @@ async function get(p, url, keys = true) {
     ok([401, 403, 423].includes(rk.s), `1b. a wrong read key is turned away (${rk.s})`);
     rk = await byKey('/api/nba/pair-fv?sport=nfl&a=x&b=y', READKEY);
     ok([401, 403, 423].includes(rk.s), `1c. the read key does not open the pick-two pricer (${rk.s})`);
+    // the Novig boards' slips for the promo finder (/api/nba/novig-slips): the read key or both passcodes, one game's by its teams
+    rk = await byKey('/api/nba/novig-slips?sport=nfl', READKEY);
+    const sl = (rk.j && rk.j.slips) || [];
+    const s1 = sl.find(z => z.label === 'U4.5 REC · U50.5 YDS');
+    ok(rk.s === 200 && sl.length === 2 && s1 && s1.j > 0 && s1.j < 1 && s1.x === 2.9 && s1.r === 0.8 && s1.game === 'BAL @ PIT' &&
+       s1.legs.length === 2 && s1.legs[0].id === U(1) && s1.legs[0].who === 'Isaiah Likely' && s1.legs[0].key === KEY && s1.legs[0].side === 'under',
+       `1d. the read key reads the Novig slips: two-leg rows with ids, j, r and price (${rk.s}, ${sl.length} slips)`);
+    rk = await byKey('/api/nba/novig-slips?sport=nfl&game=SF @ LAC', READKEY);
+    ok(rk.s === 200 && rk.j.slips.length === 0, '1e. another game asked for: none of these');
+    rk = await byKey('/api/nba/novig-slips?sport=nfl&game=pit', READKEY);
+    ok(rk.s === 200 && rk.j.slips.length === 2, '1f. the game by one team\'s code');
+    rk = await byKey('/api/nba/novig-slips?sport=nfl', READKEY + 'x');
+    r = await get(srv, '/api/nba/novig-slips?sport=nfl', false);
+    ok([401, 403, 423].includes(rk.s) && [401, 403, 423].includes(r.s), `1g. a wrong read key and the scanner passcode alone are turned away (${rk.s}, ${r.s})`);
+    r = await get(srv, '/api/nba/novig-slips?sport=nfl');
+    ok(r.s === 200 && r.j.slips.length === 2, '1h. both passcodes read it too');
     let x = null;
     for (let i = 0; i < 40 && !(x && x.live); i++) {
       await sleep(250);

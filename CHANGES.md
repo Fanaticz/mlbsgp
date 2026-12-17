@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-17 session (the promo finder: a simple Novig slip for a promo token, run from Claude)
+
+(Max, 12-17: "novig just added promos. want to make a project to help me find plays for it. they plays can't be as
+crazy as our normal plays because want 25 people to get them for $10 each. so these will have to be pretty simple
+plays ... want to be able to just sent a screenshot of promo and the project find a play on novig for it"; on his
+example slips, SF moneyline + Over 50.5 and LAC moneyline + Omarion Hampton anytime TD: "i was just giving you an
+example of plays"; "i want the scribt to live in claude and i tell it when to run. out of the app")
+
+What the Parlay+ token does was read off his two slips: it takes Novig's parlay fee off. 2.27x became 2.38x (a 0.420
+quote: 1 / 0.42 = 2.381) and 8.18x became 9.17x (a 0.109 quote: 1 / 0.109 = 9.174), both to the cent.
+
+- `.claude/skills/novig-promo/promo.py` (new): run by a Claude session, never by the server. It reads the app's own
+  Novig slips for a league, keeps the simple ones (two legs, the promo's game, no quarter / half / attempts leg, every
+  leg 25% to 80% and read live off two exchanges or more), asks Novig for each one's price now and prints those that
+  are +EV with the promo on: `--kind nofee` (the token: pays 1 / quote) or `--kind boost --boost N`. Each row has the
+  dollars a person at $10 and for 25 people, and the lowest payout still worth taking. It models nothing: every fair
+  value and r is the app's.
+- `.claude/skills/novig-promo/SKILL.md` (new): the project's standing instructions (read the promo off the
+  screenshot, run once, one pick, a message for the group).
+- `server.js` `nvNovigSlips`, `GET /api/nba/novig-slips?sport=&game=` (new): the Novig boards' slips whose games have
+  not started, each at its legs' newest reads (`nvLegFresh`), with Novig's outcome ids, j, r and the last price. The
+  read key (`PAPER_READ_KEY`) or both passcodes, as Live FVs. A read: nothing is asked, bet or stored.
+- `scripts/novig_promo_check.py` (new), `scripts/live_fv_check.js` (1d to 1h: the new route), `CLAUDE.md`, `TESTING.md`.
+
+**Checked:** `python3 scripts/novig_promo_check.py` (ALL NOVIG PROMO CHECKS PASS: the token's payout against Max's two
+slips, the filters, the EV and dollars, a boost with a price floor), `node scripts/live_fv_check.js` (ALL LIVE FV CHECKS
+PASS: the route behind the read key, by game), `py_compile`, `python3 scripts/scope_check.py`.
+**Not checked:** a live run. The route is not on the deployed app until this is on `main`, so `promo.py` has not read
+real slips or asked Novig a real price end to end. A profit boost's payout formula is assumed (no slip of one seen).
+Whether Novig's price holds through 25 orders is not known. A slip the app's builds do not ask (a moneyline with the
+game total) is not priced.
+
 ## 2026-12-17 session (the wide scan: every leg at the app's fair value, none off Novig's own line)
 
 (Max, 12-17: "can you tell the scanner to use the app vs just using the lines on novig")

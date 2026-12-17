@@ -3052,6 +3052,42 @@ app.get('/api/nba/pair-fv', (req, res) => {
   try { nvPairFv(req.query, out => res.status(out.error ? 400 : 200).json(out), nvUnitOf(kc.acct)); }
   catch (e) { console.log('[pair-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
+// GET /api/nba/novig-slips?sport=nfl&game=SF: the Novig boards' slips of a sport whose games have not started, each at its
+// legs' newest reads (nvLegFresh): its legs (Novig's outcome ids), joint fair chance j, r, the price it was last asked
+// at and when. For the promo finder (.claude/skills/novig-promo/promo.py; Max, 12-17: "novig just added promos. want to
+// make a project to help me find plays for it"), which asks Novig for today's price itself. The read key reads it, as
+// Live FVs, or both passcodes. A read: no quote is asked, nothing is bet, nothing is stored.
+function nvNovigSlips(sport, game) {
+  const now = Date.now(), out = [], want = String(game || '').toUpperCase().split(/[^A-Z0-9]+/).filter(t => t && t !== 'AT' && t !== 'VS');
+  for (const it of nvLegItems(now)) {
+    if (it.sport !== sport || it.wide || it.book !== 'novig' || !it.row || !Array.isArray(it.row.legs) || it.row.legs.length < 2) continue;
+    const row = nvLegFresh(it.league, it.row), j = Number(row.j);
+    if (!(j > 0 && j < 1)) continue;
+    const g = typeof row.game === 'string' && / @ /.test(row.game) ? row.game : / @ /.test(String(row.player || '')) ? String(row.player) : '';
+    const hay = (g + ' ' + String(row.team || '')).toUpperCase().split(/[^A-Z0-9]+/);
+    if (want.length && !want.some(t => hay.includes(t))) continue;
+    out.push({ board: it.league, label: String(row.label || ''), game: g, team: String(row.team || ''), starts: Number(row.starts) || 0,
+               kind: row.build || row.kind || '', r: Number.isFinite(Number(row.r)) ? Number(row.r) : null, j,
+               x: Number(row.slip_x) || null, ev: Number.isFinite(Number(row.ev)) ? Number(row.ev) : null, at: Number(row.at) || null,
+               legs: row.legs.map((L, i) => { const k = L.from == null ? LEG_FAIR.legKey(sport, L, row, i) : null;
+                 return { id: L.id || null, key: k, side: k ? LEG_FAIR.keySide(k, L) : (L.side || null), who: LEG_FAIR.legPlayer(L, row, i) || '',
+                          text: String(L.text || ''), stat: String(L.stat || ''), line: Number(L.line), p: Number(L.p) }; }) });
+  }
+  return { now: now / 1000, sport, slips: out };
+}
+app.get('/api/nba/novig-slips', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const rk = req.get('x-paper-key');
+  if (!(PAPER_READ_KEY.length >= 16 && rk && nvSame(rk, PAPER_READ_KEY))) {
+    const sc = nvCheck(req, 'scan');
+    if (!sc.ok) return nvDeny(res, sc);
+    const kc = nvCheck(req, 'kalshi');
+    if (!kc.ok) return nvDeny(res, kc);
+  }
+  const sport = NV_LIVEFV_SPORTS.includes(req.query.sport) ? req.query.sport : 'nba';
+  try { res.json(nvNovigSlips(sport, req.query.game)); } catch (e) { console.log('[novig-slips] ' + e.message); res.status(500).json({ error: e.message }); }
+});
 // Each book's pass on Compare: the run in its slot, if it is one of this sport's.
 function nvBestRuns(sp, wide) {
   return { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),

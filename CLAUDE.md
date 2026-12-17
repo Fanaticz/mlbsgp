@@ -43,6 +43,7 @@ Fair value is the same idea everywhere:
 | `.claude/skills/nba-sgp-fv/wide.py` | The wide scan: on Novig, any two teammates' legs (NBA, NFL, NHL) or any two of a college basketball game's lines, less what the app's builds ask; a play is where Novig's own r sits far from the real one. Run from outside the server (a Claude session, its own IP and Novig budget), never by it. Reads the app's Live FVs with the read key. |
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/novig-wide-scan/SKILL.md` | The second scanner's standing instructions (what a run does, how it reports). The scanner project only says "run the novig-wide-scan skill", so they are changed here. |
+| `.claude/skills/novig-promo/` | The promo finder (`promo.py`, `SKILL.md`): a simple Novig slip for a promo token (Parlay+: the parlay fee taken off; a profit boost), off the app's own Novig slips (`GET /api/nba/novig-slips`, `server.js nvNovigSlips`, the read key). Run from a Claude session when Max sends a promo, never by the server. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
 | `pushAlerts.js`, `public/sw.js`, `public/utils/push.js` | Phone alerts (Web Push): each phone's own Min EV, books and sports; a new slip over it is pushed once. The bell in the tab bar, the owner's only; the site installs to a Home Screen (`public/manifest.webmanifest`). |
@@ -131,7 +132,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `PX_QUOTE_GAP_S` (0.25): the least time between two ProphetX quote asks, all workers; a 429 doubles it (to 6 s) and answers ease it back; it and a 429's hold carry to the next pass (`px_quote_pace.json`). `PX_GIVE_UP_S` (240): a ProphetX pass stops after this long with nothing but 429s. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
 - `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history`,
-  `/api/slips/history` and `/api/nba/live-fv` (12-17, for the wide scan) with no passcode, and nothing else.
+  `/api/slips/history`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
   pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under two thirds of the budget (40 of
@@ -197,6 +198,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | The wide scan (`.claude/skills/nba-sgp-fv/wide.py`) | `python3 scripts/wide_scan_check.py` |
+| The promo finder (`.claude/skills/novig-promo/promo.py`; `server.js nvNovigSlips`, `/api/nba/novig-slips`) | `python3 scripts/novig_promo_check.py`, `node scripts/live_fv_check.js` |
 | The Live FVs tab (`server.js nvLiveFv`, `/api/nba/live-fv`, `public/live_fv.html`; `leg_fv.json` "books": `leg_refresh.book_list`) | `node scripts/live_fv_check.js`, `python3 scripts/leg_refresh_check.py` |
 | Live FVs' Pick 2: two legs' joint fair (`legFair.pairR`, `server.js nvPairFv`, `/api/nba/pair-fv`, `live_fv.html pairDraw`) | `node scripts/pair_fv_check.js` |
 | Which way a fair value is moving (`legTrail.js`, `server.js nvTrend`, `nvLegTrend`, `nvTrailTick`; `utils/slipview.js slipTrend`, `legTrend`; Live FVs' breakdown) | `node scripts/fv_trend_check.js` (about half a minute), `node scripts/leg_fair_e2e.js` |
