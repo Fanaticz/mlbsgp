@@ -191,7 +191,7 @@ function venueList(o) {
 // among them: "Venues" on every tab and Compare, Max 12-10), pikkit }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
-  return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${t.whoHtml || esc(t.who)}</div>` +
+  return `<div class="tk"><div class="tkl">Selected slip${window.KALT && KALT.small ? KALT.small() : ""}</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${t.whoHtml || esc(t.who)}</div>` +
     `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
@@ -285,7 +285,6 @@ function sheetDraw(html, wire) {
   el.innerHTML = html; SHEET.html = html;
   const pop = el.querySelector(".shpop"); if (pop) pop.scrollTop = top;
   el.querySelectorAll("[data-shback]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetClose(); });
-  el.querySelectorAll("[data-kalt]").forEach(b => b.onclick = e => { e.stopPropagation(); KALT.flip(); });   // the Wife button (utils/kalshialt.js)
   el.querySelectorAll("[data-shk]").forEach(b => b.onclick = e => { e.stopPropagation(); sheetOpen(b.dataset.shk); });
   wire(el);
 }

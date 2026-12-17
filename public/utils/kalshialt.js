@@ -6,22 +6,13 @@
 // owner's. It is off again at every load of the page, so a bet is never hers by a switch left on yesterday.
 (function () {
   const A = { name: "", id: "", on: false, change: null };
-  let asked = "", btn = null;
-  function draw() {
-    if (!A.name) { if (btn) btn.style.display = "none"; return; }
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.type = "button"; btn.id = "kaltBtn";
-      btn.onclick = A.flip;
-      (document.querySelector("header") || document.body).appendChild(btn);
-    }
-    btn.style.cssText = "display:inline-block;margin-top:6px;padding:6px 14px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer;" +
-      (A.on ? "background:#b4361f;color:#fff;border:1px solid #e0573d;" : "background:transparent;color:inherit;border:1px solid #556;");
-    btn.textContent = A.on ? A.name + ": ON · Kalshi bets go to " + A.name + "’s account" : A.name;
-    btn.title = A.on ? "On: a Bet on Kalshi is bought on " + A.name + "’s Kalshi account, at the slip’s whole QK $. Press to go back to your own."
-      : "Press to place Kalshi bets on " + A.name + "’s account. Scans, prices and positions stay your own.";
-  }
-  // The switch itself: the header's button and the slip page's (A.small) both press this.
+  let asked = "";
+  // No button in the page's header since 12-17 (Max: "Change wife to P2. And just move the button to when I open up
+  // a game slip"; it gave the Kalshi tabs' header a line the other tabs do not have, so their tops did not line up).
+  // The switch is in the slip alone: a phone's pop-up (its top bar) and a PC's Selected slip, both A.small. The
+  // name is the server's (KALSHI_WIFE_NAME, else "P2").
+  function draw() {}
+  // The switch itself: the slip's button (A.small) presses this, through the one listener at the foot.
   A.flip = () => { A.on = !A.on; draw(); if (A.change) A.change(); };
   // The same switch in a slip's own page on a phone, at the right of its Back bar (Max, 12-10: "Add wife button
   // here", circled beside Back): the page covers the header, so its button was out of reach while a slip was open.
@@ -39,8 +30,11 @@
     } catch (_) { asked = ""; }
     if (!A.name) A.on = false;
     draw();
+    if (A.name && A.change) A.change();   // the slip drawn again, with its button
   };
   // A Kalshi Bet press's headers.
   A.head = H => (A.on && A.id ? Object.assign({}, H, { "X-Kalshi-As": A.id }) : H);
+  // one listener for every such button, wherever a page draws it
+  document.addEventListener("click", e => { const b = e.target && e.target.closest && e.target.closest("[data-kalt]"); if (!b) return; e.stopPropagation(); A.flip(); });
   window.KALT = A;
 })();

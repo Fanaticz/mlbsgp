@@ -55,9 +55,9 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
     let port = 20000 + Math.floor(Math.random() * 20000), { call, up } = mk(port);
     srv = boot(dir, port, { KALSHI_WIFE_KEY_ID: 'WIFEKEY-5678', KALSHI_WIFE_PRIVATE_KEY: 'wife pem' });
     await up();
-    ok(/second account for the Bet button: Wife/.test(srv.out) && !srv.out.includes('wife pem') && !srv.out.includes('WIFEKEY-5678'), 'the server says at boot that there is one, and not its key');
+    ok(/second account for the Bet button: P2/.test(srv.out) && !srv.out.includes('wife pem') && !srv.out.includes('WIFEKEY-5678'), 'the server says at boot that there is one, and not its key');
     let r = await call('GET', '/api/nba/kalshi-alt', OWNER);
-    ok(r.s === 200 && r.j.name === 'Wife' && r.j.id === 'spouse', 'the owner is told its name');
+    ok(r.s === 200 && r.j.name === 'P2' && r.j.id === 'spouse', 'the owner is told its name');
     r = await call('GET', '/api/nba/kalshi-alt', 'not-the-passcode');
     ok(r.s === 200 && r.j.name === '', 'anyone else is told nothing');
     r = await call('GET', '/api/kalshi/group/me', OWNER);

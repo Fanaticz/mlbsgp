@@ -349,7 +349,12 @@
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
     #tbr { display:contents; }
-    #tbr button { height:32px; padding:0 11px; font-size:12px; }
+    #tbr button { height:32px; padding:0 9px; font-size:12px; }
+    /* One row under the tabs on every tab (Max, 12-17, the Kalshi, Polymarket and ProphetX tabs beside Novig's All:
+       "Make all the tops line up. It's annoying watching them jump around."): with Fetch on the row, Rescan 10 went
+       to a second one, and the list started lower than on a tab with no Fetch. The name box gives up the width. */
+    .controls > input[type=search] { flex:1 1 56px; }
+    #minevl input { width:44px; margin-left:5px; }
     #more { display:inline-block; }
     #more[aria-expanded=true] { border-color:var(--txt); }
     #morebox { display:none; position:absolute; right:8px; top:calc(100% - 2px); z-index:20; background:var(--panel); border:1px solid var(--line);
@@ -2967,6 +2972,7 @@ document.querySelectorAll("#league button").forEach(b => {
   b.classList.toggle("on", b.dataset.league === tabOf(LEAGUE));
   b.onclick = () => go(b.dataset.league);
 });
+if (matchMedia("(max-width:760px)").matches) document.getElementById("search").placeholder = "Name…";   // (a phone: the box is narrow, one row with the buttons)
 sportPills(document.getElementById("league"));   // (utils/fmt.js: the tabs as pills with league logos, a row that slides)
 document.getElementById("top10").onclick = () => { unstay(); requoteTop(); };
 topBtn();   // a phone's shorter name for it

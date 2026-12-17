@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-17 session (P2's button in the slip alone; one toolbar row on every tab; the games kept over a redeploy)
+
+(Max, 12-17, pictures of the Kalshi, Polymarket and ProphetX tabs beside Novig's: "Change wife to P2. And just move the
+button to when I open up a game slip. Make all the tops line up. It's annoying watching them jump around. Also you can
+see in my Novig screenshot it first rendered in the old code. Delete all the old code and just have new")
+
+- **P2** is the second Kalshi account's name where `KALSHI_WIFE_NAME` is not set (`kalshiAccounts.js`; it was "Wife").
+  With that variable set on Railway the name is still the variable's.
+- **Its button is in the slip alone.** The button in the page's header is gone (`utils/kalshialt.js draw` draws
+  nothing): it gave the Kalshi tabs' header a line the Novig tab does not have. It is in a phone's pop-up, as before,
+  and on a PC beside "Selected slip" (`utils/slipview.js ticketHtml`, `slipview.css .tkl .kalt`). One click listener
+  for every such button is in `kalshialt.js`. On, the Bet button still says "P2: Bet $…"; off again at every load.
+- **One toolbar row on every book tab** on a phone (`nba_scan.html`, the `max-width:760px` rules): the name box, Min
+  EV, Fetch, More and Rescan 10 on one row under the sports. With Fetch on the row Rescan 10 had gone to a second row,
+  so the list started lower than on an All tab. The name box gives up the width (its hint there is "Name…"), and the
+  Min EV number's cell is 44px.
+- **The games kept over a redeploy** (`server.js NV_GAMES_FILE`, `nvGamesKeep`). The "old" first draw in the Novig
+  picture is a card with the team alone ("SEA · Sat 4:00 PM"), then the game: a redeploy emptied Novig's list of games,
+  and the server read it again only after a row had been served without one. The list is now written to the state
+  directory (`novig_games.json`) and read back at boot. No page has an old layout left in it: the pages hold one set of
+  rules, and a browser asks the server for a newer page at every load.
+
+**Checked:** `kalshi_wife_check` (its two lines on the name now expect P2; 2 failed before that), `kalshi_wife_header_check`,
+`game_card_check`, `tab_line_cards_check`, `page_top_check`, `stay_drop_check`, `kalshi_group_e2e`,
+`compare_file_bet_check`, `novig_alerts_check`: pass. The Novig tab in Chromium at a phone's width: one row.
+
+**Not checked:** a real iPhone (the row at its width; the name box is about 70px wide with Fetch on the row). The P2
+button on a PC by eye. The games file on the live server, and whether the picture's first draw was this and nothing
+else: the EV low in the card there is the layout pushed a few minutes before the next one. Compare's toolbar is its
+own (Fetch all, More, Rescan top 10) and was left alone.
+
 ## 2026-12-17 session (soccer's short club names; a phone card's Rescan on the title's line, the EV under it)
 
 (Max, 12-17, a picture of the cards with "Borussia Monchengladbach v …": "Can we shorten some of these soccer names?

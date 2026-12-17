@@ -42,7 +42,7 @@ function create(opts) {
   // owner's Bet press can name it.
   const altKey = o.alt && String(o.alt.keyId || '').trim() && String(o.alt.pem || '').trim() && String(o.alt.keyId).trim() !== String(o.ownerKeyId || '').trim()
     ? { kid: String(o.alt.keyId).trim(), pem: String(o.alt.pem).trim() } : null;
-  const alt = altKey ? Object.freeze({ id: 'spouse', name: String(o.alt.name || 'Wife').replace(/[^\w .'-]/g, '').trim().slice(0, 40) || 'Wife', owner: false, alt: true }) : null;
+  const alt = altKey ? Object.freeze({ id: 'spouse', name: String(o.alt.name || 'P2').replace(/[^\w .'-]/g, '').trim().slice(0, 40) || 'P2', owner: false, alt: true }) : null;
   const isAlt = acct => !!alt && !!acct && acct.id === alt.id;
 
   // ---- the vault: a member's Kalshi key, encrypted ----

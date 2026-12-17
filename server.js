@@ -1392,6 +1392,20 @@ function nvLineTag(league, row) {
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
 // page's game picker: [{ id, name, starts }]. One catalog read, kept 2 minutes.
 const NV_GAMES = new Map();   // python league -> { at, games }
+// Kept on the volume and read back at boot (Max, 12-17, a card that said "SEA" alone on its first draw after a redeploy,
+// then the game: "it first rendered in the old code"): a redeploy emptied the list, so a card had its team alone until
+// the list was read again. The kept list is marked old (at 0), so the next ask reads Novig; a game's name needs no
+// fresh read.
+const NV_GAMES_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_games.json') : null;
+try {
+  const kept = NV_GAMES_FILE && fs.existsSync(NV_GAMES_FILE) ? JSON.parse(fs.readFileSync(NV_GAMES_FILE, 'utf8')) : {};
+  for (const lg of Object.keys(kept || {})) if (Array.isArray(kept[lg])) NV_GAMES.set(lg, { at: 0, games: kept[lg] });
+} catch (_) { /* none kept: read when first asked */ }
+function nvGamesKeep() {
+  if (!NV_GAMES_FILE) return;
+  const o = {}; for (const [lg, v] of NV_GAMES) o[lg] = v.games;
+  fs.writeFile(NV_GAMES_FILE, JSON.stringify(o), () => {});
+}
 app.get('/api/nba/novig-games', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const lg = NV_PY_LEAGUE(NV_LEAGUES.includes(req.query.league) ? req.query.league : 'nba');
@@ -1406,6 +1420,7 @@ function nvGames(lg, cb) {
     try { games = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (e || !Array.isArray(games)) return cb(null);
     NV_GAMES.set(lg, { at: Date.now(), games });
+    nvGamesKeep();
     cb(games);
   });
 }
