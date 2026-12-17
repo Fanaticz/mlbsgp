@@ -1588,7 +1588,8 @@ def two_way(m):
 NV_LINE = {"max": novig.MAX_SPREAD}   # how wide Novig's book may be to count beside the exchanges' on a game line: the pass's --max-spread (feed_blend, college_feed)
 
 
-FEED_KINDS = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over"}
+FEED_KINDS = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over",
+              "TEAM_TOTAL_1H": "h1tt"}   # (a team's first-half points: the NBA Team board's, 12-17)
 
 
 def feed_blend(items, league, a, code=None):
@@ -1650,7 +1651,7 @@ def feed_cands(kind, m, x, i, sub, teams, code):
     except (KeyError, TypeError, ValueError):
         return []
     over = w[0].lower() == "over" if w and w[0].lower() in ("over", "under") else i == 0
-    if kind == "tt":
+    if kind in ("tt", "h1tt"):
         tm = sub.get(m["outcomes"][0].get("subjectId"))
         return [((kind, tm, strike), over)] if tm else []
     return [((kind, None, strike), over)]
@@ -3959,7 +3960,7 @@ def leg_fair(m, t, i, L, who, away, home, ex_rows, max_spread):
     with a wide Novig book was Pinnacle's alone."""
     import game_lines
     stat, other = L["stat"], (home if who == away else away) if who else None
-    line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
+    line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat.endswith("tt") else 0.0
     cs = game_lines.cands(stat, who, other, line, L["side"])
     nv = game_lines.novig_nv(m, i, two_way) if t else None
     return game_lines.price(cs, nv, ex_rows, max_spread)
@@ -3996,7 +3997,7 @@ def nba_team_candidates(d, by, a):
     import builds as B
     T = json.load(open(NBA_LINES))
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME",
-                           "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,MONEY_1H"})
+                           "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,MONEY_1H,TEAM_TOTAL_1H"})
     import game_lines
     # the prediction markets' books on every NBA game line, read once a pass (Max, 12-4: "We don't have to just use
     # pinny now for FVs. We have Pikkit linked. And all the PMs"; of those, only the PMs since 12-9: no Pinnacle
@@ -4049,13 +4050,13 @@ def nba_team_candidates(d, by, a):
                     side = "over" if i == 0 else "under"
                     k = (h1 + "tot", None, side)
                     L.update(stat=h1 + "tot", side=side, text=f"{name}{' 1H' if h1 else ''} {side.capitalize()} {L['line']:g}")
-                elif typ == "TEAM_TOTAL" and o.get("subjectId") in sub:
+                elif typ.startswith("TEAM_TOTAL") and o.get("subjectId") in sub:   # (TEAM_TOTAL_1H: a team's first half, 12-17)
                     tm, side = sub[o["subjectId"]], "over" if i == 0 else "under"
-                    k = ("tt", "fav" if tm == fav else "dog", side)
-                    L.update(stat="tt", side=side, text=f"{tm} team total {side.capitalize()} {L['line']:g}")
+                    k = (h1 + "tt", "fav" if tm == fav else "dog", side)
+                    L.update(stat=h1 + "tt", side=side, text=f"{tm}{' 1H' if h1 else ''} team total {side.capitalize()} {L['line']:g}")
                 else:
                     continue
-                who = o["name"] if typ.startswith("MONEY") else tm if typ.startswith("SPREAD") or typ == "TEAM_TOTAL" else None
+                who = o["name"] if typ.startswith("MONEY") else tm if typ.startswith("SPREAD") or typ.startswith("TEAM_TOTAL") else None
                 fair = leg_fair(m, t, i, L, who, away, home, ex_rows, a.max_spread)
                 if not fair:
                     continue

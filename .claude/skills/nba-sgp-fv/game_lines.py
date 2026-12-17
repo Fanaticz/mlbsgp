@@ -102,7 +102,7 @@ def _read(book, before, league="nba"):
         return {}
 
 
-KINDS = ("tt", "over", "cover", "win", "h1cover", "h1over", "h1ml", "h1win", "q1win", "q1cover", "q1over")
+KINDS = ("tt", "over", "cover", "win", "h1cover", "h1over", "h1ml", "h1win", "q1win", "q1cover", "q1over", "h1tt")   # h1tt: a team's first-half points (12-17)
 TOTALS = ("over", "h1over", "q1over")   # the kinds with no team: a game's or a period's points
 PERIOD = {"h1": 1, "q1": 3}   # a kind's period, as its prefix ("h1cover"); Pinnacle's period number
 
@@ -173,7 +173,7 @@ def feed_lines(league, before=None, skip=None):
     An exchange counts only while its feed is live and fresh: its market list is then the feed's own saved one
     (book_lists.py), so this asks the exchange nothing. With no feed it adds nothing, and the leg is priced as before.
     teams: the game's two team codes as the board's rows name them; starts: ms; kind: "cover", "over", "tt", "win",
-    "h1cover", "h1over", "h1win" ("tot" and "h1tot" are read as the totals); team: None on a total."""
+    "h1cover", "h1over", "h1win", "h1tt" ("tot" and "h1tot" are read as the totals); team: None on a total."""
     import live_books
     books = [b for b in PRICED if b != skip and league in LEAGUES.get(b, ()) and live_books._live(b) is not None]
     ex = exchanges(before, books, league, firm=False)
@@ -252,8 +252,8 @@ def cands(stat, team, other, line, side):
     Yes price whatever the side). [] where no exchange lists it."""
     h1 = stat[:2] if stat[:2] in PERIOD else ""
     s = stat[len(h1):]
-    if s == "tt" and not h1:
-        return [(("tt", team, float(line)), side == "over")]
+    if s == "tt" and h1 in ("", "h1"):   # a team's points, the game's or the first half's (h1tt, 12-17)
+        return [((h1 + "tt", team, float(line)), side == "over")]
     if s == "tot":
         return [((h1 + "over", None, float(line)), side == "over")]
     if s == "cover" and line:
@@ -373,10 +373,10 @@ def novig_games(items):
                             keys[(kind, tm, -float(l2))] = (m, i)
                     except ValueError:
                         pass
-            elif kind == "tt":
+            elif kind in ("tt", "h1tt"):
                 tm = sub.get(o[0].get("subjectId"))
                 if tm:
-                    keys[("tt", tm, ln)] = (m, 0)
+                    keys[(kind, tm, ln)] = (m, 0)
             else:
                 keys[(kind, None, ln)] = (m, 0)
         out[frozenset((away, home))] = {"name": name, "away": away, "home": home, "starts": ms[0]["startsTs"], "eid": eid, "keys": keys}
@@ -437,11 +437,11 @@ def cover():
                 ln = float(m.get("strike") or 0)
             except (TypeError, ValueError):
                 continue
-            if kind == "tt":
+            if kind in ("tt", "h1tt"):
                 who = sub.get(o.get("subjectId"))
                 if not who:
                     continue
-                key = ("tt", who, ln)
+                key = (kind, who, ln)
             elif kind in TOTALS:
                 key = (kind, None, ln)
             elif kind in ("cover", "h1cover"):
@@ -470,7 +470,7 @@ def cover():
             pk_name = {"tt": "team_total", "over": "total", "cover": "spread", "win": "moneyline", "ml": "moneyline"}.get(base)
             if pk_name:
                 if base == "tt":
-                    pkey = (0, pk_name, "home" if key[1] == home else "away", key[2])
+                    pkey = (per, pk_name, "home" if key[1] == home else "away", key[2])
                 elif base == "over":
                     pkey = (per, pk_name, None, key[2])
                 elif base == "cover":

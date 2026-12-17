@@ -16,6 +16,7 @@
   "win": "the team wins (overtime counts)",
   "h1cover": "first half: the team laying points leads by more",
   "h1over": "first half: points, Over is Yes",
+  "h1tt": "first half: a team's points, Over is Yes (12-17)",
   "h1ml": "first half: the team wins it, two-way (Novig's, ProphetX's: a tie is no bet)",
   "h1win": "first half: the team wins it, three-way (Kalshi's: a tie loses)",
   "q1win": "first quarter: the team wins it, three-way (Kalshi's: a tie loses)",
@@ -30,7 +31,8 @@
    "MONEY": "win",
    "SPREAD_1H": "h1cover",
    "TOTAL_1H": "h1over",
-   "MONEY_1H": "h1ml"
+   "MONEY_1H": "h1ml",
+   "TEAM_TOTAL_1H": "h1tt"
   },
   "kalshi": {
    "KXNBATEAMTOTAL": "tt",
@@ -42,7 +44,8 @@
    "KXNBA1H": "h1win",
    "KXNBA1Q": "q1win",
    "KXNBA1QSPREAD": "q1cover",
-   "KXNBA1QTOTAL": "q1over"
+   "KXNBA1QTOTAL": "q1over",
+   "KXNBA1HTEAMTOTAL": "h1tt"
   },
   "polymarket": {
    "basketball_team_total_points": "tt",
@@ -51,7 +54,8 @@
    "basketball_team_full_game_winner": "win",
    "basketball_team_first_half_spread": "h1cover",
    "basketball_team_first_half_total": "h1over",
-   "basketball_team_first_half_winner": "h1win"
+   "basketball_team_first_half_winner": "h1win",
+   "basketball_team_total_points_first_half": "h1tt"
   },
   "prophetx": {
    "team_total_points": "tt",
@@ -60,7 +64,8 @@
    "moneyline": "win",
    "first_half_spread": "h1cover",
    "first_half_total": "h1over",
-   "first_half_moneyline": "h1ml"
+   "first_half_moneyline": "h1ml",
+   "first_half_team_total_points": "h1tt"
   },
   "pinnacle": {
    "team_total": "tt",
@@ -75,7 +80,7 @@
    "basketball_player_.*",
    "basketball_team_(first|second|third|fourth)_quarter_.*",
    "basketball_team_second_half_.*",
-   "basketball_team_total_points_(first|second)_half",
+   "basketball_team_total_points_second_half",
    "basketball_game_race_to_points",
    "basketball_game_overtime"
   ],

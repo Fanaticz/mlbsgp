@@ -288,6 +288,26 @@ def period_shapes():
 
 SHAPES.update(period_shapes())
 
+# A team's first-half points (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds"): Kalshi's
+# KXNBA1HTEAMTOTAL, Polymarket's basketball_team_total_points_first_half. e1f / e1u: the favourite's / underdog's
+# first-half points less their first-half team total, which no feed has either: (the first-half total -/+ the
+# first-half spread) / 2, each the closing line times its fitted slope, as a team's game total is. Each with every
+# game line, every first quarter and half line, and the other team's.
+H1TT_PIECES = {"fav_1h_tt_over": ("e1f", 1), "fav_1h_tt_under": ("e1f", -1), "dog_1h_tt_over": ("e1u", 1), "dog_1h_tt_under": ("e1u", -1)}
+
+
+def h1tt_shapes():
+    out = {}
+    for a, la in H1TT_PIECES.items():
+        for b, lb in list(GAME_PIECES.items()) + list(PERIOD_PIECES.items()) + list(H1TT_PIECES.items()):
+            if la[0] == lb[0] or any(k in out or k in SHAPES for k in (f"{a}+{b}", f"{b}+{a}")):
+                continue
+            out[f"{a}+{b}"] = (la, lb)
+    return out
+
+
+SHAPES.update(h1tt_shapes())
+
 # A player's prop with a game line. Roles: his season average of that stat.
 PROP_ROLES = {"pts": [0, 10, 15, 20, 25, 99], "reb": [0, 6, 9, 99], "ast": [0, 4, 6.5, 99], "tpm": [0, 1.5, 2.5, 99],
               "pra": [0, 25, 35, 99]}
@@ -336,6 +356,8 @@ def build():
     for g in G:
         g["h"], g["ht"] = g["m1"] - slope * g["s"], g["t1"] - slope_t * g["tot"]
         g["q"], g["qt"] = g["mq"] - slope_q * g["s"], g["tq"] - slope_qt * g["tot"]
+        f1, u1 = (g["t1"] + g["m1"]) / 2, (g["t1"] - g["m1"]) / 2   # each team's first-half points
+        g["e1f"], g["e1u"] = f1 - (slope_t * g["tot"] + slope * g["s"]) / 2, u1 - (slope_t * g["tot"] - slope * g["s"]) / 2
 
     def pair(games, legs):
         # a 0 is a push and the game is left out; on a three-way winner a tie loses the leg and the game is kept

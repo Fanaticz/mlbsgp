@@ -490,7 +490,7 @@ def _nfl_line_rows(a, games, league="nfl"):
                 lt = _long(m, teams)
                 if lt:
                     g.setdefault(kind, []).extend([_row(m, slug, team=teams[lt[0]]), _row(m, slug, inv=True, team=teams[lt[1]])])
-            elif kind in ("tt", "h1win"):
+            elif kind in ("tt", "h1win", "h1tt"):   # h1tt: a team's first-half points (12-17)
                 if md.get("teamId") in teams:
                     g.setdefault(kind, []).append(_row(m, slug, line, team=teams[md["teamId"]]))
             else:

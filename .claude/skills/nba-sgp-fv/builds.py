@@ -1054,7 +1054,8 @@ NBA_GAME_SHAPES = (("fav_tt_over+dog_tt_over", (("tt", "fav", "over"), ("tt", "d
 def nba_shape_legs(shape):
     """The legs of a shape as nba_line_correlations.json names it ("fav_tt_over+over", "dog_1h_cover+dog_cover",
     "1h_under+under", "fav_ml+fav_tt_over", "fav_1q_win+fav_ml", "1q_over+over"): ((stat, "fav" | "dog" | None, side),
-    ...), or None for a part it can't read. 1h / 1q in front: the first half's / quarter's (stat h1... / q1...). "ml"
+    ...), or None for a part it can't read. 1h / 1q in front: the first half's / quarter's (stat h1... / q1...; a team's
+    first-half points, "fav_1h_tt_over", is h1tt since 12-17: Max, "use nba and cfb 1h team totals"). "ml"
     is a two-way winner (the first half's: a tie no bet), "win" a period's three-way one (a tie loses: Kalshi's)."""
     out = []
     for part in shape.split("+"):
@@ -1063,9 +1064,9 @@ def nba_shape_legs(shape):
         h1 = {"1h": "h1", "1q": "q1"}.get(bits[0], "")
         bits = bits[1:] if h1 else bits
         if bits == ["tt", "over"] or bits == ["tt", "under"]:
-            if h1 or not whose:
+            if h1 == "q1" or not whose:
                 return None
-            out.append(("tt", whose, bits[1]))
+            out.append((h1 + "tt", whose, bits[1]))   # h1tt: a team's first-half points (12-17)
         elif bits in (["over"], ["under"]) and not whose:
             out.append((h1 + "tot", None, bits[0]))
         elif (bits == ["cover"] or (bits == ["ml"] and h1 != "q1") or (bits == ["win"] and h1)) and whose:
@@ -1264,7 +1265,7 @@ def nbagame_candidates(a):
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
     out = []
     for code, g in games.items():
-        teams = {r["team"] for k in ("win", "cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
+        teams = {r["team"] for k in ("win", "cover", "tt", "h1cover", "h1tt") for r in g.get(k, []) if r.get("team")}
         if len(teams) != 2:
             continue
         nv = nvg.get(frozenset(teams))
@@ -1279,7 +1280,8 @@ def nbagame_candidates(a):
         other = lambda t: home if t == away else away   # noqa: E731
         priced = []   # (kind, team the leg is about, side, leg)
         poly = BOOK is not None and BOOK.name == "polymarket"
-        kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (("h1win",) if poly else NBA_PERIOD_KINDS)
+        # h1tt: a team's first-half points, on every book (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds")
+        kinds = ("tt", "over", "cover", "win", "h1cover", "h1over", "h1tt") + (("h1win",) if poly else NBA_PERIOD_KINDS)
         for kind in kinds:
             half = {"h1": " 1H", "q1": " 1Q"}.get(kind[:2], "")
             wins = kind in ("win", "h1ml", "h1win", "q1win")
@@ -1290,8 +1292,8 @@ def nbagame_candidates(a):
                 sides = (True,) if wins else (True, False)
                 for yes in sides:
                     key = (kind, t if kind not in game_lines.TOTALS else None, ln if not wins else 0.0)
-                    if kind == "tt":
-                        stat, about, text = "tt", t, f"{t} team total {'Over' if yes else 'Under'} {ln:g}"
+                    if kind in ("tt", "h1tt"):
+                        stat, about, text = kind, t, f"{t}{half} team total {'Over' if yes else 'Under'} {ln:g}"
                         line = ln
                     elif kind in game_lines.TOTALS:   # (not "cover", which ends in "over" too)
                         stat, about, text = kind[:2] + "tot" if half else "tot", None, f"{'Over' if yes else 'Under'} {ln:g}{half}"

@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-17 session (NBA first-half team totals in the game-line builds, every book)
+
+(Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds.") A team's first-half points are now a leg
+on every book's NBA game-line board (Novig's NBA Team board, Kalshi's, Polymarket's and ProphetX's NBA Lines), paired
+with the game's lines and the first quarter's and half's, at r's measured on the games.
+- Read as kind `h1tt` (`line_key.json`): Kalshi's `KXNBA1HTEAMTOTAL` (two rungs a point, books 1c to 3c wide on
+  12-17), Polymarket's `basketball_team_total_points_first_half` (22 markets on 12-17; off its not-read list),
+  ProphetX's `first_half_team_total_points` and Novig's `TEAM_TOTAL_1H`, wherever either lists it (not seen here:
+  this session can't reach their APIs). Kalshi's and Polymarket's feeds watch them through the same tables
+  (`kalshi_live.LINES`, `poly_live.LINES`), so the leg's fair is the three exchanges' books by the one rule and the
+  minute refresh reads them (`legFair.js` keys it off the exchange's market, as the 1Q lines).
+- `game_lines.KINDS`, `cands` ("h1tt", team, line: Over the Yes), `novig_games`; `scan_polymarket._nfl_line_rows` and
+  `scan_prophetx.px_nfl_games` read the team off the market as a game team total; `scan.FEED_KINDS`, `feed_cands`,
+  `leg_fair` and `nba_team_candidates` (Novig's `TEAM_TOTAL_1H` asked with the other lines, a leg "SAS 1H team total
+  Over 59.5").
+- `builds.nbagame_candidates` takes `h1tt` on every book (Polymarket's too: Max 12-15, new builds on every book);
+  `nba_shape_legs` reads "fav_1h_tt_over" as ("h1tt", "fav", "over").
+- `scripts/nba_line_correlations.py`: `H1TT_PIECES`, each team's first-half points less its first-half team total,
+  (the first-half total -/+ the first-half spread) / 2, each the closing line times its fitted slope (no feed has a
+  first-half team total). Each with every game line, first-quarter and first-half line and the other team's: 100 new
+  shapes, 50 at r 0 or more (so asked). Each leg hits 49% to 50% of 4,300 games: the worked-out line sits at the
+  median. r's: a team's 1H Over with its game total Over +0.68, with the 1H total Over +0.73, with the game Over +0.51,
+  with its own 1H moneyline +0.72; the two teams' 1H Overs +0.07. `public/data/nba_line_correlations.json` rebuilt
+  from the games on disk (only the shapes added; the daily job rebuilds it the same way).
+- New shapes rank as any new kind (`book_util.rank_slips`: at 0 EV until each earns a record), so they take turns
+  with the rest and don't jump ahead of shapes with a record of paying.
+
+**Checked:** new `scripts/nba_h1tt_check.py` (the key on every book; cands, feed_cands, novig_games; the 100 shapes on
+4,000+ games each and their r's; a made-up Kalshi slate: 22 of 36 slips with a first-half team total on Kalshi,
+Polymarket and ProphetX, the Over a Yes and the Under a No each off its own book, line key h1tt|SAS|59.5, a far rung
+left out, the joint at the shape's r), `nba_q1_check.py`, `line_key_check.py`, `line_key_check.js`,
+`builders_snapshot_check.py`, `feed_lines_check.py`, `kalshi_game_lookup_check.py`, `leg_fair_check.py`,
+`h1_ml_check.py`, `novig_void_check.py`, `poly_live_check.py`, `kalshi_live_check.py`, `book_lists_check.py`,
+`scanner_main_check.py`, `px_builds_check.py`, `leg_refresh_check.py`, `slip_rank_check.py`, `scope_check.py`,
+`py_compile`. `rules_check.py` fails on "prophetx nhl: builders" with or without this change (it did before).
+**Not checked:** a live pass; whether Novig and ProphetX list an NBA first-half team total (their boards build none
+where they don't); how many slips a real slate makes.
 ## 2026-12-17 session (ProphetX: paced under its 429 limit, a second ask only where it can matter)
 
 Max, 12-17: "ProphetX is finding almost no plays". With the Novig price off (below), the first passes' new log line

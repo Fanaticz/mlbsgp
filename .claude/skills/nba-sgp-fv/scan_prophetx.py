@@ -1270,7 +1270,7 @@ def px_nfl_games(a, read=None, sub=None):
                                                        "bid": bid, "ask": ask, "team": teams[y["competitorId"]]})
                 continue
             team = None
-            if kind == "tt":
+            if kind in ("tt", "h1tt"):   # h1tt: a team's first-half points (the NBA's, 12-17)
                 team = names.get((m.get("name") or "").split(":", 1)[0].strip())
                 if not team:
                     continue
