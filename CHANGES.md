@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-17 session (NFL: a fit for big favourites)
+
+(Max, 12-17, of a Novig slip of Purdy 30+ attempts, 21+ completions and the Chargers +10.5 that DraftKings paid at
+our fair value: "Can you add a new run for big favorites??")
+
+- **The NFL role correlations are fitted once more on favourites of 7.5 or more** (`scripts/nfl_stack_correlations.py`
+  `SIDES`: `bigfav`, beside dog, even and fav). The same four lines as the other sides (the spread, the moneyline and
+  their first-half versions), every stat and role: 128 more rows in `nfl_stack_correlations.json`'s `game`, each with
+  `side: "bigfav"`. `fav` still holds these games, so none of its numbers move.
+- **No scanner prices off it.** `scan.side_of` and `builds.py` still ask for dog, even or fav, and `role_r` matches
+  the side by name, so the new rows are read by nobody. It is a run to read beside fav. The reason: on ten seasons it
+  says what fav says, with about twice the error (561 QB games against 1,494).
+
+  | QB, his team covering | fav (3.5+) | bigfav (7.5+) |
+  | --- | --- | --- |
+  | pass attempts | -0.449 ±0.05 | -0.486 ±0.08 |
+  | completions | -0.287 ±0.06 | -0.312 ±0.10 |
+  | passing yards | -0.119 ±0.07 | -0.036 ±0.11 |
+  | passing TDs 2+ | +0.300 ±0.07 | +0.319 ±0.13 |
+
+  The moneyline's rows are rougher still (attempts -0.447 ±0.17). A lead back's carries with covering come out lower
+  (+0.141 ±0.14 against +0.215 ±0.09) and a 8 to 13 carry back's higher (+0.469 against +0.306), both inside the error.
+  So the slip's fair value does not loosen at a 10.5 spread: with bigfav's two r's it is about +262, not +266.
+- The rows reach the site's data file with the next daily run (11:00 UTC); the file was not committed by hand.
+
+**Checked:** a run of the script on the ten seasons to a scratch file: its 608 rows without a new side, and the stack
+and versus tables, are the same as `public/data/nfl_stack_correlations.json` on the site, and 128 `bigfav` rows are
+added. `python3 -m py_compile scripts/nfl_stack_correlations.py`. **Not checked:** the daily job's own run. No
+scanner check was run: no scanner file changed.
+
 ## 2026-12-17 session (a phone's card header tighter)
 
 (Max, 12-17, a Kalshi card beside DraftKings' slip: "So you can compare size. I feel like we can make player card a

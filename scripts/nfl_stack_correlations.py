@@ -64,7 +64,10 @@ pass attempts against his team covering: -0.44 as a favourite of 3.5+,
 already expected to trail, and its attempts line says so). A lead back's
 carries with covering: +0.22 as a favourite, +0.54 otherwise. So each of
 those four lines also gets one fit per side (`side`: dog, even, fav), fitted
-within 3-point bands of the closing spread like the moneyline. Totals show
+within 3-point bands of the closing spread like the moneyline. Favourites of
+7.5+ get one more (`bigfav`), to read beside fav: a QB's attempts against his
+team covering are -0.49 there and his completions -0.31, fav's within the
+error (-0.45, -0.29). The scanners do not read it. Totals show
 no such split and keep one r.
 
 First halves: halftime scores are ESPN's (its scoreboard's line scores, one
@@ -150,7 +153,11 @@ BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands o
 # Lines whose r depends on whether his team is the underdog: one more fit per
 # side of the closing spread (points his team is favoured by).
 SIDED = ("cover", "win", "h1cover", "h1win")
-SIDES = {"dog": lambda sp: sp <= -3.5, "even": lambda sp: -3.5 < sp < 3.5, "fav": lambda sp: sp >= 3.5}
+SIDES = {"dog": lambda sp: sp <= -3.5, "even": lambda sp: -3.5 < sp < 3.5, "fav": lambda sp: sp >= 3.5,
+         # Big favourites, 7.5+, fitted again alone (Max, 12-17, of Purdy's attempts and completions with the Chargers
+         # +10.5: "Can you add a new run for big favorites??"). A run to read beside "fav", which still holds these
+         # games: no scanner prices off it (role_r is asked for dog, even or fav). 561 QB games against fav's 1,494.
+         "bigfav": lambda sp: sp >= 7.5}
 ESPN = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
 
 
@@ -624,7 +631,8 @@ def main() -> None:
                   "one row each, `at` 1.5 and 2.5); role = position and "
                   "that season's targets or carries a game; check = the same at upper-third lines. "
                   "win and h1win are fitted within 3-point bands of the closing spread; rows with a side "
-                  "(dog: underdog of 3.5+, fav: favourite of 3.5+, even: between) are the spread and "
+                  "(dog: underdog of 3.5+, fav: favourite of 3.5+, even: between; bigfav: favourite of 7.5+, "
+                  "inside fav, read beside it and not priced off) are the spread and "
                   "moneyline lines fitted on those games alone, the same way; the first-half "
                   "total and spread are cut at straight-line fits on the closing total and spread",
         "lines": {"over": "game total Over the closing total", "cover": "his team covers the closing spread",
