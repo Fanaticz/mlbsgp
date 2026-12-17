@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-17 session (the promo finder's pick: the best EV, not the deepest book)
+
+(Max, 12-17, after a first live run named a +9% slip as the pick with +28% ones on the table: "the best you can find
+ia a 9% EV play??")
+
+- `.claude/skills/novig-promo/SKILL.md`: the pick is the best EV row. The "(thin)" mark (Novig's own straight book on a
+  leg) is a note and never a reason to pass a row over. A leg in three or more of the top rows is said.
+
+**Checked:** nothing to run: instructions only. **Not checked:** whether Novig's price holds through 25 orders on a
+thin-book slip.
+
 ## 2026-12-17 session (the promo finder: a simple Novig slip for a promo token, run from Claude)
 
 (Max, 12-17: "novig just added promos. want to make a project to help me find plays for it. they plays can't be as

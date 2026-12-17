@@ -35,8 +35,11 @@ These instructions live in the repo so they can be changed from any session. Fol
    nothing paying under +400 with the promo on. Do not lower `--min-price` unless he says so. With no row, run once
    more with `--min-ev -5` to see how near the best ones are, and say so. `--markets simple --max-legs 2` if he asks
    for plainer plays; `--markets any` if he asks for everything.
-4. Post the table as it prints, best EV first. Then name **one pick** for the group: the best EV, unless a row
-   within 2 points of it hits more often or has no "(thin)" mark; say why in one line.
+4. Post the table as it prints, best EV first. Then name **one pick** for the group: the best EV (Max, 12-17, on a
+   pick passed over for a deeper book: "the best you can find ia a 9% EV play??"). Never pass over a higher EV row
+   for the "(thin)" mark: it is Novig's straight book, not what its parlay price is paid from; note it and no more.
+   Name a second pick where a row within 5 points of the best hits clearly more often. If one leg is in three or
+   more of the top rows, say so: its fair value carries them all.
 5. Under it, a message Max can paste to the group: the legs in Novig's words with each player's full name, the game,
    "switch the promo on, $10", the payout to expect with the promo on, and "skip it under" the table's
    "Take down to" payout.
