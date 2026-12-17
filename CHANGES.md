@@ -320,6 +320,9 @@ shape, 7 at +3% or better, all in 30+ point spreads; NHL 260 quotes, 4 at +3% (1
 Not checked: the NFL and NHL priors against anything but this script's own made-up players; the NHL run after
 shots were taken out; any of these leads against another book's price.
 
+Max: "can you also tell it to return the r and the why? update context". `novig-wide-scan/SKILL.md`: a rule that every
+lead posted or mentioned carries our r, Novig's r and the table's reason for ours. Words only; nothing to check.
+
 **Not checked:** whether the leads are real. Most rest on the prior r (no games together in the file), and six of the
 first run's 19 share one leg (Caldwell-Pope Over 1.5 assists, priced off Novig's own book: the app does not list it),
 which is as likely that leg's fair being off as Novig's r. No slip was bet or graded. `NOVIG_R` is one evening's 162

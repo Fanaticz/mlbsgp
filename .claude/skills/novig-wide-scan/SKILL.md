@@ -40,6 +40,11 @@ College about 1 in 50, mostly in blowouts. A run with no slip is normal.
 
 ## Rules
 
+- Every lead you post or mention carries its r and its why (Max, 12-17: "can you also tell it to return the r and
+  the why?"): our r, Novig's r, and the reason for ours, word for word from the table's "Why our r" column. Never
+  drop those columns to make a table narrower, and never name a slip in a note without them. Example: "our r +0.08
+  (the league's r for a teammate's AST with another's PTS: under 10 games together), Novig's r -0.30".
+
 - Always write a player's full name, first and last, and the game, in tables and in notes (Max, 12-17: "always add
   last full player names").
 - One scanner, one run at a time. Never run copies in parallel or on other machines to get more quotes: Novig's
