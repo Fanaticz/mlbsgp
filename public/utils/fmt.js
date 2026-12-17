@@ -207,6 +207,9 @@ const sportPills = el => { if (!el) return;
   show(); el.addEventListener("click", () => setTimeout(show, 0)); };
 // a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
+// slipHtml: slipWords as html, each leg in a piece that is never broken across two lines; a row wraps between legs
+// only (Max, 12-17, "27+ PA, 18+ CMP, PHI" over "+11.5": "Don't ever break up a leg"). utils/rows.css .leg1.
+const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map((x, i, a) => `<span class="leg1">${esc(x)}${i < a.length - 1 ? "," : ""}</span>`).join(" ");
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 // slipWords: a slip's row and title, short (Max, 12-17: "30+ PA, 21+ CMP, LAC +10.5"): legtext.js legShow's words, and

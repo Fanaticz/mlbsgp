@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-17 session (a leg never broken across two lines; a phone's row text a little smaller)
+
+(Max, 12-17, a row reading "27+ PA, 18+ CMP, PHI" over "+11.5", and a DraftKings bet slip: "Don't ever break up a leg.
+... lets make the font smaller. Use DK as an example of appropriate size")
+
+- **A leg stays whole** (`utils/fmt.js slipHtml`, `utils/rows.css .leg1`): each leg of a slip's row is one piece that
+  does not wrap, so a row breaks between legs only. On the book tabs' and Compare's rows and the open slip's title
+  (`slipview.js ticketHtml`'s `nameHtml`). A single leg wider than its column is cut with "…".
+- **A phone's row is a little smaller** (`utils/rows.css`, the `max-width:760px` rules): the bet's words 11.5px where
+  they were 12.5, the fair, price, EV and stake numbers 12px where they were 13. A PC is as it was.
+
+**Checked:** the Novig tab in Chromium at a phone's width with made-up three-leg rows: each breaks after a comma.
+`game_card_check`, `tab_line_cards_check`, `compare_file_bet_check`, `feed_view_check`, `stay_drop_check`,
+`swap_bets_check`, `nfl_compare_e2e`, `kalshi_file_bet_check`, `novig_bet_slip_check`, `compare_unders_check`,
+`name_filter_check`, `flag_carry_check`, `bet_row_words_check`: pass.
+
+**Not checked:** a real iPhone; the size against DraftKings' is by eye off the two pictures. Compare by eye.
+
 ## 2026-12-17 session (Compare's card the same as a book tab's on a phone)
 
 (Max, 12-17, the Novig NFL tab and Compare's side by side: "Make these consistent. Ev% is in a different spots")

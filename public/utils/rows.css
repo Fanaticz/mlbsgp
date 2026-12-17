@@ -11,6 +11,7 @@
 .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
 .slip:last-child { border-radius:0 0 10px 10px; }
 .slab { font-size:15px; font-weight:600; display:block; }
+.leg1 { white-space:nowrap; display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:top; }   /* one leg, never broken across lines (utils/fmt.js slipHtml) */
 .csub { color:var(--muted); font-size:12px; display:block; }
 /* the price: a box, the best price outlined in green */
 .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
@@ -64,11 +65,13 @@
   .px .axx .pp, .px .bev { display:none; }
   .grid > .px.top { display:block; order:0; }
   .px.top b::before { content:none; }
-  .slab { font-size:12.5px; line-height:1.3; }
+  /* (a little smaller since 12-17: Max, a DraftKings bet slip beside ours, "lets make the font smaller. Use DK as an
+     example of appropriate size": the bet 11.5px where it was 12.5, the numbers 12 where they were 13) */
+  .slab { font-size:11.5px; line-height:1.35; }
   .csub { font-size:10.5px; }
   .slip { padding:7px 8px; }
   .px { padding:2px 1px; border-radius:7px; }
-  .px b, .c b { font-size:13px; }
+  .px b, .c b { font-size:12px; }
   .px small, .c small { font-size:10px; }
   .evb { font-size:12px; padding:1px 5px; }
   .mine { font-size:11.5px; }

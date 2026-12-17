@@ -1435,7 +1435,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(slipWords(window.legTextOn(c.label, c.player), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${esc(FEEDWHO.get(rk(c)))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${slipHtml(window.legTextOn(c.label, c.player), c, LEAGUE)}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -2306,7 +2306,7 @@ function ticketOf(t) {
   const sport = String(BOARD[c.board || LEAGUE] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const g = growTag(c);
   return ticketHtml({
-    name: slipWords(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
+    name: slipWords(shortLegs(c.label), c, LEAGUE), nameHtml: slipHtml(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
     who: [cardName(c), cardSub(c), c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
     whoHtml: [cardTitle(c), cardUnder(c), c.starts ? esc(tip(c.starts)) : "", esc(sport)].filter(Boolean).join(" · "),

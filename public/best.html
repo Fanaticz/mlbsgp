@@ -867,7 +867,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${esc(slipWords(legTextOn(c.label, c.player), c, SPORT))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${esc(FEEDWHO.get(k))}${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, SPORT)}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -894,7 +894,7 @@ function ticketOf(c) {
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
-    name: slipWords(legText(c.label), c, SPORT),
+    name: slipWords(legText(c.label), c, SPORT), nameHtml: slipHtml(legText(c.label), c, SPORT),
     who: [gameNick(c, SPORT) || gameFull(c), rowGame(c) ? "" : gameLine(c, SPORT), c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     // (the same line with the game's logos at its ends, utils/fmt.js gameHtml)
     whoHtml: [gameRow(c) ? gameHtml(gameNick(c, SPORT) || gameFull(c), c, SPORT) : esc(gameNick(c, SPORT) || gameFull(c)), rowGame(c) ? "" : gameRow(c) ? esc(gameLine(c, SPORT)) : gameHtml(gameLine(c, SPORT), c, SPORT), c.starts ? esc(tip(c.starts)) : "", esc(board)].filter(Boolean).join(" · "),
