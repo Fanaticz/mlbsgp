@@ -63,6 +63,11 @@ history 60). Kalshi's account read three things short:
   the ledger does not have at the account's dollars, and the rests kept.
 - Pikkit itself is not exact either: its app said 102 bets yesterday, its API sent 100; and it lacked three of the
   Bet button's Kalshi buys the account has. Kalshi's account stays the truth for Kalshi.
+- Fixed the same day, after the first live read (one rest was -$1,780.59 on $794.88 in): the ledger's bets on a combo
+  are those with its ticker; by its legs only where the ledger has none with the ticker, and only bets kept with no
+  ticker (one with another ticker is another combo's). Bets with no dollars (a flag) are not the ledger's dollars on
+  it; with none left, the whole combo is kept outside. A combo whose ledger bet has no result yet waits, and the log
+  says so. A rest no longer needed is let go.
 - **Checked**: new `node scripts/kalshi_rebuy_check.js` (a stand-in account: a combo bought twice, a hedge, a
   history combo, one bought once; PASS; `kalshi_group_stub.py` takes STUB_SETTLE), `node scripts/bet_books_e2e.js`,
   `node scripts/kalshi_group_e2e.js`, `node scripts/pikkit_sync_check.js`, `node scripts/ledger_fill_check.js`,
