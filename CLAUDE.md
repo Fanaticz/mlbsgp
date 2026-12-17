@@ -125,13 +125,17 @@ Feature switches are environment variables. With one unset, its feature is off a
   `/api/slips/history` with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
-  pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under a third of the budget (20 of
-  `PIKKIT_MAX_5MIN`'s 60) has gone in 5 minutes, never while a bets' sync runs. `PIKKIT_SHARP_LINES` (2) and
+  pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under two thirds of the budget (40 of
+  `PIKKIT_MAX_5MIN`'s 60; `PIKKIT_AHEAD_SHARE`, 0.67; a third until 12-17) has gone in 5 minutes, never while a bets' sync runs.
+  The slips' EV decides who is asked first (Max, 12-17: "pull all FVs for lines we have high EV combos for"): the players
+  and games on a slip at `PIKKIT_LINE_MIN_EV` or better with no read in the last hour, the best slip's first, then the rest;
+  a player is asked his slips' own lines alone (4 a stat at most; a stat no slip is on is not asked), a game its slips' best
+  `PIKKIT_LINE_WANT` (10) lines. `PIKKIT_SHARP_LINES` (2; a player on no slip, the probe) and
   `PIKKIT_GAME_LINES` (3): the lines of a stat or a game market asked; `PIKKIT_BG_GAP_MS` (3000): its spacing;
   `PIKKIT_AHEAD_MIN` (10): how often it goes round; which games it reads is `pkWindow.js` (tonight's, else the next
   day's; the NFL's week to Monday night: `node scripts/pk_window_check.js`); `PIKKIT_LINES_TTL_MIN` (20): when a player is read again; `PIKKIT_LINES_SHOW_H` (6): how old a read is still shown (its age on the line past an hour).
-  `PIKKIT_SLIP_PLAYERS` (1): above 1, that many players' picks in one bet slip, one player a game (not yet tried
-  against Pikkit: it falls back to one player a slip and says so in the log).
+  `PIKKIT_SLIP_PLAYERS` (3; 1 until 12-17): that many players' picks in one bet slip, one player a game (players' picks
+  together are not yet seen against Pikkit, the games' are: it falls back to one player a slip and says so in the log).
   Game lines, every sport (NBA, NFL, NHL, CBB, CFB, soccer's goals), are read in one round (`server.js nvPkLineRound`):
   only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
   own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read

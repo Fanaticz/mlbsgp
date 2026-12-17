@@ -6444,8 +6444,8 @@ function nvPikkitSave() {
 //   any line read waiting, and wait up to NV_PK_SYNC_WAIT_MS for room before giving up.
 // - The read-ahead was taken out 12-9 with the sportsbooks' blend, and is back the same day to show the books' prices
 //   under a leg (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used").
-//   The prices are shown only: no fair value reads them. So the read-ahead is last in line and takes less than it
-//   did: it asks only while under a third of the budget (it was half) has been used in the last 5 minutes by anyone,
+//   The prices are shown only: no fair value reads them. So the read-ahead is last in line: it asks only while under
+//   its share of the budget (nvPkBgMost: two thirds from 12-17, a third before) has been used in the last 5 minutes by anyone,
 //   never while a bets' sync is running in any book or a page's ask waits, and nothing waits on it (no "urgent" read:
 //   a scan does not ask for a player). BOOK_PRICES=0 turns it off.
 const NV_BOOK_PRICES = process.env.BOOK_PRICES !== '0';   // the sportsbooks' prices under a leg: read ahead and shown, never in a fair value
@@ -6458,7 +6458,13 @@ let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, 1 for a 
 let NV_PK_BG_N = 0;   // the read-ahead's asks since the start (a round's count is the difference)
 let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0, NV_PK_SYNC_WAIT = 0;
 const nvPkRoom = () => Math.min(Math.floor(NV_PK_CAP / 2), Math.max(5, Math.round(NV_PK_CAP / 4)));   // kept for the sync
-const nvPkBgMost = () => Math.floor(NV_PK_CAP / 3);   // the read-ahead asks only while fewer asks than this went in the last 5 minutes (20 of 60)
+// The read-ahead's share was a third (20 of 60) until 12-17 (Max: "he was able to get pikkit to pull more data ... i would
+// like it to pull all FVs for lines we have high EV combos for"; another user's 500 asks in 30 to 45 minutes is 55 to 83
+// in 5). The server's log of 12-10 to 12-17 has no 429 and no refusal at 20, and at 20 a round never ended: about 10
+// players an hour of 180. Now two thirds (40 of 60), PIKKIT_AHEAD_SHARE (0.1 to 0.75). The budget itself is as it was,
+// and a 429 or a refusal still halves it.
+const NV_PK_BG_SHARE = Math.min(0.75, Math.max(0.1, Number(process.env.PIKKIT_AHEAD_SHARE) > 0 ? Number(process.env.PIKKIT_AHEAD_SHARE) : 2 / 3));
+const nvPkBgMost = () => Math.round(NV_PK_CAP * NV_PK_BG_SHARE);   // the read-ahead asks only while fewer asks than this went in the last 5 minutes (40 of 60)
 const nvPkSyncing = () => { for (const lb of NV_LBS.values()) if (lb.pkBusy) return true; return false; };   // a bets' sync running, in any book
 const NV_PK_SYNC_WAIT_MS = 60000;
 let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
@@ -7634,6 +7640,7 @@ const nvPkCode = (lg, c) => { c = String(c || '').toUpperCase(); const T = NV_PK
 const nvPkEnv = (a, b, d) => { for (const k of [a, b]) { const v = process.env[k]; if (v != null && v !== '' && Number.isFinite(Number(v))) return Number(v); } return d; };
 const NV_PK_LINE_GAMES = Math.max(0, nvPkEnv('PIKKIT_LINE_GAMES', 'PIKKIT_COLLEGE_GAMES', 16));
 const NV_PK_LINE_EV = nvPkEnv('PIKKIT_LINE_MIN_EV', 'PIKKIT_COLLEGE_MIN_EV', 0) / 100;
+const NV_PK_LINE_WANT = Math.max(1, Math.min(40, Math.round(nvPkEnv('PIKKIT_LINE_WANT', '', 10))));   // a game's lines a round, its best slips' first
 // The game a pro league's row is on, as [away, home] codes: its "AWAY @ HOME" (the row's game or player, a leg's words:
 // "DAL @ SEA Under 45.5"), Kalshi's event ticker ("26DEC14DALSEA": away, then home), else another row of the same
 // team at the same start (nvPkGameIdx: a player's slip on one board, his game on another).
@@ -7718,10 +7725,14 @@ const nvPkLeague = board => { let lg = ''; try { lg = NV_PY_LEAGUE(String(board)
 // teammate named by his last name alone is the player of that last name on the same league's slips whose game starts
 // within 15 minutes of it, where there is just one.
 let NV_PKL_IDX = { at: 0, legs: [], names: new Map(), plan: [] };
+// A slip's EV as the read-ahead ranks by it (a row with none is last), and how old a read is "not read lately".
+const NV_PK_NO_EV = -1e9;
+const nvPkEv = r => (r && r.ev != null && Number.isFinite(Number(r.ev)) ? Number(r.ev) : NV_PK_NO_EV);
+const NV_PKL_STALE = 60 * 60000;
 function nvPkIndex() {
   if (Date.now() - NV_PKL_IDX.at < 60000) return NV_PKL_IDX;
   const legs = [], names = new Map(), mates = [];   // names: lg|last name -> [{ name, at }]
-  const who_ = (k, name, lg) => { let w = who.get(k); if (!w) { w = { name, lg, rows: new Set(), at: 0, teams: new Set() }; who.set(k, w); } return w; };
+  const who_ = (k, name, lg) => { let w = who.get(k); if (!w) { w = { name, lg, rows: new Set(), at: 0, teams: new Set(), ev: NV_PK_NO_EV }; who.set(k, w); } return w; };
   // Each player's game, for a slip of several players (nvPkGroup): the players of one row are in one game, and so are
   // the rows of one event on a board, and of one team at one start, whichever board has them. `up` joins them.
   const who = new Map();   // nvNorm(name) -> { name, lg, rows: the slips he is on, at: his soonest start, teams }
@@ -7733,13 +7744,14 @@ function nvPkIndex() {
       if (!r || !Array.isArray(r.legs)) continue;
       r.legs.forEach((L, i) => {
         if (!L || typeof L !== 'object' || L.line == null) return;
-        const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line), at = Number(r.starts) || 0;
+        const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line), at = Number(r.starts) || 0, ev = nvPkEv(r);
         if (!NV_PKL_STATS.has(st) || !Number.isFinite(ln)) return;
         let who = null; try { who = LEG_FAIR.legPlayer(L, r, i); } catch (_) { /* a leg with no player */ }
         if (who && !String(who).includes(' @ ')) {
-          legs.push({ lg, name: who, st, ln, at });
+          legs.push({ lg, name: who, st, ln, at, ev });
           const me = 'p:' + nvNorm(who), w = who_(nvNorm(who), who, lg);
           w.rows.add(bk + '|' + r.key); if (at && (!w.at || at < w.at)) w.at = at;
+          if (ev > w.ev) w.ev = ev;
           if (r.game) w.teams.add(String(r.game)); else if (r.team && !String(r.player || '').includes(' + ')) w.teams.add(String(r.team));
           if (r.event) join(me, 'e:' + String(bk).split(':')[0] + ':' + r.event);
           if (r.game) join(me, 'g:' + lg + ':' + r.game + ':' + at);
@@ -7747,7 +7759,7 @@ function nvPkIndex() {
           for (const n of String(r.player || '').split(' + ')) if (n.trim() && !n.includes(' @ ')) join(me, 'p:' + nvNorm(n));
           const k = lg + '|' + nvLastName(who), had = names.get(k) || [];
           if (!had.some(x => nvNorm(x.name) === nvNorm(who) && x.at === at)) { had.push({ name: who, at }); names.set(k, had); }
-        } else { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, last, st, ln, at }); }
+        } else { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, last, st, ln, at, ev }); }
       });
     }
   }
@@ -7761,9 +7773,9 @@ function nvPkIndex() {
     list: G.list.sort((a, b) => b.rows.size - a.rows.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) })).sort((a, b) => (a.lg < b.lg ? -1 : a.lg > b.lg ? 1 : 0) || (a.at || Infinity) - (b.at || Infinity) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const plan = [];
   for (const lg of [...new Set(order.map(G => G.lg))]) { const gs = order.filter(G => G.lg === lg), deep = Math.max(0, ...gs.map(G => G.list.length));
-    for (let k = 0; k < deep; k++) for (const G of gs) if (G.list[k]) plan.push({ name: G.list[k].name, lg, rank: k + 1, game: G.label, g: G.g, at: G.at }); }
+    for (let k = 0; k < deep; k++) for (const G of gs) if (G.list[k]) plan.push({ name: G.list[k].name, lg, rank: k + 1, game: G.label, g: G.g, at: G.at, ev: G.list[k].ev }); }
   NV_PKL_IDX = { at: Date.now(), legs, names, plan };
-  for (const m of mates) { const name = nvPkMateName(m.lg, m.last, m.at); if (name) legs.push({ lg: m.lg, name, st: m.st, ln: m.ln, at: m.at }); }
+  for (const m of mates) { const name = nvPkMateName(m.lg, m.last, m.at); if (name) legs.push({ lg: m.lg, name, st: m.st, ln: m.ln, at: m.at, ev: m.ev }); }
   return NV_PKL_IDX;
 }
 function nvPkMateName(lg, last, starts) {
@@ -7771,9 +7783,9 @@ function nvPkMateName(lg, last, starts) {
   if (hits.size !== 1) return null;
   return (NV_PKL_IDX.names.get(lg + '|' + last).find(x => hits.has(nvNorm(x.name))) || {}).name || null;
 }
-function nvPkWantLines(name) {
+function nvPkWantLines(name) {   // { stat: Map(line -> the best EV of a slip on it) }
   const me = nvNorm(name), out = {};
-  for (const x of nvPkIndex().legs) if (nvNorm(x.name) === me) (out[x.st] || (out[x.st] = new Set())).add(x.ln);
+  for (const x of nvPkIndex().legs) if (nvNorm(x.name) === me) { const m = out[x.st] || (out[x.st] = new Map()); if (!m.has(x.ln) || x.ev > m.get(x.ln)) m.set(x.ln, x.ev == null ? NV_PK_NO_EV : x.ev); }
   return out;
 }
 // ---- Fewer asks a player (Max, 12-9: "is this something we can pull all at once from pikkit?"; of the two ideas
@@ -7806,7 +7818,10 @@ const NV_PKL_ODDS_TTL = 60 * 60000;
 const NV_PK_NONE = new Map(), NV_PK_NONE_H = 6;   // nvNorm(name) -> when Pikkit's search had no such player
 const NV_PK_EVENT = new Map();   // 'AWAY@HOME' -> { at, event, starts }: the game's Pikkit id, for the day
 const NV_PKG_ODDS = new Map();   // 'AWAY@HOME' -> { at, event, data }: the game's list of markets, kept as a player's
-const NV_PKL_BATCH = Math.max(1, Math.min(12, Math.round(Number(process.env.PIKKIT_SLIP_PLAYERS)) || 1));
+// 3 from 12-17, was 1: the games' line round has priced ten games' picks in one slip since 12-9, and the server's log of
+// 12-10 to 12-17 has no "not priced whole" line from it. Players' picks in one slip are still not seen against Pikkit:
+// the fallback below (one player a slip for the rest of the round, said once in the log) is what covers that.
+const NV_PKL_BATCH = Math.max(1, Math.min(12, Math.round(Number(process.env.PIKKIT_SLIP_PLAYERS)) || 3));
 const NV_PK_IDS_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_ids.json') : null;
 try {
   if (NV_PK_IDS_FILE) {
@@ -7845,13 +7860,26 @@ async function nvPkLinesPrep(name, o) {
     const S = by[st] || (by[st] = {}), e = S[ln] || (S[ln] = {});
     e[nvLegSide(p.L) === 'under' ? 'u' : 'o'] = p;
   }
-  const picked = [], wants = nvPkWantLines(name);   // per stat, its lines to ask: the most even first, then the slips' own
+  // Per stat, its lines to ask (Max, 12-17: "i would like it to pull all FVs for lines we have high EV combos for").
+  // Until then: the two most even lines of every stat Pikkit lists, then the slips' own, so a player was 6 to 8 slips
+  // and most of what was read is on no slip. Now the slips' own lines alone: of a stat a slip of his is on, the lines
+  // of his slips at PIKKIT_LINE_MIN_EV (0%) or better, the best slip's first, NV_PKL_WANT (4) at most; with none that
+  // good, the stat's one best line; where Pikkit has no two-way price on any of them, its most even line (shown as the
+  // nearest line). A stat no slip is on is not asked. A player on no slip (the probe) is asked as before.
+  const picked = [], wants = nvPkWantLines(name), onSlips = Object.keys(wants).length > 0;
   for (const [st, ls] of Object.entries(by)) {
     const two = Object.entries(ls).filter(([, e]) => e.o && e.u).map(([ln, e]) => {
       const a = nvPkOdds(e.o.odds), b = nvPkOdds(e.u.odds);
       return { st, ln: Number(ln), e, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 };
     }).sort((x, y) => x.gap - y.gap || x.ln - y.ln);
     if (!two.length) continue;
+    if (onSlips) {
+      const w = wants[st];
+      if (!w) continue;
+      const mine = two.filter(x => w.has(x.ln)).sort((x, y) => w.get(y.ln) - w.get(x.ln) || x.gap - y.gap), good = mine.filter(x => w.get(x.ln) >= NV_PK_LINE_EV).slice(0, NV_PKL_WANT);
+      picked.push(good.length ? good : mine.length ? mine.slice(0, 1) : two.slice(0, 1));
+      continue;
+    }
     const ask = two.slice(0, NV_PKL_LINES), mid = ask[0].ln;
     // the slips' own lines where Pikkit has both sides, the nearest the main line first
     const own = wants[st] ? two.filter(x => wants[st].has(x.ln) && !ask.includes(x)).sort((x, y) => Math.abs(x.ln - mid) - Math.abs(y.ln - mid)).slice(0, NV_PKL_WANT) : [];
@@ -7936,15 +7964,14 @@ async function nvPkLinesRead(name) {   // the probe's: read now, nothing kept
   const prep = await nvPkLinesPrep(name);
   return prep.picked ? nvPkLinesOne(prep) : prep;
 }
-// The next players off the line for one pair of slips: the first, and those behind it of the same league and rank,
-// each of another game, n at most. So a slip is "every game's first player", then "every game's second"; with more
-// games than n, the games by start, n a slip. Never two players of one game.
+// The next players off the line for one pair of slips: the first, and the next behind it of the same league, each of
+// another game, n at most. Never two players of one game. (Until 12-17 they were also of one rank, "every game's first
+// player": the line is now in the order of the slips' EV, nvPkLinesWarm, so a rank's players are not side by side.)
 function nvPkGroup(n) {
   const first = NV_PKL_Q.shift(), list = [first], games = new Set([first.g]);
   for (let i = 0; i < NV_PKL_Q.length && list.length < n;) {
     const q = NV_PKL_Q[i];
-    if (q.lg !== first.lg || q.rank !== first.rank) break;
-    if (games.has(q.g)) { i++; continue; }
+    if (q.lg !== first.lg || games.has(q.g)) { i++; continue; }
     games.add(q.g); list.push(NV_PKL_Q.splice(i, 1)[0]);
   }
   return list;
@@ -7978,7 +8005,7 @@ async function nvPkLinesRun() {
           if (preps.length > 1) {
             round.slips++;
             // which players share the slips: the league, the rank, each one's game
-            console.log('[pikkit-lines] slip ' + round.slips + ': ' + grp[0].lg + ', each game\'s #' + grp[0].rank + ' player · ' + preps.map(p => { const q = grp.find(x => x.name === p.name); return q.game + ': ' + p.name; }).join(' · '));
+            console.log('[pikkit-lines] slip ' + round.slips + ': ' + grp[0].lg + ', one player a game · ' + preps.map(p => { const q = grp.find(x => x.name === p.name); return q.game + ': ' + p.name; }).join(' · '));
             together = await nvPkSlips(preps);
             if (together.miss) {
               // (said once: what Pikkit answered, never the session)
@@ -8005,7 +8032,7 @@ async function nvPkLinesRun() {
   // one line a round, to read the saving off the log (Max, 12-9: "is this something we can pull all at once from pikkit?")
   if (round.read) console.log('[pikkit-lines] round done: ' + round.read + ' players read, ' + round.priced + ' priced, ' + asks + ' asks (' + (asks / round.read).toFixed(1) + ' a player), ' +
     Math.round((Date.now() - round.at) / 1000) + ' s' + (NV_PKL_BATCH > 1 ? ' · slips of up to ' + NV_PKL_BATCH + ' players: ' + round.slips + ' asked' + (batch === 1 ? ', then one player a slip (see above)' : '') +
-    ' (one player a game, by rank)' : ''));
+    ' (one player a game)' : ''));
   if (NV_PKL.size > 2000) { const cut = Date.now() - Math.max(3 * 3600 * 1000, NV_PKL_OLD); for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
 }
 // A player put in line to be read (false: read lately, or Pikkit is refusing the session). Nothing waits on a read and
@@ -8049,8 +8076,14 @@ function nvPkLinesWarm() {
   const open = (at, lg) => !(at && at <= now) && !(at && at > end(lg));
   // a player with no read is asked first, then the oldest read: with hours to a round, the plan's own order alone left
   // the same players read again after each redeploy and the rest never (12-9). Ties keep the plan's order.
+  // 12-17 (Max: "i would like it to pull all FVs for lines we have high EV combos for"): the slips' EV decides. First the
+  // players on a slip at PIKKIT_LINE_MIN_EV (0%) or better with no read in the last hour, the best slip's first; then
+  // the rest of those players, the best first; then the others the same way. Ties keep the plan's order. The line
+  // itself is put in this order every time (a player newly on a good slip does not wait behind the whole board), and a
+  // player whose game has started is taken off it.
   const lastRead = q => { const e = NV_PKL.get(nvNorm(q.name)); return e && e.lines ? e.at || 0 : 0; };
-  const plan = all.filter(q => open(q.at, q.lg)).map((q, i) => [q, i, lastRead(q)]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]);
+  const tier = q => (q.ev >= NV_PK_LINE_EV ? 0 : 2) + (now - lastRead(q) > NV_PKL_STALE ? 0 : 1);
+  const plan = all.filter(q => open(q.at, q.lg)).map((q, i) => [q, i, tier(q)]).sort((a, b) => a[2] - b[2] || b[0].ev - a[0].ev || a[1] - b[1]).map(x => x[0]);
   // The games the boards have a game-line slip on, every sport (Max, 12-9: "still dont see FV from pikkit"; "we need to
   // be smart how we get them, remember?"; "add all sports that we have"): only the lines the slips are on (want; not
   // the 3 most even of every market), only games with a slip at PIKKIT_LINE_MIN_EV (0%) or better and in their league's
@@ -8062,14 +8095,20 @@ function nvPkLinesWarm() {
     const G = nvPkGameOf(bk, r), keys = G ? r.legs.map(L => nvPkLineKey(G, L)).filter(Boolean) : [];
     if (!keys.length) continue;
     if (Number(r.starts) > now) (lstarts.get(G.lg) || lstarts.set(G.lg, []).get(G.lg)).push(Number(r.starts));
-    const k = nvPkGameKey(G), g = lgames.get(k) || (lgames.set(k, { G, at: Number(r.starts) || 0, ev: -Infinity, want: new Set() }), lgames.get(k));
-    keys.forEach(x => g.want.add(x.key));
+    const k = nvPkGameKey(G), g = lgames.get(k) || (lgames.set(k, { G, at: Number(r.starts) || 0, ev: -Infinity, want: new Map() }), lgames.get(k));
+    keys.forEach(x => { if (!(g.want.get(x.key) >= Number(r.ev))) g.want.set(x.key, Number(r.ev)); });   // line -> its best slip's EV
     g.ev = Math.max(g.ev, Number(r.ev));
   }
   const lend = new Map([...lstarts].map(([lg, st]) => [lg, PK_WINDOW.until(lg, st, now)]));
   const fresh = e => e && now - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000);
+  // a game with no read in the last hour goes first (12-17: by EV alone, the same 32 of 81 games were read in turn and
+  // the rest never), then the best slip's EV
+  const gold = k => { const e = NV_PKG.get(k); return !e || now - (e.tried || e.at || 0) > NV_PKL_STALE ? 1 : 0; };
   const lwant = [...lgames.entries()].filter(([k, g]) => !(g.at && (g.at <= now || g.at > (lend.get(g.G.lg) || 0))) && !fresh(NV_PKG.get(k)))
-    .sort((a, b) => b[1].ev - a[1].ev).slice(0, NV_PK_LINE_GAMES).map(([, g]) => g);
+    .sort((a, b) => gold(b[0]) - gold(a[0]) || b[1].ev - a[1].ev).slice(0, NV_PK_LINE_GAMES).map(([, g]) => g);
+  // a game's lines: its slips' best PIKKIT_LINE_WANT (10), by the EV of the best slip on each (a round's slips are two for
+  // each line of its game with the most: 14 games took 42 slips, 12-17)
+  for (const g of lwant) if (g.want.size > NV_PK_LINE_WANT) g.want = new Map([...g.want].sort((a, b) => b[1] - a[1]).slice(0, NV_PK_LINE_WANT));
   if (lwant.length) {
     const by = {}; lwant.forEach(g => { by[g.G.lg] = (by[g.G.lg] || 0) + 1; });
     console.log('[pikkit-game] reading ' + lwant.length + ' of ' + lgames.size + ' games (' + Object.entries(by).map(([l, c]) => c + ' ' + l).join(', ') + '), their slips\' ' + lwant.reduce((a, g) => a + g.want.size, 0) + ' lines');
@@ -8077,8 +8116,10 @@ function nvPkLinesWarm() {
   }
   let n = 0;
   for (const q of plan) if (nvPkLinesAsk(q)) n++;
+  const pos = new Map(plan.map((q, i) => [nvNorm(q.name), i])), line = NV_PKL_Q.filter(q => pos.has(nvNorm(q.name))).sort((a, b) => pos.get(nvNorm(a.name)) - pos.get(nvNorm(b.name)));
+  NV_PKL_Q.length = 0; NV_PKL_Q.push(...line);
   if (n) nvLbRun(nvLbGet('owner'), nvPkLinesRun);
-  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + plan.length + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s, while under ' + nvPkBgMost() + ' asks went in 5 min)');
+  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + plan.length + ' on the boards, ' + plan.filter(q => q.ev >= NV_PK_LINE_EV).length + ' on a slip at ' + (NV_PK_LINE_EV * 100) + '% EV or better first (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s, while under ' + nvPkBgMost() + ' asks went in 5 min)');
 }
 if (NV_BOOK_PRICES) setTimeout(() => { nvPkLinesWarm(); setInterval(nvPkLinesWarm, NV_PKL_EVERY).unref(); }, Math.min(60000, NV_PKL_EVERY)).unref();
 // ---- NBA game lines through Pikkit, shown under the leg as a player's are (Max, 12-4: "We have Pikkit linked. And

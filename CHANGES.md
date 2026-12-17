@@ -1,5 +1,64 @@
 # Changes
 
+## 2026-12-17 session (Pikkit's read-ahead: the high EV slips' lines first, and more of them)
+
+(Max, 12-17, with a Discord shot of another user "able to get pikkit to pull more data": "can we look at that? i would
+like it to pull all FVs for lines we have high EV combos for". The other user, a second shot: "requested once per
+second and it worked itself out. Plenty of errors throughout".)
+
+What the server's log showed (Railway, 12-10 to 12-17): no 429 and no refused session all week at the read-ahead's 20
+asks in 5 minutes. But at that share a round of the boards' ~180 players never ended: about 10 players an hour were
+read, in the order of the games' starts, 6 to 8 bet slips each. The games' round took most of the asks (14 games, 42
+slips), and by EV alone it read the same 32 of ~81 games in turn and the others never.
+
+Changed, all in `server.js`:
+- **The share** (`nvPkBgMost`, `NV_PK_BG_SHARE`): the read-ahead asks while under two thirds of Pikkit's budget has gone
+  in 5 minutes (40 of 60; it was a third, 20). `PIKKIT_AHEAD_SHARE` sets it (0.1 to 0.75). The budget itself
+  (`PIKKIT_MAX_5MIN`, 60) is as it was: the other user's one ask a second is 300 in 5 minutes and came with "plenty of
+  errors", and an error here pauses the bets' sync too. A 429 or a refusal still halves the budget. The sync still goes
+  first and may use all of it.
+- **Who is asked first** (`nvPkLinesWarm`, `nvPkIndex`: each player's best slip's EV, `nvPkEv`): the players on a slip
+  at `PIKKIT_LINE_MIN_EV` (0%) or better with no read in the last hour (`NV_PKL_STALE`), the best slip's first; then the
+  rest of those players; then the others the same way. The line (`NV_PKL_Q`) is put in that order every 10 minutes, so
+  a player newly on a good slip does not wait behind the whole board, and a player whose game started is taken off.
+  It was: unread players first, then the oldest read, in the order of the games' starts.
+- **Which lines** (`nvPkLinesPrep`, `nvPkWantLines` now a line's best EV): a player's slips' own lines alone. Of a stat
+  one of his slips is on: the lines of his slips at the EV or better, the best first, 4 at most; with none that good,
+  the stat's one best line; where Pikkit has no two-way price on them, its most even line (the page's "nearest line").
+  A stat no slip of his is on is not asked. It was the two most even lines of every stat Pikkit lists, then the
+  slips' own: most of what was read is shown under no leg. `PIKKIT_SHARP_LINES` now only sets a player on no slip (the probe).
+- **Players share a slip** (`NV_PKL_BATCH`, `PIKKIT_SLIP_PLAYERS`: 3, was 1): three players of three games in one pair
+  of slips. The games' round has priced ten games' picks in one slip since 12-9 with no "not priced whole" line in the
+  log. `nvPkGroup` takes the next players of the line of other games (it took one rank's, "every game's first player":
+  the line is by EV now). The fallback is as it was: a slip not priced whole, one player a slip for the rest of the round, said once.
+- **Games** (`nvPkLinesWarm`): a game with no read in the last hour goes first, then the best slip's EV (`gold`). A game
+  is asked its slips' best 10 lines by EV (`PIKKIT_LINE_WANT`; `g.want` is a line's best EV now): a round's slips are
+  two for each line of the game with the most.
+- The log: `reading ahead: N players of M on the boards, K on a slip at 0% EV or better first`.
+- `CLAUDE.md` (the switches), `scripts/book_prices_check.js` (40 of 60; one player a slip set where it is meant; the
+  shared slips' new order; new part 9).
+
+Nothing of a fair value, EV or stake reads these prices, as before: they are shown under a leg only.
+
+**Checked**
+- `node scripts/book_prices_check.js`: every assertion but one passes, with the new part 9 (the player on a 12% slip
+  asked before the 3% and the -5% whatever his game's start; a stat no slip of his is on not asked; the log's count) and
+  the read-ahead stopping at 40 asks of 60 with the bets' sync still keeping its bet. The one FAIL ("two players on a
+  slip: each leg its own player's books") is there on the code before this change too: the check's Kalshi NBA row is
+  not served to it at all. Not looked into here.
+- `node scripts/pikkit_sync_check.js` (PIKKIT SYNC CHECKS PASS), `node scripts/pk_window_check.js` (PASS),
+  `node scripts/live_fv_check.js` (ALL LIVE FV CHECKS PASS), `node --check server.js`.
+- `node scripts/pk_game_lines_check.js`: 1 FAIL ("NBA: Kalshi's player + line slip, BOS @ ATL off its ticker"), the
+  same one on the code before this change. The rest passes.
+
+**Not checked**
+- Anything against Pikkit itself. Whether it takes 40 read-ahead asks in 5 minutes without a 429: the week's log is
+  clean at 20, no more is known. Whether it prices three players' picks straight in one slip. Watch the log for
+  `[pikkit] 429`, `[pikkit] refused` and `was not priced whole`; `PIKKIT_AHEAD_SHARE=0.34` and `PIKKIT_SLIP_PLAYERS=1` put either back.
+- The cap of a game's lines (10) and the games' new order have no check of their own: `pk_game_lines_check.js` runs
+  the round with fewer lines than the cap.
+- The two older failures above.
+
 ## 2026-12-17 session (My bets: college and soccer bets priced again)
 
 Max, 12-17, a screenshot of My bets (a ProphetX CFB spread + total, two Novig CBB team-total Unders, a ProphetX CBB

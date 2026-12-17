@@ -17,17 +17,19 @@
 //   4. fvb, the logos after "fair", lists the exchanges only (Pinnacle on soccer): never a sportsbook.
 //   5. The page (utils/legbooks.js in utils/slipview.js legList, run with a bare `window`): the line is drawn under
 //      the leg, says "other books (not in fair)", each book's logo and no-vig price, and nothing about a blend.
-//   6. Pikkit's budget: the read-ahead stops at a third of it (20 asks of 60 in 5 minutes), asks nothing where 20
+//   6. Pikkit's budget: the read-ahead stops at two thirds of it (40 asks of 60 in 5 minutes; a third until 12-17), asks nothing where 40
 //      asks have gone already or with BOOK_PRICES=0, and a bets' sync still runs and keeps its bet in each case.
 //   7. Fewer asks a player (Max, 12-9: "is this something we can pull all at once from pikkit?"): a player's second
 //      read is his two slips, no search and no list of markets (4 asks, then 2); a name Pikkit does not have is not
 //      searched again; a kept pick the slip no longer prices has the list read again; after a restart no player is
 //      searched for again (pikkit_ids.json).
-//   8. One slip across players (PIKKIT_SLIP_PLAYERS=3): each slip is every game's first player, then every game's
-//      second (one player a game, the same players in the same order twice running), Overs and Unders never in one
+//   8. One slip across players (PIKKIT_SLIP_PLAYERS=3, the default from 12-17): each slip is the next three players of
+//      three games (one player a game), Overs and Unders never in one
 //      slip, each price from its own `straight` entry and never the slip's parlay price; where Pikkit leaves picks
 //      out of `straight`, or refuses the slip, the round goes on with one player a slip, says so once, and every
 //      player is still priced.
+//   9. The slips' EV decides the order (12-17): the player on the best slip is asked first, and only the lines his
+//      slips are on (a stat no slip of his is on is not asked).
 // Expected final line: "BOOK PRICES CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), vm = require('vm'), crypto = require('crypto'), { spawn, execFileSync } = require('child_process');
@@ -180,12 +182,12 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     const files = { 'novig_scan_boards.json': BOARDS, 'pikkit_lines.json': LINES, 'pikkit_game_lines.json': GAMES };
     const A = boot(files), B = boot(files, { BOOK_PRICES: '0' }), C = boot({ 'novig_scan_boards.json': BOARDS });
     servers.push(A, B, C);
-    // 6: 40 players on a board, a Pikkit session each; X with nothing asked yet, Y with 20 asks gone, Z switched off
+    // 6: 40 players on a board, a Pikkit session each; X with nothing asked yet, Y with 40 asks gone, Z switched off
     const many = { 'nba:0': board(Array.from({ length: 40 }, (_, i) => row(`${U(100 + 2 * i)},${U(101 + 2 * i)}`, 'Player Number' + String.fromCharCode(65 + (i % 26)) + (i >= 26 ? 'x' : ''), 'DET',
       [leg(100 + 2 * i, 'pts', 19.5, 'over', -110, 'o19.5 PTS'), leg(101 + 2 * i, 'reb', 7.5, 'over', -110, 'o7.5 REB')]))) };
     const sess = sid => ({ sid, at: now, backfilled: now, lgv: 5, books: {}, leagues: {} });
     const lim = sent => ({ hold: 0, cap: 60, capAt: now, n429: 0, at429: 0, sent });
-    const gone = Array.from({ length: 20 }, (_, i) => [now - 20000 + i * 100, 0]);
+    const gone = Array.from({ length: 40 }, (_, i) => [now - 20000 + i * 100, 0]);
     const FAST = { PIKKIT_AHEAD_MIN: '0.1' };   // the read-ahead goes round every 6 seconds
     const X = boot({ 'novig_scan_boards.json': many, 'pikkit_session.json': sess('sid-x'), 'pikkit_limits.json': lim([]) }, FAST);
     const Y = boot({ 'novig_scan_boards.json': many, 'pikkit_session.json': sess('sid-y'), 'pikkit_limits.json': lim(gone) }, FAST);
@@ -193,17 +195,22 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     servers.push(X, Y, Z);
     // 7, 8: three games of two players each (a game's players share its event), the first of each on two slips, and
     // a name Pikkit does not have, in a later game. A big budget, a read again after a second.
-    const prow = (n, who, ev, at) => row(`${U(n)},${U(n + 1)}`, who, { 1: 'ONE', 2: 'TWO', 3: 'THR', 9: 'NIN' }[ev.slice(-1)], [leg(n, 'pts', 19.5, 'over', -110, 'o19.5 PTS'), leg(n + 1, 'reb', 7.5, 'under', -110, 'u7.5 REB')], { event: ev, starts: at });
+    const prow = (n, who, ev, at, slipEv) => Object.assign(row(`${U(n)},${U(n + 1)}`, who, { 1: 'ONE', 2: 'TWO', 3: 'THR', 9: 'NIN' }[ev.slice(-1)], [leg(n, 'pts', 19.5, 'over', -110, 'o19.5 PTS'), leg(n + 1, 'reb', 7.5, 'under', -110, 'u7.5 REB')], { event: ev, starts: at }), slipEv == null ? {} : { ev: slipEv });
     const six = { 'nba:0': board([prow(300, 'Fred Three', 'EV3', starts + 2000), prow(302, 'Brad One', 'EV1', starts), prow(304, 'Adam One', 'EV1', starts), prow(306, 'Dean Two', 'EV2', starts + 1000), prow(308, 'Carl Two', 'EV2', starts + 1000),
       prow(310, 'Evan Three', 'EV3', starts + 2000), prow(312, 'Ghost Nobody', 'EV9', starts + 9000)]),
       'kalshinba:0': board([prow(320, 'Adam One', 'KEV1', starts), prow(322, 'Carl Two', 'KEV2', starts + 1000), prow(324, 'Evan Three', 'KEV3', starts + 2000)].map(r => Object.assign(r, { book: 'kalshi' }))) };
     const QUICK = { PIKKIT_AHEAD_MIN: '0.1', PIKKIT_LINES_TTL_MIN: '0.02', PIKKIT_MAX_5MIN: '900', PIKKIT_GAP_MS: '20', PIKKIT_BG_GAP_MS: '20' };
     const pfiles = sid => ({ 'novig_scan_boards.json': six, 'pikkit_session.json': sess(sid), 'pikkit_limits.json': Object.assign(lim([]), { cap: 900 }) });
-    let P1 = boot(pfiles(session('sid-p1')), QUICK);
+    let P1 = boot(pfiles(session('sid-p1')), Object.assign({ PIKKIT_SLIP_PLAYERS: '1' }, QUICK));   // one player a slip (the default is 3 from 12-17)
     const P2 = boot(pfiles(session('sid-p2')), Object.assign({ PIKKIT_SLIP_PLAYERS: '3' }, QUICK));
     const P3 = boot(pfiles(session('sid-p3', 'drop')), Object.assign({ PIKKIT_SLIP_PLAYERS: '3' }, QUICK));
     const P4 = boot(pfiles(session('sid-p4', 'refuse')), Object.assign({ PIKKIT_SLIP_PLAYERS: '3' }, QUICK));
-    servers.push(P1, P2, P3, P4);
+    // 9: three players of three games, the slips' EV 3%, -5% and 12% in the order of their starts; Fred's slip is on
+    // his points and his assists, so his rebounds are on no slip
+    const evs = { 'nba:0': board([prow(400, 'Adam One', 'EV1', starts, 0.03), prow(402, 'Carl Two', 'EV2', starts + 1000, -0.05)].concat(
+      [Object.assign(row(`${U(404)},${U(405)}`, 'Fred Three', 'THR', [leg(404, 'pts', 19.5, 'over', -110, 'o19.5 PTS'), leg(405, 'ast', 5.5, 'over', -110, 'o5.5 AST')], { event: 'EV3', starts: starts + 2000 }), { ev: 0.12 })])) };
+    const P5 = boot({ 'novig_scan_boards.json': evs, 'pikkit_session.json': sess(session('sid-p5')), 'pikkit_limits.json': Object.assign(lim([]), { cap: 900 }) }, Object.assign({ PIKKIT_SLIP_PLAYERS: '1' }, QUICK));
+    servers.push(P1, P2, P3, P4, P5);
     await Promise.all(servers.map(up));
     ok((await call(A, 'GET', '/api/internal/pikkit-lines?name=Jalen%20Duren')).s === 404 && (await call(A, 'GET', '/api/internal/pikkit-game-lines?away=SAS&home=DAL')).s === 404,
       'the old internal routes a scanner asked are gone (404)');
@@ -299,17 +306,17 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     console.log('     (waiting ' + Math.round(wait / 1000) + ' s for the read-ahead\'s first round)');
     await sleep(wait);
     const x = ASKS['sid-x'] || { ahead: 0 }, y = ASKS['sid-y'] || { ahead: 0 }, z = ASKS['sid-z'] || { ahead: 0 };
-    ok(x.ahead === 20, `40 players to read, nothing else asked: the read-ahead stops at a third of the budget (${x.ahead} asks of 60)`);
-    ok(y.ahead === 0, `20 asks gone in the last 5 minutes: the read-ahead asks nothing (${y.ahead})`);
+    ok(x.ahead === 40, `40 players to read, nothing else asked: the read-ahead stops at two thirds of the budget (${x.ahead} asks of 60)`);
+    ok(y.ahead === 0, `40 asks gone in the last 5 minutes: the read-ahead asks nothing (${y.ahead})`);
     ok(z.ahead === 0 && !/reading ahead/.test(Z.out) && /reading ahead/.test(X.out), `BOOK_PRICES=0: no read-ahead (${z.ahead})`);
-    for (const [nm, p, sid] of [['after the read-ahead\'s 20', X, 'sid-x'], ['with 20 asks gone', Y, 'sid-y'], ['with BOOK_PRICES=0', Z, 'sid-z']]) {
+    for (const [nm, p, sid] of [['after the read-ahead\'s 40', X, 'sid-x'], ['with 40 asks gone', Y, 'sid-y'], ['with BOOK_PRICES=0', Z, 'sid-z']]) {
       const r = await call(p, 'POST', '/api/nba/pikkit-sync');
       let bet = null;
       for (let i = 0; i < 30 && !bet; i++) { bet = ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).find(q => q.pnl === 299.3); if (!bet) await sleep(300); }
       ok(r.s === 200 && bet && bet.res === 'won' && (ASKS[sid] || {}).sync >= 2, `the bets' sync runs ${nm} and keeps its bet (${r.s}${r.j.error ? ': ' + r.j.error : ''}, ${(ASKS[sid] || {}).sync} asks)`);
     }
     await sleep(3000);
-    ok((ASKS['sid-x'] || {}).ahead === 20 && (ASKS['sid-y'] || {}).ahead === 0, 'and the read-ahead has asked nothing more since');
+    ok((ASKS['sid-x'] || {}).ahead === 40 && (ASKS['sid-y'] || {}).ahead === 0, 'and the read-ahead has asked nothing more since');
 
     // ---- 7. fewer asks a player
     // a round's line in the log, and what Pikkit was asked during it
@@ -322,7 +329,7 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     let line = await round(P1, 1), t = take(P1, 'sid-p1', 1);
     console.log('     ' + line);
     ok(t.search === 8 && t.odds === 6 && t.slip === 12 && /7 players read, 6 priced, 26 asks/.test(line), `a first read: a search, the list of markets and two slips a player, 4 asks (${t.search} searches, ${t.odds} lists, ${t.slip} slips: ${t.n} asks for 6 players and a name Pikkit does not have)`);
-    ok(t.slips.every(ids => whoIn(ids).length === 1) && clean(t.slips), 'one player a slip (the default), his Overs in one and his Unders in another');
+    ok(t.slips.every(ids => whoIn(ids).length === 1) && clean(t.slips), 'one player a slip (PIKKIT_SLIP_PLAYERS=1), his Overs in one and his Unders in another');
     line = await round(P1, 2); t = take(P1, 'sid-p1', 2);
     console.log('     ' + line);
     ok(t.search === 0 && t.odds === 0 && t.slip === 12 && /6 players read, 6 priced, 12 asks \(2\.0 a player\)/.test(line), `the second read of the same players: the two slips alone, 2 asks a player (${t.search} searches, ${t.odds} lists, ${t.slip} slips)`);
@@ -338,7 +345,7 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     const ids = JSON.parse(fs.readFileSync(path.join(P1.dir, 'pikkit_ids.json'), 'utf8'));
     ok(Object.keys(ids.players).length === 6 && ids.players.adamone.id === pidOf('Adam One') && ids.none.ghostnobody > 0, 'pikkit_ids.json: each player\'s Pikkit id, and the name it does not have');
     P1.kill('SIGKILL'); fs.rmSync(path.join(P1.dir, 'pikkit_lines.json'), { force: true });
-    const P1b = boot({}, QUICK, P1.dir); servers[servers.indexOf(P1)] = P1b; P1 = P1b;
+    const P1b = boot({}, Object.assign({ PIKKIT_SLIP_PLAYERS: '1' }, QUICK), P1.dir); servers[servers.indexOf(P1)] = P1b; P1 = P1b;
     await up(P1b);
     line = await round(P1b, 1); t = take(P1b, 'sid-p1', 1);
     console.log('     ' + line);
@@ -351,13 +358,16 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     console.log('     ' + line);
     (logOf(P2, 1).match(/\[pikkit-lines\] slip \d[^\n]*/g) || []).slice(0, 2).forEach(l => console.log('     ' + l));
     const m1 = multi(t);
-    ok(t.slip === 4 && m1.join(' / ') === [want[0], want[0], want[1], want[1]].join(' / '), `PIKKIT_SLIP_PLAYERS=3: every game's first player in one pair of slips, then every game's second (${m1.join(' / ')})`);
-    ok(clean(t.slips) && t.slips.every(ids => ids.length === 6), 'Overs in one slip and Unders in another, never both sides of a line; one player a game');
-    ok(t.n === 18 && /6 priced, 18 asks/.test(line), `18 asks where one player a slip took 26 (${t.n})`);
-    ok(/slip 1: nba, each game's #1 player · ONE: Adam One · TWO: Carl Two · THR: Evan Three/.test(logOf(P2, 1)) && /slip 2: nba, each game's #2 player · ONE: Brad One · TWO: Dean Two · THR: Fred Three/.test(logOf(P2, 1)), 'the log names each slip\'s rank, games and players');
+    // (12-17: the line is in the order of the slips' EV, here all one, so the plan's: a slip is the next three players of
+    // three games. Ghost Nobody, whom Pikkit does not have, takes a place in the second, so Fred Three is asked alone.)
+    const two = 'bradone,deantwo';
+    ok(t.slip === 6 && m1.join(' / ') === [want[0], want[0], two, two].join(' / '), `PIKKIT_SLIP_PLAYERS=3: three players of three games in one pair of slips, then the next (${m1.join(' / ')})`);
+    ok(clean(t.slips) && t.slips.every(ids => ids.length === 2 * whoIn(ids).length), 'Overs in one slip and Unders in another, never both sides of a line; one player a game');
+    ok(t.n === 20 && /6 priced, 20 asks/.test(line), `20 asks where one player a slip took 26 (${t.n})`);
+    ok(/slip 1: nba, one player a game · ONE: Adam One · TWO: Carl Two · THR: Evan Three/.test(logOf(P2, 1)) && /slip 2: nba, one player a game · ONE: Brad One · TWO: Dean Two/.test(logOf(P2, 1)), 'the log names each slip\'s games and players');
     line = await round(P2, 2); t = take(P2, 'sid-p2', 2);
     console.log('     ' + line);
-    ok(multi(t).join(' / ') === m1.join(' / ') && t.n === 4 && /6 priced, 4 asks \(0\.7 a player\)/.test(line), `the same players in the same order the next round, 4 asks for six players (${t.n})`);
+    ok(multi(t).join(' / ') === [want[0], want[0], want[1], want[1]].join(' / ') && t.n === 4 && /6 priced, 4 asks \(0\.7 a player\)/.test(line), `the next round, the name Pikkit does not have left out: the six in two pairs of slips, 4 asks (${t.n})`);
     const carl = ((await call(P2, 'GET', '/api/nba/novig-scan?league=nba')).j.rows || []).find(r => r.player === 'Carl Two');
     ok(carl && carl.legs[0].sharp && carl.legs[0].sharp.books.dk.join() === '-125,-100' && carl.legs[0].sharp.books.fd.join() === '-115,-115', `each pick's price is its own straight entry's (${carl && carl.legs[0].sharp && JSON.stringify(carl.legs[0].sharp.books)}), not the slip's parlay (49.00x)`);
     for (const [P, sid, re, what] of [[P3, 'sid-p3', /was not priced whole: Pikkit answered 200, 4 of 6 picks with no straight entry \(Carl Two o19\.5 pts/, 'leaves other players\' picks out of straight'], [P4, 'sid-p4', /was not priced whole: Pikkit answered 400, 6 of 6 picks/, 'refuses a slip of several players']]) {
@@ -366,6 +376,16 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
       ok(re.test(logOf(P, 1)) && (logOf(P, 1).match(/was not priced whole/g) || []).length === 1 && !P.out.includes(sid), `Pikkit ${what}: said once in the log, without the session`);
       ok(/7 players read, 6 priced/.test(line) && /then one player a slip/.test(line) && multi(t).length <= 2 && clean(t.slips), `and the round goes on one player a slip: all six priced (${line.replace(/^round done: /, '')})`);
     }
+
+    // ---- 9. the slips' EV decides who is asked first, and only the slips' own lines are asked (Max, 12-17: "i would
+    // like it to pull all FVs for lines we have high EV combos for")
+    line = await round(P5, 1); t = take(P5, 'sid-p5', 1);
+    console.log('     ' + line);
+    const order = t.slips.map(ids => whoIn(ids)[0]).filter((w, i, a2) => a2.indexOf(w) === i).join(' > ');
+    ok(order === 'fredthree > adamone > carltwo', `the player on the best slip is asked first, whatever his game's start (12%, 3%, -5%: ${order})`);
+    const fred = t.slips.filter(ids => whoIn(ids)[0] === 'fredthree'), adam9 = t.slips.filter(ids => whoIn(ids)[0] === 'adamone');
+    ok(fred.length === 2 && fred.every(ids => ids.length === 1 && ids[0].includes('|pts|')) && adam9.every(ids => ids.length === 2), `a stat none of his slips is on is not asked (Fred's rebounds: ${fred.map(ids => ids.join()).join(' / ')})`);
+    ok(/3 players of 3 on the boards, 2 on a slip at 0% EV or better first/.test(P5.out), 'the log says how many players are on a slip at the EV or better');
   } catch (e) {
     fails++; console.log('FAIL the check stopped: ' + (e && e.stack || e));
     for (const p of servers) if (/Error|error/.test(p.out)) console.log(p.out.slice(-1500));
