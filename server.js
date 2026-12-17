@@ -5770,6 +5770,9 @@ function nvLedgerBackfill() {
         const at = h.at ? h.at * 1000 : Date.now(), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
         outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: Math.round(h.yes / stake * 10000) / 10000,
           res: h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, label: String(h.title || h.ticker), legs, src: 'kalshi' }); };
+      // Each combo settled in the last two days, and what was made of it, in the log (Max, 12-17: Pikkit has five of his
+      // Kalshi bets of 12-16 Bet history does not).
+      const seen = [];
       for (const h of list) {
         if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;
         // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
@@ -5800,6 +5803,16 @@ function nvLedgerBackfill() {
       nvOthersKeep(outside);
       if (n || notSgp.length) nvLedgerSave();
       console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
+      const said = () => { for (const h of list) {
+        if (h && /^KXMVE/.test(String(h.ticker || '')) && h.at && Date.now() - h.at * 1000 < 2 * 86400000) {
+          const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '', twin = lk && haveLegs.has(lk) ? Object.values(nvLb().ledger).find(b => b.legkey === lk && b.via !== 'history' && b.book === 'kalshi') : null;
+          const btn = have.has(h.ticker) ? Object.values(nvLb().ledger).find(b => b.ticker === h.ticker && b.via !== 'history') : null;
+          seen.push(String(h.ticker).slice(-12) + ' $' + Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100 + ' yes ' + h.yes + ' no ' + h.no + ' ' + (h.result || '?') + ' ' + new Date(h.at * 1000).toISOString().slice(5, 16) +
+            ' legs ' + (Array.isArray(h.legs) ? h.legs.length : '?') + ' → ' + (btn ? 'the bet ' + btn.id + ' ($' + btn.stake + ', ' + new Date(btn.at).toISOString().slice(5, 16) + ')' : twin ? 'same legs as ' + twin.id + ' ($' + twin.stake + ', ' + new Date(twin.at).toISOString().slice(5, 16) + ')' : nvLb().ledger['ks:' + h.ticker] ? 'kept' : nvLb().others['ks:' + h.ticker] ? 'outside' : 'not kept'));
+        }
+      } };
+      said();
+      if (seen.length) console.log('[ledger] Kalshi combos settled in two days: ' + seen.join(' | '));
       done({ settled: list.length, kept: n });
     });
   });
