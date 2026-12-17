@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (Kalshi every night at midnight; a bet given the account's dollars; Refresh reads Kalshi)
+
+Max, 12-17: "Just make it auto pull from Kalshi every night at midnight to double check I didn't add any bets on
+Kalshi. Overwrite any odds and amount that match legs", then "I cashed out of a bet so maybe that's it. But I also
+want refresh to pull Kalshi into" Bet history.
+
+- `server.js nvNightKalshi`: at midnight Central time (`NV_NIGHT_TZ`, America/Chicago; checked every minute, and 15 s
+  after a start) the owner's settlements are graded (`nvLedgerSettle`) and his whole Kalshi history read
+  (`nvLedgerHistory(true)`: combos bought on Kalshi's app kept, the Wife account read). `NV_NIGHT_KALSHI=0` turns it off.
+- `nvLedgerBackfill keepRest`: a combo the ledger has one bet on (by its ticker, or its legs) takes the account's
+  dollars in (cost and fees), price (contracts over dollars; none for a hedge) and result; what it was kept with stays
+  as `stake0`, `x0`; its fair value stays. A combo with two or more of the ledger's bets keeps the rest outside the tool,
+  as before. The log names each bet changed ("Kalshi bets given the account's dollars, price and result").
+- A cash-out on Kalshi is buying the other side: `nvKPaid` (above) counts it.
+- Bet history's Refresh (`?settle=1`) now reads the whole history at once too, at most every two minutes; the page loads
+  again once it is in. The button's title says so (`public/bet_review.html`).
+- **Checked**: `node scripts/kalshi_rebuy_check.js` (the midnight read in a time zone where it is midnight now; one note
+  overwritten to the account's $20 at 2x; two notes on a combo held three times, the third buy kept apart; twice PASS),
+  `node scripts/bet_books_e2e.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_wife_check.js` (PASS).
+- **Not checked**: the first real midnight run (its log line: "[ledger] midnight Kalshi read").
+
 ## 2026-12-17 session (Compare's All tab)
 
 Max, 12-17: "On compare tab, add an all button like the other tabs have".

@@ -147,6 +147,8 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `POS_REVIEW=0`: the cards' own pricing of open bets stops (`server.js nvPosFair`: My bets' review run in the background
   at most every 5 minutes while My bets' own is older, so a bet no slip on the board is shows its fair value); the cards
   then take My bets' last review alone, as before 12-15.
+- `NV_NIGHT_KALSHI=0` turns off the owner's Kalshi read at midnight (`NV_NIGHT_TZ`, America/Chicago; `server.js nvNightKalshi`):
+  his settlements and whole history, a ledger bet given the account's dollars and price where it is the combo's only one.
 - `BET_SEEN_MIN` (30): every board shows the newest price any board has for a slip's legs on a book (`server.js nvSeenCap`); a Bet refused for its price counts as one, and for this long its offer is said under the slip where a scan since shows more (kept in `bet_seen.json`); 0 turns that off.
 
 Never print, log or commit a key's value.

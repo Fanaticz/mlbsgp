@@ -5817,9 +5817,22 @@ function nvLedgerBackfill() {
       // app or with the button once more (Max, 12-17, Pikkit's 12-16 against Bet history's: a combo with $499.96 in on
       // Kalshi and $249.98 in the ledger). The rest is kept outside the tool, so Bet history's dollars in and result on
       // the combo are the account's: what Kalshi took less the ledger's stakes, what it paid less the ledger's results.
-      const rest = [], restGone = [], restWait = [];
+      const rest = [], restGone = [], restWait = [], fixed = [];
       const keepRest = (h, mine) => {
         const id = 'ks+:' + h.ticker, C = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100, S = mine.reduce((a, b) => a + (b.stake || 0), 0);
+        // One bet of the ledger's on the combo: it takes the account's dollars in, price and result (Max, 12-17: "Overwrite
+        // any odds and amount that match legs"); what it was kept with stays as stake0, x0. Its fair value stays.
+        if (mine.length === 1 && C > 0) {
+          const b = mine[0], paid = nvKPaid(h), x = h.no > 0 ? null : h.yes > 0 ? Math.round(h.yes / C * 10000) / 10000 : null;
+          const res = h.no > 0 ? (paid - C > 0.005 ? 'won' : paid - C < -0.005 ? 'lost' : 'void') : h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl = Math.round((paid - C) * 100) / 100;
+          if (b.stake !== C || (x && b.x !== x) || b.res !== res || b.pnl !== pnl) {
+            if (b.stake0 === undefined) { b.stake0 = b.stake; b.x0 = b.x; }
+            fixed.push(String(h.ticker).slice(-12) + ' $' + b.stake + ' x' + b.x + ' → $' + C + ' x' + x + ' ' + res + ' ' + pnl);
+            Object.assign(b, { stake: C, res, pnl, graded: 'kalshi', settled: b.settled || (h.at ? h.at * 1000 : Date.now()) }, x ? { x, contracts: h.yes } : {}, b.ticker ? {} : { ticker: h.ticker });
+          }
+          if (nvLb().others[id]) restGone.push(id);
+          return;
+        }
         if (!(C - S > Math.max(1, 0.02 * C))) { if (nvLb().others[id]) restGone.push(id); return; }
         if (mine.some(b => !b.res || typeof b.pnl !== 'number')) { restWait.push(String(h.ticker).slice(-12)); return; }   // (the ledger's own not graded yet: next read)
         const stake = Math.round((C - S) * 100) / 100, pnl = Math.round((nvKPaid(h) - C - mine.reduce((a, b) => a + b.pnl, 0)) * 100) / 100;
@@ -5880,6 +5893,7 @@ function nvLedgerBackfill() {
       // (a combo kept outside before, held on one side now, and the other way round: each kept once)
       for (const o of outside) if (nvLb().ledger[o.id] && nvLb().ledger[o.id].via === 'history') { delete nvLb().ledger[o.id]; notSgp.push(o.id); }
       nvOthersKeep(outside.concat(rest), restGone);
+      if (fixed.length) { nvLb().review.at = 0; nvLedgerSave(); console.log('[ledger] Kalshi bets given the account\'s dollars, price and result: ' + fixed.join(', ')); }
       if (rest.length || restWait.length) console.log('[ledger] Kalshi combos bought again, the rest kept: ' + rest.map(r => String(r.id).slice(-12) + ' $' + r.stake + ' ' + r.res + ' ' + r.pnl + ' ' + new Date(r.at).toISOString().slice(5, 16)).join(', ') +
         (restWait.length ? ' · waiting on the ledger\'s result: ' + restWait.join(', ') : ''));
       if (n || notSgp.length) nvLedgerSave();
@@ -6337,7 +6351,9 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
   // Kalshi's history, and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well"): read on
   // its own, at most hourly, when the page is opened (Max, 12-3: "Why do I need a bring in poly history button")
-  nvLedgerHistory(false);
+  // The Refresh button reads Kalshi's history (and Polymarket's, and the Wife account's) now too, at most every two
+  // minutes (Max, 12-17: "I also want refresh to pull Kalshi into" Bet history); the page loads again once it is in.
+  nvLedgerHistory(req.query.settle === '1' && Date.now() - nvLb().hist.at > 2 * 60 * 1000);
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })),
@@ -6873,6 +6889,23 @@ function nvPikkitSyncAll() {
     nvPikkitSyncRun().catch(e => console.log('[pikkit] not synced on its own' + nvPkWho() + ': ' + e.message));   // (a sync that ran says so: "[ledger] Pikkit read")
   });
 }
+// Kalshi read every night at midnight, Central time, as Max's phone has the day (Max, 12-17: "Just make it auto pull
+// from Kalshi every night at midnight to double check I didn't add any bets on Kalshi. Overwrite any odds and amount
+// that match legs"): the owner's settlements graded (nvLedgerSettle) and his whole history read (nvLedgerHistory:
+// combos bought on Kalshi's app kept, a bet of the ledger's given the account's dollars and price, the Wife account's
+// read). Bet history's own hourly read, while the page is open, goes on as before. NV_NIGHT_KALSHI=0 turns it off.
+const NV_NIGHT_TZ = process.env.NV_NIGHT_TZ || 'America/Chicago';
+let NV_NIGHT_LAST = '';
+function nvNightKalshi() {
+  if (process.env.NV_NIGHT_KALSHI === '0' || !NV_KALSHI_ON || !NV_LEDGER_FILE) return;
+  const now = new Date(), day = now.toLocaleDateString('en-CA', { timeZone: NV_NIGHT_TZ }), hour = Number(now.toLocaleString('en-US', { timeZone: NV_NIGHT_TZ, hour: 'numeric', hourCycle: 'h23' }));
+  if (hour !== 0 || NV_NIGHT_LAST === day) return;
+  NV_NIGHT_LAST = day;
+  console.log('[ledger] midnight Kalshi read (' + day + ', ' + NV_NIGHT_TZ + ')');
+  nvLbRun(nvLbFor(KA.owner), () => nvLedgerSettle(true, true).catch(() => {}).then(() => nvLedgerHistory(true)))
+    .catch(e => console.log('[ledger] midnight Kalshi read failed: ' + e.message));
+}
+setTimeout(nvNightKalshi, 15000).unref(); setInterval(nvNightKalshi, 60000).unref();
 if (NV_PK_SYNC_EVERY) setTimeout(() => { nvPikkitSyncAll(); setInterval(nvPikkitSyncAll, NV_PK_SYNC_EVERY).unref(); }, Math.min(2 * 60000, NV_PK_SYNC_EVERY)).unref();
 const NV_PIKKIT_SID = /^[A-Za-z0-9._~+\/=:-]{16,512}$/;
 app.post('/api/nba/pikkit-connect', async (req, res) => {

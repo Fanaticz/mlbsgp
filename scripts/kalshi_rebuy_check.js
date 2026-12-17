@@ -1,7 +1,10 @@
 // Bet history's Kalshi dollars are the account's (Max, 12-17, Pikkit's 12-16 against Bet history's: "Not matching").
 // A real server.js with the stand-in Python (scripts/fixtures/kalshi_group_stub.py) giving the account's settlements:
-//   - a combo the ledger has once (an "I bet" note, $10) that the account bought twice ($20 in): the second buy kept
-//     outside the tool, $10 in, its result the account's less the note's, dated by its own buy;
+//   - a combo the ledger has once (an "I bet" note, $10 at 2x) that the account bought twice ($20 in): the note takes
+//     the account's dollars, price and result (Max, 12-17: "Overwrite any odds and amount that match legs");
+//   - a combo the ledger has twice (two notes, $10 each) that the account holds $30 of: the third buy kept outside the
+//     tool, $10 in, its result the account's less the notes', dated by its own buy;
+//   - the midnight read (Central time; here a time zone where it is midnight now) runs by itself;
 //   - a combo held on both Yes and No (a hedge): kept outside the tool, the account's dollars in and out;
 //   - a combo of the history alone: dated when it was bought (its first buy), not when it settled;
 //   - a combo the ledger has at the account's own dollars: nothing more kept;
@@ -20,6 +23,7 @@ const H = 3600000, now = Date.now(), s = t => Math.floor(t / 1000);
 const legs = ev => [{ id: 'KXNBAPTS-26DEC16' + ev + '-P20', side: 'yes' }, { id: 'KXNBAAST-26DEC16' + ev + '-P5', side: 'yes' }];
 const SETTLE = [
   { ticker: 'KXMVE-TWICE', title: 'twice', result: 'yes', yes: 40, no: 0, cost: 20, fees: 0, revenue: 40, at: s(now - 2 * H), legs: legs('AAABBB'), buys: [[s(now - 8 * H), 'yes', 20], [s(now - 6 * H), 'yes', 20]] },
+  { ticker: 'KXMVE-THRICE', title: 'thrice', result: 'yes', yes: 60, no: 0, cost: 30, fees: 0, revenue: 60, at: s(now - 2 * H), legs: legs('KKKLLL'), buys: [[s(now - 8 * H), 'yes', 20], [s(now - 7 * H), 'yes', 20], [s(now - 6 * H), 'yes', 20]] },
   { ticker: 'KXMVE-HEDGE', title: 'hedge', result: 'no', yes: 10, no: 10, cost: 12, fees: 0, revenue: 0, at: s(now - 2 * H), legs: legs('CCCDDD'), buys: [[s(now - 9 * H), 'yes', 10], [s(now - 5 * H), 'no', 10]] },
   { ticker: 'KXMVE-HIST', title: 'history', result: 'no', yes: 10, no: 0, cost: 3, fees: 0, revenue: 0, at: s(now - 1 * H), legs: legs('EEEFFF'), buys: [[s(now - 30 * H), 'yes', 10]] },
   { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
@@ -29,7 +33,7 @@ fs.writeFileSync(path.join(dir, 'wife.json'), JSON.stringify([
   { ticker: 'KXMVE-HERS', title: 'hers', result: 'yes', yes: 30, no: 0, cost: 10, fees: 0.5, revenue: 30, at: s(now - 3 * H), legs: legs('IIIJJJ'), buys: [[s(now - 10 * H), 'yes', 30]] },
   { ticker: 'KXNBAPTS-26DEC16IIIJJJ-P25', title: 'single', result: 'no', yes: 10, no: 0, cost: 4, fees: 0, revenue: 0, at: s(now - 3 * H) }]));
 fs.chmodSync(STUB, 0o755);
-const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'),
+const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'), NV_NIGHT_TZ: (h => h === 0 ? 'Etc/GMT' : h <= 12 ? 'Etc/GMT+' + h : 'Etc/GMT-' + (24 - h))(new Date().getUTCHours()),
   KALSHI_WIFE_KEY_ID: 'WIFEKEY-1', KALSHI_WIFE_PRIVATE_KEY: 'wife pem', KALSHI_WIFE_NAME: 'Jess',
   NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', DATABASE_URL: '' });
 for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];
@@ -44,25 +48,27 @@ async function call(method, url, body) {
   try {
     for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
     const kn = (id, combo, stake, x, ago) => ({ id, board: 'kalshinbaall', key: 'kk-' + id, player: 'Kal Player', label: '20+ points · 5+ assists', stake, x, fair: 150, at: now - ago * H, starts: now - 4 * H, row: { combo } });
-    let r = await call('POST', '/api/nba/bet-ledger', { notes: [kn('twice01', 'KXMVE-TWICE', 10, 2, 8), kn('once001', 'KXMVE-ONCE', 10, 2, 7)] });
-    ok(r.s === 200 && r.j.changed === 2, 'two "I bet" notes on Kalshi combos kept (' + JSON.stringify(r.j).slice(0, 200) + ')');
-    await call('GET', '/api/nba/bet-ledger?settle=1');   // (the notes given Kalshi's results)
+    let r = await call('POST', '/api/nba/bet-ledger', { notes: [kn('twice01', 'KXMVE-TWICE', 10, 2, 8), kn('once001', 'KXMVE-ONCE', 10, 2, 7), kn('thrice1', 'KXMVE-THRICE', 10, 2, 8), kn('thrice2', 'KXMVE-THRICE', 10, 2, 7)] });
+    ok(r.s === 200 && r.j.changed === 4, 'two "I bet" notes on Kalshi combos kept (' + JSON.stringify(r.j).slice(0, 200) + ')');
+    // (no page opened: the midnight read alone, 15 s after the start)
     let j = null;
     for (let i = 0; i < 60; i++) {
-      j = (await call('GET', '/api/nba/bet-ledger')).j;
+      j = (await call('GET', '/api/nba/bet-ledger' + (i ? '?q=' + i : ''))).j;
       const all = (j.bets || []).concat(j.others || []);
-      if (all.some(b => b.id === 'ks+:KXMVE-TWICE') && all.some(b => b.id === 'ks:KXMVE-HIST') && all.some(b => b.id === 'kw:KXMVE-HERS')) break;
-      if (i === 30) await call('GET', '/api/nba/bet-ledger?settle=1');
-      await sleep(500);
+      if (all.some(b => b.id === 'ks+:KXMVE-THRICE') && all.some(b => b.id === 'ks:KXMVE-HIST') && all.some(b => b.id === 'kw:KXMVE-HERS')) break;
+      await sleep(1000);
     }
     const all = (j.bets || []).concat(j.others || []), by = id => all.find(b => b.id === id);
+    for (let i = 0; i < 30 && !/midnight Kalshi read/.test(p.out); i++) await sleep(1000);
+    ok(/midnight Kalshi read \(/.test(p.out) && !/midnight Kalshi read failed/.test(p.out), 'the midnight read ran by itself');
     const tw = by('n:twice01');
-    ok(tw && tw.res === 'won' && tw.pnl === 10, 'the note on the combo bought twice: graded by Kalshi, $10 in, +$10');
-    const rest = by('ks+:KXMVE-TWICE');
-    ok(rest && rest.outside && rest.stake === 10 && rest.res === 'won' && rest.pnl === 10, 'the second buy kept outside the tool: $10 in, won +$10 (' + JSON.stringify(rest && { s: rest.stake, r: rest.res, p: rest.pnl }) + ')');
-    ok(rest && rest.at === (now - 6 * H) - ((now - 6 * H) % 1000), 'dated by its own buy, not the note\'s nor the settlement');
-    const sum = all.filter(b => /TWICE|twice/.test(b.id)).reduce((a, b) => [a[0] + b.stake, a[1] + b.pnl], [0, 0]);
-    ok(sum[0] === 20 && sum[1] === 20, 'the combo on Bet history: $20 in, +$20, as the account has it');
+    ok(tw && tw.stake === 20 && tw.x === 2 && tw.res === 'won' && tw.pnl === 20 && tw.stake0 === 10 && tw.graded === 'kalshi', 'the note on the combo bought twice takes the account\'s $20 in, 2x, +$20, its own $10 kept as stake0 (' + JSON.stringify(tw && { s: tw.stake, x: tw.x, p: tw.pnl, s0: tw.stake0 }) + ')');
+    ok(!by('ks+:KXMVE-TWICE'), '... and nothing more kept for it');
+    const rest = by('ks+:KXMVE-THRICE');
+    ok(rest && rest.outside && rest.stake === 10 && rest.res === 'won' && rest.pnl === 10, 'two notes on a combo held three times: the third buy kept outside the tool, $10 in, won +$10 (' + JSON.stringify(rest && { s: rest.stake, r: rest.res, p: rest.pnl }) + ')');
+    ok(rest && rest.at === (now - 6 * H) - ((now - 6 * H) % 1000), 'dated by its own buy, not the notes\' nor the settlement');
+    const sum = all.filter(b => /THRICE|thrice/.test(b.id)).reduce((a, b) => [a[0] + b.stake, a[1] + b.pnl], [0, 0]);
+    ok(sum[0] === 30 && sum[1] === 30, 'that combo on Bet history: $30 in, +$30, as the account has it');
     const hd = by('ks:KXMVE-HEDGE');
     ok(hd && hd.outside && hd.stake === 12 && hd.pnl === -2 && hd.res === 'lost' && hd.x === null, 'the hedge (Yes and No both) kept outside the tool: $12 in, -$2, the $10 Kalshi paid when it netted the two sides counted (' + JSON.stringify(hd && { s: hd.stake, p: hd.pnl, r: hd.res, o: hd.outside }) + ')');
     const hi = by('ks:KXMVE-HIST');
@@ -75,7 +81,7 @@ async function call(method, url, body) {
     ok(!(j.bets || []).some(b => b.acct === 'wife'), 'none of hers in the ledger itself (My bets, the boards)');
     const runs = fs.readFileSync(path.join(dir, 'stub.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.args.includes('--settlements'));
     ok(runs.some(x => x.account === 'spouse' && x.kid === 'WIFEKEY-1'), 'hers read on her own key');
-    ok(/Kalshi combos bought again, the rest kept: .*TWICE \$10 won 10/.test(p.out), 'the log names the second buy');
+    ok(/Kalshi combos bought again, the rest kept: .*THRICE \$10 won 10/.test(p.out), 'the log names the second buy');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-3000)); }
   p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true });
   console.log(fails ? fails + ' FAILED' : 'KALSHI REBUY CHECKS PASS');
