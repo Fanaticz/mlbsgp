@@ -144,9 +144,13 @@ def soccer(every):
     for k, ids in starts.items():
         if len(ids) == 1 and len(k) > 3:
             names.setdefault(k, next(iter(ids)))
+    # each club's short name, for a card's title (Max, 12-17: "Can we shorten some of these soccer names?"): ESPN's
+    # short name where it is shorter than the full one
+    short = {str(t["id"]): t["shortDisplayName"] for t in ts
+             if t.get("shortDisplayName") and len(t["shortDisplayName"]) < len(t.get("displayName") or "")}
     js = ("// Soccer clubs' logos (scripts/college_logos_fetch.py writes this; don't hand-edit). A club by its name as\n"
           "// utils/fmt.js soccerKey writes it, to its file in logos/teams/soccer/<id>.png (ESPN's id for the club).\n"
-          "window.SOCCER_LOGO = " + json.dumps({"names": dict(sorted(names.items()))}, separators=(",", ":")) + ";\n")
+          "window.SOCCER_LOGO = " + json.dumps({"names": dict(sorted(names.items())), "short": short}, separators=(",", ":"), ensure_ascii=False) + ";\n")
     p = os.path.join(ROOT, "utils", "soccerlogos.js")
     old = open(p).read() if os.path.exists(p) else ""
     if js != old:

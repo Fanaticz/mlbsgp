@@ -408,9 +408,12 @@
     .pc .ptail .pchev { grid-row:1 / 3; grid-column:2; }
     /* the EV down beside the card's money line, under Rescan, where the card was empty (Max, 12-17: "Use the grey
        space under as well. Move EV% down."); a card with no money line keeps it straight under Rescan */
+    /* (12-17, a picture of it: "Line up rescan with name. Line up ev% with other 2 lines.": the title's line is 24px
+       high and Rescan is centred on it; the EV is centred on the two lines under it) */
     .pc:has(> .p2) { position:relative; }
-    .pc:has(> .p2) .ptail { align-self:start; }
-    .pc:has(> .p2) .ptail .pslot:nth-child(1) { position:absolute; right:calc(10px + 0.8em + 6px); bottom:7px; width:5.6em; }
+    .pc .p1 .pwho > b { line-height:24px; }
+    .pc:has(> .p2) .ptail { align-self:start; height:24px; align-items:center; }
+    .pc:has(> .p2) .ptail .pslot:nth-child(1) { position:absolute; right:calc(10px + 0.8em + 6px); top:32px; bottom:8px; width:5.6em; }
     .pc:has(> .p2) .ptail .pchev { grid-row:1; }
     .pc:has(> .p2) .pev { font-size:15px; padding:0; }
     .pc > .p2 { padding-right:104px; }

@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-17 session (soccer's short club names; a phone card's Rescan on the title's line, the EV under it)
+
+(Max, 12-17, a picture of the cards with "Borussia Monchengladbach v …": "Can we shorten some of these soccer names?
+The names don't really matter to me ha. Line up rescan with name. Line up ev% with other 2 lines." Then, of Compare's
+card with the EV between the two lines beside "In for max": "No. That's wrong. Move 5.5% up.")
+
+- **Soccer's clubs by their short names** in a game's title, the ticket and Compare: "Gladbach v Frankfurt", "Spurs v
+  Chelsea", "Miami v LAFC" (`utils/fmt.js soccerShort`, in `gameHtml`). The names are ESPN's short ones, written to
+  `utils/soccerlogos.js` (`short`, by the club's id) by `scripts/college_logos_fetch.py`; run again today. A club the
+  table does not know, or one whose short name is no shorter, keeps its name. The name filter still reads the full name.
+- **Rescan on the title's line** on a phone: the title's line is 24px high on every card and Rescan is centred on it.
+- **The EV** on the book tabs (`nba_scan.html`) is centred on the two lines under the title (the time and the money
+  line). On Compare (`best.html`) it is on the line under the title, straight under Rescan: the money line there has
+  "In for max" at its right, and the EV between the lines read as part of it.
+
+**Checked:** in Chromium on a phone's width with made-up slips: the Novig tab's soccer cards (short names, Rescan and
+EV placed as above), Compare's card with a bet on it. `game_card_check`, `tab_line_cards_check`, `soccer_compare_e2e`,
+`compare_file_bet_check`, `name_filter_check`, `search_first_check`, `feed_view_check`, `stay_drop_check`,
+`live_fv_check`, `soccer_bets_check`: pass.
+
+**Not checked:** a real iPhone. Every club's short name by eye (75 clubs have one; e.g. Tottenham is "Spurs").
+The EV's place is not the same on the book tabs and Compare; say if the book tabs should have it under Rescan too.
+
 ## 2026-12-17 session (the sport tabs as pills with league logos; a phone card's title on one line, Rescan over the EV)
 
 (Max, 12-17, of the Novig tab's row of sports: "I feel like Novig has a lot of sports in a row. What could we do

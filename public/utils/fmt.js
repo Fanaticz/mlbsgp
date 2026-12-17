@@ -184,11 +184,15 @@ const gameLogos = (c, lg) => gameSides(c, lg).join("");
 // team's after: "[LAC] LAC @ SF [SF]" (Max, 12-16: "Logo LAC @ SF logo"; that day it was first both logos in front,
 // then one before each team's name). The home logo stays on the line of the last word (.tside). Where the words are
 // not two sides (his team alone), the logos go first. The words are text, escaped here.
-const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), t = String(text == null ? "" : text);
+// A soccer game's clubs are said by their short names, "Gladbach v Frankfurt" (soccerShort; Max, 12-17: "Can we shorten
+// some of these soccer names? The names don't really matter to me"); a club the table does not know keeps its name.
+const soccerShort = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = T && T.names[soccerKey(name)];
+  return (id && T.short && T.short[id]) || name; };
+const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), soc = c && /soccer/.test(String(c.board || lg || "")) && !teamLg(c, lg);
+  const t0 = String(text == null ? "" : text), t = soc && / v /.test(t0) ? t0.split(" v ").map(x => soccerShort(x.trim())).join(" v ") : t0;
   if (s.length !== 2 || !/ @ | v /.test(t) || !s[1]) return s.join("") + esc(t);
   const k = t.lastIndexOf(" ");
   return s[0] + esc(t.slice(0, k + 1)) + `<span class="tside">${esc(t.slice(k + 1))}${s[1].replace('class="tlogo"', 'class="tlogo tend"')}</span>`; };
-// a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
 // A page's sport tabs as pills with each league's logo, in a row that slides (utils/theme.css .toggle.pills; Max, 12-17:
 // "Kinda like espn? Where you can slide it"). The logo is read off the tab's own words, so "NBA Team" has the NBA's.
 // Called once the page has worded its tabs; the tab picked is slid into view.
@@ -201,6 +205,7 @@ const sportPills = el => { if (!el) return;
     b.insertBefore(i, b.firstChild); });
   const show = () => { const on = el.querySelector("button.on"); if (on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; };
   show(); el.addEventListener("click", () => setTimeout(show, 0)); };
+// a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
