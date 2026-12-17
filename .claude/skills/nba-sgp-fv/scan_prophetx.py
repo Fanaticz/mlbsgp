@@ -1761,9 +1761,10 @@ CFB = 27653          # ProphetX's tournament id for college football games
 CFB_AHEAD_S = 60 * 86400   # the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the
 #                            way up"). It was 8 days.
 CFB_SUB = {"spread": "cover", "total": "over", "team_total_points": "tt", "moneyline": "win",
-           "first_half_spread": "h1cover", "first_half_total": "h1over", "first_half_moneyline": "h1ml"}
+           "first_half_spread": "h1cover", "first_half_total": "h1over", "first_half_moneyline": "h1ml",
+           "first_half_team_total_points": "h1tt"}   # a team's first-half points (12-17), where ProphetX lists one
 # h1ml: the first half's moneyline of two outcomes only (a tie no bet, as Novig's; px_nfl_games leaves a three-way out)
-CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover": "h1cover", "h1over": "h1tot", "h1ml": "h1ml"}
+CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover": "h1cover", "h1over": "h1tot", "h1ml": "h1ml", "h1tt": "h1tt"}
 _CFBD = {}           # one read of ProphetX's college games a run
 
 

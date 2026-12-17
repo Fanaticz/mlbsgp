@@ -2439,8 +2439,8 @@ def cfb_candidates(a, sport="cfb"):
                 k, yes = (mk.get((pre + "cover", team, -L["line"])), True) if L["line"] < 0 else (mk.get((pre + "cover", other, L["line"])), False)
             elif L["stat"] == "tot":
                 k, yes = mk.get((pre + "tot", None, L["line"])), L["side"] == "over"
-            else:
-                k, yes = (None if L["half"] else mk.get(("tt", team, L["line"]))), L["side"] == "over"
+            else:   # a team's total, the game's or the first half's (h1tt, 12-17)
+                k, yes = mk.get(("h1tt" if L["half"] else "tt", team, L["line"])), L["side"] == "over"
             if k:
                 kmap[L["id"]] = dict(k, yes=yes, code=code)
             return bool(k)

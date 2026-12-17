@@ -466,7 +466,8 @@ DD_OTHER = None
 
 
 CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "tot", "KXNCAAFTEAMTOTAL": "tt",
-              "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot", "KXNCAAF1H": "h1win"}
+              "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot", "KXNCAAF1H": "h1win",
+              "KXNCAAF1HTEAMTOTAL": "h1tt"}   # a team's first-half points (Max, 12-17: "use nba and cfb 1h team totals")
 
 
 # Kalshi's men's college basketball lines for the Novig CBB board's slips (cbb_games; 12-8). Every one is in the
@@ -475,7 +476,8 @@ CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "to
 # push, some are 3 way") it is "h1win", one row a team, the first-half moneyline + moneyline slip's leg here. KXNCAAF1H
 # alike for college football (not seen listed: a series with no market costs one read).
 CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot", "KXNCAAMBTEAMTOTAL": "tt",
-              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot", "KXNCAAMB1H": "h1win"}
+              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot", "KXNCAAMB1H": "h1win",
+              "KXNCAAMB1HTEAMTOTAL": "h1tt"}   # (12-17, as CFB's: no open market that day; no CBB board builds on it)
 
 
 def cfb_games(a, series_map=None):

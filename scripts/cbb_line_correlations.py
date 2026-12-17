@@ -183,6 +183,11 @@ def build():
     share = sum(g["t1"] for g in H) / sum(g["tot"] for g in H)
     for g in H:
         g["h"] = g["m1"] - slope * g["s"]
+        # each team's first-half points less its first-half team total (12-17, college football: Kalshi's
+        # KXNCAAF1HTEAMTOTAL, Polymarket's football_team_first_half_total): (the first-half total -/+ the first-half
+        # spread) / 2, as a team's game total is worked out of the game's lines
+        f1, u1 = (g["t1"] + g["m1"]) / 2, (g["t1"] - g["m1"]) / 2
+        g["e1f"], g["e1u"] = f1 - (share * g["tot"] + slope * g["s"]) / 2, u1 - (share * g["tot"] - slope * g["s"]) / 2
         g["t1"] = g["t1"] - share * g["tot"]
     # Each shape: the two legs as (value, sign); a leg hits when sign x value > 0, a 0 is a push.
     shapes = {
@@ -221,6 +226,24 @@ def build():
         "fav_cover+under": (("m", 1), ("t", -1)), "dog_cover+over": (("m", -1), ("t", 1)),
         "fav_cover+dog_tt_under": (("m", 1), ("eu", -1)), "dog_cover+dog_tt_over": (("m", -1), ("eu", 1)),
     }
+    if SPORT == "cfb":
+        # A team's first-half points (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds"), the
+        # CFB board's pairs (scan.CFB_H1TT_SHAPES): with its own game team total, the first-half total and the game
+        # total on the same side; its Over with its own first-half spread, spread, moneyline and first-half moneyline
+        # (two-way and three-way); the two teams' first halves together. A tie on a two-way 1H moneyline is left out.
+        for w, e, sg in (("fav", "ef", 1), ("dog", "eu", -1)):
+            h1e = "e1f" if w == "fav" else "e1u"
+            for side, s_ in (("over", 1), ("under", -1)):
+                shapes[f"{w}_1h_tt_{side}+{w}_tt_{side}"] = ((h1e, s_), (e, s_))
+                shapes[f"{w}_1h_tt_{side}+1h_{side}"] = ((h1e, s_), ("t1", s_))
+                shapes[f"{w}_1h_tt_{side}+{side}"] = ((h1e, s_), ("t", s_))
+            shapes[f"{w}_1h_tt_over+{w}_1h_cover"] = ((h1e, 1), ("h", sg))
+            shapes[f"{w}_1h_tt_over+{w}_cover"] = ((h1e, 1), ("m", sg))
+            shapes[f"{w}_1h_tt_over+{w}_ml"] = ((h1e, 1), ("w", sg))
+            shapes[f"{w}_1h_ml+{w}_1h_tt_over"] = (("w1", sg), (h1e, 1))
+            shapes[f"{w}_1h_win+{w}_1h_tt_over"] = (("w1t", sg), (h1e, 1))
+        shapes["fav_1h_tt_over+dog_1h_tt_over"] = (("e1f", 1), ("e1u", 1))
+        shapes["fav_1h_tt_under+dog_1h_tt_under"] = (("e1f", -1), ("e1u", -1))
     # The Novig CBB board's three-leg slips (scan.CBB_TRIPLES), each as its three pairs' shapes (legs a, b, c: ab, ac,
     # bc): the board prices one at those three r's in a Gaussian copula, times the triple's "fix" here.
     TRIPLES = {

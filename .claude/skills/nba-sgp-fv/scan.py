@@ -1684,7 +1684,8 @@ def ex_p(L, t, i, names=None, width=None):
 # Novig's market type -> the college boards' kind. Every line the exchanges list too (Max, 12-9, with Kalshi's Utah
 # St. vs BYU page: "looks like Kalshi has other lines. Let's add those"): the team totals and the first half as well
 # as the winner, spread and total.
-COLLEGE_MAIN = {"MONEY": "ml", "SPREAD": "cover", "TOTAL": "tot", "TEAM_TOTAL": "tt", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1tot"}
+COLLEGE_MAIN = {"MONEY": "ml", "SPREAD": "cover", "TOTAL": "tot", "TEAM_TOTAL": "tt", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1tot",
+                "TEAM_TOTAL_1H": "h1tt"}   # a team's first-half points (12-17), where Novig lists one
 
 
 def college_feed(a, sport="cbb"):
@@ -1757,9 +1758,9 @@ def college_feed(a, sport="cbb"):
                             other = next(v for t, v in abbr.items() if t != tm)
                             cs = [((kind, abbr[tm], -ln), True)] if ln < 0 else [((kind, other, ln), False)]
                     else:   # a total, a team's total, the first half's total: the Over first
-                        tm = abbr.get(sub.get(o[0].get("subjectId"))) if kind == "tt" else None
+                        tm = abbr.get(sub.get(o[0].get("subjectId"))) if kind in ("tt", "h1tt") else None
                         try:
-                            cs = [((kind, tm, float(m["strike"])), i == 0)] if kind != "tt" or tm else []
+                            cs = [((kind, tm, float(m["strike"])), i == 0)] if kind not in ("tt", "h1tt") or tm else []
                         except (KeyError, TypeError, ValueError):
                             continue
                     for key, yes in cs:
@@ -1819,7 +1820,7 @@ def college_stubs(games, sources):
 
 # The exchanges' kinds (cfb_games' mk) a college leg can be read off with no Novig market (college_lines)
 COLLEGE_OWN = {"ml": ("ml", False), "cover": ("cover", False), "tot": ("tot", False), "tt": ("tt", False),
-               "h1cover": ("cover", True), "h1tot": ("tot", True), "h1win": ("ml3", True)}
+               "h1cover": ("cover", True), "h1tot": ("tot", True), "h1win": ("ml3", True), "h1tt": ("tt", True)}
 
 
 def college_lines(b, mk, abbr, out, game_lines):
@@ -1884,7 +1885,7 @@ def college_own_legs(eid, lines, legs):
         text = (f"{team} {h}ML" if stat == "ml" else f"{team} {h}winner" if stat == "ml3"
                 else f"{h}{team} {'+' if line > 0 else ''}{line:g}" if stat == "cover"
                 else f"{h}{'Over' if side == 'over' else 'Under'} {line:g}" if stat == "tot"
-                else f"{team} team total {'Over' if side == 'over' else 'Under'} {line:g}")
+                else f"{team} {h}team total {'Over' if side == 'over' else 'Under'} {line:g}")
         L = {"id": f"x:{eid}:{stat}:{team}:{side}:{line:g}:{int(half)}", "line": line, "side": side, "half": half,
              "stat": "ml" if stat == "ml3" else stat, "team": team, "text": text, "p": f[0], "fair": sgp.american(f[0]),
              "width": f[2], "fvb": sorted(nm), "ex": dict(v["ex"]), "xonly": True}
@@ -3481,6 +3482,7 @@ def cfb_candidates(a, listed=None, drop=None):
                            "marketType": "MONEY,SPREAD,TOTAL" + (",TEAM_TOTAL" if board["dogml"] or board["pin"] else "")
                                          + (",SPREAD_1H" if board["pin"] or board["own"] else "")
                                          + (",TOTAL_1H" if board["own"] or board["pin"] else "")
+                                         + (",TEAM_TOTAL_1H" if a.league == "cfb" else "")   # a team's first half (12-17)
                                          + ",MONEY_1H"})   # the first half's moneyline, two-way (Max, 12-9: "add it everywhere, all books")
     # Pinnacle is not read (Max, 12-9: "Only FV we use pinny for is soccer"; "Everywhere should but soccer"): a CBB
     # team total or first half was Pinnacle's no-vig price, and is now Novig's own book where it is tight, as CFB's.
@@ -3542,10 +3544,10 @@ def cfb_candidates(a, listed=None, drop=None):
                 elif typ in ("TOTAL", "TOTAL_1H"):
                     L.update(stat="tot", team=None, side="over" if i == 0 else "under",
                              text=f"{'1H ' if half else ''}{'Over' if i == 0 else 'Under'} {L['line']:g}")
-                elif typ == "TEAM_TOTAL" and o.get("subjectId") in sub:
+                elif typ in ("TEAM_TOTAL", "TEAM_TOTAL_1H") and o.get("subjectId") in sub:   # (a team's first half: half True)
                     tm = sub[o["subjectId"]]
                     L.update(stat="tt", team=tm, side="over" if i == 0 else "under",
-                             text=f"{tm} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
+                             text=f"{tm} {'1H ' if half else ''}team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
                 else:
                     continue
                 # Every leg is Novig's own book (pick holds it to --max-spread), and Kalshi's and
@@ -3732,6 +3734,24 @@ def cfb_candidates(a, listed=None, drop=None):
             ml_dog2 = None
         shapes += [("half", f"fav_1h_{hw}+fav_ml", [pick("ml", fav, within=0.5, half=True), ml_fav]),
                    ("half", f"dog_1h_{hw}+dog_ml", [pick("ml", dog, within=0.5, half=True), ml_dog2])]
+        if a.league == "cfb":
+            # A team's first-half points (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds"), every
+            # book's CFB board: Novig's TEAM_TOTAL_1H where it lists one, else Kalshi's KXNCAAF1HTEAMTOTAL and
+            # Polymarket's football_team_first_half_total off their own books (college_own_legs; the other books'
+            # boards). CFB_H1TT_SHAPES: each at its r in cfb_line_correlations.json (+0.39 to +0.82 on 8,000 FBS games).
+            for w, tm, ml_ in (("fav", fav, ml_fav), ("dog", dog, ml_dog2)):
+                tto, ttu = pick("tt", tm, half=True), pick("tt", tm, "under", half=True)
+                shapes += [("h1tt", f"{w}_1h_tt_over+{w}_tt_over", [tto, pick("tt", tm)]),
+                           ("h1tt", f"{w}_1h_tt_under+{w}_tt_under", [ttu, pick("tt", tm, "under")]),
+                           ("h1tt", f"{w}_1h_tt_over+1h_over", [tto, pick("tot", half=True)]),
+                           ("h1tt", f"{w}_1h_tt_under+1h_under", [ttu, pick("tot", side="under", half=True)]),
+                           ("h1tt", f"{w}_1h_tt_over+over", [tto, pick("tot")]),
+                           ("h1tt", f"{w}_1h_tt_under+under", [ttu, under]),
+                           ("h1tt", f"{w}_1h_tt_over+{w}_1h_cover", [tto, pick("cover", tm, half=True)]),
+                           ("h1tt", f"{w}_1h_tt_over+{w}_cover", [tto, pick("cover", tm)]),
+                           ("h1tt", f"{w}_1h_tt_over+{w}_ml", [tto, ml_]),
+                           # (the first-half moneyline first: Novig's void on a tied half reads it there, row's void)
+                           ("h1tt", f"{w}_1h_{hw}+{w}_1h_tt_over", [pick("ml", tm, within=0.5, half=True), tto])]
         if board["pin"]:
             # College basketball, 12-8 (Max: "add what you can."): every other shape cbb_line_correlations.json
             # measures, each at its own r. The Overs of the team-total slips above, the favourite covering with his own

@@ -572,7 +572,8 @@ def cbb_rows(a):
 CFB_LINES = {"football_team_full_game_winner": "ml", "football_team_full_game_spread": "cover",
              "football_team_full_game_total": "tot", "football_team_points_full_game_total": "tt",
              "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1tot",
-             "football_team_first_half_winner": "h1win"}   # three-way, as the NFL's (poly_q1_rows)
+             "football_team_first_half_winner": "h1win",   # three-way, as the NFL's (poly_q1_rows)
+             "football_team_first_half_total": "h1tt"}   # a team's first-half points (12-17; the NFL's Q1_TYPES reads it alike)
 
 
 def cfb_rows(a, sport="cfb"):
@@ -619,9 +620,9 @@ def cfb_rows(a, sport="cfb"):
                 lt = _long(m, teams)
                 if lt and line:
                     g["mk"][(kind, teams[lt[0] if line < 0 else lt[1]][0], abs(line))] = row(line > 0)
-            elif kind == "tt":
+            elif kind in ("tt", "h1tt"):
                 if md.get("teamId") in teams:
-                    g["mk"][("tt", teams[md["teamId"]][0], line)] = row()
+                    g["mk"][(kind, teams[md["teamId"]][0], line)] = row()
             elif kind == "h1win":   # one market a team, its Yes the team winning the half (a draw loses it)
                 if md.get("teamId") in teams:
                     g["mk"][("h1win", teams[md["teamId"]][0], 0.0)] = row()

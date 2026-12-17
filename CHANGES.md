@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-17 session (CFB first-half team totals in the builds, every book)
+
+(Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds.") A team's first-half points are a leg on
+every book's CFB board (`scan.cfb_candidates`, kind "h1tt"; the other books through `builds.cfb_candidates`).
+- Read: Kalshi's `KXNCAAF1HTEAMTOTAL` (`scan_kalshi.CFB_SERIES`, so its feed watches it; `KXNCAAMB1HTEAMTOTAL` beside
+  it in `CBB_SERIES`, no open market and no CBB slip on it), Polymarket's `football_team_first_half_total`
+  (`scan_polymarket.CFB_LINES`, `cfb_rows`; 518 markets on 12-17), ProphetX's `first_half_team_total_points`
+  (`scan_prophetx.CFB_SUB`, `CFB_KIND`) and Novig's `TEAM_TOTAL_1H` (`scan.COLLEGE_MAIN`, asked on the CFB board).
+  A line Novig doesn't list is priced off Kalshi's and Polymarket's own books (`scan.COLLEGE_OWN` "h1tt",
+  `college_own_legs`: "Tennessee 1H team total Over 14.5"), so the other books' boards have it either way; Novig's
+  board has it only where Novig lists it. `builds.cfb_candidates`' `on` finds a first-half team total on the book's
+  own market (it was left out on purpose until now).
+- Shapes (the new kind "h1tt", not dropped with "tt" on Novig's board): each team's 1H Over / Under with its game team
+  total, the 1H total and the game total on the same side; its 1H Over with its 1H spread, its spread, its moneyline
+  and its 1H moneyline (two-way on Novig and ProphetX, the moneyline first so Novig's tied-half void reads it;
+  three-way on Kalshi and Polymarket). 20 a game. Not the two teams' first halves together (r -0.08).
+- `scripts/cbb_line_correlations.py --sport cfb`: the 24 pairs (each team's first-half points less (the 1H total -/+
+  the 1H spread) / 2), on 7,500 to 8,000 FBS games: r +0.39 (the underdog's 1H Over with its ML) to +0.82 (the
+  favourite's 1H Over with its 1H spread); some by spread (curve). `public/data/cfb_line_correlations.json`
+  rebuilt from the games on disk: only the shapes added.
+
+**Checked:** new `scripts/cfb_h1tt_check.py` (the readers; the 24 shapes; Novig's board with its 1H team totals: 22
+slips, labels, the file's r, the tied-half void; Kalshi's board with Novig listing none: 19 slips off Kalshi's own
+book, Over a Yes and Under a No, its three-way 1H winner), `cbb_lines_check.py`, `college_own_lines_check.py`,
+`kalshi_curve_check.py`, `h1_ml_check.py`, `builders_snapshot_check.py`, `novig_void_check.py`, `book_fv_check.py`,
+`feed_lines_check.py`, `poly_live_check.py`, `kalshi_live_check.py`, `px_builds_check.py`, `scanner_main_check.py`,
+`nba_h1tt_check.py`, `scope_check.py`, `py_compile`. **Not checked:** a live pass; whether Novig or ProphetX list a
+CFB first-half team total; Kalshi's CFB 1H team total books were 7c to 14c wide on 12-17 (IND @ BYU), so many rungs
+may be too wide to be legs until they fill in.
+
 ## 2026-12-17 session (NBA first-half team totals in the game-line builds, every book)
 
 (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds.") A team's first-half points are now a leg
