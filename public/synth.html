@@ -229,6 +229,7 @@ document.querySelectorAll("#sport button").forEach(b => {
   b.classList.toggle("on", b.dataset.sport === SPORT);
   b.onclick = () => { SPORT = b.dataset.sport; S = null; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b)); document.getElementById("rows").innerHTML = ""; poll(); };
 });
+sportPills(document.getElementById("sport"));   // (utils/fmt.js: the tabs as pills with league logos, as the book tabs)
 document.getElementById("search").oninput = e => { Q = e.target.value; render(); };
 const mi = document.getElementById("minev"); mi.value = MINEV;
 mi.oninput = () => { const v = Number(mi.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };

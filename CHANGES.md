@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-17 session (the sport tabs as pills with league logos; a phone card's title on one line, Rescan over the EV)
+
+(Max, 12-17, of the Novig tab's row of sports: "I feel like Novig has a lot of sports in a row. What could we do
+instead ... Logos? Let's see what that looks like.", then a picture of ESPN's row: "Kinda like espn? Where you can slide
+it". Then a picture of RB Leipzig v Dortmund's card, its title on two lines: "Make the first thing always one line. Move
+rescan on top and EV% under that.", and "Use the grey space under as well. Move EV% down.")
+
+- **The sport tabs** are a row of pills, each with its league's logo, that slides sideways; the tab picked has an amber
+  ring and is slid into view. `utils/fmt.js sportPills` puts the class and the logos on a page's row (the logo is read
+  off the tab's words, so "NBA Team" has the NBA's); `utils/theme.css .toggle.pills` draws it. On every page with a
+  sport row: the book tabs (`nba_scan.html #league`), Compare (`best.html #sport`), Live FVs, Synth. A phone and a PC.
+  The logos are `public/logos/leagues/` (56px: the NBA's, NFL's and NHL's, and a ball for CBB, CFB, soccer and tennis,
+  off ESPN's image server). "All" has none.
+- **A phone's card** (`nba_scan.html`, `best.html`, the `max-width:760px` rules): the title is always one line (one too
+  long is cut with "…"; GTD stays beside it). Rescan is on top at the right, and the EV is under it, down beside the
+  card's money line ("No bets · QK $85"), where the card was empty. A card with no money line has the EV straight under
+  Rescan. The title has the width the EV's column had. A PC's card is as it was.
+
+**Checked:** in Chromium with made-up slates, a phone (390px) and a PC: the Novig tab's pills (the row slides, Tennis
+slid into view when picked), Live FVs' row, Compare's row and card; NBA and soccer cards on the Novig tab, a long
+soccer title cut on one line. `game_card_check`, `compare_switch_check`, `tab_line_cards_check`, `live_fv_check`,
+`synth_check`, `book_all_tab_check`, `nfl_slate_check`, `name_filter_check`, `feed_view_check`, `page_top_check`,
+`flag_carry_check`, `compare_file_bet_check`, `rescan_floor_check`, `stay_drop_check`, `compare_speed_check`,
+`kalshi_tab_speed_check`: all pass.
+
+**Not checked:** a real iPhone. Synth's row by eye. The Kalshi, Polymarket and ProphetX tabs by eye (the same page as
+Novig's). A card with a long money line beside the EV (the line has 104px kept clear at its right).
+
 ## 2026-12-16 session (a logo at each end of the game, a little bigger)
 
 Max, 12-16: "Logo LAC @ SF logo", then "Make logos a little bigger".

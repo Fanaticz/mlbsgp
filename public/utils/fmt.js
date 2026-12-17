@@ -189,6 +189,18 @@ const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), t = String(text 
   const k = t.lastIndexOf(" ");
   return s[0] + esc(t.slice(0, k + 1)) + `<span class="tside">${esc(t.slice(k + 1))}${s[1].replace('class="tlogo"', 'class="tlogo tend"')}</span>`; };
 // a row that is a game itself (its lines; soccer's "A v B"): its logos go in the card's title, a player's under his name
+// A page's sport tabs as pills with each league's logo, in a row that slides (utils/theme.css .toggle.pills; Max, 12-17:
+// "Kinda like espn? Where you can slide it"). The logo is read off the tab's own words, so "NBA Team" has the NBA's.
+// Called once the page has worded its tabs; the tab picked is slid into view.
+const SPORT_IC = [[/\bNBA\b/, "nba"], [/\bNFL\b/, "nfl"], [/\bNHL\b/, "nhl"], [/\bCBB\b/, "cbb"], [/\bCFB\b/, "cfb"], [/soccer/i, "soccer"], [/tennis/i, "tennis"]];
+const sportPills = el => { if (!el) return;
+  el.classList.add("pills");
+  el.querySelectorAll("button").forEach(b => { if (b.querySelector(".lgic")) return;
+    const m = SPORT_IC.find(x => x[0].test(b.textContent)); if (!m) return;
+    const i = document.createElement("img"); i.className = "lgic"; i.alt = ""; i.src = `logos/leagues/${m[1]}.png`; i.onerror = () => i.remove();
+    b.insertBefore(i, b.firstChild); });
+  const show = () => { const on = el.querySelector("button.on"); if (on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; };
+  show(); el.addEventListener("click", () => setTimeout(show, 0)); };
 const gameRow = c => !!rowGame(c) || / v /.test(String((c && c.player) || ""));
 // a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
 const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";

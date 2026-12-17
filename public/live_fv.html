@@ -395,7 +395,7 @@ document.getElementById("list").onclick = e => {
   if (PICKING) return pickToggle(r.dataset.id);
   const id = r.dataset.id; if (OPEN.has(id)) OPEN.delete(id); else OPEN.add(id); render();
 };
-paintSports();
+paintSports(); sportPills(sportsEl);   // (utils/fmt.js: the tabs as pills with league logos, as the book tabs)
 onShown(poll);
 setInterval(() => { if (S && frameShown()) render(); }, 1000);   // the ages count up between reads
 poll();

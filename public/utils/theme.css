@@ -18,3 +18,17 @@ body { overflow-x:clip; max-width:100%; overscroll-behavior-x:none; }
 b > .tlogo, h3 > .tlogo, b .tside > .tlogo, h3 .tside > .tlogo { width:22px; height:22px; vertical-align:-5px; margin-right:5px; }
 /* the home team's logo, after the game's words (utils/fmt.js gameHtml) */
 .tside { white-space:nowrap; } .tlogo.tend, b .tlogo.tend, h3 .tlogo.tend { margin:0 0 0 5px; }
+
+/* The sport tabs as a row of pills, each with its league's logo, that slides sideways (Max, 12-17, of the Novig tab's
+   row and a picture of ESPN's: "Novig has a lot of sports in a row ... Logos? ... Kinda like espn? Where you can slide
+   it"). utils/fmt.js sportPills puts the class and the logos on a page's sport row; the same on every page that has
+   one. !important: each page sizes its own row by its id. */
+div.toggle.pills { display:flex !important; gap:8px; border:0; border-radius:0; overflow-x:auto; overflow-y:hidden; height:auto !important; max-width:100%;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+div.toggle.pills::-webkit-scrollbar { display:none; }
+div.toggle.pills button { flex:none !important; display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 14px 0 10px !important; border:1px solid var(--line);
+  border-radius:18px; background:var(--panel); color:var(--txt); font-size:13.5px !important; white-space:nowrap; }
+div.toggle.pills button[hidden] { display:none; }
+div.toggle.pills button.on { background:rgba(247,177,60,.14); border-color:var(--accent); color:var(--txt); font-weight:600; }
+div.toggle.pills .lgic { width:22px; height:22px; object-fit:contain; flex:none; }
+div.toggle.pills button:not(:has(.lgic)) { padding:0 14px !important; }
