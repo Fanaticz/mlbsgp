@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (NHL team totals: Kalshi's book in the fair)
+
+(Max, 12-17, with Kalshi's TOR @ NJ team totals, TOR o2.5 at 1.97x / 1.86x, and the Live FVs row of TOR TT u2.5 at
+Novig's book alone: "Why isn't that FV on live feed? Not tight enough?") It was tight (48c / 49c on 12-17). Kalshi's NHL
+team totals (`KXNHLTEAMTOTAL`) were never read: the Kalshi feed watched only the three NHL lines its combos take
+(`KXNHLGAME`, `KXNHLSPREAD`, `KXNHLTOTAL`), and `game_lines.feed_lines` read the same three, so every NHL team total
+on any board was Novig's book (and Polymarket's, where its feed had it) without Kalshi's.
+- `builds.NHL_FEED_SERIES`: those three and `KXNHLTEAMTOTAL` ("tt"). `kalshi_live.LINES` watches it and
+  `game_lines._read` reads it for the NHL, so a Novig or ProphetX NHL team total leg is priced with Kalshi's book on
+  the next pass (`scan.feed_blend`, `builds.feed_more`, its `ex`), and the minute refresh and Live FVs read it after.
+- `NHL_LINE_SERIES` is unchanged: Kalshi's own NHL board builds what its combos take, as before.
+- Kalshi's rule: overtime counts, and a shootout winner is credited one goal.
+
+**Checked:** `feed_lines_check.py` (new part 8: the feed watches the series; Kalshi's board's series unchanged; the
+12-17 TOR over 2.5 market read as the TOR 2.5 team total row), `kalshi_live_check.py`, `leg_refresh_check.py`,
+`nhl_saves_check.py`, `builders_snapshot_check.py` (no slip changed), `scanner_main_check.py`, `book_lists_check.py`,
+`scope_check.py`, `py_compile`. **Not checked:** a live pass and the Kalshi feed with the new series on Railway;
+that Kalshi's `floor_strike` on these markets is the 2.5 (the market's title says "over 2.5"; the check assumes it, as
+the NFL's team totals have it); `live_fv_check.js` (no node modules here; no JS changed). Polymarket's book was not on
+that row either; why was not checked.
+
 ## 2026-12-17 session (college game lines: the sportsbooks' price in the fair where the exchanges are thin)
 
 (Max, 12-17: "do you think this is enough to incorporate some of these FVs into our FV calc?"; "i think for far our

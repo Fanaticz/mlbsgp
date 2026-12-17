@@ -55,7 +55,7 @@ __all__ = [
     "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "split_rows", "astpts_rows",
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team",
     "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
-    "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
+    "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_FEED_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
@@ -2858,6 +2858,11 @@ def nhl_skater_lines(book, p, legs, lines, role, a, row):
 
 NHL_READ = {}   # this pass's Kalshi NHL props and Novig's NHL book, as nhl_candidates read them
 NHL_LINE_SERIES = {"KXNHLGAME": "win", "KXNHLSPREAD": "cover", "KXNHLTOTAL": "over"}   # what Kalshi's NHL combos take
+# Kalshi's NHL lines read for the fair value of any book's NHL line: its combos' three and its team totals (Max, 12-17,
+# a TOR o2.5 team total on Kalshi beside the Live FVs row of the leg at Novig's book alone: "Why isn't that FV on live
+# feed?"). The team totals are watched by the Kalshi feed and counted in a leg's fair (game_lines.feed_lines); the
+# Kalshi NHL board's own builds still take NHL_LINE_SERIES alone (no team totals in its combos).
+NHL_FEED_SERIES = dict(NHL_LINE_SERIES, KXNHLTEAMTOTAL="tt")
 NHL_LINE_NOVIG = {"MONEY": "win", "SPREAD": "cover", "TOTAL": "over"}
 
 

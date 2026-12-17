@@ -89,7 +89,7 @@ def _read(book, before, league="nba"):
                 return K.kalshi_game_rows(a)
             if league == "nhl":
                 import builds
-                return K.kalshi_game_rows(a, builds.NHL_LINE_SERIES, {})
+                return K.kalshi_game_rows(a, builds.NHL_FEED_SERIES, {})   # (the team totals too: 12-17)
             return K.kalshi_game_rows(a, K.NBA_GAME_SERIES, {})
         if book == "polymarket":
             import scan_polymarket as P

@@ -223,4 +223,19 @@ ok(scan.college_feed(types.SimpleNamespace(league="cfb"), "cfb") is not None and
 LIVE["on"] = False
 ok(scan.college_feed(types.SimpleNamespace(league="cbb")) is None, "no feed: no college book is read")
 
+# 8. Kalshi's NHL team totals (Max, 12-17, a Kalshi TOR o2.5 beside a Live FVs row at Novig's book alone: "Why isn't
+# that FV on live feed?"): read for any book's NHL line and watched by the Kalshi feed; Kalshi's own NHL board still
+# builds on its combos' three kinds. The market as Kalshi listed it on 12-17 (KXNHLTEAMTOTAL-26DEC17TORNJ-TOR3).
+import kalshi_live  # noqa: E402
+ok("KXNHLTEAMTOTAL" in kalshi_live.ALL_SERIES, "the Kalshi feed watches the NHL team totals")
+ok("tt" not in builds.NHL_LINE_SERIES.values() and builds.NHL_FEED_SERIES["KXNHLTEAMTOTAL"] == "tt", "Kalshi's NHL board builds as before")
+TTM = {"ticker": "KXNHLTEAMTOTAL-26DEC17TORNJ-TOR3", "event_ticker": "KXNHLTEAMTOTAL-26DEC17TORNJ", "floor_strike": 2.5,
+       "occurrence_datetime": "2099-12-17T23:30:00Z", "yes_bid_dollars": "0.48", "yes_ask_dollars": "0.49",
+       "yes_bid_size_fp": "900", "yes_ask_size_fp": "1200"}
+K._markets = lambda series: [TTM] if series == "KXNHLTEAMTOTAL" else []
+g = game_lines._read("kalshi", None, "nhl")
+tt = (g.get("26DEC17TORNJ") or {}).get("tt") or []
+ok(len(tt) == 1 and tt[0]["team"] == "TOR" and tt[0]["line"] == 2.5 and (tt[0]["bid"], tt[0]["ask"], tt[0]["size"]) == (0.48, 0.49, 900.0),
+   f"Kalshi's TOR over 2.5 read as the NHL team total row: {g}")
+
 print(f"feed_lines_check: {N[0]} checks · PASS")
