@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-17 session (the Railway bill: the books' answers asked gzipped)
+
+(Max, 12-17: "how can we optimize the app for lower bill?", with Railway's usage page: $17.54 in 8 days, memory
+$8.00, CPU $6.38, egress $3.09.)
+
+- **What Railway's own numbers say** (its metrics and network flows, the 24 hours to 12-17 16:00 UTC): the server
+  took in about **350 GB a day** from the books and sent 7 GB out. Its pages are 1.35 GB of that 7 (`/api/nba/novig-scan`
+  0.73 GB, `/api/nba/best` 0.41 GB, already gzipped by `compression`); the rest is what goes out to fetch and
+  acknowledge the 350 GB. Polymarket's two addresses sent 130 GB, CloudFront's (Kalshi's, Novig's and ProphetX's REST)
+  about 90 GB, Kalshi's websocket 24 GB. No Python client asked for a compressed answer.
+- **`keepalive.urlopen` asks for gzip and unpacks it** (`keepalive.py`: `_gzip_on`, `_unpack`): every REST call of
+  Kalshi, Polymarket, Novig, ProphetX and Pinnacle goes through it, so it is one change. A caller reads what it
+  always read; a 4xx's body is unpacked too; a body that does not unpack is handed back as it came; a caller's own
+  Accept-Encoding is left alone. `KEEPALIVE_GZIP=0` asks plain again. With a proxy set or `KEEPALIVE=0` it is plain
+  urllib, as before.
+- Measured against the real public endpoints from this session (curl, no key): one Polymarket game
+  (`/v1/events/slug/...`) 3,445,275 bytes plain, 144,684 gzipped; Polymarket's NBA list 1,100,773 and 69,556; Kalshi's
+  open markets 4,625,015 and 535,023; ProphetX's tournaments 1,372 and 287. Novig's was not measured.
+- Not changed: the three websocket feeds (no permessage-deflate asked), `novig_live.call` (plain urllib), how often
+  anything runs. No fair value, EV, stake or board changes.
+
+**Checked:** `python3 scripts/keepalive_gzip_check.py` (new: a local server, the pooled path; "ALL KEEPALIVE GZIP
+CHECKS PASS"), `python3 scripts/bet_poll_check.py`, `python3 scripts/novig_cache_check.py`,
+`python3 scripts/scanner_main_check.py`, `python3 scripts/scope_check.py`, `python -m py_compile`.
+**Not checked:** the pooled path against the live books (this session is behind a proxy, where keepalive is plain
+urllib); the signed endpoints' answers gzipped (only public ones were measured); how far the bill falls. Look at
+Railway's Network Egress a day after the deploy.
+
 ## 2026-12-17 session (Polymarket's day of new combos starts at 6 AM ET)
 
 Max, 12-17, on the Polymarket NBA tab pricing 4 slips with three games listed: "Why only 4 scans for poly", then, with

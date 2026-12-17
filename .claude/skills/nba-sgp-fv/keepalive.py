@@ -18,6 +18,12 @@ When a reused connection fails anyway, the request is sent once more on a new on
 anything twice: always for a GET, HEAD or DELETE; for a POST or PUT only when it failed while being sent (the
 server never had it), never once it was sent and the answer didn't come.
 
+Every request asks for its answer gzipped (12-17, Max: "how can we optimize the app for lower bill?") and the body
+is unpacked here, so a caller reads what it always read. The books' lists are JSON of many MB: one Polymarket game is
+3.4 MB plain and 0.15 MB gzipped, Kalshi's open markets 4.6 MB and 0.5 MB. Plain, the server took in about 350 GB a
+day, and Railway bills what goes out to acknowledge it. A caller that names its own Accept-Encoding is left alone.
+KEEPALIVE_GZIP=0 asks plain again.
+
 With an HTTPS_PROXY / HTTP_PROXY set (this repo's cloud sessions; not Railway), or KEEPALIVE=0, it is plain
 urllib.request.urlopen, as before.
 """
@@ -31,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 IDLE_S = float(os.environ.get("KEEPALIVE_IDLE_S") or 4.0)
 POOL_MAX = 8
@@ -42,6 +49,30 @@ _SAFE = {"GET", "HEAD", "DELETE", "OPTIONS"}
 _STALE = (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, ConnectionAbortedError,
           http.client.BadStatusLine, ssl.SSLEOFError, ssl.SSLZeroReturnError)   # the ssl two: a TLS close
 _UA = "Python-urllib/%d.%d" % __import__("sys").version_info[:2]   # what urllib sends when the caller names none
+
+
+def _gzip_on():
+    return os.environ.get("KEEPALIVE_GZIP", "1") != "0"
+
+
+def _unpack(r, raw):
+    """The body as the caller expects it: a gzip (or deflate) answer unpacked, its two headers that no longer fit
+    taken off. A body that does not unpack is handed back as it came."""
+    enc = (r.headers.get("Content-Encoding") or "").strip().lower()
+    if enc not in ("gzip", "x-gzip", "deflate") or not raw:
+        return raw
+    try:
+        out = zlib.decompress(raw, 47) if enc != "deflate" else zlib.decompress(raw)
+    except zlib.error:
+        try:
+            out = zlib.decompress(raw, -15)   # (a deflate answer with no zlib header)
+        except zlib.error:
+            return raw
+    del r.headers["Content-Encoding"]
+    del r.headers["Content-Length"]
+    STATS["gz_in"] = STATS.get("gz_in", 0) + len(raw)
+    STATS["gz_out"] = STATS.get("gz_out", 0) + len(out)
+    return out
 
 
 def _off():
@@ -154,6 +185,9 @@ def urlopen(req, data=None, timeout=30):
     headers = dict(req.header_items())
     if not any(k.lower() == "user-agent" for k in headers):
         headers["User-Agent"] = _UA
+    asked = _gzip_on() and method != "HEAD" and not any(k.lower() == "accept-encoding" for k in headers)
+    if asked:
+        headers["Accept-Encoding"] = "gzip"
     if body is not None and not any(k.lower() == "content-length" for k in headers):
         headers["Content-Length"] = str(len(body))
     if body is not None and not any(k.lower() == "content-type" for k in headers):
@@ -183,6 +217,8 @@ def urlopen(req, data=None, timeout=30):
             conn.close()
         else:
             _give(key, conn)
+        if asked:
+            raw = _unpack(r, raw)
         if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
             return _redirect(req, url, r, raw, timeout)
         if r.status >= 400:

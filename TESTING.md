@@ -192,6 +192,10 @@ node scripts/name_filter_check.js
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"
 python3 scripts/bet_poll_check.py
 
+# keepalive.urlopen asks every book for a gzipped answer and unpacks it (12-17, Railway's egress). A local server, no
+# network. Expected final line: "ALL KEEPALIVE GZIP CHECKS PASS"
+python3 scripts/keepalive_gzip_check.py
+
 # The scanners' market lists off the feeds (book_lists.py, 12-8): the feeds save the lists they read; the scanners and
 # Fetch PM read those while they are under BOOK_LIST_MAX_AGE_S old, REST where one is stale, off or bypassed. REST
 # calls are stand-ins that count. Expected final line: "ALL BOOK LISTS CHECKS PASS"
