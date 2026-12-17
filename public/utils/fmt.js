@@ -188,6 +188,9 @@ const gameLogos = (c, lg) => gameSides(c, lg).join("");
 // some of these soccer names? The names don't really matter to me"); a club the table does not know keeps its name.
 const soccerShort = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = T && T.names[soccerKey(name)];
   return (id && T.short && T.short[id]) || name; };
+// soccerCode: the club's code for a slip's legs, "RBL" (ESPN's); its short name where the table has no code.
+const soccerCode = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = T && T.names[soccerKey(name)];
+  return (id && T.code && T.code[id]) || soccerShort(name); };
 const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), soc = c && /soccer/.test(String(c.board || lg || "")) && !teamLg(c, lg);
   const t0 = String(text == null ? "" : text), t = soc && / v /.test(t0) ? t0.split(" v ").map(x => soccerShort(x.trim())).join(" v ") : t0;
   if (s.length !== 2 || !/ @ | v /.test(t) || !s[1]) return s.join("") + esc(t);
@@ -233,10 +236,11 @@ const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 // off"; his own wording that morning was "SF TT 31+"): the name in full does not fit the row's one line.
 const slipWords = (t, c, lg) => { const w = typeof legShow === "function" ? legShow : x => x;
   let s = w(teamLegs(String(t == null ? "" : t).replace(/ TT\b/g, "\u00a0TT"), c, lg));
-  // Soccer (Max, 12-17: "Soccer is weird"): a club by its short name, as on the card's title, and a bare goals total
-  // said as one, "o2.5 goals".
+  // Soccer (Max, 12-17: "Soccer is weird"): a club by its code, "RBL U5.5 corners" (the card's title and logos say the
+  // clubs; the legs set smaller to fit were "ugly", and of a picture of the three ways he chose "B", the codes), and
+  // a bare goals total said as one, "o2.5 goals".
   const g = c && /soccer/.test(String(c.board || lg || "")) ? String(c.game || c.player || "") : "";
-  if (/ v /.test(g)) { g.split(" v ").map(x => x.trim()).filter(Boolean).forEach(n => { const sh = soccerShort(n); if (sh !== n) s = s.split(n).join(sh); });
+  if (/ v /.test(g)) { g.split(" v ").map(x => x.trim()).filter(Boolean).forEach(n => { const sh = soccerCode(n); if (sh !== n) s = s.split(n).join(sh); });
     s = s.split(", ").map(x => x.replace(/^([ou]\d+(?:\.\d+)?)( 1H)?$/, "$1 goals$2")).join(", "); }
   return s; };
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);

@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-17 session (soccer legs by club code)
+
+(Max, 12-17, of the soccer legs set smaller to fit: "That's ugly. Hmm"; then, of a picture of three ways (A smaller
+to fit, B club codes, C the shortest name): "B")
+
+- **A soccer leg says the club by its code**, "RBL win", "RBL U5.5 corners", "DOR O4.5 corners", at the row's own
+  12px (`utils/fmt.js soccerCode`, `slipWords`). The card's title and logos still say the clubs. The codes are
+  ESPN's (`scripts/college_logos_fetch.py`: `"code"` in `utils/soccerlogos.js`, written by the script, 159 clubs). A
+  club the table does not know keeps its name.
+- `fitLegs` stays as the last resort for a leg still wider than its line (an unknown club, a narrow phone).
+
+**Checked:** `node scripts/game_card_check.js`, `tab_line_cards_check.js`, `compare_switch_check.js`,
+`soccer_compare_e2e.js`, `soccer_bets_check.js`, `name_filter_check.js` (all pass); Novig's Soccer tab in Chromium at
+phone width with made-up rows, by eye. **Not checked:** a real iPhone; real soccer rows off the server; every
+club's code by eye (they are ESPN's as given).
+
 ## 2026-12-17 session (soccer rows: the second club's name back, a long leg set smaller, goals said)
 
 (Max, 12-17, Novig's Soccer tab, a row reading "RB Leipzig win / RB Leipzig U5.5 corn… / O4.5 corners / o2.5":
