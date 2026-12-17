@@ -67,6 +67,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.j.tab && r.j.tab.group === true && !('me' in r.j), 'vault key, no member yet: the Group link shows, nothing else changes');
     r = await call('GET', '/api/kalshi/group/me', OWNER);
     ok(r.s === 200 && r.j.me.owner && r.j.me.name === 'Max' && r.j.enabled, 'the owner is the owner');
+    ok(r.j.me.unit === 500, `the owner's unit is $500 (Max, 12-17: "Just mine"): $${r.j.me.unit}`);
     r = await call('POST', '/api/kalshi/group/invite', null, { name: 'kshock' });
     ok(r.s === 423, 'an invite needs the Kalshi passcode');
     r = await call('POST', '/api/kalshi/group/invite', OWNER, { name: 'kshock' });
@@ -90,6 +91,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
 
     r = await call('GET', '/api/kalshi/group/me', 'kshock-pass');
     ok(r.s === 200 && r.j.me.id === kid && !r.j.me.owner && r.j.me.keyOk && !r.j.me.polyOk && r.j.me.pool, 'kshock signs in as kshock');
+    ok(r.j.me.unit === 250, `a member's unit is $250: $${r.j.me.unit}`);
     r = await call('GET', '/api/kalshi/group/members', 'kshock-pass');
     ok(r.s === 403, 'the members list is the owner\'s');
     r = await call('GET', '/api/kalshi/group/members', OWNER);

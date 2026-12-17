@@ -162,7 +162,9 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
         for (const b of await page.$$('.belowtg')) await b.click().catch(() => {});   // the slips under Min EV shown
         await sleep(500);
         const txt = await page.innerText('body');
-        ok(new RegExp('line max \\$' + want0 + '\\b').test(txt), `${name}: line max $${want0} (${(txt.match(/line max \$[\d,]+/g) || []).join(', ')})`);
+        // the page is the owner's: his $500 unit, twice the server's $250-a-unit cap (Max, 12-17; utils/fmt.js unitNow)
+        const wantP = Math.round(want0 * 500 / 250).toLocaleString('en-US');
+        ok(new RegExp('line max \\$' + wantP + '\\b').test(txt), `${name}: line max $${wantP}, the owner's unit (${(txt.match(/line max \$[\d,]+/g) || []).join(', ')})`);
         ok(/⚠ Bet offered \+184/.test(txt) && /scan \+286/.test(txt), `${name}: "⚠ Bet offered +184 … · scan +286" under the slip`);
         ok(!errs.length, `${name}: no page error ${errs.join(' | ')}`);
         await page.close();

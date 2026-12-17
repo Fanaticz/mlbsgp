@@ -28,7 +28,8 @@ Fair value is the same idea everywhere:
   were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
-- EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.
+- EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly: **$500 units for the owner (Max), $250 for everyone
+  else** (12-17; `server.js nvUnitOf`, `utils/fmt.js unitNow`). Rows carry `qk` in units; each page multiplies by its viewer's unit.
 
 ## Map
 
@@ -141,6 +142,8 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
+- `OWNER_UNIT` (500): the owner's dollars a unit (Max, 12-17: "Change my units to $500. Just mine"). Group members stay at $250.
+  `/api/kalshi/group/me` says the caller's (`me.unit`); the pages keep it on the device (`utils/fmt.js unitNow`, `unitAsk`).
 - `POS_REVIEW=0`: the cards' own pricing of open bets stops (`server.js nvPosFair`: My bets' review run in the background
   at most every 5 minutes while My bets' own is older, so a bet no slip on the board is shows its fair value); the cards
   then take My bets' last review alone, as before 12-15.
@@ -231,7 +234,8 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
   is unverified.
 - Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
   say what a thing does and why; quote Max where his words are the reason.
-- Units are $250 everywhere; quarter Kelly.
+- Units: the owner's $500 (`OWNER_UNIT`), every group member's $250; quarter Kelly. Server-side `wager` and the NHL line
+  caps stay at $250 a unit; the pages scale them.
 - No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
   If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.
 - Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus

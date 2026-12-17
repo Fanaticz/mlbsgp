@@ -586,7 +586,7 @@
   <div class="lst">
   <div class="head">
     <div>Player</div><div>Legs</div><div class="num">Fair</div><div class="num" id="bookhead">Novig</div>
-    <div class="num">EV</div><div class="num" title="Expected log bankroll growth at the QK $, in dollars: bankroll x (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll. The cards are ranked by it.">Growth</div><div class="num" title="Quarter Kelly in dollars, at $250 a unit: the stake">QK $</div><div class="num">r</div><div class="num">Age</div>
+    <div class="num">EV</div><div class="num" title="Expected log bankroll growth at the QK $, in dollars: bankroll x (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll. The cards are ranked by it.">Growth</div><div class="num" title="Quarter Kelly in dollars, at your unit ($500 the owner's, $250 a group member's): the stake">QK $</div><div class="num">r</div><div class="num">Age</div>
   </div>
   <div id="rows"></div>
   </div>
@@ -1297,7 +1297,7 @@ function setLineCards(groups, qkOf) {
     const pairs = sv && sv.line_pairs > 0 ? sv.line_pairs : new Set(g.map(c => plain(c.player || ""))).size;
     const top = Math.max(0, ...g.map(qkOf));
     const line = g[0].nhl_line;
-    LINECARD.set(k, { names, line, team: g[0].team || "", pairs, cap: sv ? sv.line_cap : Math.round(top * (pairs > 1 ? LINE_CAP : 1)), on: lineOnNames(names) });
+    LINECARD.set(k, { names, line, team: g[0].team || "", pairs, cap: sv ? Math.round(sv.line_cap * UNIT / UNIT_BASE) : Math.round(top * (pairs > 1 ? LINE_CAP : 1)), on: lineOnNames(names) });   // (the server's cap is at $250 a unit)
   }
 }
 // a line card's header money line, Compare's (utils/fmt.js moneyText)
@@ -1585,7 +1585,7 @@ async function betSend(url, H, body, onWait) {
   return { lost: "unknown" };
 }
 // The Bet button on a Kalshi row: the server places it (POST /api/nba/kalshi-bet) and says what was bought.
-// One press stakes the row's QK $ (quarter Kelly at $250 a unit) unless a stake is typed (Max, 11-18; it was a flat $25).
+// One press stakes the row's QK $ (quarter Kelly at UNIT: $500 the owner's, $250 a member's) unless a stake is typed (Max, 11-18; it was a flat $25).
 // No cap on one bet (Max, 11-24); the server refuses a stake over KALSHI_BET_MAX only if that is set.
 const KMSG = new Map();
 // A Bet refused for its price ("not bet: Kalshi now pays 3.71x ...") keeps when it was said (KMSGAT, server ms). The row
@@ -1991,7 +1991,9 @@ const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", 
                 car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", sv:"SV", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
 // (every slip, leg and bet line in one wording and one order, whichever book wrote it: utils/legtext.js)
 const shortLegs = s => window.legText(s);
-const UNIT = 250;   // dollars a unit, for the QK $ column. $250 on every tab (Max, 12-1; it was $200 from 11-24, $100 from 11-19, the Novig tabs $500 before)
+// Dollars a unit, for the QK $ column: the owner's $500, a group member's $250 (Max, 12-17: "Change my units to $500.
+// Just mine"; utils/fmt.js unitNow, unitAsk: poll asks the server). $250 on every tab from 12-1 to 12-17.
+let UNIT = unitNow();
 const SOC = () => LEAGUE === "soccer";
 // The Kalshi NBA and NFL tabs: each sport's boards as one list (the server's NV_KGROUPS), drawn as the
 // All tab is. The boards have no tab of their own: the tab's dropdown picks one (pick: its name there).
@@ -2861,6 +2863,7 @@ const nowText = () => { const ph = matchMedia("(max-width:760px)").matches;
 // rest slower (Max, 12-13: "Very slow this morning"; Railway's log). A press (Fetch, Stop, a tab, Min EV) still asks at once.
 let READ = null;
 async function poll(turn) {
+  unitAsk(u => { UNIT = u; try { render(); } catch (_) {} });   // whose passcode: the owner's $500 unit, a member's $250 (utils/fmt.js)
   if (!shown()) return;
   if (turn === true && READ && READ.tab === LEAGUE && Date.now() - READ.at < 30000) return;
   let mine = null;

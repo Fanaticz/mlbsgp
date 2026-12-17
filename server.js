@@ -1985,7 +1985,7 @@ function nvPhoneAlert(league, wide, row) {
 // Is this slip already bet, enough not to push it? (Max, 12-10: "If I have already bet it at QK, (or within like 90%,
 // don't push it.") The owner's ledger: his open bets on the same slip, by its board and key or by its legs on any book
 // (nvBetSig, as Pikkit's sync matches them), within 12 hours of its start. A flag ("I bet" with no dollars yet) is
-// taken as bet. Else his dollars in against the slip's QK $ (row.qk x $250, at its price now): PUSH_BET_SHARE (0.9) or
+// taken as bet. Else his dollars in against the slip's QK $ (row.qk x his unit, $500: NV_OWNER_UNIT, at its price now): PUSH_BET_SHARE (0.9) or
 // more of it is enough. Asked only for a slip that would otherwise be pushed; the index is built at most every 30 s.
 const NV_PUSH_SHARE = Number.isFinite(parseFloat(process.env.PUSH_BET_SHARE)) ? parseFloat(process.env.PUSH_BET_SHARE) : 0.9;
 let NV_PUSH_BETS = { at: 0, byKey: new Map(), bySig: new Map() };
@@ -2013,7 +2013,7 @@ function nvBetEnough(league, row) {
   }
   if (!seen.size) return false;
   if ([...seen.values()].some(e => e.flag)) return true;
-  const inn = [...seen.values()].reduce((t, e) => t + e.stake, 0), qk = (Number(row.qk) || 0) * 250;
+  const inn = [...seen.values()].reduce((t, e) => t + e.stake, 0), qk = (Number(row.qk) || 0) * NV_OWNER_UNIT;
   return qk > 0 ? inn >= NV_PUSH_SHARE * qk : inn > 0;
 }
 {
@@ -2525,6 +2525,12 @@ const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname
   // ever scan with it"): only /api/nba/kalshi-bet uses its key, when the owner's press names it (X-Kalshi-As).
   alt: { keyId: process.env.KALSHI_WIFE_KEY_ID, pem: process.env.KALSHI_WIFE_PRIVATE_KEY, name: process.env.KALSHI_WIFE_NAME } });
 if (KA.alt) console.log('[kalshi] second account for the Bet button: ' + KA.alt.name);
+// Dollars a unit (Max, 12-17: "Change my units to $500. Just mine. Everyone [else] should see $250"): the owner's
+// OWNER_UNIT ($500), every Kalshi group member's $250. A row's qk is in units; each page multiplies it by its
+// viewer's unit (/api/kalshi/group/me says which: utils/fmt.js unitNow, unitAsk). Rows' own wager and the NHL line
+// caps stay at $250 a unit on the server; the pages scale a line cap by their unit over $250.
+const NV_UNIT = 250, NV_OWNER_UNIT = parseFloat(process.env.OWNER_UNIT) > 0 ? parseFloat(process.env.OWNER_UNIT) : 500;
+const nvUnitOf = acct => (acct && acct.owner ? NV_OWNER_UNIT : NV_UNIT);
 console.log(`[kalshi] group: ${KA.enabled ? 'on' : 'off, ' + KA.vaultWhy}; ${KA.count()} member(s)`);
 const nvOwnerKeyed = () => nvBookKeyed('kalshi');   // (KALSHI_KEY_ID and KALSHI_PRIVATE_KEY: NV_BOOKS)
 // Is the owner's Kalshi key one the scans run on? Not once the owner has taken it out of the pool on the Group page
@@ -2967,7 +2973,7 @@ app.get('/api/nba/live-fv', (req, res) => {
 //   else, for one NBA player's two props, price.py's own r (game logs shrunk to his role, as the nba-sgp-fv skill);
 //   else none: the page says so and asks for one.
 // Then the joint (legFair.joint, the boards' copula), its fair odds, and at a payout (x=, decimal) the EV and the
-// quarter-Kelly stake at $250 units. Read only: nothing is asked of a book and nothing is kept.
+// quarter-Kelly stake at the caller's unit ($500 the owner's, $250 a member's). Read only: nothing is asked of a book and nothing is kept.
 const NV_PAIR_PY = new Map();
 const NV_PAIR_PY_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'stk']);
 function nvPairPyR(A, B, done) {
@@ -2981,7 +2987,7 @@ function nvPairPyR(A, B, done) {
     done(Number.isFinite(r) ? { r, from: 'game logs', label: m[4] } : null);
   });
 }
-function nvPairFv(q, done) {
+function nvPairFv(q, done, unit) {
   const sport = NV_LIVEFV_SPORTS.includes(q.sport) ? q.sport : 'nba';
   const legs = nvLiveFv(sport).legs || [];
   const find = id => legs.find(x => x.key + '#' + x.side === id);
@@ -3000,7 +3006,7 @@ function nvPairFv(q, done) {
     const x = Number(q.x);
     if (x > 1) {
       const b = x - 1, qk = Math.max(0, (j * b - (1 - j)) / b) * 0.25 * 100;
-      Object.assign(out, { x, ev: j * x - 1, qk, wager: qk * 250 });
+      Object.assign(out, { x, ev: j * x - 1, qk, wager: qk * (unit || NV_UNIT) });   // (the caller's unit: nvUnitOf)
     }
     done(out);
   };
@@ -3026,7 +3032,7 @@ app.get('/api/nba/pair-fv', (req, res) => {
   if (!sc.ok) return nvDeny(res, sc);
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
-  try { nvPairFv(req.query, out => res.status(out.error ? 400 : 200).json(out)); }
+  try { nvPairFv(req.query, out => res.status(out.error ? 400 : 200).json(out), nvUnitOf(kc.acct)); }
   catch (e) { console.log('[pair-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
 app.get('/api/nba/best', (req, res) => {
@@ -3928,7 +3934,7 @@ app.get('/api/kalshi/group/me', (req, res) => {
   if (!acct) return;
   const C = nvCreated(), mine = acct.owner ? null : KA.list().find(m => m.id === acct.id);
   res.json({ enabled: KA.enabled, why: KA.vaultWhy, members: KA.count(), cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
-    me: Object.assign({ id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner,
+    me: Object.assign({ id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner, unit: nvUnitOf(acct),
       created: KA.count() ? (C.byAcct[acct.id] || 0) : C.kalshi, polyCreated: KA.count() ? (C.byPoly[acct.id] || 0) : C.polymarket,
       keyOk: acct.owner ? nvOwnerKeyed() : !!(mine && mine.keyOk), polyOk: KA.hasPoly(acct) },
       mine ? { pool: mine.pool, tier: mine.tier, joined: mine.joined, checked: mine.checked, betOff: mine.betOff } : {}) });

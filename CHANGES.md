@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-17 session (the owner's unit $500; everyone else's $250)
+
+(Max, 12-17: "Change my units to $500. Just mine. Everyone [else] should see $250")
+
+- **The owner's stakes at $500 a unit; a Kalshi group member's stay at $250.** The server says whose passcode it is:
+  `/api/kalshi/group/me` answers `me.unit` (`server.js nvUnitOf`: `OWNER_UNIT`, 500, for the owner; 250 otherwise).
+  The pages ask it once a passcode and keep the answer on the device against a tag of the Kalshi passcode
+  (`utils/fmt.js unitNow`, `unitAsk`), so the right QK $ draws at once on the next load. `nba_scan.html` and
+  `best.html`: `UNIT` is now `let UNIT = unitNow()`, asked again in `poll` and redrawn when it changes. That moves the
+  QK $ column, the Stake box, the Bet button's full stake, "$x left", Growth and the card headers' QK $ together.
+  A device with no Kalshi passcode, or before the server has answered the first time, draws $250.
+- **NHL line caps**: the server's `line_cap` stays at $250 a unit (one number for every viewer); both pages scale it by
+  their unit over $250 (`UNIT_BASE`).
+- **Live FVs' Pick 2** stakes at the caller's unit (`nvPairFv`'s third argument). **Synth** is the owner's only, so
+  `synth.js UNIT` is `OWNER_UNIT` (500).
+- **Phone alerts**: "already bet at 90% of QK" is now against the owner's $500 unit (`nvBetEnough`). Phone alerts are
+  the owner's only.
+- Left at $250: the rows' own `wager` field on the server (no page reads it), the Python scanners' `--unit`, the paper
+  account ($100), Discord alerts (units, not dollars). The Wife button bets from the owner's page, so it stakes at $500
+  too.
+
+**Checked:** `node scripts/kalshi_group_e2e.js` (new: the owner's `me.unit` is 500, a member's 250),
+`synth_check.js` and `pair_fv_check.js` (now expect $500), `push_alerts_check.js` (its stakes doubled to keep 92% and
+40% of QK), `bet_seen_check.js` (the page's line max is now the owner's: twice the server's cap; its two "unfolded"
+failures fail the same before this change), `compare_line_cap_check.js`, `tab_line_cards_check.js`,
+`kalshi_group_check.js`, `compare_file_bet_check.js`, `kalshi_file_bet_check.js`, `novig_bet_slip_check.js`,
+`flag_carry_check.js`, `bets_first_draw_check.js`, `kalshi_wife_check.js`, `kalshi_wife_header_check.js`,
+`swap_bets_check.js`, `feed_view_check.js`, `stay_drop_check.js`, `rescan_floor_check.js`, `game_card_check.js`,
+`live_fv_check.js`.
+**Not checked:** the live site with a real group member's phone; a page open before the deploy keeps $250 until it
+reloads.
+
 ## 2026-12-17 session (Newest: a slip's top line redone; a game's total says "Total")
 
 (Max, 12-17, Novig's NFL tab sorted by Newest, "Deebo Samuel / Sr. GTD" over two lines and "George Kittle + / Deebo

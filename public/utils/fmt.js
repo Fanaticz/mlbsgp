@@ -422,6 +422,35 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // is added, and one taken off anywhere (the server's `gone`, or noteGone on this device) is dropped. A note in the
 // list stays as this device has it (its row is the newest it saw). At most every 20 seconds across this device's pages.
 // Returns true when the list changed. With no Kalshi passcode on the device, nothing is asked: its notes stay its own.
+// Dollars a unit for whoever's passcode is on this device (Max, 12-17: "Change my units to $500. Just mine. Everyone
+// [else] should see $250"): the owner's $500, a Kalshi group member's $250. The server says which (/api/kalshi/group/me,
+// me.unit: server.js nvUnitOf); the answer is kept on the device against the Kalshi passcode (a tag of it, not the
+// passcode), so a page draws the right stake at once. $250 until the server has said, and with no Kalshi passcode here.
+const UNIT_BASE = 250, UNIT_LS = "nbaUnitOf";
+const unitTag = k => { let h = 7; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) | 0; return String(h); };
+function unitNow() {
+  try {
+    const k = localStorage.getItem("nbaScanKalshiKey") || "", j = JSON.parse(localStorage.getItem(UNIT_LS) || "null");
+    return k && j && j.k === unitTag(k) && Number(j.u) > 0 ? Number(j.u) : UNIT_BASE;
+  } catch (_) { return UNIT_BASE; }
+}
+// Ask the server once a passcode (again after a new one is typed); fn(unit) when the answer differs from what was drawn.
+let UNIT_ASKED = "";
+function unitAsk(fn) {
+  let k1 = "", k2 = "";
+  try { k1 = localStorage.getItem("nbaScanKey") || ""; k2 = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+  if (!k1 || !k2 || UNIT_ASKED === k2) return;
+  UNIT_ASKED = k2;
+  const was = unitNow();
+  fetch("/api/kalshi/group/me", { cache: "no-store", headers: { "X-Scan-Key": k1, "X-Kalshi-Key": k2 } })
+    .then(r => (r.ok ? r.json() : r.status === 401 || r.status === 403 ? {} : null))
+    .then(j => {
+      if (!j) { UNIT_ASKED = ""; return; }   // the server busy or down: asked again next time
+      const u = j.me && Number(j.me.unit) > 0 ? Number(j.me.unit) : UNIT_BASE;
+      try { localStorage.setItem(UNIT_LS, JSON.stringify({ k: unitTag(k2), u })); } catch (_) {}
+      if (u !== was && fn) fn(u);
+    }).catch(() => { UNIT_ASKED = ""; });
+}
 const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
 function notesGone() {
   try { const m = JSON.parse(localStorage.getItem(NOTES_GONE_LS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (_) { return {}; }

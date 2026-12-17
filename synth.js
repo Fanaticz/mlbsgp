@@ -13,8 +13,9 @@
 //
 // This file is the pairing and the arithmetic only; server.js reads the boards and asks the books (scan_books.py).
 
-const KELLY = 0.25 * 100;   // quarter Kelly, in units of $250 (as every board)
-const UNIT = 250;
+const KELLY = 0.25 * 100;   // quarter Kelly, in units
+// The owner's unit: Synth is the owner's only (Max, 12-17: "Change my units to $500. Just mine"; server.js NV_OWNER_UNIT)
+const UNIT = parseFloat(process.env.OWNER_UNIT) > 0 ? parseFloat(process.env.OWNER_UNIT) : 500;
 
 const sideOf = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
 const flip = s => (s === 'under' ? 'over' : 'under');
