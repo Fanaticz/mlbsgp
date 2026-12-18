@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-18 session (NHL lines kept)
+
+Max, 12-18, on the Copp / Raymond / Arvidsson three (r 0.56, 0.33, 0.48): "Should we start tracking lines?", and
+"Does dailyfaceoff have past lines?" It doesn't: a team's page shows only its current lines (on the morning of 12-18
+Detroit's still said "Last Game (2026-12-15)"). So the server now keeps each version it reads.
+
+- `nhl_tonight.keep`: each time a team's page is read with a new "updated" time, one line goes onto
+  `nhl_lines/history.jsonl` in the state directory (`NBA_DATA_DIR`): the team, when Daily Faceoff updated it, when
+  we read it, its source, and every group (f1-f4, d1-d3, pp1-pp2, "out"), each with its names. The same version read
+  again is not kept twice. A few lines a team a day. `NHL_LINES_KEEP=0` turns it off.
+- Why: our r for two linemates is moved to a share of ice time tonight that `SHARE_RANGE` guesses (same line 50-88%,
+  same line and PP unit 72-94%), and a pair whose recent games had them apart is put at the floor. Set beside the
+  shift charts (`nhl_shift_shares.json`: who really played together), this file will say how much ice two players
+  listed together really share, and whether a new line gets more than the floor. Nothing reads the file yet; that
+  study is for when a few weeks are kept.
+
+Checked: `python3 scripts/nhl_tonight_check.py` (part 5: the first read kept with its groups, the same version not
+kept again, a new version kept), `python3 scripts/builders_snapshot_check.py`, `python3 scripts/scope_check.py`: PASS.
+Not checked: a real read of Daily Faceoff from the server, or that the state directory is the volume on Railway.
+
 ## 2026-12-18 session (the play rating's dollars: every book's whole book, not the first $1,000)
 
 (Max, 12-18: "Can we add a bigger liquidity readers to our FV thing? Like all 3 books"; asked which, "Count deeper, the

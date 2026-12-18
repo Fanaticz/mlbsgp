@@ -116,6 +116,8 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `NHL_LINE3=0` turns off Novig's three-leg NHL slips: the three forwards of one line tonight, each a leg at 1+ (all three
   1+ points; each one's goal with the other two's points; `scan.nhl_line3_candidates`, 12-17). `NHL_LINE3_LINES` (f1,f2):
   the lines built; `NHL_LINE3_MAX_FAIR` (700): the longest fair value; `NHL_LINE3_FIX` (0.96): the cut on the three r's joint.
+- `NHL_LINES_KEEP=0` stops keeping each new version of a team's Daily Faceoff lines (`nhl_tonight.keep`,
+  `nhl_lines/history.jsonl` in the state directory; 12-18). Daily Faceoff keeps no past lines; this is the record.
 - `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read

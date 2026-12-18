@@ -101,6 +101,29 @@ def parse(html):
     return {"updated": updated, "source": c.get("sourceName") or "", "players": players}
 
 
+def keep(d, slug, L):
+    """Each new version of a team's lines, added to history.jsonl beside the pages (Max, 12-18: "Should we start
+    tracking lines?"). Daily Faceoff keeps only the current lines, so this is the only record of what it said
+    before a game. Set beside the shift charts (nhl_shift_shares.json: who actually played together), it says how
+    much ice two players listed on one line really share, and how that grows the longer the line has stood: the
+    numbers SHARE_RANGE and share_tonight guess at today. One line a version (its "updated"), a few a team a day.
+    NHL_LINES_KEEP=0 turns it off."""
+    if os.environ.get("NHL_LINES_KEEP") == "0":
+        return
+    groups = {}
+    for p in L["players"].values():
+        for g in (p["ev"], p["pp"], p["out"] and "out"):
+            if g:
+                groups.setdefault(g, []).append(p["name"])
+    row = {"team": slug, "updated": L.get("updated"), "read": L.get("read"), "source": L.get("source") or "",
+           "lines": {g: sorted(v) for g, v in sorted(groups.items())}}
+    try:
+        with open(os.path.join(d, "history.jsonl"), "a") as f:
+            f.write(json.dumps(row, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
 def lines(team):
     """The team's lines (parse's shape, plus "read": when they were read), or None."""
     slug = SLUG.get((team or "").upper())
@@ -128,6 +151,8 @@ def lines(team):
         new = None
     if new:
         new["read"] = now
+        if d and (not old or old.get("updated") != new.get("updated")):
+            keep(d, slug, new)
         if path:
             try:
                 tmp = path + ".tmp"

@@ -330,5 +330,32 @@ else:
     ps = NF.pair_share(SHk, "b|F", "a|F", 2026)   # either order: the key is the two sorted
     ok(ps == (round(540 / (720 + 0.7 * 720), 3), 0.75, 2), f"both seasons weighted as the r's games are, and lately: {ps}")
 
+# 5. each new version of a team's lines kept in history.jsonl (Max, 12-18: "Should we start tracking lines?")
+reset()
+hist = os.path.join(nhl_tonight.cache_dir(), "history.jsonl")
+PAGES[TOR] = page({"f1": ["Auston Matthews", "Nick Paul"], "pp1": ["Auston Matthews"], "ir": [("Max Domi", "ir")]}, hours_ago=5)
+nhl_tonight.lines("TOR")
+rows = [json.loads(x) for x in open(hist)] if os.path.exists(hist) else []
+ok(len(rows) == 1 and rows[0]["team"] == TOR and rows[0]["lines"] == {"f1": ["Auston Matthews", "Nick Paul"],
+   "out": ["Max Domi"], "pp1": ["Auston Matthews"]}, f"history: the first read kept, its groups: {rows[-1:]}")
+nhl_tonight.MEMO.clear()
+for p_ in os.listdir(nhl_tonight.cache_dir()):
+    if p_.endswith(".json"):
+        j = json.load(open(os.path.join(nhl_tonight.cache_dir(), p_)))
+        j["read"] -= 3600
+        json.dump(j, open(os.path.join(nhl_tonight.cache_dir(), p_), "w"))
+nhl_tonight.lines("TOR")   # read again, the page not updated since: not kept twice
+ok(len(open(hist).readlines()) == 1, "history: the same version read again is not kept twice")
+nhl_tonight.MEMO.clear()
+PAGES[TOR] = page({"f1": ["Auston Matthews", "Easton Cowan"]}, hours_ago=1)
+for p_ in os.listdir(nhl_tonight.cache_dir()):
+    if p_.endswith(".json"):
+        j = json.load(open(os.path.join(nhl_tonight.cache_dir(), p_)))
+        j["read"] -= 3600
+        json.dump(j, open(os.path.join(nhl_tonight.cache_dir(), p_), "w"))
+nhl_tonight.lines("TOR")
+rows = [json.loads(x) for x in open(hist)]
+ok(len(rows) == 2 and rows[1]["lines"]["f1"] == ["Auston Matthews", "Easton Cowan"], "history: a new version kept")
+
 print("FAIL: " + "; ".join(FAILS) if FAILS else "PASS")
 sys.exit(1 if FAILS else 0)
