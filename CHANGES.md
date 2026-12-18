@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-18 session (the play rating: the dollars behind the fair)
+
+(Max, 12-18, after the rating went live: "Can we add liquidity $$ as adjustment")
+
+- `server.js nvLegBooks` (`nvLegLiq` inside it): a leg sent to a page carries `liq`, the dollars behind its fair value.
+  Off the leg refresh's own read of each book (`leg_fv.json` "books"): for each book counted in the fair, the contracts
+  on its thinner side (walked to $1,000 at most) times the cheaper side's price, summed. None on a leg the refresh does
+  not read (soccer, a moved or held leg) or where no counted book says its size. For the rating only.
+- `public/utils/grade.js playGrade`: a "liq" notch on the thinnest leg's dollars. $1,500 or more +0.5, $500 to $1,500
+  none, $150 to $500 −0.5, under $150 −1. The line in the open slip says the dollars. A slip with no dollars on any leg
+  has no line and no notch.
+- The dollars are an estimate: a book's walk stops at $1,000 a side, so one deep book reads about $1,000 at most, and
+  which side is the thinner one is not kept, so the cheaper side's price is used (the low guess).
+
+**Checked:** `node scripts/play_grade_check.js` (each step of the notch, one leg's dollars alone, none),
+`node scripts/fv_books_check.js` (the dollars on the row: two counted books summed, an uncounted book left out, no
+size), `live_fv_check`, `leg_fair_e2e`, `book_prices_check`, `tab_line_cards_check`, `compare_all_tab_check`: all pass.
+**Not checked:** live rows (what dollars real legs carry, and whether $500 and $1,500 are the right steps); Novig's
+size where its feed is down (the top alone).
+
 ## 2026-12-18 session (the model check: our chances against what happened)
 
 (Max, 12-18: "What else can we add", then "1) yes" to a check of the model against real results, and "6) so it" to

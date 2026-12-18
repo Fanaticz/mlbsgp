@@ -1192,16 +1192,33 @@ function nvPriceOnly(league, wide, row, opt) {
 const NV_FVB = new Set(['novig', 'kalshi', 'polymarket', 'pinnacle', 'books']);   // 'books': the sportsbooks' price on a college line (nvBookFvWrite, 12-17)
 function nvLegBooks(league, row) {
   if (!row || !Array.isArray(row.legs)) return row;
+  // The dollars behind a leg's fair value, for the play rating only (Max, 12-18: "Can we add liquidity $$ as adjustment";
+  // utils/grade.js). bk: the leg's books as the refresh read them (leg_fv.json "books": { name: [top bid, top ask, walked
+  // bid, walked ask, size, share] }). Each book counted in the fair (it has a share) gives the contracts on its thinner
+  // side (walked to LEG_DEPTH_USD at most) times the cheaper side's price: about what a taker could stake there. Their
+  // sum, in whole dollars; null where no counted book says its size. Nothing is priced off it.
+  const nvLegLiq = bk => {
+    if (!bk || typeof bk !== 'object') return null;
+    let sum = 0, n = 0;
+    for (const b of Object.values(bk)) {
+      if (!Array.isArray(b) || b.length < 6 || b[5] == null || !(b[4] > 0)) continue;
+      const mid = (Number(b[2]) + Number(b[3])) / 2;
+      if (!(mid > 0 && mid < 1)) continue;
+      sum += b[4] * Math.min(mid, 1 - mid); n++;
+    }
+    return n ? Math.round(sum) : null;
+  };
   const sport = nvLegSport(league), src = NV_LEGLIVE.src || {};
   let any = false;
   const legs = row.legs.map((L, i) => {
     if (!L || typeof L !== 'object') return L;
-    let b = null;
+    let b = null, liq = null;
     if (sport && L.from == null && L.src !== 'held') {
       let k = null;
       try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { /* a leg with no key */ }
       const s = k && src[k];
       if (s) b = String(s).split('+').filter(x => NV_FVB.has(x));
+      if (s) liq = nvLegLiq((NV_LEGLIVE.books || {})[k]);
     }
     // (L.sharp false: a soccer leg Pinnacle doesn't price, kept at Novig's own book)
     // (L.src "kalshi+polymarket": game_lines.price's names, joined; it showed no logo, 12-10: CLE @ MIA Under 112.5 1H
@@ -1213,7 +1230,7 @@ function nvLegBooks(league, row) {
     if ((!b || !b.length) && Array.isArray(L.fvb)) b = L.fvb.filter(x => NV_FVB.has(x));
     if (!b || !b.length) return L;
     any = true;
-    return Object.assign({}, L, { fvb: b });
+    return Object.assign({}, L, { fvb: b }, liq != null ? { liq } : null);
   });
   return any ? Object.assign({}, row, { legs }) : row;
 }

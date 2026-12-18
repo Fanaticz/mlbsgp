@@ -41,5 +41,13 @@ ok(!/book says|\+144/.test(h) && logos(h).join() === 'pinnacle', 'a soccer leg: 
   ok(fvb({ stat: 'h1tot', src: 'held' }) === '', 'a leg held at an old price: nothing');
   sv.NV_LEGLIVE.src = { k: 'novig+kalshi' }; sv.LEG_FAIR.legKey = () => 'k';
   ok(fvb({ stat: 'h1tot', src: 'kalshi', nv: 'x' }) === 'novig,kalshi', 'the live refresh\'s own answer first, where it prices the leg');
+  // the dollars behind the leg's fair, for the play rating (Max, 12-18: "Can we add liquidity $$ as adjustment"): the
+  // counted books' thinner sides (a book with no share is not in the fair, one with no size says nothing)
+  const liq = () => sv.f('kalshinbaall', { legs: [{ stat: 'h1tot', src: 'kalshi', nv: 'x' }] }).legs[0].liq;
+  ok(liq() === undefined, 'no books read for the leg: no dollars on it');
+  sv.NV_LEGLIVE.books = { k: { novig: [0.5, 0.52, 0.5, 0.53, 2000, 0.6], kalshi: [0.5, 0.53, 0.49, 0.54, 800, 0.4], polymarket: [0.4, 0.6, 0.4, 0.6, 5000, null] } };
+  ok(liq() === 1358, 'two counted books: their dollars summed, the book not in the fair left out (' + liq() + ')');
+  sv.NV_LEGLIVE.books = { k: { novig: [0.5, 0.52, 0.5, 0.53, null, 1] } };
+  ok(liq() === undefined, 'a book with no size: no dollars');
 }
 console.log(`fv_books_check: ${n} checks · PASS`);
