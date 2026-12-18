@@ -1,0 +1,50 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/on-stop.sh",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.*)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git stash drop *)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "mcp__Railway__delete-service",
+      "mcp__Railway__delete-volume",
+      "mcp__Railway__delete-bucket",
+      "mcp__Railway__delete-domain",
+      "mcp__Railway__delete-service-backup",
+      "mcp__Railway__delete-sandboxes",
+      "mcp__Railway__restore-database-to-time",
+      "mcp__Railway__restore-service-backup",
+      "mcp__Railway__reset-database-password",
+      "mcp__Railway__reset-bucket-credentials",
+      "mcp__Railway__upgrade-database-major-version",
+      "mcp__Railway__revert-database-major-upgrade",
+      "mcp__Railway__redeploy",
+      "mcp__Railway__restart-service",
+      "mcp__Robinhood__place_equity_order",
+      "mcp__Robinhood__place_option_order",
+      "mcp__Robinhood__place_crypto_order",
+      "mcp__Robinhood__place_advanced_order",
+      "mcp__Robinhood__exercise_option",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings*.json)"
+    ]
+  }
+}

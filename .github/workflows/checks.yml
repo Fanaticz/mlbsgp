@@ -1,0 +1,41 @@
+# The checks, on every push to main and every pull request: scripts/check.sh --all (the fast set the Stop hook
+# runs in a Claude session, and the slow ones). No network to the books, no key, no secret.
+#
+# Railway deploys main as it is pushed. To hold a deploy until this passes, turn on "Wait for CI" in the Railway
+# service's settings (Settings > Source); nothing here can do that.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["public/data/**", "**.md"]   # the daily data job's commits, and notes
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          pip install -r requirements.txt
+      # The checks that open a page (scripts/check.sh skips them where Playwright is missing).
+      - name: Install Playwright's Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+      - name: Run the checks
+        run: bash scripts/check.sh --all

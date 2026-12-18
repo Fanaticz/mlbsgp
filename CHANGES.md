@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-18 session (one check script, a Stop hook, CI on every push, deny rules; CLAUDE.md cut to what the code does not say)
+
+Max, 12-18, with Anthropic's "Rethinking Claude Code best practices" (12-16): "Does our code follow this?", then, to
+the list of what was missing: "yes, do all of them".
+
+What was missing: nothing made a session run the checks (it picked from CLAUDE.md's table and said which it ran), no
+CI ran them, nothing blocked a command that cannot be taken back, and CLAUDE.md was 47 KB read into every session.
+
+- `scripts/check.sh` (new): the gate. 30 fast checks, about 50 seconds; `--all` adds five slow ones (the Kalshi group
+  e2e, Pikkit sync, push alerts, the Novig gate, the scanners' mains), about four minutes in all. Every check runs
+  whatever failed before it; the end is a list of what failed and exit 1. Installs the packages only when missing. The
+  three checks that open a page are skipped, and listed, where Playwright is not installed.
+  `scripts/rules_check.py` is NOT in it: it fails on main ("prophetx nhl: builders ['K.nhl_candidates'], were [...,
+  'scan.nhl_game_candidates']", noted in earlier entries here) and nothing in this change touches it.
+- `.claude/hooks/on-stop.sh`, `.claude/settings.json` (new): in a cloud session, a Claude session may not stop until
+  `scripts/check.sh` passes. Anthropic's script: exit 2 sends the session back with the last 80 lines; after three
+  failed tries it is let go with a notice. One addition: a session that changed only `.md` files is let go at once.
+- `.claude/settings.json` deny rules: reading `.env` / `.env.local` / `.env.*`; `git ... --hard`, `git checkout --`,
+  `git stash drop`, `git clean`, `git restore`; merging a PR through `gh`; the Railway connector's delete, restore,
+  reset, redeploy and restart tools; the Robinhood connector's order tools; edits to the hook and the settings files.
+  A Bash rule reads only the command's text, so it is a net for mistakes, not a wall. `scripts/check.sh` is left
+  editable on purpose: Max works through Claude, and a new check has to be added to it.
+- `.github/workflows/checks.yml` (new): `scripts/check.sh --all` on every push to main (not the data job's commits or
+  notes alone) and every pull request. No secret, read-only. It does not hold a Railway deploy: that is Railway's
+  "Wait for CI" setting, Max's to turn on.
+- `scripts/pikkit_sync_check.js stop`: the temp folder's removal is tried again. About one run in three ended
+  "ENOTEMPTY: directory not empty" with every check passed (the killed server still writing). Six of six since.
+- `CLAUDE.md`: 47 KB to 8 KB. The Map table is now `PROJECT_OVERVIEW.md` section 7 and the environment variables
+  section 8; the table of checks by area is in `TESTING.md` ("Which check for which area"). All three moved as they
+  were, no line dropped. CLAUDE.md keeps what the app is, what the file names do not tell, the run and check commands
+  and the house rules.
+
+**Checked:** `bash scripts/check.sh` (ALL 30 CHECKS PASS, 48 s) and `--all` (35) in this cloud session;
+`on-stop.sh` in a fresh clone with `CLAUDE_CODE_REMOTE=true`: exit 0 as is, exit 2 with a check broken on purpose.
+**Not checked:** the workflow has not run on GitHub (it runs on main, and this is on a branch); the deny rules and
+the hook as Claude Code loads them (they load at a session's start: look at `/permissions` and `/hooks` in a new
+one); `scripts/check.sh` on a machine with no Playwright. Main's branch protection could not be read from here.
+
 ## 2026-12-18 session (Total with the first half: a new build on Novig's college basketball board)
 
 Max, 12-18, with a wide-scan lead (Over 146.5 · 1H Tulane -7.5, Mississippi Valley State @ Tulane: Novig +436, fair
