@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-17 session (a slip the Novig pass no longer builds comes off at the pass's start)
+
+(Max, 12-17, a phone screenshot of the Novig NHL tab: Matthews · Cowan · Roslovic 1+ PTS at +11.4%, dimmed, while the
+NHL pass ran at 227/429: "If no play, why is this shown?", then "But it's old. 56 minutes")
+
+- Why it was there: a pass asks the last pass's best rows first (`--first`), so a +11% slip still built would have been
+  priced again in the first minute. It was not, so the pass most likely did not build it (a leg's book gone wide, or
+  tonight's line changed). A row the pass does not build was only taken off when the pass ended, so it stayed, dimmed
+  (`isOld`) and up to an hour old, for the whole pass. Not confirmed against the live logs.
+- `scan.py main`: the `start` event carries `built`, every slip key the pass will ask, on the boards where nothing is
+  added after the start (not the NBA, with its three-leg and star slips, nor tennis, nor a board with `--tri` on).
+- `server.js nvNotBuilt`: on that event a row not in `built` comes off the board at once (through `nvGone`, as at the
+  end of a pass), with the same scope the end of a pass uses: only the games picked (`events`), before `before`, before
+  `full`. Kalshi, Polymarket and ProphetX passes send no `built` and are as they were.
+- `scripts/not_built_check.js`: the function on a made-up board, and both ends wired.
+
+**Checked:** `node scripts/not_built_check.js`, `python3 scripts/scanner_main_check.py`, `node scripts/novig_near_check.js`,
+`node scripts/novig_live_server_check.js`, `node scripts/leg_refresh_e2e.js`, `node scripts/stay_drop_check.js`,
+`python3 scripts/scope_check.py`: all PASS. **Not checked:** a live NHL pass; that the Leafs slip was in fact not built
+(the logs were not read).
+
 ## 2026-12-17 session (the promo finder's pick: the best EV, not the deepest book)
 
 (Max, 12-17, after a first live run named a +9% slip as the pick with +28% ones on the table: "the best you can find

@@ -442,6 +442,17 @@ const nvDropStarted = (bkey, B) => { const now = Date.now(); for (const [k, r] o
 // A pass's start: empty the board, or (shared) only drop the games that have started.
 const nvPassClear = (bkey, B) => { if (nvShared()) return nvDropStarted(bkey, B); nvGoneAll(bkey, B); B.rows.clear(); };
 // A slip the pass asked and got no price for: off the board (kept a while in NV_GONE for a Bet or ↻ already open).
+// A Novig pass's start lists every slip it will ask (scan.py's "built", on the boards where none is added later): a row
+// of the games it prices that is not on the list is not built any more (a leg's book gone wide, tonight's line changed)
+// and comes off the board now, not when the pass ends, up to a whole pass later (Max, 12-17, a Leafs three-forward slip
+// at +11.4%, dimmed and 56 minutes old while the NHL pass ran: "If no play, why is this shown?", "But it's old. 56
+// minutes"). The same games as the end of a pass takes rows off for (events, before, full).
+function nvNotBuilt(bkey, B, built, events, before, full) {
+  for (const [k, r] of [...B.rows]) {
+    if (built.has(k) || (events.length && !events.includes(r.event)) || (before && r.starts && r.starts >= before) || (full && r.starts && r.starts >= full)) continue;
+    nvGone(bkey, r); B.rows.delete(k);
+  }
+}
 const nvMiss = (bkey, B, key) => { const r = B.rows.get(key); if (r) { nvGone(bkey, r); B.rows.delete(key); } };
 // A board's row by its key, or the copy kept of it since it went (null).
 function nvRowOf(league, wide, key) {
@@ -1571,7 +1582,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
   const onEvent = e => {
     if (!live) return;
     if (!firstAt && (e.type === 'row' || e.type === 'miss')) firstAt = Date.now();
-    if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
+    if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; if (Array.isArray(e.built)) nvNotBuilt(key, B, new Set(e.built), events, before, full); }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
     else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)

@@ -5446,8 +5446,14 @@ def scan(a, emit):
     cands = mine(cands)
     moved = [c for c in cands if c.get("alt")]   # CBB: a slip with one leg moved a line, asked after its own slip
     cands = [c for c in cands if not c.get("alt")]
+    # built: every slip this pass will ask, where none is added after the start (the NBA's three-leg and star slips
+    # and tennis's other lines are): the server takes a row this pass did not build off the board at once, not when
+    # the pass ends (Max, 12-17, a Leafs three-forward slip at +11.4% still listed 56 minutes after its last price,
+    # dimmed, while the NHL pass ran: "If no play, why is this shown?", "But it's old. 56 minutes").
+    whole = a.league not in ("nba", "tennis") and not (a.tri and a.tier in (0, 4))
     emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}),
-          "league": a.league, "data": d["generated_at"][:10], "at": t0})
+          "league": a.league, "data": d["generated_at"][:10], "at": t0,
+          "built": [c["key"] for c in cands + moved] if whole else None})
     pace, rows, lock = Pace(), [], threading.Lock()
 
     # --first: the slips the last pass left at the top of the board, best
