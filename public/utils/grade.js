@@ -13,7 +13,7 @@
 //            ignore that"). $3,000 or more up, under $750 down, under $200 down a whole notch.
 //   r        how much of the EV is the correlation's. The lift (the joint over the legs multiplied) is cut by 15%
 //            (less with many games behind the r, more with few; less the stronger the r, by 1 - r²: a strong r is
-//            a surer one); the share of the EV that is left decides.
+//            a surer one); the share of the EV that is left decides. An r of 0.7 or more: no notch.
 //   start    a game far off: its fair is shaky (Max, 12-18: "Minn play is a day out. So FV shakey").
 //   trend    the slip's fair moving against the bet in the last hour (server.js nvTrend): down. With it: up.
 //   books    the sportsbooks' no-vig price on a leg (utils/legbooks.js; shown, not in the fair) beside our fair
@@ -86,7 +86,7 @@
       // A strong r is a surer r (Max, 12-18, McCain's points with his threes at r +0.81: "that's about as strong of
       // correlation you can get. Idk if it should be dinged"): an r's error shrinks as 1 - r², so the cut does too.
       // At r 0.3 or under it is the whole cut; at 0.81 about a third of it; never under 3%. And an r of 0.7 or more
-      // costs one notch at most (strong): the thin edge is already in the growth.
+      // costs nothing (Max, 12-18: "take the ding off for strong r"): the thin edge is already in the growth.
       var strong = false;
       var rs = [c.rs, c.pair_rs].filter(function (a) { return Array.isArray(a) && a.length && a.every(num); })[0] || (num(c.r) ? [c.r] : []);
       if (rs.length) {
@@ -96,8 +96,8 @@
       }
       var ev2 = (1 + ev) * Math.exp(-cut * Math.abs(Math.log(lift))) - 1, kept = ev2 / ev;
       var d = kept >= 0.75 ? 0 : kept >= 0.5 ? -0.5 : kept >= 0.25 ? -1 : kept > 0 ? -1.5 : -2;
-      if (strong && d < -1) d = -1;
-      add("r", d, d === 0 ? "The EV barely leans on the correlation" :
+      if (strong) d = 0;
+      add("r", d, strong ? "A strong correlation: no notch" : d === 0 ? "The EV barely leans on the correlation" :
         "The EV leans on the correlation: " + (ev2 >= 0 ? "+" : "") + (100 * ev2).toFixed(1) + "% with " + Math.round(100 * cut) + "% of its lift gone");
     }
 

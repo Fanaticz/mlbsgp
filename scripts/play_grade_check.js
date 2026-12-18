@@ -25,16 +25,17 @@ t(part(gm, "r") === 0, "r +0.07: the EV does not lean on it");
 // Murray 20+ PTS + 4+ 3PM: +5.9% at 3.66x, r +0.74, three books a leg, tonight.
 const mur = { legs: [leg(0.669, ["novig", "kalshi", "polymarket"]), leg(0.302, ["novig", "kalshi", "polymarket"])], r: 0.74, starts: NOW + 1.7 * H };
 const gu = of(mur, 1 / 3.45, 3.66);
-t(part(gu, "r") <= -0.5, "r +0.74: its EV leans on the correlation", part(gu, "r"));
+t(part(gu, "r") === 0, "r +0.74: a strong r, no notch (Max: \"take the ding off for strong r\")", part(gu, "r"));
+t(part(of(Object.assign({}, mur, { r: 0.5 }), 1 / 3.45, 3.66), "r") < 0, "the same slip at r +0.5: still a notch");
 // McCain 15+ PTS + 3+ 3PM, +4.3% at 3.12x, r +0.81 (Max, 12-18: "that's about as strong of correlation you can get. Idk
-// if it should be dinged"): two notches before; a strong r is a surer one, so one now. The same slip at a weak r's
+// if it should be dinged", then "take the ding off for strong r"): two notches before, none now. The same slip at a weak r's
 // cut (no r on the row) is still two.
 const mcc = { legs: [leg(1 / 2.15, ["novig", "kalshi", "polymarket"]), leg(1 / 2.47, ["novig", "kalshi", "polymarket"])], starts: NOW + H };
-t(part(of(Object.assign({ r: 0.81 }, mcc), 1 / 2.99, 3.12), "r") === -1, "r +0.81 on a thin edge: one notch, not two", part(of(Object.assign({ r: 0.81 }, mcc), 1 / 2.99, 3.12), "r"));
+t(part(of(Object.assign({ r: 0.81 }, mcc), 1 / 2.99, 3.12), "r") === 0, "r +0.81 on a thin edge: no notch", part(of(Object.assign({ r: 0.81 }, mcc), 1 / 2.99, 3.12), "r"));
 t(part(of(mcc, 1 / 2.99, 3.12), "r") === -2, "the same slip with no r on the row: the whole cut");
 t(part(of(Object.assign({ r: 0.2 }, mcc), 1 / 2.99, 3.12), "r") === -2, "a weak r: the whole cut");
 t(part(gu, "fair") === 0.5 && part(gu, "start") === 0, "three books a leg: up; tonight: no notch");
-t(gm.i > gu.i, "the Timberwolves slip grades over the Murray slip", gm.g + " over " + gu.g);
+t(gm.i >= gu.i, "the Timberwolves slip grades no lower than the Murray slip (level since the strong r lost its notch)", gm.g + " over " + gu.g);
 
 // 3. each notch by itself, against the plain slip
 const base = of(plain, 0.25, 4.4);

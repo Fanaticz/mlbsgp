@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-18 session (the play rating: no ding for a strong r)
+
+(Max, 12-18: "take the ding off for strong r")
+
+- `public/utils/grade.js playGrade`: a slip whose r is 0.7 or more (three legs: the pairs' 1 − r² averaging 0.51 or
+  under) has no r notch. Its line reads "A strong correlation: no notch". One notch at most until now. Under 0.7 the
+  notch is as it was (the cut shrinking by 1 − r²).
+- McCain's r +0.81 slip: −1 to 0. Murray's r +0.74: −0.5 to 0.
+
+**Checked:** `node scripts/play_grade_check.js` (r 0.81 and 0.74: none; the same slip at r 0.5: still a notch),
+`tab_line_cards_check`. **Not checked:** live rows.
+
 ## 2026-12-18 session (the play rating: a strong r is dinged less)
 
 (Max, 12-18, McCain 15+ PTS + 3+ 3PM on Novig, +4.3% at 3.12x, r +0.81, the r line at −2: "Even though that means on
