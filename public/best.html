@@ -318,7 +318,7 @@
   <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as the NFL book tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
-    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="grade" title="The play rating, A+ first (its score before it is cut to a letter); the same grade by EV">Grade</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, no name header, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
+    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="grade" title="A feed: every slip on its own, no name header, the best play rating on top (its score before it is cut to a letter); the same grade by EV">Grade</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, no name header, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
   <label class="muted chk" id="widel" title="Also lists the slips with a leg on a book wider than 5c (~), from each book's wide board, with the regular board's; Fetch all 4 then prices the wide boards. The same switch as the Novig tab's."><input type="checkbox" id="wide" /> Wide books</label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed. The same switch as the book tabs'."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
   <div id="tbr">
@@ -1078,7 +1078,7 @@ function render1() {
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
   // the name's own cards first, then the rest of its games (utils/slipview.js hitsFirst; Max, 12-16: "Search doesn't work")
-  if (q && SORT !== "new") { const [a, b] = hitsFirst(list, low, hits, d => d.slips.concat(d.below)); list.length = 0; list.push(...a); low.length = 0; low.push(...b); }
+  if (q && SORT !== "new" && SORT !== "grade") { const [a, b] = hitsFirst(list, low, hits, d => d.slips.concat(d.below)); list.length = 0; list.push(...a); low.length = 0; low.push(...b); }
   const shown = list.concat(SEARCHING() ? low : []);
   FEW = fewCards(hits, shown.map(d => [d.n, d.slips.concat(d.below)]));
   // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
@@ -1092,7 +1092,8 @@ function render1() {
       `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. ${ALLTAB() ? "Press <b>Fetch all</b> on a sport's tab." : `Press <b>Fetch all ${bks().length}</b>.`}`}</div>`;
     CARDS = []; SEL = null; drawTicket(); drawSheet(); return;
   }
-  if (SORT === "new") { feedDraw(el, list, low, FOCUS); return; }
+  // (the Grade sort is a feed too: Max, 12-18, "I rather the sort show the slips vs groups")
+  if (SORT === "new" || SORT === "grade") { feedDraw(el, list, low, FOCUS, SORT === "grade" ? (a, b) => old(a) - old(b) || gs(b) - gs(a) : null); return; }
   const card = d => {
     const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
     // (a game's card: its start time alone under "Falcons @ Browns", Max, 12-12: "Inconsistent naming"; utils/fmt.js rowGame)
@@ -1145,13 +1146,13 @@ function feedMoney(c, d) {
   const mx = feedMaxed(c, d);
   return `<small class="tag mx${mx ? " out" : ""}" title="${mx ? "Maxed: nothing left to bet on this name. " : ""}${usd(other)} in on his ${what}, against one slip's QK $">${usd(other)} on ${what}</small>`;
 }
-function feedDraw(el, list, low, FOCUS) {
+function feedDraw(el, list, low, FOCUS, by) {
   const items = [];
   // only the plays at Min EV: not a slip a card keeps under it for the money on it (Max, 12-14, Gillespie at −2.4% with
   // $249.91 in: "A negative?"). The one open on a phone's page stays, so it does not go from under him.
   for (const d of list) for (const c of d.slips) if (c._best.ev * 100 >= MINEV || rk(c) === SHEET.k) items.push({ c, d, lo: false });
   if (SEARCHING()) for (const d of low) for (const c of d.below) items.push({ c, d, lo: true });   // (a search: his slips under Min EV too, under the plays)
-  items.sort((a, b) => +a.lo - +b.lo || foundAt(b.c) - foundAt(a.c) || b.c._best.ev - a.c._best.ev);
+  items.sort((a, b) => +a.lo - +b.lo || (by ? by(a.c, b.c) : foundAt(b.c) - foundAt(a.c)) || b.c._best.ev - a.c._best.ev);
   FEEDSUB.clear(); FEEDOTH.clear(); FEEDWHO.clear();
   for (const f of items) FEEDWHO.set(rk(f.c), rowGame(f.c) ? gameNick(f.c, spOf(f.c)) || rowGame(f.c) : gameFull(f.c) || f.c.player || "");
   for (const d of new Set(items.map(f => f.d))) moneyLine(d.n, d.slips, d.slips.concat(d.below), true);   // (the bets on each slip, ONSLIP)

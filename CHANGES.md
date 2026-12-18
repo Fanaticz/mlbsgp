@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-18 session (the Grade sort lists slips, not groups)
+
+(Max, 12-18, the Novig NBA tab on Grade showing a card a name: "I rather the sort show the slips vs groups".)
+
+Sort: Grade is now a feed, as Newest is: every slip on its own with its name over it, no name card, the best rating on
+top (the score before it is cut to a letter), the same grade by EV. A price from before the pass now running sits under
+the fresh ones. Min EV, the name filter, Slate and Hide maxed work as on Newest; a maxed name's slips say the dollars on
+his other slips.
+
+- `public/nba_scan.html`: `FEEDSORT()` (Newest or Grade) picks the feed in `render`; `feedCards` orders by `gradeS` on Grade.
+- `public/best.html` (Compare): `render` sends Grade to `feedDraw`, which takes an order (`by`).
+- Both Sort boxes' tip on Grade says it is a feed.
+
+**Checked:** `node scripts/feed_view_check.js` (new part 4b: Grade on the Novig tab and on Compare, three slips alone, no
+name header, the best rating first), `play_grade_check.js`, `card_head_ev_check.js`, `search_first_check.js`,
+`compare_speed_check.js`, `kalshi_tab_speed_check.js`: all PASS.
+
+**Not checked:** on a phone, or against the live boards. Each slip still says "new 2m ago" under it on Grade, as on Newest.
+
 ## 2026-12-18 session (the model check: a strong r by itself, and the plays by their r)
 
 (Max, 12-18, on taking the play rating's notch off a strong r: "Do you think that makes sense?? Love your thoughts",

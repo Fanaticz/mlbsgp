@@ -180,6 +180,30 @@ const srv = http.createServer((req, res) => {
       POS = [];
     }
 
+    // 4b. The Grade sort is a feed too (Max, 12-18: "I rather the sort show the slips vs groups"): a slip a card, no name
+    // header, the best rating first, on a book tab and on Compare
+    {
+      const LAD = ['F', 'D', 'C−', 'C', 'C+', 'B−', 'B', 'B+', 'A−', 'A', 'A+'];
+      const down = gs => gs.every((g, i) => !i || LAD.indexOf(gs[i - 1]) >= LAD.indexOf(g));
+      ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nba', 'grade'));
+      const g1 = await page.$$eval('.feed', els => els.map(e => ((e.querySelector('.grd') || {}).textContent || '').trim()));
+      ok(!errs.length, 'Novig Grade: no page error ' + errs.join(' '));
+      ok(cards.length === 3 && cards.every(c => c.c.startsWith('f|') && !c.head) && !(await page.$('.pc')), 'Grade: three slips, each alone, no name header: ' + JSON.stringify(cards.map(c => [c.c, c.head])));
+      ok(g1.length === 3 && g1.every(g => LAD.includes(g)) && down(g1), 'Grade: the best rating first: ' + g1);
+      await page.close();
+      const pg = await browser.newPage({ viewport: { width: 900, height: 1400 } });
+      const e2 = []; pg.on('pageerror', e => e2.push(String(e.stack || e).slice(0, 600)));
+      await pg.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 3, sort: 'grade' })); });
+      await pg.goto(base + '/best.html');
+      await pg.waitForSelector('.feed', { timeout: 15000 }).catch(() => {});
+      await pg.waitForTimeout(2500);
+      const g2 = await pg.$$eval('.feed', els => els.map(e => ((e.querySelector('.grd') || {}).textContent || '').trim()));
+      ok(!e2.length, 'Compare Grade: no page error ' + e2.join(' '));
+      ok(g2.length === 3 && !(await pg.$('.pc')) && g2.every(g => LAD.includes(g)) && down(g2), 'Compare Grade: three slips alone, the best rating first: ' + g2);
+      await pg.close();
+    }
+
     // 5. On a phone, the Newest list is no wider than the screen
     ({ page, errs } = await open('', 'nbaNovigScan', 'nba', 'new', [], null, 390));
     const w = await page.evaluate(() => { const d = document.documentElement; return { sw: d.scrollWidth, cw: d.clientWidth }; });
