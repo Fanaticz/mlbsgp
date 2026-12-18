@@ -1952,7 +1952,7 @@ def refused_row(c, why, a):
     return {"error": why, "row": finish(c, q, a.unit, a.kelly)}
 
 
-def place(c, a, stake, min_x, min_ev):
+def place(c, a, stake, min_x, min_ev, want_x=None):
     """Buy the slip on Kalshi: the page's Bet button (--bet). The only code
     here that trades. The legs are re-priced, a request for quote is sent for
     `stake` dollars (fees included), and the best answer is accepted only if
@@ -2056,8 +2056,10 @@ def place(c, a, stake, min_x, min_ev):
                 if time.time() >= until - 1e-3:
                     break
                 if best:
+                    # Taken at once only at `want_x` (the page's price less 1%); one between it and `min_x` (the
+                    # server's BET_SLIP_PCT, 12-18) waits out --wait, so a better maker answering late is not lost.
                     x_ = slip_x(1 - best[0])
-                    if x_ >= min_x - 1e-9 and sgp.prob(sgp.american(c["j"])) * x_ - 1 >= min_ev - 1e-9:
+                    if x_ >= max(min_x, want_x or min_x) - 1e-9 and sgp.prob(sgp.american(c["j"])) * x_ - 1 >= min_ev - 1e-9:
                         break
             if not best:
                 why = why or "no maker answered"
@@ -2573,7 +2575,7 @@ def main():
     if a.bet:
         ask_ = json.load(sys.stdin)
         try:
-            got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)))
+            got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)), float(ask_.get("want_x") or 0) or None)
         except Refused as e:
             got, why = None, f"Kalshi refused the request: {e}"
         print(json.dumps(got if got else refused_row(ask_["row"], why, a)))

@@ -168,6 +168,8 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
+- `BET_SLIP_PCT` (3; 1 until 12-18): how far under the page's price a Kalshi or Polymarket Bet still takes a maker's
+  answer (`server.js nvBetMinX`). Never under today's fair value. One within 1% is taken at once; one further under only near the end of the wait.
 - `OWNER_UNIT` (500): the owner's dollars a unit (Max, 12-17: "Change my units to $500. Just mine"). Group members stay at $250.
   `/api/kalshi/group/me` says the caller's (`me.unit`); the pages keep it on the device (`utils/fmt.js unitNow`, `unitAsk`).
 - `POS_REVIEW=0`: the cards' own pricing of open bets stops (`server.js nvPosFair`: My bets' review run in the background

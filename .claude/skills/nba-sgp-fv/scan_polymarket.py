@@ -1467,7 +1467,7 @@ def _quote(rfq, qid):
     return next((q for q in d.get("quotes") or [] if q.get("id") == qid), None)
 
 
-def place(c, a, stake, min_x, min_ev):
+def place(c, a, stake, min_x, min_ev, want_x=None):
     """Buy the slip on Polymarket: the page's Bet button (--bet). The only code here that trades.
     The legs are re-priced as a refresh does (reprice), the combo is made (it exists already: the
     pass made it, and making it again returns the same symbol), a request for quote is sent for
@@ -1556,7 +1556,9 @@ def place(c, a, stake, min_x, min_ev):
                 why = "not bet: no maker answered"
                 continue
             p, x = sgp.prob(sgp.american(c["j"])), slip_x(best[0])
-            if x < min_x - 1e-9:
+            if x < min_x - 1e-9 or (want_x and x < want_x - 1e-9 and time.time() < until - 0.05 - READ_S):
+                # Under `want_x` (the page's price less 1%) but at `min_x` or better (BET_SLIP_PCT, 12-18): taken only
+                # on a read within a second of --wait's end, so a better maker answering late is not lost.
                 why = f"not bet: Polymarket now pays {x:.2f}x for ${stake:g}, under the {min_x:.2f}x asked for"
                 c["_seen"] = best[0]
                 continue
@@ -1969,7 +1971,7 @@ def main():
         ask_ = json.load(sys.stdin)
         a.league = sport
         try:
-            got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)))
+            got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)), float(ask_.get("want_x") or 0) or None)
         except Refused as e:
             got, why = None, f"Polymarket refused the request: {e}"
         if not got:

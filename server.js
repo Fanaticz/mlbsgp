@@ -3740,6 +3740,12 @@ function nvBetSpawn(script, args, env, warm) {
   });
   return proc;
 }
+// The least a Kalshi or Polymarket Bet takes: the price on the page less BET_SLIP_PCT (3%; 1% until 12-18). A maker's
+// answer a tick under the page's price was turned down (Max, 12-18, "not bet: Kalshi now pays 6.25x for $100, under
+// the 6.27x asked for" on a +24% slip: "Can we accept this small of a slip??"). The bet is still never taken under
+// today's fair value (min_ev 0), so a thin play keeps its floor where a slip of the price would make it -EV.
+const NV_BET_SLIP = (() => { const v = Number(process.env.BET_SLIP_PCT); return Number.isFinite(v) && v >= 0 && v < 50 ? v / 100 : 0.03; })();
+function nvBetMinX(x) { return Math.max(1, x * (1 - NV_BET_SLIP)); }
 app.post('/api/nba/kalshi-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
@@ -3780,7 +3786,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   let done = false;
   const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; res.status(code).json(body); };
   const BK = NV_BOOKS.kalshi, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
-  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: betRow, stake, min_x: x * 0.99, min_ev: 0 },
+  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: betRow, stake, min_x: nvBetMinX(x), want_x: x * 0.99, min_ev: 0 },
     spawn: () => nvBetSpawn(BK.script, bargs, benv, !mem || alt) }, A => {   // the Wife button's key is the owner's too
     if (A.start) return finish(502, { error: 'could not start: ' + A.start });
     if (A.timeout) { nvKposStale(acct); return finish(504, { error: `No answer in ${BK.betS} seconds. The bet may or may not have gone in: look at your ${BK.name} positions before trying again.` }); }
@@ -3857,7 +3863,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
   let done = false;
   const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; res.status(code).json(body); };
   const BK = NV_BOOKS.polymarket, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
-  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: nvBetRow(league, row), stake, min_x: x * 0.99, min_ev: 0 },   // at its legs' newest reads
+  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: nvBetRow(league, row), stake, min_x: nvBetMinX(x), want_x: x * 0.99, min_ev: 0 },   // at its legs' newest reads
     spawn: () => nvBetSpawn(BK.script, bargs, penv, !mem) }, A => {
     if (A.start) return finish(502, { error: 'could not start: ' + A.start });
     if (A.timeout) { nvPposStale(acct); return finish(504, { error: `No answer in ${BK.betS} seconds. The bet may or may not have gone in: look at your ${BK.name} positions before trying again.` }); }

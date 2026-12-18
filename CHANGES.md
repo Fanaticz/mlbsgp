@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-18 session (a Bet takes a maker's answer up to 3% under the page's price)
+
+(Max, 12-18, a Schroder U9.5 PTS + U3.5 AST slip on the Kalshi tab at +24.3%, refused with "not bet: Kalshi now pays
+6.25x for $100, under the 6.27x asked for": "Can we accept this small of a slip??")
+
+A Kalshi or Polymarket Bet asked for the page's price less 1%: the page had 6.33x, so 6.25x (1.3% under, still about
++24% EV) was turned down.
+- `server.js nvBetMinX`, `NV_BET_SLIP`: both Bet routes (`/api/nba/kalshi-bet`, `/api/nba/poly-bet`) now send
+  `min_x` = the page's price less `BET_SLIP_PCT` (3%), and `want_x` = the page's price less 1% (the old floor).
+  `min_ev: 0` is unchanged: a bet is still never taken under today's fair value, so a thin play can't go -EV on the slip.
+- `scan_kalshi.place`, `scan_polymarket.place`: new `want_x`. An answer at `want_x` or better is taken at once, as
+  before. One between `min_x` and `want_x` is taken only near the end of `--wait` (Kalshi: the end; Polymarket: a read
+  within a second of it), so a better maker answering late is not lost to the early accept.
+- `CLAUDE.md`: `BET_SLIP_PCT`.
+
+**Checked:** `python3 scripts/bet_poll_check.py` (new cases: an answer between the two floors bet after the wait, one at
+`want_x` still at once, both books), `node scripts/bet_refused_check.js`, `node scripts/kalshi_group_e2e.js`,
+`node scripts/kalshi_wife_check.js`, `python3 scripts/poly_held_check.py`, `node scripts/fetch_pm_check.js`,
+`node scripts/bet_seen_check.js`, `python3 scripts/scope_check.py`: all PASS.
+**Not checked:** a real Kalshi or Polymarket Bet. Novig and ProphetX are bet on their own apps and are not changed.
+
 ## 2026-12-18 session (the Grade sort lists slips, not groups)
 
 (Max, 12-18, the Novig NBA tab on Grade showing a card a name: "I rather the sort show the slips vs groups".)

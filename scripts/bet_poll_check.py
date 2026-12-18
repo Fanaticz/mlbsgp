@@ -24,7 +24,7 @@ def row():
     return {"j": 0.30, "key": "k", "player": "P", "legs": [{"id": "M1", "event": "E1", "yes": True}, {"id": "M2", "event": "E2", "yes": True}]}
 
 
-def kalshi(answer_at, no_bid):
+def kalshi(answer_at, no_bid, want_x=None):
     """place() on a stubbed Kalshi whose one maker answers answer_at seconds after the request, at this No bid.
     (what place returned, seconds from the request to the acceptance or to the refusal)."""
     import scan_kalshi as K
@@ -61,14 +61,14 @@ def kalshi(answer_at, no_bid):
     K.time.sleep = lambda s: real_sleep(min(s, 0.05) if t["accept"] else s)   # after the acceptance: no need to wait on the stub
     a = argparse.Namespace(league="nba", stake=100.0, wait=3.0, polls=2, unit=250.0, kelly=0.25)
     try:
-        got, why = K.place(row(), a, 100.0, 2.0, 0.0)
+        got, why = K.place(row(), a, 100.0, 2.0, 0.0, want_x)
     finally:
         K.time.sleep = real_sleep
     took = (t["accept"] or time.time()) - t["rfq"]
     return got, why, took
 
 
-def poly(answer_at, buy):
+def poly(answer_at, buy, want_x=None):
     """place() on a stubbed Polymarket: one maker answering answer_at seconds in, at this buyPrice."""
     import scan_polymarket as P
     t = {"rfq": None, "accept": None}
@@ -101,7 +101,7 @@ def poly(answer_at, buy):
     P.time.sleep = lambda s: real_sleep(min(s, 0.05) if t["accept"] else s)
     a = argparse.Namespace(league="nba", stake=100.0, wait=3.0, polls=1, unit=250.0, kelly=0.25)
     try:
-        got, why = P.place(row(), a, 100.0, 2.0, 0.0)
+        got, why = P.place(row(), a, 100.0, 2.0, 0.0, want_x)
     finally:
         P.time.sleep = real_sleep
     return got, why, (t["accept"] or time.time()) - t["rfq"]
@@ -128,6 +128,20 @@ def main():
         else:
             ok(not got and "now pays" in (why or ""), f"Polymarket: an answer under the price asked is refused ({why})")
             ok(took >= 2.9, f"  after the whole --wait ({took:.2f} s), as before")
+
+    # 12-18 (Max: "Can we accept this small of a slip??"): the server asks for the page's price less BET_SLIP_PCT
+    # (min_x) and names the page's price less 1% (want_x). An answer between the two is bet, but only near the end of the wait,
+    # so a better maker answering late is not lost; an answer at want_x is still taken at once.
+    got, why, took = kalshi(0.0, 0.80, want_x=10.0)
+    ok(got and got.get("bet"), f"Kalshi: an answer under want_x but at min_x is bet ({why or 'bet'})")
+    ok(took >= 2.9, f"  after the whole --wait ({took:.2f} s), not at once")
+    got, why, took = kalshi(0.6, 0.80, want_x=3.0)
+    ok(got and got.get("bet") and took < 1.6, f"Kalshi: an answer at want_x is still taken at once ({took:.2f} s)")
+    got, why, took = poly(0.0, 0.20, want_x=10.0)
+    ok(got and got.get("bet"), f"Polymarket: an answer under want_x but at min_x is bet ({why or 'bet'})")
+    ok(took >= 1.9, f"  near the end of --wait ({took:.2f} s), not the first read")
+    got, why, took = poly(0.3, 0.20, want_x=3.0)
+    ok(got and got.get("bet") and took < 1.4, f"Polymarket: an answer at want_x is still taken at once ({took:.2f} s)")
 
     # keepalive.urlopen
     for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
