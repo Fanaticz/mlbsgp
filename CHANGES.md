@@ -10,9 +10,10 @@ first-half spread with the Over, and the underdog's first-half spread with the U
 
 - `scripts/cbb_line_correlations.py`: two new shapes, `fav_1h_cover+over` and `dog_1h_cover+under`. Measured locally
   on the 19,243 games on disk: r +0.016 (-0.01 to +0.04), the same at every spread (the curve's z is +2.7, under the
-  3.0 the curve needs; by band -0.02, +0.01, +0.07, +0.11). `public/data/cbb_line_correlations.json` is **not**
-  committed: the daily data job (`refresh-data.yml`) writes it. Until it runs, the file has no r for these shapes and
-  the build makes no slips.
+  3.0 the curve needs; by band -0.02, +0.01, +0.07, +0.11). `public/data/cbb_line_correlations.json` was then
+  rebuilt here with the data job's own step (`python scripts/cbb_line_correlations.py --fetch`; Max: "yes run the
+  data refresh now"). This session can't start the workflow: GitHub answers 403. The new file adds the two shapes
+  and changes nothing else (ESPN had no new finals since the morning's run).
 - `scan.py CBB_H1X`, kind `h1x`, in `cfb_candidates`: those two shapes on each game, each at the file's r (`cbb_r`).
   Novig's CBB board only (`listed is None`): Kalshi's, Polymarket's and ProphetX's boards are as they were. Each leg is
   the one the board's other slips take (`pick`), and each spread leg is on its next rungs. A shape the file doesn't
