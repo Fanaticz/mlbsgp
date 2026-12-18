@@ -225,6 +225,9 @@ def build():
         # the same day (Max, QUOC -5.5, Over 167.5, Queens Over 85.5: "Like this too."): the spread in the moneyline's place
         "fav_cover+under": (("m", 1), ("t", -1)), "dog_cover+over": (("m", -1), ("t", 1)),
         "fav_cover+dog_tt_under": (("m", 1), ("eu", -1)), "dog_cover+dog_tt_over": (("m", -1), ("eu", 1)),
+        # 12-18 (Max, on the wide scan's Over 146.5 + 1H Tulane -7.5, Novig +436 against a fair +298: "Add this type of
+        # scan to CBB Novig"): the game total with the favourite's first-half spread, both on one side (scan.CBB_H1X)
+        "fav_1h_cover+over": (("h", 1), ("t", 1)), "dog_1h_cover+under": (("h", -1), ("t", -1)),
     }
     if SPORT == "cfb":
         # A team's first-half points (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds"), the

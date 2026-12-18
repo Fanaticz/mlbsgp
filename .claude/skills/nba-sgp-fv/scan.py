@@ -3464,6 +3464,14 @@ def cbb_tri(measured, shape, spread):
 # file has a curve: the first is -0.55 at an 8-point spread and -0.73 at 35.
 CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
                "dog_cover+fav_1h_cover", "fav_cover+dog_1h_cover", "fav_tt_over+dog_tt_under", "fav_tt_under+dog_tt_over")
+# Total with the first half (Max, 12-18, on the wide scan's Over 146.5 + 1H Tulane -7.5, Mississippi Valley State @
+# Tulane: Novig +436 against a fair +298, our r +0.04 and Novig's price -0.46: "Add this type of scan to CBB Novig"). The
+# game total with the favourite's first-half spread, both on one side: his first-half spread with the Over, the
+# underdog's with the Under (the same r, both legs turned). Novig's CBB board only (kind "h1x"). Each at its own r in
+# cbb_line_correlations.json, by size of spread where the file has a curve; a game the file has no r for gets none.
+# The other two ways (the favourite's first-half spread with the Under) are not asked: Novig's r there would be
+# the sign turned, so it pays less than fair.
+CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
 _CBB_TURN = {"over": "under", "under": "over", "fav_cover": "dog_cover", "dog_cover": "fav_cover", "fav_ml": "dog_ml", "dog_ml": "fav_ml",
              "fav_1h_cover": "dog_1h_cover", "dog_1h_cover": "fav_1h_cover", "1h_over": "1h_under", "1h_under": "1h_over"}
 
@@ -3861,6 +3869,9 @@ def cfb_candidates(a, listed=None, drop=None):
                 by = {"fav_cover": fav_c, "dog_cover": dog_c, "fav_tt_over": fav_tto, "fav_tt_under": fav_ttu, "dog_tt_over": dog_tto,
                       "dog_tt_under": dog_ttu, "fav_1h_cover": pick("cover", fav, half=True), "dog_1h_cover": pick("cover", dog, half=True)}
                 shapes += [("against", sh, [by[x] for x in sh.split("+")]) for sh in CBB_AGAINST]
+                # Total with the first half (CBB_H1X): Novig's board only, only where the file measures the shape
+                by.update({"over": over, "under": under})
+                shapes += [("h1x", sh, [by[x] for x in sh.split("+")]) for sh in CBB_H1X if measured_r(sh, abs(mu_m))]
             if CBB_TRIPLES and listed is None and a.league == "cbb":
                 # three legs each (CBB_TRIPLE_SHAPES), each the same leg the pair slips above take: Novig's board only
                 h1o, h1u = pick("tot", half=True), pick("tot", side="under", half=True)

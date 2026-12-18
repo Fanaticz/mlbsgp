@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-18 session (Total with the first half: a new build on Novig's college basketball board)
+
+Max, 12-18, with a wide-scan lead (Over 146.5 · 1H Tulane -7.5, Mississippi Valley State @ Tulane: Novig +436, fair
++298, +34.8% EV; our r +0.04, Novig's price implied -0.46): "Add this type of scan to CBB Novig".
+
+The board didn't ask the game total with a first-half spread. The new build does, on one side: the favourite's
+first-half spread with the Over, and the underdog's first-half spread with the Under.
+
+- `scripts/cbb_line_correlations.py`: two new shapes, `fav_1h_cover+over` and `dog_1h_cover+under`. Measured locally
+  on the 19,243 games on disk: r +0.016 (-0.01 to +0.04), the same at every spread (the curve's z is +2.7, under the
+  3.0 the curve needs; by band -0.02, +0.01, +0.07, +0.11). `public/data/cbb_line_correlations.json` is **not**
+  committed: the daily data job (`refresh-data.yml`) writes it. Until it runs, the file has no r for these shapes and
+  the build makes no slips.
+- `scan.py CBB_H1X`, kind `h1x`, in `cfb_candidates`: those two shapes on each game, each at the file's r (`cbb_r`).
+  Novig's CBB board only (`listed is None`): Kalshi's, Polymarket's and ProphetX's boards are as they were. Each leg is
+  the one the board's other slips take (`pick`), and each spread leg is on its next rungs. A shape the file doesn't
+  measure is left out rather than priced at the model's r.
+- The other two ways round (the favourite's first-half spread with the Under) are not asked. If Novig prices the pair
+  at -0.46, that way round it prices it at +0.46, which pays less than fair.
+- `wide.py CBB_H1X`: the wide scan leaves these shapes out now, since the app asks them. `wide_scan_check.py` holds its
+  list to `scan.py`'s.
+- `scripts/fixtures/builders/cbb_lines.json`: the two shapes added (the values above), so the snapshot builds them.
+
+What this says about the lead: at a 12-20 point spread the measured r is +0.016 to +0.07, so the lead's +0.04 stands.
+The play is Novig pricing these two legs as if they fight (-0.46). One quote is not a pattern. Whether Novig does
+that across games will only show over a real pass.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (novig:cbb 157 slips -> 169, 12 new, 0 gone, no other
+board moved; `--update` run, the change is meant), `cbb_lines_check.py`, `wide_scan_check.py`, `scanner_main_check.py`,
+`novig_void_check.py`, `scope_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`, `py_compile`: all
+pass. `rules_check.py` fails with the same prophetx nhl line as on 12-17. That failure was already there before
+this change.
+
+**Not checked:** a real Novig CBB pass with the build on (about four more quotes a game with the spread rungs); a row
+of kind `h1x` on the pages, in the alerts and in the builds' stats (it has the same fields as every college row);
+Novig's real prices on these slips.
+
 ## 2026-12-18 session (a Bet takes a maker's answer up to 3% under the page's price)
 
 (Max, 12-18, a Schroder U9.5 PTS + U3.5 AST slip on the Kalshi tab at +24.3%, refused with "not bet: Kalshi now pays

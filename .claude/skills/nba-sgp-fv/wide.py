@@ -367,6 +367,9 @@ NOVIG_R_CBB = {}
 # leads): the app's now, so left out here. The check holds this list to scan.py's.
 CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
                "dog_cover+fav_1h_cover", "fav_cover+dog_1h_cover", "fav_tt_over+dog_tt_under", "fav_tt_under+dog_tt_over")
+# The app's Total with the first half build (scan.CBB_H1X, 12-18: this scan's Over + 1H Tulane -7.5 lead): the app's
+# now, so left out here too. The check holds this list to scan.py's.
+CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
 
 
 def cbb_rs(path=None):
@@ -419,7 +422,7 @@ def cbb_rs(path=None):
 def cbb_app_shapes():
     """The pairs the app's CBB board asks: { frozenset of two sides' names }."""
     cor = json.load(open(os.path.join(DATA, "cbb_line_correlations.json")))
-    return {frozenset(k.split("+")) for k in list(cor.get("shapes") or {}) + list(CBB_AGAINST) if len(set(k.split("+"))) == 2}
+    return {frozenset(k.split("+")) for k in list(cor.get("shapes") or {}) + list(CBB_AGAINST) + list(CBB_H1X) if len(set(k.split("+"))) == 2}
 
 
 def cbb_two_way(m, fairs, a):
