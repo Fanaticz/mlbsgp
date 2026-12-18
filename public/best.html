@@ -823,7 +823,7 @@ const legsOf = c => legList(c.legs, { name: L => legShow(teamLegs(legName(L), c)
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
 const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
 // The play's rating at the price shown (Max, 12-18; utils/grade.js). Shown only. A price he got ("your price") has none.
-const gradeOf = (c, b) => (b && !b.yours ? playGrade(Object.assign({}, c, { makers: b.makers, offers: b.offers }), { p: fairP(c), x: b.x, now: serverNow() }) : null);
+const gradeOf = (c, b) => (b && !b.yours ? playGrade(c, { p: fairP(c), x: b.x, now: serverNow() }) : null);
 const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
 const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "");
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs

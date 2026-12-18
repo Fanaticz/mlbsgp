@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-18 session (the play rating: the makers notch out)
+
+(Max, 12-18: "I don't care about makers thing. Remove that.")
+
+- `public/utils/grade.js playGrade`: one maker's price alone no longer takes half a notch off. `public/best.html
+  gradeOf` no longer passes the best price's makers.
+
+**Checked:** `node scripts/play_grade_check.js` (one maker moves nothing), `tab_line_cards_check`,
+`compare_all_tab_check`. **Not checked:** as the entry below.
+
 ## 2026-12-18 session (a play rating, A+ to F, on every book tab and Compare)
 
 (Max, 12-18, with two Kalshi slips open: "Can we come up with a play rating? A+, B-, etc Based on liquidity, ev%,

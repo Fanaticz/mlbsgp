@@ -13,12 +13,12 @@
 //   trend    the slip's fair moving against the bet in the last hour (server.js nvTrend): down. With it: up.
 //   books    the sportsbooks' no-vig price on a leg (utils/legbooks.js; shown, not in the fair) beside our fair
 //            (Max, 12-18: "if FV from book matches, another indicator"): they agree, up; they say less likely, down.
-//   makers   one maker's price alone is a thin price: down.
-// Not in it: the price's age (Max, 12-18: "I don't want price age. That'll change constantly") and the room left on a
-// name (that is the viewer's position, not the play).
+// Not in it: the price's age (Max, 12-18: "I don't want price age. That'll change constantly"), how many makers answered
+// (Max, 12-18: "I don't care about makers thing. Remove that") and the room left on a name (the viewer's position, not
+// the play).
 //
 // playGrade(c, o) -> { g: "B+", i: 7, bp: growth in 1/100 %, parts: [{ k, d, why }] } or null where the slip has no
-// price or fair. c: the row (legs, r, starts, tr, makers ...). o: { p: fair chance, x: decimal price, now: ms }.
+// price or fair. c: the row (legs, r, starts, tr ...). o: { p: fair chance, x: decimal price, now: ms }.
 // gradeBadge(g) / gradeBox(g): the row's pill and the open slip's lines. Plain script; also loads in Node (the check).
 (function (root) {
   var LADDER = ["F", "D", "C−", "C", "C+", "B−", "B", "B+", "A−", "A", "A+"];
@@ -95,10 +95,6 @@
       else if (all) add("books", 0.5, "The other books' prices match our fair on every leg");
       else add("books", 0, "The other books' prices match our fair on the legs they post");
     }
-
-    // makers: one maker's price is thin
-    var mk = c.makers > 0 ? c.makers : c.offers > 0 ? c.offers : 0;
-    if (mk === 1) add("makers", -0.5, "One maker's price alone");
 
     var score = base + parts.reduce(function (a, q) { return a + q.d; }, 0);
     var i = Math.max(1, Math.min(10, Math.floor(score + 1e-9)));
