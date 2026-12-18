@@ -596,6 +596,7 @@
 
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
+<script src="utils/grade.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
@@ -1453,7 +1454,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${feedWho(c, LEAGUE)}</b>` : ""}<span class="slab">${slipHtml(window.legTextOn(c.label, c.player), c, LEAGUE)}${marks}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
+  return `<div class="cbet">${FEEDWHO.has(rk(c)) ? `<b class="fwho">${feedWho(c, LEAGUE)}</b>` : ""}<span class="slab">${slipHtml(window.legTextOn(c.label, c.player), c, LEAGUE)}${marks}${gradeBadge(gradeOf(c))}</span><small class="csub">${slipSub([feedSub(c), rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${feedOth(c)}${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -2272,6 +2273,8 @@ function growth(c) {
 
 // The same on a card's line of numbers, under its EV where Compare has the book's logo (Max, 11-30: the cards showed the
 // stake, not what they are ranked by; 12-8: Compare's look). "growth" is in its title.
+// The play's rating at the tab's own price (Max, 12-18; utils/grade.js). Shown only.
+const gradeOf = c => playGrade(c, { p: fairP(c), x: c.slip_x, now: serverNow() });
 const growTag = c => c.qk > 0 && c.ev > 0 ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">+$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}</span>` : null;
 
 // What auto-scan is doing, for the status line.
@@ -2344,6 +2347,7 @@ function ticketOf(t) {
     priced: stale(c) ? `<span class="stale">Priced ${agoOf(c)} · stale: rescan before betting</span>` : `Priced ${agoOf(c)} · goes stale at ${STALE_MS / 60000}m`,
     rescan: t.re ? t.re.replace(/>↻<\/button>$/, `>${BUSY.has(k) ? "Pricing…" : "Rescan"}</button>`) : "",
     primary: t.primary, primaryForm: t.pm, ibet: t.ibet, dc: t.dc, msg: t.msg, mine: t.inn, form: betsForm(c),
+    grade: gradeBox(gradeOf(c)),   // (the play's rating: utils/grade.js)
     r: slipRs(c),   // (the legs' r's beside "Legs": in the open slip only, not on the rows; utils/slipview.js)
     trend: slipTrend(c, fairP(c), c.slip_x > 1 ? c.slip_x : 0, c.ev),   // (which way its fair is moving: utils/slipview.js)
     legs: legsOf(c), more: mkList(c) + kalTechOf(c), venues: venues(c), pikkit: pkPanel(c) });

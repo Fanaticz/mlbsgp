@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-18 session (a play rating, A+ to F, on every book tab and Compare)
+
+(Max, 12-18, with two Kalshi slips open: "Can we come up with a play rating? A+, B-, etc Based on liquidity, ev%,
+bankroll growth, etc. idk what other metrics?" Then, on the first list: "I don't want price age. That'll change
+constantly. Minn play is a day out. So FV shakey. And yeah, if FV from book matches, another indicator.")
+
+- `public/utils/grade.js` (new): `playGrade(c, { p, x, now })`. The base grade is bankroll growth at the quarter Kelly
+  stake (about edge² / (payout − 1); EV%, odds and stake in one number, the same for any unit). 3.5 hundredths of a
+  percent of the bankroll is a B; each step is 1.45 times. Then notches:
+  - **fair**: every leg off three exchanges +0.5; a leg off one book alone −1; a leg moved off another line −1; a wide
+    book −0.5.
+  - **r**: 15% of the correlation's lift (the joint over the legs multiplied) is taken away (5% to 25% where the row
+    says how many games are behind the r). The share of the EV left: under three quarters −0.5, under half −1, under a
+    quarter −1.5, none −2.
+  - **start**: over 6 hours out −0.5, over 16 −1, over 30 −1.5.
+  - **trend**: the slip's fair moving against the bet (`c.tr`) −1, with it +0.5; a leg's alone −0.5.
+  - **books**: the sportsbooks' no-vig price on a leg (the "other books" note) beside our fair. They match on every
+    leg +0.5; a leg 3 points less likely by them −1, 6 points −1.5. This is the first thing to read those prices
+    beyond showing them. It moves the grade only: no fair value, EV, stake or ranking (`book_prices_check.js` holds).
+  - **makers**: one maker's price alone −0.5.
+  - Not in it: the price's age (Max's words above), the room left on a name (the viewer's position, not the play).
+- `gradeBadge`: a pill after the slip's name on each row; its hover lists every line. `gradeBox`: "Play rating" in the
+  open slip, between the stats and "Priced ..."; a tap opens what moved it.
+- `public/utils/slipview.js ticketHtml` (`t.grade`), `slipview.css` (`.grd`, `.grdbox`), `public/nba_scan.html`
+  (`gradeOf`, the row, `ticketOf`), `public/best.html` (the same, at the best price; none on "your price").
+- On his two slips: Timberwolves ML + o223.5 (+8.8% at 3.58x) is a B+ on growth, a B a day out. Murray 20+ PTS + 4+
+  3PM (+5.9% at 3.66x) is a B− on growth, +0.5 for three books a leg, −1.5 for r +0.74: C+.
+- Shown only. Nothing ranks or sizes by it.
+
+**Checked:** `node scripts/play_grade_check.js` (new: his two slips, each notch by itself, an Under leg, soccer's note,
+the price's age moving nothing), and `tab_line_cards_check`, `feed_view_check`, `card_head_ev_check`,
+`compare_speed_check`, `kalshi_tab_speed_check`, `game_card_check`, `pair_card_check`, `compare_all_tab_check`,
+`fv_trend_check`, `book_prices_check`: all pass. The pill was seen in Chromium's DOM on a book tab off the line-cards
+check's made-up rows. **Not checked:** how it looks on a phone with the real style sheet, real rows (whether live rows
+carry `games`, `rough`, `makers` as the builders' rows do), Compare's pill by eye. The steps and notch sizes are a
+first guess: no build's past results are in the grade yet.
+
 ## 2026-12-17 session (a slip the Novig pass no longer builds comes off at the pass's start)
 
 (Max, 12-17, a phone screenshot of the Novig NHL tab: Matthews · Cowan · Roslovic 1+ PTS at +11.4%, dimmed, while the

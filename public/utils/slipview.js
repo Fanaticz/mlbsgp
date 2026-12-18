@@ -224,12 +224,12 @@ function slipRs(c) {
 // <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
 // is in it), ibet, dc, msg, mine, form, r (slipRs: the legs' r's, html), legs, more (makers, Kalshi's words), venues (every book's, the slip's own
-// among them: "Venues" on every tab and Compare, Max 12-10), pikkit, trend (slipTrend's: which way the fair is moving) }.
+// among them: "Venues" on every tab and Compare, Max 12-10), pikkit, trend (slipTrend's: which way the fair is moving), grade (utils/grade.js gradeBox: the play's rating and what moved it) }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
   return `<div class="tk"><div class="tkl">Selected slip${window.KALT && KALT.small ? KALT.small() : ""}</div><div class="tkn">${t.nameHtml || esc(t.name)}${t.marks || ""}</div><div class="tks">${t.whoHtml || esc(t.who)}</div>` +
     `<div class="tkst">${st("Fair", t.fair, t.trend ? t.trend.sub : "")}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
-    (t.trend ? t.trend.box : "") +
+    (t.trend ? t.trend.box : "") + (t.grade || "") +
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
     (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +

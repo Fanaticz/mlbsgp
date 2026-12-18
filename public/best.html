@@ -344,6 +344,7 @@
 <div style="height:40px"></div>
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
+<script src="utils/grade.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
@@ -821,6 +822,8 @@ const legName = L => legWords(L);
 const legsOf = c => legList(c.legs, { name: L => legShow(teamLegs(legName(L), c)) }) + pinSgp(c);   // (Pinnacle's own price on a soccer pair)
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
 const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
+// The play's rating at the price shown (Max, 12-18; utils/grade.js). Shown only. A price he got ("your price") has none.
+const gradeOf = (c, b) => (b && !b.yours ? playGrade(Object.assign({}, c, { makers: b.makers, offers: b.offers }), { p: fairP(c), x: b.x, now: serverNow() }) : null);
 const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
 const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "");
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs
@@ -891,7 +894,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${feedWho(c, spOf(c))}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, spOf(c))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
+    `<div class="cbet">${FEEDWHO.has(k) ? `<b class="fwho">${feedWho(c, spOf(c))}</b>` : ""}<span class="slab">${slipHtml(legTextOn(c.label, c.player), c, spOf(c))}${gradeBadge(gradeOf(c, best))}</span><small class="csub">${slipSub([FEEDSUB.get(k), rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${FEEDOTH.get(k) || ""}${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best && best.yours ? `The price you got on ${BK[best.b]}: ${BK[best.b]} has no price for these legs now` : best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${best && best.yours ? `<small>your price</small>` : g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -928,6 +931,7 @@ function ticketOf(c) {
     priced: !best ? "No price yet" : old ? `<span class="stale">Priced ${when} · stale: rescan before betting</span>` : `Priced ${when} · goes stale at ${STALE_MS / 60000}m`,
     rescan: reBtn(c, "Rescan"), primary: a.primary, primaryForm: a.form, ibet: a.ibet, dc: a.dc, msg: msgOf(k, c), mine: mineOf(c),
     trend: slipTrend(c, p, best ? best.x : 0, best && best.ev != null ? best.ev : NaN),   // (which way its fair is moving: utils/slipview.js)
+    grade: gradeBox(gradeOf(c, best)),   // (the play's rating at its best price: utils/grade.js)
     r: slipRs(c), legs: legsOf(c), venues: venues(c), pikkit: pkPanel(c) });
 }
 function drawTicket() {
