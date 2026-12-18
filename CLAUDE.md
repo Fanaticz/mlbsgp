@@ -50,6 +50,7 @@ Fair value is the same idea everywhere:
 | `novigAlerts.js`, `slip_image.py` | Discord alerts for every book's plays; each message carries a picture of the slip that `slip_image.py` draws (Pillow, `fonts/` Inter). |
 | `synth.js` | The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
+| `nhlLineStudy.js` | Daily Faceoff's lines on the saved NHL pair slips against the shift charts that night (12-18): how much ice pairs listed together really shared, beside the share we priced at. `[nhl-lines]` in the log daily (`server.js nvNhlLineLog`), `/api/nhl/line-study` (`scanDb.nhlLineRows`). Reads only. |
 | `calibration.js` | The model check (12-18): every slip the box scores settled, at its last reading before the start, our chance beside how often it hit: by chance band, the EV shown, the r, sport, build; each leg by itself. Route `/api/calibration` (`scanDb.calibRows`), page `public/calibration.html` (from My bets). Reads only. |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view; the paper account's `paper_tickets`, `paper_marks`, `paper_passes`, `paper_ev`. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
@@ -118,6 +119,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   the lines built; `NHL_LINE3_MAX_FAIR` (700): the longest fair value; `NHL_LINE3_FIX` (0.96): the cut on the three r's joint.
 - `NHL_LINES_KEEP=0` stops keeping each new version of a team's Daily Faceoff lines (`nhl_tonight.keep`,
   `nhl_lines/history.jsonl` in the state directory; 12-18). Daily Faceoff keeps no past lines; this is the record.
+  `NHL_LINE_STUDY=0` stops the `[nhl-lines]` log (`nhlLineStudy.js`); `NHL_LINE_STUDY_DAYS` (30).
 - `LINE_CURVE=0` turns off the NBA alt total curve: a thin rung of a game total or team total weighed against the game's
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
@@ -231,6 +233,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Phone alerts (`pushAlerts.js`, `nvPhoneAlert`, `/api/push/*`, `public/sw.js`, `public/utils/push.js`, the manifest) | `node scripts/push_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
+| The NHL lines study (`nhlLineStudy.js`, `scanDb.nhlLineRows`, `nvNhlLineLog`, `/api/nhl/line-study`; the shares file's `dates`) | `node scripts/nhl_line_study_check.js` |
 | The model check (`calibration.js calibrate`, `scanDb.calibRows`, `/api/calibration`, `public/calibration.html`) | `node scripts/calibration_check.js` (`CALIB_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | A fair moved off another line (`builds.shift_leg`: none onto a 0.5 line; `nba_under_leg`: no Under of a moved leg; `server.js nvDropGuessed`, `nvPriceOnly`'s guard) | `python3 scripts/low_line_check.py` |

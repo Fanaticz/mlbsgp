@@ -451,6 +451,18 @@ async function calibRows(days, lg) {
     return r.rows.map(o => Object.assign(o, { at: Number(o.at), legs: o.legs || [], got: Array.isArray(o.got) ? o.got : [] }));
   } catch (e) { say('calibration not read', e); return null; }
 }
+// Every NHL teammates pair the boards priced with tonight's lines read (the row's nhl_line and its note), games already
+// started, over the last `days` days: the pairs nhlLineStudy.js sets beside the shift charts (12-18). Reads only.
+async function nhlLineRows(days) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(60, Math.round(Number(days) || 30)));
+  try {
+    const r = await pool.query(`SELECT DISTINCT ON (s.day, s.player) s.day, s.player, s.team, s.row->>'nhl_line' AS line, s.row->>'tonight' AS tonight
+      FROM slips s WHERE s.lg = 'nhl' AND s.row->>'nhl_line' IS NOT NULL AND s.starts < now() AND s.starts > now() - make_interval(days => $1)
+      ORDER BY s.day, s.player, s.first_seen`, [days]);
+    return r.rows;
+  } catch (e) { say('NHL lines not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
@@ -484,4 +496,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

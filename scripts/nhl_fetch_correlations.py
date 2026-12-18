@@ -922,7 +922,7 @@ def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
     """The shares file, brought up to date with every finished regular-season game of this season and last
     whose chart the NHL has posted. {"games": {game id: "ok" or "none <first asked, YYYYMMDD>"},
     "pairs": {"a|b": {"s": {season: [seconds together, lighter's seconds, games]}, "r": [[game id, together,
-    lighter's], ...]}}}. With fetch False, or the NHL not answering, the file as it is."""
+    lighter's], ...]}}, "dates": {game id: "YYYYMMDD"}}. With fetch False, or the NHL not answering, the file as it is."""
     SH = {"games": {}, "pairs": {}}
     if os.path.exists(SHIFTS):
         with open(SHIFTS, encoding="utf-8") as f:
@@ -933,14 +933,17 @@ def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
     today = int(dt.datetime.now(ET).strftime("%Y%m%d"))
     sess = requests.Session()
     sess.headers["User-Agent"] = "mlbsgp-nhl-correlations (personal, non-commercial)"
-    want = set()
+    want, dates = set(), {}
     for season in (this_season - 1, this_season):
         for team in NHL_API_TEAMS:
             try:
                 r = sess.get(SCHED_URL.format(team=team, season=f"{season}{season + 1}"), timeout=30)
                 r.raise_for_status()
-                want |= {str(g["id"]) for g in r.json().get("games", [])
-                         if g.get("gameType") == 2 and g.get("gameState") in ("OFF", "FINAL")}
+                gs = [g for g in r.json().get("games", []) if g.get("gameType") == 2]
+                want |= {str(g["id"]) for g in gs if g.get("gameState") in ("OFF", "FINAL")}
+                # each game's date (its local day, as the boards' slips are dated): who really played together on
+                # a day the boards priced a pair (nhlLineStudy.js, 12-18)
+                dates.update({str(g["id"]): str(g["gameDate"]).replace("-", "") for g in gs if g.get("gameDate")})
             except Exception as e:  # noqa: BLE001  that team's games wait for the next run
                 print(f"NHL schedule {team} {season} not read ({e})", file=sys.stderr)
     todo = []
@@ -982,6 +985,7 @@ def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
         e["s"] = {k: v for k, v in e["s"].items() if k in keep}
     SH["pairs"] = {k: e for k, e in SH["pairs"].items() if e["s"]}
     SH["games"] = {g: v for g, v in SH["games"].items() if g[:4] in keep}
+    SH["dates"] = {g: d for g, d in {**SH.get("dates", {}), **dates}.items() if g in SH["games"]}
     SH["updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
     SH["credit"] = "NHL shift charts (api.nhle.com)"
     print(f"NHL shift charts: {got} games read, {none} not posted yet; {sum(v == 'ok' for v in SH['games'].values())} "

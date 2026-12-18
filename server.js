@@ -3579,6 +3579,14 @@ app.get('/api/bets/history', nvHistory(async (req, me) => {
   return b && { bets: b.filter(x => !mine || x.acct === mine).map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)) };
 }));
 app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days); return s && { slips: s }; }));
+// GET /api/nhl/line-study?days=: nhlLineStudy.js's table and every pair in it (12-18). Reads only.
+app.get('/api/nhl/line-study', nvHistory(async req => {
+  const rows = await SCAN_DB.nhlLineRows(req.query.days);
+  if (!rows) return null;
+  const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', f), 'utf8')); } catch (_) { return null; } };
+  const tm = rd('nhl_teammate_correlations.json');
+  return require('./nhlLineStudy').study(rows, rd('nhl_shift_shares.json'), tm && tm.skaters);
+}));
 // GET /api/builds/stats?days=7&lg=nba: each build's slips, +3% and +8% counts, average EV and results on each book
 // (scanDb.buildStats; Max, 12-10: "Any other builds we should remove?"). Page: public/builds.html, from My bets.
 app.get('/api/builds/stats', nvHistory(async req => { const b = await SCAN_DB.buildStats(req.query.days, req.query.lg); return b && { builds: b }; }));
@@ -6385,6 +6393,22 @@ if (SCAN_DB.on) {
   // are never EV?"): the Builds page's numbers (scanDb.buildStats) over BUILD_STATS_DAYS (30), every sport, so they can be
   // read off Railway's log where the site can't be reached. Reads only. BUILD_STATS_LOG=0 turns it off.
   // A line: [builds] <days>d <lg> <part>/<parts> [[book, build, slips, +3%, +8%, avg EV %, best EV %, won, lost], ...]
+  // Daily Faceoff's lines against who really played together (12-18, nhlLineStudy.js), to the log with the builds:
+  // [nhl-lines] <days>d pairs <n> matched <n> [[group, pairs, priced share, real share, median, range floor, middle, share under the floor], ...]
+  // and [nhl-lines] floor [...]: the pairs priced at the floor alone. NHL_LINE_STUDY=0 turns it off.
+  const nvNhlLineLog = async () => {
+    if (process.env.NHL_LINE_STUDY === '0') return;
+    const rows = await SCAN_DB.nhlLineRows(Number(process.env.NHL_LINE_STUDY_DAYS) || 30);
+    if (!rows) return;
+    const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', f), 'utf8')); } catch (_) { return null; } };
+    const sh = rd('nhl_shift_shares.json'), tm = rd('nhl_teammate_correlations.json');
+    const s = require('./nhlLineStudy').study(rows, sh, tm && tm.skaters);
+    const line = a => a.map(g => [g.k, g.n, g.priced, g.real, g.median, g.floor, g.mid, g.under]);
+    console.log(`[nhl-lines] ${Number(process.env.NHL_LINE_STUDY_DAYS) || 30}d pairs ${s.pairs} matched ${s.matched}${sh && sh.dates ? '' : ' (the shift file has no game dates yet)'} ${JSON.stringify(line(s.by))}`);
+    console.log(`[nhl-lines] floor ${JSON.stringify(line(s.floor))}`);
+  };
+  setTimeout(() => { nvNhlLineLog().catch(e => console.log('[nhl-lines] not read: ' + e.message)); }, 6 * 60 * 1000).unref();
+  setInterval(() => { nvNhlLineLog().catch(e => console.log('[nhl-lines] not read: ' + e.message)); }, 24 * 3600 * 1000).unref();
   if (process.env.BUILD_STATS_LOG !== '0') {
     const nvBuildStatsLog = async () => {
       const days = Math.max(1, Math.min(30, Number(process.env.BUILD_STATS_DAYS) || 30));

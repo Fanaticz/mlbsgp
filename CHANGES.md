@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-18 session (NHL lines: what the boards were told against who really played together)
+
+Max, 12-18, after the lines log above: "Don't we have old scans showing lines in our history", then "Go ahead". We do:
+every NHL teammates slip the boards priced is in Postgres (`slips.row`, `server.js nvDbNote`) with the line Daily
+Faceoff had the pair on (`nhl_line`) and its note ("F1, PP1 tonight", the share of ice time we priced at), since about
+12-5. Set beside the NHL's shift charts that night, it says how much ice the pairs really shared.
+
+- `scripts/nhl_fetch_correlations.py shift_shares`: the shares file now keeps each game's date (`dates`, off the
+  schedule it already reads), so a slip's night can be found in a pair's last ten games.
+- `scanDb.nhlLineRows(days)`: the NHL pairs with `nhl_line` on their row, games started, one row a pair a night.
+- `nhlLineStudy.js study`: each pair's night matched to its shift chart (names to keys off the teammates file's
+  skaters), grouped by what the page said (one line; one line and one PP unit; one PP unit only): the share we priced
+  at, the share they really had, the range's floor and middle, and how often they fell under the floor. Then the
+  pairs priced at the floor alone: the case Copp + Arvidsson raised (recent games apart, held at 50%).
+- `server.js nvNhlLineLog`: the table to the log 6 minutes after a start and once a day (`[nhl-lines]`), to be read off
+  Railway's log; `GET /api/nhl/line-study?days=` the same with every pair (passcodes or `PAPER_READ_KEY`).
+  `NHL_LINE_STUDY=0` turns the log off, `NHL_LINE_STUDY_DAYS` (30).
+- Nothing in the pricing changes. If the floor pairs really share more than the floor, the floor (or the middle,
+  12-18 thread) is the change to make, with these numbers.
+
+Checked: `node scripts/nhl_line_study_check.js` (new: the note read, a pair once a night, the night matched by date,
+an accent, no chart, a file without dates), `python3 scripts/nhl_tonight_check.py`, `python3 scripts/scope_check.py`,
+`python -m py_compile scripts/nhl_fetch_correlations.py`: PASS.
+Not checked: the NHL schedule's `gameDate` read live (the fetch needs the network), the SQL against the real database,
+the numbers themselves: they come after the data job writes the dates and the server's next start.
+
 ## 2026-12-18 session (NHL lines kept)
 
 Max, 12-18, on the Copp / Raymond / Arvidsson three (r 0.56, 0.33, 0.48): "Should we start tracking lines?", and
