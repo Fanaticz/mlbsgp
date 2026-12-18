@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-18 session (Sort: Grade, on the book tabs and Compare)
+
+(Max, 12-18: "can we add a way to sort by grade??")
+
+- The Sort control has "Grade" between Growth $ and Start time, on every book tab (`public/nba_scan.html`) and Compare
+  (`public/best.html`). A+ first. Within a letter, by the score the letter is cut from, then by EV. A card sits where
+  its best-graded slip does; a slip priced over 30 minutes ago still goes under the fresh ones, as on Best EV.
+- `public/utils/grade.js playGrade` returns `s`, that score (an F: −1). `nba_scan.html gradeS` keeps it a row, since
+  a sort asks many times; Compare's `gs` the same, at each slip's best price. The choice is kept on the device.
+
+**Checked:** `node scripts/play_grade_check.js` (the score: a letter's whole part, more EV more, an F last), Grade
+picked on the Novig and Kalshi tabs in Chromium off the line-cards check's rows (A+ over B+, no page error),
+`tab_line_cards_check`, `compare_speed_check`, `kalshi_tab_speed_check`, `feed_view_check`, `compare_all_tab_check`,
+`card_head_ev_check`. **Not checked:** Grade picked on Compare in a browser; a full live slate's order by eye; how
+quick a redraw is on Grade with 2,400 slips (the speed checks run on Best EV).
+
 ## 2026-12-18 session (the play rating: no ding for a strong r)
 
 (Max, 12-18: "take the ding off for strong r")

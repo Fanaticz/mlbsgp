@@ -67,6 +67,9 @@ w({ legs: [leg(0.5, ["novig", "kalshi"], { sharp: true }), leg(0.5, ["novig", "k
 const lean = { legs: [leg(0.6, ["novig", "kalshi"]), leg(0.3, ["novig", "kalshi"])], starts: NOW + H };
 t(part(of(Object.assign({ games: 2000 }, lean), 0.25, 4.4), "r") > part(of(lean, 0.25, 4.4), "r"), "an r off 2,000 games is trusted more than one with no count");
 
+// the Sort control's Grade (Max, 12-18: "can we add a way to sort by grade??"): the score the letter is cut from
+{ const a = of(plain, 0.25, 4.4), b = of(plain, 0.25, 4.6), f = of(plain, 0.25, 3.9);
+  t(Math.floor(a.s) === a.i && b.s > a.s && f.s < 1, "s: the letter is its whole part, more EV scores more, an F under every play", [a.s.toFixed(2), b.s.toFixed(2), f.s].join(" ")); }
 // 4. the price's age is not in it (Max: "I don't want price age")
 t(of(Object.assign({ at: 1 }, plain), 0.25, 4.4).g === of(Object.assign({ at: NOW / 1000 }, plain), 0.25, 4.4).g, "the price's age moves nothing");
 // 5. the row is not changed, and the html is escaped

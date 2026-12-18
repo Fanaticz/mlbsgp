@@ -555,7 +555,7 @@
     <input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" id="slate" style="visibility:hidden" title="NFL: only the next game day's slips: today's while a game today is still to come, else the next day with a game. Press again for the whole week. The same switch as Compare's and the other NFL tabs'.">Slate</button>
   <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
-    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, not grouped by name, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
+    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $ (the order before 12-8)">Growth $</option><option value="grade" title="The play rating, A+ first (its score before it is cut to a letter); the same grade by EV">Grade</option><option value="time">Start time</option><option value="new" title="A feed: every slip on its own, not grouped by name, the newest play on top (when it went above fair). Min EV still filters; a maxed name says so on each of his slips.">Newest</option></select></label>
   <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed."><input type="checkbox" id="hidebets" /> Hide my bet marks</label>
   <select id="game" hidden title="Fetch one game or one slate instead of the whole board" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;max-width:230px">
     <option value="">All games</option>
@@ -2002,7 +2002,7 @@ try {
   if (PAIR_OPTS[v.league] && v.league !== "nhllines" && v.league !== "kalshinbaline" && v.league !== "kalshinbastk" && pageOf(v.league) === PAGE) LEAGUE = v.league;
   WIDE = !!v.wide;
   if (Number.isFinite(v.minev)) MINEV = v.minev;
-  if (["ev", "growth", "time", "new"].includes(v.sort)) SORT = v.sort;
+  if (["ev", "growth", "grade", "time", "new"].includes(v.sort)) SORT = v.sort;
 } catch (_) {}
 const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE, wide: WIDE, minev: MINEV, league: LEAGUE, sort: SORT })); } catch (_) {} };
 
@@ -2275,6 +2275,10 @@ function growth(c) {
 // stake, not what they are ranked by; 12-8: Compare's look). "growth" is in its title.
 // The play's rating at the tab's own price (Max, 12-18; utils/grade.js). Shown only.
 const gradeOf = c => playGrade(c, { p: fairP(c), x: c.slip_x, now: serverNow() });
+// A slip's rating as a number, for Sort's Grade (Max, 12-18: "can we add a way to sort by grade??"); kept a row, since a
+// sort asks it many times. No rating: under every one.
+const GRADES = new WeakMap();
+const gradeS = c => { let s = GRADES.get(c); if (s === undefined) { const g = gradeOf(c); s = g ? g.s : -2; GRADES.set(c, s); } return s; };
 const growTag = c => c.qk > 0 && c.ev > 0 ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">+$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}</span>` : null;
 
 // What auto-scan is doing, for the status line.
@@ -2610,7 +2614,8 @@ function render() {
     const m = !ALL() && !(KALSHI(LEAGUE) && LEAGUE !== "kalshinba" && LEAGUE !== "kalshinba3") && mainOf(g);
     // Best EV first (Max, 12-8: "Groups sort by best EV by default; add a Sort control"), a slip priced over 30 minutes
     // ago under the fresh ones; Growth $ is the order before 12-8 (Max, 11-30: expected log growth at the QK $).
-    const byQk = SORT === "growth" ? (a, b) => rankO(a) - rankO(b) || rankW(b) - rankW(a) || rankE(b) - rankE(a) :
+    const byQk = SORT === "grade" ? (a, b) => rankO(a) - rankO(b) || gradeS(b) - gradeS(a) || rankE(b) - rankE(a) :
+      SORT === "growth" ? (a, b) => rankO(a) - rankO(b) || rankW(b) - rankW(a) || rankE(b) - rankE(a) :
       (a, b) => rankO(a) - rankO(b) || rankE(b) - rankE(a) || rankW(b) - rankW(a);
     // Every tab (Max, 11-27: rank all tabs like that). A Novig NBA card is still headed by his main-line row.
     shown.sort(byQk);
@@ -2624,7 +2629,8 @@ function render() {
   // A card whose best slip was priced over 30 minutes ago goes under every card priced since, below a line of its own,
   // as on Compare (Max, 12-8: "Yes" to the same rule everywhere); a slip of that age under every fresher slip of its card.
   // (the floating "Priced over 30 minutes ago" line is gone, Max, 12-8: a stale slip has its age in amber and "Rescan first")
-  cards.sort(SORT === "growth" ? (a, b) => rankO(a.head) - rankO(b.head) || cardW(b) - cardW(a) || cardE(b) - cardE(a) :
+  cards.sort(SORT === "grade" ? (a, b) => rankO(a.head) - rankO(b.head) || gradeS(b.head) - gradeS(a.head) || cardE(b) - cardE(a) :
+    SORT === "growth" ? (a, b) => rankO(a.head) - rankO(b.head) || cardW(b) - cardW(a) || cardE(b) - cardE(a) :
     SORT === "time" ? (a, b) => (a.head.starts || Infinity) - (b.head.starts || Infinity) || cardE(b) - cardE(a) :
     (a, b) => rankO(a.head) - rankO(b.head) || cardE(b) - cardE(a) || cardW(b) - cardW(a));   // (stale under fresh first, as the comment above and Compare have it)
   low.sort((a, b) => b.head.ev - a.head.ev);

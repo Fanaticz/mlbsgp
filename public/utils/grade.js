@@ -22,7 +22,7 @@
 // (Max, 12-18: "I don't care about makers thing. Remove that") and the room left on a name (the viewer's position, not
 // the play).
 //
-// playGrade(c, o) -> { g: "B+", i: 7, bp: growth in 1/100 %, parts: [{ k, d, why }] } or null where the slip has no
+// playGrade(c, o) -> { g: "B+", i: 7, s: 7.4 (the score the letter is cut from: the Sort control's Grade), bp: growth in 1/100 %, parts: [{ k, d, why }] } or null where the slip has no
 // price or fair. c: the row (legs, r, starts, tr ...). o: { p: fair chance, x: decimal price, now: ms }.
 // gradeBadge(g) / gradeBox(g): the row's pill and the open slip's lines. Plain script; also loads in Node (the check).
 (function (root) {
@@ -53,7 +53,7 @@
     if (!c || !(p > 0 && p < 1) || !(x > 1)) return null;
     var ev = p * x - 1, bp = growthBp(p, x), parts = [], legs = Array.isArray(c.legs) ? c.legs : [];
     var add = function (k, d, why) { parts.push({ k: k, d: d, why: why }); };
-    if (!(ev > 0)) return { g: "F", i: 0, bp: 0, parts: [{ k: "growth", d: 0, why: "Under fair value at this price" }] };
+    if (!(ev > 0)) return { g: "F", i: 0, s: -1, bp: 0, parts: [{ k: "growth", d: 0, why: "Under fair value at this price" }] };
     var base = 6 + Math.log(bp / B_BP) / Math.log(STEP);
     add("growth", 0, "Growth " + bp.toFixed(1) + " (EV " + (ev >= 0 ? "+" : "") + (100 * ev).toFixed(1) + "% at " + x.toFixed(2) + "x): " + LADDER[Math.max(1, Math.min(10, Math.floor(base)))] + " before the rest");
 
@@ -123,7 +123,7 @@
 
     var score = base + parts.reduce(function (a, q) { return a + q.d; }, 0);
     var i = Math.max(1, Math.min(10, Math.floor(score + 1e-9)));
-    return { g: LADDER[i], i: i, bp: bp, parts: parts };
+    return { g: LADDER[i], i: i, s: Math.max(1, Math.min(10.99, score)), bp: bp, parts: parts };   // s: the score before it is cut to a letter (the Grade sort)
   }
 
   var cls = function (g) { return g.i >= 8 ? "ga" : g.i >= 5 ? "gb" : g.i >= 2 ? "gc" : "gd"; };
