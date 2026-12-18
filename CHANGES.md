@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-18 session (NHL linemates' ice time off the lines study)
+
+The lines study's first read (Railway log, 13:47 UTC, 30 days: 1,178 pairs, 1,107 matched to that night's shift
+chart), share of the lighter one's ice the pair really shared, against the share we priced at:
+
+| Daily Faceoff said | pair-nights | priced | real | median |
+| --- | --- | --- | --- | --- |
+| two forwards, one line and one PP unit | 277 | 79% | 83% | 88% |
+| two forwards, one line | 269 | 62% | 68% | 74% |
+| two forwards, one PP unit only | 86 | 38% | 23% | 18% |
+| forward + defenceman, one PP unit | 427 | 54% | 54% | 55% |
+| two defencemen, one pair | 43 | 78% | 75% | 84% |
+| forwards on one line, held at the 50% floor | 99 | 50% | 62% | 71% |
+| forwards on one line and PP unit, held at the 72% floor | 128 | 72% | 81% | 87% |
+
+So a pair Daily Faceoff puts on one line plays together more than its recent games said, and two forwards who only
+share a PP unit play together less than we priced (most were held at the old 38% top: their recent games had them on
+one line). Max, 12-18, on Copp + Arvidsson held at 50%: "Whatever you think is best".
+
+- `nhl_tonight.SHARE_RANGE`: two forwards on one PP unit only, top 38% -> 23% (what they really shared).
+- `nhl_tonight.BELOW`, `share_tonight`: two forwards on one line whose recent share is under the floor are priced at
+  62% (with one PP unit, 81%), what such pairs really shared, not the floor. Defence pairs and the rest keep the floor
+  (not enough nights). Copp + Arvidsson's r goes from about 0.33 to about 0.41.
+- `nhlLineStudy.js`: the same numbers (keep the two the same); the lifted pairs are counted on their own line, so the
+  study keeps measuring them.
+- The builders snapshot changed as meant: McDavid + Draisaitl, one PP unit only in the made-up slate, r +0.37 -> +0.27,
+  and four of their slips fall under the r cuts (Kalshi NHL 48 -> 44, Novig NHL 99 -> 98). Rewritten with `--update`.
+
+Checked: `python3 scripts/nhl_tonight_check.py` (the PP-only top, the lift under the floor, a defence pair kept at its
+floor), `node scripts/nhl_line_study_check.js`, `python3 scripts/builders_snapshot_check.py` (after `--update`),
+`python3 scripts/nhl_saves_check.py`, `python3 scripts/scope_check.py`: PASS.
+Not checked: the boards' NHL slips after a real pass; whether the new r's hit as often as they say (Calibration, in time).
+
 ## 2026-12-18 session (NHL lines: what the boards were told against who really played together)
 
 Max, 12-18, after the lines log above: "Don't we have old scans showing lines in our history", then "Go ahead". We do:

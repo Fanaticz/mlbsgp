@@ -218,10 +218,17 @@ def together(team, a, b, now=None):
 # A pair's own recent share is held inside its status's range (Max, 12-5: Lafreniere and Zibanejad, 79% of
 # 5-on-5 together this season, both on PP1 but on two lines tonight: their linemates' r is too high).
 SHARE_RANGE = {("FF", True, True): (0.72, 0.94), ("FF", True, False): (0.50, 0.88),
-               ("FF", False, True): (0.05, 0.38), ("FF", False, False): (0.0, 0.15),
+               ("FF", False, True): (0.05, 0.23), ("FF", False, False): (0.0, 0.15),
                ("DD", True, True): (0.56, 0.97), ("DD", True, False): (0.56, 0.94),
                ("DD", False, True): (0.02, 0.45), ("DD", False, False): (0.0, 0.18),
                ("DF", False, True): (0.26, 0.66), ("DF", False, False): (0.16, 0.48)}
+# 12-18, off the boards' own pairs (nhlLineStudy.js: 1,107 pair-nights since 12-5, Daily Faceoff's lines as read before
+# the game, the shift charts after it). Two forwards on one power-play unit only really shared 23% (priced near the
+# old 38% top: their recent games had them on one line), so that top is 23%. Two forwards on one line whose recent
+# games had them under the range's floor really shared 62% (99 nights; floor 50%), and with one PP unit too 81% (128
+# nights; floor 72%): such a pair is priced at that, not the floor (Max, 12-18, on Copp + Arvidsson held at 50%:
+# "Whatever you think is best").
+BELOW = {("FF", True, True): 0.81, ("FF", True, False): 0.62}
 
 
 def line_of(team, a, b, now=None):
@@ -307,7 +314,8 @@ def unit(team, a, b, now=None):
 
 def share_tonight(grps, u, recent, usual):
     """The share of ice time together to price tonight at: the pair's recent share (else its usual one) held
-    inside the range for tonight's status u (unit()), or that range's middle with no share of its own.
+    inside the range for tonight's status u (unit()), or that range's middle with no share of its own; under the
+    range, what such pairs really shared (BELOW) where it is measured.
     With u None (lines not read): the recent share, else the usual one, else None."""
     own = recent if recent is not None else usual
     if u is None:
@@ -315,7 +323,11 @@ def share_tonight(grps, u, recent, usual):
     rng = SHARE_RANGE.get(("".join(sorted(grps)), u[0], u[1]))
     if not rng:
         return own
-    return (rng[0] + rng[1]) / 2 if own is None else min(max(own, rng[0]), rng[1])
+    if own is None:
+        return (rng[0] + rng[1]) / 2
+    if own < rng[0]:
+        return BELOW.get(("".join(sorted(grps)), u[0], u[1]), rng[0])
+    return min(own, rng[1])
 
 
 if __name__ == "__main__":

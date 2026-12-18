@@ -226,7 +226,10 @@ else:
 import scan  # noqa: E402
 st = nhl_tonight.share_tonight
 ok(st("FF", (True, False), 0.95, 0.7) == 0.88, "a pair's recent share held inside tonight's range (line, above it)")
-ok(st("FF", (False, True), 0.75, 0.7) == 0.38, "linemates lately on one power-play unit only tonight: held down to its range")
+ok(st("FF", (False, True), 0.75, 0.7) == 0.23, "linemates lately on one power-play unit only tonight: held down to its range (23%, 12-18)")
+ok(st("FF", (True, False), 0.35, 0.3) == 0.62 and st("FF", (True, True), 0.44, 0.5) == 0.81,
+   "one line tonight, apart lately: what such pairs really shared (62%; 81% with one PP unit), not the floor (12-18)")
+ok(st("DD", (True, False), 0.40, 0.3) == 0.56, "a defence pair under its floor: the floor (not measured)")
 ok(st("FF", (True, True), 0.80, 0.7) == 0.80, "inside the range: the pair's own recent share")
 ok(abs(st("DF", (False, True), None, None) - 0.46) < 1e-9, "no share of its own: the middle of tonight's range")
 ok(st("FF", None, 0.55, 0.7) == 0.55 and st("FF", None, None, 0.7) == 0.7, "lines not read: the last 10 games, else the usual share")
@@ -235,7 +238,7 @@ Mf = {"priors": {"values": {"FF": {"g_ast": {"0.5|0.5": {"knots": [[15, 0.12]], 
 reset()
 PAGES[TOR] = page({"f1": ["Al A"], "f2": ["Bo B"], "pp1": ["Al A", "Bo B"]})
 r, note = scan.nhl_share_r(Mf, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B")
-ok(abs(r - (0.40 + 0.6 * (0.38 - 0.70))) < 1e-4 and "38% of ice time together tonight (usually 70%)" in note,
+ok(abs(r - (0.40 + 0.6 * (0.23 - 0.70))) < 1e-4 and "23% of ice time together tonight (usually 70%)" in note,
    f"power-play unit only tonight: r 0.40 -> {r} ({note})")
 PAGES[TOR] = page({"f1": ["Al A", "Bo B"]})
 reset()

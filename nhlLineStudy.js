@@ -17,9 +17,11 @@
 // Reads only, and pure (the check runs it on made-up rows).
 
 // nhl_tonight.SHARE_RANGE: (groups, same line, same power-play unit) -> [low, high]. Keep the two the same.
-const RANGE = { 'FF|1|1': [0.72, 0.94], 'FF|1|0': [0.50, 0.88], 'FF|0|1': [0.05, 0.38], 'FF|0|0': [0.0, 0.15],
+const RANGE = { 'FF|1|1': [0.72, 0.94], 'FF|1|0': [0.50, 0.88], 'FF|0|1': [0.05, 0.23], 'FF|0|0': [0.0, 0.15],
   'DD|1|1': [0.56, 0.97], 'DD|1|0': [0.56, 0.94], 'DD|0|1': [0.02, 0.45], 'DD|0|0': [0.0, 0.18],
   'DF|0|1': [0.26, 0.66], 'DF|0|0': [0.16, 0.48] };
+// nhl_tonight.BELOW: a pair under its floor priced at what such pairs really shared (12-18). Keep the two the same.
+const BELOW = { 'FF|1|1': 0.81, 'FF|1|0': 0.62 };
 const NAMES = { '1|1': 'one line and one PP unit', '1|0': 'one line', '0|1': 'one PP unit only' };
 
 const norm = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
@@ -81,6 +83,9 @@ function study(rows, shifts, skaters) {
     put(groups, k, p);
     // priced at the floor of the range: their recent games had them together less than the lines say
     if (p.range && p.priced != null && Math.abs(p.priced - p.range[0]) < 0.006) put(floor, k + ', priced at the floor', p);
+    // since 12-18 such a pair is priced at what these really shared (nhl_tonight.BELOW): kept apart to keep measuring it
+    const lift = BELOW[`${p.grps}|${p.st[0]}|${p.st[1]}`];
+    if (lift && p.priced != null && Math.abs(p.priced - lift) < 0.006) put(floor, k + ', priced at the measured share under the floor', p);
   }
   const fin = a => { const s = a.reals.sort((x, y) => x - y);
     return { k: a.k, n: a.n, priced: a.pricedN ? +(a.priced / a.pricedN).toFixed(3) : null, real: +(a.real / a.n).toFixed(3),
