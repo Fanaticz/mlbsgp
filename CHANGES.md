@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-18 session (the model check: our chances against what happened)
+
+(Max, 12-18: "What else can we add", then "1) yes" to a check of the model against real results, and "6) so it" to
+finishing ProphetX's NBA builds.)
+
+**The model check.** Nothing said whether our fair chances are right. The database already keeps every slip a scan
+priced, its result off the box scores and each leg's own hit (`slips.res`, `slips.got`, `scans.legs_p`), bet or not.
+The new page sets one against the other.
+
+- `calibration.js calibrate(rows)` (new, no database in it): every slip settled won or lost, at its last reading
+  before the start. Each line is the count, the average chance we gave, the share that hit, and z. Tables: all slips;
+  by the EV shown (a slip once a book, at that book's price, with what one unit on each returned); by our chance; by
+  the slip's r, with the legs' chances multiplied beside ours ("No r"); by sport, build and legs; then each leg by
+  itself, by its chance and by stat. A slip two books list counts once (`slipKey`: sport, day, player, the legs'
+  words). Slips of one game stand or fall together, so z counts by game: each game's hits less its expected hits,
+  squared. Under 2 either way is noise; under five games, no z.
+- `scanDb.js calibRows(days, lg)`: the rows. 14 days unless asked, 60 at most; one sport or all. A void, a push and
+  a slip ESPN can't give are left out.
+- `server.js` `GET /api/calibration?days=&lg=` (`NV_CALIB`: an answer is kept 10 minutes a window). Behind both
+  passcodes or the read key, as `/api/builds/stats` (`nvHistory`).
+- `public/calibration.html` (new), "Model check" in My bets' links (`open_bets.html`).
+- How to read it: if the +3% and +8% lines of the EV table hit less than we said, the EV we show is too high. If the
+  legs are in line and the slips are not, the fault is in the r.
+
+**ProphetX's NBA builds: nothing to build.** I offered this off `docs/nba_builds_plan.md`, which still said "ProphetX
+builds 1, 2, 3, 6 and 8 only". That was 12-4. Since 12-8 ProphetX builds every build on the shared builders. The two
+it leaves out are off on purpose: Passer + scorer (12-15: none of 135 slips at +3% in 30 days) and Teammates split
+(Max, 12-15: "Just Novig"). The plan's line is corrected; no code changed.
+
+**Checked:** `node scripts/calibration_check.js` (new): the arithmetic on rows made by hand; made-up seasons of 3,000
+games with a known truth (a right model reads in line; an r said at 0.5 with none true reads "too high" at z -10
+while its legs stay in line; each slip copied ten times in its game leaves z the same); the route refused without
+the passcodes, the page served, My bets' link. With `CALIB_PG` against a local Postgres 16: the query (the last
+reading before the start, a void, an open slip and one out of the window left out, the build off the row, one sport,
+the read key). `node scripts/paper_check.js`, `node scripts/open_bets_live_check.js`. The page looked at in Chromium at
+a phone's width with made-up numbers. **Not checked:** the real database. How long the query takes on 60 days of real
+slips is not known (it reads one index row a slip, `scans_slip_at`). Whether two books word one slip's legs alike
+enough to count once is not known either: where they do not, the slip counts twice in the first tables. No number on
+the page has been read off real results yet, so nothing here says the model is right or wrong.
+
 ## 2026-12-18 session (the play rating: the makers notch out)
 
 (Max, 12-18: "I don't care about makers thing. Remove that.")

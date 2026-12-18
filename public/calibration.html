@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Model check</title>
+<!-- Our fair chances against what happened (Max, 12-18: "What else can we add", then "1) yes"): every slip the scans
+     priced and the box scores settled, at its last reading before the start. The chance we gave beside how often it hit:
+     by chance band, by the EV shown, with and without the r, by sport, build and legs; then each leg by itself.
+     Data: GET /api/calibration (server.js, scanDb.calibRows, calibration.js). Behind both passcodes, as Builds. -->
+<link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
+<style>
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  button, select { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px; padding:0 10px; font-size:13px; font-weight:600; font-family:inherit; }
+  header, .wrap { max-width:820px; margin:0 auto; padding:12px 16px 4px; }
+  .links { font-size:13px; margin-bottom:6px; }
+  .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; flex:1; }
+  h2 { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:20px 0 6px; font-weight:600; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
+  .box { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th { text-align:left; color:var(--muted); font-weight:500; font-size:11.5px; padding:4px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:6px; border-bottom:1px solid var(--row); white-space:nowrap; }
+  td.n, th.n { text-align:right; }
+  tr.dead td { opacity:.6; }
+  .tile { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:10px; }
+  .tile b { font-size:18px; }
+  .note { font-size:12px; color:var(--muted); margin:4px 0 0; white-space:normal; }
+  .lock { max-width:360px; margin:40px auto; display:flex; flex-direction:column; gap:8px; padding:0 16px; }
+  .lock input { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--txt); padding:0 10px; font-size:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="links"><a href="open_bets.html">← My bets</a></div>
+  <div class="top">
+    <h1>Model check</h1>
+    <select id="lg" title="Sport"><option value="all">All sports</option><option value="nba">NBA</option><option value="nfl">NFL</option><option value="nhl">NHL</option><option value="cbb">CBB</option><option value="cfb">CFB</option></select>
+    <select id="days" title="How far back"><option value="3">3 days</option><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="60">60 days</option></select>
+  </div>
+  <div class="mut" id="upd" style="font-size:12px;margin-top:4px"></div>
+</header>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="wrap" id="wrap" style="display:none"></div>
+<script>
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// the pages' names for the NBA builds (nba_builds.BUILDS); anything else as the scan tags it
+const NAME = { pts3: "Points + 3s", pairs: "Player pairs", combined: "Combined stats", dd: "Double-doubles", three: "Three of his own",
+  mates: "Top teammates", feed: "Passer + scorer", swap: "Usage swap", split: "Teammates split", astpts: "Assists vs points", stk: "Steals + blocks", stocks: "Steals + blocks",
+  game: "Game lines", star_spread: "Best player + spread", star_total: "Best players + total", nest: "Combined stats" };
+// "nba · pts3:u" -> "NBA · Points + 3s (Unders)"
+const buildName = k => { const [lg, b0] = String(k).split(" · "), b = b0 || "?", u = b.endsWith(":u"), id = u ? b.slice(0, -2) : b; return esc(lg.toUpperCase() + " · " + (NAME[id] || id)) + (u ? " (Unders)" : ""); };
+const pc = v => (v == null ? "–" : (v * 100).toFixed(1) + "%");
+const sg = v => (v == null ? "–" : (v > 0 ? "+" : "") + (v * 100).toFixed(1));
+// |z| under 2 is noise. Below -2: the slips hit less than we said (our chance too high). Above +2: more (too low).
+const say = l => (l.z == null ? `<span class="mut">too few</span>` : l.z <= -2 ? `<span class="neg">we're too high</span>` : l.z >= 2 ? `<span class="pos">we're too low</span>` : `<span class="mut">in line</span>`);
+const zc = l => (l.z == null || Math.abs(l.z) < 2 ? "mut" : l.z < 0 ? "neg" : "pos");
+
+// One table. first: the first column's title; name: a line's words; more: extra columns [title, cell(l), tip].
+function table(first, ls, name, more) {
+  more = more || [];
+  if (!ls || !ls.length) return `<p class="mut">Nothing settled in this window.</p>`;
+  return `<div class="box"><table><tr><th>${first}</th><th class="n">Count</th>${more.map(m => `<th class="n" title="${esc(m[2] || "")}">${m[0]}</th>`).join("")}
+    <th class="n" title="The average chance we gave">We said</th><th class="n" title="The share that hit">Hit</th>
+    <th class="n" title="Hit less We said, in points of chance">Diff</th><th class="n" title="How many standard errors off, counted by game. Under 2 either way is noise.">z</th><th></th></tr>
+    ${ls.map(l => `<tr class="${l.z == null ? "dead" : ""}"><td>${name ? name(l.k) : esc(l.k)}</td><td class="n">${l.n.toLocaleString()}</td>${more.map(m => `<td class="n">${m[1](l)}</td>`).join("")}
+      <td class="n">${pc(l.pred)}</td><td class="n">${pc(l.real)}</td><td class="n ${zc(l)}">${sg(l.real - l.pred)}</td><td class="n ${zc(l)}">${l.z == null ? "–" : l.z.toFixed(1)}</td><td>${say(l)}</td></tr>`).join("")}
+  </table></div>`;
+}
+function render(j) {
+  if (!j.n) { $("wrap").innerHTML = `<p class="mut">No slip settled by the box scores in this window.</p>`; return; }
+  const a = j.all, L = j.legs;
+  const ev = [["EV shown", l => `<span class="${l.ev >= 0 ? "pos" : "neg"}">${sg(l.ev)}%</span>`, "The average EV these slips showed at the last reading before the start"],
+    ["Returned", l => `<span class="${l.roi >= 0 ? "pos" : "neg"}">${sg(l.roi)}%</span>`, "One unit on every one of them at the price shown: what it made"]];
+  const rr = [["No r", l => pc(l.indep), "The slip's chance with its legs taken as unrelated: their chances multiplied"]];
+  $("wrap").innerHTML = `
+    <div class="tile"><b>${a.n.toLocaleString()}</b> slips settled, ${a.games.toLocaleString()} games. We said <b>${pc(a.pred)}</b>, <b>${pc(a.real)}</b> hit: ${say(a)}${a.z == null ? "" : ` (z ${a.z.toFixed(1)})`}.
+      <p class="note">Every slip a scan priced that the box scores settled won or lost, bet or not, at its last reading before the start. A slip two books list counts once.
+      Slips of one game stand or fall together, so z counts by game. Under 2 either way is noise; "we're too high" means the slips hit less often than our fair chance said.</p></div>
+    <h2>By the EV a slip showed</h2>${table("EV at the last reading", j.byEv, null, ev)}
+    <p class="note">The one that matters. A slip counts once a book here, at that book's price. If the +3% and +8% lines hit less than we said, the EV we show is too high.</p>
+    <h2>By the chance we gave</h2>${table("Our chance", j.byP)}
+    <h2>The correlation</h2>${table("The slip's r", j.byR, null, rr)}
+    <p class="note">"No r" is the legs' chances multiplied. Where Hit sits nearer We said than No r, the r is right to be there; where it sits nearer No r, the r is too strong.</p>
+    <h2>By sport</h2>${table("Sport", j.byLg, k => esc(String(k).toUpperCase()))}
+    <h2>By build</h2>${table("Build", j.byBuild, buildName)}
+    <h2>By legs</h2>${table("Legs", j.byLegs)}
+    <h2>Each leg by itself · ${L.n.toLocaleString()} legs</h2>${table("The leg's fair chance", L.byP)}
+    <p class="note">A leg counts once a day. If the legs are in line and the slips are not, the fault is in the r, not the leg prices.</p>
+    <h2>Legs by stat</h2>${table("Stat", L.byStat, k => esc(String(k).replace(/^[a-z]+/, m => m.toUpperCase())))}
+    <p class="note">Stats with 20 legs or more. A void, a push and a slip the box scores can't settle (soccer, tennis) are left out of every table.</p>`;
+}
+async function load() {
+  if (!KEY || !KKEY) return lock("");
+  $("upd").textContent = "Reading…";
+  try {
+    const r = await fetch(`/api/calibration?days=${$("days").value}&lg=${$("lg").value}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (!r.ok) { $("upd").textContent = j.error || `error ${r.status}`; return; }
+    $("lock").style.display = "none"; $("wrap").style.display = "";
+    $("upd").textContent = `Read ${new Date(j.now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    render(j);
+  } catch (_) { $("upd").textContent = "No connection."; }
+}
+function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("lockmsg").textContent = msg || ""; }
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  KEY = $("k1").value.trim(); KKEY = $("k2").value.trim();
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  load();
+};
+$("days").onchange = load; $("lg").onchange = load;
+load();
+</script>
+</body>
+</html>

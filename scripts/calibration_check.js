@@ -1,0 +1,125 @@
+// The model check (calibration.js, GET /api/calibration, public/calibration.html; Max, 12-18).
+// 1. the arithmetic on rows made by hand; 2. made-up seasons with a known truth: a right model reads "in line", an r
+// that is too strong reads "too high" while its legs stay in line; 3. the server's route and page.
+// No network, no real key. CALIB_PG=postgres://... adds the database part (it makes a database of its own there,
+// calib_check_<random>, and drops it at the end), else that part is skipped and said so.
+// Expected final line: "ALL CALIBRATION CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const { calibrate } = require('../calibration');
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const near = (a, b, e) => Math.abs(a - b) < (e || 1e-4);
+
+const legs2 = who => [{ s: 'pts', l: 20.5, d: 'over', t: who + ' over 20.5 pts' }, { s: 'tpm', l: 2.5, d: 'over', t: who + ' over 2.5 3s' }];
+const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able', team: 'AAA', game: 'AAA @ BBB', build: 'pts3', legs: legs2('Ann Able'), res: 'won',
+  got: [{ hit: true }, { hit: true }], p: 0.3, r: 0.2, x: 3.6, book: 'kalshi', at: 1000, legs_p: [0.5, 0.5] }, o);
+
+(async () => {
+  // ---- 1. by hand ----
+  let c = calibrate([
+    row(),                                                                   // Ann: won, 30%, Kalshi 3.6x (+8%)
+    row({ book: 'novig', x: 3.2, at: 2000, p: 0.32 }),                       // the same slip on Novig, read later: 32%, 3.2x (+2.4%)
+    row({ book: 'kalshi', x: 3.0, at: 500, p: 0.2 }),                        // an older Kalshi reading of it: not counted
+    row({ player: 'Bob Baker', legs: legs2('Bob Baker'), game: 'CCC @ DDD', res: 'lost', got: [{ hit: true }, { hit: false }], p: 0.1, r: -0.05, x: 12, legs_p: [0.4, 0.3] }),
+    row({ player: 'Cy Cole', legs: legs2('Cy Cole'), res: 'void', got: [null, null] }),   // a void: out
+    row({ player: 'Di Dunn', legs: legs2('Di Dunn'), res: 'won', p: 0 }),                 // no chance kept: out
+  ]);
+  ok(c.slips === 4 && c.n === 2, 'four readings of two slips: a void and a slip with no chance are left out, a slip on two books is one');
+  ok(c.all.n === 2 && c.all.hit === 1 && near(c.all.pred, 0.21) && near(c.all.real, 0.5) && c.all.games === 2 && c.all.z === null,
+    'all: the newest reading stands for a slip (32% and 10%: 21% said, 1 of 2 hit); two games are too few for a z: ' + JSON.stringify(c.all));
+  ok(c.byP.length === 2 && c.byP[0].k === '10 to 15%' && c.byP[1].k === '30 to 40%', 'by chance: 10% and 32% in their bands, the empty bands not listed');
+  const ev = Object.fromEntries(c.byEv.map(l => [l.k, l]));
+  ok(c.byEv.length === 2 && ev['+8% and up'].n === 2 && near(ev['+8% and up'].ev, (0.08 + 0.2) / 2) && near(ev['+8% and up'].roi, 3.6 / 2 - 1) && ev['0 to +3%'].n === 1 && near(ev['0 to +3%'].roi, 2.2),
+    'by EV: a slip counts once a book at that book\'s newest price (Kalshi 3.6x at 30%: +8%; Novig 3.2x at 32%: +2.4%; Bob 12x at 10%: +20%), with what a unit on each returned: ' + JSON.stringify(c.byEv.map(l => [l.k, l.n, l.ev, l.roi])));
+  const rr = Object.fromEntries(c.byR.map(l => [l.k, l]));
+  ok(near(rr['0.20 to 0.35'].indep, 0.25) && near(rr['-0.10 to 0'].indep, 0.12) && rr['All with an r'].n === 2 && near(rr['All with an r'].indep, 0.185),
+    'the r: each slip\'s legs multiplied beside our chance (0.5 x 0.5 = 25% against 32%; 0.4 x 0.3 = 12% against 10%)');
+  ok(c.legs.n === 4 && c.legs.all.hit === 3 && near(c.legs.all.pred, (0.5 + 0.5 + 0.4 + 0.3) / 4), 'legs: four legs, each once though Ann\'s slip was read three times; 3 of 4 hit');
+  ok(c.byBuild[0].k === 'nba · pts3' && c.byLegs[0].k === '2 legs' && c.byLg[0].k === 'nba', 'by build, legs and sport');
+  ok(calibrate([]).n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
+
+  // ---- 2. made-up seasons ----
+  // Two legs at 50% each. With the two tied at r, both hit 1/4 + asin(r) / (2 pi) of the time (exact).
+  let seed = 12345;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const gauss = () => { let t = -6; for (let i = 0; i < 12; i++) t += rnd(); return t; };   // near enough a normal: only its sign and its tie to the other leg are used
+  const both = r => 0.25 + Math.asin(r) / (2 * Math.PI);
+  const season = (games, trueR, saidR) => {
+    const out = [];
+    for (let g = 0; g < games; g++) {
+      const a = gauss(), b = trueR * a + Math.sqrt(1 - trueR * trueR) * gauss(), h1 = a < 0, h2 = b < 0, who = 'P' + g;
+      out.push(row({ day: 'd' + (g % 20), player: who, game: 'G' + g, legs: legs2(who), res: h1 && h2 ? 'won' : 'lost', got: [{ hit: h1 }, { hit: h2 }], p: both(saidR), r: saidR,
+        x: 1.05 / both(saidR), legs_p: [0.5, 0.5] }));
+    }
+    return out;
+  };
+  c = calibrate(season(3000, 0.3, 0.3));
+  ok(c.all.n === 3000 && Math.abs(c.all.z) < 2 && Math.abs(c.legs.all.z) < 2 && near(c.all.real, both(0.3), 0.02),
+    'a right model (r 0.3 said, 0.3 true), 3,000 games: in line (z ' + c.all.z + '), the legs too (z ' + c.legs.all.z + ')');
+  ok(Math.abs(c.all.real - c.all.pred) < Math.abs(c.all.real - c.byR[0].indep), 'and the result sits nearer our chance than the legs multiplied: the r earns its place');
+  c = calibrate(season(3000, 0, 0.5));
+  ok(c.all.z <= -2 && Math.abs(c.legs.all.z) < 2, 'an r too strong (0.5 said, none true): the slips read "too high" (z ' + c.all.z + ') while the legs stay in line (z ' + c.legs.all.z + ')');
+  ok(c.byEv.length === 1 && c.byEv[0].k === '+3 to +8%' && near(c.byEv[0].ev, 0.05) && c.byEv[0].roi < -0.1, 'and its slips shown at +5% returned ' + Math.round(c.byEv[0].roi * 1000) / 10 + '%');
+  // ten slips on one game are not ten bets: the z counts by game
+  const one = season(400, 0.3, 0.3), ten = [];
+  for (const o of one) for (let i = 0; i < 10; i++) ten.push(Object.assign({}, o, { legs: o.legs.map(L => Object.assign({}, L, { t: L.t + ' #' + i })) }));
+  const z1 = calibrate(one).all.z, z10 = calibrate(ten).all.z;
+    ok(calibrate(ten).all.n === 4000 && Math.abs(z1) < 2 && near(z1, z10, 0.011), 'each slip copied ten times in its game: ten times the slips, the same z (' + z1 + ', ' + z10 + ')');
+
+  // ---- 3. the server ----
+  const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
+  let PG = '', pgAdmin = null, pgName = '';
+  if (process.env.CALIB_PG) {
+    const { Pool } = require('pg');
+    pgAdmin = new Pool({ connectionString: process.env.CALIB_PG });
+    pgName = 'calib_check_' + require('crypto').randomBytes(4).toString('hex');
+    await pgAdmin.query('CREATE DATABASE ' + pgName);
+    const u = new URL(process.env.CALIB_PG); u.pathname = '/' + pgName; PG = u.toString();
+  }
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB,
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG, PAPER_READ_KEY: READKEY }) });
+  srv.stdout.on('data', () => {}); srv.stderr.on('data', () => {});
+  const call = async (url, keys) => { const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { headers: keys || {} }); const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (_) { /* a page */ } return { s: r.status, j, t }; };
+  const keys = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
+    ok((await call('/api/calibration')).s === 403 && (await call('/api/calibration', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/calibration: refused with no passcode, and with the scanner\'s alone');
+    let r = await call('/calibration.html');
+    ok(r.s === 200 && r.t.includes('/api/calibration') && r.t.includes('By the EV a slip showed'), 'the page is served');
+    ok((await call('/open_bets.html')).t.includes('href="calibration.html"'), 'My bets links to it');
+    if (!PG) {
+      ok((await call('/api/calibration', keys)).s === 503, 'with no database: 503, as Builds');
+      console.log('skip the database part (no CALIB_PG)');
+    } else {
+      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG });
+      for (let i = 0; i < 50; i++) { try { await pg.query('SELECT 1 FROM scans LIMIT 1'); break; } catch (_) { await sleep(200); } }
+      const slip = async (sig, lg, player, res, got, row, when) => (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, kind, legs, starts, res, got, row) VALUES ($1, '20261217', $2, $3, 'x', 'pair', $4, now() - $7::interval, $5, $6, $8) RETURNING id`,
+        [sig, lg, player, JSON.stringify([{ stat: 'pts', line: 20.5, side: 'over', p: 0.5, text: player + ' over 20.5 pts', id: 'zz' }, { stat: 'tpm', line: 2.5, side: 'under', p: 0.5, text: player + ' under 2.5 3s' }]), res, got && JSON.stringify(got), when || '1 day', JSON.stringify(row || {})])).rows[0].id;
+      const scan = (id, ago, book, p, x, r) => pg.query(`INSERT INTO scans (slip, at, board, book, p, x, r, legs_p) VALUES ($1, now() - $2::interval, $3, $4, $5, $6, $7, '{0.5,0.6}')`, [id, ago, book + 'nba', book, p, x, r]);
+      const a = await slip('s1', 'nba', 'Ann Able', 'won', [{ v: 22, hit: true }, { v: 1, hit: true }], { build: 'pts3', under: true, game: 'AAA @ BBB' });
+      await scan(a, '3 days', 'kalshi', 0.2, 3, 0.2); await scan(a, '30 hours', 'novig', 0.31, 3.5, 0.2); await scan(a, '1 hour', 'kalshi', 0.9, 1.1, 0.2);   // (the last: after the start)
+      const b = await slip('s2', 'nhl', 'Bob Baker', 'lost', [{ v: 10, hit: false }, { v: 5, hit: false }], {});
+      await scan(b, '2 days', 'kalshi', 0.25, 4.4, null);
+      const v = await slip('s3', 'nba', 'Cy Cole', 'void', null, {}); await scan(v, '2 days', 'kalshi', 0.25, 4.4, 0.1);
+      const o = await slip('s4', 'nba', 'Di Dunn', 'won', [{ hit: true }, { hit: true }], {}, '90 days'); await scan(o, '91 days', 'kalshi', 0.25, 4.4, 0.1);
+      const u = await slip('s5', 'nba', 'Ed Egan', null, null, {}); await scan(u, '2 days', 'kalshi', 0.25, 4.4, 0.1);
+      r = await call('/api/calibration?days=14', keys);
+      ok(r.s === 200 && r.j.n === 2 && r.j.days === 14 && r.j.lg === 'all' && r.j.all.hit === 1 && near(r.j.all.pred, (0.31 + 0.25) / 2),
+        'GET /api/calibration: the two slips settled won or lost in the window, each at its last reading before the start (a void, an open slip and one 90 days old left out): ' + JSON.stringify(r.j.all));
+      ok(r.j.byBuild.some(l => l.k === 'nba · pts3:u') && r.j.byBuild.some(l => l.k === 'nhl · pair') && r.j.byLg.length === 2, 'the build off the row (Unders marked), else the slip\'s kind: ' + JSON.stringify(r.j.byBuild.map(l => l.k)));
+      ok(r.j.legs.n === 4 && r.j.legs.all.hit === 2 && near(r.j.legs.all.pred, 0.55) && r.j.byR.length === 2 && near(r.j.byR[0].indep, 0.3), 'the legs\' own chances and hits, and the r\'s table (the slip with no r is not in it)');
+      ok(near(r.j.byEv.find(l => l.k === '+8% and up').roi, 3.5 / 2 - 1), 'the EV table at the reading\'s price');
+      r = await call('/api/calibration?days=14&lg=nhl', { 'X-Paper-Key': READKEY });
+      ok(r.s === 200 && r.j.n === 1 && r.j.lg === 'nhl' && r.j.all.hit === 0, 'one sport, with the read key');
+      await pg.end();
+    }
+  } finally {
+    srv.kill();
+    if (pgAdmin) { await sleep(800); await pgAdmin.query('DROP DATABASE IF EXISTS ' + pgName + ' WITH (FORCE)').catch(() => {}); await pgAdmin.end(); }
+  }
+  console.log(fails ? `${fails} CALIBRATION CHECK(S) FAILED` : 'ALL CALIBRATION CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

@@ -149,7 +149,10 @@ Each step is shipped and checked on its own; nothing is switched off before its 
   Polymarket, ranked by each slip's last EV there (`nba_ev_<book>.json`, kept 3 days), with new slips taking turns
   across builds; one NBA board a book on the server (`kalshinbaall`, `kalshipolynbaall`); the build picker on every
   NBA tab and on Compare.
-- **Not yet**: ProphetX builds 1, 2, 3, 6 and 8 only (`nba_builds.CANT`). Ranking reads the scan's own file, not the
+- **ProphetX** (12-18: this line said "builds 1, 2, 3, 6 and 8 only"; that was 12-4): since 12-8 it builds every build on the
+  shared builders but Passer + scorer (off 12-15: none of 135 slips at +3% in 30 days) and Teammates split (Max, 12-15:
+  "Just Novig"). `nba_builds.CANT["prophetx"]`, `python3 scripts/px_builds_check.py`.
+- **Not yet**: Ranking reads the scan's own file, not the
   database's `scan_ev` (step 6). The words "board" and "pass" are still on many pages.
 - **Polymarket's allowance** (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"): 400 slips
   a scan, 100 of them new, against Kalshi's 1,500 and 600 a key. `--allow` and `--new-max` change it.

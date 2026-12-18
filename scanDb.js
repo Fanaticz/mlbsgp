@@ -433,6 +433,24 @@ async function buildStats(days, lg) {
     return r.rows;
   } catch (e) { say('build stats not read', e); return null; }
 }
+// Every slip the box scores settled won or lost in the last `days` days, at its last reading before the start: what
+// calibration.js sets our chances against (GET /api/calibration; Max, 12-18). lg: one sport, or 'all'. Reads only.
+// A leg is cut to its stat, line, side and words; a void, a push and a slip ESPN can't give are left out.
+async function calibRows(days, lg) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(60, Math.round(Number(days) || 14)));
+  lg = String(lg || 'all');
+  try {
+    const r = await pool.query(`SELECT s.lg, s.day, s.player, s.team, s.row->>'game' AS game, s.res, s.got,
+        COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
+        (SELECT jsonb_agg(jsonb_build_object('s', l->>'stat', 'l', l->'line', 'd', l->>'side', 't', l->>'text') ORDER BY o)
+           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.legs) = 'array' THEN s.legs ELSE '[]'::jsonb END) WITH ORDINALITY AS e(l, o)) AS legs,
+        c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p
+      FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
+      WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg]);
+    return r.rows.map(o => Object.assign(o, { at: Number(o.at), legs: o.legs || [], got: Array.isArray(o.got) ? o.got : [] }));
+  } catch (e) { say('calibration not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
@@ -466,4 +484,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

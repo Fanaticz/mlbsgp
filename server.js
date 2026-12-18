@@ -3562,6 +3562,20 @@ app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.s
 // GET /api/builds/stats?days=7&lg=nba: each build's slips, +3% and +8% counts, average EV and results on each book
 // (scanDb.buildStats; Max, 12-10: "Any other builds we should remove?"). Page: public/builds.html, from My bets.
 app.get('/api/builds/stats', nvHistory(async req => { const b = await SCAN_DB.buildStats(req.query.days, req.query.lg); return b && { builds: b }; }));
+// GET /api/calibration?days=14&lg=all: our chances against what happened (calibration.js; Max, 12-18: "What else can
+// we add", "1) yes"): every slip the box scores settled, at its last reading before the start, by chance band, sport,
+// build, legs, r and the EV shown; each leg by itself. Kept 10 minutes a window. Page: public/calibration.html, from My bets.
+const NV_CALIB = new Map();   // days|lg -> { at, out }
+app.get('/api/calibration', nvHistory(async req => {
+  const days = Math.max(1, Math.min(60, Math.round(Number(req.query.days) || 14))), lg = String(req.query.lg || 'all').toLowerCase().replace(/[^a-z]/g, '') || 'all';
+  const k = days + '|' + lg, had = NV_CALIB.get(k);
+  if (had && Date.now() - had.at < 600000) return had.out;
+  const rows = await SCAN_DB.calibRows(days, lg);
+  if (!rows) return null;
+  const out = Object.assign({ days, lg }, require('./calibration').calibrate(rows));
+  NV_CALIB.set(k, { at: Date.now(), out });
+  return out;
+}));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {

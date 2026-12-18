@@ -149,6 +149,11 @@ node scripts/nfl_slate_check.js
 # Expected final line: "ALL PAPER CHECKS PASS"
 node scripts/paper_check.js
 
+# The model check (calibration.js, scanDb.calibRows, /api/calibration, public/calibration.html): our chances against
+# the box scores' results. CALIB_PG=postgres://... adds the query: it makes and drops a database of its own there.
+# Expected final line: "ALL CALIBRATION CHECKS PASS"
+node scripts/calibration_check.js
+
 # The box scores' reading of a QB stack's QB leg and of a "1H" spread (boxScores.js got()). No network.
 # Expected final line: "ALL BOX STACK CHECKS PASS"
 node scripts/box_stack_check.js
