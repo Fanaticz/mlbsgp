@@ -267,6 +267,11 @@ def _live_item(m, got):
             o["levels"] = lv
         else:
             o.pop("levels", None)
+        us = got[3].get(o.get("outcomeId")) if len(got) > 3 and isinstance(got[3], dict) else None
+        if us is not None:   # (the outcome's whole-book dollars: for the play rating, novig_live.usd_of)
+            o["usd"] = us
+        else:
+            o.pop("usd", None)
         outs.append(o)
     it["outcomes"] = outs
     return it
@@ -373,6 +378,8 @@ def quote(m):
     quotelog.note("novig", player_name(m), row["stat"], row["line"], row["bid"], row["ask"],
                   bo.get("qty") if bo else None, bu.get("qty") if bu else None, m.get("volume"), m.get("openInterest"), m["marketId"])
     deep(row, side.get("over", {}).get("levels"), side.get("under", {}).get("levels"))
+    import depth
+    row["usd"] = depth.book_usd(side.get("over", {}).get("usd"), side.get("under", {}).get("usd"))   # (the play rating's)
     if row["bid"] is not None and row["ask"] is not None:
         row["mid"] = (row["bid"] + row["ask"]) / 2
         # the width the 5c rule reads: the top of the book's (depth.width), the fair off the walked prices

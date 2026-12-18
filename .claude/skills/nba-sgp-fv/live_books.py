@@ -132,7 +132,8 @@ def book(src, mid):
         bid, ask = float(q[0]), float(q[1])
         size = None if len(q) < 3 or q[2] is None else float(q[2])
         if len(q) >= 6 and q[4] is not None and q[5] is not None:   # each side walked to $1,000, with its top (depth.py)
-            bid, ask = depth.Px(bid, float(q[4])), depth.Px(ask, float(q[5]))
+            # (q[6]: the dollars on its thinner side, the whole book: for the play rating, depth.side_usd)
+            bid, ask = depth.Px(bid, float(q[4]), float(q[6]) if len(q) >= 7 and q[6] is not None else None), depth.Px(ask, float(q[5]))
     except (TypeError, ValueError):
         return None
     return bid, ask, size

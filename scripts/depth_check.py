@@ -118,7 +118,9 @@ F.state = "live"
 F.write_live()
 with open(os.path.join(d, "novig_live.json")) as f:
     got = json.load(f)["m"]["M1"]
-ok(len(got) == 3 and got[1][OV][0] == "0.515" and len(got[2][OV]) == 3, "the file: [changed, best bids, levels]")
+ok(len(got) == 4 and got[1][OV][0] == "0.515" and len(got[2][OV]) == 3, "the file: [changed, best bids, levels, dollars]")
+# (the fourth: each outcome's whole-book dollars, for the play rating; Max, 12-18: "Count deeper, the whole thing")
+ok(isinstance(got[3], dict) and got[3].get(OV) is not None and got[3][OV] > 0, f"the file: each outcome's whole-book dollars ({got[3].get(OV)})")
 
 item = {"marketId": "M1", "marketType": "POINTS", "description": "Hunter Henry Over 22.5", "openInterest": 0, "strike": 22.5, "volume": 0, "startsTs": 0,
         "outcomes": [{"outcomeId": OV, "name": "Over 22.5"}, {"outcomeId": UN, "name": "Under 22.5"}]}
@@ -137,7 +139,15 @@ import kalshi_live  # noqa: E402
 
 tp = kalshi_live.top({0.62: 100.0, 0.55: 5000.0}, {0.345: 362.0, 0.28: 5000.0})
 r = depth.row(tp)
-ok(len(r) == 5 and near(r[3], 0.62) and near(r[4], 0.655) and r[0] < 0.62 and r[1] > 0.655, f"Kalshi's feed: walked bid and ask, and the top beside them ({r})")
+# (r[5]: the thinner side's dollars, the whole book within 15c: 100 x 0.38 + 5,000 x 0.45 = 2,288 on the Yes bids)
+ok(near(r[5], 2288.0), f"Kalshi's feed: the thinner side's whole-book dollars, not stopped at $1,000 ({r[5]})")
+# Novig's NYK -7.5 book, 12-18 (Max: "People often put dumb money on the end, let's ignore that though"): the $39 at
+# 65.0% and the $4,882 at 99.0% are over 15c from each side's best price and are not counted.
+nyk = [(1 - a, usd / a) for a, usd in ((.475, 1440), (.485, 9), (.49, 364), (.50, 254), (.505, 251), (.51, 40), (.515, 775), (.65, 39))]
+was = [(1 - a, usd / a) for a, usd in ((.54, 3479), (.545, 133), (.55, 300), (.56, 784), (.575, .67), (.99, 4882))]
+ok(near(depth.side_usd(nyk), 3133, 1) and near(depth.side_usd(was), 4696.67, 1), f"an order far from the top is not liquidity ({depth.side_usd(nyk)}, {depth.side_usd(was)})")
+ok(depth.usd(depth.two_sided(nyk, was)[0]) == depth.side_usd(nyk) and depth.usd(depth.flip(*depth.two_sided(nyk, was)[:2])[0]) == depth.side_usd(nyk), "a book's bid carries its thinner side's dollars, the other way round too")
+ok(len(r) == 6 and near(r[3], 0.62) and near(r[4], 0.655) and r[0] < 0.62 and r[1] > 0.655, f"Kalshi's feed: walked bid and ask, and the top beside them ({r})")
 os.environ["BOOK_LIVE"] = "1"
 os.environ["NOVIG_LIVE_DIR"] = d
 import time  # noqa: E402

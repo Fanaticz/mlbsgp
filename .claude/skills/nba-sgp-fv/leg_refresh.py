@@ -149,7 +149,7 @@ def more_books(sport, player, stat, line):
 
 
 def book_list(books, counted):
-    """{name: [top bid, top ask, bid, ask, size, share]} of the books a leg was read off: books [(name, bid, ask,
+    """{name: [top bid, top ask, bid, ask, size, share, dollars]} of the books a leg was read off: books [(name, bid, ask,
     size)], counted the names its fair averaged. A book's share is its weight as book_util.depth_fair weighs it (what
     is on its thinner side, to DEPTH, over its width) over the counted books' sum; None for one not counted. For the
     Live FVs page (leg_fv.json "books"); nothing prices off it."""
@@ -161,7 +161,8 @@ def book_list(books, counted):
         name, bid, ask = b[:3]
         size = b[3] if len(b) > 3 else None
         tb, ta = depth.top(bid), depth.top(ask)
-        out[name] = [r(tb), r(ta), r(bid), r(ask), None if size is None else round(float(size)), None]
+        us = depth.usd(bid)   # the dollars on its thinner side, the whole book (depth.side_usd): the play rating's
+        out[name] = [r(tb), r(ta), r(bid), r(ask), None if size is None else round(float(size)), None, None if us is None else round(float(us))]
         if name in (counted or ()):
             q = 1.0 if size is None else min(float(size), book_util.DEPTH) / book_util.DEPTH
             ws[name] = q / max(float(ta) - float(tb), 0.005)
@@ -207,7 +208,7 @@ def price_prop(leg, run, stats):
         out["under"] = round(b[1], 6)
     # the books counted, by name ("kalshi+novig+polymarket"), as a game line's: the pages show them beside the leg
     names = getattr(scan, "LAST", {}).get("names")
-    nv = [("novig", depth.Px(row["bid"], row.get("top_bid", row["bid"])), depth.Px(row["ask"], row.get("top_ask", row["ask"])), row.get("qty"))] \
+    nv = [("novig", depth.Px(row["bid"], row.get("top_bid", row["bid"]), row.get("usd")), depth.Px(row["ask"], row.get("top_ask", row["ask"])), row.get("qty"))] \
         if row and row.get("bid") is not None and row.get("ask") is not None else []
     run.books[leg.get("_key")] = book_list(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))
     return out, "+".join(sorted(names)) if names else b[3]

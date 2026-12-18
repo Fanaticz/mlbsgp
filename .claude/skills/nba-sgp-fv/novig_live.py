@@ -93,6 +93,17 @@ def from_orders(orders):
     return bids, lv
 
 
+def usd_of(orders):
+    """{outcome id: dollars} of a market's resting orders: what a taker could stake against each outcome's bids, the
+    whole book within reach (depth.side_usd), not stopped at LEG_DEPTH_USD as the levels are. For the play rating."""
+    import depth
+    by = {}
+    for o, p, q in orders.values():
+        if q > 0:
+            by.setdefault(o, []).append((float(p), q))
+    return {o: depth.side_usd(v) for o, v in by.items()}
+
+
 def _num(name, dflt):
     try:
         v = float(os.environ.get(name) or dflt)
@@ -483,7 +494,8 @@ class Feed:
                    # each market's bids copied here, under the lock: the reader changes them while the file is
                    # written, and json.dump then stopped the writer for good ("dictionary changed size", 12-6)
                    # (and, off the book channel, each outcome's levels walked to LEG_DEPTH_USD: novig.quote prices from them)
-                   "m": {mid: [s["t"], dict(s["bids"])] + ([dict(s["lv"])] if s.get("lv") is not None else [])
+                   # (then each outcome's whole-book dollars, usd_of: for the play rating)
+                   "m": {mid: [s["t"], dict(s["bids"])] + ([dict(s["lv"]), dict(s.get("usd") or {})] if s.get("lv") is not None else [])
                          for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
             obj["live"] = len(obj["m"])
             self.dirty = False
@@ -627,13 +639,14 @@ class Feed:
                             except (KeyError, TypeError, ValueError):
                                 continue
                     bids, lv = from_orders(orders)
+                    usd = usd_of(orders)
                     seq = bk.get("seq", 0)
                 else:
-                    orders, lv = None, None
+                    orders, lv, usd = None, None, None
                     bids = {o: [str(v.get("price")), depth.novig_qty(v.get("qty"))] for o, v in (bb.get("bbo") or {}).items() if v}
                     seq = bb.get("seq", 0)
                 changed = not cur or cur["bids"] != bids or cur.get("lv") != lv
-                self.mk[mid] = {"bids": bids, "orders": orders, "lv": lv, "seq": seq, "lseq": lc.get("seq", 0),
+                self.mk[mid] = {"bids": bids, "orders": orders, "lv": lv, "usd": usd, "seq": seq, "lseq": lc.get("seq", 0),
                                 "live": True, "t": t if changed else cur["t"], "gap": None}
                 self.resnap.discard(mid)
             self.dirty = True
@@ -688,6 +701,7 @@ class Feed:
                         except (KeyError, TypeError, ValueError):
                             continue
                     bids, lv = from_orders(od)
+                    s["usd"] = usd_of(od)
                     if bids != s["bids"] or lv != s["lv"]:
                         s["bids"], s["lv"], s["t"] = bids, lv, t
                     s["seq"] = seq

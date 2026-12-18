@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-18 session (the play rating's dollars: every book's whole book, not the first $1,000)
+
+(Max, 12-18: "Can we add a bigger liquidity readers to our FV thing? Like all 3 books"; asked which, "Count deeper, the
+whole thing (if doable)". Then, with Novig's NYK -7.5 book ($39 at 65.0%, $4,882 at 99.0%): "People often put dumb
+money on the end, let's ignore that though".)
+
+- The dollars behind a leg's fair were the walk's contracts, so a book read about $1,000 at most. Now each of Novig's,
+  Kalshi's and Polymarket's books says the dollars on its thinner side over every level within 15c of that side's best
+  price (`LEG_DEPTH_RANGE`, the range the walk already keeps to). An order past that is not counted. On his Knicks
+  book: $3,133 and $4,697, so $3,133; the $39 and the $4,882 are left out.
+- For the play rating only. No fair value, EV, stake or weight reads it: the walk, the size and the 5c rule are as they
+  were (the builders' snapshot and every leg fair check are unchanged).
+- `depth.py`: `side_usd` (one side's dollars), `book_usd` (the thinner of two), `usd` (read it off a bid). `Px` carries
+  `.usd` beside `.top`; `two_sided` sets it, `flip` keeps it, `row` writes it as a sixth number.
+- `kalshi_live.py`, `poly_live.py`: a market's row in the feed's file is now seven numbers, the last the dollars
+  (`live_books.book` puts it back on the bid; a file from before has six and reads as before).
+- `novig_live.py usd_of`: each outcome's dollars, a fourth item of a market's row in `novig_live.json`. `novig.py
+  _live_item` (`o["usd"]`), `quote` (`row["usd"]`); `scan.two_way` puts it on a game line's bids.
+- `leg_refresh.book_list`: a book's entry in `leg_fv.json` "books" has a seventh number, the dollars.
+- `server.js nvLegBooks` (`nvLegLiq`): a counted book's dollars are that number; the old estimate only where a read
+  has none. `nvLiveFv`'s `flip` keeps it.
+- `public/utils/grade.js`: the notch's steps moved up for the bigger numbers. $3,000 or more +0.5, $750 to $3,000
+  none, $200 to $750 −0.5, under $200 −1 ($1,500 / $500 / $150 before).
+
+**Checked:** `python3 scripts/depth_check.py` (his Knicks book: the far orders not counted; the dollars on a bid, a
+flipped one, Kalshi's row, Novig's file), `poly_live_check` (the row's seven numbers), `kalshi_live_check`,
+`novig_live_check`, `leg_refresh_check`, `feed_lines_check`, `leg_fair_check.py`, `book_lists_check`, `feed_wait_check`,
+`line_curve_check`, `college_own_lines_check`, `scope_check`, `builders_snapshot_check`, `novig_gate_check`,
+`novig_cache_check`, `scanner_main_check`, `requote_price_only_check`, and `fv_books_check`, `live_fv_check`,
+`leg_refresh_e2e`, `novig_live_server_check`, `play_grade_check`: all pass. `py_compile` on the scanners.
+**Not checked:** the live feeds (what dollars real books say, each feed's file a little larger); a leg off the REST
+listings or with a feed down has no dollars and no liquidity line; the new steps are a guess until real rows are seen.
+
 ## 2026-12-18 session (the play rating: the dollars behind the fair)
 
 (Max, 12-18, after the rating went live: "Can we add liquidity $$ as adjustment")

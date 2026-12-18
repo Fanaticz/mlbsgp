@@ -8,7 +8,9 @@
 //   fair     each leg's fair off three exchanges: up. Off one book alone: down. A leg moved off another line, or a
 //            wide book: down.
 //   liq      the dollars on the books behind the thinnest leg's fair (Max, 12-18: "Can we add liquidity $$ as
-//            adjustment"): $1,500 or more up, under $500 down, under $150 down a whole notch.
+//            adjustment"): each counted book's thinner side, the whole book within 15c of its top ("Count deeper, the
+//            whole thing"; an order far from the top is not counted: "People often put dumb money on the end, let's
+//            ignore that"). $3,000 or more up, under $750 down, under $200 down a whole notch.
 //   r        how much of the EV is the correlation's. The lift (the joint over the legs multiplied) is cut by 15%
 //            (less with many games behind the r, more with few); the share of the EV that is left decides.
 //   start    a game far off: its fair is shaky (Max, 12-18: "Minn play is a day out. So FV shakey").
@@ -71,8 +73,8 @@
     var liqs = legs.map(function (L) { return L.liq; }).filter(function (v) { return num(v) && v >= 0; });
     if (liqs.length) {
       var lq = Math.min.apply(null, liqs), usd = "$" + Math.round(lq).toLocaleString("en-US");
-      add("liq", lq >= 1500 ? 0.5 : lq >= 500 ? 0 : lq >= 150 ? -0.5 : -1,
-        (lq >= 1500 ? "Deep books: " : lq >= 500 ? "" : "Thin books: ") + "about " + usd + " behind " + (liqs.length > 1 ? "the thinnest leg's fair" : "a leg's fair"));
+      add("liq", lq >= 3000 ? 0.5 : lq >= 750 ? 0 : lq >= 200 ? -0.5 : -1,
+        (lq >= 3000 ? "Deep books: " : lq >= 750 ? "" : "Thin books: ") + "about " + usd + " behind " + (liqs.length > 1 ? "the thinnest leg's fair" : "a leg's fair"));
     }
 
     // r: the EV left with part of the correlation's lift taken away

@@ -946,7 +946,7 @@ function nvLiveFv(sport) {
     const gs = [...(teamGame.get(e.starts) || [])].filter(g => g.split(' @ ').some(t => codeHit(t.trim(), e.team)));
     if (gs.length === 1) e.game = gs[0];
   }
-  const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]];
+  const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]].concat(b.length > 6 ? [b[6]] : []);
   const out = [];
   for (const e of legs.values()) {
     const live = (idx.get(e.key) || {})[e.side], was = (pass.get(e.key) || {})[e.side];
@@ -1202,6 +1202,9 @@ function nvLegBooks(league, row) {
     let sum = 0, n = 0;
     for (const b of Object.values(bk)) {
       if (!Array.isArray(b) || b.length < 6 || b[5] == null || !(b[4] > 0)) continue;
+      // b[6]: the dollars on its thinner side, the whole book within 15c of its top (depth.side_usd; Max, 12-18: "Count
+      // deeper, the whole thing"). A read from before that has none: the walk's contracts at the cheaper side's price.
+      if (Number.isFinite(b[6]) && b[6] >= 0) { sum += b[6]; n++; continue; }
       const mid = (Number(b[2]) + Number(b[3])) / 2;
       if (!(mid > 0 && mid < 1)) continue;
       sum += b[4] * Math.min(mid, 1 - mid); n++;

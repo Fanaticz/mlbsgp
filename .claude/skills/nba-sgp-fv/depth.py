@@ -102,6 +102,33 @@ def walk(bids, usd=None):
     return (got_px / got_usd if got_usd > 0 else rows[0][0]), got_q
 
 
+def side_usd(bids):
+    """The dollars a taker could stake against one side's resting bids, every level within reach() (15c) of the best,
+    with no $1,000 stop: contracts x (1 - price), summed. For the play rating's liquidity line only (Max, 12-18: "Count
+    deeper, the whole thing"); nothing is priced off it. None with no bid."""
+    lv = {}
+    for p, q in bids or ():
+        try:
+            p, q = float(p), float(q)
+        except (TypeError, ValueError):
+            continue
+        if 0 < p < 1 and q > 0:
+            lv[p] = lv.get(p, 0.0) + q
+    if not lv:
+        return None
+    return round(sum(q * (1 - p) for p, q in _near(sorted(lv.items(), reverse=True))), 2)
+
+
+def book_usd(a, b):
+    """The thinner side's dollars of a book's two sides (side_usd of each), or None where either is not known."""
+    return None if a is None or b is None else min(a, b)
+
+
+def usd(x):
+    """The whole-book dollars a bid carries (a Px off two_sided, a feed's row or Novig's levels), or None."""
+    return getattr(x, "usd", None)
+
+
 def levels_to(bids, usd=None):
     """The bids that walk() takes, best first, as [[price, contracts]] (the last cut to what is taken): what a feed
     writes to its file in place of the whole book."""
@@ -128,11 +155,12 @@ class Px(float):
     5c rule: Max, "if Novig is within 5c it should be in the fair") is still read off the top of the book, where the
     market is quoted (width()); the fair value and its weight are off the walked prices. Arithmetic on a Px is a plain
     float, and so is a Px through JSON: the feeds write the top beside it (live_books.book makes it again)."""
-    __slots__ = ("top",)
+    __slots__ = ("top", "usd")
 
-    def __new__(cls, v, top=None):
+    def __new__(cls, v, top=None, usd=None):
         x = float.__new__(cls, v)
         x.top = float(v) if top is None else float(top)
+        x.usd = usd   # a bid's only: the dollars on the book's thinner side, the whole of it (side_usd), for the play rating
         return x
 
 
@@ -154,14 +182,15 @@ def two_sided(yes_bids, no_bids, usd=None):
     best price on its side as .top."""
     y, n = walk(yes_bids, usd), walk(no_bids, usd)
     yt, nt = walk(yes_bids, 0), walk(no_bids, 0)
-    bid = Px(round(y[0], 4), yt[0]) if y else Px(0.0)
+    bid = Px(round(y[0], 4), yt[0], book_usd(side_usd(yes_bids), side_usd(no_bids))) if y else Px(0.0)
     ask = Px(round(1 - n[0], 4), round(1 - nt[0], 4)) if n else Px(1.0)
     return bid, ask, (min(y[1], n[1]) if y and n else None)
 
 
 def row(q):
-    """[bid, ask, size, top bid, top ask] of a (Px bid, Px ask, size), for a feed's file (plain numbers)."""
-    return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1])]
+    """[bid, ask, size, top bid, top ask, dollars] of a (Px bid, Px ask, size), for a feed's file (plain numbers).
+    dollars: the thinner side's, the whole book within reach (side_usd; None where not known)."""
+    return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1]), usd(q[0])]
 
 
 def poly(md, dust):
@@ -183,4 +212,4 @@ def poly(md, dust):
 
 def flip(bid, ask):
     """(bid, ask) of the other side of a market (its No from its Yes), each keeping its top turned round too."""
-    return Px(round(1 - float(ask), 4), 1 - top(ask)), Px(round(1 - float(bid), 4), 1 - top(bid))
+    return Px(round(1 - float(ask), 4), 1 - top(ask), usd(bid)), Px(round(1 - float(bid), 4), 1 - top(bid))

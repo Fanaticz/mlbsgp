@@ -1625,7 +1625,8 @@ def two_way(m):
     # again here, was the top of Novig's book alone. The bids are Px: the 5c rule and "spread" stay on the top.
     w0, w1 = depth.walk(o[0].get("levels")), depth.walk(o[1].get("levels"))
     if w0 and w1:
-        b0, b1 = depth.Px(round(w0[0], 4), b0), depth.Px(round(w1[0], 4), b1)
+        us = depth.book_usd(o[0].get("usd"), o[1].get("usd"))   # (the whole book's dollars: the play rating's, not priced off)
+        b0, b1 = depth.Px(round(w0[0], 4), b0, us), depth.Px(round(w1[0], 4), b1, us)
         qty = round(min(w0[1], w1[1]), 2)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)

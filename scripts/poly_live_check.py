@@ -220,7 +220,7 @@ try:
     ok(len(ats) >= 3 and max(gaps) <= 1.6, f"the live file is written every second with nothing changing (gaps {[round(g, 2) for g in gaps]})")
     s, lv = status(), live()
     ok("m" not in s and {"book", "gen", "index", "at", "state", "why", "n"} <= set(s) and s["n"] == lv["n"], "the status file is the live file without \"m\"")
-    ok(lv["n"] == len(lv["m"]) and all(isinstance(v, list) and len(v) == 6 for v in lv["m"].values()), "\"m\": [bid, ask, size, changed ms, top bid, top ask] a market; n counts them")
+    ok(lv["n"] == len(lv["m"]) and all(isinstance(v, list) and len(v) == 7 for v in lv["m"].values()), "\"m\": [bid, ask, size, changed ms, top bid, top ask, dollars] a market; n counts them")
     ok(isinstance(lv.get("beat"), (int, float)) and time.time() - lv["beat"] < 2, "heartbeats are read (the last one under 2 s ago)")
     ok(fake.stats["pings"] >= 2, f"the feed keeps the link alive with Pings ({fake.stats['pings']})")
     out = subprocess.run([sys.executable, PY, "--status"], env=env, capture_output=True, text=True, timeout=30)
