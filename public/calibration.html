@@ -96,6 +96,8 @@ function render(j) {
     <h2>By the chance we gave</h2>${table("Our chance", j.byP)}
     <h2>The correlation</h2>${table("The slip's r", j.byR, null, rr)}
     <p class="note">"No r" is the legs' chances multiplied. Where Hit sits nearer We said than No r, the r is right to be there; where it sits nearer No r, the r is too strong.</p>
+    ${j.byRPlay && j.byRPlay.length ? `<h2>The plays, by their r</h2>${table("The slip's r", j.byRPlay, null, ev)}
+    <p class="note">Only slips a book showed at 0% EV or better, once a book, at that book's price. A strong r's plays lean on the r being right: if their return runs under the EV shown, it is too strong. (The play rating takes no notch off an r of 0.70 or more.)</p>` : ""}
     <h2>By sport</h2>${table("Sport", j.byLg, k => esc(String(k).toUpperCase()))}
     <h2>By build</h2>${table("Build", j.byBuild, buildName)}
     <h2>By legs</h2>${table("Legs", j.byLegs)}

@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-18 session (the model check: a strong r by itself, and the plays by their r)
+
+(Max, 12-18, on taking the play rating's notch off a strong r: "Do you think that makes sense?? Love your thoughts",
+then "Can you go review the data?")
+
+- The model check's r table ended at "0.35 and up", over half of every slip, so it could not say how an r of 0.7 or more
+  does. `calibration.js`: that band is now "0.35 to 0.50", "0.50 to 0.70" and "0.70 and up" (`R_EDGES`, `R_NAMES`).
+- New table `byRPlay`, "The plays, by their r" on `public/calibration.html`: only slips a book showed at 0% EV or
+  better, once a book at that book's price, under the same r bands, with the EV shown and what a unit on each returned.
+
+**Checked:** `node scripts/calibration_check.js` (the three new bands; the plays under their r). **Not checked:** the
+database part (no `CALIB_PG` here); the page by eye.
+
 ## 2026-12-18 session (Sort: Grade, on the book tabs and Compare)
 
 (Max, 12-18: "can we add a way to sort by grade??")

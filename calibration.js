@@ -4,7 +4,7 @@
 // the chance we gave it beside how often it hit. By chance band, sport, build, number of legs, the r, and the EV it
 // showed; and each leg by itself, so a leg's fair value and the correlation are told apart.
 //
-//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, legs: { n, all, byP, byStat } }
+//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, byRPlay, legs: { n, all, byP, byStat } }
 //
 // rows: scanDb.calibRows: { lg, day, player, team, game, build, legs: [{ s, l, d, t }], res: 'won' | 'lost',
 //   got: [{ hit } | null], p, r, x, book, at, legs_p }
@@ -19,8 +19,10 @@ const P_EDGES = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5];
 const P_NAMES = ['under 5%', '5 to 10%', '10 to 15%', '15 to 20%', '20 to 30%', '30 to 40%', '40 to 50%', '50% and up'];
 const LEG_EDGES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
 const LEG_NAMES = ['under 20%', '20 to 30%', '30 to 40%', '40 to 50%', '50 to 60%', '60 to 70%', '70 to 80%', '80% and up'];
-const R_EDGES = [-0.1, 0, 0.1, 0.2, 0.35];
-const R_NAMES = ['r under -0.10', '-0.10 to 0', '0 to 0.10', '0.10 to 0.20', '0.20 to 0.35', '0.35 and up'];
+// (0.35 and up was one band until 12-18: over half the slips. Split so a strong r, 0.70 and up, is read by itself: the
+// play rating takes no notch off for one, Max: "take the ding off for strong r", then "Can you go review the data?")
+const R_EDGES = [-0.1, 0, 0.1, 0.2, 0.35, 0.5, 0.7];
+const R_NAMES = ['r under -0.10', '-0.10 to 0', '0 to 0.10', '0.10 to 0.20', '0.20 to 0.35', '0.35 to 0.50', '0.50 to 0.70', '0.70 and up'];
 const EV_EDGES = [-0.05, 0, 0.03, 0.08];
 const EV_NAMES = ['under -5%', '-5 to 0%', '0 to +3%', '+3 to +8%', '+8% and up'];
 const band = (v, edges) => { let i = 0; while (i < edges.length && v >= edges[i]) i++; return i; };
@@ -94,12 +96,15 @@ function calibrate(rows) {
   // that says whether a +EV slip is one: the slips our chance is too high on are the ones that show the most EV.
   const money = a => ({ ev: a.n ? r4(a.ev / a.n) : null, roi: a.n ? r4(a.pay / a.n - 1) : null });
   const byEv = banded(EV_NAMES, money);
+  // The plays (a slip a book showed at 0% EV or better) by their r: whether a play that leans on a strong r pays as one.
+  const byRPlay = banded(R_NAMES, money);
   for (const o of perBook.values()) {
     const y = o.res === 'won' ? 1 : 0, ev = o.p * o.x - 1, a = byEv.m.get(EV_NAMES[band(ev, EV_EDGES)]);
     add(a, o.p, y, gameOf(o)); a.ev += ev; a.pay += y * o.x;
+    if (ev >= 0 && Number.isFinite(o.r)) { const b = byRPlay.m.get(R_NAMES[band(o.r, R_EDGES)]); add(b, o.p, y, gameOf(o)); b.ev += ev; b.pay += y * o.x; }
   }
   return { slips: rows.length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
-    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(),
+    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(),
     legs: { n: legSeen.size, all: line('All legs', lAll), byP: lP.out(), byStat: lines(lStat).filter(l => l.n >= 20) } };
 }
 module.exports = { calibrate, slipKey };

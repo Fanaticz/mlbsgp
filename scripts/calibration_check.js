@@ -36,6 +36,12 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
   const rr = Object.fromEntries(c.byR.map(l => [l.k, l]));
   ok(near(rr['0.20 to 0.35'].indep, 0.25) && near(rr['-0.10 to 0'].indep, 0.12) && rr['All with an r'].n === 2 && near(rr['All with an r'].indep, 0.185),
     'the r: each slip\'s legs multiplied beside our chance (0.5 x 0.5 = 25% against 32%; 0.4 x 0.3 = 12% against 10%)');
+  const rp = Object.fromEntries(c.byRPlay.map(l => [l.k, l]));
+  ok(rp['0.20 to 0.35'].n === 2 && rp['-0.10 to 0'].n === 1 && near(rp['-0.10 to 0'].ev, 0.2) && rp['0.20 to 0.35'].roi != null,
+    'the plays by their r: a slip at 0% EV or better once a book, under its r (' + JSON.stringify(c.byRPlay.map(l => [l.k, l.n, l.ev, l.roi])) + ')');
+  { const mk = r => ({ lg: 'nba', day: 'd', player: 'p' + r, res: 'won', p: 0.3, r, x: 3.6, book: 'kalshi', at: 1, legs: [{ t: 'a' + r }, { t: 'b' + r }], legs_p: [0.5, 0.5] });
+    const hi = calibrate([mk(0.4), mk(0.6), mk(0.81)]).byR.map(l => l.k).join();
+    ok(hi === '0.35 to 0.50,0.50 to 0.70,0.70 and up,All with an r', 'a strong r has its own band (0.70 and up), split from 0.35 and up: ' + hi); }
   ok(c.legs.n === 4 && c.legs.all.hit === 3 && near(c.legs.all.pred, (0.5 + 0.5 + 0.4 + 0.3) / 4), 'legs: four legs, each once though Ann\'s slip was read three times; 3 of 4 hit');
   ok(c.byBuild[0].k === 'nba · pts3' && c.byLegs[0].k === '2 legs' && c.byLg[0].k === 'nba', 'by build, legs and sport');
   ok(calibrate([]).n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
