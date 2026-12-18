@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-18 session (a slip on a board once, whatever the order of its legs)
+
+Max, 12-18, a screenshot of the Kalshi NBA tab's Cavaliers @ Pistons card: DET TT o111.5 + CLE TT o112.5 (+286, 24m ago)
+and CLE TT o112.5 + DET TT o111.5 (+280, 1m ago) one under the other, the same two legs, each with a bet on it, and the
+same again at DET o109.5: "Showed up twice".
+
+Why: a row's key is its legs in the order its build put them, and a game's legs go favourite first. With the spread near
+even (CLE's team total a point over DET's) the favourite flips between two passes, and a Kalshi group's board keeps the
+rows a pass doesn't reach, so the slip stood under both keys. A Fetch PM's row on the Kalshi or Polymarket board
+(`nvKalshiAdopt`, `nvPolyAdopt`) took the asking book's order too, and its "the board's own row is the one bought" test
+looked the key up alone.
+
+- `server.js nvLegSet`: a row's legs (market id and side, an implied leg marked) sorted. `nvRowPut`: a row put on its
+  board takes off any other row of the same legs (the newer kept: the newest price; the one taken off is kept as gone, as
+  any row a pass takes off). An index a board (`NV_LEGSETS`, a WeakMap beside the boards, not saved). Used where a pass's
+  rows come in (one key's pass and a Kalshi group's parts) and by both adopts; an adopt makes no row where the board's
+  own pass has the slip in its own order (`nvTwinOf`).
+- `nvDropTwins`: at boot, the boards as saved keep the newer of two such rows (the one on the board now goes at the
+  redeploy). Logged as `[boards] N row(s) of a slip already on its board in another order taken off`.
+- The bets on the two rows: the cards match a Kalshi position to a row by its markets sorted (`rowLegKey`), so the row
+  kept shows both.
+
+**Checked:** `node scripts/board_twins_check.js` (new: the helpers off server.js on boards in memory; a real server on
+saved boards with the slip twice on the Kalshi NBA board, and a Fetch PM whose Kalshi legs come in the other order;
+it fails with the adopt's new test taken out), `kalshi_adopt_e2e`, `poly_adopt_e2e`, `kalshi_group_e2e`,
+`kalshi_group_check`, `not_built_check`, `stay_drop_check`, `bet_seen_check`, `leg_refresh_e2e`: all PASS.
+**Not checked:** the live board. Which of the two causes made Max's pair is a reading of the code and the screenshot
+(the row ages and the near-even lines), not of the server's log.
+
 ## 2026-12-18 session (Total with the first half: a new build on Novig's college basketball board)
 
 Max, 12-18, with a wide-scan lead (Over 146.5 · 1H Tulane -7.5, Mississippi Valley State @ Tulane: Novig +436, fair

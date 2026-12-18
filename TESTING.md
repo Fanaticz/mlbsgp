@@ -318,3 +318,6 @@ node scripts/pk_window_check.js        # pk_window_check: 10 checks · PASS
 # The wide scan (wide.py): a leg's fair off the app or Novig's own book, teammates paired all four ways, the guess.
 python3 scripts/wide_scan_check.py     # ALL WIDE SCAN CHECKS PASS
 python3 scripts/novig_promo_check.py   # ALL NOVIG PROMO CHECKS PASS
+
+# A slip on a board once, whatever the order of its legs (server.js nvRowPut, nvDropTwins).
+node scripts/board_twins_check.js      # ALL BOARD TWINS CHECKS PASS

@@ -428,6 +428,52 @@ function nvGone(bkey, row) {
   if (NV_GONE.size > 20000) for (const [k, v] of NV_GONE) if (now - v.at > NV_GONE_MS || NV_GONE.size > 15000) NV_GONE.delete(k);
 }
 const nvGoneAll = (bkey, B) => { for (const r of B.rows.values()) nvGone(bkey, r); };
+// One row a slip on a board, whatever the order of its legs (Max, 12-18, the Kalshi NBA tab's Cavaliers @ Pistons card
+// with DET TT o111.5 + CLE TT o112.5 and CLE TT o112.5 + DET TT o111.5 one under the other: "Showed up twice"). A row's
+// key is its legs in the order its build put them, and a game's legs go favourite first: with the spread near even the
+// favourite flipped between two passes, and a Kalshi group's board keeps the rows a pass doesn't reach, so the slip
+// stood twice. A Fetch PM's row (nvKalshiAdopt, nvPolyAdopt) takes the asking book's order too. nvLegSet: the legs'
+// markets and sides, sorted ('' where a leg has no id); nvRowPut: a row on its board, and any other row of the same
+// legs off it (the newer is kept: it has the newest price). The index is kept beside each board, rebuilt when missing.
+const nvLegSet = r => (r && Array.isArray(r.legs) && r.legs.length > 1 && r.legs.every(L => L && L.id != null && String(L.id) !== '')
+  ? r.legs.map(L => String(L.id) + ':' + (typeof L.yes === 'boolean' ? (L.yes ? 'y' : 'n') : (L.sell || L.side === 'under' ? 'n' : 'y')) + (L.implied ? ':i' : '')).sort().join('|') : '');
+const NV_LEGSETS = new WeakMap();   // board -> Map(nvLegSet -> key)
+function nvLegSets(B) {
+  let m = NV_LEGSETS.get(B);
+  if (!m) { m = new Map(); for (const [k, r] of B.rows) { const s = nvLegSet(r); if (s) m.set(s, k); } NV_LEGSETS.set(B, m); }
+  return m;
+}
+// The other row of a row's legs on its board (null: none)
+function nvTwinOf(B, row) {
+  const s = nvLegSet(row), k = s ? nvLegSets(B).get(s) : null, o = k != null && k !== row.key ? B.rows.get(k) : null;
+  return o && nvLegSet(o) === s ? o : null;
+}
+function nvRowPut(bkey, B, row) {
+  const o = nvTwinOf(B, row);
+  if (o) { nvGone(bkey, o); B.rows.delete(o.key); }
+  B.rows.set(row.key, row);
+  const s = nvLegSet(row);
+  if (s) nvLegSets(B).set(s, row.key);
+}
+// The boards as saved: a slip on one twice keeps its newer row (at boot, once).
+function nvDropTwins() {
+  let n = 0;
+  for (const B of NV_BOARDS.values()) {
+    const best = new Map();
+    for (const [k, r] of B.rows) {
+      const s = nvLegSet(r);
+      if (!s) continue;
+      const o = best.get(s);
+      if (!o) { best.set(s, r); continue; }
+      const drop = (o.at || 0) > (r.at || 0) ? r : o;
+      B.rows.delete(drop.key); n++;
+      best.set(s, drop === r ? o : r);
+    }
+    NV_LEGSETS.delete(B);
+  }
+  if (n) console.log(`[boards] ${n} row(s) of a slip already on its board in another order taken off`);
+  return n;
+}
 // A Kalshi group's boards are shared and only grow (Max, 12-4: "it just keeps every combo and shows all of them,
 // filtered by the min EV. People only update plays, they can't delete. If someone is updating the board, that can
 // only be a good thing"): a pass adds rows and prices them again, and leaves the rows it didn't reach. A slip it
@@ -512,6 +558,7 @@ function nvDropGuessed() {
   return n;
 }
 nvDropGuessed();
+if (nvDropTwins()) nvSaveBoards();
 setInterval(nvDropGuessed, 60e3).unref();
 // A Novig NHL teammates row saved before 12-4's change (scan.py nhl_mate_candidates) has the first skater's leg
 // unnamed ("1+ G · Holloway 1+ AST"), which the pages show as "Holloway 1+ AST · 1+ G" (Max, 12-4: "Same here").
@@ -1604,7 +1651,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     if (!firstAt && (e.type === 'row' || e.type === 'miss')) firstAt = Date.now();
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; if (Array.isArray(e.built)) nvNotBuilt(key, B, new Set(e.built), events, before, full); }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
-    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
+    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; nvRowPut(key, B, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
     else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
@@ -1753,7 +1800,7 @@ function startKalshiGroup(name, wide, auto, who) {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
       const row = Object.assign({}, e); delete row.board;
       if (KA.count()) row.via = P.acct.id;   // whose key priced it (a Kalshi group)
-      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(bd, row); nvAlert(bd, wide, row);
+      B.done++; B.seen.add(row.key); nvRowPut(keyOf(bd), B, row); nvBookNote(bd, row); nvAlert(bd, wide, row);
     }
     else if (e.type === 'miss') { B.done++; nvMiss(keyOf(bd), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(bd, r); } }
@@ -8754,13 +8801,15 @@ function nvPolyAdopt(league, row, e) {
   const at = (e.at || Date.now() / 1000);
   if (had && !had.adopted) return;   // the board's own pass has this slip: its row is the one bought
   const x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
+  const pmTwin = nvTwinOf(B, { key, legs: e.legs.map(L => ({ id: L.id, sell: false })) });
+  if (pmTwin && !pmTwin.adopted) return;   // ... in its own order of the legs (12-18)
   const pm = Object.assign({}, row, {
     key, type: 'row', book: 'polymarket', adopted: league,
     legs: legs.map((L, i) => Object.assign({}, L, { id: e.legs[i].id, sell: false, nv: own === 'novig' ? L.id : L.nv })),
     slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at, url: e.url || null, fair_x: 1 / j,
     novig_x: own === 'novig' ? row.slip_x : row.novig_x });
   for (const k of ['combo', 'kalshi_x', 'kalshi_ev', 'kalshi_qk', 'kalshi_why', 'kalshi_url', 'kalshi_at', 'quote']) delete pm[k];
-  B.rows.set(key, pm);
+  nvRowPut(`${board}:0`, B, pm);
   nvSaveBoards();
 }
 // A Kalshi price asked off another book's NBA slip (Fetch PM or Compare's Rescan on a Novig or ProphetX row, a slip
@@ -8790,6 +8839,8 @@ function nvKalshiAdopt(league, row, e) {
   // (keyed as Kalshi's own pass keys the row, so a row its pass found is the one bought: a game's "ticker" or "ticker:n")
   const key = e.legs.map(L => game ? L.id + (L.yes ? '' : ':n') : `${L.id}:${L.yes ? 'yes' : 'no'}`).join(','), had = B.rows.get(key);
   if (had && !had.adopted) return;   // the board's own pass has this slip: its row is the one bought
+  const kTwin = nvTwinOf(B, { key, legs: e.legs.map(L => ({ id: L.id, yes: L.yes })) });
+  if (kTwin && !kTwin.adopted) return;   // ... in its own order of the legs (12-18)
   const x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25, at = e.at || Date.now() / 1000;
   const k = Object.assign({}, row, {
     key, type: 'row', book: 'kalshi', adopted: league,
@@ -8799,7 +8850,7 @@ function nvKalshiAdopt(league, row, e) {
     novig_x: own === 'novig' ? row.slip_x : row.novig_x });
   if (e.yes > 0 && e.yes < 1) Object.assign(k, { quote: e.yes, raw_x: 1 / e.yes });
   for (const f of ['url', 'kalshi_x', 'kalshi_ev', 'kalshi_qk', 'kalshi_why', 'kalshi_url', 'kalshi_at', 'via', 'ids']) delete k[f];
-  B.rows.set(key, k);
+  nvRowPut(`${board}:0`, B, k);
   nvSaveBoards();
 }
 app.post('/api/nba/books-fetch', (req, res) => {
