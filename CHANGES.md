@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-18 session (the play rating: a strong r is dinged less)
+
+(Max, 12-18, McCain 15+ PTS + 3+ 3PM on Novig, +4.3% at 3.12x, r +0.81, the r line at −2: "Even though that means on
+correlation, that's about as strong of correlation you can get. Idk if it should be dinged")
+
+- `public/utils/grade.js playGrade`, the r notch. The lift taken away was 15% whatever the r. An r's error shrinks as
+  1 − r², so the cut now does too: the whole 15% at r 0.3 or under, about a third of it at 0.81, never under 3%. Three
+  legs: the pairs' average. And an r of 0.7 or more costs one notch at most.
+- His slip: −2 before, −1 now (with about 6% of the lift gone the EV is +1.0%, which is the r at about 0.77 in place of
+  0.81). It is not nothing: each 0.02 of r is about 1.5% of EV on this slip, so the +4.3% is gone by r 0.75. Murray's
+  r +0.74 slip: −1.5 before, −0.5 now.
+- A slip with no r on its row, or a weak one, is as before.
+
+**Checked:** `node scripts/play_grade_check.js` (his slip at r 0.81: one notch; no r and r 0.2: two; the rest as
+before). The EV at each r off `sgp.joint`. **Not checked:** live rows; whether one notch is right is a judgement, not
+something a build's results have settled.
+
 ## 2026-12-18 session (NHL linemates' ice time off the lines study)
 
 The lines study's first read (Railway log, 13:47 UTC, 30 days: 1,178 pairs, 1,107 matched to that night's shift
