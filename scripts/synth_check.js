@@ -21,7 +21,7 @@ ok(near(SY.synthX(5, 3), 1.875) && Math.round(am(SY.synthX(5, 3))) === -114, 'Ma
 const st = SY.stakes(0.75, 1.875, 5, 3);
 ok(near(st.a * 5, st.b * 3, 1e-6) && near(st.a * 5, st.wager * 1.875, 1e-6), 'each piece\'s stake pays the same, the whole stake times the synth price');
 ok(near(st.a / (st.a + st.b), 0.375, 1e-9), 'the +400 piece takes 37.5% of the money');
-ok(near(st.qk, (0.75 * 1.875 - 1) / 0.875 * 25, 1e-9) && near(st.wager, st.qk * 500, 1e-9), 'quarter Kelly on the pair at the owner\'s $500 units');
+ok(near(st.qk, (0.75 * 1.875 - 1) / 0.875 * 25, 1e-9) && near(st.wager, st.qk * 250, 1e-9), 'quarter Kelly on the pair at the owner\'s $250 units');
 ok(near(SY.needX(0.75, 5), 1 / 0.55) && SY.needX(0.15, 5) === null, 'the other piece needs 1/(p - 1/xA), and nothing does when A alone costs more than p');
 ok(SY.owner({ text: 'Mahomes 22+ completions' }) === 'Mahomes' && SY.owner({ text: 'U99.5 YDS' }) === null && SY.owner({ text: 'Under 99.5 yds' }) === null && SY.owner({}) === null,
   'a leg is another player\'s only when its text starts with a name');

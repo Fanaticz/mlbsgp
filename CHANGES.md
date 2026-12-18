@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-18 session (the owner's unit back to $250)
+
+(Max, 12-18: "Change my unity back to $250")
+
+- **The owner's unit is $250 again**, as everyone's. `OWNER_UNIT`'s default is 250 (`server.js NV_OWNER_UNIT`,
+  `synth.js UNIT`). The 12-17 plumbing stays: `/api/kalshi/group/me` still says the caller's unit and the pages still
+  ask it (`utils/fmt.js unitNow`, `unitAsk`), so setting `OWNER_UNIT` on Railway moves Max's alone. A phone that kept
+  $500 from yesterday draws $500 for a moment on its first load, then the page asks the server and redraws at $250.
+- The checks changed on 12-17 expect $250 again: `synth_check.js`, `pair_fv_check.js`, `push_alerts_check.js`,
+  `bet_seen_check.js`, `kalshi_group_e2e.js`. CLAUDE.md says $250.
+
+**Checked:** `node scripts/synth_check.js`, `pair_fv_check.js`, `push_alerts_check.js`, `bet_seen_check.js` (all pass,
+its two "unfolded" checks too), `kalshi_group_e2e.js` (the owner's `me.unit` is 250, a member's 250),
+`compare_line_cap_check.js`, `tab_line_cards_check.js`.
+**Not checked:** the live site after the deploy.
+
 ## 2026-12-18 session (a slip on a board once, whatever the order of its legs)
 
 Max, 12-18, a screenshot of the Kalshi NBA tab's Cavaliers @ Pistons card: DET TT o111.5 + CLE TT o112.5 (+286, 24m ago)

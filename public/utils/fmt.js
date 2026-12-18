@@ -433,8 +433,8 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // is added, and one taken off anywhere (the server's `gone`, or noteGone on this device) is dropped. A note in the
 // list stays as this device has it (its row is the newest it saw). At most every 20 seconds across this device's pages.
 // Returns true when the list changed. With no Kalshi passcode on the device, nothing is asked: its notes stay its own.
-// Dollars a unit for whoever's passcode is on this device (Max, 12-17: "Change my units to $500. Just mine. Everyone
-// [else] should see $250"): the owner's $500, a Kalshi group member's $250. The server says which (/api/kalshi/group/me,
+// Dollars a unit for whoever's passcode is on this device: the owner's (server.js OWNER_UNIT; $250, $500 on 12-17 only),
+// a Kalshi group member's $250. The server says which (/api/kalshi/group/me,
 // me.unit: server.js nvUnitOf); the answer is kept on the device against the Kalshi passcode (a tag of it, not the
 // passcode), so a page draws the right stake at once. $250 until the server has said, and with no Kalshi passcode here.
 const UNIT_BASE = 250, UNIT_LS = "nbaUnitOf";

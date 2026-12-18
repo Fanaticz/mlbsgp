@@ -110,7 +110,7 @@ async function get(p, url, keys = true) {
     r = await get(srv, q(REC + '#under', YDS + '#under', '&x=3'));
     const j0 = LF.joint(r.j && r.j.r, 0.58, 0.52);
     ok(r.s === 200 && r.j.from === 'slip' && near(r.j.r, rSlip, 1e-4) && near(r.j.a.p, 0.58) && near(r.j.j, j0), `... the joint at the legs' live fairs (0.58 now) and the slip's r (${r.j && r.j.j})`);
-    ok(r.j && near(r.j.ev, j0 * 3 - 1) && near(r.j.wager, Math.max(0, (j0 * 2 - (1 - j0)) / 2) * 25 * 500), `... EV and the quarter-Kelly stake at the owner's $500 units at 3.00x (${r.j && r.j.ev})`);
+    ok(r.j && near(r.j.ev, j0 * 3 - 1) && near(r.j.wager, Math.max(0, (j0 * 2 - (1 - j0)) / 2) * 25 * 250), `... EV and the quarter-Kelly stake at the owner's $250 units at 3.00x (${r.j && r.j.ev})`);
     ok(r.j && r.j.fair === (j0 >= 0.5 ? -Math.round(100 * j0 / (1 - j0)) : Math.round(100 * (1 - j0) / j0)), `... its fair odds (${r.j && r.j.fair})`);
     r = await get(srv, q(REC + '#under', YDS + '#under', '&r=0'));
     ok(r.j && r.j.from === 'typed' && near(r.j.j, 0.58 * 0.52), `... an r typed: priced at it (${r.j && r.j.j})`);

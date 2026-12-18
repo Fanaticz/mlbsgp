@@ -224,15 +224,15 @@ async function bets() {
     for (let i = 0; ; i++) { try { await fetch(base + '/'); break; } catch (_) { if (i > 100) throw new Error('server did not start'); await sleep(200); } }
     const s = await call('POST', '/api/push/subscribe', { sub: fakeSub(5), minEv: 5, books: ['kalshi'], sports: ['cfb', 'cbb'] });
     ok(s.s === 200, 'the owner subscribes');
-    // The stub's slips: "Player owner 0" and "... 1" on each board, Pts o20.5 + 3s o2.5, QK 1u ($500: the owner's unit since 12-17), 6% and 7% EV.
+    // The stub's slips: "Player owner 0" and "... 1" on each board, Pts o20.5 + 3s o2.5, QK 1u ($250), 6% and 7% EV.
     const starts = Date.now() + 3 * 3600e3;
     const legs = [{ stat: 'pts', side: 'over', line: 20.5 }, { stat: 'fg3m', side: 'over', line: 2.5 }];
     const note = (id, board, i, extra) => Object.assign({ id, at: Date.now() - 60000, key: `${board}-owner-${i}`, board, player: `Player owner ${i}`, team: '',
       label: 'Pts o20.5 + 3s o2.5', stake: 0, x: 3.6, fair: 200, starts, row: { key: `${board}-owner-${i}`, player: `Player owner ${i}`, label: 'Pts o20.5 + 3s o2.5', fair: 200, legs } }, extra || {});
-    // CFB: slip 0 has $460 in (92% of $500): not pushed. Slip 1 has $200 in (40%): pushed. Matched by board and key
+    // CFB: slip 0 has $230 in (92% of $250): not pushed. Slip 1 has $100 in (40%): pushed. Matched by board and key
     // alone (their rows carry no legs here, so CBB's slips, the same legs and names, are not these bets).
     const bare = (n, i) => Object.assign(n, { row: { key: n.key, player: n.player, label: n.label, fair: 200 } });
-    let r = await call('POST', '/api/nba/bet-ledger', { notes: [bare(note('pushbet0a', 'kalshicfb', 0, { stake: 460 })), bare(note('pushbet1a', 'kalshicfb', 1, { stake: 200 }))] });
+    let r = await call('POST', '/api/nba/bet-ledger', { notes: [bare(note('pushbet0a', 'kalshicfb', 0, { stake: 230 })), bare(note('pushbet1a', 'kalshicfb', 1, { stake: 100 }))] });
     ok(r.s === 200, 'two bets noted on the ledger');
     await run('kalshicfb');
     const cfb = p.out.split('\n').filter(l => /\[push dry\]/.test(l));

@@ -357,7 +357,7 @@
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
-let UNIT = unitNow();   // dollars a unit, as on the scanner tabs: the owner's $500, a member's $250 (utils/fmt.js; Max, 12-17)
+let UNIT = unitNow();   // dollars a unit, as on the scanner tabs: the viewer's (utils/fmt.js unitNow)
 const KELLY = 0.25 * 100;   // quarter Kelly, in units (scan.py: kelly fraction x 100)
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 const BOOKS = Object.keys(BK);
@@ -1223,7 +1223,7 @@ let TIMER = null;
 // against the book's price by the server, as every Bet is.
 const CACHE = new Map(), CACHE_MS = 5 * 60 * 1000;
 async function poll(extra) {
-  unitAsk(u => { UNIT = u; try { render(); } catch (_) {} });   // whose passcode: the owner's $500 unit, a member's $250 (utils/fmt.js)
+  unitAsk(u => { UNIT = u; try { render(); } catch (_) {} });   // whose passcode: the owner's unit or a member's (utils/fmt.js)
   clearTimeout(TIMER);
   // not read while its tab is not the one on screen (utils/fmt.js frameShown); onShown, below, reads it at once on the way back
   if (!frameShown() && typeof extra !== "string") return;
