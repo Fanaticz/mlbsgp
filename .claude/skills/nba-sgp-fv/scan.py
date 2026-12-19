@@ -3498,6 +3498,15 @@ CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog
 # The other two ways (the favourite's first-half spread with the Under) are not asked: Novig's r there would be
 # the sign turned, so it pays less than fair.
 CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
+# The first-half Over with a side (Max, 12-19, on three wide-scan leads: 1H Samford -2.5 + 1H Over 74.5, Wofford @
+# Samford, Novig +355 against a fair +303, our r +0.01 and Novig's price -0.27; Abilene Christian ML + 1H Over 72.5,
+# Novig +327 against +279, 0.00 and -0.29; Stetson +2.5 + 1H Over 72.5 in the same game, +10.2%: "Add these builds to
+# Novig scan"). The first-half Over with either team's first-half spread, moneyline or spread. Novig's CBB board only
+# (kind "h1o"). Each at its own r in cbb_line_correlations.json: +0.03 to +0.06 with the favourite's side, the same
+# with its sign turned for the underdog's (19,243 games, one r at every spread). Both teams' sides, since the leads
+# pay on the favourite's (Abilene Christian) and on the underdog's (Stetson) in one game: Novig's price fights the
+# Over whichever side it is with. The first-half Under is not asked: no lead shows what Novig pays there.
+CBB_H1O = ("fav_1h_cover+1h_over", "dog_1h_cover+1h_over", "fav_ml+1h_over", "dog_ml+1h_over", "fav_cover+1h_over", "dog_cover+1h_over")
 _CBB_TURN = {"over": "under", "under": "over", "fav_cover": "dog_cover", "dog_cover": "fav_cover", "fav_ml": "dog_ml", "dog_ml": "fav_ml",
              "fav_1h_cover": "dog_1h_cover", "dog_1h_cover": "fav_1h_cover", "1h_over": "1h_under", "1h_under": "1h_over"}
 
@@ -3900,6 +3909,9 @@ def cfb_candidates(a, listed=None, drop=None):
                 # Total with the first half (CBB_H1X): Novig's board only, only where the file measures the shape
                 by.update({"over": over, "under": under})
                 shapes += [("h1x", sh, [by[x] for x in sh.split("+")]) for sh in CBB_H1X if measured_r(sh, abs(mu_m))]
+                # The first-half Over with a side (CBB_H1O): Novig's board only, only where the file measures the shape
+                by.update({"1h_over": pick("tot", half=True), "fav_ml": ml_fav, "dog_ml": ml_dog})
+                shapes += [("h1o", sh, [by[x] for x in sh.split("+")]) for sh in CBB_H1O if measured_r(sh, abs(mu_m))]
             if CBB_TRIPLES and listed is None and a.league == "cbb":
                 # three legs each (CBB_TRIPLE_SHAPES), each the same leg the pair slips above take: Novig's board only
                 h1o, h1u = pick("tot", half=True), pick("tot", side="under", half=True)

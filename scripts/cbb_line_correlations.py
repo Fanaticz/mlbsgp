@@ -228,6 +228,12 @@ def build():
         # 12-18 (Max, on the wide scan's Over 146.5 + 1H Tulane -7.5, Novig +436 against a fair +298: "Add this type of
         # scan to CBB Novig"): the game total with the favourite's first-half spread, both on one side (scan.CBB_H1X)
         "fav_1h_cover+over": (("h", 1), ("t", 1)), "dog_1h_cover+under": (("h", -1), ("t", -1)),
+        # 12-19 (Max, on the wide scan's 1H Samford -2.5 + 1H Over 74.5, Abilene Christian ML + 1H Over 72.5 and
+        # Stetson +2.5 + 1H Over 72.5: "Add these builds to Novig scan"): the first-half Over with a side, either
+        # team's: its first-half spread, its moneyline, its spread (scan.CBB_H1O)
+        "fav_1h_cover+1h_over": (("h", 1), ("t1", 1)), "dog_1h_cover+1h_over": (("h", -1), ("t1", 1)),
+        "fav_ml+1h_over": (("w", 1), ("t1", 1)), "dog_ml+1h_over": (("w", -1), ("t1", 1)),
+        "fav_cover+1h_over": (("m", 1), ("t1", 1)), "dog_cover+1h_over": (("m", -1), ("t1", 1)),
     }
     if SPORT == "cfb":
         # A team's first-half points (Max, 12-17: "use nba and cfb 1h team totals. lets add those into builds"), the
