@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-19 session (a moved fair only off a deep book)
+
+Max, 12-19: "Add it." (a moved fair borrows only from a line priced by a deep book, never a thin one alone). Jokic 25+
+points took 54% as Kalshi's 30+ fair off a thin Kalshi book alone; Kalshi's 30+ was about 31% (entry below).
+`builds.shift_leg`: the line a fair would be moved off counts only where `builds.shift_deep` says a deep book priced
+it: Novig's (counted only where tight), or an exchange's with `KALSHI["size"]` (500) contracts or more on its thinner
+side, off its feed. Else that line is passed over and the next one up is tried, as a line with no tight book was;
+none left, no leg. Rows already on a board keep their moved legs until the next pass builds them again.
+
+Checked: `python3 scripts/low_line_check.py` (new: a thin Kalshi book alone on 29.5 passes to 34.5; thin everywhere, no
+leg; a deep Kalshi book still moves its fair), `python3 scripts/builders_snapshot_check.py` (unchanged),
+`python3 scripts/scanner_main_check.py`, `python3 scripts/nba_swap_check.py`, `python3 scripts/leg_fair_check.py`,
+`scope_check.py`, `module_attr_check.py`: all PASS. Not checked: live, how many moved legs this takes off a slate.
+
 ## 2026-12-19 session (a moved leg's label names the line it was moved off)
 
 Max, 12-19, on a Kalshi Usage swap leg "Jokic 25+ PTS, from Novig 29.5" with fair -116 and a Kalshi logo: "Why does it

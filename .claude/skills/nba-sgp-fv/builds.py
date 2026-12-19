@@ -181,6 +181,21 @@ def step_down(who, stat):
 SHIFT_MIN_LINE = 1.0   # shift_leg moves no fair value onto a line under this (0.5: 1+); Max, 12-16
 
 
+def shift_deep(r, names):
+    """True where a deep book is among those that priced the line a fair would be moved off (scan.two_books' names):
+    Novig's (counted only where tight), or an exchange's with KALSHI["size"] (500) contracts or more on its thinner
+    side, off its feed. A thin exchange book alone moves no fair (Max, 12-19: "Add it."; Jokic 25+ points took 54% off
+    a thin Kalshi 30+ book that sat inside 5c for a moment, while Kalshi's 30+ was about 31%). The line is passed over
+    and the next one up is tried, as a line with no tight book is."""
+    names = list(names or [])
+    if "novig" in names:
+        return True
+    for name, _bid, _ask, size in scan.feed_books("nba", r.get("who")):
+        if name in names and size is not None and size >= scan.KALSHI["size"]:
+            return True
+    return False
+
+
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
     """NBA: neither milestone beside the main line has a tight book of its own
     (Max, 11-18: use Novig for help on the main line). The nearer milestone
@@ -204,7 +219,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         src = po = None
         for r in sorted((r for r in nv_rows if r["line"] > k["line"]), key=lambda r: r["line"]):
             got = scan.two_books(r, None, None, a.max_spread, a.kalshi_spread, kname="-", sport="nba")   # kname "-": no book of the board's own here, both feeds read
-            if got:
+            if got and shift_deep(r, scan.LAST.get("names")):
                 src, po, wide, by = r, got[0], got[2], scan.books_of(got[3])
                 break
         if src is None:

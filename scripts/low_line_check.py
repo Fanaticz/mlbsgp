@@ -30,7 +30,12 @@ def ok(cond, what):
 # Novig's threes ladder: 1.5 tight at 0.40, 2.5 tight at 0.15; nothing on 0.5. Every line two_books reads is tight.
 nv_rows = [{"line": 1.5, "fo": 0.40, "bid": 0.38, "ask": 0.42, "spread": 0.04, "volume": 100, "ids": {"over": "nv15"}},
            {"line": 2.5, "fo": 0.15, "bid": 0.13, "ask": 0.17, "spread": 0.04, "volume": 100, "ids": {"over": "nv25"}}]
-scan.two_books = lambda r, *x, **k: (r["fo"], 1 - r["fo"] - 0.01, 0.04, "novig") if r else None
+def _nv_books(r, *x, **k):
+    scan.LAST["names"] = ["novig"] if r else None
+    return (r["fo"], 1 - r["fo"] - 0.01, 0.04, "novig") if r else None
+
+
+scan.two_books = _nv_books
 A = types.SimpleNamespace(max_spread=0.06, kalshi_spread=0.06, lo=0.05, hi=0.95)
 
 
@@ -46,6 +51,29 @@ L = builds.shift_leg("tpm", [kal(0.5)], nv_rows, A, {"name": "X"}, main, {0.5})
 ok(L is None, "a 0.5 line (1+ threes) with no book of its own: no leg, not Novig 1.5's fair")
 L = builds.shift_leg("tpm", [kal(0.5), kal(1.5)], nv_rows[1:], A, {"name": "X"}, nv_rows[1], {0.5, 1.5})
 ok(L is not None and L["line"] == 1.5 and L.get("from") == 2.5, "a 1.5 line (2+) still moved off Novig's 2.5, as before")
+
+# 12-19 (Max, "Add it."): a moved fair only off a line a deep book priced. Jokic 25+ points took 54% off a thin Kalshi
+# 30+ book alone (Kalshi's 30+ was about 31%).
+_two, _feed = scan.two_books, scan.feed_books
+pts = [{"line": x, "fo": f, "bid": 0.1, "ask": 0.9, "spread": 0.8, "volume": 1, "ids": {"over": f"nv{x}"},
+        "who": ("Nikola Jokic", "pts", x)} for x, f in ((29.5, 0.54), (34.5, 0.20))]
+
+
+def _kal_books(r, *x, **k):
+    scan.LAST["names"] = ["kalshi"] if r else None
+    return (r["fo"], 1 - r["fo"] - 0.01, 0.03, "kalshi") if r else None
+
+
+scan.two_books = _kal_books
+scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 40 if who[2] == 29.5 else 900)]
+L = builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5})
+ok(L is not None and L.get("from") == 34.5, "a thin Kalshi book alone on 29.5 moves no fair: the next line up, priced off a deep one, is taken")
+scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 40)]
+ok(builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5}) is None, "thin books on every line above: no leg")
+scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 900)]
+L = builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5})
+ok(L is not None and L.get("from") == 29.5, "a deep Kalshi book on 29.5 still moves its fair, as before")
+scan.two_books, scan.feed_books = _two, _feed
 
 moved = {"stat": "tpm", "side": "over", "line": 1.5, "p": 0.40, "fair": 150, "width": 0.04, "id": "KX3PT-1.5",
          "text": "2+ threes", "from": 2.5}
