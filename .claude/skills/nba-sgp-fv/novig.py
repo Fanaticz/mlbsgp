@@ -349,6 +349,21 @@ def live_where(outcome_ids):
     return out
 
 
+def live_some(outcome_ids):
+    """{outcome id: (its market as now, the outcome's place in it)} for those of these outcomes the feed holds now, a
+    leg at a time ({} with no feed). live_where is all or nothing: one leg of a slip off the feed sent every leg of it
+    to the catalog's top (12-19 audit). A caller reads the catalog only for the ids not in the answer."""
+    out = {}
+    for oid in outcome_ids:
+        try:
+            got = live_where([oid])
+        except Exception:  # noqa: BLE001  the feed not read: the catalog
+            got = None
+        if got and oid in got:
+            out[oid] = got[oid]
+    return out
+
+
 def _live_curve(m, it, live):
     """An NBA game total's or team total's market off the feed with its game's main line (curve_mark: read off its
     siblings on the feed), or None for any other market."""
