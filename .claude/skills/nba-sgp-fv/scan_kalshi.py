@@ -1146,6 +1146,18 @@ def shard_args(ap):
 # with no note yet goes to the key that made the most of its combos (the combo cache says whose key made each).
 # The owner's key is "". KALSHI_GAME_LOCK=0 shares every pass out by speed again.
 GAME_LOCK = os.environ.get("KALSHI_GAME_LOCK", "1") != "0"
+# KALSHI_UNLOCK_UNTIL (a time, ISO) with KALSHI_UNLOCK_SPORTS (nfl): a pass of those sports that starts before then
+# shares its games out by the keys' speeds, as if no key held them; the split it makes is noted (game_keys_note), so
+# the passes after keep each game on its new key (Max, 12-19: "For this run, split up the nfl slate to the other
+# keys": the whole NFL weekend sat on Jimmy's and Johnny's keys, the only two with combos left on 12-17).
+def unlocked(league):
+    import datetime
+    try:
+        t = datetime.datetime.fromisoformat(os.environ.get("KALSHI_UNLOCK_UNTIL", "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    sports = {x.strip() for x in os.environ.get("KALSHI_UNLOCK_SPORTS", "nfl").split(",") if x.strip()}
+    return time.time() < t and sport_of(league) in sports
 
 
 def _game_key_file():
@@ -1261,7 +1273,9 @@ def shard_take(a, cands, boards):
         if len(full) == n:
             full = set()
         spread = bool(full) and all(v.get("shared") for v in lists.values())
-        held = game_keys() if len(part_of) == n else {}
+        held = game_keys() if len(part_of) == n and not unlocked(str(getattr(a, "league", "") or "")) else {}
+        if not held and len(part_of) == n and unlocked(str(getattr(a, "league", "") or "")):
+            print("split: unlocked (KALSHI_UNLOCK_UNTIL): every game shared out by speed", file=sys.stderr, flush=True)
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             k = part_of.get(held.get(g.split("|", 1)[-1]))
             if k and k not in full and g in of[k]:

@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-19 session (a one-time unlock: the NFL weekend split over every Kalshi key)
+
+Max, 12-19: "For this run, split up the nfl slate to the other keys. But I'm not sure why those 2 keys would have the
+whole nfl weekend to begin with".
+
+- Why the two keys had it: on 12-17 Jimmy's and Johnny's were the only pooled keys with new combos left for the week,
+  so they made every NFL game's combos, and the game lock (`scan_kalshi.game_keys`, 12-12) gives a game with no note to
+  the key that made most of its combos, and keeps it there. Johnny's nine games at 100 tokens an RFQ took ~30 min a pass.
+- `scan_kalshi.unlocked`, `KALSHI_UNLOCK_UNTIL` (a time, ISO) and `KALSHI_UNLOCK_SPORTS` (nfl): a pass of those sports
+  that starts before then splits its games by the keys' speeds as if no key held them (`shard_take`'s `held` empty).
+  The split is noted as before (`game_keys_note`), so the passes after keep each game on its new key. Each game stays
+  on one key. A key out of new combos (room 0) still takes no game. Unset or past: no change.
+
+**Checked:** `python3 scripts/kalshi_shard_check.py` (new: twelve games locked on two keys of five; the unlock past,
+every game on its key; ahead on an NFL pass, every slip once over all five keys, a game on one key; an NBA pass keeps
+the lock), `python3 scripts/scanner_main_check.py`, `node scripts/kalshi_group_e2e.js`, `python3 scripts/scope_check.py`,
+`python3 scripts/module_attr_check.py`.
+
+**Not checked:** the live pass (the variable set on Railway for the next NFL pass).
+
 ## 2026-12-19 session (reverted: Kalshi's known slips on every key)
 
 Max, 12-19: "The combos we have already made should ALWAYS ASK from the original key. I've made this rule over and over".

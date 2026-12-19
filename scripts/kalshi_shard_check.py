@@ -68,16 +68,18 @@ def slate_part(i, n, token, d, mode, q):
         q.put((i, ("failed",)))
 
 
-def full_part(i, n, token, d, full, shared, q):
+def full_part(i, n, token, d, full, shared, q, env=None):
     """A part of a pass where the keys in `full` have made their week's new combos (room 0, 12-17). The slate is part
     1's (shared): every even slip of a game is marked known. shared False: as a part that built its own slate."""
     os.environ["NBA_DATA_DIR"] = d
+    os.environ.update(env or {})
     import scan_kalshi as K
     K.ACCOUNT = f"acct{i:02d}"
     ap = argparse.ArgumentParser()
     K.shard_args(ap)
     a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
     a.new_max = 0 if i in full else 300
+    a.league = os.environ.get("SHARD_CHECK_LEAGUE", "nba")
     K.SLATE["shared"] = shared
     cands = slate()
     for c in cands:
@@ -87,15 +89,19 @@ def full_part(i, n, token, d, full, shared, q):
     q.put((i, [(c["player"], bool(c[K.KNOWN])) for c in keep], sum(len(cs) for _, cs in bds)))
 
 
-def run_full(n, full, shared=True, speeds=None):
+def run_full(n, full, shared=True, speeds=None, lock=None, env=None):
+    # lock: {game code: part}, each game held by that part's key from an earlier pass (kalshi_game_key.json)
     d = tempfile.mkdtemp(prefix="kfull-")
     import json, time
     for i, rate in (speeds or {}).items():
         with open(os.path.join(d, f"kalshi_speed.acct{i:02d}.json"), "w") as h:
             json.dump({"rate": rate, "at": time.time()}, h)
+    if lock:
+        with open(os.path.join(d, "kalshi_game_key.json"), "w") as h:
+            json.dump({g: [f"acct{k:02d}", time.time()] for g, k in lock.items()}, h)
     q, ps, token = mp.Queue(), [], os.urandom(6).hex()
     for i in range(1, n + 1):
-        p = mp.Process(target=full_part, args=(i, n, token, d, full, shared, q))
+        p = mp.Process(target=full_part, args=(i, n, token, d, full, shared, q, env))
         p.start(); ps.append(p)
     out = [q.get(timeout=60) for _ in ps]
     for p in ps:
@@ -250,6 +256,24 @@ if __name__ == "__main__":
     r = run_full(3, set())
     got = sorted(p for v in r.values() for p, _ in v[0])
     ok(got == every_slip and all(v[0] for v in r.values()), "no key out: as before")
+
+    # every game locked on two slow keys (12-19: the NFL weekend on Jimmy's and Johnny's keys). KALSHI_UNLOCK_UNTIL
+    # ahead, on an NFL pass: the games shared out by speed over every key, every slip once; an NBA pass stays locked
+    import datetime as _dt
+    lock = {f"26DEC04G{g:02d}": 1 if g % 2 else 2 for g in range(12)}
+    game_of = lambda p: f"26DEC04G{int(p.split('-')[0][1:]):02d}"   # noqa: E731
+    speeds = {1: 0.2, 2: 0.5, 3: 1.0, 4: 1.0, 5: 1.0}
+    soon = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=1)).isoformat()
+    gone = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=1)).isoformat()
+    on_keys = lambda r: {i for i, v in r.items() if v[0]}   # noqa: E731
+    r = run_full(5, set(), speeds=speeds, lock=lock, env={"SHARD_CHECK_LEAGUE": "nfl", "KALSHI_UNLOCK_UNTIL": gone})
+    ok(on_keys(r) == {1, 2} and all(lock[game_of(p)] == i for i, v in r.items() for p, _ in v[0]), "the unlock past: every game on its locked key")
+    r = run_full(5, set(), speeds=speeds, lock=lock, env={"SHARD_CHECK_LEAGUE": "nfl", "KALSHI_UNLOCK_UNTIL": soon})
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip and on_keys(r) == {1, 2, 3, 4, 5}, f"unlocked NFL pass: every slip once, on every key ({[len(r[i][0]) for i in sorted(r)]})")
+    ok(all(len({i for i, v in r.items() for p, _ in v[0] if game_of(p) == g}) == 1 for g in lock), "each game still on one key")
+    r = run_full(5, set(), speeds=speeds, lock=lock, env={"SHARD_CHECK_LEAGUE": "nba", "KALSHI_UNLOCK_UNTIL": soon})
+    ok(on_keys(r) == {1, 2}, "unlocked for NFL only: an NBA pass keeps the lock")
 
     # the slate built once, by part 1, and read by the others (shard_slate, Max 12-6: "Don't rebuild the slate")
     for mode in ("ok", "exit", "fail"):
