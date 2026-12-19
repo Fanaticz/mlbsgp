@@ -91,6 +91,7 @@ class Run:
         self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: a group past the feed's watch cap)
         self.unread = set()   # the sports of either whose read failed, not a fast run's feed alone (the done line's "novig_unread")
         self.held = set()   # the legs not priced for it: each keeps its last read (once)
+        self.read_s = 0.0   # seconds spent reading Novig's props and lines (the feed's files, or its catalog over the network): the done line's
         self.study = {}   # key: study()'s answer, the leg's fair at each depth (leg_fv.json "study": the depth study only)
         self.books = {}   # key: book_list's answer, each leg's books as read (leg_fv.json "books": the Live FVs page)
 
@@ -103,6 +104,7 @@ class Run:
     def market_list(self, sport, stats):
         """Novig's open pregame markets of these stats in the sport's league ([] where they could not be read)."""
         if sport not in self.markets:
+            t = time.time()
             try:
                 self.markets[sport] = novig.fetch(LEAGUE[sport], tuple(sorted(stats)))
             except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: its props keep their last read (price_prop)
@@ -111,6 +113,7 @@ class Run:
                 self.off.add(sport)
                 if LIVE_ONLY_WHY not in str(e):
                     self.unread.add(sport)
+            self.read_s += time.time() - t
         return self.markets[sport]
 
     def ladder(self, sport, player, stats):
@@ -136,6 +139,7 @@ class Run:
         if got and oid in got:
             return got[oid]
         if sport not in self.outcomes:
+            t = time.time()
             try:
                 self.outcomes[sport] = scan.open_outcomes(sport)
             except (SystemExit, Exception) as e:  # noqa: BLE001
@@ -144,6 +148,7 @@ class Run:
                 self.lines_off.add(sport)
                 if LIVE_ONLY_WHY not in str(e):
                     self.unread.add(sport)
+            self.read_s += time.time() - t
         return self.outcomes[sport].get(oid)
 
 
@@ -197,7 +202,7 @@ def study(books, counted):
             for b in cs:
                 bid, ask, size = b[1], b[2], (b[3] if len(b) > 3 else None)
                 if i < len(depth.STUDY):
-                    ba, aa = getattr(bid, "alt", None), getattr(ask, "alt", None)
+                    ba, aa = depth.alt_of(bid), depth.alt_of(ask)
                     if not ba or not aa:
                         return None
                     pb, pa, z = ba[i][0], aa[i][0], min(ba[i][1], aa[i][1])
@@ -449,7 +454,8 @@ def once(a):
     done = {"type": "done", "legs": len(legs), "priced": len(out) - kept, "kept": kept, "props": n["props"], "lines": n["lines"],
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors,
-            "top": top, "novig_unread": sorted(run.unread)}
+            "top": top, "novig_unread": sorted(run.unread),
+            "read_s": round(run.read_s, 2)}   # (of "seconds": reading Novig's props and lines; the rest is pricing)
     print(json.dumps(done), flush=True)
     return done
 

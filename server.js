@@ -1056,7 +1056,8 @@ function nvLegRefreshState() {
   return { on: true, every: LEG_REFRESH_MS / 1000, fast: process.env.LEG_FAST !== '0' ? LEG_FAST_MS / 1000 : null, running: !!NV_LEGLIVE.proc, at: NV_LEGLIVE.at || null,
            last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
                        errors: (L.errors || []).slice(0, 3), code: L.code,
-                       top: Number(L.top) || 0, novig_unread: Array.isArray(L.novig_unread) ? L.novig_unread : [] } : null };
+                       top: Number(L.top) || 0, novig_unread: Array.isArray(L.novig_unread) ? L.novig_unread : [],
+                       read_s: L.read_s == null ? null : Number(L.read_s) } : null };
 }
 // The Live FVs tab (public/live_fv.html; Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, one line
 // a leg and side, with its fair now (the minute refresh's read, else the boards' newest), the fair its newest pass gave

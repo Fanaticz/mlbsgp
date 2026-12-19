@@ -18,6 +18,7 @@ bids, Polymarket's bids and its offers as No bids at 1 - the price). LEG_DEPTH_U
 
 No import here but os: the feeds (kalshi_live.py, poly_live.py, novig_live.py) and the scanners all load it.
 """
+import functools
 import os
 
 FILL = 1000.0   # dollars walked on a side (LEG_DEPTH_USD)
@@ -179,8 +180,31 @@ def alts(bids):
 
 
 def alt_inv(alt):
-    """A side's alts turned round: the other side's price is 1 less each, the contracts the same."""
+    """A side's alts turned round: the other side's price is 1 less each, the contracts the same. One not worked out
+    yet (alt_later) stays so."""
+    if callable(alt):
+        return functools.partial(_inv_later, alt)
     return None if not alt else tuple((round(1 - p, 4), q) for p, q in alt)
+
+
+def _inv_later(alt):
+    return alt_inv(alt())
+
+
+def alt_later(bids):
+    """alts(bids), worked out only when asked for (alt_of). Novig's readers price every market of a league and the
+    study wants the few thousand legs on the boards: worked out for all of them at once, the minute's leg refresh
+    went from under 8 s to over 9 and the 5-second runs stopped (12-19). None with no levels."""
+    return functools.partial(alts, bids) if bids else None
+
+
+def alt_of(px):
+    """A price's alts, worked out now where they were put off (alt_later), or None."""
+    a = getattr(px, "alt", None)
+    try:
+        return a() if callable(a) else a
+    except Exception:  # noqa: BLE001  the study only
+        return None
 
 
 def with_alt(px, alt):
@@ -221,7 +245,7 @@ def row(q):
     """[bid, ask, size, top bid, top ask, dollars] of a (Px bid, Px ask, size), for a feed's file (plain numbers).
     dollars: the thinner side's, the whole book within reach (side_usd; None where not known)."""
     # (last: the depth study's alts of the bid and the ask, [[price, contracts] x STUDY] each, or None)
-    ba, aa = getattr(q[0], "alt", None), getattr(q[1], "alt", None)
+    ba, aa = alt_of(q[0]), alt_of(q[1])
     return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1]), usd(q[0]), [list(map(list, ba)), list(map(list, aa))] if ba and aa else None]
 
 

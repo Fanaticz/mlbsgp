@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-19 session (the depth study slowed the leg refresh: its Novig walks put off)
+
+Found right after the depth study went out: the minute's leg refresh took 9.3 to 9.5 s a run on the server. A run of
+8 s or more stops the 5-second fast runs (`server.js nvLegFastTick`, `LEG_FAST_MAX_S`), and none ran: a leg's live
+fair was up to a minute old where it had been seconds. The study worked out three more walks a side for every Novig
+market a run reads, where it keeps a few thousand legs. Now they are put off (`depth.alt_later`, `alt_of`; `alt_inv`
+passes one through) and worked out in `leg_refresh.study` for a leg it keeps (`novig.deep`, `scan.two_way`). The
+feeds' own rows are as they were. The refresh's summary also says how long its Novig reads took (`read_s`, in the
+Scanner state's `last`), so a slow run can be told apart: reading, or pricing.
+
+Not known: whether the study was the whole cause. The run's length before it went out was not measured (the last
+reading kept, 2.1 s, was a fast run's). Timed here, the extra walks cost about 13 microseconds a side, which does not
+add up to 7 seconds. If runs stay over 8 s after this, `read_s` says where.
+
+Checked: `leg_refresh_check.py`, `depth_check.py`, `feed_lines_check.py`, `leg_fair_check.py`, `novig_live_check.py`,
+`novig_held_check.py`, `kalshi_live_check.py`, `poly_live_check.py`, `line_curve_check.py`,
+`builders_snapshot_check.py`, `scanner_main_check.py`, `leg_refresh_log_check.js`, `live_fv_check.js`,
+`leg_refresh_e2e.js`: all pass. Not checked: the run's length on the server (read after the deploy).
+
 ## 2026-12-19 session (the depth study: each leg's fair at the top, $250, $500 and $1,000, kept)
 
 Max, 12-19, looking at Sanders 33+ attempts on Live FVs beside Novig's order book: "Do you think the walk is to much?

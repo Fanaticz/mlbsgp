@@ -1627,7 +1627,7 @@ def two_way(m):
     if w0 and w1:
         us = depth.book_usd(o[0].get("usd"), o[1].get("usd"))   # (the whole book's dollars: the play rating's, not priced off)
         b0, b1 = depth.Px(round(w0[0], 4), b0, us), depth.Px(round(w1[0], 4), b1, us)
-        b0.alt, b1.alt = depth.alts(o[0].get("levels")), depth.alts(o[1].get("levels"))   # (the depth study's; nothing priced off them)
+        b0.alt, b1.alt = depth.alt_later(o[0].get("levels")), depth.alt_later(o[1].get("levels"))   # (the depth study's, worked out only for a leg it keeps; nothing priced off them)
         qty = round(min(w0[1], w1[1]), 2)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
