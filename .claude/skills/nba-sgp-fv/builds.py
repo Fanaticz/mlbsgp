@@ -1122,10 +1122,24 @@ NBA_SHAPE_DROP = {
                # the best +5.5%). The one place a shape with a +3% play is off.
                "fav_cover+fav_tt_over": 566, "fav_ml+fav_tt_over": 195, "fav_1h_win+fav_tt_over": 114,
                "dog_1q_cover+dog_cover": 203, "dog_1q_win+dog_cover": 130, "dog_1q_win+dog_ml": 48,
-               "dog_1h_cover+under": 213, "fav_1q_cover+over": 130, "fav_1h_win+fav_ml": 55},
+               "dog_1h_cover+under": 213, "fav_1q_cover+over": 130, "fav_1h_win+fav_ml": 55,
                # (The 1Q total Over with a team total Over, 1q_over+fav_tt_over and 1q_over+dog_tt_over, was off for an
                # hour on 12-16, Max: "And the q1 total + team total Over", and put back the same evening, "Whatever you
                # think is best": 23 of 223 and 19 of 225 at +3% at some reading in the 30 days, 12 and 6 at +8%.)
+               # 12-19 (Max: "We [ran] out of scans. See what we can cut for next week", then "Whatever you think is
+               # best"), the 30 days to 12-18 ([shapes] in the log): Kalshi's Under side of the game lines. None at +8%
+               # at any reading in the 30 days (4,059 slips):
+               "fav_1q_win+1h_under": 121, "fav_1h_win+dog_tt_under": 151, "dog_ml+fav_tt_under": 229,
+               "fav_1h_cover+over": 326, "dog_1q_cover+dog_tt_over": 249, "dog_1q_win+1q_under": 118,
+               "dog_1q_win+dog_tt_over": 133, "dog_1h_cover+dog_tt_over": 420, "dog_1h_cover+fav_tt_under": 410,
+               "dog_1h_win+1h_under": 112, "dog_1h_win+under": 154, "1q_under+dog_1h_win": 105,
+               "1q_under+dog_tt_under": 314, "1q_under+fav_tt_under": 328, "dog_1h_cover+1h_under": 307,
+               "1h_under+under": 582,
+               # and under 1% of their slips at +8% (5,518 slips, 28 at +8%; the 64 shapes left had 554):
+               "dog_cover+fav_tt_under": 705, "1h_under+fav_tt_under": 497, "fav_1h_cover+dog_tt_under": 409,
+               "1h_under+dog_cover": 331, "1q_under+dog_cover": 308, "dog_1h_cover+dog_cover": 535,
+               "1h_under+dog_tt_under": 484, "dog_cover+dog_tt_over": 722, "fav_1q_cover+dog_tt_under": 254,
+               "1q_under+1h_under": 361, "dog_tt_under+under": 696, "fav_ml+dog_tt_under": 216, "1q_under+dog_ml": 101},
     "polymarket": {"1h_over+over": 60, "dog_tt_over+over": 87, "dog_tt_under+under": 94},
     "prophetx": {"1h_under+under": 335, "dog_1h_ml+dog_cover": 54, "dog_cover+under": 102, "fav_cover+over": 105},
 }

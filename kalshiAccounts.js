@@ -44,6 +44,12 @@ function create(opts) {
     ? { kid: String(o.alt.keyId).trim(), pem: String(o.alt.pem).trim() } : null;
   const alt = altKey ? Object.freeze({ id: 'spouse', name: String(o.alt.name || 'P2').replace(/[^\w .'-]/g, '').trim().slice(0, 40) || 'P2', owner: false, alt: true }) : null;
   const isAlt = acct => !!alt && !!acct && acct.id === alt.id;
+  // Both of the owner's keys in the scans' pool until a set time (Max, 12-19, the group's keys out of the week's new
+  // combos: "let's turn my [key] and my p2 scanners on for today"): KALSHI_POOL_UNTIL on the server, a time (ISO). Until
+  // then the owner's key is pooled whatever his switch says, and the second account's key (alt) is in the Kalshi pool
+  // too. After it, both are as before: the owner's by his switch, the second account's never.
+  const poolUntil = Number(o.poolUntil) || 0;
+  const poolDay = () => Date.now() < poolUntil;
 
   // ---- the vault: a member's Kalshi key, encrypted ----
   function seal(obj) {
@@ -210,6 +216,7 @@ function create(opts) {
   // member's in the pool whose key reads.
   function pool(ownerKeyed, book) {
     const out = ownerKeyed ? [owner] : [];
+    if (alt && poolDay() && book !== 'polymarket') out.push(alt);   // (KALSHI_POOL_UNTIL; it has no Polymarket key)
     for (const m of S.members) if (m.pool && !!open(m.key) && (book !== 'polymarket' || !!open(m.poly))) out.push(pub(m));
     return out;
   }
@@ -218,7 +225,7 @@ function create(opts) {
   // on the owner's key. Kept with the members.
   // Off unless turned on (Max, 12-6: "Keep owner (me) off scans"). Kept as `ownerScans`: the `ownerPool: true` saved
   // before then was the old default, not a choice, so it is not read.
-  const ownerPool = () => S.ownerScans === true;
+  const ownerPool = () => S.ownerScans === true || poolDay();
   function setOwnerPool(v) { S.ownerScans = !!v; delete S.ownerPool; save(); }
   // The pool's key with the most of its week left, or null. room: what it must have left (Auto-scan's margin).
   function pick(counts, cap, ownerKeyed, room, book) {
@@ -236,7 +243,7 @@ function create(opts) {
   const pickAll = (counts, cap, ownerKeyed, room, book) => pool(ownerKeyed, book).map(a => ({ a, left: cap - ((counts || {})[a.id] || 0) }))
     .filter(x => x.left >= (room || 0)).sort((x, y) => y.left - x.left || (x.a.id < y.a.id ? -1 : 1)).map(x => x.a);
 
-  return { enabled, vaultWhy, owner, alt, ownerPool, setOwnerPool, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
+  return { enabled, vaultWhy, owner, alt, ownerPool, setOwnerPool, poolUntil, poolDay, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
            env, pool, pick, nameOf, byId: id => pub(byId(id)), count: () => S.members.length, ID_RE, _state: () => S };
 }
 

@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-19 session (Kalshi out of new combos: the dead Under-side game lines off; both owner keys pooled today)
+
+(Max, 12-19: "We [ran] out of scans. See what we can cut for next week", then "Kalshi", then "Whatever you think is
+best. And let's turn my [key] and my p2 scanners on for today.")
+
+Where Kalshi's new combos went, 12-12 to 12-19 (737 `[kalshi] pass` lines in the log, `limits.combos.made`): NBA All
+30,248 (69%), NFL All 7,374 (17%), Polymarket's slips asked on Kalshi 3,940 (9%), NHL, CBB, CFB and soccer 1,610 (4%). The game
+lines are about 55% of an NBA pass's queue (the `queue:` lines), so that is where the cut is.
+
+- **29 more NBA game-line shapes off on Kalshi** (`builds.NBA_SHAPE_DROP["kalshi"]`, 37 to 66), read off the 30 days to
+  12-18 in the log (`[shapes]`, `scanDb.shapeStats`), the shapes already off left out: 64 live shapes, 22,377 slips,
+  554 at +8% at some reading. Off: the 16 with none at +8% (4,059 slips; e.g. 1H Under + Under 582, 1Q Under + either
+  team total Under, the dog's 1H cover with either team total, Fav 1H cover + Over 326, Dog ML + Fav TT Under), and the
+  13 under 1% at +8% (5,518 slips, 28 at +8%; e.g. Dog cover + Fav TT Under 705, Dog cover + Dog TT Over 722, Dog TT
+  Under + Under 696, 1Q Under + 1H Under). That is 43% of the live game-line slips for 5% of their +8% plays. Nearly all
+  are the Under side; the Over side stays (1Q Over + 1H Over 18% at +8%, Fav TT Over + Dog TT Over 6.3%, 1Q Over + Fav
+  cover 6.2%). Every other book, and every player build, is as it was. No build is taken out whole.
+- **Both of the owner's Kalshi keys in the scans' pool until a set time**: `KALSHI_POOL_UNTIL` (a time, ISO). Until
+  then `kalshiAccounts.js ownerPool()` is on whatever the Group page's switch says, and `pool()` adds the second account
+  (the Wife button's key, `alt`, id `spouse`) to the Kalshi pool (never Polymarket's: it has no Polymarket key). A pass
+  on it runs with her key and `KALSHI_ACCOUNT=spouse`, so its new combos are kept in `kalshi_created.spouse.json` and
+  count against her own week. After the time both are as before: the owner's by his switch, the second account's never
+  in the pool (Max, 12-6: "I don't want to ever scan with it", until today's ask). The server logs it at boot. Set on
+  Railway to 2026-12-20T06:00:00Z (midnight in Chicago).
+
+**Checked:** `node scripts/kalshi_pool_day_check.js` (new: kalshiAccounts.js alone; before and after the time, unset,
+the pick, P2's count), `kalshi_owner_pool_check`, `kalshi_wife_check`, `kalshi_wife_header_check`, `kalshi_group_check`,
+`kalshi_group_e2e`, `builders_snapshot_check` (Kalshi nbagame 59 slips to 57, two gone, both cut shapes, nothing new
+and no other board moved; `--update` run), `nba_q1_check`, `feed_lines_check`, `scanner_main_check`, `scope_check`,
+`py_compile`: pass. `rules_check` fails on the same ProphetX NHL line as on main.
+**Not checked:** a live pass on P2's key (that Kalshi takes her key for quotes as it does for her bets). The cut's
+savings are counted in slips, not in combos made; the log's `made` sums past five keys' 5,000 a week, which this
+session did not explain. The 30 days hold passes from before the 12-15 and 12-16 cuts.
+
 ## 2026-12-18 session (the owner's unit back to $250)
 
 (Max, 12-18: "Change my unity back to $250")

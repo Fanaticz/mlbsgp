@@ -84,7 +84,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   `KALSHI_ASK_USD` (500; $100 until 12-11): the dollars every Kalshi request for quote on a pass, ↻ and Fetch PM asks for.
 - `KALSHI_VAULT_KEY` turns on the Kalshi group.
 - `KALSHI_WIFE_KEY_ID` / `KALSHI_WIFE_PRIVATE_KEY` turn on the Wife button: the owner's Kalshi Bet on a second account.
-  That key only ever places bets; it never scans or prices.
+  That key only places bets, except while `KALSHI_POOL_UNTIL` (a time, ISO) is ahead: until then it and the owner's own
+  key are in the Kalshi scans' pool (`kalshiAccounts.js poolDay`; Max, 12-19: "turn my [key] and my p2 scanners on for today").
 - `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`, `PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` turn on those books.
   `POLY_COMBO_CAP` (3,000) is Polymarket's weekly allowance of new combos, from Monday 00:00 UTC.
   `POLY_API_REBATE` (a share, e.g. 0.7): counts Polymarket's API taker rebate in a combo's price. Unset, it is not
@@ -205,7 +206,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | Two-player bets (the Usage swap's two cards) on the cards: each on its own way round (`utils/fmt.js dirFits`, `legSig`), a position matched to a slip of its legs on any book (`best.html posHit`), Kalshi's title in words (`server.js nvKposWords`), a bet no board has a row of priced off its build's slip (`nvTwinRow`), the cards' fair values (`nvPosFair`, `nvPosOut`) | `node scripts/swap_bets_check.js`, `node scripts/pair_card_check.js` (a pair both ways round on one card, the book tabs), `node scripts/compare_file_bet_check.js`, `node scripts/kalshi_file_bet_check.js`, `node scripts/open_bets_live_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |
-| The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
+| The owner's Kalshi key in or out of the scans' pool, `KALSHI_POOL_UNTIL` | `node scripts/kalshi_owner_pool_check.js`, `node scripts/kalshi_pool_day_check.js` |
 | The wide scan (`.claude/skills/nba-sgp-fv/wide.py`) | `python3 scripts/wide_scan_check.py` |
 | The promo finder (`.claude/skills/novig-promo/promo.py`; `server.js nvNovigSlips`, `/api/nba/novig-slips`) | `python3 scripts/novig_promo_check.py`, `node scripts/live_fv_check.js` |
 | The Live FVs tab (`server.js nvLiveFv`, `/api/nba/live-fv`, `public/live_fv.html`; `leg_fv.json` "books": `leg_refresh.book_list`) | `node scripts/live_fv_check.js`, `python3 scripts/leg_refresh_check.py` |

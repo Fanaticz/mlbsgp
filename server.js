@@ -2610,8 +2610,12 @@ const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname
   ownerPolyKeyId: process.env.POLYMARKET_KEY_ID || '', ownerPolyKeyed: !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY),
   // The owner's second Kalshi account (Max, 12-6: "a button that says Wife at the top ... Just Kalshi. I don't want to
   // ever scan with it"): only /api/nba/kalshi-bet uses its key, when the owner's press names it (X-Kalshi-As).
-  alt: { keyId: process.env.KALSHI_WIFE_KEY_ID, pem: process.env.KALSHI_WIFE_PRIVATE_KEY, name: process.env.KALSHI_WIFE_NAME } });
+  alt: { keyId: process.env.KALSHI_WIFE_KEY_ID, pem: process.env.KALSHI_WIFE_PRIVATE_KEY, name: process.env.KALSHI_WIFE_NAME },
+  // KALSHI_POOL_UNTIL (a time, e.g. 2026-12-20T06:00:00Z): until then the owner's key and the second account's are in
+  // the Kalshi scans' pool (Max, 12-19: "let's turn my [key] and my p2 scanners on for today").
+  poolUntil: Date.parse(process.env.KALSHI_POOL_UNTIL || '') || 0 });
 if (KA.alt) console.log('[kalshi] second account for the Bet button: ' + KA.alt.name);
+if (KA.poolDay()) console.log('[kalshi] group: the owner\'s key' + (KA.alt ? ' and ' + KA.alt.name + '\'s' : '') + ' in the scans\' pool until ' + new Date(KA.poolUntil).toISOString() + ' (KALSHI_POOL_UNTIL)');
 // Dollars a unit: the owner's OWNER_UNIT, every Kalshi group member's $250. The owner's was $500 from 12-17 (Max:
 // "Change my units to $500. Just mine") and is $250 again from 12-18 (Max: "Change my [unit] back to $250"); setting
 // OWNER_UNIT moves his alone. A row's qk is in units; each page multiplies it by its
