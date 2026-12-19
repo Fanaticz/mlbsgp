@@ -38,6 +38,44 @@ Not checked: production. The Kalshi and Polymarket feed files grow by one value 
 and each book update does three more walks a side; how much that costs the feeds and their readers on the server has
 not been measured. How many rows a day it keeps is an estimate (under 200,000).
 
+## 2026-12-19 session (the first-half Over with a side: a new build on Novig's college basketball board)
+
+Max, 12-19, with three wide-scan leads (1H Samford -2.5 · 1H Over 74.5, Wofford @ Samford: Novig +355, fair +303,
++12.9% EV, our r +0.01, Novig's price implied -0.27; Abilene Christian ML · 1H Over 72.5, Abilene Christian @ Stetson:
++327 against +279, +12.6%, 0.00 and -0.29; Stetson +2.5 · 1H Over 72.5, the same game, +10.2%): "Add these builds to
+Novig scan".
+
+The board didn't ask the first-half total with a side. The new build does: the first-half Over with either team's
+first-half spread, moneyline or spread. Six shapes.
+
+- `scripts/cbb_line_correlations.py`: six new shapes, `fav_1h_cover+1h_over`, `dog_1h_cover+1h_over`,
+  `fav_ml+1h_over`, `dog_ml+1h_over`, `fav_cover+1h_over`, `dog_cover+1h_over`. Measured on the 19,243 games on disk:
+  with the favourite's side r +0.057 (first-half spread), +0.040 (moneyline), +0.031 (spread); with the underdog's
+  the same, sign turned. Each is one r at every spread (the curves' z are 1.5 to 2.0, under the 3.0 a curve needs).
+  So the scanner's r (+0.01, 0.00) stands: these legs barely move together, and Novig prices them as if they fight.
+- `public/data/cbb_line_correlations.json` was rebuilt here from the games on disk (`python3
+  scripts/cbb_line_correlations.py`, no `--fetch`), so the build is live before tomorrow's data job. The file gains the
+  six shapes; every other shape, the triples and the tied-half numbers are the same to the digit.
+- `scan.py CBB_H1O`, kind `h1o`, in `cfb_candidates`: the six shapes on each game, each at the file's r (`cbb_r`).
+  Novig's CBB board only (`listed is None`): Kalshi's, Polymarket's and ProphetX's boards are as they were. Each leg is
+  the one the board's other slips take (`pick`), each spread leg on its next rungs. An underdog moneyline under
+  `CFB_MIN_DOG` (0.10) is left out, as on the board's other slips. A shape the file doesn't measure is not made.
+- Both teams' sides are asked, since the leads pay with the favourite's side (Abilene Christian ML) and with the
+  underdog's (Stetson +2.5) in one game. The first-half Under is not asked: no lead shows what Novig pays there.
+- `wide.py CBB_H1O`: the wide scan leaves these shapes out now, since the app asks them. `wide_scan_check.py` holds its
+  list to `scan.py`'s.
+- `scripts/fixtures/builders/cbb_lines.json`: the six shapes added (the values above), so the snapshot builds them.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (novig:cbb 169 slips -> 193, 24 new, 0 gone, no other board
+moved; `--update` run, the change is meant), `cbb_lines_check.py`, `wide_scan_check.py`, `scanner_main_check.py`,
+`novig_void_check.py`, `h1_ml_check.py`, `book_fv_check.py`, `rules_check.py`, `scope_check.py`,
+`module_attr_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`, `py_compile`: all pass.
+
+**Not checked:** a real Novig CBB pass with the build on (about ten more quotes a game with the spread rungs, on a
+book that answers 1 a second); a row of kind `h1o` on the pages, in the alerts and in the builds' stats (it has the
+same fields as every college row); Novig's real prices on these slips. Three quotes are not a pattern: whether Novig
+prices the first-half Over this way across games will show over a real pass.
+
 ## 2026-12-19 session (the rules check: ProphetX's NHL game-line builder by its own name)
 
 Max, 12-19: "fix the rules_check failure too". `scripts/rules_check.py` had failed since 12-14 with "prophetx nhl:
