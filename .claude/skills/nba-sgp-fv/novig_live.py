@@ -525,7 +525,7 @@ class Feed:
 
     def plan(self, cat, room):
         """Whole (league, type) groups, leagues in order, the larger groups of a league first, while they fit."""
-        groups, items, league_of, order = {}, {}, {}, {}
+        groups, items, league_of, order, left = {}, {}, {}, {}, []
         for lg in self.leagues:
             ms = cat.get(lg)
             if ms is None:   # not read this time: keep what was watched for it
@@ -551,6 +551,14 @@ class Feed:
                     room -= len(mm)
                     for m in mm:
                         items[m["marketId"]], league_of[m["marketId"]] = m, lg
+                else:
+                    left.append(f"{lg} {t} ({len(mm)})")
+        # The groups past the cap, said once each time they change: a leg of one is priced off the catalog's top, not
+        # walked to $1,000 (12-19, Sanders 33+ attempts).
+        if left != getattr(self, "left_out", None):
+            self.left_out = left
+            if left:
+                print(f"novig_live: past the {self.cap} cap, read from the catalog: {', '.join(left)}", file=sys.stderr, flush=True)
         return groups, items, league_of, order
 
     # -- requests

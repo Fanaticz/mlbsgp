@@ -92,6 +92,8 @@ def catalog(query):
     otherwise from the catalog itself (http_catalog). An NBA alt total's market
     carries its game's main line (curve_mark)."""
     got = live_catalog(query)
+    if got is None:
+        got = live_split(query)
     got = got if got is not None else http_catalog(query)
     if str(query.get("league") or "").upper() in CURVE_LEAGUES:
         curve_mark(got)
@@ -299,6 +301,30 @@ def live_catalog(query):
             continue
         out.append(_live_item(it, got))
     return out
+
+
+def live_split(query):
+    """catalog(query) with the market types the feed watches off the feed and only the rest off the catalog, or None
+    where the feed answers none of them. Why (Max, 12-19, "Passing attempts FV looks weird"): a read of a league's props
+    asks every stat its legs are on at once, and one type the feed doesn't watch (past its 8,192 cap) sent the whole
+    read to the catalog, which gives each side's top alone. Every NFL prop on Novig was then priced off the top, not
+    walked to $1,000: Shedeur Sanders 33+ attempts read Novig 43.5 / 48 with $60 behind the top, its $290 at 58 and
+    $620 at 62 not counted, and Novig weighed at 13%."""
+    q = {k: v for k, v in query.items() if k != "limit"}
+    if set(q) - {"league", "eventStatus", "marketType"} or q.get("eventStatus") != "OPEN_PREGAME" or not q.get("marketType"):
+        return None
+    lv = _live_load()
+    if not lv:
+        return None
+    types = [t for t in str(q["marketType"]).split(",") if t]
+    have = set((lv[0].get("cover") or {}).get(str(q.get("league") or "")) or ())
+    on, off = [t for t in types if t in have], [t for t in types if t not in have]
+    if not on or not off:
+        return None
+    got = live_catalog(dict(q, marketType=",".join(on)))
+    if got is None:
+        return None
+    return got + http_catalog(dict(query, marketType=",".join(off)))
 
 
 def live_where(outcome_ids):

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-19 session (Novig's props off the live feed where one stat type isn't)
+
+Max, 12-19: "Passing attempts FV looks weird" (Shedeur Sanders 33+ attempts, fair +121, 45.3%), then "Yes" to the fix.
+The fair's math was right: Kalshi 45 / 48 walked to $1,000 is 42.5 / 48.3 (88% of the weight), Novig 43.5 / 48 (13%).
+But Novig's side was the catalog's top, not walked: Live FVs showed its "At $1k" the same as its top and its size 107,
+the contracts at the top alone. Novig's own book had $290 at 58 and $620 at 62 behind the $60 at 56.5. Walked, Novig is
+about 44.2% and weighs about 40%, and the fair about 44.9% (+123).
+
+Why: a read of a league's props (`leg_refresh.Run.market_list`, every scanner's `novig.fetch`) asks every stat its legs
+are on at once, and `novig.live_catalog` answers only when the feed watches all of them. The feed watches whole
+(league, type) groups to its 8,192 cap, so one NFL type past the cap sent the whole NFL read to the catalog's tops.
+Now `novig.live_split` (called by `novig.catalog` where `live_catalog` can't answer): the types the feed covers off the
+feed, with their levels, and only the rest off the catalog. A fast leg refresh (`--live-only`) still keeps a sport at
+its last read where any type is off the feed, as before (it may not read the catalog). `novig_live.Feed.plan` now logs
+the groups left past the cap once each time they change ("novig_live: past the 8192 cap, read from the catalog: ...").
+
+Checked: a made-up feed file with PASSING_ATTEMPTS covered and INTERCEPTIONS_THROWN not: one catalog read, of
+INTERCEPTIONS_THROWN alone, the attempts market off the feed with its levels (a scratch script, not kept).
+`python3 scripts/novig_live_check.py`, `novig_cache_check.py`, `novig_gate_check.py`, `leg_refresh_check.py`,
+`depth_check.py`, `scanner_main_check.py`, `builders_snapshot_check.py`, `scope_check.py`, `module_attr_check.py`: PASS.
+Not checked: `node scripts/novig_live_server_check.js` (the container has no node_modules; it fails the same without
+this change). Not checked on the server: which NFL types are past the cap today (the new log line will say), so
+it is not confirmed that PASSING_ATTEMPTS itself is watched; if it is the type left out, its legs stay on the top.
+
 ## 2026-12-19 session (a moved fair only off a deep book)
 
 Max, 12-19: "Add it." (a moved fair borrows only from a line priced by a deep book, never a thin one alone). Jokic 25+
