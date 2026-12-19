@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-19 session (the leg refresh reads each feed's file once a run)
+
+The profile below answered it (Max, 12-19, to reading it: "Yes"; to the fix: "Whatever you think is best"). A profiled
+run of 24 s spent 10.6 s parsing the feeds' JSON, 67 times: the feeds rewrite their files about every second and the
+refresh read a whole file again at each change (`live_books._read`, `novig._live_state`). The depth study made the
+Kalshi and Polymarket files bigger (six more numbers on each of about 25,000 markets), each parse slower, so a run saw
+more rewrites and parsed more: 9 to 10 s a run, over `LEG_FAST_MAX_S`, and the 5-second runs stopped. The two fixes
+below sped up the walk, which was not the slow part.
+
+Now a run reads each feed's file once (`live_books.snap`, `SNAP`; `novig.live_snap`, `LIVE_SNAP`; set at the start of
+`leg_refresh.once`, taken off at its end). Every leg of a run is priced off one reading of the books, a few seconds old
+at most. The scanners' passes, Fetch PM and a Bet do not set it: they read at each change as before. No rule of the
+fair value changed. The devig (6.3 s of the profiled run) and Novig's name matching (about 2.5 s) are left alone.
+
+Checked: `leg_refresh_check.py` (part 14, new: a change not read under a snapshot, read by the next, read at once
+with it off, off after a run), `depth_check.py`, `feed_lines_check.py`, `leg_fair_check.py`, `novig_live_check.py`,
+`novig_held_check.py`, `novig_some_check.py`, `kalshi_live_check.py`, `poly_live_check.py`, `book_lists_check.py`,
+`requote_price_only_check.py`, `builders_snapshot_check.py`, `scanner_main_check.py`, `scope_check.py`,
+`module_attr_check.py`, `feed_wait_check.py`, `leg_refresh_log_check.js`, `live_fv_check.js`, `leg_refresh_e2e.js`,
+`novig_live_server_check.js`, `leg_fair_e2e.js`: all pass. Not checked here: the run's length on the server (read
+after the deploy).
+
 ## 2026-12-19 session (a slow leg refresh run says where its time went)
 
 After the entry below the run was still 9.4 s, 8.9 of it processor time (`cpu_s`): our own code, not the machine, and

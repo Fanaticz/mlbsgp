@@ -293,6 +293,17 @@ def _live_load():
     return _live_state()[0]
 
 
+LIVE_SNAP = False
+
+
+def live_snap(on=True):
+    """The feed's file read once and kept until this is called again (leg_refresh.once), or with on False read at
+    each change again."""
+    global LIVE_SNAP
+    LIVE_SNAP = bool(on)
+    _LIVE["stamp"] = None
+
+
 def _live_state():
     """((bids file, markets file), None) when the feed is live and fresh; else (None, why not)."""
     if os.environ.get("NOVIG_LIVE") == "0":
@@ -300,8 +311,9 @@ def _live_state():
     d = live_dir()
     bp = os.path.join(d, "novig_live.json")
     try:
-        st = os.stat(bp)
-        if _LIVE["stamp"] != (st.st_mtime_ns, st.st_size):
+        # (LIVE_SNAP: the leg refresh's run reads the file once, as live_books.SNAP; live_snap() starts the next)
+        st = None if LIVE_SNAP and _LIVE["stamp"] is not None and _LIVE["bids"] else os.stat(bp)
+        if st is not None and _LIVE["stamp"] != (st.st_mtime_ns, st.st_size):
             with open(bp) as f:
                 _LIVE["bids"] = json.load(f)
             _LIVE["stamp"] = (st.st_mtime_ns, st.st_size)

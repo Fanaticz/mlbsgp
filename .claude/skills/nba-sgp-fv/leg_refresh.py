@@ -383,6 +383,13 @@ def once(a):
     else:
         why = None
     run = Run(a.max_spread, t0 + a.budget)
+    # every feed's file read once this run (live_books.SNAP: a run that read them at each change was 9 s, 12-19)
+    try:
+        novig.live_snap()
+        if live_books is not None:
+            live_books.snap()
+    except Exception:  # noqa: BLE001  read at each change, as before
+        pass
     http_catalog = novig.http_catalog   # put back after the legs (a --loop's next run is a full one)
     if a.live_only:
         # A fast run (server.js nvLegFastTick, every few seconds): only what Novig's live feed and the exchanges'
@@ -465,6 +472,12 @@ def once(a):
             "read_s": round(run.read_s, 2),   # (of "seconds": reading Novig's props and lines; the rest is pricing)
             # the processor time of "seconds": far under it, the run waited (a file, the network, a busy machine)
             "cpu_s": round(time.process_time() - c0, 2)}
+    try:   # (the snapshot is the run's: anything else this process reads after it reads at each change again)
+        novig.live_snap(False)
+        if live_books is not None:
+            live_books.snap(False)
+    except Exception:  # noqa: BLE001
+        pass
     if prof is not None:
         prof.disable()
         done["hot"] = hot(prof)

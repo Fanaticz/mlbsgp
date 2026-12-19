@@ -54,8 +54,25 @@ def _max_age():
         return BOOK_LIVE_MAX_AGE_S
 
 
+# One read a file (the leg refresh's run, 12-19): a feed rewrites its file about every second, and a run that read it
+# again at each change parsed the Kalshi and Polymarket files 67 times, most of its 9 seconds, so the 5-second runs
+# stopped. With SNAP set a file read once is kept until snap() is called again: the run prices every leg off one
+# reading of each book, a few seconds old at most. The scanners' passes leave it off and read on as before.
+SNAP = False
+
+
+def snap(on=True):
+    """Start a new snapshot (the files are read once more, then kept), or with on False go back to reading at each change."""
+    global SNAP
+    SNAP = bool(on)
+    for c in _C.values():
+        c["stamp"] = c["sstamp"] = None
+
+
 def _read(path, c, key, skey):
     """The JSON at path, read again only when its mtime or size changed; None when it isn't there or can't be read."""
+    if SNAP and c[skey] is not None and c[key] is not None:
+        return c[key]
     try:
         st = os.stat(path)
     except OSError:

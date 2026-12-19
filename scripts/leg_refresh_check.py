@@ -466,6 +466,30 @@ ok(leg_refresh.study([("novig", bid, ask, size), ("kalshi", k2[0], k2[1], 1700)]
 ok(leg_refresh.study([("novig", bid, ask, size)], ["novig", "curve"]) is None and leg_refresh.study([("novig", bid, ask, size)], ["books", "novig"]) is None,
    "a fair that leaned on a curve or the sportsbooks' price: no study")
 
+# 14. One read of a feed's file a run (12-19: a run that read it again at each change parsed the Kalshi and Polymarket
+# files 67 times, 9 s, and the 5-second runs stopped). With a snapshot on, a change of the file is not read; the next
+# snapshot reads it; off, each change is read as before.
+print("\n14. a feed's file read once a run")
+import live_books as LB  # noqa: E402
+LB.snap(False)
+row_a = [0.40, 0.44, 900, time.time() * 1000, 0.41, 0.43, 500, None]
+feed_book("kalshi", "SNAP-T", row_a)
+first = LB.book("kalshi", "SNAP-T")
+ok(first is not None and abs(float(first[0]) - 0.40) < 1e-9, f"the book read off the feed's file ({first and float(first[0])})")
+LB.snap()
+LB.book("kalshi", "SNAP-T")
+time.sleep(0.02)
+feed_book("kalshi", "SNAP-T", [0.50, 0.54, 900, time.time() * 1000, 0.51, 0.53, 500, None])
+held = LB.book("kalshi", "SNAP-T")
+ok(held is not None and abs(float(held[0]) - 0.40) < 1e-9, "a snapshot on: the file's change is not read")
+LB.snap()
+ok(abs(float(LB.book("kalshi", "SNAP-T")[0]) - 0.50) < 1e-9, "the next snapshot reads it")
+LB.snap(False)
+time.sleep(0.02)
+feed_book("kalshi", "SNAP-T", [0.60, 0.64, 900, time.time() * 1000, 0.61, 0.63, 500, None])
+ok(abs(float(LB.book("kalshi", "SNAP-T")[0]) - 0.60) < 1e-9, "off: each change read, as before")
+ok(LB.SNAP is False and novig.LIVE_SNAP is False, "a run leaves the snapshot off behind it")
+
 import shutil  # noqa: E402
 shutil.rmtree(D, ignore_errors=True)
 print(f"\n{n} checks")
