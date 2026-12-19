@@ -527,8 +527,8 @@ def deep(row, over, under):
     if not y or not n:
         return row
     row["top_bid"], row["top_ask"] = row["bid"], row["ask"]
-    row["bid"] = depth.Px(round(y[0], 4), row["top_bid"])
-    row["ask"] = depth.Px(round(1 - n[0], 4), row["top_ask"])
+    row["bid"] = depth.with_alt(depth.Px(round(y[0], 4), row["top_bid"]), depth.alts(over))   # (alts: the depth study's)
+    row["ask"] = depth.with_alt(depth.Px(round(1 - n[0], 4), row["top_ask"]), depth.alt_inv(depth.alts(under)))
     row["qty"] = round(min(y[1], n[1]), 2)
     return row
 

@@ -134,6 +134,8 @@ def book(src, mid):
         if len(q) >= 6 and q[4] is not None and q[5] is not None:   # each side walked to $1,000, with its top (depth.py)
             # (q[6]: the dollars on its thinner side, the whole book: for the play rating, depth.side_usd)
             bid, ask = depth.Px(bid, float(q[4]), float(q[6]) if len(q) >= 7 and q[6] is not None else None), depth.Px(ask, float(q[5]))
+            if len(q) >= 8 and q[7]:   # (the depth study's: each side at depth.STUDY's dollars; nothing priced off it)
+                bid.alt, ask.alt = tuple(map(tuple, q[7][0])), tuple(map(tuple, q[7][1]))
     except (TypeError, ValueError):
         return None
     return bid, ask, size

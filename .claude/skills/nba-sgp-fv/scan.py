@@ -1627,6 +1627,7 @@ def two_way(m):
     if w0 and w1:
         us = depth.book_usd(o[0].get("usd"), o[1].get("usd"))   # (the whole book's dollars: the play rating's, not priced off)
         b0, b1 = depth.Px(round(w0[0], 4), b0, us), depth.Px(round(w1[0], 4), b1, us)
+        b0.alt, b1.alt = depth.alts(o[0].get("levels")), depth.alts(o[1].get("levels"))   # (the depth study's; nothing priced off them)
         qty = round(min(w0[1], w1[1]), 2)
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
@@ -2027,7 +2028,11 @@ def nv_side(t, i):
     """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask, what is
     bid on its thinner side), the ask being 1 - the other side's bid. None without t."""
     # (the ask keeps the other side's top, turned round: the 5c rule reads the top of the book, depth.width)
-    return ("novig", t["bids"][i], depth.Px(1 - float(t["bids"][1 - i]), 1 - depth.top(t["bids"][1 - i])), t.get("qty")) if t else None
+    if not t:
+        return None
+    ask = depth.Px(1 - float(t["bids"][1 - i]), 1 - depth.top(t["bids"][1 - i]))
+    ask.alt = depth.alt_inv(getattr(t["bids"][1 - i], "alt", None))   # (the depth study's)
+    return ("novig", t["bids"][i], ask, t.get("qty"))
 
 
 def nfl_slate(a, game):

@@ -155,13 +155,41 @@ class Px(float):
     5c rule: Max, "if Novig is within 5c it should be in the fair") is still read off the top of the book, where the
     market is quoted (width()); the fair value and its weight are off the walked prices. Arithmetic on a Px is a plain
     float, and so is a Px through JSON: the feeds write the top beside it (live_books.book makes it again)."""
-    __slots__ = ("top", "usd")
+    __slots__ = ("top", "usd", "alt")
 
     def __new__(cls, v, top=None, usd=None):
         x = float.__new__(cls, v)
         x.top = float(v) if top is None else float(top)
         x.usd = usd   # a bid's only: the dollars on the book's thinner side, the whole of it (side_usd), for the play rating
+        x.alt = None  # the depth study's only (alts): this side walked to each of STUDY, nothing is priced off it
         return x
+
+
+# The depth study (Max, 12-19: "Do you think the walk is to much? Just looking at the top", then "Sure" to keeping a
+# record): each side also walked to these dollars (0: the top of the book and the contracts at it), kept beside the
+# price a leg is really priced at so the fair at each depth can be set against the close and the result later
+# (leg_refresh.study, scanDb's depth_study). Nothing is priced off them.
+STUDY = (0.0, 250.0, 500.0)
+
+
+def alts(bids):
+    """((price, contracts) of one side's bids walked to each of STUDY), or None with no bid."""
+    out = tuple(walk(bids, d) for d in STUDY)
+    return None if any(w is None for w in out) else tuple((round(w[0], 4), round(w[1], 2)) for w in out)
+
+
+def alt_inv(alt):
+    """A side's alts turned round: the other side's price is 1 less each, the contracts the same."""
+    return None if not alt else tuple((round(1 - p, 4), q) for p, q in alt)
+
+
+def with_alt(px, alt):
+    """px (a Px) carrying alt; returns it."""
+    try:
+        px.alt = alt
+    except AttributeError:
+        pass
+    return px
 
 
 def top(x):
@@ -184,13 +212,17 @@ def two_sided(yes_bids, no_bids, usd=None):
     yt, nt = walk(yes_bids, 0), walk(no_bids, 0)
     bid = Px(round(y[0], 4), yt[0], book_usd(side_usd(yes_bids), side_usd(no_bids))) if y else Px(0.0)
     ask = Px(round(1 - n[0], 4), round(1 - nt[0], 4)) if n else Px(1.0)
+    if y and n:   # (the depth study's: each side at STUDY's dollars)
+        bid.alt, ask.alt = alts(yes_bids), alt_inv(alts(no_bids))
     return bid, ask, (min(y[1], n[1]) if y and n else None)
 
 
 def row(q):
     """[bid, ask, size, top bid, top ask, dollars] of a (Px bid, Px ask, size), for a feed's file (plain numbers).
     dollars: the thinner side's, the whole book within reach (side_usd; None where not known)."""
-    return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1]), usd(q[0])]
+    # (last: the depth study's alts of the bid and the ask, [[price, contracts] x STUDY] each, or None)
+    ba, aa = getattr(q[0], "alt", None), getattr(q[1], "alt", None)
+    return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1]), usd(q[0]), [list(map(list, ba)), list(map(list, aa))] if ba and aa else None]
 
 
 def poly(md, dust):
@@ -212,4 +244,5 @@ def poly(md, dust):
 
 def flip(bid, ask):
     """(bid, ask) of the other side of a market (its No from its Yes), each keeping its top turned round too."""
-    return Px(round(1 - float(ask), 4), 1 - top(ask), usd(bid)), Px(round(1 - float(bid), 4), 1 - top(bid))
+    return (with_alt(Px(round(1 - float(ask), 4), 1 - top(ask), usd(bid)), alt_inv(getattr(ask, "alt", None))),
+            with_alt(Px(round(1 - float(bid), 4), 1 - top(bid)), alt_inv(getattr(bid, "alt", None))))
