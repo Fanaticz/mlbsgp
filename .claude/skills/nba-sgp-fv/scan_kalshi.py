@@ -1146,14 +1146,6 @@ def shard_args(ap):
 # with no note yet goes to the key that made the most of its combos (the combo cache says whose key made each).
 # The owner's key is "". KALSHI_GAME_LOCK=0 shares every pass out by speed again.
 GAME_LOCK = os.environ.get("KALSHI_GAME_LOCK", "1") != "0"
-# A game's slips whose combo is already made may be asked on any pooled key, not only its own (12-19). The lock keeps
-# a game's NEW combos on one key; asking a combo that exists costs no key its week's combos (any key can ask any
-# combo: the owner's Bet buys the pooled keys' combos every day). Before, the NFL games all sat on the two keys that
-# made their combos (Jimmy's six, Johnny's nine) while the other five keys were done in 30 s; on the night of 12-18
-# Kalshi raised Johnny's RFQ to 100 tokens and his share took 32 minutes, and the next was stopped unfinished, which
-# held every other Kalshi pass behind it (Max, 12-19: "I feel like Kalshi is going slow"). KALSHI_SPREAD_KNOWN=0:
-# only a key out of new combos takes another key's known slips, as on 12-17.
-SPREAD_KNOWN = os.environ.get("KALSHI_SPREAD_KNOWN", "1") != "0"
 
 
 def _game_key_file():
@@ -1268,7 +1260,7 @@ def shard_take(a, cands, boards):
         full = {k for k, v in lists.items() if v.get("room") == 0}
         if len(full) == n:
             full = set()
-        spread = (bool(full) or SPREAD_KNOWN) and all(v.get("shared") for v in lists.values())
+        spread = bool(full) and all(v.get("shared") for v in lists.values())
         held = game_keys() if len(part_of) == n else {}
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             k = part_of.get(held.get(g.split("|", 1)[-1]))
@@ -1286,9 +1278,8 @@ def shard_take(a, cands, boards):
             game_keys_note({g.split("|", 1)[-1]: acct_of[k] for g, k in owner.items()})
         if spread:
             # The known slips, a player's at once (his slips stay seconds apart, on one key), the biggest first: each
-            # stays on its game's key unless another key would be done with it sooner at its own speed: any key in the
-            # pass (SPREAD_KNOWN), else only the keys out of new combos (with every key able to make combos, the split
-            # is then as before).
+            # stays on its game's key unless a key out of new combos would be done with it sooner at its own speed.
+            # Only onto those keys: with every key able to make combos, the split is as before.
             groups = {}
             for c in cands:
                 if c.get(KNOWN):
@@ -1299,18 +1290,15 @@ def shard_take(a, cands, boards):
                 if not k0:
                     continue
                 cnt = len(cs)
-                to = [k - 1 for k in range(1, n + 1) if k != k0] if SPREAD_KNOWN else [k - 1 for k in sorted(full)]
-                if not to:
-                    continue
-                j = min(to, key=lambda x: ((load[x] + cnt) / speed[x], x))
+                j = min((k - 1 for k in sorted(full)), key=lambda x: ((load[x] + cnt) / speed[x], x))
                 if (load[j] + cnt) / speed[j] < load[k0 - 1] / speed[k0 - 1]:   # (the group is already in load[k0 - 1])
                     load[k0 - 1] -= cnt
                     load[j] += cnt
                     for c in cs:
                         moved[id(c)] = j + 1
-            if moved and any(v == i for v in moved.values()):
+            if moved and i in full:
                 print(f"split: {sum(1 for v in moved.values() if v == i)} known slips to this key"
-                      + (" (out of new combos this week)" if i in full else " (another key's games, already made)"), file=sys.stderr, flush=True)
+                      + " (out of new combos this week)", file=sys.stderr, flush=True)
             if moved:
                 keep = [c for c in cands if moved.get(id(c), owner.get(shard_game(c))) == i]
                 ids = {id(c) for c in keep}
