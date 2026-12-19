@@ -284,6 +284,24 @@ function frameWatch(nudge){
   }
 }
 document.querySelectorAll('.page > iframe').forEach(function(f){ f.addEventListener('load', function(){ f._loadAt = Date.now(); }); });
+/* This page is the server's own now (Max, 12-19: "Sometimes when I load app, the old format shows up. It's hidden
+   somewhere"): a phone kept copies of it, one an address, and restored a days-old one when the saved app came back.
+   The server sends it no-store with a stamp of its bytes (data-v, server.js appPage). When the page is shown it asks
+   the stamp now; another one, and it is loaded again, once a stamp, never while a box is being typed in. Only this
+   page's own changes move the stamp, not a board's. (A copy from before today has no check: the boards do it for
+   it, utils/fmt.js appFresh.) */
+function appFresh(){
+  var have = document.documentElement.getAttribute('data-v');
+  if(!have || document.hidden || typing() || !window.fetch) return;
+  fetch('/api/app-version', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+    if(!j || !j.v || j.v === have || typing()) return;
+    if(sessionStorage.getItem('appFreshTried') === j.v) return;
+    sessionStorage.setItem('appFreshTried', j.v);
+    window.location.reload();
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) appFresh(); });
+window.addEventListener('pageshow', appFresh);
 var frameWatchSoon = function(){ setTimeout(function(){ frameWatch(true); }, 50); setTimeout(function(){ frameWatch(false); }, 3000); };
 document.addEventListener('visibilitychange', function(){ if(!document.hidden) frameWatchSoon(); });
 window.addEventListener('pageshow', frameWatchSoon);

@@ -267,6 +267,7 @@ node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
 node scripts/card_head_ev_check.js   # ALL CARD HEAD EV CHECKS PASS
 node scripts/page_top_check.js
 node scripts/frame_blank_check.js   # ALL FRAME BLANK CHECKS PASS
+node scripts/app_fresh_check.js     # ALL APP FRESH CHECKS PASS (the tab bar page no-store and stamped; an old copy loaded again)
 node scripts/price_link_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across

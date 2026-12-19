@@ -13,6 +13,34 @@ app.set('trust proxy', 1);
 
 app.use(compression());
 app.use(express.json({ limit: '25mb' }));
+// The tab bar page (public/index.html) is never kept by a phone (Max, 12-19, a screenshot of the Polymarket tab inside
+// the tab bar of before 12-16, words along the top and no logos at the foot: "Sometimes when I load app, the old format
+// shows up. It's hidden somewhere"). `no-cache` below makes a normal load ask again, but a phone bringing the saved app
+// back after closing it restores its last address (/?sport=polyscan ...) from its own copy without asking, and it had one
+// copy an address, some of them days old. So this page goes out `no-store`, and carries a stamp of its own bytes
+// (data-v on <html>); /api/app-version says the stamp now. The page asks when it is shown, and each board in it asks
+// for its tab bar (utils/fmt.js appFresh): a tab bar with another stamp, or with none (a copy from before today), is
+// loaded again, once.
+const APP_PAGE = path.join(__dirname, 'public', 'index.html');
+let APP_PAGE_AT = null;   // { mtime, v, html }
+function appPage() {
+  const fsx = require('fs'), st = fsx.statSync(APP_PAGE);
+  if (!APP_PAGE_AT || APP_PAGE_AT.mtime !== st.mtimeMs) {
+    const raw = fsx.readFileSync(APP_PAGE, 'utf8');
+    const v = require('crypto').createHash('sha256').update(raw).digest('hex').slice(0, 12);
+    APP_PAGE_AT = { mtime: st.mtimeMs, v, html: raw.replace('<html lang="en">', `<html lang="en" data-v="${v}">`) };
+  }
+  return APP_PAGE_AT;
+}
+app.get(['/', '/index.html'], (req, res, next) => {
+  let p; try { p = appPage(); } catch (_) { return next(); }
+  res.set('Cache-Control', 'no-store');
+  res.type('html').send(p.html);
+});
+app.get('/api/app-version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try { res.json({ v: appPage().v }); } catch (_) { res.json({ v: null }); }
+});
 app.use(express.static(path.join(__dirname, 'public'), {
   /* Default per-file cache window. Keeps the big public/data/*.json
      aggregates (~30 MB) cacheable for an hour — they only change on

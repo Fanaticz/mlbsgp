@@ -16,6 +16,23 @@ const frameShown = () => {
 // once, where the book tabs waited for their next 4-second turn).
 const onShown = fn => { let was = frameShown(); setInterval(() => { const s = frameShown(); if (s && !was) fn(); was = s; }, 250); };
 
+// The tab bar around this page is today's (Max, 12-19: "Sometimes when I load app, the old format shows up. It's hidden
+// somewhere"): a phone bringing the saved app back restored index.html from a copy it had kept, days old, around
+// today's boards. The server stamps that page (data-v, server.js appPage) and today's checks itself (its own appFresh).
+// A copy from before has no check, so each board asks for it: a tab bar with no stamp, or another, is loaded again
+// from the server. Once a stamp (kept on the tab bar's sessionStorage), so a page that can't be made right is left alone.
+const appFresh = () => {
+  let top;
+  try { top = window.parent; if (top === window || !top.document || typeof top.appFresh === "function") return; } catch (_) { return; }
+  fetch("/api/app-version", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.v || top.document.documentElement.getAttribute("data-v") === j.v) return;
+    if (top.sessionStorage.getItem("appFreshTried") === j.v) return;
+    top.sessionStorage.setItem("appFreshTried", j.v);
+    top.location.reload();
+  }).catch(() => {});
+};
+appFresh();
+
 // A percent with its sign: "+4.5%".
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 // Dollars, to the cent, with commas.

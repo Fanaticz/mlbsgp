@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-19 session (the old tab bar coming back on a phone)
+
+(Max, 12-19, a screenshot of the Polymarket tab inside the tab bar of before 12-16, words along the top and no logos
+at the foot: "Sometimes when I load app, the old format shows up. It's hidden somewhere".)
+
+The board in the screenshot is today's (More and Rescan 10 on one row, 12-17); the tab bar round it, `index.html`, is
+from before 12-15 (the bell still in the row). The page was sent `no-cache`, so a normal load asked the server again.
+But the saved app brought back after the phone closed it restores its last address from the phone's own copy without
+asking, and the address carries the tab (`/?sport=polyscan`, `/?sport=kalshiscan` ...), so the phone held one copy
+a tab, each as old as the last time that address was really loaded. That is the read of it; it was not seen on a phone.
+- `server.js appPage`, `GET /` and `/index.html`: the tab bar page goes out `no-store` (a phone keeps no copy), with a
+  stamp of its bytes on `<html data-v>`. `GET /api/app-version` says the stamp now. The boards and the scripts stay
+  `no-cache`, as before.
+- `public/index.html appFresh`: when the page is shown (a load, the app back at the front) it asks the stamp; another
+  one and it loads itself again. Once a stamp, never while a box is being typed in. Only a change to `index.html`
+  moves the stamp, so a deploy of a board does not reload the app.
+- `public/utils/fmt.js appFresh`: the copies already on the phone have no check, so each board asks for its tab bar:
+  one with no stamp, or another, is loaded again from the server, once. This is what clears the old copies: the first
+  time each comes back it is swapped for today's, on its tab.
+- `scripts/app_fresh_check.js` (new), `CLAUDE.md`, `TESTING.md`.
+
+**Checked:** `node scripts/app_fresh_check.js` (the real `server.js`, Chromium at iPhone 13 size: the headers and the
+stamp; a stand-in old tab bar round today's Polymarket board is replaced once and stays on its tab; one that stays old
+is tried once, no loop; today's page is left alone on the same stamp and loaded again once on a new one),
+`node scripts/page_top_check.js`, `node scripts/frame_blank_check.js`, `node scripts/flag_carry_check.js`,
+`node scripts/push_alerts_check.js`.
+**Not checked:** an iPhone. That the saved app restores from its own copy is not proven, and whether its reload of an
+old copy always asks the server is not either; if an old bar still shows after this, it will flash and be replaced, or
+I have the cause wrong.
+
 ## 2026-12-19 session (a Polymarket NFL Bet stopped on `scan.noted`)
 
 (Max, 12-18 night: Bet $151 on Polymarket, Anthony Richardson 28+ attempts + TEN 1H ML, answered "AttributeError:
