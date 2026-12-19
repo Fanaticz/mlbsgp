@@ -183,7 +183,9 @@ FROZEN = {
         'nflall': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI')],
         'nflline': [('K.nflline_candidates', 'PX_NFL')],
         'nfltri': [('K.nfltri_candidates', 'PX_NFL_TRI')],
-        'nhl': [('K.nhl_candidates', 'PX_NHL_MATES'), ('scan.nhl_game_candidates', 'PX_NHL_GAMES')],
+        # (its game lines are its own builder since 12-14, scan_prophetx.px_nhl_game_candidates: ProphetX's own lines
+        # through builds.nhl_game_pairs; the check still watched scan.nhl_game_candidates, which it no longer calls)
+        'nhl': [('K.nhl_candidates', 'PX_NHL_MATES'), ('X.px_nhl_game_candidates', 'PX_NHL_GAMES')],
         # (new 12-8, no value before the move: what its main hands the builder, its rule options at rules.py's values)
         'soccer': [('X.soccer_candidates', 'PX_SOCCER')],
     },
@@ -276,7 +278,7 @@ def child(book, extra):
         patch_k(K)
         X.candidates = rec("X.candidates", empty)
         X.soccer_candidates = rec("X.soccer_candidates", empty)
-        scan.nhl_game_candidates = rec("scan.nhl_game_candidates", lambda: [])
+        X.px_nhl_game_candidates = rec("X.px_nhl_game_candidates", lambda: [])
         for lg in FROZEN["prophetx"]:
             res[lg] = run(X, ["--league", lg, "--dry"])
     else:

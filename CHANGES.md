@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-19 session (the rules check: ProphetX's NHL game-line builder by its own name)
+
+Max, 12-19: "fix the rules_check failure too". `scripts/rules_check.py` had failed since 12-14 with "prophetx nhl:
+builders ['K.nhl_candidates'], were ['K.nhl_candidates', 'scan.nhl_game_candidates']". On 12-14 ProphetX's NHL game
+lines moved to its own builder (`scan_prophetx.px_nhl_game_candidates`, ProphetX's own lines through
+`builds.nhl_game_pairs`), and the check still watched `scan.nhl_game_candidates`, which ProphetX no longer calls. The
+check now watches `X.px_nhl_game_candidates`. The rule options ProphetX hands it are the ones the check held
+(`PX_NHL_GAMES`), unchanged. No scanner changed.
+
+Checked: `python3 scripts/rules_check.py` ("ALL RULES CHECKS PASS"). Not checked: nothing else is touched.
+
 ## 2026-12-19 session (the fair value audit: every book walked, every fallback said)
 
 Max, 12-19: "Audit the fair-value pipeline ... for silent fallbacks: places where a leg's fair is priced by a different
@@ -86,7 +97,7 @@ market, the feed being "live" sooner); `leg_fair_check.py` (its Kalshi call stub
 check in `CLAUDE.md`'s table (`scanner_main_check.py` and `builders_snapshot_check.py` among them,
 `py_compile`, `nba_builds.py --check`) and the node checks for the areas touched (the leg refresh, Live FVs, leg fair, the Kalshi group,
 Compare, alerts, book prices): all pass but `rules_check.py`, which fails the same way on the commit before this
-("prophetx nhl: builders"), not from this work.
+("prophetx nhl: builders"), not from this work (fixed in the entry above).
 
 Not checked: anything live. Novig's websocket (the boards' markets first, the early "live", the kept bucket, the late
 answer), Kalshi's REST order book (its fields are from Kalshi's docs; an answer not understood falls back to the listed
