@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-19 session (a moved leg's label names the line it was moved off)
+
+Max, 12-19, on a Kalshi Usage swap leg "Jokic 25+ PTS, from Novig 29.5" with fair -116 and a Kalshi logo: "Why does it
+say Kalshi next to it". The label read as Novig's price; the logo was right (the books that priced the line above, here
+Kalshi's alone). `public/utils/slipview.js legList`: a leg with `from` (builds.shift_leg) now says "fair moved from 30+",
+the milestone it was read off, on every tab; the logos after the fair name its books. The pass's `src` is unchanged.
+
+Found, not fixed: the moved fair was wrong at its source. Max's screenshots at 10:00 CT: Kalshi Jokic 25+ 1.73x / 2.01x
+(about 54%), 30+ 2.89x / 1.38x (about 31%, 7c wide). The leg took 54% as 30+'s fair off Kalshi's book alone. Most
+likely a thin Kalshi 30+ book that sat inside the 5c rule for a moment at the scan (a thin book may price a line alone
+where Novig's is wide, held only inside Novig's wide bid and ask). Not confirmed: the feed's book at that moment is not
+kept. A change to builds.shift_leg (take the line above as the leg where the board lists it) was written and checked, then
+left out: off a bad read it would have built the leg straight off it.
+
+Checked: the label's text for 29.5, 0.5 and a non-number `from` (node, off the line itself); `node scripts/fv_books_check.js`,
+`node scripts/play_grade_check.js` PASS. Not checked: the page on a phone.
+
 ## 2026-12-19 session (a one-time unlock: the NFL weekend split over every Kalshi key)
 
 Max, 12-19: "For this run, split up the nfl slate to the other keys. But I'm not sure why those 2 keys would have the

@@ -161,7 +161,9 @@ function legList(legs, o) {
   const rows = [...(legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => {
     // (a leg's "Pinnacle +144, Novig's book says +158" line is not drawn since 12-9: Max, "Don't care about that.
     // Just put FV and pinny logo". The logos after the fair value say where it came from.)
-    const how = L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "";
+    // A leg moved off another line (builds.shift_leg): the milestone it was read off, "30+". The logos after the fair
+    // are that line's books (Max, 12-19: "from Novig 29.5" beside a Kalshi logo read as Novig's price; it was Kalshi's).
+    const how = L.from != null ? `fair moved from ${Number.isFinite(Number(L.from)) ? Math.round(Number(L.from) + 0.5) + "+" : esc(String(L.from))}` : "";
     const bk = window.legBooks ? window.legBooks(L, { bare: true }) : "";
     return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span>${legTrend(L)}</div>`;
   }).join("");
