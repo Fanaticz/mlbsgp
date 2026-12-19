@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-19 session (Kalshi's NFL pass on all seven keys, not two)
+
+Max, 12-19: "I feel like Kalshi is going slow".
+
+- Why (Railway log, `[kalshi] pass` lines): every Kalshi NFL pass ran on two keys. The game lock (12-12,
+  `scan_kalshi.game_keys`) keeps each game on the key that made its combos, and those were Jimmy's (six games) and
+  Johnny's (nine), so the other five pooled keys, the owner's (Advanced, 303 tokens a second) among them, got no game
+  and were done in 30 s. Overnight Kalshi raised Johnny's RFQ cost from 10 to 100 tokens: his share took 1,944 s at
+  03:09 UTC, and the 05:47 pass was stopped with his share unfinished (2,554 slips). The 12-17 spread of known slips
+  only moved them onto a key out of new combos, and none was. While the NFL pass ran, no other Kalshi pass did: the
+  NBA board's last pass was at 12:40 UTC.
+- `scan_kalshi.shard_take`: the slips whose combo is already made (`_known`, part 1's slate) now go to whichever
+  pooled key would be done with them soonest at its own speed, a player's slips together, not only to a key out of
+  new combos. A game's new combos still are made on its locked key, so no key's week of combos is spent on another's
+  games, and the lock itself is unchanged. Any key can ask any combo (the owner's Bet buys the pooled keys' combos).
+  `KALSHI_SPREAD_KNOWN=0` puts it back as on 12-17. The split line in the pass's stderr now says which.
+- Polymarket's passes split the same way, but its slates mark no slip known, so nothing changes there.
+
+**Checked:** `python3 scripts/kalshi_shard_check.py` (new: twelve games locked on two slow keys of five, none out of
+combos: every slip asked once, every new slip on its game's key, the three idle keys each take known slips, the pass
+half as long, a player's slips on one key; `KALSHI_SPREAD_KNOWN=0` as before), `python3 scripts/scanner_main_check.py`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `node scripts/kalshi_owner_pool_check.js`,
+`node scripts/kalshi_pool_day_check.js`, `python3 scripts/scope_check.py`, `python3 scripts/module_attr_check.py`.
+
+**Not checked:** a live pass. Kalshi may quote a key differently on a combo another key made (makers have quoted the
+pooled keys above the owner's Bet key before, 12-13); the next NFL pass's lines will show each key's share and time.
+
 ## 2026-12-19 session (the old tab bar coming back on a phone)
 
 (Max, 12-19, a screenshot of the Polymarket tab inside the tab bar of before 12-16, words along the top and no logos
