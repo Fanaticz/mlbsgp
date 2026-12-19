@@ -69,6 +69,35 @@ def _near(rows):
     return [x for x in rows if x[0] >= floor]
 
 
+def _rows(bids):
+    """One side's bids as [(price, contracts)] best first, a price given more than once added up; None with none."""
+    lv = {}
+    for p, q in bids or ():
+        try:
+            p, q = float(p), float(q)
+        except (TypeError, ValueError):
+            continue
+        if 0 < p < 1 and q > 0:
+            lv[p] = lv.get(p, 0.0) + q
+    return sorted(lv.items(), reverse=True) if lv else None
+
+
+def _take(rows, near, usd):
+    """walk() of a side already sorted (rows) and cut to its reach (near)."""
+    if usd <= 0:
+        return rows[0]
+    got_usd = got_px = got_q = 0.0
+    for p, q in near:
+        per = 1 - p                      # a taker's stake a contract
+        take = min(q, (usd - got_usd) / per)
+        got_usd += take * per
+        got_px += take * per * p
+        got_q += take
+        if got_usd >= usd - 1e-9:
+            break
+    return (got_px / got_usd if got_usd > 0 else near[0][0]), got_q
+
+
 def walk(bids, usd=None):
     """(price, contracts) of one side's resting bids walked best (highest) first until `usd` dollars of a taker's
     stake on the other side (contracts x (1 - price)) is filled: the bids' prices averaged by those dollars, and the
@@ -77,47 +106,32 @@ def walk(bids, usd=None):
     reach() (15c) of the best are walked: a side with less than `usd` in that range is all of it, and its contracts
     are what is in that range (so a thin book stays thin to book_util.depth_fair, held inside Novig's bid and ask)."""
     usd = fill() if usd is None else usd
-    lv = {}
-    for p, q in bids or ():
-        try:
-            p, q = float(p), float(q)
-        except (TypeError, ValueError):
-            continue
-        if 0 < p < 1 and q > 0:
-            lv[p] = lv.get(p, 0.0) + q
-    if not lv:
+    rows = _rows(bids)
+    if not rows:
         return None
-    rows = sorted(lv.items(), reverse=True)
-    if usd <= 0:
-        return rows[0]
-    rows = _near(rows)
-    got_usd = got_px = got_q = 0.0
-    for p, q in rows:
-        per = 1 - p                      # a taker's stake a contract
-        take = min(q, (usd - got_usd) / per)
-        got_usd += take * per
-        got_px += take * per * p
-        got_q += take
-        if got_usd >= usd - 1e-9:
-            break
-    return (got_px / got_usd if got_usd > 0 else rows[0][0]), got_q
+    return rows[0] if usd <= 0 else _take(rows, _near(rows), usd)
+
+
+def _side(bids, usd):
+    """One side read once (12-19: the depth study's three more walks a side, each sorting the book again, were two
+    thirds of a feed's and the refresh's work on a book): (its walk to `usd`, its top, its whole dollars within
+    reach, its walks to each of STUDY), or None with no bid. Each the same number walk(), side_usd() and alts() give."""
+    rows = _rows(bids)
+    if not rows:
+        return None
+    near = _near(rows)
+    return (_take(rows, near, usd), rows[0], round(sum(q * (1 - p) for p, q in near), 2),
+            tuple((round(w[0], 4), round(w[1], 2)) for w in (_take(rows, near, d) for d in STUDY)))
 
 
 def side_usd(bids):
     """The dollars a taker could stake against one side's resting bids, every level within reach() (15c) of the best,
     with no $1,000 stop: contracts x (1 - price), summed. For the play rating's liquidity line only (Max, 12-18: "Count
     deeper, the whole thing"); nothing is priced off it. None with no bid."""
-    lv = {}
-    for p, q in bids or ():
-        try:
-            p, q = float(p), float(q)
-        except (TypeError, ValueError):
-            continue
-        if 0 < p < 1 and q > 0:
-            lv[p] = lv.get(p, 0.0) + q
-    if not lv:
+    rows = _rows(bids)
+    if not rows:
         return None
-    return round(sum(q * (1 - p) for p, q in _near(sorted(lv.items(), reverse=True))), 2)
+    return round(sum(q * (1 - p) for p, q in _near(rows)), 2)
 
 
 def book_usd(a, b):
@@ -175,8 +189,11 @@ STUDY = (0.0, 250.0, 500.0)
 
 def alts(bids):
     """((price, contracts) of one side's bids walked to each of STUDY), or None with no bid."""
-    out = tuple(walk(bids, d) for d in STUDY)
-    return None if any(w is None for w in out) else tuple((round(w[0], 4), round(w[1], 2)) for w in out)
+    rows = _rows(bids)
+    if not rows:
+        return None
+    near = _near(rows)
+    return tuple((round(w[0], 4), round(w[1], 2)) for w in (_take(rows, near, d) for d in STUDY))
 
 
 def alt_inv(alt):
@@ -232,13 +249,13 @@ def two_sided(yes_bids, no_bids, usd=None):
     price, the Yes ask 1 less the No bids' price, size the fewer contracts of the two walks. 0.0 / 1.0 where a side
     is empty, size then None (the shape every feed and scanner reads a book in). bid and ask are Px: each carries the
     best price on its side as .top."""
-    y, n = walk(yes_bids, usd), walk(no_bids, usd)
-    yt, nt = walk(yes_bids, 0), walk(no_bids, 0)
-    bid = Px(round(y[0], 4), yt[0], book_usd(side_usd(yes_bids), side_usd(no_bids))) if y else Px(0.0)
-    ask = Px(round(1 - n[0], 4), round(1 - nt[0], 4)) if n else Px(1.0)
+    usd = fill() if usd is None else usd
+    y, n = _side(yes_bids, usd), _side(no_bids, usd)
+    bid = Px(round(y[0][0], 4), y[1][0], book_usd(y[2], n[2] if n else None)) if y else Px(0.0)
+    ask = Px(round(1 - n[0][0], 4), round(1 - n[1][0], 4)) if n else Px(1.0)
     if y and n:   # (the depth study's: each side at STUDY's dollars)
-        bid.alt, ask.alt = alts(yes_bids), alt_inv(alts(no_bids))
-    return bid, ask, (min(y[1], n[1]) if y and n else None)
+        bid.alt, ask.alt = y[3], alt_inv(n[3])
+    return bid, ask, (min(y[0][1], n[0][1]) if y and n else None)
 
 
 def row(q):

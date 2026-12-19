@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-19 session (a book's side read once: the walk, its top, its dollars and the study's walks)
+
+After the entry below went out the run was still 8.85 s, 0.74 of it reading Novig (`read_s`): the pricing, not the
+reads, and not Novig's study walks. So the fast runs were still off. `depth.two_sided` sorted each side of a book
+twelve times (the walk, the top, the whole dollars, the study's three, each from the raw orders): 39 microseconds a
+book with the study, 20 before it. Now each side is read once (`depth._rows`, `_take`, `_side`) and all of them come
+off that: 15.5 microseconds, under what it was before the study. `walk`, `side_usd` and `alts` give the same numbers
+(20,000 made-up books through the pushed `depth.py` and this one, `two_sided` at three depths, `row`: no difference).
+The feeds (`kalshi_live`, `poly_live`) work out every book this way, so they do less too.
+The refresh's summary also carries `cpu_s`, the run's processor time: far under `seconds`, the run was waiting
+(a busy machine while the scans run), not working.
+
+Not known still: why a run is 8 to 9 s. The walk alone does not add up to it here. If a run stays over 8 s,
+`cpu_s` beside `seconds` says whether it is our code or the machine. Note that one slow minute's run stops the fast
+runs until a minute's run is quick again (`server.js nvLegFastTick`): left as it is.
+
+Checked: the comparison above; `leg_refresh_check.py`, `depth_check.py`, `feed_lines_check.py`, `leg_fair_check.py`,
+`novig_live_check.py`, `novig_held_check.py`, `novig_some_check.py`, `kalshi_live_check.py`, `kalshi_top_check.py`,
+`poly_live_check.py`, `poly_left_out_check.py`, `book_lists_check.py`, `line_curve_check.py`,
+`builders_snapshot_check.py` (no difference), `scanner_main_check.py`, `scope_check.py`, `module_attr_check.py`,
+`leg_refresh_log_check.js`, `live_fv_check.js`, `leg_refresh_e2e.js`, `depth_study_check.js`, `fv_books_check.js`,
+`play_grade_check.js`: all pass. Not checked: the run's length on the server (read after the deploy).
+
 ## 2026-12-19 session (the depth study slowed the leg refresh: its Novig walks put off)
 
 Found right after the depth study went out: the minute's leg refresh took 9.3 to 9.5 s a run on the server. A run of

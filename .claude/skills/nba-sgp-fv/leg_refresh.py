@@ -366,6 +366,7 @@ def write_whole(path, obj):
 
 def once(a):
     t0 = time.time()
+    c0 = time.process_time()
     d = novig.live_dir()
     try:
         with open(os.path.join(d, WATCH)) as f:
@@ -455,7 +456,9 @@ def once(a):
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors,
             "top": top, "novig_unread": sorted(run.unread),
-            "read_s": round(run.read_s, 2)}   # (of "seconds": reading Novig's props and lines; the rest is pricing)
+            "read_s": round(run.read_s, 2),   # (of "seconds": reading Novig's props and lines; the rest is pricing)
+            # the processor time of "seconds": far under it, the run waited (a file, the network, a busy machine)
+            "cpu_s": round(time.process_time() - c0, 2)}
     print(json.dumps(done), flush=True)
     return done
 
