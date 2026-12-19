@@ -147,7 +147,8 @@ nyk = [(1 - a, usd / a) for a, usd in ((.475, 1440), (.485, 9), (.49, 364), (.50
 was = [(1 - a, usd / a) for a, usd in ((.54, 3479), (.545, 133), (.55, 300), (.56, 784), (.575, .67), (.99, 4882))]
 ok(near(depth.side_usd(nyk), 3133, 1) and near(depth.side_usd(was), 4696.67, 1), f"an order far from the top is not liquidity ({depth.side_usd(nyk)}, {depth.side_usd(was)})")
 ok(depth.usd(depth.two_sided(nyk, was)[0]) == depth.side_usd(nyk) and depth.usd(depth.flip(*depth.two_sided(nyk, was)[:2])[0]) == depth.side_usd(nyk), "a book's bid carries its thinner side's dollars, the other way round too")
-ok(len(r) == 6 and near(r[3], 0.62) and near(r[4], 0.655) and r[0] < 0.62 and r[1] > 0.655, f"Kalshi's feed: walked bid and ask, and the top beside them ({r})")
+# (the 7th: the depth study's walks of each side at the top, $250 and $500, 12-19; the top's is the top)
+ok(len(r) == 7 and near(r[6][0][0][0], 0.62) and near(r[6][1][0][0], 0.655) and r[6][0][0][0] >= r[6][0][1][0] >= r[6][0][2][0] >= r[0] and r[6][1][0][0] <= r[6][1][1][0] <= r[6][1][2][0] <= r[1] and near(r[3], 0.62) and near(r[4], 0.655) and r[0] < 0.62 and r[1] > 0.655, f"Kalshi's feed: walked bid and ask, and the top beside them ({r})")
 os.environ["BOOK_LIVE"] = "1"
 os.environ["NOVIG_LIVE_DIR"] = d
 import time  # noqa: E402

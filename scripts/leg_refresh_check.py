@@ -441,6 +441,31 @@ fv4, out4 = run()
 d4 = json.loads(out4[-1])
 ok(fv4["legs"] == {} and d4["legs"] == 0 and d4["errors"] and "watch" in d4["errors"][0], f"no watch file: nothing priced, the reason said ({d4['errors']})")
 
+# 13. The depth study (12-19): a leg's fair with every counted book at the top, $250, $500 and the fill ($1,000).
+# Your Novig screenshot's book (Sanders 33+ attempts): Yes offers 48 $553, 49.5 $618 ...; No offers 56 $37, 57 $309,
+# 58 $24, 59 $25, 62 $620. The top is 44 / 48; walked to $1,000 it is 40.0 / 48.7.
+import depth  # noqa: E402
+no_bids = [(1 - a, usd / a) for a, usd in ((.48, 553), (.495, 618), (.50, 190), (.51, 127), (.53, 212))]    # a Yes offer at a is a No bid at 1 - a
+yes_bids = [(1 - a, usd / a) for a, usd in ((.56, 37), (.57, 309), (.58, 24), (.59, 25), (.62, 620))]      # a No offer at a is a Yes bid at 1 - a
+bid, ask, size = depth.two_sided(yes_bids, no_bids)
+ok(abs(depth.top(bid) - 0.44) < 1e-9 and abs(depth.top(ask) - 0.48) < 1e-9 and abs(bid - 0.40) < 0.003 and abs(ask - 0.487) < 0.002,
+   f"the book walked: the top 44 / 48, $1,000 at {float(bid):.4f} / {float(ask):.4f}")
+ok(bid.alt and ask.alt and abs(bid.alt[0][0] - 0.44) < 1e-9 and abs(ask.alt[0][0] - 0.48) < 1e-9
+   and bid.alt[0][0] > bid.alt[1][0] > bid.alt[2][0] > bid and ask.alt[1][0] == 0.48 and ask.alt[2][0] == 0.48,
+   f"each side carries its walk at the top, $250 and $500 ({bid.alt}, {ask.alt})")
+st = leg_refresh.study([("novig", bid, ask, size)], ["novig"])
+ok(st and len(st) == 4 and st[0] > st[1] > st[2] > st[3] and abs(st[0] - sgp.devig_worst(0.48, 0.56)[0]) < 1e-4
+   and abs(st[3] - sgp.devig_worst(float(ask), 1 - float(bid))[0]) < 1e-4, f"study: the fair at the top, $250, $500, $1,000 ({st})")
+fb, fa = depth.flip(bid, ask)
+su = leg_refresh.study([("novig", fb, fa, size)], ["novig"])
+ok(su and all(abs(su[i] - sgp.devig_worst(1 - (bid.alt[i][0] if i < 3 else float(bid)), (ask.alt[i][0] if i < 3 else float(ask)))[0]) < 1e-4 for i in range(4)),
+   f"... and of the other side, each walk turned round ({su})")
+k2 = (depth.Px(0.425, 0.45), depth.Px(0.483, 0.48))
+ok(leg_refresh.study([("novig", bid, ask, size), ("kalshi", k2[0], k2[1], 1700)], ["novig", "kalshi"]) is None, "a counted book with no walks kept: no study for the leg")
+ok(leg_refresh.study([("novig", bid, ask, size), ("kalshi", k2[0], k2[1], 1700)], ["novig"]) == st, "a book not counted is not in it")
+ok(leg_refresh.study([("novig", bid, ask, size)], ["novig", "curve"]) is None and leg_refresh.study([("novig", bid, ask, size)], ["books", "novig"]) is None,
+   "a fair that leaned on a curve or the sportsbooks' price: no study")
+
 import shutil  # noqa: E402
 shutil.rmtree(D, ignore_errors=True)
 print(f"\n{n} checks")

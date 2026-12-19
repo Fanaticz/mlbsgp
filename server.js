@@ -942,11 +942,41 @@ function nvLegRefresh(fast) {
                                   src: fv.src && typeof fv.src === 'object' ? fv.src : null,
                                   books: fv.books && typeof fv.books === 'object' ? fv.books : null });   // (the Live FVs page only: nvLiveFv)
       NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
+      if (fast !== true) { try { nvDepthStudy(fv, legs); } catch (e) { console.log('[depth-study] ' + e.message); } }
       setImmediate(() => { try { nvTriWarm(); } catch (_) { /* a read works them out */ } });
     }
   });
 }
 setInterval(nvLegRefresh, LEG_REFRESH_MS).unref();
+// The depth study (Max, 12-19: "Do you think the walk is to much? Just looking at the top", then "Sure" to keeping a
+// record). leg_refresh.py writes each leg's fair with its counted books at the top, $250, $500 and $1,000 (leg_fv.json
+// "study"); a minute's full run hands them here and each leg's row is kept (scanDb.depthStudy, Postgres) at most every
+// DEPTH_STUDY_STEP_S (1800; every 5 minutes in the last hour before the start), only where a number moved by 0.002 or more since the row last kept, and only in the
+// DEPTH_STUDY_AHEAD_H (24) hours before its start. A leg's last row before the start is its close. Nothing is priced
+// off it and no page shows it. DEPTH_STUDY=0 turns it off; with no database nothing is kept.
+const DEPTH_STUDY_ON = process.env.DEPTH_STUDY !== '0';
+const DEPTH_STUDY_STEP_MS = Math.max(60, Number(process.env.DEPTH_STUDY_STEP_S) || 1800) * 1000;
+const DEPTH_STUDY_AHEAD_MS = Math.max(1, Number(process.env.DEPTH_STUDY_AHEAD_H) || 24) * 3600 * 1000;
+const NV_DEPTHSTUDY = { last: new Map(), said: 0 };   // key -> { at, f } last kept
+function nvDepthStudy(fv, legs) {
+  if (!DEPTH_STUDY_ON || !SCAN_DB.on || !fv || !fv.study || typeof fv.study !== 'object') return 0;
+  const now = Date.now(), rows = [], M = NV_DEPTHSTUDY.last;
+  for (const [key, f] of Object.entries(fv.study)) {
+    if (!Array.isArray(f) || f.length < 4 || !f.every(x => x > 0 && x < 1)) continue;
+    const leg = legs[key] || {}, st = Number(leg.starts) || 0;
+    if (st && (st <= now || st - now > DEPTH_STUDY_AHEAD_MS)) continue;
+    const was = M.get(key);
+    const step = st && st - now < 3600 * 1000 ? Math.min(300000, DEPTH_STUDY_STEP_MS) : DEPTH_STUDY_STEP_MS;
+    if (was && (now - was.at < step || !f.some((x, i) => Math.abs(x - was.f[i]) >= 0.002))) continue;
+    const p = fv.legs && fv.legs[key], fair = p ? (p.over != null ? p.over : p.x) : null;
+    M.set(key, { at: now, f });
+    rows.push({ at: Number(fv.at) || now / 1000, sport: leg.sport || String(key).split('|')[0], key, starts: st || null, fair: fair == null ? null : Number(fair), f });
+  }
+  if (M.size > 50000) for (const [k, v] of M) if (now - v.at > 2 * DEPTH_STUDY_AHEAD_MS) M.delete(k);
+  const n = SCAN_DB.depthStudy(rows);
+  if (n && now - NV_DEPTHSTUDY.said > 3600 * 1000) { NV_DEPTHSTUDY.said = now; console.log(`[depth-study] ${n} legs kept this run (of ${Object.keys(fv.study).length} with every counted book's walks)`); }
+  return n;
+}
 // A run's trouble in the log (12-19; until now only a run that exited non-zero was): its errors, a timeout, a sport
 // whose Novig catalog could not be read (novig_unread: its legs kept their last read), and how many legs' fair counted
 // a Novig book off its top, not walked to $1,000 (top: the live feed does not hold the market, so the catalog's best

@@ -91,6 +91,7 @@ class Run:
         self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: a group past the feed's watch cap)
         self.unread = set()   # the sports of either whose read failed, not a fast run's feed alone (the done line's "novig_unread")
         self.held = set()   # the legs not priced for it: each keeps its last read (once)
+        self.study = {}   # key: study()'s answer, the leg's fair at each depth (leg_fv.json "study": the depth study only)
         self.books = {}   # key: book_list's answer, each leg's books as read (leg_fv.json "books": the Live FVs page)
 
     def err(self, what):
@@ -172,6 +173,49 @@ def nv_walked(levels):
     return bool(levels)
 
 
+def study(books, counted):
+    """[the leg's fair with every counted book at the top of its book, walked to $250, to $500, and to the fill
+    ($1,000)], or None. For the depth study only (Max, 12-19: "Do you think the walk is to much? Just looking at the
+    top", then "Sure" to keeping a record): leg_fv.json "study", which the server keeps every quarter hour
+    (scanDb's depth_study) to set each depth against the close and the result. Nothing is priced off it.
+    books [(name, bid, ask, size)], counted the names the fair averaged. The same books count at every depth (the 5c
+    rule reads the top); each is devigged worst case at that depth's bid and ask and weighed by that depth's size
+    (to DEPTH) over its top width, as book_util.depth_fair weighs the books of a leg. It is the plain average:
+    depth_fair's special cases (a thin book alone held inside Novig's) are not in it, so the last number can sit a
+    little off the leg's own fair. None where a counted book does not carry its walks (depth.Px.alt: Novig's off the
+    catalog), or where the fair leaned on a curve or the sportsbooks' price."""
+    counted = list(counted or ())
+    if not counted or "curve" in counted or "books" in counted:
+        return None
+    cs = [b for b in books or () if b and b[0] in counted]
+    if not cs:
+        return None
+    out = []
+    try:
+        for i in range(len(depth.STUDY) + 1):
+            num = tot = 0.0
+            for b in cs:
+                bid, ask, size = b[1], b[2], (b[3] if len(b) > 3 else None)
+                if i < len(depth.STUDY):
+                    ba, aa = getattr(bid, "alt", None), getattr(ask, "alt", None)
+                    if not ba or not aa:
+                        return None
+                    pb, pa, z = ba[i][0], aa[i][0], min(ba[i][1], aa[i][1])
+                else:
+                    pb, pa, z = float(bid), float(ask), size
+                if not 0 < pb < pa < 1:
+                    return None
+                w = (1.0 if z is None else min(float(z), book_util.DEPTH) / book_util.DEPTH) / max(depth.width(bid, ask), 0.005)
+                num += w * scan.sgp.devig_worst(pa, 1 - pb)[0]
+                tot += w
+            if tot <= 0:
+                return None
+            out.append(round(num / tot, 4))
+    except (TypeError, ValueError, IndexError, AttributeError):
+        return None
+    return out
+
+
 def book_list(books, counted, walked=None):
     """{name: [top bid, top ask, bid, ask, size, share, dollars, walked]} of the books a leg was read off: books [(name,
     bid, ask, size)], counted the names its fair averaged. A book's share is its weight as book_util.depth_fair weighs
@@ -239,11 +283,13 @@ def price_prop(leg, run, stats):
         out["under"] = round(b[1], 6)
     # the books counted, by name ("kalshi+novig+polymarket"), as a game line's: the pages show them beside the leg
     names = getattr(scan, "LAST", {}).get("names")
-    nv = [("novig", depth.Px(row["bid"], row.get("top_bid", row["bid"]), row.get("usd")), depth.Px(row["ask"], row.get("top_ask", row["ask"])), row.get("qty"))] \
+    nv = [("novig", depth.with_alt(depth.Px(row["bid"], row.get("top_bid", row["bid"]), row.get("usd")), getattr(row["bid"], "alt", None)),
+           depth.with_alt(depth.Px(row["ask"], row.get("top_ask", row["ask"])), getattr(row["ask"], "alt", None)), row.get("qty"))] \
         if row and row.get("bid") is not None and row.get("ask") is not None else []
     # (novig.quote's "walked" where the row says it; else by the top it kept beside the walk: novig.deep)
     wk = {"novig": row["walked"] if row and row.get("walked") is not None else nv_walked(row is not None and row.get("top_bid") is not None)}
     run.books[leg.get("_key")] = book_list(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []), wk)
+    run.study[leg.get("_key")] = study(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))
     return out, "+".join(sorted(names)) if names else b[3]
 
 
@@ -294,6 +340,7 @@ def price_line(leg, run, kalshi_spread):
         except Exception:  # noqa: BLE001
             wk["novig"] = None
     run.books[leg.get("_key")] = book_list([x for x in books if x and x[0] != "curve"], names, wk)
+    run.study[leg.get("_key")] = study(books, names)
     return {"x": round(f[0], 6)}, "+".join(sorted(names))   # the books averaged, by name ("kalshi+novig")
 
 
@@ -385,7 +432,9 @@ def once(a):
                 read[key] = 0
             kept += 1
     books = {k: v for k, v in run.books.items() if k in out and v}
-    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src, "read": read, "books": books})
+    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src, "read": read, "books": books,
+                                        # (the depth study's: [fair at the top, $250, $500, $1,000] of the leg's Over or own side)
+                                        "study": {k: v for k, v in run.study.items() if k in out and v}})
     # the legs whose fair counted a Novig book off its top (a share, and walked False): said in the server's log
     top = sum(1 for v in books.values() if isinstance(v, dict) and isinstance(v.get("novig"), list) and len(v["novig"]) > 7
               and v["novig"][5] is not None and v["novig"][7] is False)

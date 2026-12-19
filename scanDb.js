@@ -60,6 +60,13 @@ CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
 CREATE TABLE IF NOT EXISTS quotes (
   id bigserial PRIMARY KEY, at timestamptz NOT NULL, book text NOT NULL, lg text, player text, stat text, line real,
   bid real, ask real, bid_qty real, ask_qty real, volume real, oi real, market text NOT NULL);
+-- depth_study (12-19, Max: "Do you think the walk is to much? Just looking at the top", then "Sure" to a record): a
+-- leg's fair with its counted books at the top, walked to $250, $500 and $1,000 (leg_refresh.study), beside the fair
+-- the app used, kept each quarter hour it changed in the day before the start. To set each depth against the close
+-- (a leg's last row before starts) and the result. Nothing prices off it. A row goes after DEPTH_STUDY_DAYS.
+CREATE TABLE IF NOT EXISTS depth_study (
+  id bigserial PRIMARY KEY, at timestamptz NOT NULL, sport text, key text NOT NULL, starts timestamptz,
+  fair real, f0 real, f250 real, f500 real, f1000 real);
 -- No index (12-9): nothing reads this table; its two indexes were 891 MB, never once used (Max: "i just need it to
 -- track that. once that is captured, it can go"). A row goes after QUOTES_KEEP_DAYS (quotesPrune below).
 DROP INDEX IF EXISTS quotes_line;
@@ -132,6 +139,43 @@ async function flush() {
 }
 if (on) setInterval(() => { flush(); }, 5000).unref();
 
+// ---- the depth study ----
+// rows: [{ at (s), sport, key, starts (ms or null), fair, f: [top, $250, $500, $1,000] }] (server.js nvDepthStudy).
+// Kept DEPTH_STUDY_DAYS (14; 0 keeps them all), pruned at boot and every hour.
+const DEPTH_STUDY_DAYS = Number(process.env.DEPTH_STUDY_DAYS ?? 14);
+let DQUEUE = [], DFLUSHING = false;
+function depthStudy(rows) {
+  if (!on || !Array.isArray(rows)) return 0;
+  let n = 0;
+  for (const r of rows) {
+    if (!r || !r.key || !Array.isArray(r.f) || r.f.length < 4 || DQUEUE.length >= 100000) continue;
+    DQUEUE.push({ at: Number(r.at) || Date.now() / 1000, sport: String(r.sport || ''), key: String(r.key), starts: r.starts ? Number(r.starts) / 1000 : null,
+      fair: r.fair == null ? null : Number(r.fair), f0: r.f[0], f250: r.f[1], f500: r.f[2], f1000: r.f[3] });
+    n++;
+  }
+  return n;
+}
+async function flushDepthStudy() {
+  if (!on || DFLUSHING || !DQUEUE.length || !(await init())) return;
+  DFLUSHING = true;
+  const batch = DQUEUE.splice(0, 5000);
+  try {
+    await pool.query(`INSERT INTO depth_study (at, sport, key, starts, fair, f0, f250, f500, f1000)
+      SELECT to_timestamp(q.at), q.sport, q.key, to_timestamp(q.starts), q.fair, q.f0, q.f250, q.f500, q.f1000
+        FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, sport text, key text, starts double precision, fair real,
+                                                f0 real, f250 real, f500 real, f1000 real)`, [JSON.stringify(batch)]);
+  } catch (e) { say('depth study not kept (' + batch.length + ')', e); }
+  DFLUSHING = false;
+}
+async function depthStudyPrune() {
+  if (!on || !(DEPTH_STUDY_DAYS > 0) || !(await init())) return 0;
+  try {
+    const r = await pool.query(`DELETE FROM depth_study WHERE at < now() - make_interval(secs => $1)`, [DEPTH_STUDY_DAYS * 86400]);
+    if (r.rowCount) console.log('[db] depth study rows older than ' + DEPTH_STUDY_DAYS + ' days deleted: ' + r.rowCount);
+    return r.rowCount;
+  } catch (e) { say('depth study not pruned', e); return 0; }
+}
+if (on) { setInterval(() => { flushDepthStudy(); }, 5000).unref(); setTimeout(() => { depthStudyPrune(); }, 90000).unref(); setInterval(() => { depthStudyPrune(); }, 3600000).unref(); }
 // ---- quotes ----
 // rows: the quote log's [book, player, stat, line, bid, ask, bid_qty, ask_qty, volume, oi, market, at (s)] (quotelog.py).
 // A market's quote is kept only when its bid, ask or the size at either changed since the last one kept.
@@ -496,4 +540,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
