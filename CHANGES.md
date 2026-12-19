@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-19 session (house rule: big jobs are split over agents)
+
+Max, 12-19: "Add somewhere to use agents. I like using fable and then have fable split it up. Or whatever best practice
+is??" `CLAUDE.md`, House rules: the lead session plans and splits a big job (three or more parts on different files, or
+a wide read) and agents do the parts side by side, each owning its own files; agents never commit, write this file or
+rewrite a golden file; the lead reads the diffs, runs the checks and makes the one commit. A small fix is done without
+them. No code changed.
+
+Checked: nothing to run (a rule in `CLAUDE.md` only). Not checked: nothing.
+
 ## 2026-12-19 session (Novig's props off the live feed where one stat type isn't)
 
 Max, 12-19: "Passing attempts FV looks weird" (Shedeur Sanders 33+ attempts, fair +121, 45.3%), then "Yes" to the fix.

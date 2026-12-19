@@ -281,5 +281,16 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
 - Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus
   Auto-scan, leg floors, which books carry which sport. Search `CHANGES.md` for the board's key (e.g.
   `kalshinba3`, `pxnfl`) before changing it.
+- Use agents for big jobs without being asked (Max, 12-19: "Add somewhere to use agents. I like using fable and then
+  have fable split it up"). The lead session (Fable) reads, plans and splits; agents do the parts side by side. Use them
+  when the work is three or more parts that touch different files, or a wide read of the code. Not for a small fix or
+  a change in one file: do that yourself. How:
+  - each agent owns named files and edits no others; two agents never share a file. A name one agent calls in another's
+    file is agreed (or added by the lead) before they start;
+  - all agents are started in one message, each with the finding, the files, the checks to run and what to report;
+  - agents do not commit, push, write `CHANGES.md` or rewrite a golden file (`--update`); they report what they
+    changed, what they ran and what they did not check;
+  - the lead reads every diff, runs the whole checks table for the areas touched, writes one `CHANGES.md` entry
+    and makes the one commit. A pricing change is still reported to Max first and fixed only where he approves.
 - With no Kalshi group member, everything must behave as it did before the group existed.
 - Don't commit generated data by hand, `.env` files, keys, `/data/` or `nba_data_local/`.
