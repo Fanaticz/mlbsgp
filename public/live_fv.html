@@ -49,6 +49,9 @@
   .bk.in { background:rgba(62,207,110,.10); }
   .bk.out b { color:var(--muted); font-weight:500; }
   .bk.none { color:#5d6878; }
+  /* a book priced off the top of its book, not walked to $1,000 (Novig's off its catalog: its live feed does not hold the market; 12-19) */
+  .tp { font-style:normal; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:.02em; color:var(--accent); border:1px solid currentColor; border-radius:3px; padding:0 2px; margin-left:3px; vertical-align:1px; }
+  .bk .tp { margin-left:2px; padding:0 1px; border:0; }
   .age { text-align:right; font-variant-numeric:tabular-nums; font-size:11.5px; color:var(--pos); }
   .age.old { color:var(--accent); font-weight:600; }
   .up { color:var(--pos); } .dn { color:var(--neg); }
@@ -103,7 +106,7 @@
   </select>
   <button type="button" class="tbtn" id="pickBtn" title="Tap two legs to price them together">Pick 2</button>
 </div>
-<div class="key">Each book: <i>bid·ask</i> on the leg's side in cents, what is on its thinner side under it. Green: in the fair. <i>~</i> wider than 5c, not counted.</div>
+<div class="key">Each book: <i>bid·ask</i> on the leg's side in cents, what is on its thinner side under it. Green: in the fair. <i>~</i> wider than 5c, not counted. <i class="tp">top</i> priced off the top of its book, not walked to $1k.</div>
 <div id="list"></div>
 <div id="pair" style="display:none"></div>
 <form class="lock" id="lock" style="display:none">
@@ -171,18 +174,23 @@ function feedChip(name, F) {
   return `<span class="st${live ? "" : " bad"}" title="${BN[name]}'s websocket feed">${logo} <b>${esc(live ? "live" : F.state === "stale" ? "not updating" : F.state || "down")}</b>${a}</span>`;
 }
 
+// A book priced off the top of its book (b[7] false: server.js nvLiveFv, leg_refresh.py's "walked"): a small "top".
+// True, or not said (an older read), shows nothing.
+const TOP_TIP = "priced off the top of the book: the live feed does not hold this market";
+const isTop = b => !!b && b[7] === false;
+const topTag = b => isTop(b) ? `<i class="tp" title="${TOP_TIP}">top</i>` : "";
 function bookCell(b) {
   if (!b) return `<div class="bk none">—</div>`;
   const w = b[1] - b[0], counted = b[5] != null, t = `${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}`;
-  return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}">` +
-    `<b${t.length > 5 && /[½.]/.test(t) ? ' class="sm"' : ""}>${t.replace("·", "·<wbr>")}</b><span>${size(b[4])}</span></div>`;
+  return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}${isTop(b) ? " · " + TOP_TIP : ""}">` +
+    `<b${t.length > 5 && /[½.]/.test(t) ? ' class="sm"' : ""}>${t.replace("·", "·<wbr>")}</b><span>${size(b[4])}${topTag(b)}</span></div>`;
 }
 
 function detail(x) {
   const rows = BOOKS.filter(n => x.books[n]).map(n => {
     const b = x.books[n];
     return `<tr class="${b[5] == null ? "out" : ""}"><td>${bookLogo(n)} ${BN[n]}</td><td>${c100(b[0])}</td><td>${c100(b[1])}</td><td>${c100(b[1] - b[0])}c</td><td>${size(b[4])}</td>` +
-      `<td>${c100(b[2])}·${c100(b[3])}</td><td>${b[5] == null ? "out" : Math.round(b[5] * 100) + "%"}</td></tr>`;
+      `<td>${c100(b[2])}·${c100(b[3])}${topTag(b)}</td><td>${b[5] == null ? "out" : Math.round(b[5] * 100) + "%"}</td></tr>`;
   }).join("");
   const side = x.side === "x" ? "Fair" : x.side === "under" ? "Fair (Under)" : "Fair (Over)";
   let h = `<div class="det">`;
@@ -223,6 +231,8 @@ function render() {
   const live = (S.legs || []).filter(x => x.live).length;
   document.getElementById("cnt").innerHTML = R.on === false ? `<span class="err">The live leg refresh is off (LEG_REFRESH=0)</span>` :
     `<b>${live.toLocaleString()}</b> of ${(S.legs || []).length.toLocaleString()} legs live` + (L ? ` · read ${secs(Math.max(0, (Date.now() - GOT) / 1000 + (S.now - L.ran / 1000)))} ago` : "") +
+    (S.top > 0 ? ` · <span title="Legs whose fair counts Novig's book off its top, not walked to $1,000: Novig's live feed does not hold the market, and its catalog gives the best bid alone"><b>${S.top.toLocaleString()}</b> with Novig off its top</span>` : "") +
+    (L && L.novig_unread && L.novig_unread.length ? ` <span class="err" title="Novig's catalog could not be read on the last run: these sports' legs keep their last read">· Novig unread: ${esc(L.novig_unread.join(", ").toUpperCase())}</span>` : "") +
     (L && L.errors && L.errors.length ? ` <span class="err" title="${esc(L.errors.join("; "))}">· ${esc(String(L.errors[0]).slice(0, 50))}</span>` : "");
   const el = document.getElementById("list");
   if (!legs.length) { el.innerHTML = `<div class="empty">${Q ? "No leg matches." : "No legs on this sport's boards."}</div>`; return; }

@@ -30,6 +30,7 @@ DUST (10) shares are not a quote, and each side is walked to LEG_DEPTH_USD ($1,0
 Files, beside Novig's (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir),
 written whole to a temp name and renamed:
   polymarket_live.json           {"book": "polymarket", "gen", "index", "at" (s), "state", "why", "n",
+                                  "watched", "left_out" (watched markets on no connection: the connections are full),
                                   "m": {market slug: [bid, ask, size, changed ms, top bid, top ask]}}   every second
   polymarket_live_index.<gen>.json  {"gen", "props": {sport: {novig.norm(name): {stat: {line: slug}}}},
                                   "lines": {sport: {novig.norm(name): {stat: [line, ...]}}},
@@ -82,6 +83,7 @@ def line_near(lg, kind, m):
     bid, ask = P._px(m.get("bestBidQuote")), P._px(m.get("bestAskQuote"))
     return bool(bid and ask and 0 < bid < ask < 1 and NEAR[0] <= (bid + ask) / 2 <= NEAR[1])
 MAX_SUB = 100   # markets a subscription may take
+LEFT_SAY = 100  # the left-out count is logged again when it has moved by this many (assign)
 BAD_S = 600     # a market whose subscribe was refused: not asked for again for this long
 OPEN = "MARKET_STATE_OPEN"
 
@@ -277,6 +279,7 @@ class Feed:
         self.subs_cap = int(_num("POLY_LIVE_CONN_SUBS", 10))   # subscriptions a connection may hold
         self.max_conns = int(_num("POLY_LIVE_MAX_CONNS", 10))
         self.nreq, self.listed, self.left_out = 0, 0.0, 0
+        self.left_said = 0    # the left-out count last written to the log (assign)
         self.got, self.listing_t = None, None   # a listing read in its thread, not yet taken; that thread
         self.state, self.why, self.dirty, self.up, self.written = "connecting", None, True, None, 0.0
         self.list_why, self.why_bad = None, None
@@ -334,7 +337,7 @@ class Feed:
             m = {s: list(v) for s, v in self.books.items() if s in self.watch and self.starts.get(s, t + 1) > t} if live else {}
             obj = {"book": BOOK, "gen": self.gen, "index": f"{BOOK}_live_index.{self.gen}.json" if self.gen else None,
                    "at": round(time.time(), 3), "state": self.state, "why": self.why, "n": len(m),
-                   "watched": len(self.watch), "subs": sum(len(c.subs) for c in self.conns),
+                   "watched": len(self.watch), "left_out": self.left_out, "subs": sum(len(c.subs) for c in self.conns),
                    "conns": [c.state for c in self.conns], "beat": max([c.beat or 0 for c in self.conns] or [0]) or None,
                    "up": self.up,
                    "pid": os.getpid(), "m": m}
@@ -452,7 +455,8 @@ class Feed:
             # More markets than the connections hold (12-12: 14,029 watched, 4,029 left out, cut by slug order, so a
             # leg on a board could go unread: TEN wins 1Q priced off Kalshi alone). The boards' own legs go first.
             room_all = self.max_conns * self.subs_cap * MAX_SUB
-            if len(want) > room_all:
+            cut = max(0, len(want) - room_all)   # watched, and on no connection: these have no Polymarket book on the feed
+            if cut:
                 want = set(sorted(want, key=lambda s: (s not in board, s))[:room_all])
             for c in self.conns:
                 n = len(c.want)
@@ -477,14 +481,25 @@ class Feed:
                 new.append(c)
             idle = [c for c in self.conns if not c.want]
             self.conns = [c for c in self.conns if c.want]
-            left, self.left_out = len(rest), len(rest)
+            # What was cut above is left out too. Until 12-19 only `rest` was counted, which is what was left of the
+            # markets already cut to the room: always 0, so the log line and the status's reason never came (10,000 of
+            # 13,200 to 14,700 watched on the feed, and no word of the rest).
+            left = self.left_out = cut + len(rest)
+            # said when it starts, when it ends, and when it has moved by 100 or more: not on every relist
+            say = (left > 0) != (self.left_said > 0) or abs(left - self.left_said) >= LEFT_SAY
+            if say:
+                self.left_said = left
             self.dirty = True
         for c in idle:
             c.stop.set()
         for c in new:
             c.thread.start()
-        if left:
-            print(f"poly_live: {left} markets left out: {self.max_conns} connections are full", file=sys.stderr, flush=True)
+        if say and left:
+            print(f"poly_live: {left} of {cut + len(want)} markets left out: {self.max_conns} connections are full "
+                  f"(room for {room_all}; the boards' own legs go first). A leg on one has no Polymarket book on the feed.",
+                  file=sys.stderr, flush=True)
+        elif say:
+            print("poly_live: no market left out now: every watched market is on a connection", file=sys.stderr, flush=True)
 
     def overall(self):
         """The feed's state from its connections': live while any is live (a connection that is down has its markets'

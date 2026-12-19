@@ -1,5 +1,98 @@
 # Changes
 
+## 2026-12-19 session (the fair value audit: every book walked, every fallback said)
+
+Max, 12-19: "Audit the fair-value pipeline ... for silent fallbacks: places where a leg's fair is priced by a different
+rule than the one in CLAUDE.md without saying so", then, after the report, "Fix it all. Accurate FV is the most
+important part of our app" and "Use agents to fix all of these", then "push it to main when the checks pass". The rule
+is each exchange book walked to $1,000 within 15c, devigged worst case, weighed by size over width. The audit found
+nine places a leg was priced another way with no word. Measured that day off Live FVs and Railway's log: with Novig's
+feed live, NBA legs were all walked, NFL 30% (11,225 of 13,530 slip-legs on the catalog's top) and college none; an
+unwalked Novig book was 0.5 to 0.7 points of chance off on average (7.5 at most) and nearly weightless (33 contracts at
+the top where 1,379 were walked); a feed reconnect left every Novig leg on the top for about 6 minutes. Three agents
+did the parts side by side, each on its own files; the lead read the diffs and ran the checks.
+
+**1. Novig's feed watches the boards' own markets first** (`novig_live.py`). `Feed.plan` reads `leg_watch.json`
+(`Feed.board_legs`, `on_board`) and takes the markets the boards' legs are on, in every league, before any whole
+(league, type) group; then whole groups in the room left, last minute's groups before any new one, so the set no longer
+changes from minute to minute with a group's size. A board's market whose group is not whole is watched by itself
+(`singles`; the status file's `held`, `board`, `past`). `Feed.refresh` subscribes the boards' markets first and says
+"live" once its list is written, not after the last subscribe: `cover` lists a group only when every market of it is in,
+so a reader takes off the feed what is there and the catalog's for the rest. `Feed.limits` keeps the bucket's tokens
+across a reconnect; a subscribe answer that comes after its wait is applied (`late`, `newer`). A market that missed a
+message is served for `GAP_SERVE_S` (5 s) and then left out of the file until its snapshot (`write_live`, `cover`,
+`mend`): it was served frozen.
+
+**2. Novig read a market at a time** (`novig.py`). `catalog` puts the feed's bids and levels on every catalog market
+the feed holds (`live_over`; `live_split`'s catalog part too), so a type past the cap is walked where the feed has the
+market. `live_where` serves the markets watched one by one; `live_some` (added earlier that day) answers leg by leg.
+`quote` marks its row `walked`. `READS` counts markets served walked and off the top, and a `catalog()` call that
+served any off the top says so once on stderr with why (`_served`, `_top_why`, `_live_state`). `_curve_top` prices the
+main line off the walk where it has levels.
+
+**3. Kalshi's top kept** (`kalshi_api.py`, `scan_kalshi.py`). `_live_quote` wrote the feed's walked bid and ask as
+text and the top was lost, so Kalshi's own pass judged the 5c rule on the walked width (44 / 45 at the top, 40.5 / 46.0
+walked: left out on the pass, counted by the refresh; about 1,400 legs, 0.4 to 0.8 points on average). It now keeps
+`_top` and `_walked`, and `yes_book` is the one way a row's bid and ask are made (`kalshi_props`, `nfl_game_rows`,
+`kalshi_q1_rows`). A single market read with the feed down walks Kalshi's REST order book (`rest_book`, kept 5 s;
+`kalshi_now`, `both_books`, `scan.refair`), where it was the top price and the top size. Reads off the top are counted
+(`TOPS`) and said in one line as a run ends (`tops_say`).
+
+**4. A ↻, a Bet and My bets read Novig leg by leg** (`scan.py`, `scan_kalshi.py`). `scan.outcomes_now`: each leg off
+the feed where it holds it, the catalog only for the rest. `refair`, `requote`, `review` and the pass's own reread use
+it (one leg off the feed sent the whole slip to the top), and so do `scan_kalshi.line_books` and `college_again`, which
+never asked the feed.
+
+**5. NBA game lines off the walk** (`game_lines.py`). `novig_nv` gave Novig's top price beside its walked size; it
+now gives `two_way`'s walked sides, as `scan.nv_side` gives the refresh. `_firm` turned a Polymarket short-side book
+round with the top lost; it uses `depth.flip` (found while fixing; the same in `builds.py`'s race books and
+`q1_two_way`). `_side`'s near test reads the top (`depth.width`).
+
+**6. Moved and curve legs** (`builds.py`, `scan.py`). `shift_deep` counted Novig deep at any size; it needs 500
+contracts as an exchange does (a size not known counts as before). `scan.curve_blend` weighs the curve by the size
+behind the line it was moved from (`books_size`, `two_way`'s `sz`, `curve_legs`' and `college_own_legs`' sizes); it
+counted in full.
+
+**7. The refresh keeps a leg where Novig can't be read** (`leg_refresh.py`). A full run whose Novig read failed priced
+that sport's props off the exchanges alone (Kalshi 38 / 41 with 7 contracts read 39.4% where Novig said 29%). Those
+legs now keep their last read (`Run.unread`, `held`; `once`), and the done line says `novig_unread`. Each book in
+`leg_fv.json` carries an 8th element, `walked` (`book_list`, `nv_walked`), and the done line counts `top`.
+
+**8. Said in the log and on the pages** (`server.js`, `public/live_fv.html`, `public/utils/slipview.js`).
+`nvLegRefreshSay`: "[leg-refresh] full run: ..." when a run has errors, a timeout, an unread sport or legs off the top,
+at once on a change and at most once a minute. `nvLegRefreshWatch`: "[leg-refresh] no run in N s" when the refresh
+stops (the boards then show their passes' reads however old). A pass's off-the-top lines are logged as "[fv-top]
+<board>: ..." (they were on stderr, read only when a pass failed). Live FVs marks a book "top" and counts them
+(`nvLiveFv`'s `top`); every tab shows a small "top" after a leg's fair logos where Novig is in it unwalked
+(`nvLegBooks`' `fvtop`, `fvBooks`).
+
+**9. Polymarket** (`poly_live.py`, `scan_polymarket.py`). `Feed.assign` cut the watched markets to the connections'
+room before counting what was left out, so the count was always 0 with 10,000 of 13,200 to 14,700 on the feed. It is
+counted now, logged when it starts, ends or moves by 100, and in the status file (`left_out`). A book `book()` could
+not read went back as an empty book; those are counted and said once a run (`BOOKS_UNREAD`, `unread_say`).
+
+Not changed: `book_util.line_fair`'s rule for when the sportsbooks' price counts on a college line. It opened on
+top-only sizes; with Novig's college markets on the feed the sizes are walked ones. `scan_kalshi.held_again` and
+`dd_again` still read Kalshi's listed top on a ↻ of a double-double. A fast refresh still keeps a whole sport at its
+last read where any type is off the feed.
+
+The builders snapshot was rewritten (`--update`): 120 fields moved, no slip gone or new. 104 are NBA game-line legs
+priced with Polymarket's short-side market (ATL moneyline width 0.0365 to 0.03, p 0.353335 to 0.35343); 16 are a Kalshi
+20+ points leg now moved off Novig's 21.5 in place of a thin 20.5, its chance the same.
+
+Checked: new `scripts/novig_held_check.py`, `kalshi_top_check.py`, `novig_some_check.py`, `poly_left_out_check.py`,
+`leg_refresh_log_check.js`; `leg_refresh_check.py` (two new parts); `novig_live_server_check.js` (now waits for every
+market, the feed being "live" sooner); `leg_fair_check.py` (its Kalshi call stubbed in part 4g). Then every Python
+check in `CLAUDE.md`'s table (`scanner_main_check.py` and `builders_snapshot_check.py` among them,
+`py_compile`, `nba_builds.py --check`) and the node checks for the areas touched (the leg refresh, Live FVs, leg fair, the Kalshi group,
+Compare, alerts, book prices): all pass but `rules_check.py`, which fails the same way on the commit before this
+("prophetx nhl: builders"), not from this work.
+
+Not checked: anything live. Novig's websocket (the boards' markets first, the early "live", the kept bucket, the late
+answer), Kalshi's REST order book (its fields are from Kalshi's docs; an answer not understood falls back to the listed
+top), Polymarket's feed and a real 429. How many of the boards' markets fit under Novig's 8,192 cap is not known until
+the status file's `board` and `held` are read in production. The audit's numbers have not been measured again.
+
 ## 2026-12-19 session (house rule: big jobs are split over agents)
 
 Max, 12-19: "Add somewhere to use agents. I like using fable and then have fable split it up. Or whatever best practice

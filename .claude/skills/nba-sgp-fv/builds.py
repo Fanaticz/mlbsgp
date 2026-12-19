@@ -40,6 +40,7 @@ from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
 from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
 import book_util  # noqa: E402  ftd_spread
+import depth  # noqa: E402  Px: a walked price with the top of its book; flip
 from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py's per and the like: 0 since 12-8)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
@@ -183,13 +184,17 @@ SHIFT_MIN_LINE = 1.0   # shift_leg moves no fair value onto a line under this (0
 
 def shift_deep(r, names):
     """True where a deep book is among those that priced the line a fair would be moved off (scan.two_books' names):
-    Novig's (counted only where tight), or an exchange's with KALSHI["size"] (500) contracts or more on its thinner
-    side, off its feed. A thin exchange book alone moves no fair (Max, 12-19: "Add it."; Jokic 25+ points took 54% off
+    Novig's (counted only where tight) or an exchange's off its feed, either with KALSHI["size"] (500) contracts or
+    more on its thinner side (Novig's row's "qty"; one with no qty: not known, deep as before). A thin exchange book alone moves no fair (Max, 12-19: "Add it."; Jokic 25+ points took 54% off
     a thin Kalshi 30+ book that sat inside 5c for a moment, while Kalshi's 30+ was about 31%). The line is passed over
     and the next one up is tried, as a line with no tight book is."""
     names = list(names or [])
     if "novig" in names:
-        return True
+        # Novig's too must be deep (12-19): its qty is the contracts walked off its feed, or the top's off the catalog
+        # (median 33 at the top that day), and it counted as deep at any size. Not known (None): as before.
+        q = r.get("qty")
+        if q is None or q >= scan.KALSHI["size"]:
+            return True
     for name, _bid, _ask, size in scan.feed_books("nba", r.get("who")):
         if name in names and size is not None and size >= scan.KALSHI["size"]:
             return True
@@ -901,7 +906,9 @@ def q1_two_way(g):
         r = w[t]
         if r.get("bid") is None or r.get("ask") is None:
             continue
-        out[t] = {"ticker": None, "event": r.get("event"), "bid": r["bid"] / (1 - tie), "ask": min(0.99, r["ask"] / (1 - tie)),
+        # (each keeps the top of its book, scaled the same way: the 5c rule is judged on it, depth.width)
+        out[t] = {"ticker": None, "event": r.get("event"), "bid": depth.Px(r["bid"] / (1 - tie), depth.top(r["bid"]) / (1 - tie)),
+                  "ask": depth.Px(min(0.99, r["ask"] / (1 - tie)), min(0.99, depth.top(r["ask"]) / (1 - tie))),
                   "size": r.get("size")}
     return {**g, "h1ml": out} if out else g
 
@@ -2577,7 +2584,7 @@ def cfb_candidates(a, sport="cfb"):
                 got = seen_books[slug]
                 if not got:
                     return None
-                return (round(1 - got[1], 4), round(1 - got[0], 4), got[2]) if inv else got
+                return depth.flip(got[0], got[1]) + (got[2],) if inv else got   # (flip keeps each side's top turned round)
             me = abbr.get(team)
             other = next((v for t, v in abbr.items() if t != team), None)
             own = one(me)
@@ -2585,7 +2592,7 @@ def cfb_candidates(a, sport="cfb"):
             if them and mk.get(("race", other, float(x)), {}).get("ticker") == (mk.get(("race", me, float(x))) or {}).get("ticker", "") + P.INV:
                 them = None   # one market for the two teams: the other side is this market's own
             if them:
-                them = (round(1 - them[1], 4), round(1 - them[0], 4), them[2])
+                them = depth.flip(them[0], them[1]) + (them[2],)
             if not own or not them:
                 return own or them
             bid, ask = max(own[0], them[0]), min(own[1], them[1])

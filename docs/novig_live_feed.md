@@ -50,17 +50,22 @@ Novig's location checks apply: no VPN or proxy, not AZ, MI or NV, and the key ho
 ## What it watches
 
 - Open pregame markets of `NOVIG_STREAM_LEAGUES` (default `NBA,NHL,NFL,NCAAB,NCAAF`, in that order), limited to the market types the scanners read.
-- It takes a whole (league, market type) group at a time, so a board is either all live or read from the catalog.
-- Larger groups go first within a league, up to the connection's cap (`GET /v3/limits` `maxWatchedMarkets`: 8,192 at the base tier).
+- **The boards' own markets first (12-19).** `server.js` writes the legs its boards hold to `leg_watch.json` each minute. `Feed.plan` watches the markets those legs are on before anything else, in every league: a game line by its Novig outcome id, a prop by its player (`novig.norm` of Novig's name), stat and line. Why: only a watched market has its levels, so only a watched leg is walked to $1,000. On 12-19 NBA legs were all walked, NFL 30% and college none, because their groups were past the cap. An NHL skater Novig spells another way (`scan.NHL_ALIAS`, four names) is not found by name here: the feed does not load the scanner.
+- Then, in the room left, a whole (league, market type) group at a time. A group watched last minute that still fits is kept before any new group is taken, leagues in order, larger first. So the set no longer changes from minute to minute as groups change size. A feed that has just started has no last minute: leagues in order, larger first, as before.
+- `cover` lists only the groups watched whole. A board's market in a group that is not whole is watched by itself (`Feed.singles`; the status file's `held` is how many, `board` all of the boards' markets found, `past` the types left past the cap).
+- With no `leg_watch.json`, or one that can't be read, the plan is whole groups alone, as before.
+- Up to the connection's cap (`GET /v3/limits` `maxWatchedMarkets`: 8,192 at the base tier).
 - Today's catalog at those sizes:
   - NBA: about 2,700 used markets, all fit.
   - NHL: about 1,700, all fit.
   - NFL: about 6,400, of which the larger groups that fit are watched (receiving yards, receptions, rushing yards, …). The rest come from the catalog as before.
-- Channel: `bbo` (best bid per outcome, the same shape as the catalog's `bid`), 8 tokens a market.
+- Channel: `book` since 12-10 (every resting order, 16 tokens a market; each outcome's levels walked to $1,000 are kept). `NOVIG_BOOK=0`: `bbo` (best bid per outcome, the same shape as the catalog's `bid`), 8 tokens a market.
 - The `stream` bucket (512 at 32 a second at the base tier, read from `/v3/limits`) is kept by the feed itself. A subscribe goes only when the bucket has room, and one that costs the whole bucket waits for a full one. Subscribes are 2,000 markets at a time, so about 4 subscribes, 16 s apart, at startup.
 - The market list is re-read from the public catalog every 60 s: new markets are subscribed, gone ones dropped.
 - A market Novig's websocket says it doesn't know (`MARKET_NOT_FOUND`) is left out for 10 minutes, not retried each minute.
-- A missed message (a `seq` gap) is fixed with a `snapshot` of that market.
+- A missed message (a `seq` gap) is fixed with a `snapshot` of that market. Until it comes the market keeps its old bids: it is served for `GAP_SERVE_S` (5 s) and then left out of the file and its group out of `cover`, so a reader takes the catalog's for it. It is back with its snapshot.
+- A new connection is `live` as soon as its market list is written, not after the last subscribe (12-19: a reconnect was `connecting` for about 6 minutes). `cover` lists a group only once every market of it is in, and the file holds only live markets, so readers get what is in so far and the catalog's for the rest. The boards' markets are subscribed first, then a group at a time.
+- The stream bucket's tokens are kept across a reconnect (a new full one was made each time, and Novig answered `RATE_LIMIT_EXCEEDED`). The answer to a subscribe that came after the 40 s wait is taken, not dropped.
 - Lifecycle `START`, `GOLIVE`, `CLOSE`, `GRADE` or `END` takes a market off: it's no longer open pregame.
 - Pings are answered. A dropped connection reconnects: 5 s, then doubling up to 5 min. A key Novig refuses (401, 403, 451) waits 5 min between tries.
 
@@ -74,6 +79,14 @@ They live beside the boards (`NOVIG_LIVE_DIR`, else `NBA_DATA_DIR`). Each is wri
 - `novig_asked_<league>.json`: when each slip was last asked (`scan.py`, for "moved first"). Entries are kept for 6 hours.
 
 A reader uses the feed only when its state is `live` and it is under `NOVIG_LIVE_MAX_AGE_S` (10) old. Otherwise it reads the catalog, as before.
+
+## Readers: a market at a time (12-19)
+
+- `novig.catalog()`: the feed alone where it covers every type asked (`live_catalog`). Else the covered types off the feed and one catalog read for the rest (`live_split`), or one catalog read for all of it. Every market of a catalog read that the feed holds live gets the feed's bids and levels in place of the catalog's top (`live_over`). So a board's leg whose type is past the cap is still walked on a pass, a Rescan and the refresh.
+- `novig.live_where()` and `live_some()` serve a singly watched market like any other. The NBA curve (`_live_curve`) is given only for a type watched whole: it needs a game's every rung.
+- A `--live-only` leg refresh never reads the catalog: a sport with a type off the feed keeps its last read, as before.
+- A row from `novig.quote` has `walked`: true only where both sides had levels. `novig.READS` counts the markets `catalog()` served walked (`feed`) and off the top (`top`). A call that served any off the top prints one line: `novig: NFL RECEPTIONS,TOUCHDOWNS: 1,480 of 1,769 markets off the catalog's top (type past the feed's cap)`. The reasons: `feed off`, `feed connecting` (or another state), `feed stale`, `type past the feed's cap`, `type not whole on the feed`, `no levels from the feed`. Nothing is printed with `NOVIG_LIVE=0`.
+- The NBA curve's main line (`novig._curve_top`) is priced off each side walked, its size the contracts walked, where both outcomes have levels. Its width is still the top's.
 
 ## Settings
 
@@ -103,6 +116,13 @@ A reader uses the feed only when its state is `live` and it is under `NOVIG_LIVE
   - Catalog again when the feed stops.
   - The key script against Novig's documented routes.
   - The key never in a log.
+- `python3 scripts/novig_held_check.py` (seconds; no connection, a made-up catalog and `leg_watch.json`):
+  - The plan: the boards' markets first, whole groups after, no flapping, `cover`, `held`, a missing or broken watch file.
+  - `catalog()` a market at a time, `live_where`, `live_some`, a `--live-only` read.
+  - `walked`, `novig.READS`, the one line and its reasons.
+  - A gapped market out of the file after 5 s, back with its snapshot.
+  - The curve's main line off the walk.
+  - Live before the last subscribe, the bucket kept, a late answer taken.
 - `node scripts/novig_live_server_check.js`:
   - The server starts the feed and the Scanner state reports it.
   - Only `novig_live.py` gets the key.

@@ -1648,7 +1648,8 @@ def two_way(m):
             f0, f1, fvb = ps[0][0], ps[1][0], (sorted(nm[0]), sorted(nm[1]))
     out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - depth.top(b1) - depth.top(b0),
            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": fvb, "curve": curve, "sb": sb}
+           "volume": m["volume"], "bids": (b0, b1), "qty": qty, "fvb": fvb, "curve": curve, "sb": sb,
+           "sz": (qty, qty)}   # each side's size as the books that priced it have it (books_size): a rung moved off it weighs by this
     fd = m.get("_feed")
     if fd:
         # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
@@ -1661,6 +1662,7 @@ def two_way(m):
         out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
         out["fvb"] = tuple(sorted(n) if f and n else ["novig"] for f, n in zip(ps, nm))   # the books each side counted, for the page's logos
         out["w"] = tuple(f[2] if f else out["spread"] for f in ps)   # each side's width as the books priced it (a tight exchange's where it carried the weight)
+        out["sz"] = tuple(books_size([nv_side(out, i)] + fd[i][0], nm[i]) if ps[i] else qty for i in (0, 1))
         out["ex"] = (fd[0][1], fd[1][1])
         # "spread": the line's width as the books that priced it have it, the wider side's, on every board (Max, 12-14:
         # "It shouldn't just use 'if Novig is tight'", "Making everything consistent"): a line Kalshi or Polymarket is
@@ -1947,7 +1949,7 @@ def college_lines(b, mk, abbr, out, game_lines):
             v["ex"][b] = game_lines.feed_id(b, r, yes)
 
 
-def college_own_legs(eid, lines, legs):
+def college_own_legs(eid, lines, legs, sizes=None):
     """Legs on the lines Kalshi or Polymarket lists and Novig doesn't (or has one side of), each priced off those
     exchanges' own books on the line by the one rule (line_fair), for the other books' college boards. Until 12-14 a
     leg was made only on a line with a two-sided Novig book (two_way), whatever the other books of the fair value
@@ -1976,8 +1978,27 @@ def college_own_legs(eid, lines, legs):
              "width": f[2], "fvb": sorted(nm), "ex": dict(v["ex"]), "xonly": True}
         if stat == "ml3":
             L["tie_loses"] = True
+        if sizes is not None:
+            sizes[L["id"]] = books_size(v["books"], nm)   # for a rung moved off this line (curve_legs)
         out.append(L)
     return out
+
+
+def books_size(books, names):
+    """What is on the thinner side of the deepest of the books that priced a line: books as line_fair takes them
+    ([(name, bid, ask, size)]), names the ones it counted. None where Novig counted and its size is not known (counted
+    in full, as depth_fair counts it), or no counted book has one. A rung moved off the line along a curve is weighed
+    by this (curve_blend's size, 12-19): a rung off a thin line is thin."""
+    zs = []
+    for b in books:
+        if not b or b[0] not in (names or ()) or b[0] in ("curve", "books"):
+            continue
+        z = b[3] if len(b) > 3 else None
+        if z is None and b[0] == "novig":
+            return None
+        if z is not None:
+            zs.append(z)
+    return max(zs) if zs else None
 
 
 def ex_books(L):
@@ -3345,11 +3366,13 @@ def curve_p(p, stat, side, line_from, line_to, sd):
     return sgp.ncdf(z)
 
 
-def curve_legs(legs, lines, league, spread, max_spread, books=None):
+def curve_legs(legs, lines, league, spread, max_spread, books=None, size=None):
     """Legs on the book's own full-game spread and total lines that Novig doesn't list (lines(stat, team) -> the
     book's lines for that team's spread, or the total's, in Novig's sign), each Novig's nearest tight leg on the same
     side moved there along the curve (curve_p). The leg carries "curve": {"nv": that leg's Novig outcome, "line",
-    "sd", "ex"}, so a refresh moves the same line again (scan_kalshi.college_again)."""
+    "sd", "ex"}, so a refresh moves the same line again (scan_kalshi.college_again).
+    size(leg id) -> what is on the thinner side of the line the rung is moved from (cfb_candidates keeps it as it
+    builds the legs: two_way's "sz"), for curve_blend; None, or no size: not known, the curve counts in full."""
     out, groups = [], {}
     for L in legs:
         if L["stat"] in ("cover", "tot") and not L["half"] and not L.get("sharp") and L["width"] <= max_spread + 1e-9:
@@ -3368,7 +3391,7 @@ def curve_legs(legs, lines, league, spread, max_spread, books=None):
                 continue
             p = curve_p(A["p"], stat, side, A["line"], x, sd)
             xb = (books(stat, team, side, x) if books else None) or []
-            p, w, src = curve_blend(p, A["width"], xb)
+            p, w, src = curve_blend(p, A["width"], xb, size(A["id"]) if size else None)
             text = f"{team} {'+' if x > 0 else ''}{x:g}" if stat == "cover" else f"{'Over' if side == 'over' else 'Under'} {x:g}"
             C = {k: v for k, v in A.items() if k != "ex"}
             C = {k: v for k, v in C.items() if k != "xonly"}
@@ -3382,22 +3405,25 @@ def curve_legs(legs, lines, league, spread, max_spread, books=None):
     return out
 
 
-def curve_blend(p, width, books):
+def curve_blend(p, width, books, size=None):
     """(chance, width, src) of a rung: the curve's chance (Novig's line moved there, at that line's width) weighed with
     the exchanges' own books on the rung itself, [(name, bid, ask, size)] on the leg's side, by the one rule
     (book_util.depth_fair): a tight, deep Kalshi book on the rung carries it (Max, 12-9: "novig's price shouldnt
-    dictate kalshi's board"). src "curve" where the curve carried it, else the book's name or "both"."""
+    dictate kalshi's board"). src "curve" where the curve carried it, else the book's name or "both".
+    size: what is on the thinner side of the line the curve was moved from (books_size), so a rung off a thin line is
+    weighed as thin beside the rung's own book (12-19: it counted in full whatever was behind it). None: not known,
+    in full, as before."""
     ex = []
     for b in books:
         if not b:
             continue
         name, bid, ask = b[:3]
-        size = b[3] if len(b) > 3 else None
+        bsize = b[3] if len(b) > 3 else None
         if bid is not None and ask is not None and 0 < bid < ask < 1 and depth.width(bid, ask) <= KALSHI["spread"] + 1e-9:
-            ex.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+            ex.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, bsize))
     if not ex:
         return p, width, "curve"
-    got = book_util.depth_fair((width, p, 1 - p, None), ex)
+    got = book_util.depth_fair((width, p, 1 - p, size), ex)
     return got[0], got[2], "curve" if got[3] == "novig" else got[3]
 
 
@@ -3624,6 +3650,7 @@ def cfb_candidates(a, listed=None, drop=None):
         for t, nm in ex_names.items():   # a team with no team total on Novig: Kalshi's or Polymarket's name for it
             team_names.setdefault(t, nm)
         legs = []   # every side of every line with a fair value: Novig's two-sided book
+        sizes = {}  # leg id -> what is on the thinner side of the books that priced it (not kept on the leg: the row's shape stands)
         for m in ms:
             t, typ = two_way(m), m["marketType"]
             half = typ.endswith("_1H")
@@ -3657,6 +3684,7 @@ def cfb_candidates(a, listed=None, drop=None):
                     # found, or one the refresh had no read of, showed no logo (Max, 12-12: "No FV logo", Florida TT
                     # u89.5; FAU @ VCU 1H Under 73.5 and u157.5)
                     L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=w, fvb=list(t["fvb"][i]))
+                    sizes[L["id"]] = (t.get("sz") or (t.get("qty"),) * 2)[i]   # for a rung moved off this line (curve_legs)
                     ex_leg(L, t, i)
                 else:
                     continue
@@ -3669,7 +3697,7 @@ def cfb_candidates(a, listed=None, drop=None):
         # lists are already each book's on that line (two_way with college_feed); these are the lines only Kalshi or
         # Polymarket lists. The model is fitted to the whole table on every board, and each board then takes the legs
         # it lists itself (pick: on(L); Novig's own, the ones with a Novig outcome).
-        xl = college_own_legs(eid, getattr(feed, "lines", None), legs) if feed else []
+        xl = college_own_legs(eid, getattr(feed, "lines", None), legs, sizes) if feed else []
         h1 = {L["team"] for L in legs if L["stat"] == "ml" and L["half"]}
         # (a three-way first-half winner only on a board that lists one, and only where Novig's two-way isn't its base)
         xl = [L for L in xl if not L.get("tie_loses") or (three and L["team"] not in h1)]
@@ -3708,7 +3736,7 @@ def cfb_candidates(a, listed=None, drop=None):
                     p3 = L["p"] * (1 - tie3)
                     L["tie"] = tie3   # for the refresh (scan_kalshi.college_again)
                     wb = (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or []
-                    p3, w, src = curve_blend(p3, L["width"], wb)
+                    p3, w, src = curve_blend(p3, L["width"], wb, sizes.get(L["id"]))
                     if src != "curve":   # the book's own three-way book counted: its logo beside Novig's
                         L["fvb"] = sorted(set(L.get("fvb") or ["novig"]) | {b[0] for b in wb if b and b[0] in book_util.LINE_BOOKS})
                     L.update(p=p3, fair=sgp.american(p3), width=w, tie_loses=True, text=L["text"].replace("1H ML", "1H winner"),
@@ -3723,7 +3751,7 @@ def cfb_candidates(a, listed=None, drop=None):
             continue
         if on is not None and getattr(on, "lines", None):
             # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
-            legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
+            legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None), sizes.get)
         if on is not None and getattr(on, "races", None) and a.league == "cbb":
             # Polymarket's race to X points (race.py; Max, 12-9: "so we'll do race to 10/15, etc, and then combo it w/
             # 1H ML and 1H spread"): each team's race on each X the book lists, priced and joined by the race model off
@@ -5003,6 +5031,28 @@ def open_outcomes(league):
             for i, o in enumerate(m["outcomes"])}
 
 
+def outcomes_now(league, ids, cat=None):
+    """{outcome id: (its market as now, the outcome's place in it)} for these Novig outcomes, a leg at a time: off the
+    live feed where it holds the outcome (novig.live_some: the market with each side's levels, so two_way walks it to
+    $1,000 as a pass does), and off the catalog (the top of the book alone) only for the ones the feed lacks. An id in
+    neither is not in the answer: the leg has closed. cat() -> the catalog's {outcome id: (market, place)}, called
+    only when an id is not on the feed (the caller keeps it between rows); none given: open_outcomes(league).
+    Why (12-19): a ↻, a Bet and My bets asked novig.live_where for the whole slip, which is all or nothing, so one leg
+    off the feed sent every leg to the catalog's top; and the Kalshi and Polymarket boards' game-line and college
+    refreshes never asked the feed. The pass and the one-minute refresh price off the walk."""
+    ids = [i for i in ids if i]
+    try:
+        out = dict(novig.live_some(ids)) if ids else {}
+    except Exception:  # noqa: BLE001  the feed not read: the catalog
+        out = {}
+    if any(i not in out for i in ids):
+        got = cat() if cat else open_outcomes(league)
+        for i in ids:
+            if i not in out and i in (got or {}):
+                out[i] = got[i]
+    return out
+
+
 def over_first(m):
     """A player prop's market lists its Over first (two_way's p[0] is the Over). A market with no Over / Under
     names (a game line) is taken as it comes."""
@@ -5010,12 +5060,17 @@ def over_first(m):
     return "over" not in names or names[0] == "over"
 
 
-def refair(c, league, max_spread, where=None, read=None):
+def refair(c, league, max_spread, where=None, read=None, kbook=True):
     """A row's fair value at today's leg prices, no quote asked (requote's first
-    half, and --review): None, or why it can't be done. `where`: open_outcomes,
-    when the caller has it already. `read`, a list, is given the place of each
-    leg that was read off a book again; the others kept their fair value."""
-    where = open_outcomes(league) if where is None else where
+    half, and --review): None, or why it can't be done. `where`: the legs'
+    outcomes (outcomes_now, open_outcomes), when the caller has them already;
+    none: each leg off Novig's live feed where it holds it, walked to $1,000,
+    and the catalog's top only for a leg it lacks (outcomes_now, 12-19: one leg
+    off the feed sent every leg to the top). `read`, a list, is given the place
+    of each leg that was read off a book again; the others kept their fair value.
+    kbook False (the pass's own reread): with Kalshi's feed down a leg's Kalshi book is
+    its listed top, as the pass read it off the list, and no order book is asked a leg."""
+    where = outcomes_now(league, [L["id"] for L in c["legs"]]) if where is None else where
     if any(L["id"] not in where for L in c["legs"]):
         return "a leg is no longer open (the game has started or the line closed)"
     old = [L["p"] for L in c["legs"]]
@@ -5038,9 +5093,11 @@ def refair(c, league, max_spread, where=None, read=None):
                 else:
                     import scan_kalshi
                     st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
+                    # its order book walked to $1,000, as the feed's is (kalshi_api.rest_book, 12-19); not read: the
+                    # market's listed top and the size at it, as before (counted: kalshi_api.TOPS)
+                    got = scan_kalshi.kalshi_api.rest_book(L["kal"], scan_kalshi.call) if st == 200 and kbook else None
                     try:
-                        kb, ka = float(d["market"]["yes_bid_dollars"]), float(d["market"]["yes_ask_dollars"])
-                        kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
+                        kb, ka, kz = got or scan_kalshi.kalshi_api.yes_book(dict(d["market"], _why="the feed and the order book not read"))
                     except (KeyError, TypeError, ValueError):
                         kb = ka = kz = None
             # Novig's own row on the line as a pass hands it over (kalshi_blend): its real bid and ask, at any
@@ -5143,15 +5200,12 @@ def review(rows, league, max_spread):
     cat = {}
 
     def where_of(c):
-        try:
-            w = novig.live_where([L["id"] for L in c["legs"]])
-        except Exception:  # noqa: BLE001  the feed not read: the catalog
-            w = None
-        if w:
-            return w
-        if "w" not in cat:
-            cat["w"] = open_outcomes(league)
-        return cat["w"]
+        # leg by leg (outcomes_now, 12-19): a leg the feed lacks no longer sends the row's other legs to the catalog's top
+        def pull():
+            if "w" not in cat:
+                cat["w"] = open_outcomes(league)
+            return cat["w"]
+        return outcomes_now(league, [L["id"] for L in c["legs"]], pull)
     out = []
     for c in rows:
         read = []
@@ -5304,7 +5358,7 @@ def requote(c, league, max_spread, unit, kelly, price_only_=False):
         price_only(c)
     elif league in REFAIR:
         read, t = [], time.time()
-        why = refair(c, league, max_spread, novig.live_where([L["id"] for L in c["legs"]]), read=read)   # (None: the catalog)
+        why = refair(c, league, max_spread, read=read)   # (each leg off the live feed where it holds it, the catalog for the rest)
         if why:
             return None, why
         if len(read) == len(c["legs"]):   # every leg read again: the row says so (fv_at, as a pass stamps it)
@@ -5535,7 +5589,12 @@ def scan(a, emit):
         never one another slip holds. fv_at becomes the pull's time when every leg was read from it; a
         slip with a leg refair leaves alone (one modelled from another line or priced off other books,
         or whose book has gone wider) keeps the start of the pass."""
-        live = novig.live_where([L["id"] for L in c["legs"]])   # the live feed: these legs as they are now, no pull
+        ids = [L["id"] for L in c["legs"]]
+        try:   # the live feed: each leg it holds as it is now, no pull (leg by leg since 12-19: novig.live_some)
+            some = novig.live_some(ids)
+        except Exception:  # noqa: BLE001  the feed not read: the catalog
+            some = {}
+        live = some if all(i in some for i in ids) else None
         with flock:
             now = time.time()
             if live is not None:
@@ -5548,6 +5607,9 @@ def scan(a, emit):
                     fresh.update(where=None, why=f"{type(e).__name__} {e}")
             if live is None:
                 where, at, err = fresh["where"], fresh["at"], fresh["why"]
+                if where is not None and some:
+                    # the legs the feed holds stay off the feed (walked); the catalog's top only for the rest
+                    where = {**{i: where[i] for i in ids if i in where}, **some}
         old = f"above fair on leg prices read {(time.time() - c['fv_at']) / 60:.0f} minutes ago"
         if where is None:
             # Novig throttling the catalog is no reason to take every play off the board (a "miss" removes the
@@ -5558,7 +5620,7 @@ def scan(a, emit):
         legs0, j0 = c["legs"], c.get("j")
         c["legs"], read = [dict(L) for L in c["legs"]], []
         try:
-            why = refair(c, a.league, a.max_spread, where, read)
+            why = refair(c, a.league, a.max_spread, where, read, kbook=False)   # (no order book a leg inside a pass)
         except Exception as e:  # noqa: BLE001  one slip not re-read, not the pass: shown as it was, marked rough
             c["legs"], c["j"], c["rough"] = legs0, j0, True
             c["stale"] = f"{old}: it could not be priced again ({type(e).__name__} {e})"[:200]
@@ -5876,3 +5938,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    _ka = sys.modules.get("kalshi_api")
+    if _ka is not None:
+        _ka.tops_say()   # one line where Kalshi books (kalshi_blend, a ↻) were priced off the top, not walked

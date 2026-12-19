@@ -119,7 +119,10 @@ function fvBooks(L) {
   const names = b.map(x => FVB_NAME[x]);
   const tip = b.length > 1 ? `Fair value from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}: each book's own, vig out, weighed by its size over its width`
     : `Fair value from ${names[0]}'s ${b[0] === "pinnacle" ? "no-vig price" : "book alone: no other exchange has a tight book on this line"}`;
-  return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => (x === "books" ? '<small class="fvbsb">+books</small>' : window.bookLogo(x, "lgbki"))).join("")}</span>`;
+  // L.fvtop (server.js nvLegBooks, 12-19): Novig's book is in this fair off the top of its book, not walked to $1,000
+  // (its live feed does not hold the market). A small "top" after the logos, as the Live FVs page marks it.
+  const top = L.fvtop === true ? '<small class="fvbsb" title="Novig priced off the top of its book: the live feed does not hold this market">top</small>' : "";
+  return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => (x === "books" ? '<small class="fvbsb">+books</small>' : window.bookLogo(x, "lgbki"))).join("")}${top}</span>`;
 }
 // A leg's words where it has none of its own (L.text), the same on every tab and Compare (Max, 12-10, a phone's slip page
 // from Compare read "7+ PTS · 2+ TPM" and one from the Novig tab "PTS o7.5": "Why are these views different"): the way

@@ -203,13 +203,11 @@ def kalshi_props(before=None, series=SERIES):
                 starts = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S"))
                 line, parts = float(m["floor_strike"]), m["ticker"].split("-")
                 name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()
-                bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+                # each a Px: the feed's walked price with the top of its book (the 5c rule's), else the listed top;
+                # size the contracts on the thinner side (kalshi_api.yes_book; scan.two_books)
+                bid, ask, size = yes_book(m)
             except (KeyError, TypeError, ValueError):
                 continue
-            try:   # contracts on the thinner side of the best bid and ask (scan.two_books)
-                size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-            except (KeyError, TypeError, ValueError):
-                size = None
             starts = (starts - TIP_S) * 1000
             if not name or len(parts) < 3 or starts <= now or (before and starts >= before):
                 continue
@@ -261,8 +259,9 @@ def nfl_game_rows(a, series_map=None, codes=None):
             tail = m["ticker"].rsplit("-", 1)[-1]
             try:
                 starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
+                bid, ask, size = yes_book(m)   # Px: walked, with the top (kalshi_api.yes_book)
                 row = {"line": float(m.get("floor_strike") or 0), "ticker": m["ticker"], "event": m["event_ticker"],
-                       "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"]), "size": msize(m)}
+                       "bid": bid, "ask": ask, "size": size}
             except (KeyError, TypeError, ValueError):
                 continue
             if starts <= now or (a.before and starts >= a.before) or tail == "TIE":
@@ -306,7 +305,8 @@ def kalshi_q1_rows(a):
             tail = m["ticker"].rsplit("-", 1)[-1]
             try:
                 starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
-                row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"]), "size": msize(m)}
+                bid, ask, size = yes_book(m)   # Px: walked, with the top (kalshi_api.yes_book)
+                row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": bid, "ask": ask, "size": size}
                 line = float(m.get("floor_strike") or 0)
             except (KeyError, TypeError, ValueError):
                 continue
@@ -673,7 +673,7 @@ def soccer_candidates(a):
 
     def book(m):
         try:
-            return float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+            return yes_book(m, count=False)[:2]   # (no fair is read off it: soccer's are Pinnacle's)
         except (KeyError, TypeError, ValueError):
             return 0.0, 1.0
     for lg, kx in SOCCER_KX.items():
@@ -1534,19 +1534,19 @@ HELD_S = 20 * 60     # how long after it was priced a row's leg may keep its fai
 
 
 def kalshi_now(ticker, m):
-    """(bid, ask, size) of a Kalshi market as it is now: off the live feed (kalshi_live.py) while it is fresh, else
-    off `m`, the market as REST read it (size None where it isn't there). The refresh and the Bet read the book
-    the feed has, a second old, where the REST read can be seconds older (Max, 12-5: "What if we just updated
-    every FV every 1 minute?")."""
+    """(bid, ask, size) of a Kalshi market as it is now: off the live feed (kalshi_live.py) while it is fresh; else
+    off Kalshi's REST order book, each side walked to $1,000 as the feed's is (kalshi_api.rest_book, 12-19: it was the
+    top price and the top size, so a ↻ with the feed down priced a leg off another book than the pass had); else off
+    `m`, the market as REST read it: its top (size None where it isn't there), counted (kalshi_api.TOPS). bid and ask
+    are Px. The refresh and the Bet read the book the feed has, a second old, where the REST read can be seconds older
+    (Max, 12-5: "What if we just updated every FV every 1 minute?")."""
     got = scan.live_books.book("kalshi", ticker)
     if got:
         return got
-    bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
-    try:
-        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-    except (KeyError, TypeError, ValueError):
-        size = None
-    return bid, ask, size
+    got = kalshi_api.rest_book(ticker, call)
+    if got:
+        return got
+    return yes_book(dict(m, _why=m.get("_why") or "the feed and the order book not read"))
 
 
 def novig_leg(c, i, L, m, a, memo):
@@ -1616,13 +1616,18 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None, names
     lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
     nv = None
     if lg and L.get("nv"):
-        if ("outcomes", lg) not in memo:
-            try:
-                memo[("outcomes", lg)] = scan.open_outcomes(lg)
-            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchange's book alone
-                print(f"Novig's game lines were not read for the refresh ({e})", file=sys.stderr)
-                memo[("outcomes", lg)] = {}
-        hit = memo[("outcomes", lg)].get(L["nv"])
+        def cat():
+            # Novig's catalog (the top of its book), once a run, only for a leg its live feed does not hold
+            if ("outcomes", lg) not in memo:
+                try:
+                    memo[("outcomes", lg)] = scan.open_outcomes(lg)
+                except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchange's book alone
+                    print(f"Novig's game lines were not read for the refresh ({e})", file=sys.stderr)
+                    memo[("outcomes", lg)] = {}
+            return memo[("outcomes", lg)]
+        # off Novig's feed where it holds the outcome, with its levels: walked to $1,000 as the pass and the one-minute
+        # refresh price it (scan.outcomes_now, 12-19: this was always the catalog's top)
+        hit = scan.outcomes_now(lg, [L["nv"]], cat).get(L["nv"])
         t = scan.two_way(hit[0]) if hit else None
         nv = scan.nv_side(t, hit[1]) if t else None
     cv = (t.get("curve") or (None, None))[hit[1]] if lg and L.get("nv") and t else None   # an NBA alt rung's main line (12-15)
@@ -1643,21 +1648,40 @@ def college_again(c, a, read=None, memo=None):
     Kalshi's and Polymarket's college boards; they used to keep the pass's fair values to the Bet.
     None, or why it can't be done."""
     memo = {} if memo is None else memo
-    if ("where", a.league) not in memo:
-        try:
-            memo[("where", a.league)] = scan.open_outcomes(a.league)
-        except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: the legs off the exchanges' own books still are (12-14)
-            print(f"Novig's {a.league} lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
-            memo[("where", a.league)] = None
-    where, nv_down = memo[("where", a.league)] or {}, memo[("where", a.league)] is None
+    def cat():
+        # Novig's catalog (the top of its book), once a run, only for a leg its live feed does not hold
+        if ("where", a.league) not in memo:
+            try:
+                memo[("where", a.league)] = scan.open_outcomes(a.league)
+            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: the legs off the exchanges' own books still are (12-14)
+                print(f"Novig's {a.league} lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+                memo[("where", a.league)] = None
+        return memo[("where", a.league)] or {}
+    # The Novig outcomes this row's legs are read off, each off Novig's live feed where it holds it (with its levels:
+    # walked to $1,000, as the pass and the one-minute refresh price it), the catalog only for the rest
+    # (scan.outcomes_now; until 12-19 a college ↻ and Bet always read the catalog's top).
+    ids = []
+    for L in c["legs"]:
+        cv, rc = L.get("curve"), L.get("race")
+        for oid in ((cv or {}).get("nv"), (rc or {}).get("ml") if not str((rc or {}).get("ml") or "").startswith("x:") else None,
+                    None if cv or rc else L.get("nv")):
+            if oid and oid not in ids:
+                ids.append(oid)
+    where = scan.outcomes_now(a.league, ids, cat)
+    nv_down = ("where", a.league) in memo and memo[("where", a.league)] is None   # the catalog asked and not read
     old, n = [L["p"] for L in c["legs"]], 0
     kal = c.get("book") == "kalshi"   # Kalshi's board: a leg is as wide as the books that price it (Max, 12-9: "novig's price shouldnt dictate kalshi's board")
+
+    size_on = [None]   # books_on's last line: the size behind it
 
     def books_on(t, k, ex):
         """(chance, width) of side k off Novig's book and the exchanges' (ex, off their feeds), by the one rule, as
         two_way prices it on the pass; Novig's alone (its own width) with no exchange book."""
-        xb = scan.ex_books({"ex": ex}) if ex else []
-        f = scan.line_fair([scan.nv_side(t, k)] + xb + [(t.get("sb") or (None, None))[k]], max(a.max_spread, scan.NV_LINE["max"]), scan.KALSHI["spread"]) if xb else None
+        xb, nm = scan.ex_books({"ex": ex}) if ex else [], []
+        f = scan.line_fair([scan.nv_side(t, k)] + xb + [(t.get("sb") or (None, None))[k]], max(a.max_spread, scan.NV_LINE["max"]), scan.KALSHI["spread"], nm) if xb else None
+        # what is on the thinner side of the books that priced it, as two_way's "sz" on the pass: a rung moved off the
+        # line is weighed by it (scan.curve_blend's size, 12-19)
+        size_on[0] = scan.books_size([scan.nv_side(t, k)] + xb, nm) if f else t.get("qty")
         return (f[0], f[2]) if f else (t["p"][k], t["spread"])   # the books' width on every board (12-14), as the pass
     def own_now(ex):
         """(chance, width) of a line off the exchanges' own books it was read off on the pass (scan.college_own_legs),
@@ -1687,7 +1711,7 @@ def college_again(c, a, read=None, memo=None):
             # a Kalshi rung Novig doesn't price (scan.curve_legs): Novig's line it was moved from, read again (with the
             # exchanges' books the pass read on it), moved along the same curve, and weighed with Kalshi's own book on
             # the rung now (scan.curve_blend)
-            if nv_down:
+            if nv_down and cv["nv"] not in where:
                 continue   # Novig not read: the fair value stands
             if cv["nv"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
@@ -1703,7 +1727,7 @@ def college_again(c, a, read=None, memo=None):
                 if w > scan.KALSHI["spread"] + 1e-9:
                     continue
             else:
-                pk, w, _ = scan.curve_blend(scan.curve_p(pa, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), wa, own)
+                pk, w, _ = scan.curve_blend(scan.curve_p(pa, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), wa, own, size_on[0])
             L.update(p=pk, fair=sgp.american(pk), width=w, read_at=time.time())
             n += 1
             if read is not None:
@@ -1716,7 +1740,7 @@ def college_again(c, a, read=None, memo=None):
             # no tight book now, or the game had none, the fair value stands.
             if not rc.get("ml") or str(rc["ml"]).startswith("x:"):
                 continue   # (x: the moneyline was an exchange's own line, no Novig outcome: the fair value stands)
-            if nv_down:
+            if nv_down and rc["ml"] not in where:
                 continue   # Novig not read: the fair value stands
             if rc["ml"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
@@ -1737,7 +1761,7 @@ def college_again(c, a, read=None, memo=None):
             continue
         if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
             continue
-        if nv_down:
+        if nv_down and L["nv"] not in where:
             t = None
         elif L["nv"] not in where:
             return "a leg is no longer open on Novig (the game has started or the line closed)"
@@ -1760,7 +1784,7 @@ def college_again(c, a, read=None, memo=None):
             # three-way book on it now
             got = scan.live_books.book(c.get("book") or "kalshi", L["id"]) if L.get("id") else None
             own = [(c.get("book") or "kalshi",) + tuple(got[:3])] if got else []
-            pk, w, _ = scan.curve_blend(pk * (1 - L.get("tie", scan.TIE_1H.get(a.league, 0.0))), w, own)
+            pk, w, _ = scan.curve_blend(pk * (1 - L.get("tie", scan.TIE_1H.get(a.league, 0.0))), w, own, size_on[0])
         if w > max(a.max_spread, L.get("width") or 0) + 1e-9:
             continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
         L.update(p=pk, fair=sgp.american(pk), width=w, src="novig", read_at=time.time())
@@ -1795,14 +1819,13 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
     (read once a stat, kept in memo) and Kalshi's as it is now. A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
     scan.LAST["names"] = None   # (a return before two_books: no books of an earlier leg on this one)
-    live = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
-    if live:   # Kalshi's book off its live feed while it is fresh, else as REST read it (bid, offer and m)
-        bid, offer, size = live
-    else:
-        try:
-            size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-        except (KeyError, TypeError, ValueError):
-            size = None
+    try:
+        # Kalshi's book off its live feed while it is fresh, else its REST order book walked, else its listed top
+        # (kalshi_now: the read the caller's bid and offer came from is kept a few seconds, so this is the same book).
+        # Until 12-19 the size here was the top's whatever the bid and offer were.
+        bid, offer, size = kalshi_now(L["id"], m) if L.get("id") else (bid, offer, msize(m))
+    except (KeyError, TypeError, ValueError):   # m has no bid or ask: the caller's, with the size it has
+        size = msize(m)
     alone = sgp.devig_worst(offer, 1 - bid)
     alone = (alone[0], depth.width(bid, offer), "kalshi", alone[1])   # each side its own worst case (pick_leg)
     stat = L.get("stat")
@@ -2841,3 +2864,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    kalshi_api.tops_say()   # one line where Kalshi books were priced off the top (the feed stale, down, or without the market)

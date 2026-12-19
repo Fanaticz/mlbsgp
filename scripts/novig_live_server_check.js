@@ -40,7 +40,8 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
       NOVIG_STREAM_LEAGUES: 'NBA', NOVIG_STREAM_REFRESH_S: '5' });
     servers.push(s);
     await up(port);
-    const live = await until(async () => { const j = await scanner(port); return j.live && j.live.state === 'live' && j.live; }, 40);
+    // (live with every market in: since 12-19 the feed says "live" once its list is written, before the last subscribe)
+    const live = await until(async () => { const j = await scanner(port); return j.live && j.live.state === 'live' && j.live.live === 40 && j.live; }, 40);
     ok(!!live, 'the server starts the feed and the Scanner state says it is live');
     ok(live && live.live === 40 && live.cover.join() === 'NBA', `... with its markets and leagues (${live && live.live}, ${live && live.cover})`);
     ok(fs.existsSync(path.join(dir, 'novig_live.json')), 'the feed writes beside the boards (NBA_DATA_DIR)');

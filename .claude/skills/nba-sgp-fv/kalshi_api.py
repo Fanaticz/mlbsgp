@@ -25,10 +25,12 @@ if HERE not in sys.path:
 import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
+import depth  # noqa: E402  Px: a price walked to $1,000 with the top of its book; two_sided
 
 __all__ = [
     "HOST", "API", "WAITED", "RATE", "TIMES", "HITS", "GATE_LOCK", "PACED", "_kind", "_is_write", "_is_rfq", "_turn",
     "_budget", "Refused", "refused_fix", "_KEY", "_signer", "_kq", "call", "_call", "_markets", "_live_quote",
+    "yes_book", "rest_book", "TOPS", "tops_line", "tops_say",
     "UNREAD", "position", "OBSCURE", "open_rfq", "positions", "settlements", "settled_legs",
 ]
 
@@ -302,19 +304,127 @@ def _markets(series, fresh=False):
 
 def _live_quote(m):
     """A listed market with the Kalshi feed's book in place of the listing's bid, ask and sizes (live_books.book), where
-    the feed has it; else as listed. A copy: the saved list is not changed."""
+    the feed has it; else as listed. A copy: the saved list is not changed.
+    The feed's bid and ask are each side walked to $1,000 (depth.py), and the listing's fields hold them as text, so
+    the top of the book is kept beside them as "_top" (top bid, top ask, the book's dollars) with "_walked" True:
+    yes_book makes the Px again. Until 12-19 the top was lost here, and every reader of _markets judged the 5c rule on
+    the walked width: Kalshi 44 / 45 at the top, 40.5 / 46.0 walked, was left out of the leg on the Kalshi board's own
+    pass and counted by the one-minute refresh (37.6% against 42.3%). A market the feed does not hold is marked
+    "_walked" False with why ("_why"): its listed top stands, and yes_book counts it (TOPS)."""
     try:
         import live_books
         q = live_books.book("kalshi", m.get("ticker"))
+        why = None if q else "not on the feed" if live_books._live("kalshi") is not None else "the feed stale or down"
     except Exception:  # noqa: BLE001  the listing's own quote stands
-        q = None
+        q, why = None, "the feed not read"
     if not q:
-        return m
+        return dict(m, _walked=False, _why=why)
     bid, ask, size = q
-    m = dict(m, yes_bid_dollars=f"{bid:.4f}", yes_ask_dollars=f"{ask:.4f}")
+    m = dict(m, yes_bid_dollars=f"{bid:.4f}", yes_ask_dollars=f"{ask:.4f}", _walked=True,
+             _top=(depth.top(bid), depth.top(ask), depth.usd(bid)))
     if size is not None:
         m["yes_bid_size_fp"] = m["yes_ask_size_fp"] = f"{size:.2f}"
     return m
+
+
+# Kalshi books priced off the top of the book in this run, by why: {"n", "why": {why: count}}. One line at the end
+# of the run (tops_say), not one a market.
+TOPS = {"n": 0, "why": {}}
+
+
+def _top_note(why):
+    TOPS["n"] += 1
+    TOPS["why"][why] = TOPS["why"].get(why, 0) + 1
+
+
+def tops_line():
+    """The run's one line on Kalshi books priced off the top (not walked to $1,000), or None where there were none."""
+    if not TOPS["n"]:
+        return None
+    return (f"Kalshi: {TOPS['n']} book reads priced off the top of the book, not walked to $1,000 ("
+            + ", ".join(f"{k}: {v}" for k, v in sorted(TOPS["why"].items(), key=lambda x: -x[1])) + ")")
+
+
+def tops_say():
+    """Write the run's line (tops_line) to stderr, once. Called as a run ends with its answer written (scan_kalshi's
+    and scan's __main__), never at exit after an error: the server shows a failed script's last stderr line as why."""
+    line = tops_line()
+    if line:
+        print(line, file=sys.stderr)
+    TOPS["n"], TOPS["why"] = 0, {}
+
+
+def yes_book(m, count=True):
+    """(Yes bid, Yes ask, size) of a market as _markets or REST gave it, the one way every reader makes a row's bid and
+    ask: each a depth.Px. Off the feed (_live_quote's "_top"): the walked price carrying the top of the book, so the
+    5c rule (depth.width) is judged on the top and the fair is off the walk, as live_books.book gives the one-minute
+    refresh. A market read over REST, or one the feed lacks: its listed best bid and ask, the top being the price
+    itself, and counted in TOPS (count False: not counted). size: the contracts on the thinner side (walked off the
+    feed, else at the top), None where not given. KeyError, TypeError or ValueError where the market has no bid or ask
+    field, as float(m["yes_bid_dollars"]) raised."""
+    bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+    t = m.get("_top")
+    if m.get("_walked") and t:
+        bid, ask = depth.Px(bid, t[0], t[2] if len(t) > 2 else None), depth.Px(ask, t[1])
+    else:
+        bid, ask = depth.Px(bid), depth.Px(ask)
+        if count:
+            _top_note(m.get("_why") or "read over REST")
+    try:
+        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+    except (KeyError, TypeError, ValueError):
+        size = None
+    return bid, ask, size
+
+
+def _book_side(ob, side):
+    """[(price in dollars, contracts)] of one side of a REST order book: Kalshi's fixed-point fields first, the older
+    dollars-as-text and cents fields if that is all there is (as kalshi_live.levels reads a websocket snapshot; that
+    module imports scan_kalshi, so its parser is not imported here)."""
+    if ob.get(f"{side}_dollars_fp") is not None:
+        rows = [(float(p), float(q)) for p, q in ob[f"{side}_dollars_fp"]]
+    elif ob.get(f"{side}_dollars") is not None:
+        rows = [(float(p), float(q)) for p, q in ob[f"{side}_dollars"]]
+    else:
+        rows = [(float(p) / 100, float(q)) for p, q in (ob.get(side) or [])]
+    return [(round(p, 4), q) for p, q in rows if q > 0]
+
+
+_REST_BOOKS = {}     # ticker -> (when read, rest_book's answer): one read serves a leg's two readers
+REST_BOOK_KEEP_S = 5.0
+
+
+def rest_book(ticker, call_=None):
+    """(Yes bid, Yes ask, size) of one market off Kalshi's REST order book (GET /markets/<ticker>/orderbook), each side
+    walked to $1,000 as the feed's is (depth.two_sided): bid and ask are Px with the top. For a single market read
+    again while the feed does not hold it (a refresh, a Bet: scan_kalshi.kalshi_now, scan.refair). Until 12-19 such a
+    read was the top price and the top size. None where the order book can't be read or has no order: the caller falls
+    back to the market's listed top. Never asked a whole list's markets (thousands a pass).
+    call_: the caller's own call (a check's stand-in on scan_kalshi.call), else this module's. Kept REST_BOOK_KEEP_S."""
+    if not ticker:
+        return None
+    now = time.time()
+    kept = _REST_BOOKS.get(ticker)
+    if kept and now - kept[0] <= REST_BOOK_KEEP_S:
+        return kept[1]
+    got = None
+    try:
+        fn = call_ or call
+        try:   # retry False: an unreachable Kalshi answers at once, and the listed top stands (no half minute of tries)
+            st, d = fn("GET", f"/markets/{ticker}/orderbook", signed=False, retry=False)
+        except TypeError:   # a stand-in call with no `retry`
+            st, d = fn("GET", f"/markets/{ticker}/orderbook", signed=False)
+        if st in (401, 403) and os.environ.get("KALSHI_KEY_ID") and os.environ.get("KALSHI_PRIVATE_KEY"):
+            st, d = fn("GET", f"/markets/{ticker}/orderbook")   # (should Kalshi want the key for it)
+        ob = (d.get("orderbook_fp") or d.get("orderbook")) if st == 200 and isinstance(d, dict) else None
+        if isinstance(ob, dict):
+            yes, no = _book_side(ob, "yes"), _book_side(ob, "no")
+            if yes or no:
+                got = depth.two_sided(yes, no)
+    except (Exception, SystemExit):  # noqa: BLE001  not read: the listed top
+        got = None
+    _REST_BOOKS[ticker] = (now, got)
+    return got
 
 
 UNREAD = object()   # position(): the account could not be read. Not the same as holding nothing.

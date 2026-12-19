@@ -899,6 +899,9 @@ function nvLegRefresh(fast) {
   if (process.env.LEG_REFRESH === '0' || NV_LEGLIVE.proc) return;
   const now = Date.now(), legs = LEG_FAIR.watch(nvLegItems(now));
   if (!Object.keys(legs).length) return;
+  // (nvLegRefreshWatch: since when the boards have had legs to read without a break)
+  if (!(now - (NV_LEGLIVE.wanted || 0) < 3 * LEG_REFRESH_MS)) NV_LEGLIVE.wantedSince = now;
+  NV_LEGLIVE.wanted = now;
   NV_LEGLIVE.watched = new Set(Object.keys(legs));   // (nvStaleLeg: only a leg the refresh is asked to read)
   const wfile = path.join(NV_LIVE_DIR, 'leg_watch.json'), ffile = path.join(NV_LIVE_DIR, 'leg_fv.json');
   try {
@@ -930,6 +933,7 @@ function nvLegRefresh(fast) {
     try { sum = line ? JSON.parse(line) : null; } catch (_) {}
     NV_LEGLIVE.last = sum ? Object.assign({ code, ran: NV_LEGLIVE.ran }, sum) : { code, ran: NV_LEGLIVE.ran, errors: [err.trim().split('\n').pop() || 'no answer'] };
     if (code !== 0) console.log(`[leg-refresh] exited ${code}: ${err.trim().split('\n').pop() || ''}`.slice(0, 300));
+    nvLegRefreshSay(NV_LEGLIVE.last, fast === true);
     let fv = null;
     try { fv = JSON.parse(fs.readFileSync(ffile, 'utf8')); } catch (_) {}
     // this run's answers only (begun after it was started): an old file left by a run that failed is not taken
@@ -943,6 +947,54 @@ function nvLegRefresh(fast) {
   });
 }
 setInterval(nvLegRefresh, LEG_REFRESH_MS).unref();
+// A run's trouble in the log (12-19; until now only a run that exited non-zero was): its errors, a timeout, a sport
+// whose Novig catalog could not be read (novig_unread: its legs kept their last read), and how many legs' fair counted
+// a Novig book off its top, not walked to $1,000 (top: the live feed does not hold the market, so the catalog's best
+// bid is all there is). Not every 5 seconds: at once when the state changes (an error comes or goes, top from 0 or
+// back), then once a minute while the trouble stays. The minute's full runs and the fast ones keep their own state:
+// a full run reads the catalog and a fast one does not, so their errors differ run to run.
+const NV_LEGSAY = { full: '', fast: '', at: 0 };
+function nvLegRefreshLine(L) {
+  const n = v => (Number(v) || 0).toLocaleString('en-US');
+  const errs = Array.isArray(L.errors) ? L.errors : [], un = Array.isArray(L.novig_unread) ? L.novig_unread : [];
+  const bits = [`${n(L.priced)} priced` + (L.kept ? `, ${n(L.kept)} kept at their last read` : '')];
+  bits.push(L.top > 0 ? `${n(L.top)} with Novig off its top (not walked)` : 'no Novig book off its top');
+  let s = bits.join(', ');
+  if (un.length) s += `; Novig unread: ${un.join(', ')} (those legs keep their last read)`;
+  if (L.timed_out) s += '; out of time';
+  if (errs.length) s += `; errors: ${errs.slice(0, 3).map(e => String(e).slice(0, 120)).join(' | ')}${errs.length > 3 ? ` (+${errs.length - 3})` : ''}`;
+  return s;
+}
+function nvLegRefreshSay(L, fast) {
+  if (!L) return;
+  const errs = Array.isArray(L.errors) ? L.errors.length : 0, un = Array.isArray(L.novig_unread) ? L.novig_unread.join(',') : '';
+  const bad = errs > 0 || !!L.timed_out || !!un || L.top > 0;
+  const state = bad ? [L.top > 0 ? 'top' : '', errs ? 'err' : '', L.timed_out ? 'time' : '', un].join('|') : '';
+  const kind = fast ? 'fast' : 'full', was = NV_LEGSAY[kind], now = Date.now();
+  if (state === was && !(bad && now - NV_LEGSAY.at >= 60000)) return;
+  NV_LEGSAY[kind] = state;
+  if (!bad && NV_LEGSAY[fast ? 'full' : 'fast']) return;   // (the other kind of run still has trouble: not "fine again" yet)
+  NV_LEGSAY.at = now;
+  console.log(`[leg-refresh] ${fast ? 'fast run' : 'full run'}: ${nvLegRefreshLine(L)}`.slice(0, 700));
+}
+// The refresh stopped (12-19). nvStaleLeg hides a slip with a leg no book has read for 20 minutes only while the refresh
+// runs: with no run in LEG_LIVE_MAX_S it hides nothing, and the boards show their passes' own reads however old.
+// That is said here, once when it starts and once when a run is in again. Nothing shown is changed. Only while the
+// boards have legs to read (with none, no run is due).
+function nvLegRefreshWatch() {
+  if (process.env.LEG_REFRESH === '0') return;
+  const now = Date.now(), wanted = !!NV_LEGLIVE.proc || now - (NV_LEGLIVE.wanted || 0) < 3 * LEG_REFRESH_MS;
+  const since = Math.max(Number(NV_LEGLIVE.at) || 0, (NV_LEGLIVE.wantedSince || now) / 1000), age = now / 1000 - since;
+  const stopped = wanted && age > LEG_LIVE_MAX_S;
+  if (stopped && !NV_LEGLIVE.stopped) {
+    NV_LEGLIVE.stopped = true;
+    console.log(`[leg-refresh] no run in ${Math.round(age)} s: the boards show their passes' own reads`);
+  } else if (NV_LEGLIVE.stopped && NV_LEGLIVE.at && now / 1000 - NV_LEGLIVE.at <= LEG_LIVE_MAX_S) {
+    NV_LEGLIVE.stopped = false;
+    console.log('[leg-refresh] running again: the boards show its reads');
+  }
+}
+setInterval(nvLegRefreshWatch, 15000).unref();
 // Faster while Novig's live feed is up (Max, 12-8: "speed everything up"). A run then reads every book off the
 // feeds' files (Novig's, Kalshi's, Polymarket's, each rewritten every second) and asks nothing over the network, so
 // it can run again as soon as the last one ends: every LEG_FAST_S (5) at most, and never sooner than three times
@@ -973,12 +1025,15 @@ function nvLegRefreshState() {
   const L = NV_LEGLIVE.last;
   return { on: true, every: LEG_REFRESH_MS / 1000, fast: process.env.LEG_FAST !== '0' ? LEG_FAST_MS / 1000 : null, running: !!NV_LEGLIVE.proc, at: NV_LEGLIVE.at || null,
            last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
-                       errors: (L.errors || []).slice(0, 3), code: L.code } : null };
+                       errors: (L.errors || []).slice(0, 3), code: L.code,
+                       top: Number(L.top) || 0, novig_unread: Array.isArray(L.novig_unread) ? L.novig_unread : [] } : null };
 }
 // The Live FVs tab (public/live_fv.html; Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, one line
 // a leg and side, with its fair now (the minute refresh's read, else the boards' newest), the fair its newest pass gave
 // it, when a book last read it, the books its fair came from, and each book's book on it as the refresh read it
-// (leg_fv.json "books": top bid / ask, walked bid / ask, size, share of the weight; on the leg's own side here). Read
+// (leg_fv.json "books": top bid / ask, walked bid / ask, size, share of the weight, dollars, and whether it was walked
+// or is the top of its book alone, 12-19: b[7], the answer's "top" counts this sport's legs whose fair counted a Novig
+// book off its top; on the leg's own side here). Read
 // only: nothing is priced off this. A leg the refresh doesn't read (a shifted rung, a curve or race leg: L.from, a held
 // leg) is not listed. Kept for 3 seconds a sport (a page asks every few seconds).
 const NV_LIVEFV_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl'];
@@ -1021,13 +1076,15 @@ function nvLiveFv(sport) {
     const gs = [...(teamGame.get(e.starts) || [])].filter(g => g.split(' @ ').some(t => codeHit(t.trim(), e.team)));
     if (gs.length === 1) e.game = gs[0];
   }
-  const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]].concat(b.length > 6 ? [b[6]] : []);
+  const flip = b => [1 - b[1], 1 - b[0], 1 - b[3], 1 - b[2], b[4], b[5]].concat(b.length > 6 ? b.slice(6) : []);   // (dollars, walked: the same on either side)
   const out = [];
+  let top = 0;
   for (const e of legs.values()) {
     const live = (idx.get(e.key) || {})[e.side], was = (pass.get(e.key) || {})[e.side];
     const fromLive = live && live.board === 'live';
     const bk = {};
     for (const [name, b] of Object.entries(books[e.key] || {})) if (Array.isArray(b) && b.length >= 6) bk[name] = e.side === 'under' ? flip(b) : b;
+    if (fromLive && bk.novig && bk.novig[5] != null && bk.novig[7] === false) top++;
     e.top.sort((a, b) => b.ev - a.ev);
     out.push({ key: e.key, side: e.side, text: e.text, who: e.who, team: e.team, game: e.game, starts: e.starts, stat: e.stat, line: e.line,
                slips: e.slips, top: e.top.slice(0, 5),
@@ -1037,7 +1094,7 @@ function nvLiveFv(sport) {
                src: fromLive && typeof src[e.key] === 'string' ? src[e.key].split('+').filter(Boolean) : [], books: fromLive ? bk : {} });
   }
   out.sort((a, b) => (a.starts - b.starts) || a.game.localeCompare(b.game) || (b.slips - a.slips) || a.text.localeCompare(b.text));
-  const res = { now: now / 1000, sport, legs: out, stale: NV_LEG_STALE_S, refresh: nvLegRefreshState(),
+  const res = { now: now / 1000, sport, legs: out, top, stale: NV_LEG_STALE_S, refresh: nvLegRefreshState(),
                 feeds: { novig: nvLiveStatus(), kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket') } };
   NV_LIVEFV.set(sport, { made: now, legAt: NV_LEGLIVE.at, out: res });
   return res;
@@ -1290,13 +1347,17 @@ function nvLegBooks(league, row) {
   let any = false;
   const legs = row.legs.map((L, i) => {
     if (!L || typeof L !== 'object') return L;
-    let b = null, liq = null;
+    let b = null, liq = null, top = false;
     if (sport && L.from == null && L.src !== 'held') {
       let k = null;
       try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { /* a leg with no key */ }
       const s = k && src[k];
       if (s) b = String(s).split('+').filter(x => NV_FVB.has(x));
       if (s) liq = nvLegLiq((NV_LEGLIVE.books || {})[k]);
+      // L.fvtop (12-19): Novig's book is in this fair off its top, not walked to $1,000 (leg_refresh.py's "walked",
+      // b[7] false: Novig's live feed does not hold the market). The pages put a small "top" after the logos.
+      const nb = s && ((NV_LEGLIVE.books || {})[k] || {}).novig;
+      top = Array.isArray(nb) && nb[5] != null && nb[7] === false;
     }
     // (L.sharp false: a soccer leg Pinnacle doesn't price, kept at Novig's own book)
     // (L.src "kalshi+polymarket": game_lines.price's names, joined; it showed no logo, 12-10: CLE @ MIA Under 112.5 1H
@@ -1308,7 +1369,7 @@ function nvLegBooks(league, row) {
     if ((!b || !b.length) && Array.isArray(L.fvb)) b = L.fvb.filter(x => NV_FVB.has(x));
     if (!b || !b.length) return L;
     any = true;
-    return Object.assign({}, L, { fvb: b }, liq != null ? { liq } : null);
+    return Object.assign({}, L, { fvb: b }, liq != null ? { liq } : null, top ? { fvtop: true } : null);
   });
   return any ? Object.assign({}, row, { legs }) : row;
 }
@@ -1690,11 +1751,19 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
-  proc.stderr.on('data', c => { err = (err + c).slice(-4000); });
+  // A pass's word that a book was priced off its top, not walked to $1,000, or not read (12-19: novig.py _served,
+  // kalshi_api.tops_say, scan_polymarket.unread_say). They are on stderr, which the log showed only as the last line
+  // of a pass that failed. Each distinct line once a pass, 8 at most, as "[fv-top] <board>: ...".
+  const tops = new Set();
+  proc.stderr.on('data', c => {
+    err = (err + c).slice(-4000);
+    for (const l of String(c).split('\n')) if (tops.size < 8 && /off the catalog's top|off the top of the book|could not be read \(/.test(l)) tops.add(l.trim().slice(0, 300));
+  });
   const end = (why, stopped) => {
     if (!live) return;
     live = false;
     clearTimeout(timer);
+    for (const l of tops) console.log(`[fv-top] ${league}: ${l}`);
     if (own) kSet(league, null); else { NV_RUN = null; NV_LAST_END = Date.now(); }
     nvFarEnd(B, ok);   // a whole Auto-scan pass counts only if it ran to its end
     if (onKalshi && !nvPoly(league) && stopped) NV_KQUEUE = [];   // Stop ends the boards still queued behind this one

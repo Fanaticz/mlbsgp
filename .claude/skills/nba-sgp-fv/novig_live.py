@@ -16,8 +16,12 @@ read key can watch books but never place or cancel. scripts/novig_read_key.py ma
   NOVIG_READ_KEY      its private half: the PKCS#8 PEM, or that PEM in base64 on one line (NOVIG_READ_KEY_FILE: a path)
 
 What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL,NCAAB,NCAAF; the two
-college leagues since 12-13, in whatever room the pro leagues leave), the market types the scanners use, a whole (league, market type) at a time so a board is either all live or read from the catalog,
-the leagues in that order, up to the connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier).
+college leagues since 12-13, in whatever room the pro leagues leave), the market types the scanners use, up to the
+connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier). First the markets the boards' legs are
+on, in every league (leg_watch.json, which server.js writes each minute: Feed.board_legs; 12-19). Then, in the room
+left, a whole (league, market type) at a time, the leagues in that order: the groups watched last minute that still
+fit before any new one. "cover" lists only the groups watched whole; a board's market of another group is watched
+by itself ("held" in the status file) and readers take it a market at a time (novig.live_over, live_where).
 The `book` channel since 12-10 (every resting order, 16 tokens a market; NOVIG_BOOK=0: `bbo`, the best bid of each
 outcome, which is what the catalog gives, 8 tokens): a leg is priced off each side walked to $1,000 (depth.py; Max,
 12-10: "But a big wall sitting at under? We are counting that."). The tokens to subscribe: the `stream` bucket, 512 at 32 a second at the base tier, is kept here). The market list is read again
@@ -30,7 +34,10 @@ Files, beside the boards (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else the temp dir),
                          (the third, off the book channel: each outcome's bids walked to LEG_DEPTH_USD, best first)
                          every second (a heartbeat when nothing changed). A reader takes it only while "at" is under
                          NOVIG_LIVE_MAX_AGE_S (10) old, with the markets file it names. A market in that file and not
-                         in "m" has gone (closed, started) since the list was written.
+                         in "m" has gone (closed, started) since the list was written, or has missed a message
+                         and waits for its snapshot (GAP_SERVE_S): a reader takes the catalog's for it.
+                         "held": the boards' markets watched one by one; "board": all of the boards' markets found;
+                         "past": {league: [market types]} left past the cap.
   novig_live_status.json  novig_live.json without "m", for the server's Scanner page
 """
 import base64
@@ -62,6 +69,13 @@ GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}   # lifecycle kinds after wh
 # was watched before is dropped for them.
 DEFAULT_LEAGUES = "NBA,NHL,NFL,NCAAB,NCAAF"
 BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long
+# A market that missed a message (a seq gap) keeps its old bids until its snapshot comes. It is served that long and
+# no longer (12-19 audit: a gapped market sat frozen in the file while the main loop was busy subscribing, and
+# novig.live_where gave its old bids as live). Past this it is left out of the file's "m" and its group out of "cover",
+# so a reader takes the catalog's for it; it is back with its snapshot.
+GAP_SERVE_S = 5.0
+WATCH = "leg_watch.json"   # the legs the boards hold (server.js nvLegRefresh, once a minute; leg_refresh.py's docstring)
+SPORT_LEAGUE = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL", "cbb": "NCAAB", "cfb": "NCAAF"}   # a board's sport -> Novig's league
 
 
 def channel():
@@ -429,6 +443,12 @@ class Feed:
         self.items = {}       # market id -> catalog item (structure), for the markets watched
         self.league_of = {}   # market id -> league
         self.groups = {}      # (league, type) -> [market ids] watched (whole groups only)
+        self.singles = set()  # the boards' markets watched one by one: their (league, type) is not watched whole
+        self.held_n = 0       # the boards' markets found in the catalog (in a whole group or not), for the status file
+        self.past = {}        # league -> [market types] left past the cap
+        self.rank = {}        # market id -> its place in the order markets are subscribed (the boards' first, then group by group)
+        self.names = {}       # a market's description -> its player's match key (novig.norm), kept between plans
+        self.late = set()     # nonces given up on: a reply that comes after all is still read (reader)
         self.gen, self.dirty, self.state, self.why, self.up = 0, True, "starting", None, None
         self.cap = int(_num("NOVIG_STREAM_CAP", 8192))
         self.chunk = int(_num("NOVIG_STREAM_CHUNK", 2000))
@@ -472,13 +492,14 @@ class Feed:
         self.dirty = True
 
     def cover(self):
-        """{league: [market types]} every market of which is live now (a gap under 15 s still counts)."""
+        """{league: [market types]} every market of which is live now (a gap under GAP_SERVE_S still counts: past it
+        the market is out of the file's "m", and a covered type must have every open market there)."""
         out, now = {}, time.time()
         for (lg, t), mids in self.groups.items():
             ok = True
             for mid in mids:
                 s = self.mk.get(mid)
-                if not s or not s["live"] or (s["gap"] and now - s["gap"] > 15):
+                if not s or not s["live"] or (s["gap"] and now - s["gap"] > GAP_SERVE_S):
                     ok = False
                     break
             if ok:
@@ -488,15 +509,21 @@ class Feed:
     def write_live(self):
         with self.lock:
             live = self.state == "live"
+            now = time.time()
             obj = {"v": 1, "gen": self.gen, "markets": f"novig_live_markets.{self.gen}.json" if self.gen else None,
                    "at": now_ms(), "up": self.up, "pid": os.getpid(), "state": self.state,
                    "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
+                   # held: the boards' markets watched one by one (their type not watched whole); board: all of the
+                   # boards' markets found; past: the types left past the cap (novig.catalog says so in its log line)
+                   "held": len(self.singles), "board": self.held_n, "past": {lg: list(v) for lg, v in self.past.items()},
                    # each market's bids copied here, under the lock: the reader changes them while the file is
                    # written, and json.dump then stopped the writer for good ("dictionary changed size", 12-6)
                    # (and, off the book channel, each outcome's levels walked to LEG_DEPTH_USD: novig.quote prices from them)
                    # (then each outcome's whole-book dollars, usd_of: for the play rating)
                    "m": {mid: [s["t"], dict(s["bids"])] + ([dict(s["lv"]), dict(s.get("usd") or {})] if s.get("lv") is not None else [])
-                         for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
+                         for mid, s in self.mk.items() if s["live"] and mid in self.items
+                         # (a market waiting on a snapshot past GAP_SERVE_S: not served frozen)
+                         and not (s["gap"] and now - s["gap"] > GAP_SERVE_S)} if live else {}}
             obj["live"] = len(obj["m"])
             self.dirty = False
         self._write("novig_live.json", obj)
@@ -523,42 +550,126 @@ class Feed:
                 print(f"novig_live: the catalog for {lg} could not be read: {type(e).__name__} {e}", file=sys.stderr, flush=True)
         return out
 
+    def board_legs(self):
+        """(Novig outcome ids, {(league, player's match key, stat, line)}) of the legs the boards hold: a game line by
+        its outcome id, a prop by its player, stat and line (leg_watch.json, which server.js writes once a minute;
+        legFair.js watch). None with no file, or one that can't be read: the plan is then whole groups alone, as before.
+        A leg whose game has started is left out."""
+        try:
+            with open(self.path(WATCH)) as f:
+                legs = (json.load(f) or {}).get("legs")
+        except (OSError, ValueError, AttributeError):
+            return None
+        if not isinstance(legs, dict):
+            return None
+        ids, props, now = set(), set(), now_ms()
+        for leg in legs.values():
+            try:
+                if leg.get("starts") and float(leg["starts"]) <= now:
+                    continue
+                if leg.get("nv"):
+                    ids.add(str(leg["nv"]))
+                elif leg.get("player") and leg.get("stat"):
+                    props.add((SPORT_LEAGUE.get(str(leg.get("sport") or "").lower()), self.novig.norm(str(leg["player"])),
+                               str(leg["stat"]), float(leg["line"])))
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+        return ids, props
+
+    def on_board(self, lg, m, board):
+        """True where a board's leg is on this catalog market: one of its outcomes is a line's, or it is a prop's
+        player, stat and line. The player by novig.norm of Novig's name alone: scan.NHL_ALIAS is not read here (the
+        feed does not load the scanner), so the four skaters Novig spells another way are not found by name. Their
+        markets are still watched where their group is watched whole."""
+        ids, props = board
+        try:
+            if ids and any(o.get("outcomeId") in ids for o in m.get("outcomes") or []):
+                return True
+            stat = self.novig.STAT.get(m.get("marketType"))
+            if not props or not stat:
+                return False
+            d = m["description"]
+            if d not in self.names:
+                if len(self.names) > 50000:
+                    self.names.clear()
+                self.names[d] = self.novig.norm(self.novig.player_name(m))
+            return (lg, self.names[d], stat, float(m["strike"])) in props
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return False
+
     def plan(self, cat, room):
-        """Whole (league, type) groups, leagues in order, the larger groups of a league first, while they fit."""
-        groups, items, league_of, order, left = {}, {}, {}, {}, []
+        """What to watch under the cap. First the markets the boards' legs are on, in every league (board_legs; Max's
+        rule is a leg's book walked to $1,000, and only a watched market has its levels: on 12-19 NFL legs were 30%
+        walked and college 0%, their groups past the cap). Then whole (league, type) groups in the room left: the
+        groups watched whole last time that still fit, leagues in order, larger first, before any new group, so the
+        set does not change from one minute to the next with a group's size (it did on 12-19: 16:53, 16:55, 17:00).
+        Sets self.singles (the boards' markets whose group is not watched whole), self.past, self.rank."""
+        board = self.board_legs()
+        groups, items, league_of, order, left, singles = {}, {}, {}, {}, [], set()
+        by, held, now = {}, {}, now_ms()
+        self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
         for lg in self.leagues:
             ms = cat.get(lg)
-            if ms is None:   # not read this time: keep what was watched for it
-                for (g_lg, t), mids in self.groups.items():
-                    if g_lg == lg and room >= len(mids):
-                        groups[(g_lg, t)] = list(mids)
-                        room -= len(mids)
-                        for mid in mids:
-                            if mid in self.items:
-                                items[mid], league_of[mid] = self.items[mid], lg
+            if ms is None:
                 continue
-            by = {}
-            now = now_ms()
-            self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
+            by[lg] = {}
             for i, m in enumerate(ms):
                 if (m.get("startsTs") and m["startsTs"] <= now) or m["marketId"] in self.bad:
                     continue
-                by.setdefault(m["marketType"], []).append(m)
+                by[lg].setdefault(m["marketType"], []).append(m)
                 order[m["marketId"]] = i
-            for t, mm in sorted(by.items(), key=lambda kv: -len(kv[1])):
-                if len(mm) <= room:
-                    groups[(lg, t)] = [m["marketId"] for m in mm]
-                    room -= len(mm)
-                    for m in mm:
-                        items[m["marketId"]], league_of[m["marketId"]] = m, lg
-                else:
-                    left.append(f"{lg} {t} ({len(mm)})")
+                if board and self.on_board(lg, m, board):
+                    held.setdefault(lg, []).append(m)
+        # 1. the boards' markets, every league, before any whole group
+        for lg in self.leagues:
+            if lg in by:
+                mine = held.get(lg, [])
+            else:   # not read this time: the ones watched for it stay as they were
+                mine = [self.items[mid] for mid in sorted(self.singles) if self.league_of.get(mid) == lg and mid in self.items]
+            for m in mine:
+                if room <= 0:
+                    break
+                if m["marketId"] not in items:
+                    items[m["marketId"]], league_of[m["marketId"]] = m, lg
+                    singles.add(m["marketId"])
+                    room -= 1
+        n_held = len(items)
+        # 2. whole groups in the room left: last time's first, then new ones; leagues in order, larger first
+        cands = []
+        for lg in self.leagues:
+            if lg in by:
+                mine = [(t, mm) for t, mm in sorted(by[lg].items(), key=lambda kv: -len(kv[1]))]
+            else:   # not read this time: keep what was watched for it
+                mine = [(t, [self.items[mid] for mid in mids if mid in self.items]) for (g_lg, t), mids in self.groups.items() if g_lg == lg]
+            cands += [(lg, t, mm) for t, mm in mine if mm]
+        rank = {mid: (0, 0) for mid in items}
+        for was in (True, False):
+            for lg, t, mm in cands:
+                if ((lg, t) in self.groups) != was:
+                    continue
+                need = [m for m in mm if m["marketId"] not in items]   # (a board's market of it is counted already)
+                if len(need) > room:
+                    left.append((lg, t, len(mm)))
+                    continue
+                groups[(lg, t)] = [m["marketId"] for m in mm]
+                room -= len(need)
+                for m in mm:
+                    items[m["marketId"]], league_of[m["marketId"]] = m, lg
+                    singles.discard(m["marketId"])
+                    rank.setdefault(m["marketId"], (1, len(groups)))
+        left.sort(key=lambda x: (self.leagues.index(x[0]), -x[2], x[1]))
+        past = {}
+        for lg, t, _ in left:
+            past.setdefault(lg, []).append(t)
+        self.singles, self.held_n, self.rank, self.past = singles, n_held, rank, {lg: sorted(v) for lg, v in past.items()}
         # The groups past the cap, said once each time they change: a leg of one is priced off the catalog's top, not
-        # walked to $1,000 (12-19, Sanders 33+ attempts).
-        if left != getattr(self, "left_out", None):
-            self.left_out = left
-            if left:
-                print(f"novig_live: past the {self.cap} cap, read from the catalog: {', '.join(left)}", file=sys.stderr, flush=True)
+        # walked to $1,000 (12-19, Sanders 33+ attempts), but for the boards' own markets, watched one by one.
+        said = [f"{lg} {t} ({n})" for lg, t, n in left]
+        if said != getattr(self, "left_out", None):
+            self.left_out = said
+            if said:
+                print(f"novig_live: past the {self.cap} cap, read from the catalog: {', '.join(said)}"
+                      + (f" ({len(singles)} of the boards' markets in them watched one by one)" if singles else ""), file=sys.stderr, flush=True)
         return groups, items, league_of, order
 
     # -- requests
@@ -574,6 +685,7 @@ class Feed:
             while n not in self.replies:
                 left = end - time.time()
                 if left <= 0 or self.stop.is_set() or self.ws is None:
+                    self.late.add(n)   # (its answer may still come: the reader takes a snapshot in it)
                     return None, "NO_REPLY"
                 self.rcv.wait(min(left, 1.0))
             msg = self.replies.pop(n)
@@ -664,6 +776,7 @@ class Feed:
         self.mk.pop(mid, None)
         self.items.pop(mid, None)
         self.resnap.discard(mid)
+        self.singles.discard(mid)
         for mids in self.groups.values():
             if mid in mids:
                 mids.remove(mid)
@@ -739,6 +852,17 @@ class Feed:
                 msg = json.loads(raw)
                 n = msg.get("nonce")
                 if isinstance(n, int):
+                    if n in self.late:
+                        # The answer to a request given up on (a subscribe Novig took longer than the wait to answer).
+                        # Novig did subscribe these, and their changes come from here on, so the snapshot is taken
+                        # where it is newer than what is held. It was dropped before, and the markets asked for again.
+                        self.late.discard(n)
+                        snap = msg.get("snapshot") if find_code(msg) is None else None
+                        if isinstance(snap, dict):
+                            with self.lock:
+                                new = {mid: v for mid, v in snap.items() if mid in self.items and self.newer(mid, v)}
+                            self.apply_snapshot(new)
+                        continue
                     with self.rcv:
                         self.replies[n] = msg
                         self.rcv.notify_all()
@@ -776,7 +900,13 @@ class Feed:
         if st == 200 and isinstance(j, dict):
             s = j.get("stream") or {}
             if s.get("capacity") and not os.environ.get("NOVIG_STREAM_BURST"):
-                self.bucket = Bucket(float(s["capacity"]), float(s.get("refillPerSec") or self.bucket.rate))
+                # The tokens left are kept across a reconnect (12-19: a new, full bucket was made on every connection,
+                # the first subscribe went at once and Novig answered RATE_LIMIT_EXCEEDED: its own bucket was still
+                # down from the connection before). The first connection starts full, as it is.
+                old = self.bucket
+                old.take(0)   # (brought up to now)
+                self.bucket = Bucket(float(s["capacity"]), float(s.get("refillPerSec") or old.rate))
+                self.bucket.t = min(self.bucket.cap, old.t)
             if j.get("maxWatchedMarkets"):
                 self.cap = min(int(_num("NOVIG_STREAM_CAP", 1e9)), int(j["maxWatchedMarkets"]))
         return st, j
@@ -792,7 +922,7 @@ class Feed:
         self.ws, self.nonce, self.replies, self.why_closed, self.pending, self.odd = ws, 0, {}, None, None, 0
         self.bucket.take(32, self.stop)   # (opening the socket costs 32 of the stream bucket: Novig's Connection page)
         with self.lock:
-            self.mk, self.resnap = {}, set()
+            self.mk, self.resnap, self.late = {}, set(), set()
         rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
         rt.start()
         done = threading.Event()
@@ -816,17 +946,7 @@ class Feed:
                     self.refresh()
                     if self.state != "live" and rt.is_alive():
                         self.set_state("live")
-                if self.resnap:
-                    with self.lock:
-                        want = sorted(self.resnap)[:self.chunk]
-                    if self.bucket.take(cost() * len(want), self.stop):
-                        msg, code = self.request({"snapshot": {"markets": {m: channel() for m in want}}})
-                        if code is None and msg:
-                            self.apply_snapshot(msg.get("snapshot") or {})
-                        elif code == "MARKET_NOT_FOUND":
-                            with self.lock:
-                                for m in want:
-                                    self.gone(m)
+                self.mend()
                 time.sleep(0.25)
         finally:
             self.ws = None
@@ -836,6 +956,31 @@ class Feed:
             wt.join(timeout=5)
         raise Closed(self.why_closed or "the connection ended")
 
+    def newer(self, mid, snap):
+        """True where a market's snapshot is newer than what is held for it (or nothing is held)."""
+        cur = self.mk.get(mid)
+        if cur is None:
+            return True
+        try:
+            return ((snap.get("book") or snap.get("bbo") or {}).get("seq") or 0) > cur["seq"]
+        except (AttributeError, TypeError):
+            return False
+
+    def mend(self):
+        """Ask a snapshot of the markets that missed a message (one request, the bucket's turn waited for)."""
+        if not self.resnap:
+            return
+        with self.lock:
+            want = sorted(self.resnap)[:self.chunk]
+        if want and self.bucket.take(cost() * len(want), self.stop):
+            msg, code = self.request({"snapshot": {"markets": {m: channel() for m in want}}})
+            if code is None and msg:
+                self.apply_snapshot(msg.get("snapshot") or {})
+            elif code == "MARKET_NOT_FOUND":
+                with self.lock:
+                    for m in want:
+                        self.gone(m)
+
     def refresh(self):
         """Read the market list again; subscribe what is new, drop what is gone or no longer fits."""
         cat = self.structure()
@@ -844,17 +989,26 @@ class Feed:
             had = set(self.mk) | set(self.items)
         want = set(items)
         drop = sorted(m for m in had - want if m in self.mk)
-        add = sorted((m for m in want if m not in self.mk), key=lambda m: order.get(m, 0))
+        # the boards' markets first, then a whole group at a time (so a group is whole, and in "cover", as soon as
+        # its own markets are in), each in the catalog's order
+        add = sorted((m for m in want if m not in self.mk), key=lambda m: (self.rank.get(m, (2, 0)), order.get(m, 0)))
         with self.lock:
             self.groups, self.items, self.league_of, self.order = groups, items, league_of, order
         if drop:
             self.unsubscribe(drop)
         self.write_markets()
+        # Live from here, not after the last subscribe (12-19: a reconnect was "connecting" for about 6 minutes, 21
+        # subscribes of 396 each waiting 16 s for a full bucket, and every reader was on the catalog's top all that
+        # while). Safe: "cover" lists a group only once every market of it is live, and "m" holds only live markets,
+        # so a reader gets off the feed what is in already and the catalog's for the rest.
+        if self.state == "connecting" and self.ws is not None:
+            self.set_state("live")
         if add:
             self.subscribe(add)
         with self.lock:   # a market subscribed but gone before its snapshot: out of its group
             for (lg, t), mids in self.groups.items():
                 mids[:] = [m for m in mids if m in self.items]
+            self.singles = {m for m in self.singles if m in self.items}
         self.dirty = True
 
     def run(self):

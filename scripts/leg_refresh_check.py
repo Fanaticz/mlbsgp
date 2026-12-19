@@ -15,6 +15,10 @@ Where live_books.py isn't there yet, a stand-in reads those files the same way.
   8. Novig's catalog is read once a league a run; leg_fv.json is written whole; one JSON summary line on stdout.
   9. Time-boxed: with no time left nothing is priced, the file is still written and the summary says so.
  10. A Polymarket-only prop: priced where scan.two_books takes the feeds (sport=, more=); else left out.
+ 11. leg_fv.json "books": a book's 8th value says whether it was walked (Novig's off its catalog: the top alone); the
+     done line counts the legs with Novig counted off its top.
+ 12. A full run with Novig's catalog unread (a 429, a network error): the sport's props and lines keep their last read
+     and the done line names the sport; a leg the run read and could not price still drops out.
 Expected final line: "ALL LEG REFRESH CHECKS PASS"
 """
 import contextlib
@@ -343,6 +347,86 @@ novig.catalog, novig.http_catalog = cat0, saved[2]
 with open(os.path.join(D, "leg_watch.json"), "w") as fh:
     json.dump(WATCH, fh)
 CALLS.clear()
+
+# 11. Which books were walked (leg_fv.json "books", the 8th of a book's list; 12-19). Novig's off its catalog is the
+# top of its book alone (no levels): False, and counted in the done line's "top" where its book is in the fair. A
+# Kalshi or Polymarket book is its feed's, which always walks: True. Novig's with each side's levels: True.
+fvA, outA = run()
+dA, BA = json.loads(outA[-1]), fvA["books"]
+YK, RK, ZK, AK, HK = ("nfl|isaiah likely|yds|49.5", "nfl|isaiah likely|rec|4.5", "nfl|zay flowers|rec|5.5", "nfl|mark andrews|yds|30.5",
+                      "nhl|nicholas paul|pts|0.5")
+ok(all(len(v) == 8 for b in BA.values() for v in b.values()), "books: each book's list has an 8th, walked; the first seven as before")
+ok(BA[YK]["novig"][7] is False and BA[f"nba|o|{U(1)}"]["novig"][7] is False, "... Novig's off its catalog (no levels): not walked, on a prop and on a line")
+ok(BA[f"nba|o|{U(1)}"]["kalshi"][7] is True and BA[f"nba|o|{U(1)}"]["polymarket"][7] is True and BA[ZK]["kalshi"][7] is True,
+   "... a Kalshi or Polymarket feed book: walked")
+ntop = sum(1 for b in BA.values() if "novig" in b and b["novig"][5] is not None)
+ok(ntop >= 4 and dA["top"] == ntop and dA["novig_unread"] == [], f"the done line: {dA['top']} legs with Novig counted off its top, no sport unread")
+LV = lambda px: [[px, 5000]]   # noqa: E731  one level, deep: the walk's price is the top's, so no fair moves
+for m_, o_ in ((LINES["NBA"][0], (0.50, 0.47)), (PROPS["NFL"][1], (0.40, 0.57))):
+    for o, px in zip(m_["outcomes"], o_):
+        o["levels"] = LV(px)
+fvW, outW = run()
+BW = fvW["books"]
+ok(BW[f"nba|o|{U(1)}"]["novig"][7] is True and BW[f"nba|o|{U(2)}"]["novig"][7] is True and BW[YK]["novig"][7] is True and BW[RK]["novig"][7] is False,
+   "Novig's book with both sides' levels (the feed's book channel): walked, a line and a prop; one without stays off its top")
+ok(json.loads(outW[-1])["top"] == ntop - 3 and near(fvW["legs"][YK]["over"], fvA["legs"][YK]["over"]) and near(fvW["legs"][f"nba|o|{U(1)}"]["x"], fvA["legs"][f"nba|o|{U(1)}"]["x"]),
+   f"... the count down by those three ({json.loads(outW[-1])['top']}), no fair moved by the mark")
+for m_ in (LINES["NBA"][0], PROPS["NFL"][1]):
+    for o in m_["outcomes"]:
+        o.pop("levels")
+
+# 12. A FULL run with Novig unread (12-19): its catalog turned away (a 429, a network error) is not Novig listing
+# nothing. Until now that run priced the sport's props off the exchanges' feed books alone (Kalshi 38 / 41 with 7
+# contracts read 39.4% where Novig's book said about 29%: the bug a fast run had on 12-9). Now the sport's props and
+# lines keep their last read: value, source, read time and books. Any other leg the run can't price still drops out.
+def feed_book(book, mid, row):
+    p_ = os.path.join(D, f"{book}_live.json")
+    b_ = json.load(open(p_))
+    b_["m"][mid], b_["at"] = row, time.time()
+    json.dump(b_, open(p_, "w"))
+
+
+def bad_fetch(league="NBA", stats=()):
+    if league == "NFL":
+        raise SystemExit("Novig 429 Too Many Requests")
+    return fake_fetch(league, stats)
+
+
+def bad_catalog(query):
+    if query.get("league") == "NCAAB":
+        raise RuntimeError("network is unreachable")
+    return fake_catalog(query)
+
+
+fvA, _ = run()
+feed_book("kalshi", "KXNFLREC-LIKELY-5", [0.60, 0.62, 900, 0])   # Kalshi's book moves: priced on, the leg would move with it
+nhl0, PROPS["NHL"] = PROPS["NHL"], [prop("h1", "Nick Paul", "POINTS", 0.5, 0.10, 0.50, subj="s3")]   # Novig read, its book now wide
+novig.fetch, novig.catalog = bad_fetch, bad_catalog
+time.sleep(0.01)
+fvB, outB = run()
+dB = json.loads(outB[-1])
+novig.fetch, novig.catalog = fake_fetch, fake_catalog
+NFL = [YK, RK, ZK, AK]
+ok(all(k in fvA["legs"] for k in NFL) and all(fvB["legs"].get(k) == fvA["legs"][k] for k in NFL),
+   f"a full run, Novig's NFL props unread: each keeps its last read, Kalshi's moved book not priced alone ({fvB['legs'].get(RK)})")
+ok(all(fvB["src"].get(k) == fvA["src"].get(k) and fvB["read"].get(k) == fvA["read"].get(k) and fvB["books"].get(k) == fvA["books"].get(k) for k in NFL)
+   and fvB["at"] > fvA["at"], "... with its source, its books and the time it was read, not this run's")
+ok(fvB["legs"].get(ZK) == fvA["legs"][ZK], "... a prop Novig did not list on the last read too: the run can't know Novig lists none")
+CK3 = f"cbb|o|{U(3)}"
+ok(fvB["legs"].get(CK3) == fvA["legs"][CK3] and fvB["read"].get(CK3) == fvA["read"][CK3] and f"cbb|o|{U(5)}" not in fvB["legs"],
+   "Novig's CBB lines unread: the line keeps its last read; one with no last read stays out")
+ok(fvB["read"].get(f"nba|o|{U(1)}") == fvB["at"] and near(fvB["legs"][f"nba|o|{U(1)}"]["x"], fvA["legs"][f"nba|o|{U(1)}"]["x"]),
+   "a sport Novig was read for is priced on this run (the NBA line)")
+ok(HK in fvA["legs"] and HK not in fvB["legs"], "a leg the full run read and could not price (Novig's NHL book now wide) still drops out: not kept")
+ok(dB["novig_unread"] == ["cbb", "nfl"] and dB["kept"] == len(NFL) + 1 and dB["priced"] == len(fvB["legs"]) - dB["kept"]
+   and any("nfl props were not read" in e for e in dB["errors"]) and any("cbb lines were not read" in e for e in dB["errors"]),
+   f"the done line: novig_unread {dB['novig_unread']}, {dB['kept']} kept, the errors said")
+PROPS["NHL"] = nhl0
+fvC, outC = run()
+ok(fvC["legs"][RK] != fvA["legs"][RK] and fvC["read"][RK] == fvC["at"] and "kalshi" in fvC["src"][RK] and "novig" in fvC["src"][RK]
+   and json.loads(outC[-1])["novig_unread"] == [] and json.loads(outC[-1])["kept"] == 0,
+   f"Novig read again: the prop is priced off Novig's book and Kalshi's moved one ({fvC['legs'][RK]})")
+feed_book("kalshi", "KXNFLREC-LIKELY-5", feeds["kalshi"]["m"]["KXNFLREC-LIKELY-5"])
 
 # 9. time-boxed
 CALLS.clear()

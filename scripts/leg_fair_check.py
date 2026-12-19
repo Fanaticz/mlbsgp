@@ -189,7 +189,9 @@ finally:
 
 # 4g. Kalshi's NFL refresh, Kalshi's book wide: the prop off Novig's book (both_books), not held and then failed
 saved = (scan_kalshi.novig.fetch, scan_kalshi.novig.ladder)
+saved_call = scan_kalshi.call
 try:
+    scan_kalshi.call = lambda *x, **k: (500, {})   # (the order book kalshi_now asks with no feed, 12-19: not read, the listed top)
     scan_kalshi.novig.fetch = lambda *x, **k: []
     scan_kalshi.novig.ladder = lambda markets, name: (name, {"rec": [dict(nv, who=None)]})
     km = {"yes_sub_title": "Isaiah Likely: 5+", "yes_bid_dollars": "0.40", "yes_ask_dollars": "0.60", "yes_bid_size_fp": "10", "yes_ask_size_fp": "10"}
@@ -199,6 +201,7 @@ try:
        "an NFL prop is read off Novig's book where Kalshi's is wide")
 finally:
     scan_kalshi.novig.fetch, scan_kalshi.novig.ladder = saved
+    scan_kalshi.call = saved_call
 
 # 4h. NHL_ALIAS between the sites' spellings (nhl_ladder)
 saved = (scan.novig.ladder, scan.novig.player_name)

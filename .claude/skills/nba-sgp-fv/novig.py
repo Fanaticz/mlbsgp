@@ -89,15 +89,67 @@ def catalog(query):
     """Every market matching `query` in Novig's public catalog, all pages: from
     the live feed (novig_live.py) when it is up and watches all of what is
     asked, so the bids are Novig's as of a second ago and no request is made;
-    otherwise from the catalog itself (http_catalog). An NBA alt total's market
-    carries its game's main line (curve_mark)."""
+    otherwise from the catalog itself (http_catalog), each market the feed
+    holds live given the feed's bids and levels (live_over: a market, not a
+    market type, at a time). An NBA alt total's market carries its game's main
+    line (curve_mark). The markets served walked and off the top are counted
+    (READS), and a call that served any off the top says so once (_served)."""
     got = live_catalog(query)
     if got is None:
         got = live_split(query)
-    got = got if got is not None else http_catalog(query)
+    if got is None:
+        got = live_over(http_catalog(query))
     if str(query.get("league") or "").upper() in CURVE_LEAGUES:
         curve_mark(got)
+    _served(query, got)
     return got
+
+
+# What catalog() has served in this process: "feed", markets with a side's levels (the feed's book channel: walked to
+# $1,000 by quote / scan.two_way), and "top", markets with a bid and no levels (the catalog's best bid alone, or the
+# feed's on the bbo channel). A market with no bid on either side is in neither. Why (12-19 audit): with the feed live
+# NBA legs were all walked, NFL 30%, college none, and nothing said so. An unwalked Novig book was off by 0.5 to 0.7
+# points of chance on average (7.5 at most) and nearly weightless (33 contracts at the top where 1,379 were walked).
+READS = {"feed": 0, "top": 0}
+
+
+def _served(query, items):
+    """Count a catalog() call's markets in READS, and say on stderr, once a call, how many were served off the top and
+    why (not with NOVIG_LIVE=0: the top is then what was asked for)."""
+    feed, top, types = 0, 0, set()
+    for m in items or ():
+        outs = m.get("outcomes") or []
+        if any(o.get("levels") for o in outs):
+            feed += 1
+        elif any(o.get("bid") for o in outs):
+            top += 1
+            types.add(str(m.get("marketType")))
+    READS["feed"] += feed
+    READS["top"] += top
+    if not top or os.environ.get("NOVIG_LIVE") == "0":
+        return
+    lg = str(query.get("league") or "")
+    names = sorted(types)
+    said = ",".join(names[:8]) + (f" +{len(names) - 8} more" if len(names) > 8 else "")
+    print(f"novig: {lg} {said}: {top:,} of {feed + top:,} markets off the catalog's top ({_top_why(lg, types)})",
+          file=sys.stderr, flush=True)
+
+
+def _top_why(lg, types):
+    """Why markets of these types were served off the top: the feed off, not live or stale, or the types' place on it."""
+    lv, why = _live_state()
+    if lv is None:
+        return why
+    b = lv[0]
+    cover, past = set((b.get("cover") or {}).get(lg) or ()), set((b.get("past") or {}).get(lg) or ())
+    out = []
+    if types & past:
+        out.append("type past the feed's cap")
+    if types - past - cover:
+        out.append("type not whole on the feed")
+    if types & cover:
+        out.append("no levels from the feed")   # (the bbo channel, NOVIG_BOOK=0)
+    return "; ".join(out) or "not on the feed"
 
 
 # An alt rung's books are thin (Max, 12-15, "Same FV values?": SAS @ CLE Over 227.5 and Over 229.5 at +116 and +117,
@@ -114,8 +166,11 @@ CURVE_ON = os.environ.get("LINE_CURVE", "1") != "0"
 
 
 def _curve_top(m):
-    """(Over's fair, width, size on the thinner side, whether outcome 0 is the Over) of a two-outcome market off the
-    top of its book, or None."""
+    """(Over's fair, width, size on the thinner side, whether outcome 0 is the Over) of a two-outcome market, or None.
+    Where both outcomes carry the feed's levels, the fair is off each side walked to $1,000 and the size is the
+    contracts walked (depth.walk), as a leg is priced everywhere else (12-19 audit: the main line was picked and
+    priced off the top bid and its qty with the levels there). The width is the top's (depth.width: the 5c rule is
+    read where the market is quoted). With no levels: the top of the book, as before."""
     o = m.get("outcomes") or []
     if len(o) != 2 or not all(x.get("bid") for x in o):
         return None
@@ -127,7 +182,12 @@ def _curve_top(m):
         return None
     if not 0 < b0 < 1 - b1 < 1:
         return None
-    f0, f1 = sgp.devig_worst(1 - b1, 1 - b0)
+    w0, w1 = b0, b1
+    if o[0].get("levels") and o[1].get("levels"):
+        y, n = depth.walk(o[0]["levels"]), depth.walk(o[1]["levels"])
+        if y and n and 0 < y[0] < 1 - n[0] < 1:
+            w0, w1, q = y[0], n[0], round(min(y[1], n[1]), 2)
+    f0, f1 = sgp.devig_worst(1 - w1, 1 - w0)
     over0 = not str(o[0].get("name") or "").lower().startswith("under")
     p0 = (f0 + 1 - f1) / 2
     return (p0 if over0 else 1 - p0), 1 - b0 - b1, q, over0
@@ -213,8 +273,9 @@ def fetch(league="NBA", stats=tuple(TYPES)):
 
 # The live feed (novig_live.py, Max 12-4: "Let's use websocket"): Novig's order books over its websocket, kept in
 # two files beside the boards by one process for the whole server. catalog() answers from them when they are fresh
-# and watch every market type asked for in the league asked for; live_where() and moved_since() are for a pass
-# that wants a slip's legs as they are now. NOVIG_LIVE=0 turns the reading off (the catalog, as before).
+# and watch every market type asked for in the league asked for; a type not watched whole is read from the catalog,
+# each market of it the feed does hold given the feed's book (live_split, live_over; 12-19). live_where(), live_some()
+# and moved_since() are for a pass that wants a slip's legs as they are now. NOVIG_LIVE=0 turns the reading off (the catalog, as before).
 LIVE_MAX_AGE_S = 10.0
 _LIVE = {"stamp": None, "bids": None, "mstamp": None, "markets": None, "where": None}
 
@@ -229,8 +290,13 @@ def live_dir():
 
 def _live_load():
     """(bids file, markets file) when the feed is live and fresh; else None. Each is read again only when it changed."""
+    return _live_state()[0]
+
+
+def _live_state():
+    """((bids file, markets file), None) when the feed is live and fresh; else (None, why not)."""
     if os.environ.get("NOVIG_LIVE") == "0":
-        return None
+        return None, "NOVIG_LIVE=0"
     d = live_dir()
     bp = os.path.join(d, "novig_live.json")
     try:
@@ -241,16 +307,17 @@ def _live_load():
             _LIVE["stamp"] = (st.st_mtime_ns, st.st_size)
         b = _LIVE["bids"]
         if not b or b.get("state") != "live" or not b.get("markets"):
-            return None
-        if time.time() * 1000 - float(b.get("at") or 0) > _num("NOVIG_LIVE_MAX_AGE_S", LIVE_MAX_AGE_S) * 1000:
-            return None
+            return None, f"feed {(b or {}).get('state') or 'not live'}"
+        age = time.time() - float(b.get("at") or 0) / 1000
+        if age > _num("NOVIG_LIVE_MAX_AGE_S", LIVE_MAX_AGE_S):
+            return None, f"feed stale, {age:,.0f} s old"
         if _LIVE["mstamp"] != b["markets"]:   # (the markets file it names: one a generation, never rewritten)
             with open(os.path.join(d, os.path.basename(b["markets"]))) as f:
                 _LIVE["markets"] = json.load(f)
             _LIVE["mstamp"], _LIVE["where"] = b["markets"], None
-        return b, _LIVE["markets"]
+        return (b, _LIVE["markets"]), None
     except (OSError, ValueError):
-        return None
+        return None, "feed off"
 
 
 def _live_item(m, got):
@@ -324,12 +391,25 @@ def live_split(query):
     got = live_catalog(dict(q, marketType=",".join(on)))
     if got is None:
         return None
-    return got + http_catalog(dict(query, marketType=",".join(off)))
+    return got + live_over(http_catalog(dict(query, marketType=",".join(off))))
+
+
+def live_over(items):
+    """Catalog items, each market the feed holds live now given the feed's bids and levels in place of the catalog's
+    top (the item itself, its outcomes and start, stay the catalog's). The rest as they came. Why (12-19 audit): the
+    feed watches the markets the boards' legs are on one by one where their type is past its cap
+    (novig_live.Feed.plan), and a read of a type went to the feed or to the catalog whole, so those legs were still
+    priced off the top on a pass, a Rescan and the refresh."""
+    lv = _live_load()
+    live = (lv[0].get("m") or {}) if lv else {}
+    if not live:
+        return items
+    return [_live_item(m, live[m["marketId"]]) if m.get("marketId") in live else m for m in items]
 
 
 def live_where(outcome_ids):
     """{outcome id: (its market as now, the outcome's place in it)} for these outcomes, from the feed, when the feed
-    is up and watches every one of them; else None (the caller reads the catalog)."""
+    is up and watches every one of them, in a whole group or one by one; else None (the caller reads the catalog)."""
     lv = _live_load()
     if not lv:
         return None
@@ -338,6 +418,7 @@ def live_where(outcome_ids):
         _LIVE["where"] = {o["outcomeId"]: (it, i) for its in (m.get("leagues") or {}).values() for it in its
                           for i, o in enumerate(it.get("outcomes") or [])}
     idx, live, now, out = _LIVE["where"], b.get("m") or {}, time.time() * 1000, {}
+    whole = set((b.get("cover") or {}).get("NBA") or ())   # (the curve needs a game's every rung: a group watched whole)
     for oid in outcome_ids:
         if oid not in idx:
             return None
@@ -345,7 +426,7 @@ def live_where(outcome_ids):
         got = live.get(it["marketId"])
         if got is None or (it.get("startsTs") and it["startsTs"] <= now):
             return None
-        out[oid] = (_live_curve(m, it, live) or _live_item(it, got), i)
+        out[oid] = ((_live_curve(m, it, live) if it.get("marketType") in whole else None) or _live_item(it, got), i)
     return out
 
 
@@ -419,7 +500,7 @@ def quote(m):
     quotelog.note("novig", player_name(m), row["stat"], row["line"], row["bid"], row["ask"],
                   bo.get("qty") if bo else None, bu.get("qty") if bu else None, m.get("volume"), m.get("openInterest"), m["marketId"])
     deep(row, side.get("over", {}).get("levels"), side.get("under", {}).get("levels"))
-    import depth
+    row["walked"] = "top_bid" in row   # False: the top of the book alone (the catalog's, or a side with no levels)
     row["usd"] = depth.book_usd(side.get("over", {}).get("usd"), side.get("under", {}).get("usd"))   # (the play rating's)
     if row["bid"] is not None and row["ask"] is not None:
         row["mid"] = (row["bid"] + row["ask"]) / 2

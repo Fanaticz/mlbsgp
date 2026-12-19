@@ -654,6 +654,20 @@ BOOK_WORKERS = 16   # poly_props: books read at once (public gateway; 16 drew no
 _BOOKS = {}   # poly_props: slug -> book(slug), one read a run
 
 
+# The books book() could not read and gave back as empty (not strict): a 429 or a network error then reads as a
+# market with no orders, and Polymarket's book is off the leg with no word. "n": how many this run; "st": by the
+# answer's status. unread_say() says it once, at the end of the run (12-19).
+BOOKS_UNREAD = {"n": 0, "st": {}}
+
+
+def unread_say():
+    """One stderr line where any book could not be read this run. Nothing is priced off it."""
+    if BOOKS_UNREAD["n"]:
+        by = ", ".join(f"{n} with {st if st else 'no answer'}" for st, n in sorted(BOOKS_UNREAD["st"].items(), key=lambda kv: -kv[1]))
+        print(f"polymarket: {BOOKS_UNREAD['n']} book{'' if BOOKS_UNREAD['n'] == 1 else 's'} could not be read ({by}): "
+              "each was taken as an empty book, so its leg was priced without Polymarket's", file=sys.stderr, flush=True)
+
+
 def book(slug, strict=False):
     """A market's (bid, ask, shares on the thinner of the two), read off its order book with every order
     under DUST shares left out: bid 0.0 or ask 1.0 where a side has no other order, the shares None then.
@@ -672,6 +686,11 @@ def book(slug, strict=False):
     st, d = call("GET", f"/v1/markets/{slug}/book", signed=False)
     md = d.get("marketData") if st == 200 and isinstance(d, dict) else None
     if not md:
+        # An unread book (a 429, a network error: not a 200 with no book in it) goes back as an empty one: counted, and
+        # said at the end of the run (unread_say).
+        if not strict and st != 200:
+            BOOKS_UNREAD["n"] += 1
+            BOOKS_UNREAD["st"][st] = BOOKS_UNREAD["st"].get(st, 0) + 1
         return None if strict else (0.0, 1.0, None)
     def side(rows, best):
         try:
@@ -2186,4 +2205,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:   # (before an exit's own message, so that stays the last line on stderr: server.js reads the last)
+        unread_say()

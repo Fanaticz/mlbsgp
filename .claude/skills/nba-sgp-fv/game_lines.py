@@ -238,7 +238,7 @@ def _firm(book, r):
         inv = tk.endswith(P.INV)
         b = P.book(tk[:-len(P.INV)] if inv else tk, strict=True)
         size = b[2] if b and len(b) > 2 else None
-        r["firm"] = None if not b else ((round(1 - b[1], 4), round(1 - b[0], 4), size) if inv else (b[0], b[1], size))
+        r["firm"] = None if not b else (depth.flip(b[0], b[1]) + (size,) if inv else (b[0], b[1], size))   # (flip keeps each side's top turned round)
     return r["firm"] or (None, None, None)
 
 
@@ -273,7 +273,8 @@ def _side(b, r, yes):
     if not r:
         return None
     lb, la = r.get("bid"), r.get("ask")   # (the listing's: a Polymarket book is only read where it is near)
-    if not (lb is not None and la is not None and 0 < lb < la < 1 and la - lb <= PM_SPREAD + 0.02):
+    # (by the top of the book: a Kalshi row's bid and ask are walked, depth.width)
+    if not (lb is not None and la is not None and 0 < lb < la < 1 and depth.width(lb, la) <= PM_SPREAD + 0.02):
         return None
     bid, ask, size = _firm(b, r)
     if bid is None or ask is None:
@@ -328,13 +329,19 @@ def price(cs, nv, ex_rows, max_spread):
 
 def novig_nv(m, i, two_way):
     """Novig's book on outcome i of market m, as price takes it ({"p": (leg, other), "spread", "bid", "ask"}), or
-    None where a side has no bid."""
+    None where a side has no bid. bid and ask are two_way's: each side walked to $1,000 where the feed gave its levels
+    (Px, the top kept for the 5c rule), the ask 1 - the other side's bid, as scan.nv_side hands the one-minute refresh
+    the same book. Until 12-19 they were the top of the book beside the walked size: on 155 NBA legs the pass and the
+    refresh were 0.13 points apart on average, 1.2 at most."""
     t = two_way(m)
     if not t:
         return None
-    o = m["outcomes"]
-    b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
-    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1], "qty": t.get("qty"),
+    if t.get("bids"):
+        b0, b1 = t["bids"][i], t["bids"][1 - i]
+    else:   # (a two_way with no bids kept: the outcomes' own best bids)
+        b0, b1 = float(m["outcomes"][i]["bid"]["price"]), float(m["outcomes"][1 - i]["bid"]["price"])
+    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b0,
+            "ask": depth.Px(1 - float(b1), 1 - depth.top(b1)), "qty": t.get("qty"),
             "curve": (t.get("curve") or (None, None))[i]}   # an alt rung's main line moved there (novig.curve_mark), else None
 
 
