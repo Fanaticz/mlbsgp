@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-19 session (the depth study: each leg's fair at the top, $250, $500 and $1,000, kept)
+
+Max, 12-19, looking at Sanders 33+ attempts on Live FVs beside Novig's order book: "Do you think the walk is to much?
+Just looking at the top". On that leg Novig's top is 44 / 48 and $1,000 walks to 40.0 / 48.7: the fair off Novig alone
+is 45.9% at the top, 45.5% at $250, 44.8% at $500 and 44.0% at $1,000. Which depth is nearest the truth can't be told
+from one leg, and nothing saved could answer it: the `quotes` table keeps the top of each book for two days and no
+levels. Max, to keeping a record: "Sure", then "You can push update to main". **No price changes.** This only records.
+
+- `depth.py`: `STUDY` (0, 250, 500), `alts`, `alt_inv`, `with_alt`. A `Px` carries `alt`: its side walked to each of
+  those dollars (price and contracts; 0 is the top). `two_sided` sets it, `flip` turns it round, and `row` writes it as
+  one more value at the end of a feed's row, so Kalshi's and Polymarket's feed files carry it (`live_books.book` reads
+  it back). Novig's comes off its levels (`novig.deep`, `scan.two_way`, `scan.nv_side`).
+- `leg_refresh.study` (`keep_study`): the leg's fair with every counted book at the top, $250, $500 and the fill. The
+  same books count at each depth (the 5c rule reads the top); each is devigged worst case at that depth and weighed by
+  that depth's size over its top width. It is the plain average, without `depth_fair`'s special cases, so its $1,000
+  number can sit a little off the leg's own fair, which is kept beside it. None where a counted book has no walks
+  (Novig off its catalog) or the fair leaned on a curve or the sportsbooks' price. Written as `leg_fv.json` "study".
+- `server.js nvDepthStudy`: after a minute's full run, each leg's row goes to Postgres (`scanDb.depthStudy`, table
+  `depth_study`: at, sport, key, starts, fair, f0, f250, f500, f1000) at most every `DEPTH_STUDY_STEP_S` (1800; every
+  5 minutes in the last hour before the start), only where a number moved by 0.002, only in the `DEPTH_STUDY_AHEAD_H`
+  (24) hours before the start. A leg's last row before its start is its close. Kept `DEPTH_STUDY_DAYS` (14).
+  `DEPTH_STUDY=0` turns it off; with no database nothing is kept. One "[depth-study]" log line an hour.
+
+The comparison itself (each depth against the close and against the box-score result) is not written. It needs a week
+or two of rows first.
+
+Checked: `node scripts/depth_study_check.js` with `DEPTH_PG` on a local Postgres 16 (a row kept once with its four
+fairs; none for a leg with no study or a day off; none again inside the step; the prune) and without it;
+`python3 scripts/leg_refresh_check.py` part 13 (the Sanders book off the screenshot: top 44 / 48, $1,000 at 39.9 / 48.7,
+the four fairs, the other side turned round); `depth_check.py` and `poly_live_check.py` (a feed row's new last value);
+then every Python check in `CLAUDE.md`'s table, the builders snapshot (no difference) and `scanner_main_check.py`
+among them, and the node checks for the leg refresh, Live FVs, leg fair, the Kalshi group, book prices, calibration
+and the paper account: all pass.
+
+Not checked: production. The Kalshi and Polymarket feed files grow by one value a market (each side's three walks),
+and each book update does three more walks a side; how much that costs the feeds and their readers on the server has
+not been measured. How many rows a day it keeps is an estimate (under 200,000).
+
 ## 2026-12-19 session (the rules check: ProphetX's NHL game-line builder by its own name)
 
 Max, 12-19: "fix the rules_check failure too". `scripts/rules_check.py` had failed since 12-14 with "prophetx nhl:

@@ -216,6 +216,14 @@ def study(books, counted):
     return out
 
 
+def keep_study(run, leg, books, counted):
+    """study() of a leg kept on the run. It never stops a leg being priced: a run with no place for it keeps none."""
+    try:
+        run.study[leg.get("_key")] = study(books, counted)
+    except Exception:  # noqa: BLE001  the study only
+        pass
+
+
 def book_list(books, counted, walked=None):
     """{name: [top bid, top ask, bid, ask, size, share, dollars, walked]} of the books a leg was read off: books [(name,
     bid, ask, size)], counted the names its fair averaged. A book's share is its weight as book_util.depth_fair weighs
@@ -289,7 +297,7 @@ def price_prop(leg, run, stats):
     # (novig.quote's "walked" where the row says it; else by the top it kept beside the walk: novig.deep)
     wk = {"novig": row["walked"] if row and row.get("walked") is not None else nv_walked(row is not None and row.get("top_bid") is not None)}
     run.books[leg.get("_key")] = book_list(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []), wk)
-    run.study[leg.get("_key")] = study(nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))
+    keep_study(run, leg, nv + list(more or ()), names or ([b[3]] if b[3] in book_util.LINE_BOOKS else []))
     return out, "+".join(sorted(names)) if names else b[3]
 
 
@@ -340,7 +348,7 @@ def price_line(leg, run, kalshi_spread):
         except Exception:  # noqa: BLE001
             wk["novig"] = None
     run.books[leg.get("_key")] = book_list([x for x in books if x and x[0] != "curve"], names, wk)
-    run.study[leg.get("_key")] = study(books, names)
+    keep_study(run, leg, books, names)
     return {"x": round(f[0], 6)}, "+".join(sorted(names))   # the books averaged, by name ("kalshi+novig")
 
 
