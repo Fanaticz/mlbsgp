@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-19 session (a Polymarket NFL Bet stopped on `scan.noted`)
+
+(Max, 12-18 night: Bet $151 on Polymarket, Anthony Richardson 28+ attempts + TEN 1H ML, answered "AttributeError:
+module 'scan' has no attribute 'noted'. The bet may or may not have gone in".)
+
+`scan.noted` was taken out with the sportsbooks' blend in the 12-9 cleanup, and one call was left behind in
+`scan_polymarket.reprice_nfl`, on the path of an NFL player leg Novig also lists (`nfl_two_books`). The Bet and ↻ on
+every Polymarket NFL slip with such a leg stopped there. Nothing was bought: `place` reads the legs again
+(`reprice`) before it makes the combo or asks for a quote. It is not from the 12-18 bet-price change.
+- `scan_polymarket.reprice_nfl`: the call is gone (it only copied a sportsbook note that no longer exists).
+- `scripts/module_attr_check.py` (new): every `scan.x`, `K.x`, `book_util.x` ... a scanner names is in its module.
+  It finds `scan.noted` on the code before this fix.
+
+**Checked:** `python3 scripts/module_attr_check.py` (fails on the old code, passes now), `python3 scripts/poly_held_check.py`,
+`python3 scripts/bet_poll_check.py`, `python3 scripts/requote_price_only_check.py`, `python3 scripts/scope_check.py`.
+**Not checked:** a real Polymarket NFL Bet.
+
 ## 2026-12-19 session (Kalshi out of new combos: the dead Under-side game lines off; both owner keys pooled today)
 
 (Max, 12-19: "We [ran] out of scans. See what we can cut for next week", then "Kalshi", then "Whatever you think is

@@ -1265,7 +1265,6 @@ def reprice_nfl(c, a):
             p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.put_books(L, b[3])   # the books counted, for the page's logos
-            scan.noted(L)
             continue
         fvb = []
         got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb) if book_util.is_line(L) else None
