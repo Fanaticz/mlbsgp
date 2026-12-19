@@ -914,7 +914,11 @@ function nvLegRefresh(fast) {
   const env = Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' });
   delete env.NV_QUOTES;
   let p, out = '', err = '';
-  try { p = nvPy([LEG_REFRESH_PY, '--once'].concat(fast === true ? ['--live-only'] : []), { stdio: ['ignore', 'pipe', 'pipe'], env }); }
+  // A full run after a slow one (LEG_FAST_MAX_S or more: the fast runs are stopped) is profiled, once in ten minutes:
+  // the log then says where its time went ("[leg-refresh] slow run: ..."), and the Scanner state's last.hot.
+  const L0 = NV_LEGLIVE.last, prof = fast !== true && L0 && Number(L0.seconds) >= LEG_FAST_MAX_S && now - (NV_LEGLIVE.profAt || 0) > 600000;
+  if (prof) NV_LEGLIVE.profAt = now;
+  try { p = nvPy([LEG_REFRESH_PY, '--once'].concat(fast === true ? ['--live-only'] : [], prof ? ['--profile'] : []), { stdio: ['ignore', 'pipe', 'pipe'], env }); }
   catch (e) { console.log('[leg-refresh] could not start: ' + e.message); return; }
   NV_LEGLIVE.proc = p;
   NV_LEGLIVE.began = Date.now();
@@ -933,6 +937,10 @@ function nvLegRefresh(fast) {
     try { sum = line ? JSON.parse(line) : null; } catch (_) {}
     NV_LEGLIVE.last = sum ? Object.assign({ code, ran: NV_LEGLIVE.ran }, sum) : { code, ran: NV_LEGLIVE.ran, errors: [err.trim().split('\n').pop() || 'no answer'] };
     if (code !== 0) console.log(`[leg-refresh] exited ${code}: ${err.trim().split('\n').pop() || ''}`.slice(0, 300));
+    if (sum && Array.isArray(sum.hot)) {
+      NV_LEGLIVE.hot = { at: NV_LEGLIVE.ran, seconds: sum.seconds, rows: sum.hot };
+      console.log(`[leg-refresh] slow run: ${sum.seconds} s profiled (about twice a plain run). Most time in: ` + sum.hot.slice(0, 8).map(r => `${r[0]} ${r[2]} s x${r[1]}`).join('; '));
+    }
     nvLegRefreshSay(NV_LEGLIVE.last, fast === true);
     let fv = null;
     try { fv = JSON.parse(fs.readFileSync(ffile, 'utf8')); } catch (_) {}
@@ -1057,7 +1065,7 @@ function nvLegRefreshState() {
            last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
                        errors: (L.errors || []).slice(0, 3), code: L.code,
                        top: Number(L.top) || 0, novig_unread: Array.isArray(L.novig_unread) ? L.novig_unread : [],
-                       read_s: L.read_s == null ? null : Number(L.read_s), cpu_s: L.cpu_s == null ? null : Number(L.cpu_s) } : null };
+                       read_s: L.read_s == null ? null : Number(L.read_s), cpu_s: L.cpu_s == null ? null : Number(L.cpu_s), hot: NV_LEGLIVE.hot || null } : null };
 }
 // The Live FVs tab (public/live_fv.html; Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, one line
 // a leg and side, with its fair now (the minute refresh's read, else the boards' newest), the fair its newest pass gave

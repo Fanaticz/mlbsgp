@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-19 session (a slow leg refresh run says where its time went)
+
+After the entry below the run was still 9.4 s, 8.9 of it processor time (`cpu_s`): our own code, not the machine, and
+not the walk. Reading the code did not find it. So a minute's run after one of `LEG_FAST_MAX_S` (8) seconds or more
+is profiled, once in ten minutes (`leg_refresh.py --profile`, `hot`; `server.js nvLegRefresh`): the log says
+"[leg-refresh] slow run: ... Most time in: ...", and the Scanner state's `last.hot` keeps it. A profiled run is about
+twice as long; it stays inside the run's 40 s. Nothing is priced differently.
+
+Checked: `leg_refresh_check.py`, `leg_refresh_log_check.js`, `live_fv_check.js`, `leg_refresh_e2e.js` pass.
+Not checked: a profiled run here (no check asks for one); it is read off the server after the deploy.
+
 ## 2026-12-19 session (a book's side read once: the walk, its top, its dollars and the study's walks)
 
 After the entry below went out the run was still 8.85 s, 0.74 of it reading Novig (`read_s`): the pricing, not the

@@ -367,6 +367,12 @@ def write_whole(path, obj):
 def once(a):
     t0 = time.time()
     c0 = time.process_time()
+    # --profile (server.js, one slow full run in ten minutes): where the run's time goes, in the done line's "hot"
+    prof = None
+    if getattr(a, "profile", False):
+        import cProfile
+        prof = cProfile.Profile()
+        prof.enable()
     d = novig.live_dir()
     try:
         with open(os.path.join(d, WATCH)) as f:
@@ -459,8 +465,19 @@ def once(a):
             "read_s": round(run.read_s, 2),   # (of "seconds": reading Novig's props and lines; the rest is pricing)
             # the processor time of "seconds": far under it, the run waited (a file, the network, a busy machine)
             "cpu_s": round(time.process_time() - c0, 2)}
+    if prof is not None:
+        prof.disable()
+        done["hot"] = hot(prof)
     print(json.dumps(done), flush=True)
     return done
+
+
+def hot(prof, n=12):
+    """The n functions a profiled run spent the most of its own time in: ["file:line name", calls, own seconds,
+    seconds with what it called]. (A profiled run is about twice as long as a plain one.)"""
+    import pstats
+    rows = sorted(pstats.Stats(prof).stats.items(), key=lambda kv: -kv[1][2])[:n]
+    return [[f"{os.path.basename(f)}:{ln} {name}", nc, round(tt, 2), round(ct, 2)] for (f, ln, name), (_, nc, tt, ct, _c) in rows]
 
 
 def main():
@@ -468,6 +485,7 @@ def main():
     ap.add_argument("--once", action="store_true", help="one run (server.js)")
     ap.add_argument("--live-only", action="store_true",
                     help="read only the live feeds, not Novig's catalog; a leg they don't hold keeps its last read")
+    ap.add_argument("--profile", action="store_true", help="the run profiled: the done line's \"hot\"")
     ap.add_argument("--loop", action="store_true", help="run every --every seconds, for a run at home")
     ap.add_argument("--every", type=float, default=60.0)
     ap.add_argument("--budget", type=float, default=float(os.environ.get("LEG_REFRESH_BUDGET_S") or 40),
