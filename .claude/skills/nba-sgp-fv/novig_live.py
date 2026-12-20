@@ -17,7 +17,8 @@ read key can watch books but never place or cancel. scripts/novig_read_key.py ma
 
 What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL,NCAAB,NCAAF; the two
 college leagues since 12-13, in whatever room the pro leagues leave), the market types the scanners use, up to the
-connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier). First the markets the boards' legs are
+connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier) times NOVIG_STREAM_CONNS (2) connections
+(12-20: the cap is a connection's, so two hold twice the markets; Feed.conns, share, more). First the markets the boards' legs are
 on, in every league (leg_watch.json, which server.js writes each minute: Feed.board_legs; 12-19). Then, in the room
 left, a whole (league, market type) at a time, the leagues in that order: the groups watched last minute that still
 fit before any new one. "cover" lists only the groups watched whole; a board's market of another group is watched
@@ -38,6 +39,7 @@ Files, beside the boards (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else the temp dir),
                          and waits for its snapshot (GAP_SERVE_S): a reader takes the catalog's for it.
                          "held": the boards' markets watched one by one; "board": all of the boards' markets found;
                          "past": {league: [market types]} left past the cap.
+                         "conns": the connections open; "room": the markets they can watch together.
   novig_live_status.json  novig_live.json without "m", for the server's Scanner page
 """
 import base64
@@ -430,15 +432,43 @@ class Bucket:
         self.t, self.at = 0.0, time.time()
 
 
+class Conn:
+    """One websocket connection: its socket, its own nonces and replies, the markets subscribed on it. The books
+    themselves (Feed.mk) are the feed's, whichever connection a market came in on."""
+
+    def __init__(self, i):
+        self.i = i
+        self.ws, self.nonce, self.replies, self.rcv = None, 0, {}, threading.Condition()
+        self.pending, self.odd, self.why_closed = None, 0, None
+        self.late = set()     # nonces given up on: a reply that comes after all is still read (Feed.reader)
+        self.subs = set()     # market ids subscribed on this connection
+        self.cut = None       # Novig refused a subscribe for its limit: this connection holds no more than this
+        self.rt = None        # its reader thread
+        self.retry, self.wait = 0.0, 30.0   # (a further connection that did not open: when it is tried again)
+
+
+def _first(name):   # the first connection's own state, under the names the feed had with one connection
+    return property(lambda self: getattr(self.conns[0], name), lambda self, v: setattr(self.conns[0], name, v))
+
+
 class Feed:
+    ws, nonce, replies, rcv = _first("ws"), _first("nonce"), _first("replies"), _first("rcv")
+    pending, odd, late, why_closed = _first("pending"), _first("odd"), _first("late"), _first("why_closed")
+
     def __init__(self, key_id, key, leagues, out_dir, host=None):
         import novig
         self.novig, self.key_id, self.key, self.leagues = novig, key_id, key, leagues
         self.host = host or HOST
         self.dir = out_dir
         self.lock, self.stop = threading.Lock(), threading.Event()
-        self.ws, self.nonce, self.replies, self.rcv = None, 0, {}, threading.Condition()
-        self.pending, self.odd = None, 0
+        # The connections (Max, 12-20: "Build the second connection now ... We can probably just do 2"). Novig's cap
+        # on watched markets is a connection's (docs.novig.com/api/throttling: "Watched markets per connection"),
+        # so two hold twice the markets. NOVIG_STREAM_CONNS (2; 1 to 8): how many. They share the one `stream`
+        # bucket (the subaccount's). The first is the feed's own: when it ends, every one is opened again. A further
+        # one that ends or will not open is tried again by itself; its markets are read from the catalog meanwhile.
+        self.conns = [Conn(i) for i in range(max(1, min(8, int(_num("NOVIG_STREAM_CONNS", 2)))))]
+        self.on = {}          # market id -> the connection it is subscribed on
+        self.one_only = None  # why the further connections were given up (Novig counts the cap across them)
         self.mk = {}          # market id -> {"bids": {oid: [price, qty]}, "seq", "lseq", "live", "t", "gap"}
         self.items = {}       # market id -> catalog item (structure), for the markets watched
         self.league_of = {}   # market id -> league
@@ -448,7 +478,6 @@ class Feed:
         self.past = {}        # league -> [market types] left past the cap
         self.rank = {}        # market id -> its place in the order markets are subscribed (the boards' first, then group by group)
         self.names = {}       # a market's description -> its player's match key (novig.norm), kept between plans
-        self.late = set()     # nonces given up on: a reply that comes after all is still read (reader)
         self.gen, self.dirty, self.state, self.why, self.up = 0, True, "starting", None, None
         self.cap = int(_num("NOVIG_STREAM_CAP", 8192))
         self.chunk = int(_num("NOVIG_STREAM_CHUNK", 2000))
@@ -512,7 +541,9 @@ class Feed:
             now = time.time()
             obj = {"v": 1, "gen": self.gen, "markets": f"novig_live_markets.{self.gen}.json" if self.gen else None,
                    "at": now_ms(), "up": self.up, "pid": os.getpid(), "state": self.state,
-                   "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
+                   "why": self.why, "watched": len(self.items),
+                   # conns: the connections open; room: the markets they can watch together
+                   "conns": sum(1 for c in self.conns if c.ws is not None), "room": self.room(), "cover": self.cover() if live else {},
                    # held: the boards' markets watched one by one (their type not watched whole); board: all of the
                    # boards' markets found; past: the types left past the cap (novig.catalog says so in its log line)
                    "held": len(self.singles), "board": self.held_n, "past": {lg: list(v) for lg, v in self.past.items()},
@@ -604,7 +635,7 @@ class Feed:
         groups watched whole last time that still fit, leagues in order, larger first, before any new group, so the
         set does not change from one minute to the next with a group's size (it did on 12-19: 16:53, 16:55, 17:00).
         Sets self.singles (the boards' markets whose group is not watched whole), self.past, self.rank."""
-        board = self.board_legs()
+        board, total = self.board_legs(), room
         groups, items, league_of, order, left, singles = {}, {}, {}, {}, [], set()
         by, held, now = {}, {}, now_ms()
         self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
@@ -668,38 +699,77 @@ class Feed:
         if said != getattr(self, "left_out", None):
             self.left_out = said
             if said:
-                print(f"novig_live: past the {self.cap} cap, read from the catalog: {', '.join(said)}"
+                print(f"novig_live: past the {total} cap, read from the catalog: {', '.join(said)}"
                       + (f" ({len(singles)} of the boards' markets in them watched one by one)" if singles else ""), file=sys.stderr, flush=True)
         return groups, items, league_of, order
 
     # -- requests
-    def request(self, body, timeout=40):
-        """Send a verb with the next nonce and wait for its reply: (reply or None, error code or None)."""
-        with self.rcv:
-            self.nonce += 1
-            n = self.nonce
-            self.pending = n   # (one request at a time: a refusal with no nonce is this one's)
-        self.ws.send_json(dict(body, nonce=n))
+    def room(self):
+        """The markets the open connections can watch together: the cap for each, less where Novig refused one
+        sooner. With none open (before the first, or in a check), one connection's cap."""
+        caps = [self.cap if c.cut is None else min(self.cap, c.cut) for c in self.conns if c.ws is not None]
+        return sum(caps) if caps else self.cap
+
+    def free(self, c):
+        return (self.cap if c.cut is None else min(self.cap, c.cut)) - len(c.subs)
+
+    def request(self, body, timeout=40, conn=None):
+        """Send a verb on a connection (the first, unless given) with its next nonce and wait for its reply:
+        (reply or None, error code or None)."""
+        c = conn or self.conns[0]
+        ws = c.ws
+        if ws is None:
+            return None, "NO_REPLY"
+        with c.rcv:
+            c.nonce += 1
+            n = c.nonce
+            c.pending = n   # (one request at a time: a refusal with no nonce is this one's)
+        try:
+            ws.send_json(dict(body, nonce=n))
+        except OSError:
+            if c.i == 0:
+                raise
+            return None, "NO_REPLY"   # (a further connection gone: the session's loop sees its reader has ended)
         end = time.time() + timeout
-        with self.rcv:
-            while n not in self.replies:
+        with c.rcv:
+            while n not in c.replies:
                 left = end - time.time()
-                if left <= 0 or self.stop.is_set() or self.ws is None:
-                    self.late.add(n)   # (its answer may still come: the reader takes a snapshot in it)
+                if left <= 0 or self.stop.is_set() or c.ws is None or (c.rt is not None and not c.rt.is_alive()):
+                    c.late.add(n)   # (its answer may still come: the reader takes a snapshot in it)
                     return None, "NO_REPLY"
-                self.rcv.wait(min(left, 1.0))
-            msg = self.replies.pop(n)
+                c.rcv.wait(min(left, 1.0))
+            msg = c.replies.pop(n)
         return msg, find_code(msg)
+
+    def share(self, mids):
+        """[(connection, [market ids])]: each market on the connection it is on already, a new one on the first open
+        connection with room, in the order given (the boards' markets first, so on the first connection)."""
+        out, open_ = {}, [c for c in self.conns if c.ws is not None]
+        with self.lock:
+            for m in mids:
+                c = self.on.get(m)
+                if c is None or c.ws is None:
+                    c = next((x for x in open_ if self.free(x) > 0), None)
+                    if c is None:
+                        continue   # (no room on any: it stays on the catalog, and is asked again on the next refresh)
+                    self.on[m] = c
+                    c.subs.add(m)
+                out.setdefault(c.i, (c, []))[1].append(m)
+        return [out[i] for i in sorted(out)]
 
     def subscribe(self, mids):
         """Subscribe these markets on channel() (book, or bbo), a chunk at a time, each when the bucket has room. A refusal for a market
         that has gone (MARKET_NOT_FOUND names none) splits the chunk until the gone ones are found and left out."""
+        for c, mine in self.share(list(mids)):
+            self.subscribe_on(c, mine)
+
+    def subscribe_on(self, c, mids):
         todo = [list(mids[i:i + self.chunk]) for i in range(0, len(mids), self.chunk)]
-        while todo and not self.stop.is_set():
+        while todo and not self.stop.is_set() and c.ws is not None:
             part = todo.pop(0)
             if not self.bucket.take(cost() * len(part), self.stop):
                 return
-            msg, code = self.request({"subscribe": {"markets": {m: channel() for m in part}}})
+            msg, code = self.request({"subscribe": {"markets": {m: channel() for m in part}}}, conn=c)
             if code is None and msg is not None:
                 self.apply_snapshot(msg.get("snapshot") or {})
                 continue
@@ -713,12 +783,32 @@ class Feed:
                 with self.lock:   # the catalog lists it, the websocket doesn't know it: left out of its group a while
                     self.items.pop(part[0], None)
                     self.bad[part[0]] = time.time()
+                    self.off(part[0])
             elif code == "SUBSCRIPTION_LIMIT_EXCEEDED":
-                self.cap = max(0, self.cap - len(part) - sum(len(p) for p in todo))
-                print(f"novig_live: Novig's cap on watched markets was reached; watching at most {self.cap}", file=sys.stderr, flush=True)
+                # Novig took none of this request: the connection holds what it had. The rest stays on the catalog and
+                # is planned again, in the smaller room, on the next refresh.
+                with self.lock:
+                    for m in part + [m for p in todo for m in p]:
+                        self.off(m)
+                    c.cut = len(c.subs)
+                if c.i and not c.subs:
+                    # A further connection refused its first market: Novig counts the cap across the key's connections
+                    # after all. One connection from here on, as before 12-20.
+                    self.one_only = "Novig counts the watched markets across connections"
+                    print(f"novig_live: connection {c.i + 1} was refused its first subscribe (SUBSCRIPTION_LIMIT_EXCEEDED): "
+                          f"{self.one_only}. One connection from here on.", file=sys.stderr, flush=True)
+                    self.shut(c)
+                else:
+                    print(f"novig_live: Novig's cap on watched markets was reached on connection {c.i + 1}; "
+                          f"watching at most {c.cut} on it, {self.room()} in all", file=sys.stderr, flush=True)
                 return
             elif code == "NO_REPLY":
+                if c.i and (c.ws is None or c.rt is None or not c.rt.is_alive()):
+                    return   # (a further connection gone: the session's loop opens it again)
                 if len(part) <= 50:
+                    if c.i:
+                        self.shut(c, "no reply to a subscribe")
+                        return
                     raise Closed("no reply to a subscribe")
                 # (a request too big to answer in time, or lost: smaller ones, after a full bucket)
                 self.chunk = max(50, len(part) // 2)
@@ -729,15 +819,27 @@ class Feed:
             else:
                 print(f"novig_live: subscribe refused: {code}", file=sys.stderr, flush=True)
 
+    def off(self, mid):
+        """A market no longer on any connection (the lock held)."""
+        c = self.on.pop(mid, None)
+        if c is not None:
+            c.subs.discard(mid)
+
     def unsubscribe(self, mids):
-        for i in range(0, len(mids), 500):
-            part = mids[i:i + 500]
-            if not self.bucket.take(len(part), self.stop):
-                return
-            self.request({"unsubscribe": [f"market:{m}" for m in part]}, timeout=20)
-            with self.lock:
-                for m in part:
-                    self.mk.pop(m, None)
+        by = {}
+        for m in mids:
+            c = self.on.get(m) or self.conns[0]
+            by.setdefault(c.i, (c, []))[1].append(m)
+        for c, mine in by.values():
+            for i in range(0, len(mine), 500):
+                part = mine[i:i + 500]
+                if not self.bucket.take(len(part), self.stop):
+                    return
+                self.request({"unsubscribe": [f"market:{m}" for m in part]}, timeout=20, conn=c)
+                with self.lock:
+                    for m in part:
+                        self.mk.pop(m, None)
+                        self.off(m)
 
     # -- messages
     def apply_snapshot(self, snap):
@@ -777,6 +879,7 @@ class Feed:
         self.items.pop(mid, None)
         self.resnap.discard(mid)
         self.singles.discard(mid)
+        self.off(mid)
         for mids in self.groups.values():
             if mid in mids:
                 mids.remove(mid)
@@ -839,8 +942,9 @@ class Feed:
                 s["seq"], s["t"] = seq, t
                 self.dirty = True
 
-    def reader(self, ws):
-        """Read every message until the connection ends (pings answered inside recv)."""
+    def reader(self, ws, conn=None):
+        """Read every message of a connection (the first, unless given) until it ends (pings answered inside recv)."""
+        c = conn or self.conns[0]
         try:
             while not self.stop.is_set():
                 raw = ws.recv(timeout=40)
@@ -852,30 +956,30 @@ class Feed:
                 msg = json.loads(raw)
                 n = msg.get("nonce")
                 if isinstance(n, int):
-                    if n in self.late:
+                    if n in c.late:
                         # The answer to a request given up on (a subscribe Novig took longer than the wait to answer).
                         # Novig did subscribe these, and their changes come from here on, so the snapshot is taken
                         # where it is newer than what is held. It was dropped before, and the markets asked for again.
-                        self.late.discard(n)
+                        c.late.discard(n)
                         snap = msg.get("snapshot") if find_code(msg) is None else None
                         if isinstance(snap, dict):
                             with self.lock:
                                 new = {mid: v for mid, v in snap.items() if mid in self.items and self.newer(mid, v)}
                             self.apply_snapshot(new)
                         continue
-                    with self.rcv:
-                        self.replies[n] = msg
-                        self.rcv.notify_all()
+                    with c.rcv:
+                        c.replies[n] = msg
+                        c.rcv.notify_all()
                     continue
                 code = find_code(msg) if not (msg.get("delta") or msg.get("snapshot") or msg.get("unsubscribed")) else None
                 if code:
                     # Novig answers a frame that hit the throttle (or didn't parse) with no nonce: it is the answer
                     # to the request waiting now (docs.novig.com/api/streaming/connection, Nonces).
                     print(f"novig_live: Novig said {json.dumps(msg)[:300]}", file=sys.stderr, flush=True)
-                    with self.rcv:
-                        if self.pending and self.pending not in self.replies:
-                            self.replies[self.pending] = msg
-                        self.rcv.notify_all()
+                    with c.rcv:
+                        if c.pending and c.pending not in c.replies:
+                            c.replies[c.pending] = msg
+                        c.rcv.notify_all()
                     continue
                 if msg.get("delta"):
                     self.apply_delta(msg["delta"])
@@ -885,14 +989,14 @@ class Feed:
                             self.gone(mid)
                 elif msg.get("snapshot"):   # resent after we fell behind: every subscription again
                     self.apply_snapshot(msg["snapshot"])
-                elif self.odd < 5:   # something not in the docs: shown, a few a connection
-                    self.odd += 1
+                elif c.odd < 5:   # something not in the docs: shown, a few a connection
+                    c.odd += 1
                     print(f"novig_live: unexpected message: {raw[:300]}", file=sys.stderr, flush=True)
         except (Closed, OSError, ValueError) as e:
-            self.why_closed = f"{type(e).__name__}: {e}" if not isinstance(e, Closed) else str(e)
+            c.why_closed = f"{type(e).__name__}: {e}" if not isinstance(e, Closed) else str(e)
         finally:
-            with self.rcv:
-                self.rcv.notify_all()
+            with c.rcv:
+                c.rcv.notify_all()
 
     # -- one connection
     def limits(self):
@@ -922,8 +1026,11 @@ class Feed:
         self.ws, self.nonce, self.replies, self.why_closed, self.pending, self.odd = ws, 0, {}, None, None, 0
         self.bucket.take(32, self.stop)   # (opening the socket costs 32 of the stream bucket: Novig's Connection page)
         with self.lock:
-            self.mk, self.resnap, self.late = {}, set(), set()
+            self.mk, self.resnap, self.late, self.on = {}, set(), set(), {}
+            for c in self.conns:
+                c.subs, c.cut, c.retry, c.wait = set(), None, 0.0, 30.0
         rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
+        self.conns[0].rt = rt
         rt.start()
         done = threading.Event()
 
@@ -941,6 +1048,8 @@ class Feed:
         refresh, last_read = _num("NOVIG_STREAM_REFRESH_S", 60), 0.0
         try:
             while not self.stop.is_set() and rt.is_alive():
+                if self.more(url):
+                    last_read = 0.0   # (a further connection opened or ended: the plan again, in the room there is now)
                 if time.time() - last_read >= refresh:
                     last_read = time.time()
                     self.refresh()
@@ -952,9 +1061,58 @@ class Feed:
             self.ws = None
             done.set()
             ws.close()
+            for c in self.conns[1:]:
+                self.shut(c)
             rt.join(timeout=5)
             wt.join(timeout=5)
         raise Closed(self.why_closed or "the connection ended")
+
+    def shut(self, c, why=None):
+        """Close a further connection and forget what was on it: its markets are out of the file (a reader takes the
+        catalog's for them) until they are subscribed again."""
+        ws, c.ws = c.ws, None
+        if ws is not None:
+            try:
+                ws.close()
+            except OSError:
+                pass
+        with self.lock:
+            for m in list(c.subs):
+                self.mk.pop(m, None)
+                self.resnap.discard(m)
+                self.on.pop(m, None)
+            c.subs = set()
+            self.dirty = True
+        with c.rcv:
+            c.rcv.notify_all()
+        if why:
+            print(f"novig_live: connection {c.i + 1} ended ({why}); its markets are read from the catalog until it is back", file=sys.stderr, flush=True)
+
+    def more(self, url):
+        """Open the further connections that are not open, and close one whose reader has ended. True where the
+        number open changed. One that will not open is tried again after 30 s, then twice as long each time, to 10 minutes."""
+        changed = False
+        for c in self.conns[1:]:
+            if c.ws is not None and (c.rt is None or not c.rt.is_alive()):
+                self.shut(c, c.why_closed or "the connection ended")
+                c.retry, changed = 0.0, True   # (opened again at once, below: the plan does not shrink for a blip)
+            if c.ws is not None or self.one_only or self.stop.is_set() or time.time() < c.retry:
+                continue
+            try:
+                if not self.bucket.take(32, self.stop):
+                    return changed
+                ws = WS(url, headers(self.key_id, self.key, "GET", "/v3/ws"))
+            except (Closed, OSError) as e:
+                c.retry, c.wait = time.time() + c.wait, min(600.0, c.wait * 2)
+                print(f"novig_live: connection {c.i + 1} did not open: {str(e)[:200]}; one tried again in {c.wait / 2:.0f} s", file=sys.stderr, flush=True)
+                continue
+            c.nonce, c.replies, c.why_closed, c.pending, c.odd, c.late, c.cut = 0, {}, None, None, 0, set(), None
+            c.rt = threading.Thread(target=self.reader, args=(ws, c), daemon=True)
+            c.ws = ws
+            c.rt.start()
+            c.wait, changed = 30.0, True
+            print(f"novig_live: connection {c.i + 1} open: {self.cap} markets each, {self.room()} in all", file=sys.stderr, flush=True)
+        return changed
 
     def newer(self, mid, snap):
         """True where a market's snapshot is newer than what is held for it (or nothing is held)."""
@@ -971,9 +1129,11 @@ class Feed:
         if not self.resnap:
             return
         with self.lock:
-            want = sorted(self.resnap)[:self.chunk]
+            want = sorted(self.resnap)
+            c = self.on.get(want[0]) or self.conns[0] if want else None
+            want = [m for m in want if (self.on.get(m) or self.conns[0]) is c][:self.chunk]   # (one connection's a request)
         if want and self.bucket.take(cost() * len(want), self.stop):
-            msg, code = self.request({"snapshot": {"markets": {m: channel() for m in want}}})
+            msg, code = self.request({"snapshot": {"markets": {m: channel() for m in want}}}, conn=c)
             if code is None and msg:
                 self.apply_snapshot(msg.get("snapshot") or {})
             elif code == "MARKET_NOT_FOUND":
@@ -984,7 +1144,7 @@ class Feed:
     def refresh(self):
         """Read the market list again; subscribe what is new, drop what is gone or no longer fits."""
         cat = self.structure()
-        groups, items, league_of, order = self.plan(cat, self.cap)
+        groups, items, league_of, order = self.plan(cat, self.room())
         with self.lock:
             had = set(self.mk) | set(self.items)
         want = set(items)

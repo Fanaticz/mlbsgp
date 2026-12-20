@@ -1,6 +1,54 @@
 # Changes
 
 
+## 2026-12-20 session (Novig's feed on two connections)
+
+(Max, 12-20: "So Novig has a cap on markets to watch?", "Check both", "Build the second connection now", then "Maybe
+one for each sport??" and "Oh. We can probably just do 2. I am in the 2nd tier o think".)
+
+**Why.** Novig's feed held 8,192 markets on its one connection. Novig lists about 32,600 in the five leagues, so the
+log said all morning "novig_live: past the 8192 cap, read from the catalog: NHL ..., NFL RECEIVING_YARDS (2184) ...".
+A leg of a group past the cap is priced off the catalog's top, not walked to $1,000, unless a board already holds it.
+Novig's throttling page says the cap is "Watched markets per connection" (8,192 base, 16,384 at Tier 1) and names no
+limit on connections a key.
+
+**What changed.**
+- `.claude/skills/nba-sgp-fv/novig_live.py`: the feed opens `NOVIG_STREAM_CONNS` (2; 1 to 8) connections.
+  - New `Conn`: one connection's socket, nonces, replies and the markets subscribed on it. `Feed.conns`; the feed's old
+    names (`ws`, `nonce`, `replies`, `late` ...) are the first connection's.
+  - `Feed.room()`: the cap times the connections open. `refresh` plans for it; `plan`'s log line says that number.
+  - `Feed.share`: each market on one connection, the first with room, so the boards' own markets are on the first.
+    `subscribe` and `unsubscribe` keep their names and send each market on its own connection (`subscribe_on`, `off`);
+    `mend` asks one connection's markets a request; `request` and `reader` take the connection.
+  - `Feed.more` (in the session's loop): opens the further connections, and one whose reader has ended again at once.
+    `Feed.shut`: a connection gone takes its markets out of the file, so a reader has the catalog's for them. One that
+    will not open is tried again after 30 s, doubling to 10 minutes. The first connection ending still opens all again.
+  - A further connection refused its first subscribe with `SUBSCRIPTION_LIMIT_EXCEEDED` means Novig counts the cap
+    across connections: said once in the log, one connection from then on. A refusal later on a connection only
+    lowers that connection's own number (`Conn.cut`; it lowered the feed's `cap` before).
+  - One `stream` bucket for all (it is the subaccount's). The cap is still read from `/v3/limits`, so a higher tier
+    is picked up by itself: at Tier 1 two connections hold 32,768, about Novig's whole list.
+  - The status file has `conns` and `room`. The files' shape is as it was: no reader, scanner or page changed.
+- `scripts/fixtures/fake_novig.py`: `key_cap` (a cap across connections), `max_conns` (a further upgrade answered 429),
+  `drop(only=)`.
+- `scripts/novig_conns_check.py`: new. `scripts/novig_live_check.py` runs with one connection, as it was written.
+- `docs/novig_live_feed.md`, `CLAUDE.md`: the switch and the check.
+
+No fair value's rule changed: more legs' Novig book is walked, fewer read off the top.
+
+**Checked.** `python3 scripts/novig_conns_check.py` (21 checks against the stand-in: 240 markets on two connections
+of 120, none on both, nothing refused; a change on each connection's market in the one file; the second dropped and
+back with the first never closed; the cap counted across the key: said, one connection, not asked again; a second
+connection refused: live on one; `NOVIG_STREAM_CONNS=1`): ALL NOVIG CONNECTIONS CHECKS PASS. Also
+`novig_live_check.py`, `novig_held_check.py`, `novig_gate_check.py`, `novig_some_check.py`, `depth_check.py`,
+`leg_refresh_check.py`, `scope_check.py`, `module_attr_check.py`, `node scripts/novig_live_server_check.js`, and
+`py_compile` of `scripts/*.py` and the skills.
+
+**Not checked.** Whether Novig really allows a second connection on the one read key, and whether it counts the cap
+a connection as its page says: only the live feed can tell, and its log says which ("connection 2 open: ..." or
+"connection 2 did not open" / "One connection from here on"). Which tier the account is on (the cap is read at start).
+How long both take to come up after a redeploy on the one bucket. The server's memory with twice the books held.
+
 ## 2026-12-20 session (every fair value off Novig, Kalshi and Polymarket: the audit)
 
 (Max, 12-20, on Over 57.5 1Q priced off Kalshi alone while Polymarket listed it at 47 / 54: "Why is this not pulling

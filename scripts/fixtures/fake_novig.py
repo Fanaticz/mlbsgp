@@ -30,11 +30,15 @@ def canon(ts, method, path, query, body):
 
 
 class FakeNovig:
-    def __init__(self, markets, key_id, public_pem, cap=8192, burst=512, rate=32.0, ping_s=1.0, ws_unknown=()):
+    def __init__(self, markets, key_id, public_pem, cap=8192, burst=512, rate=32.0, ping_s=1.0, ws_unknown=(),
+                 key_cap=None, max_conns=None):
         self.markets = markets            # league -> [catalog items]
         self.key_id, self.pub = key_id, load_pem_public_key(public_pem.encode())
         self.cap, self.burst, self.rate, self.ping_s = cap, float(burst), float(rate), ping_s
         self.ws_unknown = set(ws_unknown)  # in the catalog, but not known to the websocket (MARKET_NOT_FOUND)
+        # cap is a connection's, as Novig's docs say. key_cap: a cap across the key's connections too (what the docs
+        # do not say; for the check of the feed's fallback). max_conns: a further upgrade is answered 429.
+        self.key_cap, self.max_conns = key_cap, max_conns
         self.lock = threading.Lock()
         self.seq, self.closed = {}, set()
         self.conns = []
@@ -179,6 +183,10 @@ class FakeNovig:
     def ws(self, c, h, u):
         if not self.verify(h, "GET", u.path, u.query, b""):
             return self.reply(c, 401, {"code": "SIGNATURE_REJECTED", "message": "signature verification failed"})
+        with self.lock:
+            if self.max_conns is not None and len(self.conns) >= self.max_conns:
+                self.stats["refused"].append("TOO_MANY_CONNECTIONS")
+                return self.reply(c, 429, {"code": "TOO_MANY_CONNECTIONS", "message": "too many connections"})
         acc = base64.b64encode(hashlib.sha1((h["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
         c.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                    f"Sec-WebSocket-Accept: {acc}\r\n\r\n").encode())
@@ -274,7 +282,8 @@ class FakeNovig:
                 if any(self.item(m) is None or m in self.ws_unknown for m in mids):
                     self.stats["refused"].append("MARKET_NOT_FOUND")
                     return self.send(conn, {"nonce": n, "error": {"code": "MARKET_NOT_FOUND", "message": "market not found"}})
-                if sub and len(conn["subs"] | set(mids)) > self.cap:
+                if sub and (len(conn["subs"] | set(mids)) > self.cap or (self.key_cap is not None and
+                            len(set().union(*[x["subs"] for x in self.conns]) | set(mids)) > self.key_cap)):
                     self.stats["refused"].append("SUBSCRIPTION_LIMIT_EXCEEDED")
                     return self.send(conn, {"nonce": n, "error": {"code": "SUBSCRIPTION_LIMIT_EXCEEDED"}})
                 if sub:
@@ -329,9 +338,10 @@ class FakeNovig:
             self.closed.add(mid)
         self.push(mid, {"lifecycle": {"seq": 2, "deltas": [{"kind": "CLOSE", "status": "CLOSED"}]}})
 
-    def drop(self):
+    def drop(self, only=None):
+        """Close every connection, or only the one opened only-th (0 the first)."""
         with self.lock:
-            conns = list(self.conns)
+            conns = list(self.conns) if only is None else self.conns[only:only + 1]
         for c in conns:
             c["alive"] = False
             try:

@@ -103,7 +103,8 @@ fake = FakeNovig(M, kid, V["keypairs"]["ed25519-test-1"]["public_key_spki_pem"],
 port = fake.start()
 d = tempfile.mkdtemp(prefix="nvlive-")
 env = dict(os.environ, NOVIG_HOST=f"http://127.0.0.1:{port}", NOVIG_LIVE_DIR=d, NOVIG_READ_KEY_ID=kid, NOVIG_READ_KEY=pem,
-           NOVIG_STREAM_LEAGUES="NBA,NHL", NOVIG_STREAM_REFRESH_S="3", NOVIG_STREAM_CHUNK="50", PYTHONUNBUFFERED="1")
+           NOVIG_STREAM_LEAGUES="NBA,NHL", NOVIG_STREAM_REFRESH_S="3", NOVIG_STREAM_CHUNK="50", PYTHONUNBUFFERED="1",
+           NOVIG_STREAM_CONNS="1")   # (one connection here; two are scripts/novig_conns_check.py)
 env.pop("HTTPS_PROXY", None), env.pop("HTTP_PROXY", None), env.pop("https_proxy", None), env.pop("http_proxy", None)
 logf = open(os.path.join(d, "feed.log"), "w")
 feed = subprocess.Popen([sys.executable, os.path.join(SKILL, "novig_live.py"), "--stream"], env=env, stderr=logf)
