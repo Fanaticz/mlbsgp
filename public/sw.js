@@ -17,11 +17,16 @@ self.addEventListener('push', e => {
 });
 
 // A tap opens the tab the slip is on: the app's window if one is open, else a new one.
+// Only the top window is moved. Each tab is a page in a frame, and a frame is a window client too: moving the first
+// one found (often the My bets frame) loaded the whole app with its tab bar inside that frame, two tab bars on the
+// screen (Max, 12-20: "Bugs out when you click notifications").
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) if ('navigate' in c) return c.navigate(url).then(w => (w || c).focus()).catch(() => c.focus());
+    const tops = list.filter(c => c.frameType !== 'nested' && 'navigate' in c);
+    const c = tops.find(c => c.focused) || tops[0];
+    if (c) return c.navigate(url).then(w => (w || c).focus()).catch(() => self.clients.openWindow(url));
     return self.clients.openWindow(url);
   }));
 });

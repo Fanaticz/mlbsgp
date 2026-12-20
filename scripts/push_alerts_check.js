@@ -154,7 +154,11 @@ async function server() {
     ok(man.display === 'standalone' && man.icons.length === 3, 'the manifest is served');
     for (const i of man.icons) ok((await fetch(base + i.src)).status === 200, 'icon ' + i.src);
     ok((await fetch(base + '/icons/icon-180.png')).status === 200, 'the Home Screen icon');
-    ok(/showNotification/.test(await fetch(base + '/sw.js').then(r => r.text())), 'sw.js is served');
+    const swText = await fetch(base + '/sw.js').then(r => r.text());
+    ok(/showNotification/.test(swText), 'sw.js is served');
+    // A tap moves the app's top window only, never a tab's frame (12-20: the app with two tab bars).
+    ok(/frameType !== 'nested'/.test(swText), 'a tap moves the top window, not a frame');
+    ok(/window\.top !== window\.self[^\n]*location\.replace/.test(await fetch(base + '/').then(r => r.text())), 'the tab bar page leaves a frame it is loaded in');
 
     // The bell in the tab bar: hidden without the passcode, shown with it; its panel in a browser that can push.
     let chromium = null; try { chromium = require('playwright').chromium; } catch (_) {}

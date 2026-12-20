@@ -1,6 +1,25 @@
 # Changes
 
 
+## 2026-12-20 session (phone alert tap: the app inside a tab's frame)
+
+Max, 12-20: "Bugs out when you click notifications" (screenshot: the slip open, with two tab bars on the screen,
+Novig picked in the upper one, My bets in the lower).
+
+- Cause: `public/sw.js`'s tap moved the first window client it found. Every tab is a page in a frame, and a frame is
+  a window client too, so the tap could load the whole app (`/?sport=nbascan&slip=…`) inside the My bets frame: the
+  slip opened, under a second tab bar.
+- `public/sw.js` `notificationclick`: moves only a top window (`frameType !== 'nested'`), the focused one first; none,
+  or a move refused, opens a window.
+- `public/index.html`: the tab bar page, loaded inside a frame of the same site, moves the top window to its address
+  and stops. This also mends a phone still on the old worker.
+- `scripts/push_alerts_check.js`: two more lines for these.
+
+Checked: `node scripts/push_alerts_check.js` (ALL PUSH ALERT CHECKS PASS). In Chromium, the app loaded in a frame at
+`/?sport=nbascan&slip=a|b` took the top window to the app, and the slip was taken off its address as before.
+Not checked: a real notification tap on an iPhone. The phone picks up the new worker on its next visit (it updates by
+itself); the index.html guard covers the taps before then.
+
 ## 2026-12-20 session (a closing fair value for the Pikkit bets that had none)
 
 (Max, 12-20, of his NBA bets by the hour bet, a third with no reading near the start: "see why they don't have closing
