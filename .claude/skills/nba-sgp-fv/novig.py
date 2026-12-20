@@ -316,11 +316,12 @@ def _live_state():
         if st is not None and _LIVE["stamp"] != (st.st_mtime_ns, st.st_size):
             with open(bp) as f:
                 _LIVE["bids"] = json.load(f)
-            _LIVE["stamp"] = (st.st_mtime_ns, st.st_size)
+            _LIVE["stamp"], _LIVE["read_t"] = (st.st_mtime_ns, st.st_size), time.time()
         b = _LIVE["bids"]
         if not b or b.get("state") != "live" or not b.get("markets"):
             return None, f"feed {(b or {}).get('state') or 'not live'}"
-        age = time.time() - float(b.get("at") or 0) / 1000
+        # (a file kept for a run is as old as it was when read: live_books._live, 12-20)
+        age = (_LIVE.get("read_t") if LIVE_SNAP and _LIVE.get("read_t") else time.time()) - float(b.get("at") or 0) / 1000
         if age > _num("NOVIG_LIVE_MAX_AGE_S", LIVE_MAX_AGE_S):
             return None, f"feed stale, {age:,.0f} s old"
         if _LIVE["mstamp"] != b["markets"]:   # (the markets file it names: one a generation, never rewritten)

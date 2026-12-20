@@ -192,6 +192,27 @@ def board_slugs(d):
     return out
 
 
+def board_props(d, props):
+    """The Polymarket markets of the boards' prop legs (leg_watch.json: a player, stat and line, with no Polymarket id
+    on it), found in the feed's own index (props: {sport: {name: {stat: {line: slug}}}}). With board_slugs, what is
+    kept when the connections are full. Until 12-20 only game lines counted as a board's (legFair.watch puts an id on
+    those alone), so with 12,484 watched and room for 10,000 a prop on a board was cut by slug order and its leg had
+    no Polymarket book."""
+    lw = _load(os.path.join(d, "leg_watch.json"))
+    out = set()
+    for L in ((lw or {}).get("legs") or {}).values() if isinstance(lw, dict) else ():
+        try:
+            if not (L or {}).get("player"):
+                continue
+            s = (((props.get(str(L.get("sport") or "").lower()) or {}).get(novig.norm(L["player"])) or {})
+                 .get(str(L.get("stat") or "")) or {}).get(str(float(L["line"])))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if s:
+            out.add(s)
+    return out
+
+
 def listing(leagues, gap=None, want=None, every=None, save=False, unread=None):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
@@ -450,6 +471,7 @@ class Feed:
         left with nothing is closed."""
         board = board_slugs(self.dir)
         with self.lock:
+            board |= board_props(self.dir, self.props)
             self.reassign = False
             want = {s for s in self.watch if s not in self.bad}
             # More markets than the connections hold (12-12: 14,029 watched, 4,029 left out, cut by slug order, so a

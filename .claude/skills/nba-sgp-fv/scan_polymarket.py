@@ -445,17 +445,19 @@ def _long(m, teams):
     return t["id"], next(i for i in teams if i != t["id"])
 
 
-def nfl_line_rows(a, ids_only=False, league="nfl"):
+def nfl_line_rows(a, ids_only=False, league="nfl", leave=()):
     """Polymarket's NFL game lines (league "nba", "nhl": that league's) in the shape of scan_kalshi.nfl_game_rows: {the game's slug: {"starts",
     kind: [row]}}. Polymarket lists one market a spread, "KC +3.5" or "KC -3.5", and one for the winner:
     Kalshi's row is "team wins by over line" and "team wins", so "KC +3.5" is the row "LAR wins by over 3.5"
     with Yes on the market's short side, and the winner market is a row for each team (_row, inv).
     ids_only: the listing's bid and ask, no order book read (a caller that only wants the markets' ids:
-    the book reads are one a market, over a minute for a week's games)."""
+    the book reads are one a market, over a minute for a week's games).
+    leave: kinds not read (Polymarket's own NBA board leaves the first quarter's: it builds no slip on them, and each
+    is a book read; the other books' boards read them for the fair value, game_lines._read)."""
     global _NOBOOK
     _NOBOOK, games = ids_only, {}
     try:
-        return _nfl_line_rows(a, games, league)
+        return _nfl_line_rows(a, games, league, leave)
     finally:
         _NOBOOK = False
 
@@ -466,7 +468,7 @@ _NOBOOK = False
 UNKEYED = {}   # an NBA market's sportsMarketType the key has no kind for -> times seen (game_lines.py --cover)
 
 
-def _nfl_line_rows(a, games, league="nfl"):
+def _nfl_line_rows(a, games, league="nfl", leave=()):
     kinds = NBA_LINES if league == "nba" else NHL_LINES if league == "nhl" else NFL_LINES
     for starts, slug, e in events(league, a.before):
         teams = {t.get("id"): (NBA_CODE.get(_code(league, t), _code(league, t)) if league == "nba" else _code(league, t))
@@ -476,7 +478,7 @@ def _nfl_line_rows(a, games, league="nfl"):
             kind, md = kinds.get(m.get("sportsMarketType")), m.get("metadata") or {}
             if not kind and league == "nba" and _open(m):
                 UNKEYED[m.get("sportsMarketType")] = UNKEYED.get(m.get("sportsMarketType"), 0) + 1
-            if not kind or not _open(m):
+            if not kind or kind in leave or not _open(m):
                 continue
             try:
                 line = float(m["line"]) if m.get("line") is not None else 0.0
@@ -490,7 +492,9 @@ def _nfl_line_rows(a, games, league="nfl"):
                 lt = _long(m, teams)
                 if lt:
                     g.setdefault(kind, []).extend([_row(m, slug, team=teams[lt[0]]), _row(m, slug, inv=True, team=teams[lt[1]])])
-            elif kind in ("tt", "h1win", "h1tt"):   # h1tt: a team's first-half points (12-17)
+            # h1tt: a team's first-half points (12-17). q1win: a team's Yes, a tie loses, as Kalshi's (12-20; the tie's
+            # own market has no team and is left)
+            elif kind in ("tt", "h1win", "h1tt", "q1win"):
                 if md.get("teamId") in teams:
                     g.setdefault(kind, []).append(_row(m, slug, line, team=teams[md["teamId"]]))
             else:
@@ -2038,7 +2042,7 @@ def main():
         "polymarket",
         kalshi_props=props, nfl_game_rows=nfl_line_rows, cbb_games=cbb_rows, cfb_games=cfb_rows,
         # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
-        nba_game_rows=lambda a_: nfl_line_rows(a_, league="nba"),
+        nba_game_rows=lambda a_: nfl_line_rows(a_, league="nba", leave=("q1win", "q1cover", "q1over")),
         # NFL first quarter + first touchdown (K.nflq1_candidates) on Polymarket's markets, each leg read off Kalshi's too
         nfl_q1_rows=poly_q1_rows, nfl_q1_other=K.kalshi_q1_rows, nfl_q1_books=("polymarket", "kalshi"),
         # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)

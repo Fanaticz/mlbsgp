@@ -1288,8 +1288,8 @@ def nbagame_candidates(a):
     The first quarter and half's winners (Max, 12-8: "add it"; NBA_PERIOD_KINDS): Kalshi's 1Q winner, spread and
     total and its 1H winner (three-way: a tie loses, so only a team's Yes is a leg), and ProphetX's two-way 1H
     moneyline, each with the game's lines at the data's r (scripts/nba_line_correlations.py, PERIOD_PIECES). Each is
-    priced by the same rule: a 1Q spread or total and a three-way winner off Kalshi's book alone (no other exchange's
-    is read on them), the two-way 1H moneyline off Novig's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
+    priced by the same rule: a 1Q spread, total or winner off Kalshi's book and Polymarket's on the same line (12-20,
+    Max: "Why would we not use poly FVs as well???"; Kalshi's alone before), the two-way 1H moneyline off Novig's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
     off "due to number of scans")."""
     import game_lines
     T = json.load(open(scan.NBA_LINES))
@@ -1345,7 +1345,7 @@ def nbagame_candidates(a):
                         stat, about, text, line = kind, t, f"{t} wins{half}", 0.0
                     cs = game_lines.cands(stat, about, other(about) if about else None, line, "over" if yes else "under") if kind == "h1ml" else [(key, yes)]
                     nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
-                    f = game_lines.price(cs, nvb, ex_rows, a.max_spread)
+                    f = game_lines.price(cs, nvb, ex_rows, a.max_spread, skip=BOOK.name if BOOK else None)   # (its "ex": the other exchanges' markets, for the refresh)
                     if not f:
                         continue
                     L = {"stat": stat, "side": "over" if yes else "under", "yes": yes, "line": line, "id": r["ticker"],
