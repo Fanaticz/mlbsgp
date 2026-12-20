@@ -85,6 +85,33 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   await F.nvLedgerFill();
   ok(d.p0 === 0.23, '... at 4.31x, taken');
 
+  // ---- 6: a bet Pikkit first showed after its game began has no start time: its slip's, then its close (12-20) ----
+  const GAME = NOW - 2 * H, pslip = (id, legs, day) => Object.assign(slip(id, legs), { day, starts: GAME });
+  DB.slips = [pslip(6, CARNJ, etDay(GAME))];
+  DB.reads = [
+    { slip: 6, at: GAME - 4 * H, board: 'nhl', book: 'novig', p: 0.3, x: 4.3 },
+    { slip: 6, at: GAME - 5 * 60000, board: 'nhl', book: 'novig', p: 0.27, x: 3.9 },
+    { slip: 6, at: GAME + 10 * 60000, board: 'nhl', book: 'novig', p: 0.6, x: 1.5 },   // after the start: not a close
+  ];
+  const e = bet(6, ['CAR · Moneyline', 'Under 1.5 · Team Total - NJ'], 4.3, { at: GAME - 4 * H + 60000, starts: null });
+  LB.ledger = { [e.id]: e };
+  await F.nvLedgerFill();
+  ok(e.starts === GAME && e.startsSrc === 'scan', '6. a bet with no start time is given its slip\'s');
+  ok(e.closeScan && e.closeScan.p === 0.27 && e.close && e.close.p === 0.27, '... and its close: the last reading before the start (' + (e.closeScan && e.closeScan.p) + ')');
+  ok(e.p0 === 0.3, '... and its fair value when bet');
+  // (a slip matched with the teams left out says nothing of which game: no start from it)
+  DB.slips = [pslip(7, [NL('over', null, 5.5, 'over', 'Over 5.5'), NL('tt', 'CAR', 2.5, 'over', 'CAR team total Over 2.5')], etDay(GAME))];
+  const f = bet(7, ['Over 5.5 · Total', 'Over 2.5 · Team Total - NJ'], 4.3, { at: GAME - 4 * H, starts: null });
+  LB.ledger = { [f.id]: f };
+  await F.nvLedgerFill();
+  ok(!f.starts && f.startTries === 1, '... not from a slip matched with its teams left out; tried once');
+  // (nor a game that began before the bet was made)
+  DB.slips = [pslip(8, CARNJ, etDay(GAME))];
+  const g2 = bet(8, ['CAR · Moneyline', 'Under 1.5 · Team Total - NJ'], 4.3, { at: GAME + 3 * H / 2, starts: null });
+  LB.ledger = { [g2.id]: g2 };
+  await F.nvLedgerFill();
+  ok(!g2.starts, '... nor from a game that began more than an hour before the bet');
+
   console.log(fails ? fails + ' LEDGER FILL CHECK(S) FAILED' : 'LEDGER FILL CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

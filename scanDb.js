@@ -294,8 +294,8 @@ async function slipsOn(days, lgs) {
   if (!days.length || !(await init())) return [];
   try {
     // (a game's slip, "Away @ Home", with its row: a Pikkit bet of game lines is matched to it by the row's legs, server.js nvGameSlipSame)
-    const r = await pool.query(`SELECT id, sig, day, lg, player, label, legs, CASE WHEN player LIKE '% @ %' THEN row END AS row FROM slips WHERE day = ANY($1) AND lg = ANY($2)`, [days, lgs]);
-    return r.rows.map(o => ({ id: Number(o.id), sig: o.sig, day: o.day, lg: o.lg, player: o.player || '', label: o.label || '', legs: o.legs || [], row: o.row || null }));
+    const r = await pool.query(`SELECT id, sig, day, lg, player, label, legs, extract(epoch FROM starts) * 1000 AS starts, CASE WHEN player LIKE '% @ %' THEN row END AS row FROM slips WHERE day = ANY($1) AND lg = ANY($2)`, [days, lgs]);
+    return r.rows.map(o => ({ id: Number(o.id), sig: o.sig, day: o.day, lg: o.lg, player: o.player || '', label: o.label || '', legs: o.legs || [], starts: Number(o.starts) || null, row: o.row || null }));
   } catch (e) { say('slips not read', e); return []; }
 }
 

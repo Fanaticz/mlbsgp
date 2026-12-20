@@ -5926,17 +5926,23 @@ async function nvLedgerClose() {
   if (nvLb().closing) return;
   const now = Date.now(), groups = new Map();
   for (const b of Object.values(nvLb().ledger)) {
-    if (!b.row || !b.starts || b.res || b.starts <= now || b.starts - now > NV_CLOSE_MS || !Array.isArray(b.row.legs) || !b.row.legs.length) continue;
-    const rv = nvReviewer(b.board, b.row);
+    if (!b.starts || b.res || b.starts <= now || b.starts - now > NV_CLOSE_MS) continue;
+    // A Pikkit bet seen before its game keeps no row (nvExportAttach leaves a bet with a start alone), so it had no
+    // close here: 177 of 260 in a week (Max, 12-20: "They should for everything"). The board's row of its legs now,
+    // as My bets prices it (nvExportRow), is read for the close; the bet itself keeps no row.
+    const hit = !b.row && b.via === 'export' ? nvExportRow(b) : null;
+    const row = b.row || (hit && hit.row && nvLedgerSlip(hit.row).row), board = b.row ? b.board : hit && hit.league;
+    if (!row || !Array.isArray(row.legs) || !row.legs.length) continue;
+    const rv = nvReviewer(board, row);
     if (!rv) continue;
-    const k = rv.py + '|' + rv.lg, g = groups.get(k) || groups.set(k, { py: rv.py, lg: rv.lg, its: [] }).get(k);
-    if (g.its.length < 200) g.its.push(b);
+    const k = rv.py + '|' + rv.lg, g = groups.get(k) || groups.set(k, { py: rv.py, lg: rv.lg, its: [], rows: [], at: [] }).get(k);
+    if (g.its.length < 200) { g.its.push(b); g.rows.push(row); g.at.push({ board, key: b.row ? b.key : hit.row.key, own: !!b.row }); }
   }
   if (!groups.size) return;
   nvLb().closing = true;
   try {
     for (const g of groups.values()) {
-      const got = await nvReviewRun(g.py, g.lg, g.its.map(b => b.row));
+      const got = await nvReviewRun(g.py, g.lg, g.rows);
       if (!Array.isArray(got)) continue;
       g.its.forEach((b, i) => {
         const v = got[i];
@@ -5948,9 +5954,12 @@ async function nvLedgerClose() {
           b.closeMiss = { why: String((v && (v.why || v.note)) || (v && v.held ? 'held: the fair values are not read again off their own book' : 'no answer')).slice(0, 200), at: Date.now() };
           return;
         }
-        b.close = { p: v.j, at: Date.now(), legs: v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null)), src: 'review' };
+        const w = g.at[i], lp = v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null));
+        // (a row found for the bet: its legs' fair values in the bet's own legs' order, or left out where they can't be told apart)
+        const ord = w.own ? null : nvLegOrder(b.legs, g.rows[i].legs);
+        b.close = { p: v.j, at: Date.now(), legs: w.own ? lp : ord ? ord.map(j => lp[j]) : undefined, src: 'review' };
         // the book's price for the slip at the close, where its board has the slip now (the last price a pass or a refresh asked)
-        const on = NV_BOARDS.get(`${b.board}:0`) || NV_BOARDS.get(`${b.board}:1`), now = on && b.key ? on.rows.get(String(b.key)) : null;
+        const on = NV_BOARDS.get(`${w.board}:0`) || NV_BOARDS.get(`${w.board}:1`), now = on && w.key ? on.rows.get(String(w.key)) : null;
         if (now && now.slip_x > 1) { b.close.x = now.slip_x; b.close.xAt = now.at ? Math.round(now.at * 1000) : null; }
         delete b.closeMiss;
       });
@@ -6392,9 +6401,57 @@ function nvLegOrder(betLegs, slipLegs) {
 }
 // The players a bet or a slip names (nvBoxName's spelling): its player(s), and each leg's own "who"
 const nvNamesOf = o => new Set([...String(o.player || '').split(' + '), ...(Array.isArray(o.legs) ? o.legs.map(L => L && L.who) : [])].filter(n => n && !String(n).includes(' @ ')).map(n => BOX.nm(n)));
+// The day's slips that are a bet's: by its legs and players, or a game's lines by the slip's row. sure false: matched
+// with the teams left out (nvGameSlipSame 'price'), the caller's to take only at the bet's price.
+function nvSlipsOfBet(b, slips, days) {
+  const mine = nvNamesOf(b), on = s => days.includes(s.day) && s.lg === b.lg;
+  // (an NFL slip: by its game lines' teams too, which the legs' match leaves out: KC moneyline is not LAR's)
+  const nfl = b.lg === 'nfl' ? nvNflSig(b) : '';
+  const same = slips.filter(s => on(s) && nvLegOrder(b.legs, s.legs) && (!nfl || !nvNflSig(s) || nvNflSig(s) === nfl));
+  // a slip naming players: every one of them is the bet's; a slip of game lines only: taken only where it is the one such slip with these legs
+  let hits = same.filter(s => { const theirs = nvNamesOf(s); return theirs.size > 0 && [...theirs].every(n => mine.has(n)); });
+  if (!hits.length) { const games = same.filter(s => nvNamesOf(s).size === 0); hits = new Set(games.map(s => s.sig)).size === 1 ? games : []; }
+  // A game's lines from Pikkit ("CAR · Moneyline", "Under 2.5 · Team Total - LA", "MORE · 1st Half Moneyline"):
+  // by the slip's row, as My bets and the flags match them (nvGameSlipSame), every book's slip of those legs.
+  if (!hits.length && NV_GAME_LG.has(b.lg) && b.legs.every(L => L && L.pick)) {
+    const g = slips.filter(s => on(s) && s.row && nvGameSlipSame(s.row, b.legs));
+    const sure = g.filter(s => nvGameSlipSame(s.row, b.legs) === true);
+    return { hits: sure.length ? sure : g, sure: sure.length > 0 };
+  }
+  return { hits, sure: true };
+}
+// A bet with no start time (Max, 12-20: "see why they don't have closing FVs. They should for everything"). Pikkit
+// gives a pick's start only before the game; a bet it first shows after that (its sync is asked for, and paced) has
+// none, and so do Kalshi's and Polymarket's history bets. With none, nothing below looked the bet up: 245 of his 498
+// Pikkit bets in 14 days had no fair value when bet and no close. The start is the bet's slip's: the scans' slips
+// of its league on the days from the bet on (three; a week for football), matched as below, surely only, the first
+// game after the bet. Tried every 20 minutes, eight times.
+async function nvLedgerStarts(now) {
+  const lone = Object.values(nvLb().ledger).filter(b => b && !b.starts && b.at > now - 6 * 86400000 && b.at < now - 60000 && b.lg &&
+    Array.isArray(b.legs) && b.legs.length && !(b.startTry > now - 20 * 60000) && (b.startTries || 0) < 8).slice(0, 300);
+  if (!lone.length) return 0;
+  const daysOf = b => { const out = []; for (let i = 0; i <= (b.lg === 'nfl' || b.lg === 'cfb' ? 7 : 3); i++) { const d = nvEtDay(b.at + i * 86400000); if (!out.includes(d)) out.push(d); } return out; };
+  const slips = await SCAN_DB.slipsOn([...new Set(lone.flatMap(daysOf))], [...new Set(lone.map(b => b.lg))]);
+  let n = 0;
+  for (const b of lone) {
+    b.startTry = now; b.startTries = (b.startTries || 0) + 1;
+    const m = nvSlipsOfBet(b, slips, daysOf(b));
+    const at = m.sure ? m.hits.map(s => Number(s.starts)).filter(t => t > b.at - 3600000).sort((p, q) => p - q)[0] : 0;
+    if (!(at > 0)) continue;
+    b.starts = at; b.startsSrc = 'scan'; delete b.startTry; delete b.startTries;
+    if (b.fill === 2) delete b.fill;
+    n++;
+  }
+  nvLedgerSave();
+  if (n) console.log('[ledger] ' + n + ' bet(s) with no start time given their slip\'s (of ' + lone.length + ' looked up)');
+  return n;
+}
 async function nvLedgerFill() {
   if (!SCAN_DB.on || nvLb().filling) return;
   const now = Date.now();
+  nvLb().filling = true;
+  try { await nvLedgerStarts(now); } catch (e) { console.log('[ledger] start times not looked up: ' + e.message); }
+  nvLb().filling = false;
   // (fill 2: the legs' fair values with them, and a bet matched by its legs where no sig of a scan's is its own)
   // An open bet with no fair value when bet (a Pikkit bet of any kind: NFL, a game line, two players; Max, 12-3:
   // "Yes. All sorts") is looked up too, for that alone, every few minutes for its first hour or until one is found:
@@ -6437,21 +6494,8 @@ async function nvLedgerFill() {
       const days = [...new Set(lost.map(b => nvEtDay(b.starts)))], lgs = [...new Set(lost.map(b => b.lg).filter(Boolean))];
       const slips = await SCAN_DB.slipsOn(days, lgs);
       for (const b of lost) {
-        const d = nvEtDay(b.starts), mine = nvNamesOf(b);
-        // (an NFL slip: by its game lines' teams too, which the legs' match leaves out: KC moneyline is not LAR's)
-        const nfl = b.lg === 'nfl' ? nvNflSig(b) : '';
-        const same = slips.filter(s => s.day === d && s.lg === b.lg && nvLegOrder(b.legs, s.legs) && (!nfl || !nvNflSig(s) || nvNflSig(s) === nfl));
-        // a slip naming players: every one of them is the bet's; a slip of game lines only: taken only where it is the one such slip with these legs
-        let hits = same.filter(s => { const theirs = nvNamesOf(s); return theirs.size > 0 && [...theirs].every(n => mine.has(n)); });
-        if (!hits.length) { const games = same.filter(s => nvNamesOf(s).size === 0); hits = new Set(games.map(s => s.sig)).size === 1 ? games : []; }
-        // A game's lines from Pikkit ("CAR · Moneyline", "Under 2.5 · Team Total - LA", "MORE · 1st Half Moneyline"):
-        // by the slip's row, as My bets and the flags match them (nvGameSlipSame), every book's slip of those legs.
-        if (!hits.length && NV_GAME_LG.has(b.lg) && b.legs.every(L => L && L.pick)) {
-          const g = slips.filter(s => s.day === d && s.lg === b.lg && s.row && nvGameSlipSame(s.row, b.legs));
-          const sure = g.filter(s => nvGameSlipSame(s.row, b.legs) === true);
-          hits = sure.length ? sure : g;
-          if (!sure.length) for (const s of g) byPrice.add(s.id);
-        }
+        const m = nvSlipsOfBet(b, slips, [nvEtDay(b.starts)]), hits = m.hits;
+        if (!m.sure) for (const s of hits) byPrice.add(s.id);
         if (hits.length) { slipOf.set(b.id, hits.map(s => s.id)); for (const s of hits) slipLegs.set(s.id, s.legs); }
       }
       const ids = [...new Set([...slipOf.values()].flat())];

@@ -1,6 +1,42 @@
 # Changes
 
 
+## 2026-12-20 session (a closing fair value for the Pikkit bets that had none)
+
+(Max, 12-20, of his NBA bets by the hour bet, a third with no reading near the start: "see why they don't have closing
+FVs. They should for everything")
+
+- **What was found.** Of 660 settled bets in the last 7 days: the 389 made with Bet or flagged "I bet" have a close
+  read inside 15 minutes of the start (98%); of the 260 that came through Pikkit alone (Novig app bets not flagged),
+  177 had none, and the 11 off Kalshi's and Polymarket's history had none. Two causes:
+  1. **No start time.** Pikkit gives a pick's start only before the game (`betExport.js pikkitStart`); a bet its sync
+     first shows after that has `starts` null, and `nvLedgerFill` looks up only bets with a start. 245 of 498 Pikkit
+     bets in 14 days.
+  2. **No row.** `nvLedgerClose` reads a close in the last 15 minutes only for a bet that keeps a row, and
+     `nvExportAttach` leaves a Pikkit bet that has a start without one. My bets finds its row each time
+     (`nvExportRow`); the close did not.
+- **The start.** `server.js nvLedgerStarts` (run first by `nvLedgerFill`): a bet with no start, made in the last 6
+  days, is matched to the scans' slips of its league on the days from the bet on (three; a week for football) and
+  takes the start of the first such game after the bet (`startsSrc` 'scan'). Only a sure match: not a game's slip
+  matched with its teams left out. Tried every 20 minutes, eight times. The fill then gives it its fair value when
+  bet and its close as any other. `nvSlipsOfBet` is the fill's own matching, moved out so both use it.
+  `scanDb.slipsOn` returns each slip's `starts`.
+- **The close.** `nvLedgerClose`: an open Pikkit bet with no row, inside 15 minutes of its start, is read off the
+  board's row of its legs (`nvExportRow`, `nvLedgerSlip`), its close kept (`src` 'review') with the legs' fair values
+  in the bet's own order where they can be told apart. The bet still keeps no row.
+- Not changed: no price, fair value, EV or stake on any board. Bets older than 6 days are not gone back over. A bet
+  on a slip no scan ever priced (a line the boards don't build) still has no close.
+
+**Checked:** `node scripts/ledger_fill_check.js` (new case 6: a bet with no start is given its slip's, then its close
+0.27, the last reading before the start, and its fair when bet; not from a slip matched by price only; not from a game
+that began before the bet), `game_bets_check`, `pikkit_sync_check`, `bet_books_e2e`, `soccer_bets_check`,
+`swap_bets_check`, `open_bets_live_check`, `compare_file_bet_check`, `kalshi_file_bet_check`, `novig_bet_slip_check`,
+`calibration_check`, `paper_check`: all PASS.
+**Not checked:** `nvLedgerClose`'s new path has no case in a check. Off the slips the app saved for 12-13 to 12-20, 26
+of 173 bets with no start found their whole slip by players and legs; the game-line bets (most of the rest: college,
+NHL) are matched by the slip's row, which that copy does not carry, so how many of those gain a start is not known
+until it has run on the server.
+
 ## 2026-12-20 session (a Pikkit game-line bet priced as another game's slip)
 
 (Max, 12-20, My bets, an LA · Moneyline · Under 3.5 · Team Total bet at -44.6% whose legs read "COL TT u3.5, SEA ML":
