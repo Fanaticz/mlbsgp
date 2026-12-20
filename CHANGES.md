@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-20 session (Discord slips: Kalshi's Yes / No line under a spread only)
+
+(Max, 12-20, of a Kalshi slip with "Kalshi: Yes 28+ Anthony Richardson Sr. Pass Attempts" under each leg: "We don't
+need to say the yes/no thing but I think for spreads. That's the only time it's complicated. Because you have to say
+a team will not cover. Update slips")
+
+- `novigAlerts.js embed`: a Kalshi slip's picture has Kalshi's own words and the Yes / No chip under a spread leg
+  alone (`isSpread`: "+1.5 | MIA Heat Spread (1H)"). A player's leg, a total, a team total, a moneyline and the rest
+  have no line under them now. `kalshiWords` itself is as it was; `slip_image.py` is not changed.
+- Both sides of a spread keep the line, the Yes as well as the No, so a spread always reads the same way.
+
+**Checked:** `node scripts/novig_alerts_check.js` (the MIA +1.5 1H slip keeps its "No · MEM Grizzlies win by over
+1.5 points in 1H" and its total has no line; two totals and two player legs have none; the real picture drawn).
+**Not checked:** a live post to Discord. Slips already posted keep their old picture until they are edited.
+
 ## 2026-12-20 session (Bet button to the nearest $50)
 
 Max, 12-20: "Can we round the 'bet on Kalshi' and poly button to nearest $50? Looks better to bet $150 than $163 or whatever".

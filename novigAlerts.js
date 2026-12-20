@@ -275,6 +275,8 @@ function kalshiWords(pair, L, game, board) {
   if (L && typeof L.yes === 'boolean' && L.yes !== out[0]) return null;
   return [out[0] ? 'Yes' : 'No', out[1]];
 }
+// A spread leg as the picture has it: ["+1.5", "MIA Heat Spread (1H)"].
+const isSpread = p => /^[+-]\d/.test(String((p || [])[0] || '')) && / Spread( \(?[1-4QH]{2}\)?)?$/.test(String((p || [])[1] || ''));
 const slipLegs = (row, board) => slipPairs(row, board).map(([n, t]) => (n ? `**${n}** │ ${t}` : `▸ ${t}`));
 
 // The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
@@ -445,8 +447,11 @@ function embed(S, board, row, extra) {
   const pairs = slipPairs(row, board);
   const gameFull = teamNames(board, game, row.team_names);
   // A Kalshi slip: each leg in Kalshi's own words under it, with its Yes or No (kalshiWords; Max, 12-16: "For
-  // just Kalshi, do that"). The legs line up with the row's where there are as many of each.
+  // just Kalshi, do that"). The legs line up with the row's where there are as many of each. Only under a
+  // spread (Max, 12-20: "We don't need to say the yes/no thing but I think for spreads. That's the only time it's
+  // complicated. Because you have to say a team will not cover."): a prop or a total reads the same on Kalshi.
   const legsOut = !kalshi ? pairs : pairs.map((p, i) => {
+    if (!isSpread(p)) return p;
     const w = kalshiWords(p, (row.legs || []).length === pairs.length ? row.legs[i] : null, gameFull, board);
     return w ? [p[0], p[1], w] : p;
   });

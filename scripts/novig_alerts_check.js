@@ -323,7 +323,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const miaMem = { player: 'MIA @ MEM', team: 'NBA', event: '26DEC16MIAMEM', label: 'MIA +1.5 1H · Over 118.5 1H',
     legs: [{ id: 'KXNBA1HSPREAD-26DEC16MIAMEM-MEM2', yes: false }, { id: 'KXNBA1HTOTAL-26DEC16MIAMEM-118', yes: true }] };
   assert.deepStrictEqual(kw(miaMem), [['+1.5', 'MIA Heat Spread (1H)', ['No', 'MEM Grizzlies win by over 1.5 points in 1H']],
-                                      ['', 'Over 118.5 1H', ['Yes', 'Over 118.5 points in 1H']]]);
+                                      ['', 'Over 118.5 1H']]);   // only the spread has the line (Max, 12-20)
   // a side the words don't agree with the row's own Yes / No: no line, rather than a wrong one
   assert.deepStrictEqual(kw(Object.assign({}, miaMem, { legs: [{ id: 'a', yes: true }, { id: 'b', yes: true }] }))[0], ['+1.5', 'MIA Heat Spread (1H)']);
   assert.deepStrictEqual(A.kalshiWords(['Under 5.5', 'Jalen Duren Rebounds'], { yes: false }), ['No', 'Jalen Duren: 6+ rebounds']);
@@ -334,7 +334,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // a first quarter's total as well as a half's (Max, 12-16, NYK @ NOP Over 57.5 1Q + Over 115.5 1H: "Only did one leg")
   assert.deepStrictEqual(kw({ player: 'NYK @ NOP', team: 'NBA', event: '26DEC16NYKNOP', label: 'Over 57.5 1Q · Over 115.5 1H',
     legs: [{ id: 'KXNBA1QTOTAL-26DEC16NYKNOP-57', yes: true }, { id: 'KXNBA1HTOTAL-26DEC16NYKNOP-115', yes: true }] }).map(l => l[2]),
-    [['Yes', 'Over 57.5 points in 1Q'], ['Yes', 'Over 115.5 points in 1H']]);
+    [undefined, undefined]);   // totals: no line since 12-20
+  assert.deepStrictEqual(A.kalshiWords(['', 'Over 57.5 1Q'], { yes: true }), ['Yes', 'Over 57.5 points in 1Q']);
+  // a player's legs: none (Max, 12-20, of "28+ Anthony Richardson Sr. Pass Attempts" with "Kalshi: Yes 28+ ..." under it)
+  assert.ok(kw({ player: 'Jalen Duren', team: 'DET', label: '15+ points · 6+ rebounds', legs: [{ id: 'a', yes: true }, { id: 'b', yes: true }] }).every(l => l.length === 2));
   assert.deepStrictEqual(A.kalshiWords(['-2.5', 'NO Pelicans Spread (1Q)'], { yes: true }, 'NY Knicks @ NO Pelicans'), ['Yes', 'NO Pelicans win by over 2.5 points in 1Q']);
   assert.deepStrictEqual(A.kalshiWords(['Double-Double', 'Nikola Jokic'], { yes: true }), ['Yes', 'Double-Double Nikola Jokic']);
   assert.ok(A.embed(A.settings({}), 'nba', row({ player: 'MIA @ MEM', label: 'MIA +1.5 1H · Over 118.5 1H' })).spec.legs.every(l => l.length === 2));
