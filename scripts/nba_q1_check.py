@@ -204,6 +204,30 @@ ok(abs(hl.get("p", 0) - dw(0.69, 0.33)[0]) < 1e-9 and hl.get("nv") == "h1-1" and
    f"its 1H leg off Novig's two-way MONEY_1H, with Novig's outcome id ({hl.get('p', 0):.4f})")
 ok(any(c["shape"] == "fav_1h_ml+over" for c in cx), "the 1H moneyline with the game total (r +0.05)")
 
+# Polymarket's first quarter in the fair value (Max, 12-20: "Why would we not use poly FVs as well???"): its book on
+# the same 1Q line is counted beside Kalshi's on Kalshi's board, and its market goes on the leg ("ex") so the minute's
+# refresh reads both. Every game-line leg carries the other exchange's market the same way.
+pm_row = {"ticker": "tsc-nba-mem-sas-q1-57pt5", "line": 57.5, "bid": 0.46, "ask": 0.47, "size": 800, "firm": (0.46, 0.47, 800)}
+pm_tot = {"ticker": "tsc-nba-mem-sas-231pt5", "line": 231.5, "bid": 0.49, "ask": 0.50, "size": 800, "firm": (0.49, 0.50, 800)}
+EXP2 = EXK + [{"book": "polymarket", "teams": {"SAS", "MEM"}, "starts": ST, "rows": {("q1over", None, 57.5): pm_row, ("over", None, 231.5): pm_tot}}]
+B.NBA_SHAPE_DROP["kalshi"] = {}
+c2 = run("kalshi", kalshi, EXP2)
+B.NBA_SHAPE_DROP["kalshi"] = KDROP
+ql = next((L for c in c2 for L in c["legs"] if L["stat"] == "q1tot" and L["line"] == 57.5 and L["yes"]), {})
+q0 = next((L for c in cs for L in c["legs"] if L["stat"] == "q1tot" and L["line"] == 57.5 and L["yes"]), {})
+# (the check's Kalshi rows have no size, and a book of unknown size is left out beside one with size: book_util.depth_fair)
+ok("polymarket" in (ql.get("fvb") or []) and q0.get("fvb") == ["kalshi"] and ql["p"] < q0["p"],
+   f"Over 57.5 1Q on Kalshi's board: Polymarket's book is counted ({ql.get('p', 0):.4f}, {ql.get('fvb')}; Kalshi's alone {q0.get('p', 0):.4f})")
+ok(ql.get("ex") == {"polymarket": {"id": "tsc-nba-mem-sas-q1-57pt5", "yes": True}} and not q0.get("ex"),
+   "its Polymarket market is on the leg (ex), for the refresh; none where Polymarket has no row")
+qu = next((L for c in c2 for L in c["legs"] if L["stat"] == "q1tot" and L["line"] == 57.5 and not L["yes"]), {})
+ok(not qu or qu.get("ex") == {"polymarket": {"id": "tsc-nba-mem-sas-q1-57pt5", "yes": False}}, "the Under: the same market's No")
+gt = next((L for c in c2 for L in c["legs"] if L["stat"] == "tot" and L["yes"]), {})
+ok((gt.get("ex") or {}).get("polymarket") == {"id": "tsc-nba-mem-sas-231pt5", "yes": True} and "kalshi" not in gt["ex"],
+   "the game total carries Polymarket's market too, and not the board's own book")
+cp2 = run("polymarket", kalshi, EXP2)
+ok(not any(x["stat"] in ("q1win", "q1cover", "q1tot") for c in cp2 for x in c["legs"]), "Polymarket's own board still builds no 1Q slip")
+
 # Polymarket: its 1H winner (three-way) with the game's moneyline only (Max, 12-9: "add it everywhere, all books"),
 # no 1Q leg and no other 1H winner shape, whatever its rows hold
 cp = run("polymarket", kalshi, EXK)

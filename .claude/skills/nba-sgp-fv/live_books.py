@@ -87,6 +87,7 @@ def _read(path, c, key, skey):
             c[key] = None   # half a file (a writer that didn't rename): no book this time, read again next time
             return None
         c[skey] = stamp
+        c[skey + "_t"] = time.time()   # when it was read: a kept file's age is judged then (_live)
     return c[key]
 
 
@@ -104,7 +105,11 @@ def _live(src):
         return None
     if at > 1e11:   # written in milliseconds, as novig_live.json is: the same age either way
         at /= 1000.0
-    if time.time() - at > _max_age():
+    # A file kept for a run (SNAP) is as old as it was when read. Judged against the clock, a run past 10 seconds
+    # dropped Kalshi's and Polymarket's books from every leg it priced after that (props are priced last), and wrote
+    # Novig's alone as the newest fair (12-20 audit; the keep is 12-19's).
+    now = c.get("stamp_t") if SNAP and c.get("stamp_t") else time.time()
+    if now - at > _max_age():
         return None
     return b
 

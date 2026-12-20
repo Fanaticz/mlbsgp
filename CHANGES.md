@@ -1,5 +1,66 @@
 # Changes
 
+
+## 2026-12-20 session (every fair value off Novig, Kalshi and Polymarket: the audit)
+
+(Max, 12-20, on Over 57.5 1Q priced off Kalshi alone while Polymarket listed it at 47 / 54: "Why is this not pulling
+in", "Why would we not use poly FVs as well???", "I want to use Novig, Kalshi and poly for every FV besides soccer and
+tennis. Double check this is being done and being done correct. And make sure it's doing the weights. Pull all 3
+websockets and do the matching.")
+
+**What was read.** The app's Live FVs for NBA, NFL, NHL, CBB and CFB (5,247 legs, each with the books read and the
+books counted), Novig's whole catalog for the five leagues, Polymarket's games' markets (NBA 20 games, NFL 29, NHL 13,
+CBB 25, CFB 25) and every Kalshi series with an open game market (164). Three agents read the pricing paths (props,
+game lines, college and the weights).
+
+**Found on the live app**, the share of legs with each book counted:
+- NBA game lines: Polymarket on 20 of 530. Kalshi 360, Novig 294. This is fix 2.
+- NBA 1Q legs (95): Kalshi alone. Fix 1.
+- NBA props: Polymarket counted on 324 of 1,434, read and too wide on 495, not listed by Polymarket on 603 (matched
+  against its own list: one leg of 1,434 was listed, tight and unread). Props were right.
+- NFL props 976 of 1,582 with Polymarket, 546 of the rest not listed by it; NHL 330 of 349 legs on all three.
+- Polymarket's feed: "2484 markets left out: the connections are full". Fix 4.
+
+**Fixes.**
+1. Polymarket's NBA first quarter is read for the fair value. `line_key.json`: `basketball_team_first_quarter_winner`
+   / `_spread` / `_total` are `q1win` / `q1cover` / `q1over`; `not_read` keeps its second, third and fourth quarters.
+   `scan_polymarket._nfl_line_rows` reads the winner as a team's Yes (the tie's market has no team). Polymarket's own
+   board still builds no 1Q slip (`builds.nbagame_candidates`' `kinds`) and does not read their books
+   (`nfl_line_rows`' new `leave`).
+2. Every NBA game-line leg carries the other exchanges' markets (`game_lines.ex_ids`, put on the leg as `ex` by
+   `game_lines.price`; `skip` is the board's own book). Until now only NFL, NHL and college legs did. The pass priced
+   an NBA line off all three and the minute's refresh, with no Polymarket or Kalshi id on the leg, priced it again off
+   the board's own book and Novig's. Novig's NBA Team board (`scan.leg_fair`) and every book's NBA Game lines board get
+   it. The same ids put the markets first in Polymarket's feed when it is full (`poly_live.board_slugs`).
+3. A leg refresh run past 10 seconds dropped Kalshi's and Polymarket's books. `live_books._live` and
+   `novig._live_state` judged the file kept for the run (12-19) against the clock; they judge it at the time it was read.
+4. Polymarket's feed keeps the boards' prop legs when its connections are full (`poly_live.board_props`: a leg in
+   `leg_watch.json` by player, stat and line, found in the feed's own index). Only game lines counted as a board's,
+   so a prop on a board was cut by slug order.
+
+**The weights**, as read and tried by hand: each tight book is devigged worst case on its walked prices and weighed by
+its size (contracts, the thinner side, capped at 500) over its width at the top. All three sizes are $1 contracts.
+Not changed. Reported to Max, not changed (pricing):
+- the weight's width is the top's while the price is the walk's: a 1c top with 5 contracts on it can carry 80%;
+- with no tight Novig book and both exchanges under the thin size, the tightest alone prices the leg;
+- an exchange book of unknown size is left out beside one with a size;
+- a college 1H winner (three-way) and Kalshi's college curve rungs read the board's own exchange and not the other;
+- the NFL 1Q / 1H board's full-game team total is Polymarket's book alone (`NFL_Q1_SERIES`, `Q1_NOVIG` have no tt);
+- Kalshi's Rams code "LA" against Novig's "LAR" on the NFL lines board (not confirmed live);
+- Polymarket's feed holds 10,000 markets and 12,484 are watched (`POLY_LIVE_MAX_CONNS`, 10).
+
+**Checked**: `nba_q1_check.py` (new: Polymarket's 1Q book counted on Kalshi's board, its market on the leg, the
+Under its No, a game total's `ex`, no 1Q slip on Polymarket's board), `line_key_check.py` (its rule changed: the first
+quarter read, no other), `line_key_check.js`, `builders_snapshot_check.py` (`--update`: 534 differences, each an `ex`
+added to an NBA game-line leg), `feed_lines_check.py`, `leg_fair_check.py`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`leg_refresh_check.py`, `leg_refresh_e2e.js`, `poly_live_check.py`, `poly_left_out_check.py`, `novig_live_check.py`,
+`novig_held_check.py`, `book_lists_check.py`, `depth_check.py`, `cbb_lines_check.py`, `live_fv_check.js`,
+`fv_books_check.js`, `scope_check.py`, `module_attr_check.py`, `scanner_main_check.py`, `py_compile`.
+
+**Not checked**: none of it live on the server. Fixes 3 and 4 have no check of their own (the agent reproduced 3 by
+hand before the fix). A pass now reads Polymarket's 1Q books beside the rest (about 25 more a game where the feed
+does not hold them): its time was not measured.
+
 ## 2026-12-20 session (Bet button to the nearest $50)
 
 Max, 12-20: "Can we round the 'bet on Kalshi' and poly button to nearest $50? Looks better to bet $150 than $163 or whatever".

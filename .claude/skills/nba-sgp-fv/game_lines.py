@@ -24,9 +24,9 @@ markets (Novig's TEAM_TOTAL, Kalshi's KXNBATEAMTOTAL, Polymarket's basketball_te
 team_total_points, Pinnacle's team_total, the words Pikkit's books use) and every code and name a book has used for
 each team. --cover lists anything a book posts that the key has no kind or team for. Kinds, as the NFL readers name them: "tt" (a team's total;
 Yes the Over), "over" (the game total; Yes the Over), "cover" (team wins by over the line: "SAS -8.5"; its No is
-"DAL +8.5"), "win" (team wins), "h1cover", "h1over"; the first quarter's "q1cover", "q1over" (Kalshi's). Winners of a period
+"DAL +8.5"), "win" (team wins), "h1cover", "h1over"; the first quarter's "q1cover", "q1over" (Kalshi's, and Polymarket's since 12-20). Winners of a period
 (Max, 12-8: "add it"): "h1ml", Novig's and ProphetX's two-way first-half moneyline (a tie is no bet), and "h1win",
-"q1win", Kalshi's three-way first-half and first-quarter winners (a tie loses: its Yes is the team winning, and
+"q1win", Kalshi's and Polymarket's three-way first-half and first-quarter winners (a tie loses: its Yes is the team winning, and
 only its Yes is a leg). Polymarket's quarters and first-half winner are not read (no new kinds of slip there).
 """
 import argparse
@@ -297,7 +297,24 @@ def exch_books(rows_by_book, cs):
     return out
 
 
-def price(cs, nv, ex_rows, max_spread):
+def ex_ids(ex_rows, cs, skip=None):
+    """{book: {"id", "yes"}}: the market each exchange (but `skip`, the board's own) lists a leg on, as its feed names
+    it (feed_id), for cands' list: the first key a book has, as exch_books reads it. It goes on the leg as "ex", so the
+    one-minute refresh and a ↻ read the same books the pass did (legFair.watch, leg_refresh.price_line), and the
+    Polymarket feed keeps the market when its connections are full (poly_live.board_slugs)."""
+    out = {}
+    for b, rows in (ex_rows or {}).items():
+        if b == skip or b not in PRICED:
+            continue
+        for key, yes in cs or []:
+            r = rows.get(key)
+            if r and r.get("ticker"):
+                out[b] = feed_id(b, r, yes)
+                break
+    return out
+
+
+def price(cs, nv, ex_rows, max_spread, skip=None):
     """{p, fair, width, and where a book besides Novig's priced it: src, lk} of a game-line leg, or None
     where nothing prices it. cs: cands' list for the leg; nv: Novig's book on the leg's line ({"p", "spread", "bid",
     "ask"}: novig_nv), or None; ex_rows: for_game's.
@@ -324,6 +341,13 @@ def price(cs, nv, ex_rows, max_spread):
     out["fvb"] = list(names)   # the books counted, for the page's logos (server.js nvLegBooks; 12-10: none showed on "kalshi+polymarket")
     if cs:
         out["lk"] = key_str(cs[0][0]) + ("" if cs[0][1] else "~n")   # the line and side, as every book's board names it
+        # The other exchanges' markets on the line go on the leg (12-20). Until then an NBA game-line leg carried none:
+        # the pass priced it off all three books and the minute's refresh, a few seconds later, off the board's own
+        # alone (510 of 530 NBA line legs on Live FVs had no Polymarket book; Max: "I want to use Novig, Kalshi and
+        # poly for every FV"). skip: the board's own book, which the leg's id already names.
+        xs = ex_ids(ex_rows, cs, skip)
+        if xs:
+            out["ex"] = xs
     return out
 
 
