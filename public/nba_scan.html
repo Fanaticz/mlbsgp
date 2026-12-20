@@ -1506,7 +1506,7 @@ function nslip(c, on, last, lo) {
   // flag off, on Compare too since 12-8. The bet itself, in green on a play, opens the slip on the book with its legs.
   let primary = "", ibet = "";
   if (pm && c.ev > 0 && c.slip_x > 1) {
-    const amt = left;
+    const amt = bet50(left);   // (to the nearest $50, as the Kalshi and Polymarket tabs' Bet: utils/fmt.js bet50)
     primary = `<input type="number" class="stake stk" data-ks="${esc(rk(c))}" data-rec="${amt}" min="0" step="1" inputmode="decimal" placeholder="${amt > 0 ? "$" + amt : "stake $"}" value="${esc(typed)}" title="The stake. Empty: the QK $ left on this name ($${amt})." />` +
       `<button type="button" class="kbet kb go" data-kbet="${esc(rk(c))}" data-pm="1" data-x="${c.slip_x}" data-stake="${amt}"${amt > 0 ? "" : ` data-need="1"`}` +
       ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
@@ -1656,7 +1656,7 @@ const kbetAlt = c => KALT.on && c.book !== "polymarket";
 // (kbetOwn: the room on the owner's own account, the Wife button on or off; the card's header says that one)
 const kbetOwn = c => { const on = kbetOn(c) + kbetOther(c);
   return Math.min(on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c), Math.round(lineRoom(c))); };   // an NHL line's slips: the line's room too
-const kbetStake = c => kbetAlt(c) ? kbetFull(c) : kbetOwn(c);
+const kbetStake = c => bet50(kbetAlt(c) ? kbetFull(c) : kbetOwn(c));   // (to the nearest $50: utils/fmt.js bet50)
 const kbetText = c => kbetAlt(c) ? `${KALT.name}: Bet $${kbetStake(c)}` : kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
   kbetOn(c) >= kbetFull(c) ? `QK $${kbetFull(c)} is on · bet a typed stake` : `QK $ is on ${c.player.split(" ").slice(-1)[0]} · bet a typed stake`) : `Bet $${kbetStake(c)}`;
 // What is at risk on a slip, as the page shows it: what Kalshi says is held (dollars in, and a dollar a

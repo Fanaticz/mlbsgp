@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-20 session (Bet button to the nearest $50)
+
+Max, 12-20: "Can we round the 'bet on Kalshi' and poly button to nearest $50? Looks better to bet $150 than $163 or whatever".
+
+- `public/utils/fmt.js bet50`: dollars to the nearest $50; under $25 (where that would be nothing) the exact dollars, so a
+  small top-up still has a button.
+- `public/nba_scan.html kbetStake`: the Kalshi and Polymarket Bet on every book tab (and the Wife button's whole QK $)
+  bets `bet50` of what it did. The Polymarket stake box and Bet on a Novig-style row (`nslip`'s `amt`) the same.
+- `public/best.html stakeOf`: Compare's Bet with an empty box the same; the box's placeholder shows the rounded dollars.
+- Only the amount the button bets moves. The QK $, the room left, the card headers and a typed stake are as before.
+  Nearest, so a room of $175 bets $200: up to $25 past the QK $ on a slip.
+- `scripts/kalshi_wife_header_check.js`: her two Bets now read $450 each (QK $471 and $443).
+
+Checked: `kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e2e`, `kalshi_adopt_e2e`, `kalshi_wife_check`,
+`kalshi_wife_header_check` (after its expectation moved), `bet_refused_check`, `bet_seen_check`, `compare_file_bet_check`,
+`kalshi_file_bet_check`, `fetch_pm_check`, `flag_carry_check`, `bets_first_draw_check`: all PASS. `bet50` itself on
+163, 175, 471, 443, 30, 24, 0 (150, 200, 450, 450, 50, 24, 0).
+Not checked: a real Bet on Kalshi or Polymarket, or the pages on a phone.
 ## 2026-12-19 session (the leg refresh reads each feed's file once a run)
 
 The profile below answered it (Max, 12-19, to reading it: "Yes"; to the fix: "Whatever you think is best"). A profiled

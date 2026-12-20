@@ -52,7 +52,8 @@ const srv = http.createServer((req, res) => {
   await page.evaluate(() => KALT.flip());
   const on = await read();
   ok(/\$450 \/ QK \$471/.test(on.head) && /\$21 left/.test(on.head) && !/\$471 left/.test(on.head), `button on: the header "${on.head}" (was "$471 left")`);
-  ok(on.bets.some(t => /^Wife: Bet \$471\b/.test(t)) && on.bets.some(t => /^Wife: Bet \$443\b/.test(t)), `button on: her Bets stake each slip's whole QK $ (${on.bets.join(' | ')})`);
+  // (QK $471 and $443, each Bet to the nearest $50 since 12-20: utils/fmt.js bet50)
+  ok(on.bets.length >= 2 && on.bets.every(t => /^Wife: Bet \$450\b/.test(t)), `button on: her Bets stake each slip's whole QK $, to the nearest $50 (${on.bets.join(' | ')})`);
   ok(!errs.length, 'no page error ' + errs.slice(0, 3).join(' '));
   await browser.close(); srv.close();
   console.log(fails ? `${fails} FAILED` : 'ALL KALSHI WIFE HEADER CHECKS PASS');

@@ -454,6 +454,11 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // a Kalshi group member's $250. The server says which (/api/kalshi/group/me,
 // me.unit: server.js nvUnitOf); the answer is kept on the device against the Kalshi passcode (a tag of it, not the
 // passcode), so a page draws the right stake at once. $250 until the server has said, and with no Kalshi passcode here.
+// The Kalshi and Polymarket Bet button's dollars, to the nearest $50 (Max, 12-20: "round the 'bet on Kalshi' and poly
+// button to nearest $50? Looks better to bet $150 than $163"). Only the amount the button bets: the QK $, the room left
+// and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
+// is bet as typed.
+const bet50 = n => { const r = Math.round(n / 50) * 50; return r > 0 ? r : Math.max(0, Math.round(n)); };
 const UNIT_BASE = 250, UNIT_LS = "nbaUnitOf";
 const unitTag = k => { let h = 7; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) | 0; return String(h); };
 function unitNow() {

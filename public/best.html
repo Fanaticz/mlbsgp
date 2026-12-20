@@ -743,7 +743,7 @@ const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", po
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
 const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
-const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? sizeOf(c) : roomOf(c));
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : bet50(altOn(c) ? sizeOf(c) : roomOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -856,7 +856,7 @@ function actsOf(c) {
       // less what is already on the player, as the main tab's Bet button; the stake box on the left, the bet on the right
       // (Max, 12-8: "Put the $ box on the left. And confirm on right")
       const room = roomOf(c), stake = stakeOf(c, k), armed = ARM && ARM.k === k;
-      o.primary = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">` +
+      o.primary = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${bet50(room)}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}), to the nearest $50.">` +
         `<button type="button" class="kb ${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
       o.form = true;
     }
