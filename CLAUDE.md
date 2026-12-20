@@ -177,9 +177,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   `BOOK_FV_NEAR_MIN` (30) inside 3 hours of the start. Not counted beside a deep exchange book, or 0.15 from the exchanges' fair.
 - `MATE_GTD=0` turns off the "Mate GTD" tag (12-20; on unless 0): an NBA player's row says when a regular teammate is
   questionable on the injury reports (`server.js nvMateGtd`, `row.mate`; a regular is `MATE_GTD_MIN`, 20, minutes a game
-  over his last ten, off `public/data/nba_teammate_logs.json`). Shown only. The pages also show half the quarter-Kelly
-  stake on an NBA player's all-Over slip more than 6 hours before the start (`utils/fmt.js earlyCut`, `EARLY_H`,
-  `EARLY_CUT`; Max, 12-20: "Do both"); the row's `qk`, its EV and its rating are not changed.
+  over his last ten, off `public/data/nba_teammate_logs.json`). Shown only.
 - `INJURY_REPORT=0`: ESPN's and the NBA's injury reports are not read (no player's rows hidden as out). For the checks, which set it: they need no network.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
@@ -215,7 +213,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The play rating (`utils/grade.js playGrade`, `gradeBadge`, `gradeBox`; `gradeOf` on the book tabs and Compare) | `node scripts/play_grade_check.js`, `node scripts/fv_books_check.js` (a leg's `liq`) |
 | A bet's row under a card worded as its slips, no player's name (`utils/legtext.js legTextOn`; both `offLine`s) | `node scripts/bet_row_words_check.js` |
 | The name filter on any page (`utils/fmt.js slipFind`, `slipHit`; `utils/teamnames.js TEAM_CITY`; the All tab's `q`, `server.js nvNameHit`; the name's own cards first, `utils/slipview.js hitsFirst`) | `node scripts/name_filter_check.js`, `node scripts/search_first_check.js` (the name's cards ahead of the rest of its games), `node scripts/search_below_check.js` (a search on the All tab shows the name's slips under Min EV) |
-| The "Mate GTD" tag (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`) and the half stake on an early NBA Over slip (`utils/fmt.js earlyCut`) | `node scripts/mate_gtd_check.js`, `node scripts/early_stake_check.js` |
+| The "Mate GTD" tag (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`) | `node scripts/mate_gtd_check.js` |
 | A card's header EV (`nba_scan.html pcBest`, `pcEv`, `pcStale`): the first slip's, with its age when priced before the pass now running | `node scripts/card_head_ev_check.js` |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
 | The Newest and Grade sorts on the book tabs and Compare (a feed, the play alone: `nba_scan.html FEEDSORT`, `nba_scan.html feedCards`, `feedTag`; `best.html feedDraw`; `server.js nvFound`, `row.found`) | `node scripts/feed_view_check.js` |

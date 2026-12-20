@@ -459,27 +459,6 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
 // is bet as typed.
 const bet50 = n => { const r = Math.round(n / 50) * 50; return r > 0 ? r : Math.max(0, Math.round(n)); };
-// A smaller stake shown on an early NBA Over slip (Max, 12-20: "Do both"). His NBA bets placed many hours before the
-// tip lose in one group: Over slips on a player whose night changes before the start. Of 678 settled NBA bets read in
-// their last hour, the 115 whose fair fell 10% or more lost $8,345 and the rest made $23,037; 24% of the bets placed
-// 10 hours or more ahead fell that far against 7% in the last hour, 19% of Overs against 7% of Unders.
-// earlyCut: the share of the quarter-Kelly stake a page shows and a Bet stakes by default: EARLY_CUT for an NBA
-// player's slip, every leg an Over, more than EARLY_H hours before its start; 1 for every other slip (a game's lines,
-// a slip with an Under, another sport, no start time). sport: "nba", or the row's board or tab ("kalshinba3",
-// "pxnba": every NBA board's key has "nba" in it). The EV, the fair value, the rating and the sorts are not moved.
-const EARLY_H = 6, EARLY_CUT = 0.5;
-const legUnder = L => !!L && (L.side === "under" || L.yes === false || !!L.sell);   // (as slipSig reads a leg's side)
-function earlyCut(row, sport, nowMs) {
-  if (!row || !/nba/.test(String(sport || ""))) return 1;
-  if (row.kind === "game" || / @ /.test(String(row.player || ""))) return 1;
-  const legs = Array.isArray(row.legs) ? row.legs : [];
-  if (!legs.length || legs.some(legUnder)) return 1;
-  if (!(row.starts > 0) || !(row.starts - nowMs > EARLY_H * 3600e3)) return 1;
-  return EARLY_CUT;
-}
-// the words under a cut stake, on every tab
-const EARLY_TITLE = `Half the quarter-Kelly stake: an NBA Over slip more than ${EARLY_H} hours before the start. Early Overs are the bets whose fair value falls most by the start.`;
-const earlyTag = cut => (cut < 1 ? `<small class="early" title="${EARLY_TITLE}">½: early Over</small>` : "");
 // "Mate GTD" beside a player's GTD (12-20): the server's note that a regular teammate is questionable (the row's mate),
 // e.g. "Domantas Sabonis questionable (31 min a game)". Amber, the note in its title, as GTD is.
 const mateTag = note => (note ? `<span class="tag q mate" title="${esc(note)}">Mate GTD</span>` : "");

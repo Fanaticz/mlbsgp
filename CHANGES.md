@@ -1,6 +1,23 @@
 # Changes
 
 
+## 2026-12-20 session (the half stake on an early NBA Over slip taken out)
+
+(Max, 12-20: "Remove the half stake on early over. Don't like it after all.")
+
+- Every page shows the whole quarter-Kelly stake again. Out of `public/utils/fmt.js`: `earlyCut`, `earlyTag`,
+  `EARLY_H`, `EARLY_CUT`, `legUnder`. Out of `public/nba_scan.html`: `cutOf`, `qkU` (the row, the size line, the
+  ticket, the Bet box and All combos read `c.qk` as before). Out of `public/best.html`: `cutOf`. The `.early` style and
+  `scripts/early_stake_check.js` are gone, and `CLAUDE.md`'s lines on it.
+- The "Mate GTD" tag stays (`mateTag`, `mateOf`, the server's `row.mate`).
+
+**Checked.** The pages against the commit before the half stake: only the Mate GTD tag differs. `mate_gtd_check`,
+`feed_view_check`, `play_grade_check`, `card_head_ev_check`, `compare_speed_check`, `kalshi_tab_speed_check`,
+`kalshi_wife_header_check`, `bet_refused_check`, `game_card_check`, `book_all_tab_check`, `compare_all_tab_check`,
+`wide_view_check`, `bets_first_draw_check`: all pass.
+
+**Not checked.** The pages on a phone.
+
 ## 2026-12-20 session (Mate GTD, half stake on an early NBA Over slip, which leg moved on a Pikkit bet)
 
 (Max, 12-20, of a "Mate GTD" mark and a smaller stake on NBA Overs bet hours ahead: "Do both". Of a Pikkit bet's card

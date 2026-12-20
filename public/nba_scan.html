@@ -209,7 +209,6 @@
   .slip .px small a { position:relative; z-index:1; }   /* a link beside the price (another book's) stays its own */
   .slip .px a.nv small.axx { display:inline; width:auto; }
   .slip small.full { color:var(--muted); font-style:italic; }
-  .early { display:block; color:#e0a82e; font-weight:600; white-space:normal; }   /* "½: early Over" under a halved stake (utils/fmt.js earlyTag) */
   .slip .px small .nvb, .slip .px small .nvb a { color:var(--accent); font-weight:600; }
   .row.slip > .nvmore, .row.slip > .pkl { grid-column:1 / -1; margin-top:7px; }
   .acts .re, .acts .dc { margin:0; }
@@ -1316,13 +1315,7 @@ function setLineCards(groups, qkOf) {
 // a line card's header money line, Compare's (utils/fmt.js moneyText)
 const lineP2 = L => moneyText(L.on, L.cap, L.cap - L.on, { line: true, label: lineMax(L.pairs, L.line + " tonight", L.cap) });
 const lineWho = (L, head) => `<b>${esc(L.names.join(" · "))}</b><small>${esc(L.team)}${L.line ? " · " + esc(L.line.split(" ").slice(1).join(" ")) + " line" : ""}${head.starts ? " · " + tip(head.starts) : ""}</small>`;
-// An early NBA Over slip's stake is shown at half (Max, 12-20; utils/fmt.js earlyCut), on every book's tab: qkU is the
-// units a slip's stake is shown at, and every dollar of a stake on this page comes off it (the row, the ticket, the
-// room, a Bet's default dollars, the card's header). The EV, the growth and the rating keep the row's whole qk.
-// The sport is the row's own board where it has one (the All tabs), else the tab's.
-const cutOf = c => earlyCut(c, c.board || LEAGUE, serverNow());
-const qkU = c => c.qk * cutOf(c);
-const nqk = c => c.qk > 0 && c.ev > 0 ? Math.max(1, Math.round(qkU(c) * UNIT)) : 0;
+const nqk = c => c.qk > 0 && c.ev > 0 ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
 // A play: a slip at Min EV or better and at fair or better, priced (Max, 12-8: "Green pill only on playable slips").
 const playable = c => isPlayable(c, MINEV);
 // A card's slips under Min EV (Max, 12-8: "Min EV filters per slip, not per player"): not listed, unless the name filter
@@ -1433,11 +1426,10 @@ const agoOf = c => ago(serverNow() - c.at * 1000, "ago");
 // amber NO ROOM tag. "full" in grey with none left, "$52 left" with some but less than the size, the units
 // otherwise. The card's header still says how far in or over the name is.
 function sizeSub(c, room) {
-  const qk = Math.round(qkU(c) * UNIT);
+  const qk = Math.round(c.qk * UNIT);
   if (Number.isFinite(room) && room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
-  const early = earlyTag(cutOf(c)).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>");   // (half, said under it: an early NBA Over)
-  if (Number.isFinite(room) && room < qk) return `<small><span title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</span>${early}</small>`;
-  return `<small>${+qkU(c).toFixed(2)}u${early}</small>`;
+  if (Number.isFinite(room) && room < qk) return `<small title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</small>`;
+  return `<small>${+c.qk.toFixed(2)}u</small>`;
 }
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
@@ -1468,7 +1460,7 @@ function slipCells(c, o) {
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
-    `<div class="c csz" title="Quarter Kelly at $${UNIT} a unit"><b>${qk ? "$" + Math.round(qkU(c) * UNIT).toLocaleString() : "—"}</b>${qk ? sizeSub(c, o.room) : ""}</div>` +
+    `<div class="c csz" title="Quarter Kelly at $${UNIT} a unit"><b>${qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${qk ? sizeSub(c, o.room) : ""}</div>` +
     ageCellHtml(c, old, serverNow()) +
     `<div class="chev">›</div>`;
 }
@@ -1622,7 +1614,7 @@ function kmsgOf(c) {
 const KSTAKE = new Map();   // a stake typed in a Kalshi row's box, by row, until it is bet
 // Less what is already on the slip (Max, 11-25): the larger of what Kalshi says is held (dollars in) and this
 // device's own note of it, so a bet Kalshi's list hasn't caught up with is not placed twice. 0 once the QK $ is on.
-const kbetFull = c => Math.max(1, Math.round(qkU(c) * UNIT) || 1);   // (half on an early NBA Over: qkU)
+const kbetFull = c => Math.max(1, Math.round(c.qk * UNIT) || 1);
 const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.cost : 0), 0), total(liveBets().filter(b => b.key === c.key)));
 // A Kalshi NBA slip (Max, 11-27: don't put too much on that player): also less what is on the player's
 // other slips, on any of the four boards. His slips win and lose together, so one slip's QK $ is the
@@ -2357,7 +2349,7 @@ function ticketOf(t) {
     whoHtml: [cardTitle(c), cardUnder(c), c.starts ? esc(tip(c.starts)) : "", esc(sport)].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
-    stake: qk ? "$" + Math.round(qkU(c) * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
+    stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
     priced: stale(c) ? `<span class="stale">Priced ${agoOf(c)} · stale: rescan before betting</span>` : `Priced ${agoOf(c)} · goes stale at ${STALE_MS / 60000}m`,
     rescan: t.re ? t.re.replace(/>↻<\/button>$/, `>${BUSY.has(k) ? "Pricing…" : "Rescan"}</button>`) : "",
     primary: t.primary, primaryForm: t.pm, ibet: t.ibet, dc: t.dc, msg: t.msg, mine: t.inn, form: betsForm(c),
@@ -2747,7 +2739,7 @@ function render() {
       `<div class="num">${`<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${nvLink(c, ax2(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, ax2(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</div>` +
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
-      `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(qkU(c) * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(qkU(c) * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+qkU(c).toFixed(2)}u</small>${earlyTag(cutOf(c))}` : ""}</div>` +
+      `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
       `<div class="num"><span class="lab">Age</span>${age(c)}<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}</div>` +
       betLine(c, group) + kbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;

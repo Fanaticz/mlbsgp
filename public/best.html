@@ -139,7 +139,6 @@
   .slip .px:has(a) { position:relative; cursor:pointer; } .slip .px a::after { content:""; position:absolute; inset:0; }
   .slip .px small a { position:relative; z-index:1; }
   .slip small.full { color:var(--muted); font-style:italic; }
-  .early { display:block; color:#e0a82e; font-weight:600; white-space:normal; }   /* "½: early Over" under a halved stake (utils/fmt.js earlyTag) */
   .tag.q + .tag.q { margin-left:5px; }   /* Mate GTD after GTD */
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
   /* the sportsbooks' own SGP prices through Pikkit, with Fetch Pikkit in their box (Max, 12-8: "put each fetch inside
@@ -671,10 +670,7 @@ function mineLine(ls) {
   const each = ls.map(l => `${usd(l[0])}${l[1] > 1 ? " at " + ax(l[1]) : ""} · ${l[2]} · ${legText(l[3] || "")}`).join("\n");
   return `<small class="mine" title="${esc(each)}">In: <b>${usd(v)}</b>${x > 1 ? ` at ${ax(x).split(" · ")[0]}` : ""} · ${esc(bks)}${ls.length > 1 ? ` · ${ls.length} bets` : ""}</small>`;
 }
-// An early NBA Over slip's stake is shown at half (Max, 12-20; utils/fmt.js earlyCut): the stake on its row and ticket,
-// its room, the Bet box's dollars and the card's header all read it here. The EV, growth and rating keep the whole QK.
-const cutOf = c => earlyCut(c, spOf(c), serverNow());
-const sizeOf = c => { const b = c._best || bestOf(c); return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * cutOf(c) * UNIT)) : 0; };
+const sizeOf = c => { const b = c._best || bestOf(c); return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
 // the card's line, in the main tab's words (nba_scan.html ncard)
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
 let HIDEBETS = false;
@@ -839,9 +835,8 @@ const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math
 function sizeSub(c, size, qk) {
   const room = roomOf(c);
   if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
-  const early = earlyTag(cutOf(c)).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>");   // (half, said under it: an early NBA Over)
-  if (room < size) return `<small><span title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</span>${early}</small>`;
-  return `<small>${+qk.toFixed(2)}u${early}</small>`;   // "1u", not "1.00u": as the book tabs write it
+  if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
+  return `<small>${+qk.toFixed(2)}u</small>`;   // "1u", not "1.00u": as the book tabs write it
 }
 // What is already in on a slip (moneyLine put it here, off the player's header); a flag with no dollars yet says so
 const mineOf = c => (mineLine(ONSLIP.get(rk(c)) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)))) +
@@ -894,7 +889,7 @@ const venues = c => venueList({ books: c.books || {}, names: BK, order: bks(), p
 // stake, the price's age (a PC; amber when stale), the arrow. A phone opens it as a page (sheetOf); a PC picks it for the ticket.
 function slipRow(c, last, lo) {
   const p = fairP(c), k = rk(c), best = betPrice(c, p) || c._best;
-  const qk = best ? qkAt(p, best.x) * cutOf(c) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);   // (the stake shown: half on an early NBA Over)
+  const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
   const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
   const rTag = null;   // (the legs' r is not shown since 12-17: Max, "Remove the rs. I don't need them")
   // The price is the link into the book on a PC; on a phone too where the best price is Novig's or ProphetX's and
@@ -927,7 +922,7 @@ function betPrice(c, p) {
 // only when its words change, and not while a stake is typed in it, so a poll never makes it flicker or lose what is
 // typed.
 function ticketOf(c) {
-  const best = c._best, k = rk(c), p = fairP(c), qk = best ? qkAt(p, best.x) * cutOf(c) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = playOf(c), a = actsOf(c);
+  const best = c._best, k = rk(c), p = fairP(c), qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = playOf(c), a = actsOf(c);
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
