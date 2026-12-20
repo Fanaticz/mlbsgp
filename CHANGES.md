@@ -1,6 +1,54 @@
 # Changes
 
 
+## 2026-12-20 session (a prop's 5 to 8c book beside a tight one; Novig's feed on four connections)
+
+(Max, 12-20, on Love 33+ attempts priced off Kalshi alone with Novig's book at 42.5 / 48: "Why is this not pulling
+in?", then "Maybe for play props, increase it? Thoughts?" and, to both this and four connections, "Whatever you think".)
+
+**The second connection, live.** Novig took it: 16,384 of 16,384 markets live on two connections three minutes after
+the deploy, all five leagues with whole groups on the feed, no board leg off the top. Novig's `/v3/limits` says 8,192
+a connection: the account is on the base tier. (This answers the entry below's "not checked".)
+
+**What changed.**
+- `.claude/skills/nba-sgp-fv/scan.py two_books` (every prop's fair, every board and the minute's refresh): a book wider
+  than the board's rule and within `PROP_NEAR_SPREAD` (0.08) is counted beside the tight ones, where a tight book is
+  deep: Novig's, or an exchange's with `KALSHI["size"]` (500) or more on its thinner side. It is weighed as every book
+  is, its size (to 500) over its width, so a 5.5c book has a smaller say than a 3c one. Not counted: by itself; beside
+  thin tight books alone (those legs are priced as before, to the digit); an exchange's book of unknown size; any book
+  wider than 8c. The width the leg says is still the tight books'. `PROP_NEAR_SPREAD=0` is the rule before.
+  Game lines (`book_util.line_fair`), soccer and tennis are not touched.
+  - Love 33+ attempts: Kalshi alone 44.4% in the check's numbers, with Novig's book 44.7% (Novig 35% of the weight).
+  - Live, NFL props before the change: 69 of 2,048 legs had a tight book and another 5 to 8c wide left out; that
+    book's middle sat a median 0.8 points of chance from our fair, 2.4 at the 90th percentile.
+- `.claude/skills/nba-sgp-fv/novig_live.py`: `NOVIG_STREAM_CONNS` defaults to 4 (32,768 markets at the base tier;
+  Novig lists about 32,600).
+- `scripts/prop_near_check.py`: new. `scripts/leg_fair_check.py`: its 20,000 random books against the old rule run
+  with the switch at 0 (the old rule is what that part holds).
+- `scripts/fixtures/builders/golden.json`: rewritten with `--update`, meant. 520 differences, each a prop leg's fair,
+  `fvb` and what follows from them where the made-up slate has a 5 to 8c book beside a tight one. The same 3,689
+  slips: none added, none gone.
+- `CLAUDE.md`, `docs/novig_live_feed.md`.
+
+**Also asked (no change).** Prescott U1.5 pass TD + Lamb U0.5 TD "Why no poly?": both legs count all three books on
+the live read (10:21); the Novig pass at 10:17 had priced them off Novig and Kalshi, why Polymarket's was out at that
+minute is not known. McCarthy U30.5 attempts + U16.5 completions "Same here. No poly": Polymarket lists him at 28+,
+32+ and 36+ attempts and 16+, 18+ and 20+ completions, not Kalshi's 31+ and 17+.
+
+**Checked.** `python3 scripts/prop_near_check.py` (13 checks): ALL PROP NEAR CHECKS PASS. `leg_fair_check.py` (93),
+`builders_snapshot_check.py` (after `--update`), `feed_lines_check.py`, `depth_check.py`, `leg_refresh_check.py`,
+`scanner_main_check.py`, `book_fv_check.py`, `novig_held_check.py`, `novig_live_check.py`, `novig_conns_check.py`,
+the NBA build checks (`nba_unders`, `nba_astpts`, `nba_feed`, `nba_swap`, `nba_split`), `nfl_versus_check.py`,
+`nhl_tonight_check.py`, `nhl_saves_check.py`, `px_builds_check.py`, `low_line_check.py`,
+`requote_price_only_check.py`, `kalshi_leg_fair_check.py`, `rules_check.py`, `scope_check.py`,
+`module_attr_check.py`; `node scripts/leg_fair_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`,
+`fv_books_check.js`, `live_fv_check.js`; `py_compile` of `scripts/*.py` and the skills. All pass.
+
+**Not checked.** Whether Novig takes a third and fourth connection (two are seen; the log says "connection N open" or
+why not, and the feed goes on with what opened). How long four take to come up on the one subscribe budget. Whether
+the wider prop book makes the fairs better: nothing here measures it against results; the model check
+(`/api/calibration`) will over the next days.
+
 ## 2026-12-20 session (Novig's feed on two connections)
 
 (Max, 12-20: "So Novig has a cap on markets to watch?", "Check both", "Build the second connection now", then "Maybe

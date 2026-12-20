@@ -289,6 +289,7 @@ def must(c, m):
 
 
 same, srcs = 0, set()
+scan.PROP_NEAR = 0   # (the rule before 12-20's wider prop book beside a tight one: scripts/prop_near_check.py has that)
 for _ in range(20000):
     nv0, (kb, ka) = rnd_nv(), rnd_px()
     ms, ksp = rng.choice([0.02, 0.04, 0.06]), rng.choice([None, 0.03, 0.05, 0.08])

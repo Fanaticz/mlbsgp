@@ -55,7 +55,7 @@ Novig's location checks apply: no VPN or proxy, not AZ, MI or NV, and the key ho
 - `cover` lists only the groups watched whole. A board's market in a group that is not whole is watched by itself (`Feed.singles`; the status file's `held` is how many, `board` all of the boards' markets found, `past` the types left past the cap).
 - With no `leg_watch.json`, or one that can't be read, the plan is whole groups alone, as before.
 - Up to the connection's cap (`GET /v3/limits` `maxWatchedMarkets`: 8,192 at the base tier).
-- **Two connections (12-20; Max: "Build the second connection now").** Novig's cap is a connection's (its throttling page: "Watched markets per connection"; 8,192 at the base tier, 16,384 at Tier 1), so the feed opens `NOVIG_STREAM_CONNS` (2) of them and plans for the cap times the connections open. Each market is on one connection (`Feed.share`: the first with room, so the boards' own markets are on the first). All write the one `novig_live.json`; readers do not know how many there are.
+- **Two connections (12-20; Max: "Build the second connection now").** Novig's cap is a connection's (its throttling page: "Watched markets per connection"; 8,192 at the base tier, 16,384 at Tier 1), so the feed opens `NOVIG_STREAM_CONNS` (4; 2 on the first build) of them and plans for the cap times the connections open. Each market is on one connection (`Feed.share`: the first with room, so the boards' own markets are on the first). All write the one `novig_live.json`; readers do not know how many there are.
   - They share the one `stream` bucket (the subaccount's), so coming up after a redeploy takes about twice as long with twice the markets.
   - The first connection is the feed's own: when it ends, every one is opened again. A further one that ends is opened again at once by itself (`Feed.more`); while it is away its markets are out of the file and read from the catalog. One that will not open is tried again after 30 s, then twice as long each time, to 10 minutes.
   - If Novig refuses a further connection's first subscribe with `SUBSCRIPTION_LIMIT_EXCEEDED`, it counts the cap across the key's connections after all: the feed says so in the log and goes on with one until it is restarted.
@@ -103,7 +103,7 @@ A reader uses the feed only when its state is `live` and it is under `NOVIG_LIVE
 | `NOVIG_STREAM_TYPES` | none | Extra market types to watch. |
 | `NOVIG_STREAM_REFRESH_S` | 60 | How often the market list is re-read. |
 | `NOVIG_STREAM_CHUNK` | 2000 | Markets per subscribe. |
-| `NOVIG_STREAM_CONNS` | 2 | Websocket connections (1 to 8). Each holds the cap of watched markets. 1: one, as before 12-20. |
+| `NOVIG_STREAM_CONNS` | 4 | Websocket connections (1 to 8). Each holds the cap of watched markets. 1: one, as before 12-20. |
 | `NOVIG_STREAM_CAP`, `NOVIG_STREAM_BURST`, `NOVIG_STREAM_RATE` | from `/v3/limits` | Overrides. |
 | `NOVIG_LIVE_MAX_AGE_S` | 10 | How old the feed may be before readers fall back to the catalog. |
 

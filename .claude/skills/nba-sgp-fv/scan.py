@@ -1281,6 +1281,14 @@ def feed_books(sport, who, skip=None):
     return out
 
 
+# How wide a prop's book may be and still count beside a tight, deep one (two_books). 0: only the tight books, as
+# before 12-20.
+try:
+    PROP_NEAR = float(os.environ.get("PROP_NEAR_SPREAD") or 0.08)
+except ValueError:
+    PROP_NEAR = 0.08
+
+
 def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None, kname="kalshi", sport=None, more=None):
     """One line's fair value from the exchanges' books on it: (Over, Under, width, src), src "novig", "kalshi",
     "polymarket" or "both", or None when no book is tight enough.
@@ -1314,7 +1322,7 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     if more is None:
         more = feed_books(sport, who, skip=kname)
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
-    ex, seen = [], set()   # (width, fo, fu, name, size), each exchange once
+    ex, near, seen = [], [], set()   # (width, fo, fu, name, size), each exchange once
     for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
         if name == "prophetx" or name in seen or bid is None or ask is None:
             continue
@@ -1322,12 +1330,25 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
         # tight by the top of its book (the 5c rule), priced off each side walked to $1,000 (depth.py; Max, 12-10)
         if 0 < bid < ask < 1 and depth.width(bid, ask) <= ks + 1e-9:
             ex.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+        elif size and 0 < bid < ask < 1 and depth.width(bid, ask) <= PROP_NEAR + 1e-9:   # (its size known: it is its weight)
+            near.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
     tight = nv is not None and usable(nv, max_spread)
     # the one rule, a game line's too (book_util.depth_fair; line_fair)
-    got = book_util.depth_fair((nv["spread"], nv["fo"], nv["fu"], nv.get("qty")) if tight else None, ex,
-                               (nv.get("bid"), nv.get("ask")) if nv is not None else None, KALSHI["size"])
+    hold = (nv.get("bid"), nv.get("ask")) if nv is not None else None
+    nvb = (nv["spread"], nv["fo"], nv["fu"], nv.get("qty")) if tight else None
+    got = book_util.depth_fair(nvb, ex, hold, KALSHI["size"])
     if not got:
         return None
+    # A prop's book a little wider than the rule (to PROP_NEAR_SPREAD, 8c) counts beside a tight book that is deep
+    # (Novig's, or an exchange's of KALSHI["size"] or more), at its own weight, its size over its width, so it has a
+    # smaller say (Max, 12-20, on Love 33+ attempts priced off Kalshi alone, Novig's book 42.5 / 48: "Maybe for play
+    # props, increase it?", then "Whatever you think"). Never by itself, and not beside thin books alone: those legs
+    # are priced as before. The width said is still the tight books'.
+    nv_near = not tight and nv is not None and PROP_NEAR > 0 and usable(nv, PROP_NEAR)
+    if (near or nv_near) and (tight or any(e[4] is not None and e[4] >= KALSHI["size"] for e in ex)):
+        more_ = book_util.depth_fair((nv["spread"], nv["fo"], nv["fu"], nv.get("qty")) if nv_near else nvb, ex + near, hold, KALSHI["size"])
+        if more_ and len(more_[4]) > len(got[4]):
+            got = (more_[0], more_[1], got[2], more_[3], more_[4])
     LAST["names"] = list(got[4])   # the books counted, by name: the refresh hands them to the pages (leg_refresh.price_prop)
     return got[0], got[1], got[2], got[3]
 

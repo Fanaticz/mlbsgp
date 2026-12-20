@@ -17,7 +17,7 @@ read key can watch books but never place or cancel. scripts/novig_read_key.py ma
 
 What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL,NCAAB,NCAAF; the two
 college leagues since 12-13, in whatever room the pro leagues leave), the market types the scanners use, up to the
-connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier) times NOVIG_STREAM_CONNS (2) connections
+connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier) times NOVIG_STREAM_CONNS (4) connections
 (12-20: the cap is a connection's, so two hold twice the markets; Feed.conns, share, more). First the markets the boards' legs are
 on, in every league (leg_watch.json, which server.js writes each minute: Feed.board_legs; 12-19). Then, in the room
 left, a whole (league, market type) at a time, the leagues in that order: the groups watched last minute that still
@@ -463,10 +463,10 @@ class Feed:
         self.lock, self.stop = threading.Lock(), threading.Event()
         # The connections (Max, 12-20: "Build the second connection now ... We can probably just do 2"). Novig's cap
         # on watched markets is a connection's (docs.novig.com/api/throttling: "Watched markets per connection"),
-        # so two hold twice the markets. NOVIG_STREAM_CONNS (2; 1 to 8): how many. They share the one `stream`
+        # so each one more holds that many more. NOVIG_STREAM_CONNS (4; 2 on 12-20's first build; 1 to 8): how many. They share the one `stream`
         # bucket (the subaccount's). The first is the feed's own: when it ends, every one is opened again. A further
         # one that ends or will not open is tried again by itself; its markets are read from the catalog meanwhile.
-        self.conns = [Conn(i) for i in range(max(1, min(8, int(_num("NOVIG_STREAM_CONNS", 2)))))]
+        self.conns = [Conn(i) for i in range(max(1, min(8, int(_num("NOVIG_STREAM_CONNS", 4)))))]
         self.on = {}          # market id -> the connection it is subscribed on
         self.one_only = None  # why the further connections were given up (Novig counts the cap across them)
         self.mk = {}          # market id -> {"bids": {oid: [price, qty]}, "seq", "lseq", "live", "t", "gap"}
