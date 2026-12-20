@@ -1,6 +1,51 @@
 # Changes
 
 
+## 2026-12-20 session (Mate GTD, half stake on an early NBA Over slip, which leg moved on a Pikkit bet)
+
+(Max, 12-20, of a "Mate GTD" mark and a smaller stake on NBA Overs bet hours ahead: "Do both". Of a Pikkit bet's card
+on My bets, its legs with one fair each and no when-bet: "Not showing which EV moved")
+
+- **Why.** His NBA bets, 622 with every leg's fair known when bet and at the start: with no news a slip keeps its EV
+  (bet 10 hours ahead 11.4% -> 10.9%). The loss is the news cases: 27% of the bets made 6 hours or more ahead had a leg
+  fall 10% or two fall 5%, against 9% in the last hour, and those lost 36 to 38% of their stakes. Over legs fall, Unders
+  do not.
+- **Mate GTD** (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`). An NBA player's row carries `mate` when a regular
+  teammate not on the slip is questionable on the injury reports (`NV_OUT`'s `maybe`): his name and minutes, three at
+  most. A regular is `MATE_GTD_MIN` (20) minutes a game over his last ten, off `public/data/nba_teammate_logs.json`,
+  read hourly. `MATE_GTD=0` turns it off. The pages show a "Mate GTD" tag by the card's name (`utils/fmt.js mateTag`;
+  `nba_scan.html` both card headers and the All combos row, `best.html mateOf`, the feed's `feedWho`). Shown only.
+- **Half stake, early Overs** (`utils/fmt.js earlyCut`, `EARLY_H` 6, `EARLY_CUT` 0.5, `earlyTag`). An NBA player's slip
+  with no Under leg, more than 6 hours before the start, shows half its quarter-Kelly stake, marked "½: early Over":
+  `nba_scan.html cutOf`, `qkU` (the row, the size line, the ticket, the phone sheet, the Bet box, All combos),
+  `best.html cutOf` (`sizeOf`, `slipRow`, `ticketOf`, `sizeSub`). The row's `qk`, its EV and its rating are not changed;
+  alerts, Synth, Auto-scan's page and My bets keep the whole stake. The Bet box still rounds to the nearest $50
+  (`bet50`), so $125 reads "Bet $150".
+- **Which leg moved on a Pikkit bet.** A Pikkit game-line bet's legs are in Pikkit's order, the slip's in the board's;
+  the fill wrote the slip's leg fairs on the bet by position, so they could sit on the wrong legs, and My bets showed
+  no when-bet at all for a bet through Pikkit (`was: null`). `nvGameSlipSame` is now `nvGameSlipMatch` (which also says
+  each bet leg's row leg) with `nvGameLegOrder`; `nvLedgerFill` maps the fairs by it; bets filled before are filled
+  again once (`fillv` 5). `nvExportWas(b, row)` gives My bets each leg's fair when bet beside now.
+- `CLAUDE.md`: the two switches and the checks' row.
+
+**Checked.** `node scripts/mate_gtd_check.js` (new), `node scripts/early_stake_check.js` (new, the pages in Chromium),
+`ledger_fill_check` (a bet's leg fairs in the bet's order; `fillv` 5), `game_bets_check` (case 3c: the order), and
+`pikkit_sync_check`, `bet_books_e2e`, `soccer_bets_check`, `swap_bets_check`, `open_bets_live_check`,
+`compare_file_bet_check`, `kalshi_file_bet_check`, `novig_bet_slip_check`, `novig_alerts_check`, `feed_view_check`,
+`play_grade_check`, `kalshi_wife_header_check`, `kalshi_wife_check`, `card_head_ev_check`, `compare_speed_check`,
+`kalshi_tab_speed_check`, `bets_first_draw_check`, `bet_refused_check`, `bet_seen_check`, `game_card_check`,
+`compare_all_tab_check`, `book_all_tab_check`, `wide_view_check`, `fetch_pm_check`, `kalshi_group_e2e`,
+`kalshi_group_check`, `poly_adopt_e2e`, `kalshi_adopt_e2e`, `push_alerts_check`, `pair_card_check`, `flag_carry_check`,
+`live_fv_check`, `name_filter_check`, `rescan_floor_check`, `stay_drop_check`: all pass (`pikkit_sync_check` on its
+second run; the first stopped with no message, as it has before).
+
+**Failing, and not from this.** `compare_line_cap_check` (2: a slip's stake while the line has room) and
+`tab_line_cards_check` (1: the best slip's offer) fail the same on `d0901a4`, the commit before this session. Not fixed here.
+
+**Not checked.** `nvExportWas` and the `fillv` 5 clearing have no check case; `nvLedgerClose`'s read for a bet with no
+row ran once on the live server. The server's `mate` on real rows (the check uses made-up reports). A real Bet with
+the half stake. The half stake on the Polymarket, ProphetX and All tabs in a browser (one shared function draws them).
+The 6 hours and the half are a first setting off 622 bets, not fitted.
 ## 2026-12-20 session (phone alert tap: the app inside a tab's frame)
 
 Max, 12-20: "Bugs out when you click notifications" (screenshot: the slip open, with two tab bars on the screen,

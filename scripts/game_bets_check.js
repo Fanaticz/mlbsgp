@@ -28,7 +28,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 const body = cut('const NV_SOCCER_KINDS', 'const NV_EXPORT_SAME_MS') + cut('const NV_SAME_LG', '// Of the bets a note may be') + cut('function nvExportRow(b)', '// ---- Every scan');
 const BOARDS = new Map();   // the boards, as NV_BOARDS: 'cfb:…' -> { rows }
 const F = new Function('NV_PY_LEAGUE', 'NV_STAT1', 'nvLastName', 'nvBetSig', 'NV_PK_SYNC', 'NV_EXPORT_SAME_MS', 'require', 'NV_BOARDS', 'nvBookOf', 'nvLegSide', 'nvLegText',
-  body + '\nreturn { nvGameSlipSame, nvSameBet, nvExportRow };')(
+  body + '\nreturn { nvGameSlipSame, nvGameLegOrder, nvSameBet, nvExportRow };')(
   l => l, { points: 'pts', rebounds: 'reb' }, n => String(n || '').toLowerCase().split(/[^a-z]+/).filter(Boolean).pop() || '',
   b => (b && b.player && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L.stat && Number.isFinite(L.line)) ? b.player + ':' + b.legs.map(L => L.stat + L.line).sort().join(',') : ''),
   new Set(['novig', 'prophetx']), 3 * 3600 * 1000, p => require(path.join(ROOT, p)), BOARDS,
@@ -72,6 +72,11 @@ ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('SEA', 'COL', ['SEA', 'COL'])) ==
 ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('LA', 'BUF', ['LA', 'BUF'])) === 'price', '... LA · Moneyline with BUF\'s Under 3.5 is not surely that slip (another game)');
 ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('NSH', 'NJ', ['NSH', 'NJ'])) === 'price', '... nor NSH with NJ\'s');
 ok(S(nhlRow('LAK', 'BUF', 'LAK', 'BUF'), pkNhl('LA', 'BUF', ['LA', 'BUF'])) === true, '... and is its own game\'s, the book wording a code its own way (LAK)');
+// (12-20, "Not showing which EV moved": which of the row's legs each of the bet's is. The row lists COL TT u3.5 then SEA ML;
+// Pikkit lists the moneyline first)
+ok(String(F.nvGameLegOrder(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('SEA', 'COL', ['SEA', 'COL']))) === '1,0', '3c. the bet\'s moneyline is the row\'s second leg, its team total the first');
+ok(String(F.nvGameLegOrder(nt, unt.legs)) === String(unt.legs.map(L => (/1st Half/.test(L.pick) ? 0 : 1))), '... North Texas: the first-half spread is the row\'s first leg');
+ok(F.nvGameLegOrder(nhlRow('SEA', 'COL', 'COL', 'SEA'), pkNhl('SEA', 'COL', ['SEA', 'COL'])) === null, '... no order for a slip that is not the bet');
 ok(S(nhlRow('SEA', 'COL', 'COL', 'SEA'), pkNhl('SEA', 'COL', ['SEA', 'COL'])) === false, '... the other side of the right game is still not it');
 
 // ---- notes (the ledger's "I bet" flags) against Pikkit's bet ----
