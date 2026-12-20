@@ -63,6 +63,17 @@ ok(S(brow([L('tot', null, 57.5), L('tot', null, 28.5, 'over', true), L('ml', 'No
 ok(S(brow([L('tot', null, 57.5), L('tot', null, 28.5, 'over', true), L('ml', 'Buffalo', 0)]), tot.legs) === false, '... not with Buffalo ML');
 ok(S(brow([L('tot', null, 57.5, 'under'), L('tot', null, 28.5, 'over', true), L('ml', 'North Texas', 0)]), tot.legs) === false, '... nor with u57.5');
 
+// (12-20, Max's LA moneyline + BUF team total Under 3.5 priced as the board's SEA ML + COL team total Under 3.5: codes that
+// read as neither of a row's teams are that slip only at the same price, never surely)
+const nhlRow = (away, home, mlTeam, ttTeam) => ({ player: away + ' @ ' + home, team_names: {}, starts: START, slip_x: 5.78,
+  legs: [{ stat: 'tt', team: ttTeam, line: 3.5, side: 'under', text: ttTeam + ' team total Under 3.5' }, { stat: 'win', team: mlTeam, line: 0, side: mlTeam === home ? 'under' : 'over', text: mlTeam + ' ML' }] });
+const pkNhl = (ml, tt, codes) => [{ pick: ml + ' · Moneyline', codes }, { pick: 'Under 3.5 · Team Total - ' + tt, codes }];
+ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('SEA', 'COL', ['SEA', 'COL'])) === true, '3b. SEA · Moneyline with Under 3.5 · Team Total - COL is the board\'s SEA ML · COL team total Under 3.5');
+ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('LA', 'BUF', ['LA', 'BUF'])) === 'price', '... LA · Moneyline with BUF\'s Under 3.5 is not surely that slip (another game)');
+ok(S(nhlRow('SEA', 'COL', 'SEA', 'COL'), pkNhl('NSH', 'NJ', ['NSH', 'NJ'])) === 'price', '... nor NSH with NJ\'s');
+ok(S(nhlRow('LAK', 'BUF', 'LAK', 'BUF'), pkNhl('LA', 'BUF', ['LA', 'BUF'])) === true, '... and is its own game\'s, the book wording a code its own way (LAK)');
+ok(S(nhlRow('SEA', 'COL', 'COL', 'SEA'), pkNhl('SEA', 'COL', ['SEA', 'COL'])) === false, '... the other side of the right game is still not it');
+
 // ---- notes (the ledger's "I bet" flags) against Pikkit's bet ----
 const SB = F.nvSameBet;
 const flag = o => Object.assign({ id: 'n:f', book: 'novig', via: 'note', board: 'cfb', lg: 'cfb', at: BETAT - 10 * 60000, stake: 0, flag: true, x: 2.71, player: 'North Texas @ Buffalo', starts: START,

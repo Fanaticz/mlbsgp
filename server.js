@@ -5507,6 +5507,11 @@ function nvGameSlipSame(row, legs) {
   const codes = (legs.find(L => Array.isArray(L.codes) && L.codes.length === 2) || {}).codes;
   const ways = codes ? [[codes[0], codes[1]], [codes[1], codes[0]]].map(([a, h]) => ({ [a]: G.away, [h]: G.home }))
     .filter(M => !Object.entries(M).some(([c, t]) => !nvCodeIs(c, G.names[t]) && nvCodeIs(c, G.names[t === G.away ? G.home : G.away]))) : [{}];
+  // Codes that read as neither of the row's teams say nothing of which game this is (Max, 12-20, "What are these -EV%?":
+  // his LA moneyline + BUF team total Under 3.5 and NSH moneyline + NJ Under 3.5 were each taken for the board's SEA ML
+  // + COL team total Under 3.5, "both ways round" fitting any game's slip of the same shape). Then the legs' match is
+  // the same slip only at the same price ('price'), as a wrongly named team's is below.
+  const known = !codes || codes.some(c => nvCodeIs(c, G.names[G.away]) || nvCodeIs(c, G.names[G.home]));
   const want = rk.slice().sort().join(',');
   for (const M of ways) {
     const got = pk.map(P => {
@@ -5517,7 +5522,7 @@ function nvGameSlipSame(row, legs) {
       if (P.k.endsWith('cov')) return !(P.ln !== 0) ? null : P.ln < 0 ? P.k + '|' + t + '|' + (-P.ln) : P.k + '|' + (t === G.away ? G.home : G.away) + '|' + P.ln + '~n';
       return P.k + '|' + G.home + (t === G.home ? '' : '~n');
     });
-    if (!got.includes(null) && got.sort().join(',') === want) return true;
+    if (!got.includes(null) && got.sort().join(',') === want) return known ? true : 'price';
   }
   // Pikkit names the wrong team on some of Novig's alt lines (Max, 12-15, North Texas @ Buffalo: "BUFF -13.5 · Spread"
   // and "Over 35.5 · Team Total - BUFF" on two bets at +364 and +355, the board's North Texas -13.5 and North Texas TT
@@ -6398,7 +6403,19 @@ async function nvLedgerFill() {
   // (12-15, Max, seven open bets with "no fair value kept when bet": "Can you guess when I placed them? Match with closest
   // bet on database ... Combo of bet time and odds". A bet with no fair value is looked up once more by the rules below,
   // its tries and its done mark put back: fillv 3.)
-  for (const b of Object.values(nvLb().ledger)) if (b && b.fillv !== 3 && !(b.p0 > 0) && b.starts > now - 5 * 86400000) { b.fillv = 3; b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }
+  for (const b of Object.values(nvLb().ledger)) if (b && b.fillv !== 3 && b.fillv !== 4 && !(b.p0 > 0) && b.starts > now - 5 * 86400000) { b.fillv = 3; b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }
+  // (12-20: a Pikkit bet of a game's lines given another game's slip's fair value, above nvGameSlipSame's `known`. Each
+  // such bet's looked-up fair value, r and close are dropped and looked up again by the mended match: fillv 4.)
+  for (const b of Object.values(nvLb().ledger)) {
+    if (!b || b.fillv === 4 || !(b.starts > now - 5 * 86400000)) continue;
+    if (b.p0src === 'scan' && b.via === 'export' && !b.row && NV_GAME_LG.has(b.lg) && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L && L.pick)) {
+      delete b.p0; delete b.p0at; delete b.p0src; delete b.p0guess; delete b.r; delete b.closeScan;
+      if (b.close && b.close.src === 'scan') delete b.close;
+      for (const L of b.legs) if (L.psrc === 'scan') { L.p = null; delete L.psrc; }
+      b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill;
+    }
+    b.fillv = 4;
+  }
   const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
     : !b.res && !(b.p0 > 0) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));

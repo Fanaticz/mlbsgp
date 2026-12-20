@@ -1,6 +1,35 @@
 # Changes
 
 
+## 2026-12-20 session (a Pikkit game-line bet priced as another game's slip)
+
+(Max, 12-20, My bets, an LA · Moneyline · Under 3.5 · Team Total bet at -44.6% whose legs read "COL TT u3.5, SEA ML":
+"What are these -EV%?")
+
+- **What was wrong.** `server.js nvGameSlipSame` matches Pikkit's game-line legs to a board's row by kind, team, line
+  and side. Pikkit names the teams by its own codes, and where a code read as neither of the row's teams, both ways
+  round were tried, with nothing saying it was that game. So "LA · Moneyline" with "Under 3.5 · Team Total - BUF" fit
+  the board's SEA ML + COL team total Under 3.5, and so did NSH with NJ's and ANA with EDM's. On the ledger tonight:
+  four such Novig NHL bets (LA, NSH twice, SEA) all carried the one slip's fair value when bet (0.4505, r 0.8058) and
+  two ANA bets another's (0.202); My bets priced the LA bet now at the SEA slip's fair, +457 against a +208 bet.
+- **The fix.** `nvGameSlipSame`: `known`, whether either code reads as one of the row's teams (`nvCodeIs`). Where
+  neither does, the legs' match answers 'price', not true: the same slip only at a price within 3% (`nvNearX`), as a
+  wrongly named team's already was. Every caller already takes 'price' that way (`nvGameSame`, `nvExportRow`,
+  `nvLedgerFill`'s `byPrice`).
+- **The bets already filled.** `nvLedgerFill`, fillv 4: a Pikkit game-line bet (NBA, NHL, CBB, CFB) of the last five
+  days whose fair value when bet came off the scans has it, its r, its legs' and its scan close dropped, and is looked
+  up again by the mended match. One with no slip of its own game then says "no fair value kept when bet".
+- Not changed: no price, fair value, EV or stake on any board. Two games' slips of the same shape within 3% of each
+  other's price can still be mixed where the bet's own game has no row and its codes read as no team.
+
+**Checked:** `node scripts/game_bets_check.js` (new 3b: SEA's bet is the SEA @ COL slip; LA / BUF's and NSH / NJ's are
+'price' only; LA against a row worded LAK is its own; the right game's other side is not), `node
+scripts/ledger_fill_check.js` (its case 4 now expects fillv 4), `node scripts/pikkit_sync_check.js`, `node
+scripts/bet_books_e2e.js`, `node scripts/soccer_bets_check.js`, `node scripts/swap_bets_check.js`, `node
+scripts/open_bets_live_check.js`, `node scripts/compare_file_bet_check.js`: all PASS.
+**Not checked:** the live ledger after the deploy (that the six bets lose the wrong fair value and what they then
+show); the fillv 4 clearing itself has no case in a check.
+
 ## 2026-12-20 session (a prop's 5 to 8c book beside a tight one; Novig's feed on four connections)
 
 (Max, 12-20, on Love 33+ attempts priced off Kalshi alone with Novig's book at 42.5 / 48: "Why is this not pulling

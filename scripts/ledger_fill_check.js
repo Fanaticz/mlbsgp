@@ -6,7 +6,7 @@
 //   2. with no reading in the six hours before the bet, the reading nearest it in time and price together is taken,
 //      and marked a guess (p0guess); a reading at the bet's price an hour off beats one at another price ten minutes off
 //   3. a reading inside the six hours before the bet is still taken as before, not a guess
-//   4. a bet already given up on (fill 2, or 15 tries) is looked up once more (fillv 3)
+//   4. a bet already given up on (fill 2, or 15 tries) is looked up once more (fillv 3; 4 since 12-20, the mended game-line match)
 //   5. a slip matched with its teams left out (Pikkit's wrong team) is taken only at the bet's price
 // Expected final line: "LEDGER FILL CHECKS PASS"
 'use strict';
@@ -70,7 +70,7 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   const c = bet(3, ['CAR · Moneyline', 'Under 1.5 · Team Total - NJ'], 4.3, { at: BETAT - 7 * H, p0tries: 15, p0try: NOW - 60000 });
   LB.ledger = { [c.id]: c };
   await F.nvLedgerFill();
-  ok(c.p0 === 0.24 && c.fillv === 3, '4. a bet past its 15 tries is looked up once more');
+  ok(c.p0 === 0.24 && c.fillv === 4, '4. a bet past its 15 tries is looked up once more');
 
   // ---- 5: Pikkit's wrong team: the slip only at the bet's price ----
   DB.slips = [slip(5, [NL('over', null, 5.5, 'over', 'Over 5.5'), NL('tt', 'CAR', 2.5, 'over', 'CAR team total Over 2.5')])];
