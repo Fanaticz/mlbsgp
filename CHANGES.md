@@ -9,8 +9,7 @@ Max, 12-21, a card at "$250 / QK $251 · $1 left": "Let's call this good. $1 lef
   `moneyText` says "In for max" (the check) in place of "$X left" under $25. The Bet agrees: `nba_scan.html kbetOwn`,
   `nslip`'s `left`, `best.html roomOf` go through `roomLeft`, so no "Bet $1 more" (a typed stake still bets).
   $25 is half the Bet's $50 step. A slip with nothing on it still bets its QK $, however small.
-- Found while checking: the 12-20 rounding could go past a hard cap (an NHL line's room $68 bet $100... in the check,
-  $50 over). `bet50(n, cap)`: never rounded past `cap`, down to the $50 under it instead. The caps: the NHL line's room
+- Found while checking: the 12-20 rounding could go past a hard cap (an NHL line's room of $130 would bet $150). `bet50(n, cap)`: never rounded past `cap`, down to the $50 under it instead. The caps: the NHL line's room
   and the leg and game caps (`nba_scan.html kbetHard`, `best.html hardOf`). The QK $ itself is still nearest.
 - Checks moved to the new numbers: `kalshi_wife_header_check` (his $21 left is now "In for max", no Bet), `leg_cap_check`
   (the source pattern with `roomLeft`), `compare_line_cap_check` and `tab_line_cards_check` (stakes to the $50). The last
