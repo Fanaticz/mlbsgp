@@ -585,6 +585,21 @@ function legCapTitle(row, unit) {
 }
 const gameCapTitle = (row, sport, unit) => `Game cap: $${Math.round(gameOn(row, sport)).toLocaleString()} already rides on this game in your open bets, every book. $${gameCapUsd(unit).toLocaleString()} a game.`;
 
+// The game meter: a ring that fills with the dollars the login's open bets have on a card's game, every book,
+// out of the game cap (Max, 12-20: "Add game meter. Do it like a circle that fills up"). Green under half, amber
+// past it, red when the game is full. Nothing where the row names no game.
+function gameMeter(row, sport, unit) {
+  if (!row || !capSport(sport) || !capTeams(row).length) return "";
+  const cap = gameCapUsd(unit), on = Math.round(gameOn(row, sport)), f = cap > 0 ? Math.max(0, Math.min(1, on / cap)) : 0;
+  const C = 2 * Math.PI * 7, col = f >= 1 ? "#e5534b" : f >= 0.5 ? "#e0a82e" : "#3fb950";
+  const tip = on > 0 ? `Game: $${on.toLocaleString()} of $${cap.toLocaleString()} on this game in your open bets, every book${f >= 1 ? ". Full." : "."}`
+    : `Game: nothing on this game yet. $${cap.toLocaleString()} a game, every book.`;
+  return `<svg class="gm${f >= 1 ? " full" : ""}" data-on="${on}" viewBox="0 0 20 20" width="16" height="16" role="img" aria-label="${esc(tip)}" style="flex:none;align-self:center;width:16px;height:16px;margin:0 0 0 7px;vertical-align:-3px"><title>${esc(tip)}</title>` +
+    `<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="3.2"/>` +
+    (f > 0 ? `<circle cx="10" cy="10" r="7" fill="none" stroke="${col}" stroke-width="3.2" stroke-linecap="${f >= 1 ? "butt" : "round"}" stroke-dasharray="${(f * C).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 10 10)"/>` : "") +
+    (f >= 1 ? `<circle cx="10" cy="10" r="2.6" fill="${col}"/>` : "") + `</svg>`;
+}
+
 const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
 function notesGone() {
   try { const m = JSON.parse(localStorage.getItem(NOTES_GONE_LS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (_) { return {}; }
@@ -718,5 +733,5 @@ function posKeep(kind, who, j, at) {
 // where there is room. utils/rows.css .fwho.
 const feedWho = (c, lg) => { const g = gameRow(c), n = gameNick(c, lg) || gameFull(c, lg) || (c && c.player) || "";
   const sub = rowGame(c) ? "" : g ? esc(gameLine(c, lg)) : gameHtml(gameLine(c, lg), c, lg);
-  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}` +
+  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}${gameMeter(c, c.board || lg, unitNow())}` +
     `<span class="fg">${sub}${c.starts ? `<span class="ft">${sub ? " · " : ""}${esc(tip(c.starts))}</span>` : ""}</span>`; };

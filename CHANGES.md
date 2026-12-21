@@ -1,6 +1,31 @@
 # Changes
 
 
+## 2026-12-21 session (the game meter: a ring on each card that fills toward the game cap)
+
+(Max, 12-20: "Add game meter. Do it like a circle that fills up". He had asked "With a $1k cap, how do I pick which
+bets to take"; the cap was only said under a stake once it held it.)
+
+- `public/utils/fmt.js gameMeter(row, sport, unit)`: a 16 px ring beside a card's name. It fills with the dollars the
+  login's open bets have on the card's game, every book (`gameOn`), out of the game cap (`gameCapUsd`: $1,000 at a
+  $250 unit). Green under half, amber from half, red with a dot in the middle when the game is full. An empty grey
+  ring where nothing is on the game. No meter where the row names no game or sport. The dollars are in its title
+  ("Game: $650 of $1,000 on this game in your open bets, every book.").
+- Every tab: `public/nba_scan.html` both card headers and the All combos rows, `public/best.html` Compare's card
+  header, and the Newest / Grade feed rows on both (`fmt.js feedWho`). Its size is set on the ring itself, so no
+  page's CSS changed.
+- Shown only. No price, EV or stake reads it; the cap itself is unchanged.
+
+**Checked:** `node scripts/leg_cap_check.js` (new cases: 57% of the ring and amber at $573 of $1,000, the empty
+ring, red and whole over the cap, green under half, none with no game; each page's use), `card_head_ev_check`,
+`game_card_check`, `feed_view_check`, `compare_speed_check`, `kalshi_tab_speed_check`, `kalshi_wife_header_check`,
+`bets_first_draw_check`, `pair_card_check`, `book_all_tab_check`, `compare_all_tab_check`, `name_filter_check`,
+`search_first_check`, `notes_sync_check`, `flag_carry_check`, `wide_view_check`: all PASS. The Novig NBA tab drawn in
+Chromium at a phone's width and a PC's with made-up bets on three games: the rings sit beside the names, 16 px.
+
+**Not checked:** the live pages with Max's own open bets (the notes route needs the passcode). Compare's header was
+not looked at in a picture, only by the checks. A phone has no hover, so the dollars in the title are not seen there.
+
 ## 2026-12-20 session (the leg cap and the game cap, every book; the Mate GTD tag off the pages)
 
 (Max, 12-20, of seven slips and $673 on Anthony Richardson: "I feel like I had a lot on Anthony Richardson today

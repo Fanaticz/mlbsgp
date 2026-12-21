@@ -48,7 +48,7 @@ const store = {};
 const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, document: { addEventListener() {}, querySelector() { return null; } },
   navigator: {}, location: {}, console, Date, Math, JSON, Map, Set, WeakMap, Number, String, Array, Object, Intl, setTimeout, clearTimeout, fetch: () => {} };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, bust: () => { LEGSON = null; } };', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, gameMeter, bust: () => { LEGSON = null; } };', ctx);
 const T = ctx.T;
 console.log('2. the pages: the same keys, and a slip\'s room');
 ok(T.LEG_CAP_U === 2 && T.GAME_CAP_U === 4, 'two units a leg ($500), four a game ($1,000)');
@@ -87,6 +87,15 @@ ok(T.gameRoom(g1, 'kalshinfl', 250) === 427, '$427 left of $1,000', T.gameRoom(g
 ok(T.gameOn({ player: 'Tony Pollard', team: 'TEN', legs: g1.legs }, 'nfl') === 298, 'a slip that knows only TEN: the bets that name TEN', T.gameOn({ player: 'Tony Pollard', team: 'TEN', legs: g1.legs }, 'nfl'));
 ok(T.gameOn({ player: 'X Y', team: 'IND', legs: g1.legs }, 'kalshinba') === 0 && T.gameOn({ player: 'X Y', team: 'MIL', legs: g1.legs }, 'pxnba') === 300, 'another sport\'s IND is not this game; "MIL" finds GSW @ MIL');
 ok(T.gameOn({ player: 'A B', team: 'GS', legs: g1.legs }, 'nba') === 300, 'two books\' codes for one team: GS and GSW');
+// the game meter: a ring filled to the game's share of its cap
+const gm = T.gameMeter(g1, 'kalshinfl', 250), C = 2 * Math.PI * 7;
+ok(/^<svg class="gm" data-on="573"/.test(gm) && gm.includes(`stroke-dasharray="${(0.573 * C).toFixed(2)} ${C.toFixed(2)}"`) && gm.includes('#e0a82e') && gm.includes('$573 of $1,000'), 'the meter on a Titans card: 57% of the ring, amber, "$573 of $1,000"', gm);
+const gm0 = T.gameMeter({ player: 'X Y', team: 'BOS', legs: g1.legs }, 'nba', 250);
+ok(/data-on="0"/.test(gm0) && !gm0.includes('stroke-dasharray') && gm0.includes('nothing on this game yet'), 'a game with no bet: the empty ring', gm0);
+const gmF = T.gameMeter(g1, 'kalshinfl', 100), gmL = T.gameMeter({ player: 'A B', team: 'GS', legs: g1.legs }, 'nba', 250);
+ok(/class="gm full"/.test(gmF) && gmF.includes('#e5534b') && gmF.includes('Full.'), 'over the cap ($573 of a member\'s $400): the whole ring, red', gmF);
+ok(gmL.includes('#3fb950') && gmL.includes('$300 of $1,000'), 'under half: green', gmL);
+ok(T.gameMeter({ player: 'X Y', legs: g1.legs }, 'nba', 250) === '' && T.gameMeter(g1, 'golf', 250) === '', 'no game or no sport on the row: no meter');
 const cr = T.capRoom(g1, 'kalshinfl', 250);
 ok(cr.room === 427 && cr.why === 'game' && /\$573 already rides on this game/.test(cr.title) && /\$1,000 a game/.test(cr.title), 'the game cap holds this slip, and says so', cr);
 ok(/\$427 left · game cap/.test(T.capSub(cr, 427)) && /game full/.test(T.capSub(cr, 0)), 'under the stake: "$427 left · game cap", "game full"');
@@ -100,6 +109,8 @@ console.log('4. every page holds its stake to it; no Mate GTD tag on a page');
 const scan = fs.readFileSync(path.join(root, 'public/nba_scan.html'), 'utf8'), best = fs.readFileSync(path.join(root, 'public/best.html'), 'utf8');
 ok(/const kbetOwn[\s\S]{0,300}capRoom\(c, c\.board \|\| LEAGUE, UNIT\)\.room/.test(scan), 'the Kalshi and Polymarket tabs\' Bet (kbetOwn)');
 ok(/left = Math\.min\(Math\.max\(0, Math\.round\(qk - on\)\), capRoom\(c, c\.board \|\| LEAGUE, UNIT\)\.room\)/.test(scan), 'the Novig and ProphetX cards\' room');
+ok((scan.match(/gameMeter\(head, head\.board \|\| LEAGUE, UNIT\)/g) || []).length === 2 && /gameMeter\(c, c\.board \|\| LEAGUE, UNIT\)/.test(scan), 'the meter on the book tabs\' card headers and the All combos rows');
+ok(/gameMeter\(cs\.find\(c => c\.game\) \|\| h, spOf\(h\), UNIT\)/.test(best) && /gameMeter\(c, c\.board \|\| lg, unitNow\(\)\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the meter on Compare\'s cards and the Newest / Grade feed');
 ok(/const roomOf = [^\n]*capRoom\(c, spOf\(c\), UNIT\)\.room/.test(best), 'Compare (roomOf)');
 ok(/capSub\(cap, room\)/.test(scan) && /capSub\(cap, room\)/.test(best), 'the cap said under the stake on both');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
