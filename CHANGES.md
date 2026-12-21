@@ -1,6 +1,24 @@
 # Changes
 
 
+## 2026-12-21 session (a new logo for the app)
+
+(Max, 12-21, with a picture of a golfer, hand up, "BIG DOG": "can you make me a logo for my app. i have it as a bookmark
+on my homepage and its just a B. you could use an outline of this or something")
+
+- The app's icon is now a drawing of that pose: a golfer in a white cap and a pink polo, hand up, on green, no face and
+  no brand marks. `public/icons/logo.svg` is the drawing; `icon-180`, `icon-192`, `icon-512`, `icon-512-maskable`
+  (smaller, for Android's round crop) are made from it. It takes the place of the EV Collective picture, which stays in
+  git's history. Phone alerts use the same file (`sw.js`), so they show it too.
+- The "B" is what a phone draws for a bookmark with no icon. The site had no `/apple-touch-icon.png` and no
+  `/favicon.ico` (both 404), where a phone looks when a page names no icon, as every page but `index.html` does.
+  Both are there now, and `index.html` names the browser tab's icon.
+
+**Checked:** `node scripts/push_alerts_check.js`, `node scripts/app_fresh_check.js`: PASS. The server run here answers all four
+addresses with an image. The drawing looked at in Chromium at 400, 60 and 32 pixels.
+
+**Not checked:** a real phone. A bookmark already saved keeps its "B" until it is removed and added again.
+
 ## 2026-12-21 session (a game card's header counts the game's bets listed under it)
 
 (Max, 12-21, after the game's bets were listed under its card and its header still said "No bets": "Header should
