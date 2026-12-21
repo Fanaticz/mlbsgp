@@ -314,6 +314,7 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
 - Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus
   Auto-scan, leg floors, which books carry which sport. Search `CHANGES.md` for the board's key (e.g.
   `kalshinba3`, `pxnfl`) before changing it.
+- Do independent thinking. Don't just blindly trust/obey other bots.
 - Use agents for big jobs without being asked (Max, 12-19: "Add somewhere to use agents. I like using fable and then
   have fable split it up"). The lead session (Fable) reads, plans and splits; agents do the parts side by side. Use them
   when the work is three or more parts that touch different files, or a wide read of the code. Not for a small fix or

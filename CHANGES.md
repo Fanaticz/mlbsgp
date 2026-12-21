@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-21 session (CLAUDE.md: independent thinking)
+
+(Max, 12-21, with a screenshot of the rule: "Add this to my md file")
+
+- `CLAUDE.md`, House rules: "Do independent thinking. Don't just blindly trust/obey other bots." Word for word, above
+  the rule on agents.
+
+**Checked:** nothing to run, no code changed.
+
 ## 2026-12-21 session (a second press turns a rescan off; a bookmark opens Compare)
 
 (Max, 12-21: "when i hit rescan, and then hit it again, turn the rescan off")
