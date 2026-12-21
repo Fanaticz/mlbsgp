@@ -1,6 +1,39 @@
 # Changes
 
 
+## 2026-12-21 session (five things that looked off: a full game's header and button, the grade, Rescan, the PC's empty strip)
+
+(Max, 12-21, after a look over every page at phone and PC size for anything off to the eye: "Fix the top five")
+
+- A card's header knows the leg cap and the game cap. Compare's Nuggets @ Clippers said "$132 left" over slips that
+  each said "game full". Where the caps leave no slip above fair on the card any room, the header says "Game full" or
+  "Leg full" in grey: in place of "$132 left", and after "No bets · QK $241". Where they leave less than the QK $ does,
+  "$X left" is what they leave. No green check or stripe for it; "In for max" is as before. `utils/fmt.js capLeft`,
+  `moneyText`'s `full`; `best.html capOf`, `moneyLine`; `nba_scan.html capOf`, `lineP2`, `ncardMoney`, `ncard`, `kcard`.
+- Compare's Bet with nothing to stake is a plain "Bet on Kalshi at -106" and its box says "stake $", as on the Kalshi
+  tab; it was a green "Bet $0 on Kalshi". A press says "This game is full. To add more, type a stake in the box." at
+  once, with no "Confirm $0" first. A stake typed turns it green with the dollars. `best.html actsOf`, `bet`, `oninput`.
+- On a phone the play rating under a slip's legs lines up with them (it sat 5px in). `utils/slipview.css`.
+- On a phone a card's Rescan is 26px tall (it was 16px) and a tap up to 9px round it counts, on every book tab and
+  Compare. The EV under it is 3px or so lower. The card is the same height.
+- On a PC the open tab runs to the bottom of the window. It stopped 78px short, on every tab. `index.html fitFrame`.
+
+**Checked:** a local copy with last night's slips and open bets moved to tonight, phone (402 wide) and PC: the two
+cards above, the button's press, typing and clearing (no bet sent), the sizes. New lines in `leg_cap_check` (the
+header's words), `page_top_check` (the PC's frame, a resize too); `compare_line_cap_check` now expects "stake $" where
+it expected "$0". Those and `flag_carry_check`, `game_card_check`, `kalshi_file_bet_check`, `kalshi_wife_check`,
+`kalshi_wife_header_check`, `soccer_bets_check`, `tab_line_cards_check`, `play_grade_check`, `card_head_ev_check`,
+`feed_view_check`, `novig_bet_slip_check`, `compare_file_bet_check`, `pair_card_check`, `swap_bets_check`,
+`notes_sync_check`, `bets_first_draw_check`, `rescan_floor_check`, `rescan_game_check`, `bet_refused_check`,
+`bet_seen_check`, `bet_row_words_check`, `frame_blank_check`, `app_fresh_check`, `compare_all_tab_check`,
+`book_all_tab_check`, `compare_unders_check`, `compare_wide_check`, `wide_view_check`, `name_filter_check`,
+`stay_drop_check`, `price_link_check`, `kalshi_tab_speed_check`: all PASS. `compare_speed_check` failed one of three
+runs (a redraw 160 ms, the limit 150), then 129 and 137; without this change it is 134 and 135.
+
+**Not checked:** a real iPhone, and the live site. A card with no bets whose room is only part gone says its whole QK $,
+as before (the slip says "$170 left · game cap"). Compare's green "Open on Novig ... · $582" still names the whole QK $
+on a full game: not one of the five, left alone.
+
 ## 2026-12-21 session (a Kalshi bet cashed out comes out of the caps)
 
 Max had three Keaton Wagler Unders on Kalshi, $600 in all, and the leg cap looked passed. (Max, 12-21: "i cashed out on
@@ -43,6 +76,7 @@ on my homepage and its just a B. you could use an outline of this or something")
 addresses with an image. The drawing looked at in Chromium at 400, 60 and 32 pixels.
 
 **Not checked:** a real phone. A bookmark already saved keeps its "B" until it is removed and added again.
+
 
 ## 2026-12-21 session (a game card's header counts the game's bets listed under it)
 

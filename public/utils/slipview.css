@@ -255,6 +255,7 @@ html.sheeton, html.sheeton body { overflow:hidden; }
 .tleg .fvbsb { margin-left:3px; font-size:10px; opacity:.75; white-space:nowrap; }   /* "+books": the sportsbooks counted in a college line's fair (12-17) */
 /* A play's rating (utils/grade.js; Max, 12-18): the pill after a slip's name, and its line in the open slip. */
 .grd { display:inline-block; min-width:22px; padding:0 5px; border-radius:6px; font-size:11px; font-weight:800; line-height:17px; text-align:center; vertical-align:1px; margin-left:5px; border:1px solid; font-variant-numeric:tabular-nums; }
+@media (max-width:760px) { .leg1 + .grd { margin-left:0; } }   /* a phone: on a line of its own under the legs, so lined up with them (12-21) */
 .grd.ga { color:var(--pos); border-color:color-mix(in srgb, var(--pos) 55%, transparent); background:color-mix(in srgb, var(--pos) 12%, transparent); }
 .grd.gb { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 50%, transparent); background:color-mix(in srgb, var(--accent) 10%, transparent); }
 .grd.gc { color:var(--muted); border-color:var(--line); }

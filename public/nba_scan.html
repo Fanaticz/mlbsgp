@@ -432,7 +432,10 @@
     .pc { padding:6px 10px; margin-top:9px; }
     .pc .p1 .pwho > b { line-height:20px; }
     .pc:has(> .p2) .ptail { height:20px; }
-    .pc:has(> .p2) .ptail .pslot:nth-child(1) { top:26px; bottom:6px; }
+    .pc:has(> .p2) .ptail .pslot:nth-child(1) { top:32px; bottom:6px; }
+    /* Rescan big enough for a thumb, as Compare's (12-21; it was 16px tall, beside the arrow): 26px, and a tap around it counts too */
+    .pc .ptail .prf { position:relative; z-index:2; height:26px; overflow:visible; }
+    .pc .ptail .prf::after { content:""; position:absolute; inset:-7px -4px -9px -8px; }
     .pc .p2 { margin-top:2px; }
   }
   /* the phone's opened slip: the second row of buttons is a neutral outline, "I bet" filled so it stands out more than Discord */
@@ -1329,7 +1332,10 @@ function setLineCards(groups, qkOf) {
   }
 }
 // a line card's header money line, Compare's (utils/fmt.js moneyText)
-const lineP2 = L => moneyText(L.on, L.cap, L.cap - L.on, { line: true, label: lineMax(L.pairs, L.line + " tonight", L.cap) });
+// (capOf: the leg cap's and the game cap's room for a card's slips above fair, utils/fmt.js capLeft)
+const capOf = (slips, on) => capLeft(slips.filter(c => c.ev > 0).map(c => [c, c.board || LEAGUE]), UNIT, on);
+const lineP2 = (L, slips) => { const cl = capOf(slips, L.on);
+  return moneyText(L.on, L.cap, Math.min(L.cap - L.on, cl.room), { line: true, full: cl.full, label: lineMax(L.pairs, L.line + " tonight", L.cap) }); };
 const lineWho = (L, head) => `<b>${esc(L.names.join(" · "))}</b><small>${esc(L.team)}${L.line ? " · " + esc(L.line.split(" ").slice(1).join(" ")) + " line" : ""}${head.starts ? " · " + tip(head.starts) : ""}</small>`;
 const nqk = c => c.qk > 0 && c.ev > 0 ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
 // A play: a slip at Min EV or better and at fair or better, priced (Max, 12-8: "Green pill only on playable slips").
@@ -1372,7 +1378,7 @@ const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, L
 // SF"), each held to its own QK $, and each slip's room is its side's (Max, 12-12: "Not adding").
 function ncardMoney(head, slips, every) {
   const one = (pool, on) => { const f = pool.find(c => nqk(c) - on >= 1);
-    return { on, cap: f ? nqk(f) : Math.max(0, ...pool.map(nqk)), togo: f ? Math.round(nqk(f) - on) : 0 }; };
+    return { on, cap: f ? nqk(f) : Math.max(0, ...pool.map(nqk)), togo: f ? Math.min(Math.round(nqk(f) - on), capOf(pool, on).room) : 0 }; };
   if (!gameCard(head) && !pairCard(head)) { const on = nameOn(head).on; return Object.assign(one(slips, on), { sideOn: () => on }); }
   const sides = new Map(), ons = new Map(), t = { on: 0, cap: 0, togo: 0 };
   for (const c of every) (sides.get(c.player) || sides.set(c.player, []).get(c.player)).push(c);
@@ -1395,7 +1401,7 @@ function ncard(head, slips, card, below, grp) {
     if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
-      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo));
   }
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
@@ -1404,7 +1410,8 @@ function ncard(head, slips, card, below, grp) {
   const over = cap > 0 && k.on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
   const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: a small green check, utils/fmt.js moneyText)
-  const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag });
+  const cl = capOf(G.slips, k.on);   // (a game's sides share its room)
+  const p2 = moneyText(k.on, cap, k.on > 0 ? Math.min(k.togo, cl.game) : 0, { none: "", flag, full: cl.full });
   // his bets go on their slips (placeBets), none listed here; one no slip is gets a line of its own under them (offLine)
   const off = placeBets(head, every, card) || [];
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
@@ -1846,7 +1853,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
-      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
   }
   const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
@@ -1857,7 +1864,8 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)
   const flag = !(on > 0) && cardFlagged(liveBets(), gEvery);
-  const p2 = moneyText(on, cap, on > 0 ? m.togo : 0, { his: HIS() + " ", flag,
+  const cl = capOf(G.slips, on);
+  const p2 = moneyText(on, cap, on > 0 ? Math.min(m.togo, cl.game) : 0, { his: HIS() + " ", flag, full: cl.full,
     none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets); one no slip is gets a line under them, as on the Novig tab (offLine)
   const off = placeBets(head, every, card) || [];

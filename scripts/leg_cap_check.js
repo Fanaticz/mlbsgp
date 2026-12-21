@@ -49,7 +49,7 @@ const store = {};
 const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, document: { addEventListener() {}, querySelector() { return null; } },
   navigator: {}, location: {}, console, Date, Math, JSON, Map, Set, WeakMap, Number, String, Array, Object, Intl, setTimeout, clearTimeout, fetch: () => {} };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, gameBets, gameOff, bust: () => { LEGSON = null; } };', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, capLeft, moneyText, gameBets, gameOff, bust: () => { LEGSON = null; } };', ctx);
 const T = ctx.T;
 console.log('2. the pages: the same keys, and a slip\'s room');
 ok(T.LEG_CAP_U === 2 && T.GAME_CAP_U === 4, 'two units a leg ($500), four a game ($1,000)');
@@ -104,6 +104,14 @@ ok(cr.room === 427 && cr.why === 'game' && /\$573 already rides on this game/.te
 ok(/\$427 left · game cap/.test(T.capSub(cr, 427)) && /game full/.test(T.capSub(cr, 0)), 'under the stake: "$427 left · game cap", "game full"');
 const cr0 = T.capRoom(rows[0], 'kalshinfl', 250);
 ok(cr0.room === 0 && cr0.why === 'leg', 'his attempts slip: the leg cap is the one that holds it', cr0);
+// the card's header (12-21: "$132 left" over slips that each said "game full"; "Fix the top five")
+const txt = h => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const cl0 = T.capLeft([[rows[0], 'kalshinfl']], 250, 0), cl1 = T.capLeft([[rows[0], 'kalshinfl'], [rows[1], 'kalshinfl']], 250, 0);
+ok(cl0.full === 'Leg full' && cl0.room === 0 && !cl1.full && cl1.room === 102, 'a card is full only where no slip of it has room', [cl0, cl1]);
+ok(!T.capLeft([], 250, 0).full && T.capLeft([], 250, 0).room === Infinity, 'no slip above fair: nothing said of the caps');
+ok(txt(T.moneyText(450, 582, 132, { full: 'Game full' })) === '$450 / QK $582 Game full', 'short of its QK $, the game full: "Game full", not "$132 left"', txt(T.moneyText(450, 582, 132, { full: 'Game full' })));
+ok(!/mdone/.test(T.moneyText(450, 582, 0, { full: 'Game full' })) && txt(T.moneyText(0, 241, 0, { full: 'Game full' })) === 'No bets QK $241 Game full', 'no green check for it; said beside "No bets" too');
+ok(/In for max/.test(T.moneyText(700, 582, 0, { full: 'Game full' })) && /\$132 left/.test(T.moneyText(450, 582, 132, {})), 'in for max and "$132 left" as before');
 store.nbaScanMyBets = JSON.stringify([{ id: 'y1', via: 'button', board: 'kalshinhl', at: now, starts: now + 3 * H, player: 'Jordan Eberle + Kaapo Kakko', team: 'SEA', stake: 900, row: { player: 'Jordan Eberle + Kaapo Kakko', team: 'SEA', game: 'SEA @ COL', legs: [{ stat: 'pts', line: 0.5, side: 'over' }, { stat: 'pts', line: 0.5, side: 'over' }] } }]);
 T.bust();
 ok(T.gameRoom({ player: 'Martin Necas', team: 'COL', game: 'SEA @ COL', legs: [{ stat: 'g', line: 0.5, side: 'over' }] }, 'nhl', 250) === 100, 'a Bet just made on this device counts on its game at once', T.gameOn({ player: 'Martin Necas', team: 'COL', game: 'SEA @ COL', legs: [] }, 'nhl'));
@@ -117,6 +125,7 @@ ok(!/gameMeter/.test(scan + best + fmtSrc), 'no game ring on any page (Max, 12-2
 ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head\.player\)/g) || []).length === 2 && /gameOff\(gh, spOf\(gh\), every \|\| cs/.test(best), 'a game\'s bets no slip is, under its card: the four book tabs and Compare');
 ok(/const roomOf = [^\n]*capRoom\(c, spOf\(c\), UNIT\)\.room/.test(best), 'Compare (roomOf)');
 ok(/capSub\(cap, room\)/.test(scan) && /capSub\(cap, room\)/.test(best), 'the cap said under the stake on both');
+ok((scan.match(/full: cl\.full/g) || []).length === 3 && (best.match(/full: cl\.full/g) || []).length === 3, 'the cap said in every card\'s header: line, game and player, the book tabs and Compare');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
 ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
 

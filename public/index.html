@@ -216,13 +216,20 @@ function getSportFromUrl(){
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
    page is the screen less 132px, a guess at the bar that left a dead strip under the frame on a phone, where
    the bar is shorter (Max, 12-1: only seeing 2 bets at once is bad). Measured here instead, when a tab opens
-   and when the screen turns. A wider screen keeps the height it had. */
+   and when the screen turns. A wider screen the same since 12-21. */
 /* The page itself then holds still: only the board scrolls (Max, 12-4, two screenshots a second apart: a swipe
    on the board carried the whole page up under the clock, the tabs blurred behind the status bar). The frame
    came out a few px taller than the screen, more under Safari's floating toolbar, and that was room to scroll. */
 function fitFrame(){
   var root = document.documentElement;
-  if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches){ root.classList.remove('frame-fit'); return; }
+  if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches){
+    /* A wider screen: from under the tab bar to the bottom too (12-21: the 132px left an empty strip under every tab).
+       The frame's own min-height still holds on a short window. */
+    root.classList.remove('frame-fit');
+    var w = document.querySelector('.page.active > iframe');
+    if(w) w.style.height = Math.floor(window.innerHeight - w.getBoundingClientRect().top - (window.scrollY || 0)) + 'px';
+    return;
+  }
   var f = document.querySelector('.page.active > iframe');
   if(!f){ root.classList.remove('frame-fit'); return; }
   /* (a phone's tabs float at the foot since 12-16: the frame stops just above them) */

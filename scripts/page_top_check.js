@@ -44,6 +44,17 @@ const srv = http.createServer((req, res) => {
       await page.waitForTimeout(600);
       ok(await y() === 0, sport + ': back at the top when the box is left');
     }
+    // a PC: the frame ends at the window's bottom, no empty strip under it and no second scrollbar (12-21), a resize too
+    const pc = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    pc.on('pageerror', e => errs.push(String(e).slice(0, 300)));
+    await pc.goto(base + '/?sport=bestscan');
+    await pc.waitForTimeout(1500);
+    for (const h of [900, 1000]) {
+      await pc.setViewportSize({ width: 1440, height: h });
+      await pc.waitForTimeout(300);
+      const m = await pc.evaluate(() => [Math.round(document.querySelector('.page.active > iframe').getBoundingClientRect().bottom), document.documentElement.scrollHeight]);
+      ok(m[0] === h && m[1] === h, `a PC, ${h}px tall: the frame down to the bottom, nothing to scroll: ${m}`);
+    }
     ok(!errs.length, 'no page error ' + errs.join(' '));
   } finally { await browser.close(); srv.close(); }
   console.log(fails ? `${fails} PAGE TOP CHECK(S) FAILED` : 'ALL PAGE TOP CHECKS PASS');

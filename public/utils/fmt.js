@@ -350,7 +350,9 @@ const LINE_CAP = 1.25;
 // line when nothing on the card is above fair; flag, a slip on the card is flagged "I bet" and Pikkit's sync has not
 // brought its dollars yet: a small green check in place of "No bets" (Max, 12-15: "Can we show a little green check
 // where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip; then "Don't
-// say flagged. Just a small little check").
+// say flagged. Just a small little check"); full, "Game full" or "Leg full" where the leg cap or the game cap leaves no slip
+// of the card any room (capLeft): said in place of a room there is not (12-21: "$132 left" over slips that each said
+// "game full"; Max: "Fix the top five").
 function moneyText(on, cap, togo, o) {
   o = o || {};
   const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
@@ -359,13 +361,15 @@ function moneyText(on, cap, togo, o) {
     (tick ? `<u style="left:${Math.round(tick * 100)}%"></u>` : "") + `</span>`;
   const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
   if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mck" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
-  if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
+  const full = o.full ? ["pfull", o.full] : null;
+  if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span>${full ? ` <b class="mkey ${full[0]}">${full[1]}</b>` : ""}</span>` : "";
   // Over his QK $ and full read the same: a green check in place of the bar, and "In for max" (Max, 12-15: "I don't
   // like the red bar", then "Rather just say In for Max in green vs grey bar"; 12-17: "When the bar is full, do a check
   // instead of show the bar", then "Make it [the] check mark but a like bolder and bigger": the plain
   // check, not a disc). How far over is in the title. .mdone is also what puts the green stripe on the card.
   const done = `<span class="mdone" title="In for max"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span>`;
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(done, `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
+  if (full && cap - on >= LEFT_MIN) return row(bar(on / cap), `${pin} / ${max}`, full);   // (short of its QK $, and a cap holds the rest)
   if (togo >= LEFT_MIN) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);   // (under $25 left: in for max, roomLeft)
   if (o.line || cap > 0) return row(done, `${pin} / ${his}${max}`, ["pgo", "In for max"]);
   return `${pin} in · ${o.none || "no slip here is above fair now"}`;
@@ -584,6 +588,14 @@ function capRoom(row, sport, unit) {
   const v = { room: Math.min(lr, gr), why, get title() { return why === "game" ? gameCapTitle(row, sport, unit) : legCapTitle(row, unit); } };
   if (row && typeof row === "object") CAPKEPT.set(row, { o, sport, unit, v });
   return v;
+}
+// A card's room under the two caps, for its header (moneyText): the most they leave any of these slips, the room left on the
+// game, and the words where they leave none. slips: the card's above fair, [slip, its sport]; on: the dollars in on the card.
+function capLeft(slips, unit, on) {
+  if (!slips.length) return { room: Infinity, game: Infinity, full: "" };
+  const cs = slips.map(([c, sport]) => capRoom(c, sport, unit)), room = Math.max(...cs.map(c => c.room));
+  return { room, game: Math.max(...slips.map(([c, sport]) => gameRoom(c, sport, unit))),
+    full: roomLeft(room, on) >= 1 ? "" : cs.some(c => c.why === "game") ? "Game full" : "Leg full" };
 }
 // under a stake a cap holds: "$170 left · leg cap", "game full"
 const capSub = (cap, room) => (room < 1 ? `<small class="full" title="${esc(cap.title)}">${cap.why} full</small>`
