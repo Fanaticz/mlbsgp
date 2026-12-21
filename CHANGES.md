@@ -20,6 +20,33 @@ Checked: those four, and `kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e
 `bets_first_draw_check`, `swap_bets_check`, `pair_card_check`, `game_card_check`, `card_head_ev_check`, `novig_bet_slip_check`,
 `open_bets_live_check`, `feed_view_check`: all PASS. `moneyText(250, 251, 1)` reads "In for max".
 Not checked: the pages on a phone, a real Bet.
+## 2026-12-21 session (Novig CBB: a team's first-half spread with a game team total)
+
+(Max, 12-21, on the Novig CFB build below: "Add it to cbb too".) Novig's CBB board builds the same four slips.
+
+- `scan.py cfb_candidates`: the `CFB_H1C` shapes (kind `h1c`) are made on Novig's CBB board as on its CFB board
+  (`listed is None`, either league): a team's first-half spread with its own team total Over, and with the other
+  team's Under. Each at its own r in `cbb_line_correlations.json`. Not the other books' CBB boards.
+- `scripts/cbb_line_correlations.py`: `dog_1h_cover+dog_tt_over` and `fav_1h_cover+dog_tt_under` moved from the CFB
+  part to the shapes both sports measure. Run here on the stored games (no fetch) and
+  `public/data/cbb_line_correlations.json` committed as it wrote it: the two shapes new, no other shape or triple
+  changed. On 18,900 games: +0.359 (0.34 to 0.38) for the underdog's 1H spread with his own Over and the favourite's
+  with the underdog's Under; +0.386 (0.37 to 0.40) for the favourite's with his own Over and the underdog's with the
+  favourite's Under. One r at every spread for all four (the second pair's curve, +0.32 in a pick'em to +0.46 at a
+  30-point spread, is short of the script's test, z 2.8). Lower than CFB's (+0.454, +0.562).
+- `scripts/fixtures/builders/cbb_lines.json`: the two shapes added. `golden.json` rewritten (`--update`): Novig's CBB
+  board 193 slips -> 213, none gone, no other run moved.
+
+**Checked:** `scripts/cfb_h1c_check.py`, with a CBB part (the four shapes measured above r 0 on 15,000+ games; Novig's
+CBB board makes the four at the file's r; another book's CBB board makes none): ALL CFB H1C CHECKS PASS.
+`builders_snapshot_check.py` (after the update), `cbb_lines_check.py`, `cfb_h1tt_check.py`, `novig_void_check.py`,
+`h1_ml_check.py`, `kalshi_curve_check.py`, `college_own_lines_check.py`, `rules_check.py`, `slip_rank_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `module_attr_check.py`, `wide_scan_check.py`, `py_compile`: all pass.
+**Not checked:** the live Novig CBB board and its quotes (no scan was run here). What Novig pays on these in college
+basketball is not known: Max's slip was a CFB one, and no CBB slip of this shape has been seen. The CBB board asks
+everything it builds, so a pass is about 10% longer in slips.
+
+
 ## 2026-12-21 session (Novig CFB: a team's first-half spread with a game team total)
 
 (Max, 12-21, a screenshot of a Novig slip, 1H WMU +7.5 with Western Michigan's team total Over 21.5, Western Michigan @

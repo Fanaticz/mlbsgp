@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""A team's first-half spread with a game team total on Novig's CFB board (scan.CFB_H1C, kind "h1c"; Max, 12-21, a
-Novig slip of 1H WMU +7.5 with Western Michigan's team total Over 21.5: "Add builds to cfb", "Novig"). The four shapes
-measured in public/data/cfb_line_correlations.json, made on Novig's board at the file's r, and not on another book's.
+"""A team's first-half spread with a game team total on Novig's CFB and CBB boards (scan.CFB_H1C, kind "h1c"; Max, 12-21,
+a Novig slip of 1H WMU +7.5 with Western Michigan's team total Over 21.5: "Add builds to cfb", "Novig", then "Add it to
+cbb too"). The four shapes measured in each sport's line correlations file, made on Novig's board at the file's r, and
+not on another book's.
 No network, no key.
 
   python3 scripts/cfb_h1c_check.py      # last line: ALL CFB H1C CHECKS PASS
@@ -68,6 +69,31 @@ check("h1c" not in scan.COLLEGE_DROP.get(("novig", "cfb"), ()) and any(c["kind"]
 # 3. another book's board (listed given): none of these
 rows2, _ = scan.cfb_candidates(a, listed=lambda name, ms: (lambda L: True))
 check(rows2 and not any(c["kind"] == "h1c" for c in rows2), "another book's CFB board builds none (Novig only)")
+
+# 4. college basketball (Max, 12-21: "Add it to cbb too"): the same four on Novig's CBB board, at the CBB file's r
+TB = json.load(open(scan.CBB_LINES))
+SB = TB["shapes"]
+check(all(sh in SB and SB[sh]["all"]["n"] > 15000 for sh in scan.CFB_H1C), "CBB: the four shapes measured, each on 15,000+ games")
+check(all(SB[sh]["all"]["r"] > 0 for sh in scan.CFB_H1C if sh in SB),
+      "CBB: each above r 0: " + ", ".join(f"{sh} {SB[sh]['all']['r']:+.3f}" for sh in scan.CFB_H1C if sh in SB))
+ITEMS[:] = [mkt("MONEY", 0, ("Duke", 0.80, "s1"), ("Wake Forest", 0.18, "s2"), "Wake Forest @ Duke"),
+            mkt("SPREAD", 8.5, ("Duke -8.5", 0.49, "s1"), ("Wake Forest +8.5", 0.49, "s2"), "Wake Forest @ Duke"),
+            mkt("SPREAD_1H", 4.5, ("Duke -4.5", 0.49, "s1"), ("Wake Forest +4.5", 0.49, "s2"), "Wake Forest @ Duke"),
+            mkt("TOTAL", 148.5, ("Over 148.5", 0.49, None), ("Under 148.5", 0.49, None), "Wake Forest @ Duke"),
+            mkt("TOTAL_1H", 69.5, ("Over 69.5", 0.49, None), ("Under 69.5", 0.49, None), "Wake Forest @ Duke"),
+            mkt("TEAM_TOTAL", 78.5, ("Over", 0.49, "s1"), ("Under", 0.49, "s1"), "Duke 78.5 TEAM_TOTAL"),
+            mkt("TEAM_TOTAL", 69.5, ("Over", 0.49, "s2"), ("Under", 0.49, "s2"), "Wake Forest 69.5 TEAM_TOTAL")]
+b = argparse.Namespace(league="cbb", max_spread=0.05, alts=False, max=0)
+rows3, _ = scan.cfb_candidates(b)
+cbb = {c["shape"]: c for c in rows3 if c["kind"] == "h1c"}
+check(set(cbb) == set(scan.CFB_H1C), f"Novig's CBB board: the four slips ({len(cbb)} of {len(rows3)})")
+c = cbb.get("dog_1h_cover+dog_tt_over") or {}
+want = scan.cbb_r(TB, "dog_1h_cover+dog_tt_over", 8.5)
+check(c and [L["text"] for L in c["legs"]] == ["1H Wake Forest +4.5", "Wake Forest team total Over 69.5"]
+      and want and abs(c["r"] - want["r"]) < 1e-9 and abs(c["j"] - scan.sgp.joint(c["r"], *[L["p"] for L in c["legs"]])) < 1e-12,
+      f"{c.get('label')} at the CBB file's r ({c.get('r', 0):+.3f})")
+rows4, _ = scan.cfb_candidates(b, listed=lambda name, ms: (lambda L: True))
+check(rows4 and not any(c["kind"] == "h1c" for c in rows4), "another book's CBB board builds none (Novig only)")
 
 print("\nALL CFB H1C CHECKS PASS" if not bad else f"\n{len(bad)} FAILED")
 sys.exit(1 if bad else 0)
