@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-21 session (a second press turns a rescan off; a bookmark opens Compare)
+
+(Max, 12-21: "when i hit rescan, and then hit it again, turn the rescan off")
+
+- A Rescan pressed again while it runs or waits its turn is off at once: a card's, a slip's own, "Rescan first", and
+  Rescan top 10, on Compare and every book tab. Compare's card and slip buttons did nothing on a second press. The
+  book tabs' stopped only once the slip in hand had answered, still counting till then, so the press looked lost.
+- The slip already being asked is left to finish, since its answer is on the way: its price still comes in. No other
+  slip is asked. A new Rescan pressed meanwhile waits for that answer, then runs.
+- Compare: a card's second press takes its own slips out of the queue and leaves another card's running; a searched
+  game's takes the whole game's. "Stop rescan" ends the lot. The line on top says "stopped". The page shows each press
+  before the server answers, so a quick double tap counts. In the group, members stop only what they queued, and are told
+  so; the owner stops any. `server.js nvRescanDrop`, `nvRescanEnd`, `nvRescanNext`, `nvRescanState` (`cards`, `stopped`),
+  `/api/nba/rescan` (`stop` with `items`, `card`); `best.html rsStop`, `rescan`, `rsSend`, `rsBtn`, `poll`.
+- Stop rescan, then Rescan before the slip in hand had answered, used to lose the new press (it joined the run that was
+  ending). It starts a run of its own now.
+- The book tabs: `nba_scan.html letGo`, `requote`, `requoteAsk`, `requoteCard`, `requoteTop`.
+
+(Max, 12-21: "also, when you open up from bookmark, its taking me to correlation tab instead of compare tab")
+
+- An address that names no tab opens Compare, or the NBA correlations on a device with no Kalshi passcode, as before. So
+  does `?sport=nbacorr`: the page wrote that on every plain address, so a bookmark saved then carries it. The NBA
+  correlations tab writes `?sport=nba` now, and a refresh stays on it. `index.html openTab`, `getSportFromUrl`.
+
+**Checked:** two new checks, `node scripts/rescan_stop_check.js` (the server's queue, the Novig tab, Compare on a phone and a PC)
+and `node scripts/open_tab_check.js`; `rescan_floor`, `rescan_game`, `stay_drop`, `fetch_pm`, `card_head_ev`, `feed_view`,
+`compare_wide`, `compare_all_tab`, `compare_switch`, `compare_line_cap`, `compare_speed`, `kalshi_tab_speed`,
+`tab_line_cards`, `board_twins`, `pair_card`, `price_link`, `search_first`, `kalshi_group`, `app_fresh`, `frame_blank`,
+`page_top`, `passcode_keep`, `push_alerts` checks: PASS.
+
+**Not checked:** a rescan stopped against the live books, or a bookmark on a real phone.
+
 
 ## 2026-12-21 session (a Kalshi bet cashed out is closed at what it sold for)
 

@@ -9351,45 +9351,75 @@ const NV_RESCAN_MAX = Number(process.env.RESCAN_MAX) > 0 ? Number(process.env.RE
 function nvRescanState() {
   const R = NV_RESCAN;
   if (!R || (R.done && Date.now() - R.done > 10 * 60000)) return null;
+  const cur = R.cur && !R.cur.off ? R.cur : null, queue = R.done ? [] : R.items.slice(R.i + (R.cur ? 1 : 0)), cards = {};
+  for (const it of (cur && !R.done ? [cur] : []).concat(queue)) if (it.card) cards[it.card] = (cards[it.card] || 0) + 1;
   return { label: R.label, total: R.items.length, i: R.i, ok: R.ok, fail: R.fail, why: R.why.slice(-3), started: R.started, done: R.done || null,
-           cur: R.cur ? R.cur.league + '|' + R.cur.key : null, cwho: R.cur ? R.cur.who : null,
+           stopped: R.stopped || undefined, cards,   // (cards: how many slips each card's own press still has to come)
+           cur: cur ? cur.league + '|' + cur.key : null, cwho: cur ? cur.who : null,
            by: KA.count() && R.acct ? KA.nameOf(R.acct.id) : null,
-           queued: R.done ? [] : R.items.slice(R.i + (R.cur ? 1 : 0)).map(it => it.league + '|' + it.key) };
+           queued: queue.map(it => it.league + '|' + it.key) };
 }
-function nvRescanNext() {
-  const R = NV_RESCAN;
-  if (!R || R.done) return;
-  if (R.stop || R.i >= R.items.length) { R.done = Date.now(); R.cur = null; console.log(`[rescan] ${R.label}: ${R.ok} fetched, ${R.fail} not${R.stop ? ' (stopped)' : ''}`); return; }
-  if (NV_BFETCH) { R.cur = null; return setTimeout(nvRescanNext, 2000); }   // an opened slip's Fetch PM goes first
+function nvRescanEnd(R, stopped) {
+  R.done = Date.now(); R.cur = null; R.stopped = !!stopped;
+  console.log(`[rescan] ${R.label}: ${R.ok} fetched, ${R.fail} not${stopped ? ' (stopped)' : ''}`);
+}
+// A run is over the moment it is stopped (12-21), not when the slip being fetched has answered: a press on Rescan then
+// starts a new one. That slip's answer still comes in when it does; its run (R) goes no further.
+function nvRescanNext(R) {
+  if (R !== NV_RESCAN || R.done) return;
+  if (R.i >= R.items.length) return nvRescanEnd(R);
+  if (NV_BFETCH) { R.cur = null; return setTimeout(nvRescanNext, 2000, R); }   // an opened slip's Fetch PM goes first
   const it = R.items[R.i];
   R.cur = it;
   nvBooksFetch(it.league, !!it.wide, it.key, (code, out) => {   // (wide: a wide board's row on Compare with Wide books ticked)
     if (code === 200) R.ok++;
     else { R.fail++; R.why.push(`${it.who || it.key}: ${(out && out.error) || 'error ' + code}`); }
     R.i++; R.cur = null;
-    setTimeout(nvRescanNext, 300);
+    setTimeout(nvRescanNext, 300, R);
   }, it.acct || R.acct);
 }
-// POST /api/nba/rescan { items: [{ league, key, who }], label } queues slips; { stop: true } ends the run after the slip
-// being fetched. The same passcodes as Fetch PM.
+// Some of a run's slips taken back out of it: those of keys, and those the card's own press queued (a searched game's
+// slips no longer on screen are on no list of keys). The one being fetched is let go, and the run goes on with the rest.
+function nvRescanDrop(R, keys, card, may) {
+  const off = it => (keys.has(it.league + '|' + it.key) || (card && it.card === card)) && may(it), at = R.i + (R.cur ? 1 : 0);
+  const rest = R.items.slice(at), keep = rest.filter(it => !off(it));
+  let n = rest.length - keep.length;
+  if (R.cur && !R.cur.off && off(R.cur)) { R.cur.off = true; n++; }
+  R.items = R.items.slice(0, at).concat(keep);
+  if (n && !keep.length && (!R.cur || R.cur.off)) nvRescanEnd(R, true);
+  return n;
+}
+// POST /api/nba/rescan { items: [{ league, key, who }], label, card } queues slips; { stop: true } ends the run at once;
+// { stop: true, items, card } takes those slips out of it (Max, 12-21: "when i hit rescan, and then hit it again, turn
+// the rescan off"). The same passcodes as Fetch PM.
 app.post('/api/nba/rescan', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
   const b = req.body || {}, acct = kc.acct || KA.owner;
   // (each slip is asked on the keys of whoever queued it; a stop, by whoever started the run or the owner)
+  const card = String(b.card || '').slice(0, 120);
   if (b.stop) {
-    if (NV_RESCAN && !NV_RESCAN.done && (!KA.count() || acct.owner || (NV_RESCAN.acct || KA.owner).id === acct.id)) NV_RESCAN.stop = true;
+    const R = NV_RESCAN && !NV_RESCAN.done ? NV_RESCAN : null, mine = a => !KA.count() || acct.owner || (a || KA.owner).id === acct.id;
+    if (R && (Array.isArray(b.items) || card)) {
+      const keys = new Set((Array.isArray(b.items) ? b.items : []).map(it => String((it && it.league) || '') + '|' + String((it && it.key) || '')));
+      const hit = it => keys.has(it.league + '|' + it.key) || (card && it.card === card);
+      if (!nvRescanDrop(R, keys, card, it => mine(it.acct || R.acct)) && R.items.slice(R.i).some(it => !it.off && hit(it))) return res.status(409).json({ error: 'someone else in the group started that rescan' });
+    } else if (R) {
+      if (!mine(R.acct)) return res.status(409).json({ error: 'someone else in the group started that rescan' });
+      nvRescanEnd(R, true);
+    }
     return res.json({ rescan: nvRescanState() });
   }
   const okLeague = NV_LEAGUES.concat('nba');
   const items = (Array.isArray(b.items) ? b.items : []).map(it => ({ league: String((it && it.league) || ''), key: String((it && it.key) || '').slice(0, 300),
-    who: String((it && it.who) || '').slice(0, 60), wide: !!(it && it.wide), acct })).filter(it => okLeague.includes(it.league) && it.key);
+    who: String((it && it.who) || '').slice(0, 60), wide: !!(it && it.wide), card, acct })).filter(it => okLeague.includes(it.league) && it.key);
   if (!items.length) return res.status(400).json({ error: 'no slips to rescan' });
   const label = String(b.label || 'rescan').slice(0, 60);
   const R = NV_RESCAN && !NV_RESCAN.done ? NV_RESCAN : null;
   if (R) {
     const have = new Set(R.items.slice(R.i).map(it => it.league + '|' + it.key));
+    if (R.cur && R.cur.off && items.some(it => it.league === R.cur.league && it.key === R.cur.key)) R.cur.off = false;   // (let go and asked for again while its answer is on the way)
     const more = items.filter(it => !have.has(it.league + '|' + it.key)).slice(0, Math.max(0, NV_RESCAN_MAX - (R.items.length - R.i)));
     R.items.push(...more);
     if (more.length) R.label = R.label === label ? label : R.label + ' + ' + label;
@@ -9399,7 +9429,7 @@ app.post('/api/nba/rescan', (req, res) => {
   NV_RESCAN = { label, items: items.filter(it => { const k = it.league + '|' + it.key; return seen.has(k) ? false : seen.add(k); }).slice(0, NV_RESCAN_MAX),
                 i: 0, ok: 0, fail: 0, why: [], started: Date.now(), done: 0, cur: null, acct };
   console.log(`[rescan] ${label}: ${NV_RESCAN.items.length} slips`);
-  nvRescanNext();
+  nvRescanNext(NV_RESCAN);
   res.json({ rescan: nvRescanState(), added: NV_RESCAN.items.length });
 });
 

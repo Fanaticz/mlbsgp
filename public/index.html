@@ -83,7 +83,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 </head>
 <body>
 <!-- Sport toggle. State is mirrored in the URL as ?sport=<tab> so deep links and refreshes stay on the chosen tab;
-     none opens the NBA correlations. (The MLB pitcher and teammate pages were here until 12-8: removed with their
+     none opens Compare (openTab). (The MLB pitcher and teammate pages were here until 12-8: removed with their
      ~600 MB of data, which every visit downloaded even with the tab hidden. Max, 12-8: "Anything on MLB".) -->
 <div class="sport-bar" id="sportBar">
   <button class="sport-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More tabs" onclick="toggleMenu()">☰<span class="menu-now"></span></button>
@@ -209,9 +209,17 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 try { if(window.top !== window.self && window.top.location.origin === window.location.origin){ window.top.location.replace(window.location.href); } } catch(_){}
 /* the saved app on an iPhone: the bottom tabs clear of the Home bar */
 if(window.navigator.standalone === true) document.documentElement.classList.add('ios-app');
+/* The tab opened when the address names none: Compare (Max, 12-21: "when you open up from bookmark, its taking me to
+   correlation tab instead of compare tab"), or the NBA correlations on a device with no Kalshi passcode, which Compare
+   needs. ?sport=nbacorr counts as naming none: until 12-21 the page wrote it on any address with no tab, so it is in the
+   bookmarks saved then. The NBA correlations tab writes ?sport=nba now, so a refresh stays on it. */
+function openTab(){
+  try { if(localStorage.getItem('nbaScanKalshiKey')) return 'bestscan'; } catch(_){}
+  return 'nbacorr';
+}
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
-  return m ? m[1].toLowerCase() : 'nbacorr';
+  var m = window.location.search.match(/[?&]sport=(nba|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
+  return !m ? openTab() : m[1].toLowerCase() === 'nba' ? 'nbacorr' : m[1].toLowerCase();
 }
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
    page is the screen less 132px, a guess at the bar that left a dead strip under the frame on a phone, where
@@ -447,7 +455,7 @@ function setSport(sport){
      from ping-ponging between sport toggles. An unknown sport drops the param. */
   try {
     var u = new URL(window.location.href);
-    if(sport === 'nbacorr') u.searchParams.set('sport','nbacorr');
+    if(sport === 'nbacorr') u.searchParams.set('sport','nba');
     else if(sport === 'nbaqtr') u.searchParams.set('sport','nbaqtr');
     else if(sport === 'nbatm') u.searchParams.set('sport','nbatm');
     else if(sport === 'nbascan') u.searchParams.set('sport','nbascan');

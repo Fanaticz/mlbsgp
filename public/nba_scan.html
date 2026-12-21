@@ -713,7 +713,12 @@ async function loadGames() {
 // Inside the site's tab frame the Open bets link opens the site's own Open bets tab, not the page in this frame.
 document.getElementById("openbets").onclick = e => { try { if (window.top !== window && typeof window.top.setSport === "function") { e.preventDefault(); window.top.setSport("openbets"); } } catch (_) {} };
 const OPEN = new Set();    // expanded rows, by key
-const BUSY = new Set();    // rows being priced again (their refresh button)
+const BUSY = new Map();    // the row being priced again (its refresh button) -> { free }, which lets it go (letGo)
+let HAND = Promise.resolve();   // done when the server has answered on the last slip asked, let go or not: it prices one at a time
+// A Rescan pressed again while it runs is off at once (Max, 12-21: "when i hit rescan, and then hit it again, turn the
+// rescan off"): the button is Rescan again without waiting for the slip in hand. That slip's price, already asked, still
+// comes in; the next press waits for it (HAND).
+const letGo = () => { for (const [k, m] of [...BUSY]) { BUSY.delete(k); m.off = true; m.free(); } };
 const BFETCH = new Set();  // rows whose four books are being fetched (the opened row's button)
 const BMSG = new Map();    // row -> what its last fetch of the books said, for a few seconds
 // A slow fetch or refresh (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work" and "Fix everywhere"):
@@ -741,10 +746,19 @@ function lateCheck() {
 async function requote(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BUSY.size || !c) return;
-  BUSY.add(key); render();
+  const me = {}, freed = new Promise(ok => { me.free = ok; });
+  BUSY.set(key, me); render();
+  await Promise.race([freed, requoteAsk(key, c, me)]);
+}
+async function requoteAsk(key, c, me) {
+  const mine = () => BUSY.get(key) === me, end = () => { if (mine()) { BUSY.delete(key); render(); } };
   const tab = LEAGUE, wide = wideOf(c), league = c.board || tab;
-  const no = why => { NOTE = `Could not refresh that slip: ${why}.`; setTimeout(() => { NOTE = ""; render(); }, 6000); };
-  let wait = false;
+  const no = why => { if (me.off) return; NOTE = `Could not refresh that slip: ${why}.`; setTimeout(() => { NOTE = ""; render(); }, 6000); };
+  let wait = false, answered;
+  const before = HAND;
+  HAND = new Promise(ok => { answered = ok; });
+  await before;
+  if (!mine() || tab !== LEAGUE) { answered(); return end(); }
   try {
     const r = await fetch("/api/nba/novig-requote", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
                                                       body: JSON.stringify({ league, wide, key: c.key, soon: true }) });
@@ -756,8 +770,8 @@ async function requote(key) {
       S.now = j.now; GOT = Date.now();
     } else if (!r.ok) no(j.error || r.status);
   } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
-  if (wait) return lateWait("rq|" + league + "|" + c.key, why => { BUSY.delete(key); render(); if (why) no(why); });
-  BUSY.delete(key); render();
+  if (wait) return lateWait("rq|" + league + "|" + c.key, why => { answered(); end(); if (why) no(why); });
+  answered(); end();
 }
 // The four books (Max, 12-2: "add all 4 books under all scans ... so that I know I'm taking the highest book").
 // The server keeps every price a pass, a ↻ or a "Fetch all 4 books" gets for a slip, whichever board asked, and
@@ -972,7 +986,7 @@ async function pushDiscord(key) {
 // one slip at a time). Novig's quote on a slip can sit at two prices in turn,
 // about 30 seconds each (11-25: LaPorta 2.17x and 2.89x), so the price a pass
 // caught may not be the one the app shows: this asks again without a whole pass.
-// The ten are fixed when the button is pressed; pressing it again stops after the row in hand.
+// The ten are fixed when the button is pressed; pressing it again stops at once (letGo).
 let TOP = [];              // the head row of each card on screen, best first (render)
 let TOPRUN = null;         // { i, n, stop } while the ten are being priced
 function topBtn() {
@@ -982,7 +996,7 @@ function topBtn() {
   b.textContent = matchMedia("(max-width:760px)").matches ? (TOPRUN ? n : "Rescan 10") : TOPRUN ? "Rescanning " + n : "Rescan top 10";
 }
 async function requoteTop() {
-  if (TOPRUN) { TOPRUN.stop = true; return; }
+  if (TOPRUN) { TOPRUN.stop = true; TOPRUN = null; letGo(); render(); return topBtn(); }
   const keys = TOP.slice(0, 10), tab = LEAGUE;
   if (!keys.length || BUSY.size || PRUN) return;
   const run = TOPRUN = { i: 0, n: keys.length, stop: false };
@@ -990,7 +1004,7 @@ async function requoteTop() {
     topBtn();
     await requote(keys[run.i]);
   }
-  TOPRUN = null; topBtn();
+  if (TOPRUN === run) { TOPRUN = null; topBtn(); }
 }
 let NOTE = "";             // a short message under the status line
 tapTips("#status .bd, #status .ln.cnt");   // (utils/fmt.js: a chip's reason, "failed" included, on a tap, as Compare's)
@@ -1506,7 +1520,7 @@ function phoneActs(t) {
   return inner || a2 || t.msg ? `<div class="acts">${inner ? `<div class="a1 s3 kbetrow betform">${inner}</div>` : ""}${a2}${t.msg ? `<span class="kmsg">${esc(t.msg)}</span>` : ""}</div>` : "";
 }
 // A stale slip's primary action (Max, 12-8: "the primary action becomes 'Rescan first' instead of 'Open on Novig'")
-const rescanFirst = c => `<button type="button" class="kb rsf" data-re="${esc(rk(c))}" title="Priced over ${STALE_MS / 60000} minutes ago: price it again before betting"${BUSY.has(rk(c)) ? " disabled" : ""}>${BUSY.has(rk(c)) ? "Pricing…" : "Rescan first"}</button>`;
+const rescanFirst = c => `<button type="button" class="kb rsf" data-re="${esc(rk(c))}" title="Priced over ${STALE_MS / 60000} minutes ago: price it again before betting">${BUSY.has(rk(c)) ? "Pricing…" : "Rescan first"}</button>`;
 // The row's own price is the link into the book. On a phone the rest of the row is the tap target (Max, 12-8: "The
 // whole slip row is the tap target, not just the chevron"), and the price box is a link there too on Novig and
 // ProphetX, where the link puts the legs on the slip (Max, 12-9: "Make the green box of the odds a link for Novig and
@@ -1551,7 +1565,7 @@ function nslip(c, on, last, lo) {
     }
   }
   // ProphetX's ↻ is every board's since 12-3 (Max: "dont treat any board different than the other"): the slip priced again on its own board
-  const re = `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`;
+  const re = `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}">↻</button>`;
   const ageTxt = agoOf(c);
   const t = { c, primary, ibet, re, dc: dcBtn(c), pm, msg: pm ? kmsgOf(c) : "", inn, room: qk ? left : NaN, book, lo, on, qkd: qk };
   ACTS.set(rk(c), t);
@@ -1782,7 +1796,7 @@ function pcRe(card, slips) {
   if (!keys.length) return "";
   // Compare's Rescan button (Max, 12-4: "Make all the tabs look like the main one", "Main is combined"): "2/5…" in amber while it runs
   return `<button type="button" class="prf${mine ? " on" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
-    ` title="${mine ? "Stop pricing his slips" : GAME_ALL ? "Price every slip of this game again, those the search hides too: today’s leg prices and a new quote for each" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
+    ` title="${mine ? "Press to stop" : GAME_ALL ? "Price every slip of this game again, those the search hides too: today’s leg prices and a new quote for each" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
 // (the Rescan prices the slips the card shows, at −1% or better (Max, 12-9, utils/slipview.js rescanWorth): not its folded
@@ -1791,11 +1805,11 @@ function pcRe(card, slips) {
 const pcChev = (card, slips, every) => (slips && RPCARDS.set(card, every || slips), `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, rescanWorth(slips)) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`);
 let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
 async function requoteCard(card, keys) {
-  if (PRUN) { PRUN.stop = true; return; }
+  if (PRUN) { if (PRUN.card === card) { PRUN.stop = true; PRUN = null; letGo(); render(); } return; }
   if (TOPRUN || BUSY.size || !keys.length) return;
   const run = PRUN = { card, i: 0, n: keys.length, stop: false }, tab = LEAGUE;
   for (; run.i < keys.length && !run.stop && tab === LEAGUE; run.i++) await requote(keys[run.i]);
-  PRUN = null; render();
+  if (PRUN === run) { PRUN = null; render(); }
 }
 // The header when nothing on the card has a price now: say so, not that nothing is above fair.
 // Maxed out (Max, 12-2: "hide maxed out players"): money in on the name and no slip on the card with room
@@ -1902,12 +1916,12 @@ function kslip(c, first, last, lo) {
     `${kbetAlt(c) ? KALT.name + ": " : ""}${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}${tail}</button>`;
   // A slip pressed Bet on that fell under fair keeps a button where Bet was (STAY): press it to price it again.
   const busy = BUSY.has(rk(c)), hold = !can && stayed(c);
-  const primary = hold ? box("stake $", true) + `<button type="button" class="kb stayre" data-re="${esc(rk(c))}" title="No longer above fair. Press to price it again; the Bet button comes back here if it is."${busy ? " disabled" : ""}>` +
+  const primary = hold ? box("stake $", true) + `<button type="button" class="kb stayre" data-re="${esc(rk(c))}" title="No longer above fair. Press to price it again; the Bet button comes back here if it is.">` +
       `${busy ? "Pricing…" : `${pct(c.ev)} · refresh`}</button>` :
     !can ? "" : box(stake > 0 ? "$" + stake.toLocaleString() : "stake $") + bet();
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = allBooks() ? "" : novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
-  const re = `<button type="button" class="re${busy ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${busy ? " disabled" : ""}>↻</button>`;
+  const re = `<button type="button" class="re${busy ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote">↻</button>`;
   const t = { c, primary, ibet: "", re, dc: dcBtn(c), pm: true, msg, inn, room: can ? stake : NaN, book: BKN, lo,
     on: on + kbetOther(c), qkd: can && c.qk > 0 ? kbetFull(c) : 0 };
   ACTS.set(rk(c), t);
@@ -2778,7 +2792,7 @@ function render() {
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}</div>` +
+      `<div class="num"><span class="lab">Age</span>${age(c)}<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}">↻</button>${dcBtn(c)}</div>` +
       betLine(c, group) + kbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
     const isCard = h => NC() || KNBA();
@@ -2832,7 +2846,8 @@ function wire(root) {
       render();
     });
     root.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
-    root.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.re); if (c) stay(c); requote(b.dataset.re); });
+    root.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.re); if (BUSY.has(b.dataset.re)) { letGo(); return render(); }   // pressed again: off (12-21)
+      if (c) stay(c); requote(b.dataset.re); });
     root.querySelectorAll("[data-rp]").forEach(b => b.onclick = e => { e.stopPropagation(); requoteCard(b.dataset.rp, PRUN || !GAME_ALL ? JSON.parse(b.dataset.keys) : gameKeys(b.dataset.rp)); });
     root.querySelectorAll("[data-bf]").forEach(b => b.onclick = e => { e.stopPropagation(); booksFetch(b.dataset.bf); });
     root.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); pkFetch(b.dataset.pk); });

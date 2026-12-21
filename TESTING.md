@@ -243,6 +243,8 @@ node scripts/notes_sync_check.js
 #   kalshi_game_lookup_check: an NBA game-line slip's Kalshi markets found by each leg's line key (scan_books.kalshi_nba_lines).
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 #   rescan_game_check: with a name in the search box, a card's Rescan carries its whole game at −1% EV or better.
+#   rescan_stop_check: a Rescan pressed again while it runs is off at once ("ALL RESCAN STOP CHECKS PASS").
+#   open_tab_check: a bookmark opens on Compare ("ALL OPEN TAB CHECKS PASS").
 #   stay_drop_check: a slip's ↻ that brings it under Min EV takes it (and a card left with nothing) off the board; kept only while its page is open.
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 #   frame_blank_check: a tab's frame whose page never came (a load cut off, an empty answer) is loaded again (index.html frameWatch).
@@ -262,6 +264,8 @@ node scripts/kalshi_adopt_e2e.js
 python3 scripts/kalshi_game_lookup_check.py
 node scripts/rescan_floor_check.js
 node scripts/rescan_game_check.js
+node scripts/rescan_stop_check.js
+node scripts/open_tab_check.js
 node scripts/stay_drop_check.js     # ALL STAY DROP CHECKS PASS
 node scripts/search_below_check.js   # ALL SEARCH BELOW CHECKS PASS
 node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
