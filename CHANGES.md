@@ -1,6 +1,33 @@
 # Changes
 
 
+## 2026-12-21 session (the passcodes kept through a close of the Home Screen app)
+
+Max, 12-21: "I did it and got in. But I closed the app and it's asking for my pw again now", then "And I did pw to
+many times. Reset please".
+
+- The lockout: the server was restarted on Railway (Max asked: "Reset please"); the wrong-passcode count (`NV_GUESS`,
+  `server.js nvCheck`) is kept in memory only, so that cleared it.
+- `public/utils/keep.js` (new), loaded in `index.html`'s head before any tab's frame: the two passcodes (`nbaScanKey`,
+  `nbaScanKalshiKey`) are kept in a cookie of 400 days (`b4keep`, SameSite=Strict, Secure on https) beside
+  localStorage. At the start and each time the app comes back on screen, a passcode missing from localStorage is put
+  back from it. A passcode a tab forgets on purpose (a wrong one: removeItem in its frame, heard as a storage event) is
+  taken out of the cookie, so it is never put back to be tried again; localStorage emptied by the phone sends no such
+  event, so it never empties the cookie. It also asks the browser to keep the site's storage (`navigator.storage.persist`).
+- `nba_scan.html poll`: a 429 (too many wrong passcodes from this connection) no longer forgets the passcodes kept on
+  the phone. It did, so a lockout left the phone asking for both again even with the right ones kept. The scanner's
+  lock now says to try again in 15 minutes and the board comes back by itself; the Kalshi one says so under the board.
+  A passcode is still forgotten on a 403 / 423 (wrong) and when the Kalshi boards are off.
+
+Why the phone forgot them is not known for sure: the pages already kept them in localStorage, and nothing on the
+server forgets them. An iPhone Home Screen app can come back with its localStorage empty; the cookie is the second copy.
+
+**Checked:** `node scripts/passcode_keep_check.js` (new: both back after localStorage is emptied, on a reload and on
+coming back on screen; one a frame forgot stays forgotten; the cookie's 400 days), `node scripts/app_fresh_check.js`,
+`node scripts/frame_blank_check.js`, `node scripts/page_top_check.js`.
+**Not checked:** a real iPhone Home Screen app closed and opened again; the 429 path on `nba_scan.html` (no check
+drives a lockout).
+
 ## 2026-12-21 session (under $25 left is in for max; the $50 never past a cap)
 
 Max, 12-21, a card at "$250 / QK $251 · $1 left": "Let's call this good. $1 lef[t]".

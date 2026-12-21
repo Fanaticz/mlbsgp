@@ -246,6 +246,7 @@ node scripts/notes_sync_check.js
 #   stay_drop_check: a slip's ↻ that brings it under Min EV takes it (and a card left with nothing) off the board; kept only while its page is open.
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 #   frame_blank_check: a tab's frame whose page never came (a load cut off, an empty answer) is loaded again (index.html frameWatch).
+#   passcode_keep_check: both passcodes put back from a 400-day cookie when localStorage comes back empty (utils/keep.js); one a tab forgot is not.
 #   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
 #     box, not just its number); a Kalshi or stale price stays part of the row.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL BETS FIRST DRAW CHECKS PASS" (`scripts/bets_first_draw_check.js`), "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
@@ -268,6 +269,7 @@ node scripts/card_head_ev_check.js   # ALL CARD HEAD EV CHECKS PASS
 node scripts/page_top_check.js
 node scripts/frame_blank_check.js   # ALL FRAME BLANK CHECKS PASS
 node scripts/app_fresh_check.js     # ALL APP FRESH CHECKS PASS (the tab bar page no-store and stamped; an old copy loaded again)
+node scripts/passcode_keep_check.js # ALL PASSCODE KEEP CHECKS PASS (both passcodes kept through a close of the Home Screen app: utils/keep.js)
 node scripts/price_link_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across
