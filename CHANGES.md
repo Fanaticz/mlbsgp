@@ -1,6 +1,31 @@
 # Changes
 
 
+## 2026-12-21 session (My bets drawn at once, off the last pricing kept on the device)
+
+(Max, 12-21, a recording of the app opened on My bets: "Loads really slow". The page was empty under "pricing…" from
+9:59:55 to 10:00:08, 13 seconds, before a bet showed. Bet history, opened after it, came up at once.)
+
+The page drew nothing until the server had priced every open bet again (the accounts read, 37 bets priced). That wait
+is still there; the page no longer sits empty through it.
+
+- `public/open_bets.html obKept`, `obKeep`, `obTake`: the last answer of `/api/nba/open-bets` is kept on the device
+  (`obKept1`, 12 hours, for the passcodes it was read with: `utils/fmt.js posWho`). `load` draws it at once when the
+  page opens, and the new pricing takes its place when it is back. Its own key, not `posKeep`'s: a full store drops
+  this alone, not the cards' account reads.
+- `busy`: the top line says how old the numbers on screen are while a pricing runs, "as of 9:52 AM · pricing…"; then
+  "updated 10:00 AM" as before. The five-minute reprice says the same.
+- A refused passcode drops the kept copy with the passcode. A new device, or another passcode, opens as before.
+- No server change: the pricing itself takes as long as it did.
+
+**Checked:** `node scripts/open_bets_first_draw_check.js` (new; Chromium, the pricing held 4 s: nothing kept, empty as
+before; opened again, the last bet on screen within a second with "as of … · pricing…", then the new one in its place;
+another passcode does not see it; a refused passcode leaves nothing kept), `node scripts/open_bets_live_check.js`,
+`node scripts/bets_first_draw_check.js`.
+
+**Not checked:** on Max's phone, or against the live server. Why the pricing takes 13 seconds on the server was not
+looked at: the first open on a device, and the wait for new numbers, are as slow as before.
+
 ## 2026-12-21 session (the book study: each leg's sportsbook price kept beside our fair)
 
 (Max, 12-21: "Should we use book fair value in the morning weighted with PM?", then "Yes add that record". There
