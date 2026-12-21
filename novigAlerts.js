@@ -173,6 +173,14 @@ function gameLeg(leg, nm, total) {
   total = total || 'Game Total';
   const h = s => (/\b(1H|H1)\b/.test(s) ? ' (1H)' : '');
   const strip = s => s.replace(/\s*\b(1H|H1)\b\s*/g, ' ').trim();
+  // A first half named after the number, "Over 114.5 1H" (a Kalshi 1H total): read as the leg without it, then
+  // said "(1H)" like the rest (Max, 12-20, of "Over 114.5 1H" plain above "Over 114.5 │ IND Pacers Team Total":
+  // "Make consistent").
+  const tail = /^(.+?)\s+(?:1H|H1)$/.exec(String(leg));
+  if (tail) {
+    const g = gameLeg(tail[1], nm, total);
+    return g && !/\(1H\)$/.test(g[1]) ? [g[0], `${g[1]} (1H)`] : g;
+  }
   let m = /^(.+?) team total (?:(?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/i.exec(leg);
   if (m) return [`${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
   if ((m = /^((?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `${total}${h(leg)}`];

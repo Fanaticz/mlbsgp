@@ -323,7 +323,8 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const miaMem = { player: 'MIA @ MEM', team: 'NBA', event: '26DEC16MIAMEM', label: 'MIA +1.5 1H · Over 118.5 1H',
     legs: [{ id: 'KXNBA1HSPREAD-26DEC16MIAMEM-MEM2', yes: false }, { id: 'KXNBA1HTOTAL-26DEC16MIAMEM-118', yes: true }] };
   assert.deepStrictEqual(kw(miaMem), [['+1.5', 'MIA Heat Spread (1H)', ['No', 'MEM Grizzlies win by over 1.5 points in 1H']],
-                                      ['', 'Over 118.5 1H']]);   // only the spread has the line (Max, 12-20)
+                                      ['Over 118.5', 'Game Total (1H)']]);   // only the spread has the line (Max, 12-20);
+  // a first half named after the number is in the slip's shape like the rest (Max, 12-20: "Make consistent")
   // a side the words don't agree with the row's own Yes / No: no line, rather than a wrong one
   assert.deepStrictEqual(kw(Object.assign({}, miaMem, { legs: [{ id: 'a', yes: true }, { id: 'b', yes: true }] }))[0], ['+1.5', 'MIA Heat Spread (1H)']);
   assert.deepStrictEqual(A.kalshiWords(['Under 5.5', 'Jalen Duren Rebounds'], { yes: false }), ['No', 'Jalen Duren: 6+ rebounds']);

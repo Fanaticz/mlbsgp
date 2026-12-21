@@ -1,6 +1,17 @@
 # Changes
 
 
+## 2026-12-21 session (a first-half total in the Discord slip picture's shape)
+
+(Max, 12-20, a Kalshi slip picture with "Over 114.5 1H" plain above "**Over 114.5** │ IND Pacers Team Total":
+"Make consistent".) A leg worded with its first half after the number ("Over 114.5 1H", Kalshi's NBA 1H total) matched
+none of `novigAlerts.js gameLeg`'s patterns, so `slipPairs` left it as its raw words with no number or bar. `gameLeg`
+now reads such a leg without the trailing "1H" / "H1" and adds "(1H)" like the rest: "**Over 114.5** │ Game Total
+(1H)". Every book's picture and text go through it; nothing priced changes.
+
+Checked: `node scripts/novig_alerts_check.js` (its Kalshi 1H total now expects `['Over 118.5', 'Game Total (1H)']`),
+`node scripts/discord_push_price_check.js`; the IND @ LAC slip drawn with `slip_image.py`. Not checked: a live alert.
+
 ## 2026-12-21 session (the second Kalshi account's open bets in the leg cap, the game cap and the game meter)
 
 (Max, 12-21: "Bring in p2 bets. I think they do." They did not: a Bet with the Wife button on was kept in no ledger,
