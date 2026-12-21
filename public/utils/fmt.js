@@ -466,6 +466,17 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // it instead. The QK $ itself is not one (nearest, so up to $25 past it).
 const bet50 = (n, cap) => { let r = Math.round(n / 50) * 50; if (cap >= 0 && r > cap) r = Math.floor(cap / 50) * 50;
   return r > 0 ? r : Math.max(0, Math.round(n)); };
+// A typed stake is bet as typed, past any cap (Max, 12-21: "i dont want a cap at all"), but for one that looks like a
+// slip of the finger: "a cap if i clearly added another 0. like a $100 rec and i bet $1000, $50 and i bet $500". Ten
+// times the slip's QK $ or more (a QK $ under $50 counts as $50) is asked once more before it is bet: zeroAsk says so,
+// and the same stake pressed again goes through (ZERO_OK, by slip).
+const ZERO_OK = new Map();
+const extraZero = (typed, rec) => typed > 0 && typed >= 10 * Math.max(50, Number(rec) || 0);
+function zeroAsk(key, typed, rec) {
+  if (!extraZero(typed, rec) || ZERO_OK.get(key) === typed) { ZERO_OK.delete(key); return ""; }
+  ZERO_OK.set(key, typed);
+  return `$${Math.round(typed).toLocaleString()} is ${Math.floor(typed / Math.max(1, rec))}\u00d7 this slip\u2019s QK $${Math.round(rec).toLocaleString()}: an extra 0? Nothing was bought. Press Bet again to bet $${Math.round(typed).toLocaleString()}.`;
+}
 // Under $25 left on a slip with money already on it is all in (Max, 12-21, a card at "$250 / QK $251 · $1 left": "Let's
 // call this good"): the card says "In for max", and its Bet has nothing to add (a typed stake still bets). Half of the
 // Bet's $50 step, so the button and the card agree. A slip with nothing on it bets its QK $ however small.

@@ -305,7 +305,8 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
   say what a thing does and why; quote Max where his words are the reason.
 - Units: $250 everywhere (the owner's is `OWNER_UNIT`, 250), quarter Kelly. A slip's stake on a page is held to two units
   on any one leg and four on its game, over the login's open bets on every book (Max, 12-20: "Do $500 per leg. And $1,000
-  per game"; `utils/fmt.js capRoom`); a typed stake is bet as typed. Server-side `wager` and the NHL line
+  per game"; `utils/fmt.js capRoom`); a typed stake is bet as typed, past any cap (Max, 12-21: "i dont want a cap at all"),
+  but one ten times the slip's QK $ or more is asked once more ("a cap if i clearly added another 0"; `utils/fmt.js zeroAsk`). Server-side `wager` and the NHL line
   caps stay at $250 a unit; the pages scale them.
 - No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
   If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.

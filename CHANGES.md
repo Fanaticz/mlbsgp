@@ -1,6 +1,24 @@
 # Changes
 
 
+## 2026-12-21 session (a typed stake: no cap, but an extra 0 is asked once more)
+
+I asked Max whether a typed stake should be held to the leg cap and the game cap. (Max, 12-21: "i dont want a cap at
+all. i guess a cap if i clearly added another 0. like a $100 rec and i bet $1000, $50 and i bet $500".) So a typed
+stake is still bet as typed, past any cap. One that is ten times the slip's QK $ or more is not bet on the first press.
+
+- `public/utils/fmt.js extraZero`, `zeroAsk` (new): ten times the QK $ or more (a QK $ under $50 counts as $50, so
+  $100 on an $8 slip is no slip of the finger). The slip says "$1,000 is 10× this slip's QK $100: an extra 0? Nothing
+  was bought. Press Bet again to bet $1,000." The same stake pressed again arms the button and bets as before.
+- `public/nba_scan.html kalshiBet` (the Kalshi and Polymarket tabs' Bet) and `public/best.html bet` (Compare's) ask it.
+  The Novig and ProphetX forms only note a bet made on the book, so they do not ask.
+
+**Checked:** `node scripts/leg_cap_check.js` (new part 6), `kalshi_wife_header_check`, `fetch_pm_check`,
+`bet_refused_check`, `compare_speed_check`, `kalshi_tab_speed_check`, `poly_adopt_e2e`, `kalshi_adopt_e2e`: all PASS.
+By hand in Chromium on the Kalshi tab: $5,000 typed on a $471 slip was asked and nothing sent; pressed again it armed,
+then sent one Bet; $600 typed was sent with no question.
+
+**Not checked:** Compare's Bet in a browser (its line is the same call, held by the cap check's read of the page).
 ## 2026-12-21 session (a first quarter's leg on the Discord picture)
 
 (Max, 12-21, a picture of a Knicks @ Cavaliers slip, "Over 56.5 1Q" plain above "**Over 113.5** │ Game Total (1H)":

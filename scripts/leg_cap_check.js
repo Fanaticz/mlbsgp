@@ -49,7 +49,7 @@ const store = {};
 const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, document: { addEventListener() {}, querySelector() { return null; } },
   navigator: {}, location: {}, console, Date, Math, JSON, Map, Set, WeakMap, Number, String, Array, Object, Intl, setTimeout, clearTimeout, fetch: () => {} };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, capLeft, moneyText, gameBets, gameOff, bust: () => { LEGSON = null; } };', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, GAME_CAP_U, gameOn, gameRoom, capRoom, capSub, capLeft, moneyText, gameBets, gameOff, extraZero, zeroAsk, bust: () => { LEGSON = null; } };', ctx);
 const T = ctx.T;
 console.log('2. the pages: the same keys, and a slip\'s room');
 ok(T.LEG_CAP_U === 2 && T.GAME_CAP_U === 4, 'two units a leg ($500), four a game ($1,000)');
@@ -151,5 +151,14 @@ console.log('5. a Kalshi bet sold before its game');
   KP.at = 0; KP.list = [];
 }
 ok(/!\(Number\(b\.at\) > now - OWN_BET_MS\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the pages count the device\'s own note of a bet for 15 minutes, then the server\'s count alone');
+// --- a typed stake: no cap, but for an extra 0 (Max, 12-21: "a cap if i clearly added another 0. like a $100 rec and i bet $1000, $50 and i bet $500")
+console.log('6. a typed stake ten times the QK $ is asked once more');
+ok(T.extraZero(1000, 100) && T.extraZero(500, 50) && !T.extraZero(900, 100) && !T.extraZero(250, 100), '$1,000 on a $100 slip and $500 on a $50 one, not $900 or $250');
+ok(!T.extraZero(100, 8) && T.extraZero(500, 8), 'a QK $ under $50 counts as $50: $100 on an $8 slip is no slip of the finger');
+{ const a = T.zeroAsk('s1', 1000, 100), b = T.zeroAsk('s1', 1000, 100), c = T.zeroAsk('s1', 1000, 100);
+  ok(/\$1,000 is 10\u00d7 this slip\u2019s QK \$100/.test(a) && /Nothing was bought/.test(a) && b === '' && /10\u00d7/.test(c), 'said once, the same stake pressed again goes through, a later one is asked again', [a, b, c]);
+  T.zeroAsk('s2', 1000, 100); ok(T.zeroAsk('s2', 2000, 100) !== '', 'another number typed is asked for itself');
+  ok(T.zeroAsk('s3', 300, 100) === '', 'three times the QK $: bet as typed, no question'); }
+ok(/zeroAsk\(id, typed, kbetFull\(c\)\)/.test(scan) && /zeroAsk\(k, Number\(STK\.get\(k\)\), sizeOf\(c\)\)/.test(best), 'the book tabs\' Bet and Compare\'s both ask');
 console.log(bad ? `\n${bad} FAILED` : '\nLEG CAP CHECKS PASS');
 process.exit(bad ? 1 : 0);

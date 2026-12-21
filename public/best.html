@@ -1369,6 +1369,8 @@ async function bet(k) {
   // (no room and nothing typed: said at the first press, not after a "Confirm $0")
   if (!(stakeOf(c, k) >= 1)) { ARM = null; const cap = capRoom(c, spOf(c), UNIT);
     MSG.set(k, `${cap.room < 1 ? `This ${cap.why} is full.` : `The QK $ is already on ${c.player || "this player"}.`} To add more, type a stake in the box.`); render(); return; }
+  // a typed stake ten times the slip's QK $: asked once more (Max, 12-21: "a cap if i clearly added another 0"; utils/fmt.js zeroAsk)
+  if (STK.get(k) > 0 && !(ARM && ARM.k === k)) { const z = zeroAsk(k, Number(STK.get(k)), sizeOf(c)); if (z) { MSG.set(k, z); render(); return; } }
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
   if (Date.now() - ARM.at < 350) return;
   ARM = null;

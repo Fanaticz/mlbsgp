@@ -1975,6 +1975,8 @@ async function kalshiBet(b) {
   const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
   if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }
+  // a typed stake ten times the slip's QK $: asked once more (Max, 12-21: "a cap if i clearly added another 0"; utils/fmt.js zeroAsk)
+  if (typed > 0 && !(KARM && KARM.key === karmKey(b))) { const z = zeroAsk(id, typed, kbetFull(c)); if (z) { KMSG.set(id, z); KMSGAT.set(id, serverNow()); render(); return; } }
   // the first press arms, the second buys (above)
   const since = KARM && KARM.key === karmKey(b) ? Date.now() - KARM.at : -1;
   if (since >= 0 && since < 350) return;                  // a double tap: still armed, nothing bought
