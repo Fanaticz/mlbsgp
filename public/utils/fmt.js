@@ -500,7 +500,7 @@ function unitAsk(fn) {
 // ledger, read with the notes: server.js nvLegsOn), and this device's own bets of the last minutes before the server
 // has them. A leg is a player's stat and side, whatever the line (28+ and 29+ attempts are one bet); a game's leg is its
 // line key, else its words. A game is its sport and any team the slip and a bet share. A typed stake is still bet as typed.
-const LEG_CAP_U = 2, GAME_CAP_U = 4, LEGSON_LS = "nbaScanLegsOn";
+const LEG_CAP_U = 2, GAME_CAP_U = 4, LEGSON_LS = "nbaScanLegsOn", OWN_BET_MS = 15 * 60e3;
 let LEGSON = null;   // { at, m: key -> dollars, games, own, canon }, worked out at most every 2 seconds
 function legsOnKeep(j) {
   if (!j || !j.legs || typeof j.legs !== "object") return false;
@@ -542,10 +542,12 @@ function legsOnMap() {
   if (LEGSON && LEGSON.raw === raw && now - LEGSON.made < 60000 && now >= LEGSON.made) { LEGSON.at = now; return LEGSON; }
   try { const [a, b] = raw.split("\u0001"); kept = JSON.parse(a || "{}") || {}; mine = JSON.parse(b || "[]") || []; } catch (_) {}
   const canon = kept.canon && typeof kept.canon === "object" ? kept.canon : {}, m = new Map(Object.entries(kept.legs && typeof kept.legs === "object" ? kept.legs : {}));
-  // this device's own bets: the server has them within seconds, so the larger of the two counts, never their sum
+  // this device's own bets: the server has them within seconds, so the larger of the two counts, never their sum.
+  // Only those of the last 15 minutes (12-21): after that the server's count is the word, which lets go of a Kalshi bet
+  // cashed out (Max: "i cashed out on one of his"; server.js nvKHeldShare). The device's note of it would hold the cap full.
   const own = new Map(), ownGames = [];
   for (const b of Array.isArray(mine) ? mine : []) {
-    if (!b || b.flag || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
+    if (!b || b.flag || !(Number(b.at) > now - OWN_BET_MS) || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
     for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean))) own.set(k, (own.get(k) || 0) + Number(b.stake));
     const lg = capSport(b.board || b.row.board), t = capTeams(Object.assign({}, b.row, { player: b.player || b.row.player, team: b.team || b.row.team }));
     if (lg && t.length) ownGames.push({ lg, t, usd: Number(b.stake) });

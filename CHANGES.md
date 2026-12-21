@@ -1,6 +1,31 @@
 # Changes
 
 
+## 2026-12-21 session (a Kalshi bet cashed out comes out of the caps)
+
+Max had three Keaton Wagler Unders on Kalshi, $600 in all, and the leg cap looked passed. (Max, 12-21: "i cashed out on
+one of his".) The ledger keeps a Kalshi bet open until its game, so a bet sold early went on counting in the leg cap,
+the game cap and the game's list of bets. My bets already drops it, off the account's list of positions.
+
+- `server.js nvKHeldShare` (new): what is still held of each kept Kalshi bet, off the account's last list of positions
+  (`nvKposOf`). A combo not on the list counts nothing. One sold in part counts the share held: contracts held over
+  contracts bought, every kept bet on the combo together. Only a list read with no error, and only bets five minutes
+  older than it, as My bets' own rule; a combo bought again since the list is not judged. Other books' bets and the
+  second account's (`p2_open.json`) are never judged by it.
+- `server.js nvLegsOn(games, fair, share)`: takes that share; `nvLedgerNotesOut` passes it.
+- `public/utils/fmt.js legsOnMap`: the device's own note of a bet counts for 15 minutes (`OWN_BET_MS`), then the
+  server's count alone. Before, the phone that made the bet would have held the cap full after the cash-out.
+- The other question, why the caps were passed at all: replayed in Chromium off the three slips at their QK. The Bet
+  button offered $500 on the first, then nothing ("bet a typed stake"). So the $250, $250 and $100 were typed, and a
+  typed stake is bet as typed. The same for Brook Lopez's four bets later. Nothing changed there.
+
+**Checked:** `node scripts/leg_cap_check.js` (new part 5: sold whole, half sold, a failed list, a bet inside the five
+minutes, bought again, another book's bet), `notes_sync_check`, `kalshi_wife_header_check`, `kalshi_wife_check`,
+`bets_first_draw_check`, `flag_carry_check`, `game_card_check`, `card_head_ev_check`, `kalshi_tab_speed_check`,
+`compare_speed_check`: all PASS.
+
+**Not checked:** Max's real account (the notes route needs his passcode): that his sold Wagler bet is off the list
+Kalshi returns. A bet sold on the second account still counts until its game. A Polymarket bet sold early still counts.
 ## 2026-12-21 session (a new logo for the app)
 
 (Max, 12-21, with a picture of a golfer, hand up, "BIG DOG": "can you make me a logo for my app. i have it as a bookmark

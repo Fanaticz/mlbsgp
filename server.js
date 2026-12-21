@@ -5349,11 +5349,39 @@ function nvBetTeams(b) {
 const NV_BET_BOOK = { kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX', novig: 'Novig' };
 // a ledger bet's id on My bets (nvPosFair's key)
 const nvBetFairId = b => (b.via === 'export' ? 'x:' + b.xid : b.book === 'kalshi' && b.ticker ? 'k:' + b.ticker : b.book === 'polymarket' && b.ticker ? 'p:' + b.ticker : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id);
-function nvLegsOn(games, fair) {
+// A Kalshi bet cashed out (Max, 12-21, of three Keaton Wagler Unders still counted: "i cashed out on one of his"): the
+// ledger keeps it open until its game, so the caps went on counting money no longer on the leg. The account's last list
+// of positions says what is held: a bet whose combo is not on it counts nothing, one sold in part counts the share
+// still held (contracts held over contracts bought, every kept bet on the combo together). Only a list read with no
+// error, and only bets five minutes older than it, as My bets drops them (nvOpenBets): a buy may not show at once.
+// Returns bet -> the share of its stake still on (1: all of it, or not known).
+function nvKHeldShare() {
+  const lb = nvLb(), acct = nvLbAcct(lb), P = acct ? nvKposOf(acct) : null, one = () => 1;
+  if (!P || !(P.at > 0) || P.error || !Array.isArray(P.list)) return one;
+  const held = new Map(), sums = new Map(), now = Date.now();
+  for (const h of P.list) if (h && h.ticker && h.contracts > 0) held.set(h.ticker, (held.get(h.ticker) || 0) + Number(h.contracts));
+  const mine = b => b && b.book === 'kalshi' && b.ticker && String(b.ticker).startsWith('KXMVE') && b.via !== 'history' && Number(b.contracts) > 0 && nvBetOpen(b, now);
+  for (const b of Object.values(lb.ledger)) {
+    if (!mine(b)) continue;
+    const g = sums.get(b.ticker) || { n: 0, late: false };
+    g.n += Number(b.contracts); if (!(Number(b.at) < P.at - 5 * 60 * 1000)) g.late = true;   // (bought since the list, or just before: not judged)
+    sums.set(b.ticker, g);
+  }
+  return b => { const g = mine(b) && sums.get(b.ticker);
+    if (!g || g.late) return 1;
+    const sh = (held.get(b.ticker) || 0) / g.n;
+    return sh >= 0.98 ? 1 : sh <= 0.02 ? 0 : sh; };
+}
+function nvLegsOn(games, fair, share) {
   const now = Date.now(), out = {}, by = new Map();
   // (the owner's: the second account's open bets with his own)
-  for (const b of Object.values(nvLb().ledger).concat(nvLb().owner ? nvP2Open(now).map(b => (b ? Object.assign({ book: 'kalshi' }, b) : b)) : [])) {
-    if (!b || b.flag || !(Number(b.stake) > 0) || !nvBetOpen(b, now)) continue;
+  const p2 = nvLb().owner ? nvP2Open(now).filter(Boolean).map(b => Object.assign({ book: 'kalshi' }, b)) : [], isP2 = new Set(p2);
+  for (const b0 of Object.values(nvLb().ledger).concat(p2)) {
+    if (!b0 || b0.flag || !(Number(b0.stake) > 0) || !nvBetOpen(b0, now)) continue;
+    // (what is still held of a Kalshi bet: nvKHeldShare; her account's bets are not on his list, so never judged by it)
+    const sh = share && !isP2.has(b0) ? share(b0) : 1;
+    if (!(sh > 0)) continue;
+    const b = sh < 1 ? Object.assign({}, b0, { stake: Math.round(Number(b0.stake) * sh * 100) / 100 }) : b0;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
     for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
     const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = nvBetTeams(b).sort();
@@ -5387,7 +5415,7 @@ function nvLedgerNotesOut() {
   const gone = new Set();
   for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
   const games = [];
-  return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow()), games, canon: BOX.CANON };
+  return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow(), nvKHeldShare()), games, canon: BOX.CANON };
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
 function nvLedgerNote(b) {

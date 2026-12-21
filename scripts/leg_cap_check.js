@@ -13,8 +13,9 @@ const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 const BOX = require(path.join(root, 'boxScores.js'));
 const LB = { ledger: {} };
-const S = new Function('BOX', 'nvLb', 'nvGameName', cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') +
-  cut('const nvLegOnText', 'const nvAmerOf') + '; return { nvLegOnKeys, nvLegsOn, nvNorm };')(BOX, () => LB, (board, row) => (/ @ /.test(row.game || '') ? row.game : / @ /.test(row.player || '') ? row.player : /^\d\d[A-Z]{3}\d\d[A-Z]{6}$/.test(row.event || '') ? row.event.slice(7, 10) + ' @ ' + row.event.slice(10) : ''));
+const KP = { at: 0, list: [], error: null };   // the account's last list of Kalshi positions (server.js nvKposOf)
+const S = new Function('BOX', 'nvLb', 'nvGameName', 'nvLbAcct', 'nvKposOf', cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') +
+  cut('const nvLegOnText', 'const nvAmerOf') + '; return { nvLegOnKeys, nvLegsOn, nvNorm, nvKHeldShare };')(BOX, () => LB, (board, row) => (/ @ /.test(row.game || '') ? row.game : / @ /.test(row.player || '') ? row.player : /^\d\d[A-Z]{3}\d\d[A-Z]{6}$/.test(row.event || '') ? row.event.slice(7, 10) + ' @ ' + row.event.slice(10) : ''), () => ({ owner: true }), () => KP);
 
 const now = Date.now(), H = 3600e3;
 const QB = 'Anthony Richardson Sr.';
@@ -117,7 +118,29 @@ ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head
 ok(/const roomOf = [^\n]*capRoom\(c, spOf\(c\), UNIT\)\.room/.test(best), 'Compare (roomOf)');
 ok(/capSub\(cap, room\)/.test(scan) && /capSub\(cap, room\)/.test(best), 'the cap said under the stake on both');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
-ok(/legs: nvLegsOn\(games, nvPosFairNow\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
+ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
 
+// --- a Kalshi bet cashed out (Max, 12-21: "i cashed out on one of his"): out of the caps once the account's list says so
+console.log('5. a Kalshi bet sold before its game');
+{
+  const W = 'Keaton Wagler', mk = (t, stake, n, legs, at) => ({ via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', team: 'LAC', game: '26DEC21DENLAC', player: W, ticker: t, stake, contracts: n, at, starts: now + 3 * H, legs });
+  const P = l => ({ stat: 'pts', line: l, side: 'under' }), A = { stat: 'ast', line: 3.5, side: 'under' }, T = { stat: 'tpm', line: 2.5, side: 'under' };
+  LB.ledger = { w1: mk('KXMVE-A', 250, 640, [P(14.5), A], now - H), w2: mk('KXMVE-B', 250, 880, [P(9.5), T], now - H), w3: mk('KXMVE-C', 100, 460, [P(9.5), A], now - H) };
+  const run = () => { const g = []; return { on: S.nvLegsOn(g, null, S.nvKHeldShare()), g }; };
+  let r = run();
+  ok(r.on['keatonwagler|pts|under'] === 600 && r.g[0].usd === 600, 'no list of positions read: every bet counts, $600', r.on);
+  KP.at = now; KP.list = [{ ticker: 'KXMVE-A', contracts: 640 }, { ticker: 'KXMVE-C', contracts: 230 }];
+  r = run();
+  ok(r.on['keatonwagler|pts|under'] === 300 && r.on['keatonwagler|ast|under'] === 300 && !r.on['keatonwagler|tpm|under'], 'one sold whole, one half sold: $250 + $50 on his points Under, nothing on the threes', r.on);
+  ok(r.g[0].usd === 300 && r.g[0].bets.length === 2 && r.g[0].bets.some(b => b.usd === 50), 'the game\'s dollars and its list of bets the same: $300, two bets', r.g[0]);
+  KP.error = 'no answer'; ok(run().on['keatonwagler|pts|under'] === 600, 'a list that failed to read lets nothing go');
+  KP.error = null; LB.ledger.w2.at = now - 60e3; ok(run().on['keatonwagler|pts|under'] === 550, 'a bet made in the list\'s last five minutes is not judged by it', run().on);
+  LB.ledger.w2.at = now - H; LB.ledger.w4 = mk('KXMVE-B', 100, 350, [P(9.5), T], now + 1000);
+  ok(run().on['keatonwagler|tpm|under'] === 350, 'bought again since the list: the combo is not judged, both bets count', run().on);
+  delete LB.ledger.w4; LB.ledger.n1 = { via: 'export', book: 'novig', board: 'nba', lg: 'nba', team: 'LAC', player: W, stake: 40, at: now - H, starts: now + 3 * H, legs: [P(9.5)] };
+  ok(run().on['keatonwagler|pts|under'] === 340, 'another book\'s bet is never judged by Kalshi\'s list', run().on);
+  KP.at = 0; KP.list = [];
+}
+ok(/!\(Number\(b\.at\) > now - OWN_BET_MS\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the pages count the device\'s own note of a bet for 15 minutes, then the server\'s count alone');
 console.log(bad ? `\n${bad} FAILED` : '\nLEG CAP CHECKS PASS');
 process.exit(bad ? 1 : 0);
