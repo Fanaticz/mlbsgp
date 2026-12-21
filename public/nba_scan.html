@@ -1221,6 +1221,17 @@ const gameOffs = (head, every) => gameOff(head, head.board || LEAGUE, every, (b,
   .filter(b => !every.some(c => held(c).some(h => Math.abs(h.cost - b.usd) < 0.02 && String(h.bk || "Kalshi").toLowerCase() === String(b.bk).toLowerCase()) ||
     (KMINE.get(rk(c)) || []).some(l => Math.abs(l[0] - b.usd) < 0.02 && String(l[2]).toLowerCase() === String(b.bk).toLowerCase())))
   .map(b => [{ label: b.l, p: b.p }, Number(b.usd), Number(b.x) || 0, b.bk || ""]);
+// Their dollars, for the game card's header and its room (Max, 12-21: "Header should include those dollars. It helps me
+// keep track of my bets"): less any a side's own count already has (a note or a tracker's bet on the side's name, the
+// same dollars).
+function gameExtra(head, every) {
+  if (!gameCard(head)) return 0;
+  const offs = gameOffs(head, every);
+  if (!offs.length) return 0;
+  const names = [...new Set(every.map(c => plain(c.player || "")))].filter(x => x.length >= 5), of = b => names.some(n => plain(b.player).includes(n));
+  const had = liveBets().filter(b => b.stake > 0 && COUNTED(b) && of(b)).map(b => Number(b.stake)).concat(FBETS.filter(of).map(b => Number(b.stake)));
+  return offs.reduce((t, e) => { const i = had.findIndex(v => Math.abs(v - e[1]) < 0.02); if (i >= 0) { had.splice(i, 1); return t; } return t + e[1]; }, 0);
+}
 function offLine(off, who) {
   if (!off.length) return "";
   // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
@@ -1388,6 +1399,8 @@ function ncard(head, slips, card, below, grp) {
       cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo));
   }
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
+  const more = gameExtra(G.head, gEvery);   // the game's bets no slip of the card is: in the header too
+  if (more > 0) { k.on += more; k.togo = Math.max(0, k.togo - Math.round(more)); }
   const over = cap > 0 && k.on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
   const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: a small green check, utils/fmt.js moneyText)
@@ -1838,6 +1851,8 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   }
   const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
   const m = kcardMoney(G.head, G.slips, gEvery, first);
+  const more = gameExtra(G.head, gEvery);   // the game's bets no slip of the card is: in the header too
+  if (more > 0) { m.on += more; m.togo = Math.max(0, m.togo - Math.round(more)); }
   const on = m.on, cap = m.cap;
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)

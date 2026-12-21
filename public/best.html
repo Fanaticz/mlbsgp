@@ -682,6 +682,8 @@ WIDE = wideRead();
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
+// a game's bet (the server's list) is a slip by its words
+const GSAME = (b, c) => !!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player);
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
@@ -703,8 +705,17 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
       k.on += kp.on; k.lines = k.lines.concat(kp.lines);
       cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.round(sizeOf(first) - kp.on) : 0;
     }
-    flag = !(k.on > 0) && cardFlagged(myBets(), every || cs);
-    t = moneyText(k.on, cap, k.on > 0 ? togo : 0, { flag });
+    // and the game's bets no slip of the card is, listed under it (gameOff below): in the header's dollars too, and off its
+    // room (Max, 12-21: "Header should include those dollars. It helps me keep track of my bets"). Not one a side's own
+    // count already has (the same dollars on the same book).
+    const gh0 = (every || cs).find(c => rowGame(c) && rowGame(c) === n), had = k.lines.filter(l => l[0] > 0).map(l => [l[0], String(l[2]).toLowerCase()]);
+    let more = 0;
+    if (gh0) for (const b of gameOff(gh0, spOf(gh0), every || cs, GSAME)) { const i = had.findIndex(h => Math.abs(h[0] - b.usd) < 0.02 && h[1] === String(b.bk).toLowerCase());
+      if (i >= 0) had.splice(i, 1); else more += Number(b.usd); }
+    const on = k.on + more;
+    flag = !(on > 0) && cardFlagged(myBets(), every || cs);
+    t = moneyText(on, cap, on > 0 ? Math.max(0, togo - Math.round(more)) : 0, { flag });
+    k = { on, lines: k.lines };
   } else {
     k = onName(n);
     const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
@@ -723,7 +734,7 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   // combo isn't priced this pass"). Its sides' own lines above are those same bets, so the list takes their place.
   const gh = !L && (every || cs).find(c => rowGame(c) && rowGame(c) === n);
   if (gh && (force || !isShut(n))) { off.length = 0;
-    for (const b of gameOff(gh, spOf(gh), every || cs, (b, c) => !!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player)))
+    for (const b of gameOff(gh, spOf(gh), every || cs, GSAME))
       // (not one a slip already holds by the page's own match: the same dollars on the same book)
       if (!hits.some(l => Math.abs(l[0] - b.usd) < 0.02 && String(l[2]).toLowerCase() === String(b.bk).toLowerCase())) off.push([Number(b.usd), Number(b.x) || 0, b.bk || "", b.l, null, b.p || null]); }
   OFFBETS.set(n, force ? [] : off.sort((a, b) => b[0] - a[0]).slice(0, OFF_MAX));

@@ -1,6 +1,27 @@
 # Changes
 
 
+## 2026-12-21 session (a game card's header counts the game's bets listed under it)
+
+(Max, 12-21, after the game's bets were listed under its card and its header still said "No bets": "Header should
+include those dollars. It helps me keep track of my bets on that player")
+
+- A game's card header now adds the dollars of the bets listed under it (the game's own lines that no slip of the card
+  is) to what is in, and takes them off the room left: "$450 / QK $393", not "No bets". The four book tabs
+  (`nba_scan.html gameExtra`, in `ncard` and `kcard`) and Compare (`best.html moneyLine`, `GSAME`).
+- A bet a side's own count already had (a note or a tracker's bet on the side's name, a holding on a slip: the same
+  dollars, on Compare the same book too) is not counted twice.
+- A player's card already counted every bet on his name. Each slip's own stake is not changed: the leg cap and the game
+  cap still hold it.
+
+**Checked:** `node scripts/game_card_check.js` (Chromium: $20 on a slip and a $30 bet on no slip, the header "$50" on
+the Kalshi tab and on Compare, the bet listed once), `leg_cap_check`, `novig_bet_slip_check`, `kalshi_file_bet_check`,
+`compare_file_bet_check`, `pair_card_check`, `swap_bets_check`, `kalshi_wife_header_check`, `card_head_ev_check`,
+`feed_view_check`, `kalshi_tab_speed_check`, `compare_speed_check`: all PASS.
+
+**Not checked:** Max's live board and ledger. The header's room can now be smaller than a slip's own stake box, which
+is still its side's QK $ less what is on that side (and the caps). Two bets of the same dollars on one game, one
+already counted and one not, would be told apart only by book on Compare and not at all on the book tabs.
 ## 2026-12-21 session (the game ring off every page; a game's bets listed under its card)
 
 (Max, 12-21: "Remove game total circle and that stuff. I don't like it. Add a play that isn't priced but for that
