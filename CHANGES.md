@@ -1,6 +1,36 @@
 # Changes
 
 
+## 2026-12-21 session (the book study: each leg's sportsbook price kept beside our fair)
+
+(Max, 12-21: "Should we use book fair value in the morning weighted with PM?", then "Yes add that record". There
+was nothing to answer it with: about 18 of 4,081 bets kept the books' price, none NBA. The app shows the books'
+prices and kept none.)
+
+- `server.js nvBookStudy`, `nvBookStudyRows`: every 5 minutes (`BOOK_STUDY_TICK_S`) each distinct leg on the boards with
+  a sportsbook price on its own line (`nvLegNote`: Pikkit's read, the one shown under the leg) is kept: the leg's own
+  side at the app's newest fair, the exchanges that priced it and the dollars behind them, the books' average no-vig
+  price, how many books, each book's, the read's age. A row at most every `BOOK_STUDY_STEP_S` (1800; 5 minutes in the
+  last hour), only where the fair or the books' price moved 0.002 or more, only in the 24 hours before the start
+  (`BOOK_STUDY_AHEAD_H`). Not before the first leg refresh after a restart. A leg's last row before the start is its close.
+- `scanDb.js`: the `book_study` table, `bookStudy`, `flushBookStudy`, `bookStudyPrune` (`BOOK_STUDY_DAYS`, 30),
+  `bookStudyStats`: every row of a started game against its leg's close, by sport, hours ahead (0-1h, 1-3h, 3-8h, 8h+)
+  and how many exchanges priced the leg: the mean miss of the close by our fair, by the books and by the two halved,
+  and the share of the gap to the books that our fair went on to close (`slope`).
+- `GET /api/book-study?days=14` reads that (the passcodes or the read key, as `/api/calibration`).
+- Nothing prices off it and no page shows it. `BOOK_STUDY=0` turns it off; `BOOK_PRICES=0` does too; no database, nothing kept.
+- It only sees legs Pikkit's read-ahead has read: players and games on a slip at 0% EV or better, a read up to
+  6 hours old (its age is kept on the row).
+
+**Checked:** `node scripts/book_study_check.js` with `BOOK_PG` on a local Postgres (a row kept once with the live
+fair, each book's price and the average, an Under at the Under's prices, both exchanges and their dollars; none for a
+leg with no book, the books on another line alone, or a game a day off; the same numbers twice: one row; the route's
+groups against a made-up close; `BOOK_STUDY=0`; the prune) and without it (nothing kept, nothing said);
+`depth_study_check` (with `DEPTH_PG`), `book_prices_check`, `live_fv_check`, `leg_fair_check`, `calibration_check`,
+`server_speed_check`, `pk_game_lines_check`: all PASS.
+
+**Not checked:** the live server's table filling (looked at after the deploy, below if it had). A game line's row
+(the check's legs are props; the same `nvLegNote` gives both). How many legs a day it keeps on a real slate.
 ## 2026-12-21 session (the passcodes kept through a close of the Home Screen app)
 
 Max, 12-21: "I did it and got in. But I closed the app and it's asking for my pw again now", then "And I did pw to

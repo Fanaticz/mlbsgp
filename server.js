@@ -985,6 +985,59 @@ function nvDepthStudy(fv, legs) {
   if (n && now - NV_DEPTHSTUDY.said > 3600 * 1000) { NV_DEPTHSTUDY.said = now; console.log(`[depth-study] ${n} legs kept this run (of ${Object.keys(fv.study).length} with every counted book's walks)`); }
   return n;
 }
+// The book study (Max, 12-21: "Should we use book fair value in the morning weighted with PM?", then "Yes add that
+// record"). Every BOOK_STUDY_TICK_S (300) each distinct leg on the boards with a sportsbook price on its own line
+// (nvLegNote: Pikkit's read, the same one shown under the leg) is kept (scanDb.bookStudy, Postgres): the leg's own
+// side at the app's newest fair, the exchanges that priced it and the dollars behind them, the books' average no-vig
+// price, how many books, each book's, and how old the read is. A row at most every BOOK_STUDY_STEP_S (1800; every
+// 5 minutes in the last hour), only where the fair or the books' price moved by 0.002 or more, only in the
+// BOOK_STUDY_AHEAD_H (24) hours before the start. A leg's last row before the start is its close. Nothing is priced
+// off it and no page shows it (GET /api/book-study reads it). BOOK_STUDY=0 turns it off, BOOK_PRICES=0 too; with no
+// database nothing is kept.
+const BOOK_STUDY_ON = process.env.BOOK_STUDY !== '0';
+const BOOK_STUDY_STEP_MS = Math.max(60, Number(process.env.BOOK_STUDY_STEP_S) || 1800) * 1000;
+const BOOK_STUDY_AHEAD_MS = Math.max(1, Number(process.env.BOOK_STUDY_AHEAD_H) || 24) * 3600 * 1000;
+const BOOK_STUDY_TICK_MS = Math.max(1, Number(process.env.BOOK_STUDY_TICK_S) || 300) * 1000;
+const NV_BOOKSTUDY = { last: new Map(), said: 0 };   // key|side -> { at, fair, bk } last kept
+function nvBookStudyRows(now) {
+  const rows = [], seen = new Set(), M = NV_BOOKSTUDY.last, idx = nvLegIdx(), src = NV_LEGLIVE.src || {}, bks = NV_LEGLIVE.books || {};
+  for (const { league, sport, row, wide } of nvLegItems(now)) {
+    const st = Number(row && row.starts) || 0;
+    if (wide || !row || !Array.isArray(row.legs) || !st || st - now > BOOK_STUDY_AHEAD_MS) continue;
+    row.legs.forEach((L, i) => {
+      if (!L || typeof L !== 'object' || L.from != null || L.src === 'held') return;
+      let k = '';
+      try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { /* a leg with no key */ }
+      const side = nvLegSide(L), id = k + '|' + side + '|' + st;
+      if (!k || seen.has(id)) return;
+      seen.add(id);
+      let note = null;
+      try { note = nvLegNote(league, L, row, i); } catch (_) { /* no price of the books' */ }
+      if (!note || !note.fv) return;   // (the books on a nearer line alone: another line's price, not kept)
+      const j = side === 'under' ? 1 : 0, bk = j ? note.bu : note.bk, e = idx.get(k), r = e && e[LEG_FAIR.keySide(k, L)];
+      const fair = r && r.p > 0 && r.p < 1 ? r.p : Number(L.p);
+      if (!(fair > 0 && fair < 1) || !(bk > 0 && bk < 1)) return;
+      const was = M.get(id), step = st - now < 3600 * 1000 ? Math.min(300000, BOOK_STUDY_STEP_MS) : BOOK_STUDY_STEP_MS;
+      if (was && (now - was.at < step || (Math.abs(fair - was.fair) < 0.002 && Math.abs(bk - was.bk) < 0.002))) return;
+      M.set(id, { at: now, fair, bk });
+      let liq = 0, nl = 0;
+      for (const b of Object.values(bks[k] && typeof bks[k] === 'object' ? bks[k] : {})) if (Array.isArray(b) && b[5] != null && Number.isFinite(b[6]) && b[6] >= 0) { liq += b[6]; nl++; }
+      const ex = src[k] ? String(src[k]).split('+').filter(x => NV_FVB.has(x)).sort().join('+') : (Array.isArray(L.fvb) ? L.fvb.filter(x => NV_FVB.has(x)).sort().join('+') : '');
+      rows.push({ at: now / 1000, sport, key: k, side, starts: st, fair: Math.round(fair * 1e5) / 1e5, ex, liq: nl ? Math.round(liq) : null, bk, nb: Object.keys(note.fv).length,
+        age: note.at > 0 ? Math.max(0, Math.round((now - note.at) / 1000)) : null, books: Object.fromEntries(Object.entries(note.fv).map(([b, f]) => [b, f[j]])) });
+    });
+  }
+  if (M.size > 50000) for (const [k, v] of M) if (now - v.at > 2 * BOOK_STUDY_AHEAD_MS) M.delete(k);
+  return rows;
+}
+function nvBookStudy() {
+  if (!BOOK_STUDY_ON || !NV_BOOK_PRICES || !SCAN_DB.on || (!NV_PKL.size && !NV_PKG.size)) return 0;
+  if (process.env.LEG_REFRESH !== '0' && !NV_LEGLIVE.reads) return 0;   // (after a restart: not before the minute's refresh has read the legs once)
+  const now = Date.now(), n = SCAN_DB.bookStudy(nvBookStudyRows(now));
+  if (n && now - NV_BOOKSTUDY.said > 3600 * 1000) { NV_BOOKSTUDY.said = now; console.log(`[book-study] ${n} legs kept this run (each with a sportsbook's price on its own line)`); }
+  return n;
+}
+setInterval(() => { try { nvBookStudy(); } catch (e) { console.log('[book-study] ' + e.message); } }, BOOK_STUDY_TICK_MS).unref();
 // A run's trouble in the log (12-19; until now only a run that exited non-zero was): its errors, a timeout, a sport
 // whose Novig catalog could not be read (novig_unread: its legs kept their last read), and how many legs' fair counted
 // a Novig book off its top, not walked to $1,000 (top: the live feed does not hold the market, so the catalog's best
@@ -3838,6 +3891,8 @@ app.get('/api/calibration', nvHistory(async req => {
   NV_CALIB.set(k, { at: Date.now(), out });
   return out;
 }));
+// GET /api/book-study?days=14: what the book study's record says (scanDb.bookStudyStats; reads only, as the routes above).
+app.get('/api/book-study', nvHistory(async req => SCAN_DB.bookStudyStats(req.query.days)));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {

@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS quotes (
 CREATE TABLE IF NOT EXISTS depth_study (
   id bigserial PRIMARY KEY, at timestamptz NOT NULL, sport text, key text NOT NULL, starts timestamptz,
   fair real, f0 real, f250 real, f500 real, f1000 real);
+-- book_study (12-21, Max: "Should we use book fair value in the morning weighted with PM?", then "Yes add that
+-- record"): a leg's own side at the app's fair (the exchanges') beside the sportsbooks' no-vig price on the same line
+-- (Pikkit's read: their average, how many, each book's), with the exchanges that priced it and the dollars behind
+-- them, kept as it changes in the day before the start. A leg's last row before the start is its close: to see
+-- whether the books, or a blend, sat nearer the close than the exchanges alone, by hours to the start and by how
+-- many exchanges priced the leg. Nothing prices off it. A row goes after BOOK_STUDY_DAYS.
+CREATE TABLE IF NOT EXISTS book_study (
+  id bigserial PRIMARY KEY, at timestamptz NOT NULL, sport text, key text NOT NULL, side text NOT NULL, starts timestamptz,
+  fair real, ex text, liq real, bk real, nb int, age real, books jsonb);
+CREATE INDEX IF NOT EXISTS book_study_leg ON book_study (key, side, starts, at);
 -- No index (12-9): nothing reads this table; its two indexes were 891 MB, never once used (Max: "i just need it to
 -- track that. once that is captured, it can go"). A row goes after QUOTES_KEEP_DAYS (quotesPrune below).
 DROP INDEX IF EXISTS quotes_line;
@@ -176,6 +186,70 @@ async function depthStudyPrune() {
   } catch (e) { say('depth study not pruned', e); return 0; }
 }
 if (on) { setInterval(() => { flushDepthStudy(); }, 5000).unref(); setTimeout(() => { depthStudyPrune(); }, 90000).unref(); setInterval(() => { depthStudyPrune(); }, 3600000).unref(); }
+// ---- the book study ----
+// rows: [{ at (s), sport, key, side, starts (ms), fair, ex ("kalshi+novig"), liq, bk, nb, age (s), books: { fd: 0.51 } }]
+// (server.js nvBookStudy). Kept BOOK_STUDY_DAYS (30; 0 keeps them all), pruned at boot and every hour.
+const BOOK_STUDY_DAYS = Number(process.env.BOOK_STUDY_DAYS ?? 30);
+let BQUEUE = [], BFLUSHING = false;
+function bookStudy(rows) {
+  if (!on || !Array.isArray(rows)) return 0;
+  let n = 0;
+  for (const r of rows) {
+    if (!r || !r.key || !r.side || !(r.fair > 0 && r.fair < 1) || !(r.bk > 0 && r.bk < 1) || BQUEUE.length >= 100000) continue;
+    BQUEUE.push({ at: Number(r.at) || Date.now() / 1000, sport: String(r.sport || ''), key: String(r.key), side: String(r.side), starts: r.starts ? Number(r.starts) / 1000 : null,
+      fair: Number(r.fair), ex: r.ex ? String(r.ex) : null, liq: r.liq == null ? null : Number(r.liq), bk: Number(r.bk), nb: Math.round(Number(r.nb) || 0),
+      age: r.age == null ? null : Number(r.age), books: r.books && typeof r.books === 'object' ? r.books : null });
+    n++;
+  }
+  return n;
+}
+async function flushBookStudy() {
+  if (!on || BFLUSHING || !BQUEUE.length || !(await init())) return;
+  BFLUSHING = true;
+  const batch = BQUEUE.splice(0, 5000);
+  try {
+    await pool.query(`INSERT INTO book_study (at, sport, key, side, starts, fair, ex, liq, bk, nb, age, books)
+      SELECT to_timestamp(q.at), q.sport, q.key, q.side, to_timestamp(q.starts), q.fair, q.ex, q.liq, q.bk, q.nb, q.age, q.books
+        FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, sport text, key text, side text, starts double precision, fair real,
+                                                ex text, liq real, bk real, nb int, age real, books jsonb)`, [JSON.stringify(batch)]);
+  } catch (e) { say('book study not kept (' + batch.length + ')', e); }
+  BFLUSHING = false;
+}
+async function bookStudyPrune() {
+  if (!on || !(BOOK_STUDY_DAYS > 0) || !(await init())) return 0;
+  try {
+    const r = await pool.query(`DELETE FROM book_study WHERE at < now() - make_interval(secs => $1)`, [BOOK_STUDY_DAYS * 86400]);
+    if (r.rowCount) console.log('[db] book study rows older than ' + BOOK_STUDY_DAYS + ' days deleted: ' + r.rowCount);
+    return r.rowCount;
+  } catch (e) { say('book study not pruned', e); return 0; }
+}
+// What the record says (GET /api/book-study): every row of a leg whose game has started, set against the leg's close
+// (its last row, kept in the last 90 minutes before the start), by sport, hours to the start and how many exchanges
+// priced it. n rows of `legs` legs; the mean miss of the close by the app's fair (ex), the books' price (bk) and the
+// two halved (mix); `slope`: of the gap from our fair to the books', the share the fair went on to close (0: the
+// books said nothing, 1: the fair went all the way to them); `move`: the mean move of the fair to the close.
+async function bookStudyStats(days) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(60, Math.round(Number(days) || 14)));
+  try {
+    const r = await pool.query(`WITH c AS (
+        SELECT DISTINCT ON (key, side, starts) key, side, starts, fair AS close, at AS cat FROM book_study
+         WHERE starts < now() AND starts > now() - make_interval(days => $1) AND at < starts ORDER BY key, side, starts, at DESC)
+      SELECT s.sport,
+        CASE WHEN s.starts - s.at < interval '1 hour' THEN '0-1h' WHEN s.starts - s.at < interval '3 hours' THEN '1-3h'
+             WHEN s.starts - s.at < interval '8 hours' THEN '3-8h' ELSE '8h+' END AS ahead,
+        ((s.ex LIKE '%novig%')::int + (s.ex LIKE '%kalshi%')::int + (s.ex LIKE '%polymarket%')::int) AS exch,
+        count(*)::int AS n, count(DISTINCT (s.key, s.side, s.starts))::int AS legs,
+        avg(abs(s.fair - c.close))::float8 AS ex, avg(abs(s.bk - c.close))::float8 AS bk, avg(abs((s.fair + s.bk) / 2 - c.close))::float8 AS mix,
+        regr_slope(c.close - s.fair, s.bk - s.fair)::float8 AS slope, avg(c.close - s.fair)::float8 AS move, avg(abs(s.bk - s.fair))::float8 AS gap
+      FROM book_study s JOIN c ON c.key = s.key AND c.side = s.side AND c.starts = s.starts
+      WHERE s.at < c.cat AND c.cat > c.starts - interval '90 minutes'
+      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [days]);
+    const t = await pool.query(`SELECT count(*)::int AS rows, count(DISTINCT (key, side, starts))::int AS legs, min(at) AS since FROM book_study`);
+    return { days, kept: t.rows[0], groups: r.rows };
+  } catch (e) { say('book study not read', e); return null; }
+}
+if (on) { setInterval(() => { flushBookStudy(); }, 5000).unref(); setTimeout(() => { bookStudyPrune(); }, 95000).unref(); setInterval(() => { bookStudyPrune(); }, 3600000).unref(); }
 // ---- quotes ----
 // rows: the quote log's [book, player, stat, line, bid, ask, bid_qty, ask_qty, volume, oi, market, at (s)] (quotelog.py).
 // A market's quote is kept only when its bid, ask or the size at either changed since the last one kept.
@@ -540,4 +614,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

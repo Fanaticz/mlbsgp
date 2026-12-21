@@ -117,6 +117,10 @@ Feature switches are environment variables. With one unset, its feature is off a
   its counted books at the top, $250, $500 and $1,000 (`leg_refresh.study`, `depth.STUDY`), kept in `depth_study`
   (`server.js nvDepthStudy`, `scanDb.depthStudy`) every `DEPTH_STUDY_STEP_S` (1800; 5 minutes in the last hour) it
   changed, in the `DEPTH_STUDY_AHEAD_H` (24) hours before the start, for `DEPTH_STUDY_DAYS` (14). Nothing prices off it.
+- `BOOK_STUDY=0` turns off the book study's record (12-21; on unless 0, only with a database and `BOOK_PRICES`): each leg's own
+  side at our fair beside the sportsbooks' no-vig price on its line (`server.js nvBookStudy`, `scanDb.bookStudy`, the
+  `book_study` table), every `BOOK_STUDY_STEP_S` (1800; 5 minutes in the last hour) it changed, in the `BOOK_STUDY_AHEAD_H` (24)
+  hours before the start, for `BOOK_STUDY_DAYS` (30). `GET /api/book-study` (the read key too) sets it against each leg's close. Nothing prices off it.
 - `NOVIG_QTY_UNIT` (0.01): Novig's `qty` is in cents of payout; every read of it is made contracts (`depth.novig_qty`, 12-17). 1 reads it as contracts, as before.
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those
@@ -154,7 +158,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `PX_QUOTE_GAP_S` (0.25): the least time between two ProphetX quote asks, all workers; a 429 doubles it (to 6 s) and answers ease it back; it and a 429's hold carry to the next pass (`px_quote_pace.json`). `PX_GIVE_UP_S` (240): a ProphetX pass stops after this long with nothing but 429s. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
 - `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history`,
-  `/api/slips/history`, `/api/builds/stats`, `/api/calibration`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
+  `/api/slips/history`, `/api/builds/stats`, `/api/calibration`, `/api/book-study`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
   pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under two thirds of the budget (40 of
@@ -261,6 +265,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The NHL lines study (`nhlLineStudy.js`, `scanDb.nhlLineRows`, `nvNhlLineLog`, `/api/nhl/line-study`; the shares file's `dates`) | `node scripts/nhl_line_study_check.js` |
 | The model check (`calibration.js calibrate`, `scanDb.calibRows`, `/api/calibration`, `public/calibration.html`) | `node scripts/calibration_check.js` (`CALIB_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | The depth study (`depth.STUDY`, a `Px`'s `alt`, `leg_refresh.study`, `server.js nvDepthStudy`, `scanDb.depthStudy`) | `node scripts/depth_study_check.js` (`DEPTH_PG=postgres://…` adds the database part; it makes and drops its own database there), `python3 scripts/leg_refresh_check.py` (part 13), `python3 scripts/depth_check.py` |
+| The book study (`server.js nvBookStudy`, `nvBookStudyRows`, `scanDb.bookStudy`, `bookStudyStats`, `/api/book-study`) | `node scripts/book_study_check.js` (`BOOK_PG=postgres://…` adds the database part; it makes and drops its own database there), `node scripts/book_prices_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | A fair moved off another line (`builds.shift_leg`: none onto a 0.5 line; `nba_under_leg`: no Under of a moved leg; `server.js nvDropGuessed`, `nvPriceOnly`'s guard) | `python3 scripts/low_line_check.py` |
 | The NBA builds list, Passer + scorer, Usage swap, Teammates split, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_split_check.py` (two teammates' same stat, the 15 pairs a stat with the biggest r this season off `public/data/nba_teammate_correlations.json`, made by `scripts/nba_teammate_correlations.py`: Novig only), `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_swap_check.py` (Murray and Jokic's four-leg swap on Novig), `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
