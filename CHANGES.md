@@ -1,6 +1,38 @@
 # Changes
 
 
+## 2026-12-21 session (Novig CFB: a team's first-half spread with a game team total)
+
+(Max, 12-21, a screenshot of a Novig slip, 1H WMU +7.5 with Western Michigan's team total Over 21.5, Western Michigan @
+Texas State, 3.40x: "Add builds to cfb", then "Novig".) Novig's CFB board builds that slip now, and the three beside it.
+
+- `scan.py CFB_H1C`, kind `h1c`, in `cfb_candidates`: four shapes a game, Novig's board only (not the other books'
+  CFB boards, not CBB). A team's first-half spread with its own team total Over (`fav_1h_cover+fav_tt_over`,
+  `dog_1h_cover+dog_tt_over`: the slip) and with the other team's Under (`fav_1h_cover+dog_tt_under`,
+  `dog_1h_cover+fav_tt_under`). Each at its own r in `cfb_line_correlations.json`, only where the file measures it;
+  the first-half spread on its two tight rungs (`COLLEGE_SPREAD_RUNGS`), as every spread leg. Its own kind, so
+  `COLLEGE_DROP`'s "tt" (the full-game team-total pairs, never EV on Novig's CFB board) does not take it out.
+- `scripts/cbb_line_correlations.py` (`--sport cfb`): two shapes added, `dog_1h_cover+dog_tt_over` and
+  `fav_1h_cover+dog_tt_under`; the other two were measured already (the triples' pairs). The script was run here on the
+  stored games (no fetch) and `public/data/cfb_line_correlations.json` committed as it wrote it: the two shapes new,
+  no other shape or triple changed. r +0.454 (0.43 to 0.48; 7,940 FBS games, one r at every spread) for the
+  underdog's 1H spread with his own Over and the favourite's with the underdog's Under; +0.562 (by spread, +0.46 to
+  about +0.6) for the favourite's with his own Over and the underdog's with the favourite's Under.
+- At +0.454, two legs at 50% are a fair 3.08x; Novig showed 3.40x on Max's slip. The legs' real fair values that
+  minute are not known here, so that is a sign, not a measured edge.
+- `scripts/fixtures/builders/cfb_lines.json`: the two shapes added to the frozen copy. `golden.json` rewritten
+  (`--update`): Novig's CFB board 40 slips -> 48, none gone, no other run moved.
+
+**Checked:** new `scripts/cfb_h1c_check.py` (the four shapes measured above r 0; Novig's board on Western Michigan @
+Texas State makes the four, Max's slip worded "1H Western Michigan +7.5 · Western Michigan team total Over 21.5" at the
+file's r; another book's board makes none): ALL CFB H1C CHECKS PASS. `builders_snapshot_check.py` (after the update),
+`cfb_h1tt_check.py`, `cbb_lines_check.py`, `novig_void_check.py`, `rules_check.py`, `slip_rank_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `module_attr_check.py`, `wide_scan_check.py`, `py_compile`: all pass.
+**Not checked:** the live Novig board and its quotes (no scan was run here): how many games list a tight first-half
+spread and team total, and what Novig pays on the four shapes, is not known until a pass runs. Whether the build pays
+is for the [builds] lines to say; the two Under shapes are there on the measured r alone, no slip of Max's shows them.
+
+
 ## 2026-12-21 session (PrizePicks off the other books' line)
 
 PrizePicks is no longer read from Pikkit (Max, 12-21: "Remove prize picks. Dumb book"; his screenshot had it on Travis

@@ -3533,6 +3533,13 @@ CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
 # pay on the favourite's (Abilene Christian) and on the underdog's (Stetson) in one game: Novig's price fights the
 # Over whichever side it is with. The first-half Under is not asked: no lead shows what Novig pays there.
 CBB_H1O = ("fav_1h_cover+1h_over", "dog_1h_cover+1h_over", "fav_ml+1h_over", "dog_ml+1h_over", "fav_cover+1h_over", "dog_cover+1h_over")
+# A team's first-half spread with a game team total (Max, 12-21, a Novig slip of 1H WMU +7.5 with Western Michigan's
+# team total Over 21.5, Western Michigan @ Texas State, 3.40x: "Add builds to cfb", "Novig"). Novig's CFB board only
+# (kind "h1c"). A team ahead of its first-half number with its own points Over (the slip is the underdog's), and with
+# the other team's points Under: four shapes a game, each at its own r in cfb_line_correlations.json, only where the
+# file measures it. Not kind "tt" (COLLEGE_DROP: the full-game team-total pairs never paid on Novig's CFB board):
+# these have a first-half leg and their own kind, so the ranking and the builds' stats see them apart.
+CFB_H1C = ("fav_1h_cover+fav_tt_over", "dog_1h_cover+dog_tt_over", "fav_1h_cover+dog_tt_under", "dog_1h_cover+fav_tt_under")
 _CBB_TURN = {"over": "under", "under": "over", "fav_cover": "dog_cover", "dog_cover": "fav_cover", "fav_ml": "dog_ml", "dog_ml": "fav_ml",
              "fav_1h_cover": "dog_1h_cover", "dog_1h_cover": "fav_1h_cover", "1h_over": "1h_under", "1h_under": "1h_over"}
 
@@ -3908,6 +3915,13 @@ def cfb_candidates(a, listed=None, drop=None):
                            ("h1tt", f"{w}_1h_tt_over+{w}_ml", [tto, ml_]),
                            # (the first-half moneyline first: Novig's void on a tied half reads it there, row's void)
                            ("h1tt", f"{w}_1h_{hw}+{w}_1h_tt_over", [pick("ml", tm, within=0.5, half=True), tto])]
+        if listed is None and a.league == "cfb":
+            # A team's first-half spread with a game team total (CFB_H1C): Novig's board only, only where the file
+            # measures the shape
+            by = {"fav_1h_cover": pick("cover", fav, half=True), "dog_1h_cover": pick("cover", dog, half=True),
+                  "fav_tt_over": pick("tt", fav), "dog_tt_over": pick("tt", dog),
+                  "fav_tt_under": pick("tt", fav, "under"), "dog_tt_under": pick("tt", dog, "under")}
+            shapes += [("h1c", sh, [by[x] for x in sh.split("+")]) for sh in CFB_H1C if measured_r(sh, abs(mu_m))]
         if board["pin"]:
             # College basketball, 12-8 (Max: "add what you can."): every other shape cbb_line_correlations.json
             # measures, each at its own r. The Overs of the team-total slips above, the favourite covering with his own

@@ -251,6 +251,12 @@ def build():
             shapes[f"{w}_1h_tt_over+{w}_ml"] = ((h1e, 1), ("w", sg))
             shapes[f"{w}_1h_ml+{w}_1h_tt_over"] = (("w1", sg), (h1e, 1))
             shapes[f"{w}_1h_win+{w}_1h_tt_over"] = (("w1t", sg), (h1e, 1))
+        # 12-21 (Max, a Novig slip of 1H WMU +7.5 with Western Michigan's team total Over 21.5, "Add builds to cfb",
+        # "Novig"): a team's first-half spread with a game team total (scan.CFB_H1C). The favourite's with his own
+        # Over and the underdog's with the favourite's Under are measured above; these are the underdog's with his own
+        # Over (the slip) and the favourite's with the underdog's Under.
+        shapes["dog_1h_cover+dog_tt_over"] = (("h", -1), ("eu", 1))
+        shapes["fav_1h_cover+dog_tt_under"] = (("h", 1), ("eu", -1))
         shapes["fav_1h_tt_over+dog_1h_tt_over"] = (("e1f", 1), ("e1u", 1))
         shapes["fav_1h_tt_under+dog_1h_tt_under"] = (("e1f", -1), ("e1u", -1))
     # The Novig CBB board's three-leg slips (scan.CBB_TRIPLES), each as its three pairs' shapes (legs a, b, c: ab, ac,
