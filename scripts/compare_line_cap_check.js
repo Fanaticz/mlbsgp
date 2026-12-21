@@ -110,7 +110,7 @@ const srv = http.createServer((req, res) => {
     const tip = await page.$eval(`.p2[data-n="${F2}"] .pln`, e => e.title);
     ok(/^4 pairs on TB F2 tonight/.test(tip), 'the cap\'s title: ' + tip);
     await page.click('.slip[data-k="kalshinhl|k1"]');
-    ok(await page.$eval('input[data-stk="kalshinhl|k1"]', e => e.placeholder) === d(QGM), 'a slip\'s stake: its own QK while the line has room');
+    ok(await page.$eval('input[data-stk="kalshinhl|k1"]', e => e.placeholder) === d(Math.round(QGM / 50) * 50), 'a slip\'s stake: its own QK while the line has room, to the nearest $50 (12-20: utils/fmt.js bet50)');
     await page.close();
 
     // 2. $100 on Girgensons + Mikheyev: the line's header counts it; F1 untouched
@@ -127,7 +127,8 @@ const srv = http.createServer((req, res) => {
     await page.click('.slip[data-k="kalshinhl|k2"]');
     const box = await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder);
     const btn = await page.$eval('button[data-bet="kalshinhl|k2"]', e => e.textContent);
-    ok(box === '$' + left && btn.startsWith(`Bet $${left} on Kalshi`), `G + Gourde's stake box and Bet at what is left: ${box} · ${btn}`);
+    const left50 = Math.floor(left / 50) * 50;   // (to the $50 under the line's room, never past it: 12-20, utils/fmt.js bet50)
+    ok(box === '$' + left50 && btn.startsWith(`Bet $${left50} on Kalshi`), `G + Gourde's stake box and Bet at what is left, to the $50 under it: ${box} · ${btn}`);
     await page.close();
 
     // 4. over the line's cap

@@ -119,7 +119,7 @@ const srv = http.createServer((req, res) => {
     const room = NJCAP - 120;
     const njb = stakes.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
     ok(njb.length >= 1 && njb.every(([, s]) => s <= room), `the NJ slips' Bet at most the line's room (${d(room)}): ` + JSON.stringify(njb));
-    ok(njb.some(([k, s]) => k.endsWith('k4') && s === Math.min(150, room)), 'the best slip offers min(its QK, the room): ' + JSON.stringify(njb));
+    ok(njb.some(([k, s]) => k.endsWith('k4') && s === Math.floor(Math.min(150, room) / 50) * 50), 'the best slip offers min(its QK, the room), to the $50 under the room (12-20: utils/fmt.js bet50): ' + JSON.stringify(njb));
     const tbb = stakes.find(([k]) => k.endsWith('k6'));
     ok(tbb && tbb[1] === 100, 'TB\'s slip (no line) its own QK: ' + JSON.stringify(tbb));
     await page.close();

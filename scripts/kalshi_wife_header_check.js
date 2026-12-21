@@ -47,11 +47,12 @@ const srv = http.createServer((req, res) => {
     const pc = document.querySelector('.pc'), p2 = pc.querySelector('.p2');
     return { head: p2 ? p2.textContent.replace(/\s+/g, ' ').trim() : '', bets: S.rows.map(kbetText), rooms: [...document.querySelectorAll('.csz small, .csz span')].map(e => e.textContent.trim()) }; });
   const off = await read();
-  ok(/\$450 \/ QK \$471/.test(off.head) && /\$21 left/.test(off.head), `button off: the header "${off.head}"`);
-  ok(off.bets.some(t => /^Bet \$21 more|^Bet \$21\b/.test(t)), `button off: Bet offers his $21 (${off.bets.join(' | ')})`);
+  // (his $21 left is under $25: in for max since 12-21, Max: "Let's call this good. $1 left"; utils/fmt.js roomLeft)
+  ok(/\$450 \/ (his )?QK \$471/.test(off.head) && /In for max/.test(off.head) && !/left/.test(off.head), `button off: the header "${off.head}"`);
+  ok(off.bets.every(t => !/^Bet \$/.test(t)), `button off: no Bet for his $21, under $25 (${off.bets.join(' | ')})`);
   await page.evaluate(() => KALT.flip());
   const on = await read();
-  ok(/\$450 \/ QK \$471/.test(on.head) && /\$21 left/.test(on.head) && !/\$471 left/.test(on.head), `button on: the header "${on.head}" (was "$471 left")`);
+  ok(/\$450 \/ (his )?QK \$471/.test(on.head) && /In for max/.test(on.head) && !/\$471 left/.test(on.head), `button on: the header "${on.head}", his room (was "$471 left")`);
   // (QK $471 and $443, each Bet to the nearest $50 since 12-20: utils/fmt.js bet50. Since 12-21 her Bet is held by the leg
   // cap and the game cap too, which count both accounts (Max: "Bring in p2 bets"): $450 rides on U9.5 PTS, so $50 is left of $500)
   ok(on.bets.length >= 2 && on.bets.every(t => /^Wife: Bet \$50\b/.test(t)), `button on: her Bets stake what the leg cap leaves of her QK $, $50 of $500 (${on.bets.join(' | ')})`);

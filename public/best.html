@@ -740,10 +740,11 @@ function offLine(n) {
 // a book's name on a bet line ("Novig", "ProphetX") as its key
 const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
-const roomOf = c => { const r = Math.min(Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), capRoom(c, spOf(c), UNIT).room), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };   // (and the leg and game caps: utils/fmt.js capRoom)
+const roomOf = c => { const on = onName(c.player).on, r = Math.min(Math.max(0, sizeOf(c) - Math.round(on)), capRoom(c, spOf(c), UNIT).room), lr = lineRoom(c.player); return roomLeft(lr === null ? r : Math.min(r, Math.round(lr)), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // (and the leg and game caps: utils/fmt.js capRoom)
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
 const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
-const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : bet50(altOn(c) ? Math.min(sizeOf(c), capRoom(c, spOf(c), UNIT).room) : roomOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
+const hardOf = c => { const cr = capRoom(c, spOf(c), UNIT).room, lr = lineRoom(c.player); return lr === null ? cr : Math.min(cr, Math.round(lr)); };   // (the caps the $50 is never rounded past)
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? bet50(Math.min(sizeOf(c), capRoom(c, spOf(c), UNIT).room), capRoom(c, spOf(c), UNIT).room) : bet50(roomOf(c), hardOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -859,7 +860,7 @@ function actsOf(c) {
       // less what is already on the player, as the main tab's Bet button; the stake box on the left, the bet on the right
       // (Max, 12-8: "Put the $ box on the left. And confirm on right")
       const room = roomOf(c), stake = stakeOf(c, k), armed = ARM && ARM.k === k;
-      o.primary = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${bet50(room)}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}), to the nearest $50.">` +
+      o.primary = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${bet50(room, hardOf(c))}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}), to the nearest $50.">` +
         `<button type="button" class="kb ${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
       o.form = true;
     }

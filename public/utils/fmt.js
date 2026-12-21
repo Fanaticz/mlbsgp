@@ -366,7 +366,7 @@ function moneyText(on, cap, togo, o) {
   // check, not a disc). How far over is in the title. .mdone is also what puts the green stripe on the card.
   const done = `<span class="mdone" title="In for max"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span>`;
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(done, `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
-  if (togo >= 1) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);
+  if (togo >= LEFT_MIN) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);   // (under $25 left: in for max, roomLeft)
   if (o.line || cap > 0) return row(done, `${pin} / ${his}${max}`, ["pgo", "In for max"]);
   return `${pin} in · ${o.none || "no slip here is above fair now"}`;
 }
@@ -458,7 +458,15 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // button to nearest $50? Looks better to bet $150 than $163"). Only the amount the button bets: the QK $, the room left
 // and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
 // is bet as typed.
-const bet50 = n => { const r = Math.round(n / 50) * 50; return r > 0 ? r : Math.max(0, Math.round(n)); };
+// cap: a hard limit (an NHL line's room, the leg and game caps) that the $50 is never rounded past: down to the $50 under
+// it instead. The QK $ itself is not one (nearest, so up to $25 past it).
+const bet50 = (n, cap) => { let r = Math.round(n / 50) * 50; if (cap >= 0 && r > cap) r = Math.floor(cap / 50) * 50;
+  return r > 0 ? r : Math.max(0, Math.round(n)); };
+// Under $25 left on a slip with money already on it is all in (Max, 12-21, a card at "$250 / QK $251 · $1 left": "Let's
+// call this good"): the card says "In for max", and its Bet has nothing to add (a typed stake still bets). Half of the
+// Bet's $50 step, so the button and the card agree. A slip with nothing on it bets its QK $ however small.
+const LEFT_MIN = 25;
+const roomLeft = (room, on) => (on > 0 && room < LEFT_MIN ? 0 : room);
 const UNIT_BASE = 250, UNIT_LS = "nbaUnitOf";
 const unitTag = k => { let h = 7; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) | 0; return String(h); };
 function unitNow() {

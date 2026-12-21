@@ -1,6 +1,26 @@
 # Changes
 
 
+## 2026-12-21 session (under $25 left is in for max; the $50 never past a cap)
+
+Max, 12-21, a card at "$250 / QK $251 · $1 left": "Let's call this good. $1 lef[t]".
+
+- `public/utils/fmt.js roomLeft`, `LEFT_MIN` (25): a slip with money on it and under $25 of room has none.
+  `moneyText` says "In for max" (the check) in place of "$X left" under $25. The Bet agrees: `nba_scan.html kbetOwn`,
+  `nslip`'s `left`, `best.html roomOf` go through `roomLeft`, so no "Bet $1 more" (a typed stake still bets).
+  $25 is half the Bet's $50 step. A slip with nothing on it still bets its QK $, however small.
+- Found while checking: the 12-20 rounding could go past a hard cap (an NHL line's room $68 bet $100... in the check,
+  $50 over). `bet50(n, cap)`: never rounded past `cap`, down to the $50 under it instead. The caps: the NHL line's room
+  and the leg and game caps (`nba_scan.html kbetHard`, `best.html hardOf`). The QK $ itself is still nearest.
+- Checks moved to the new numbers: `kalshi_wife_header_check` (his $21 left is now "In for max", no Bet), `leg_cap_check`
+  (the source pattern with `roomLeft`), `compare_line_cap_check` and `tab_line_cards_check` (stakes to the $50). The last
+  two had been failing since 12-20's rounding, which I had not run them against.
+
+Checked: those four, and `kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e2e`, `kalshi_adopt_e2e`, `kalshi_wife_check`,
+`bet_refused_check`, `bet_seen_check`, `compare_file_bet_check`, `kalshi_file_bet_check`, `fetch_pm_check`, `flag_carry_check`,
+`bets_first_draw_check`, `swap_bets_check`, `pair_card_check`, `game_card_check`, `card_head_ev_check`, `novig_bet_slip_check`,
+`open_bets_live_check`, `feed_view_check`: all PASS. `moneyText(250, 251, 1)` reads "In for max".
+Not checked: the pages on a phone, a real Bet.
 ## 2026-12-21 session (Novig CFB: a team's first-half spread with a game team total)
 
 (Max, 12-21, a screenshot of a Novig slip, 1H WMU +7.5 with Western Michigan's team total Over 21.5, Western Michigan @

@@ -108,7 +108,7 @@ ok(T.gameRoom({ player: 'Martin Necas', team: 'COL', game: 'SEA @ COL', legs: [{
 console.log('4. every page holds its stake to it; no Mate GTD tag on a page');
 const scan = fs.readFileSync(path.join(root, 'public/nba_scan.html'), 'utf8'), best = fs.readFileSync(path.join(root, 'public/best.html'), 'utf8');
 ok(/const kbetOwn[\s\S]{0,300}capRoom\(c, c\.board \|\| LEAGUE, UNIT\)\.room/.test(scan), 'the Kalshi and Polymarket tabs\' Bet (kbetOwn)');
-ok(/left = Math\.min\(Math\.max\(0, Math\.round\(qk - on\)\), capRoom\(c, c\.board \|\| LEAGUE, UNIT\)\.room\)/.test(scan), 'the Novig and ProphetX cards\' room');
+ok(/left = roomLeft\(Math\.min\(Math\.max\(0, Math\.round\(qk - on\)\), capRoom\(c, c\.board \|\| LEAGUE, UNIT\)\.room\), on\)/.test(scan), 'the Novig and ProphetX cards\' room');
 ok((scan.match(/gameMeter\(head, head\.board \|\| LEAGUE, UNIT\)/g) || []).length === 2 && /gameMeter\(c, c\.board \|\| LEAGUE, UNIT\)/.test(scan), 'the meter on the book tabs\' card headers and the All combos rows');
 ok(/gameMeter\(cs\.find\(c => c\.game\) \|\| h, spOf\(h\), UNIT\)/.test(best) && /gameMeter\(c, c\.board \|\| lg, unitNow\(\)\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the meter on Compare\'s cards and the Newest / Grade feed');
 ok(/const roomOf = [^\n]*capRoom\(c, spOf\(c\), UNIT\)\.room/.test(best), 'Compare (roomOf)');
