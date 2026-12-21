@@ -1,6 +1,21 @@
 # Changes
 
 
+## 2026-12-21 session (PrizePicks off the other books' line)
+
+PrizePicks is no longer read from Pikkit (Max, 12-21: "Remove prize picks. Dumb book"; his screenshot had it on Travis
+Kelce's 4+ REC and 42+ rec yards lines, under "other books (not in fair)").
+
+- `server.js nvPkBook`: a book matching `NV_PK_SKIP` (/prize\s*picks/) is dropped like an exchange, so its price is
+  kept nowhere: not on a leg's "other books" line, not in the play rating's book check, not in a college game line's
+  sportsbook fair (`book_lines.json`, which averages three books where Pinnacle and FanDuel have none).
+- `server.js nvPkStrip`: the kept reads (`pikkit_lines.json`, `pikkit_game_lines.json`) have its prices taken out when
+  they are loaded at boot, so the line is clean right after the redeploy, not only after each player is read again.
+
+Checked: `node scripts/book_prices_check.js`, `node scripts/pk_game_lines_check.js`, `node scripts/pikkit_sync_check.js`
+(all PASS); `nvPkBook('PrizePicks')` and `('Prize Picks')` give null, FanDuel unchanged; `nvPkStrip` takes the key out of
+a made-up read. Not checked: Pikkit's live name for the book (assumed "PrizePicks", as the page showed it).
+
 ## 2026-12-21 session (a first-half total in the Discord slip picture's shape)
 
 (Max, 12-20, a Kalshi slip picture with "Over 114.5 1H" plain above "**Over 114.5** │ IND Pacers Team Total":

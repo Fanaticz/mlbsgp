@@ -8092,7 +8092,7 @@ const NV_PKL_TTL = Math.max(1000, (Number(process.env.PIKKIT_LINES_TTL_MIN) > 0 
 const NV_PKL_EVERY = Math.max(5000, (Number(process.env.PIKKIT_AHEAD_MIN) > 0 ? Number(process.env.PIKKIT_AHEAD_MIN) : 10) * 60000);
 // kept beside the boards, so a redeploy (several an hour) doesn't wipe them
 const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
-try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
+try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, nvPkStrip(v)); } catch (_) { /* none kept yet */ }
 let NV_PKL_SAVE = null;
 function nvPkLinesSave() {
   if (!NV_PKL_FILE || NV_PKL_SAVE) return;
@@ -8114,9 +8114,18 @@ const NV_PK_BOOKS = [[/fanduel/i, 'fd', 'FD'], [/draft\s*kings/i, 'dk', 'DK'], [
   [/caesars/i, 'czr', 'CZR'], [/fanatics/i, 'fan', 'Fanatics'], [/thescore|score\s*bet/i, 'score', 'theScore'], [/espn/i, 'espn', 'ESPN'], [/bet\s*365/i, '365', '365'],
   [/hard\s*rock/i, 'hr', 'Hard Rock'], [/rivers/i, 'br', 'BetRivers'], [/circa/i, 'circa', 'Circa'], [/bally/i, 'bally', 'Bally'],
   [/parx/i, 'parx', 'BetParx'], [/sporttrade/i, 'st', 'Sporttrade'], [/fliff/i, 'fliff', 'Fliff'], [/bovada/i, 'bov', 'Bovada'], [/betonline/i, 'bol', 'BetOnline']];
+// Books never read (Max, 12-21: "Remove prize picks. Dumb book"): a pick'em app, not a sportsbook's price. Left out
+// like an exchange, so it is on no leg's "other books" line and in no college line's sportsbook fair (book_lines.json).
+const NV_PK_SKIP = /prize\s*picks/i;
+// a kept read (pikkit_lines.json, pikkit_game_lines.json) with a skipped book's prices taken out, at any depth
+function nvPkStrip(v) {
+  if (!v || typeof v !== 'object') return v;
+  for (const k of Object.keys(v)) { if (/^prizepicks$/i.test(k)) delete v[k]; else nvPkStrip(v[k]); }
+  return v;
+}
 function nvPkBook(name) {
   const n = String(name || '').trim();
-  if (!n || NV_PK_EXCH.test(n)) return null;
+  if (!n || NV_PK_EXCH.test(n) || NV_PK_SKIP.test(n)) return null;
   const hit = NV_PK_BOOKS.find(([re]) => re.test(n));
   return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
 }
@@ -8739,7 +8748,7 @@ const NV_NBA_NICK = LINE_KEY.NICK;   // code -> nickname: Pikkit's search
 const NV_PKG = new Map();   // 'AWAY@HOME' -> { at, lines: { key: { book: [q Yes, q No] } }, names, why, event, picks }
 // kept beside the players' (pikkit_game_lines.json: each game's lines, names and when), so a redeploy doesn't wipe them
 const NV_PKG_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_game_lines.json') : null;
-try { if (NV_PKG_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKG_FILE, 'utf8')))) if (v && v.lines && Date.now() - v.at < NV_PKL_OLD) NV_PKG.set(k, v); } catch (_) { /* none kept yet */ }
+try { if (NV_PKG_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKG_FILE, 'utf8')))) if (v && v.lines && Date.now() - v.at < NV_PKL_OLD) NV_PKG.set(k, nvPkStrip(v)); } catch (_) { /* none kept yet */ }
 // C: a game of the line round (nvPkGameOf): { lg, away, home, tbl: each team's names (lineKey.college's shape), q: each team's search word, want, collect }.
 // The games in an answer of Pikkit's search: each object with an _id and its teams (home_team / away_team, or an
 // event_info), at any depth, once each. A player's or a team's own entry has no teams and is left out.
