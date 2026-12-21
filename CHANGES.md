@@ -1,6 +1,50 @@
 # Changes
 
 
+## 2026-12-21 session (the game ring off every page; a game's bets listed under its card)
+
+(Max, 12-21: "Remove game total circle and that stuff. I don't like it. Add a play that isn't priced but for that
+grouping to bottom. Want to make sure bets don't contradict themselves", then "Don't flag it. Just list it at the
+bottom of group. I think in the past we removed that. Add it back", then, with a screenshot of the Kalshi NBA tab's
+Nuggets @ Clippers card, a full red ring, "No bets" and "game full" on each slip: "Like if I have the nuggets -9.5 and
+over, show it here. Even if combo isn't priced this pass".)
+
+- The ring is gone from every card header, the All combos rows and the Newest / Grade feed (`utils/fmt.js gameMeter`
+  and its four uses in `nba_scan.html`, `best.html`, `feedWho`). The caps themselves are not changed: a stake is still
+  held to $500 a leg and $1,000 a game, and "game full" / "$170 left · game cap" still says so under it.
+- A game's card now lists, under its slips, each bet of yours on the game's own lines that no slip of the card is: the
+  combo not built, or not priced this pass. A slip's row, as a player's card on the Novig tab already had: its legs,
+  "not on the board now", "In: $150 at +260 · Kalshi", My bets' last fair, the price you got, the EV at it. Nothing is
+  flagged. On the four book tabs and Compare.
+- `server.js nvLegsOn`: each game in the notes' answer (`/api/nba/bet-ledger?notes=1`, the list the game cap adds up)
+  carries its bets: words, dollars, price, book, fair chance now (`nvPosFairNow`: My bets' and the cards' last reviews
+  as they stand; else the chance when bet), key, leg keys, and `gm` where no leg is a player's. Every book, the second
+  Kalshi account's too. `nvPosFair` reads through `nvPosFairNow`; its numbers are the same.
+- `utils/fmt.js gameBets`, `gameOff`: the game's bets off that list, less any a slip of the card is (by its key, by its
+  leg keys, or by the page's own match). `nba_scan.html gameOffs` feeds them to `offLine` in `ncard` and `kcard`;
+  `best.html moneyLine` puts them in the card's `OFFBETS`. A bet a slip already holds by the page's own match (the same
+  dollars on the same book) is not listed again.
+- The Kalshi and Polymarket tabs' player cards now list a Novig or ProphetX bet on the player that no slip is, as the
+  Novig and ProphetX tabs did (`kcard` threw `placeBets`' list away).
+- That is the listing taken out 12-4 ("Idk if I even want them listed out if card can't be priced. Remove it") and put
+  back for players 12-15; a game's card never had it (`gameCard(head) ? ""`).
+
+**Checked:** `node scripts/leg_cap_check.js` (the server's list of a game's bets, `gameOff` with and without the bet's
+slip on the card, no ring left on a page), `node scripts/game_card_check.js` (Chromium: the bet under Falcons @ Browns
+on the Kalshi tab and on Compare, once; the bet that is the card's slip and a player's bet not listed; no ring),
+`notes_sync_check`, `novig_bet_slip_check`, `compare_file_bet_check`, `kalshi_file_bet_check`, `feed_view_check`,
+`pair_card_check`, `swap_bets_check`, `bet_row_words_check`, `tab_line_cards_check`, `kalshi_tab_speed_check`,
+`compare_speed_check`, `flag_carry_check`, `bets_first_draw_check`, `kalshi_wife_header_check`, `card_head_ev_check`,
+`compare_all_tab_check`, `book_all_tab_check`, `wide_view_check`, `bet_books_e2e`, `kalshi_group_check`,
+`kalshi_wife_check`: all PASS. `search_below_check` fails one line ("Young's card: Panthers @ Chiefs") with and
+without this change; not looked into.
+
+**Not checked:** Max's live board and his real ledger. Whether his Nuggets bets carry line keys there is not known: a
+Kalshi bet read off the account's history may have none, and is then matched to a slip by its words or its dollars; if
+neither fits, a bet a slip already shows could be listed a second time under the card. A card's header still says "No
+bets" where the bet is on no slip of the card: the header's count is not changed. A player's Kalshi or Polymarket
+holding on no slip is still not listed on his own card (only a game's lines, and Novig / ProphetX notes). The list
+comes with the notes' read, so it is up to 20 seconds behind a new bet.
 ## 2026-12-21 session (My bets drawn at once, off the last pricing kept on the device)
 
 (Max, 12-21, a recording of the app opened on My bets: "Loads really slow". The page was empty under "pricing…" from

@@ -1214,6 +1214,13 @@ function placeBets(head, slips, card) {
 // each under the card's slips, its legs, dollars, price and book (Max, 12-15, Wembanyama's $300 and $200 Pikkit bets in
 // his card's header and on no slip: "Missing slip from here"). The board has no price for them, so no fair or EV; My bets
 // prices them.
+// A game's card: the login's bets on the game's own lines, every book, that no slip of the card is (utils/fmt.js gameOff, off
+// the server's list of each game's open bets), as offLine's entries. A slip that holds the bet already says it (held, KMINE).
+const gameOffs = (head, every) => gameOff(head, head.board || LEAGUE, every, (b, c) => sameLegs(b.l, c, c.player) || (!!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player)))
+  // (not one a slip already holds by the page's own match: the same dollars on the same book)
+  .filter(b => !every.some(c => held(c).some(h => Math.abs(h.cost - b.usd) < 0.02 && String(h.bk || "Kalshi").toLowerCase() === String(b.bk).toLowerCase()) ||
+    (KMINE.get(rk(c)) || []).some(l => Math.abs(l[0] - b.usd) < 0.02 && String(l[2]).toLowerCase() === String(b.bk).toLowerCase())))
+  .map(b => [{ label: b.l, p: b.p }, Number(b.usd), Number(b.x) || 0, b.bk || ""]);
 function offLine(off, who) {
   if (!off.length) return "";
   // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
@@ -1225,7 +1232,7 @@ function offLine(off, who) {
   const BKEY = { novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" };
   return off.sort((a, b) => b[1] - a[1]).slice(0, 6).map((e, i, all) => { const [b, v, x, bk] = e;
     const p = b.p > 0 ? b.p : FILEP.get(String(b.id)) || 0, ev = p > 0 && x > 1 ? p * x - 1 : null, key = BKEY[String(bk || "").toLowerCase()] || "";
-    return `<div class="row slip grid offbet has${i === all.length - 1 ? " last" : ""}" title="A bet of yours on this name that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
+    return `<div class="row slip grid offbet has${i === all.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
       `<div class="cbet"><span class="slab">${esc(legs(b, e.who))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)}</small></div>` +
       `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
       priceCellHtml({}, x > 1 ? (window.bookLogo && key ? window.bookLogo(key, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
@@ -1390,10 +1397,10 @@ function ncard(head, slips, card, below, grp) {
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${gameMeter(head, head.board || LEAGUE, UNIT)}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
-    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) || gameCard(head) ? "" : offLine(off, head.player));
+    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player));
 }
 // A slip's columns, Compare's (Max, 12-8: "Things just aren't consistent", then "keep it like compare"; before, 12-1:
 // redesign the columns to be easier, like Vulture's table): the bet with the r under it, fair, the price in Compare's
@@ -1837,14 +1844,14 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   const flag = !(on > 0) && cardFlagged(liveBets(), gEvery);
   const p2 = moneyText(on, cap, on > 0 ? m.togo : 0, { his: HIS() + " ", flag,
     none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
-  // his bets on other books go on their slips (placeBets), none listed here
-  placeBets(head, every, card);
+  // his bets on other books go on their slips (placeBets); one no slip is gets a line under them, as on the Novig tab (offLine)
+  const off = placeBets(head, every, card) || [];
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${gameMeter(head, head.board || LEAGUE, UNIT)}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
-    cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
+    cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player));
 }
 // A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
 // line (L.nv, what the pass asks Novig's price with), so the link opens Novig with the slip built, as a Novig
@@ -1977,7 +1984,7 @@ async function kalshiBet(b) {
           (j.first ? `. That was the $2 test of the button and it landed on the ${pm ? "bought" : "Yes"} side: the next press bets the full amount.` : "")
         : t.side === "no" ? `WRONG SIDE: this landed on the ${pm ? "sold" : "No"} side of the combo. Close it on ${BKN}. The button is now off.`
         : `Accepted at ${ax(t.x)}, but no position showed in time: look at your ${BKN} positions before betting again.`;
-      if (t.side !== "no" && alt) setTimeout(() => pullMine(true), 600);   // hers: the caps and the game meter count it (the server keeps it)
+      if (t.side !== "no" && alt) setTimeout(() => pullMine(true), 600);   // hers: the caps count it (the server keeps it)
       if (t.side !== "no" && !alt) bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = Object.assign({}, S.rows[i], j.row); }
     } else {
@@ -2736,7 +2743,7 @@ function render() {
   } else {
     const one = (c, sub, others, group) =>
       `<div class="row${sub ? " sub" : ""}${isOld(c) ? " old" : ""}${kbetOn(c) > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${gameRow(c) ? gameHtml(gameFull(c, LEAGUE), c, LEAGUE) : esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}${gameMeter(c, c.board || LEAGUE, UNIT)}<small>${gameRow(c) ? esc(c.team) : gameHtml(c.team, c, LEAGUE)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
+      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${gameRow(c) ? gameHtml(gameFull(c, LEAGUE), c, LEAGUE) : esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${gameRow(c) ? esc(c.team) : gameHtml(c.team, c, LEAGUE)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
       `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(slipWords(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +

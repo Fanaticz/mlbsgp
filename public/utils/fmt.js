@@ -593,19 +593,23 @@ function legCapTitle(row, unit) {
 }
 const gameCapTitle = (row, sport, unit) => `Game cap: $${Math.round(gameOn(row, sport)).toLocaleString()} already rides on this game in your open bets, every book. $${gameCapUsd(unit).toLocaleString()} a game.`;
 
-// The game meter: a ring that fills with the dollars the login's open bets have on a card's game, every book,
-// out of the game cap (Max, 12-20: "Add game meter. Do it like a circle that fills up"). Green under half, amber
-// past it, red when the game is full. Nothing where the row names no game.
-function gameMeter(row, sport, unit) {
-  if (!row || !capSport(sport) || !capTeams(row).length) return "";
-  const cap = gameCapUsd(unit), on = Math.round(gameOn(row, sport)), f = cap > 0 ? Math.max(0, Math.min(1, on / cap)) : 0;
-  const C = 2 * Math.PI * 7, col = f >= 1 ? "#e5534b" : f >= 0.5 ? "#e0a82e" : "#3fb950";
-  const tip = on > 0 ? `Game: $${on.toLocaleString()} of $${cap.toLocaleString()} on this game in your open bets, every book${f >= 1 ? ". Full." : "."}`
-    : `Game: nothing on this game yet. $${cap.toLocaleString()} a game, every book.`;
-  return `<svg class="gm${f >= 1 ? " full" : ""}" data-on="${on}" viewBox="0 0 20 20" width="16" height="16" role="img" aria-label="${esc(tip)}" style="flex:none;align-self:center;width:16px;height:16px;margin:0 0 0 7px;vertical-align:-3px"><title>${esc(tip)}</title>` +
-    `<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="3.2"/>` +
-    (f > 0 ? `<circle cx="10" cy="10" r="7" fill="none" stroke="${col}" stroke-width="3.2" stroke-linecap="${f >= 1 ? "butt" : "round"}" stroke-dasharray="${(f * C).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 10 10)"/>` : "") +
-    (f >= 1 ? `<circle cx="10" cy="10" r="2.6" fill="${col}"/>` : "") + `</svg>`;
+// The login's open bets on a slip's game, every book, as the server lists them with the game cap's dollars (server.js
+// nvLegsOn's `bets`): { l: its legs in words, usd, x, bk: the book, p: its fair chance now, key, ks: its leg keys, gm: 1
+// where it is a bet on the game's own lines, no player's }.
+function gameBets(row, sport) {
+  const o = legsOnMap(), lg = capSport(sport), t = lg ? capTeams(row) : [];
+  if (!t.length) return [];
+  return o.games.filter(g => g && g.lg === lg && Array.isArray(g.t) && g.t.some(a => t.some(b => capTeamSame(String(a), b)))).flatMap(g => (Array.isArray(g.bets) ? g.bets : []));
+}
+// A game's card lists, under its slips, the bets on the game's lines that no slip of the card is: one not built, or not
+// priced this pass (Max, 12-21: "Like if I have the nuggets -9.5 and over, show it here. Even if combo isn't priced this
+// pass", "Want to make sure bets don't contradict themselves"). A slip is the bet by its key, by its legs' keys (the leg
+// cap's, legKeys) or by the page's own test (same).
+function gameOff(row, sport, slips, same) {
+  const list = gameBets(row, sport).filter(b => b && b.gm && Number(b.usd) > 0);
+  if (!list.length) return [];
+  const canon = legsOnMap().canon, ks = (slips || []).map(c => legKeys(c.player, c.legs, canon).filter(Boolean).sort().join("\n"));
+  return list.filter(b => !(slips || []).some((c, i) => (b.key && b.key === c.key) || (b.ks && b.ks === ks[i]) || (same && same(b, c))));
 }
 
 const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
@@ -741,5 +745,5 @@ function posKeep(kind, who, j, at) {
 // where there is room. utils/rows.css .fwho.
 const feedWho = (c, lg) => { const g = gameRow(c), n = gameNick(c, lg) || gameFull(c, lg) || (c && c.player) || "";
   const sub = rowGame(c) ? "" : g ? esc(gameLine(c, lg)) : gameHtml(gameLine(c, lg), c, lg);
-  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}${gameMeter(c, c.board || lg, unitNow())}` +
+  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}` +
     `<span class="fg">${sub}${c.starts ? `<span class="ft">${sub ? " · " : ""}${esc(tip(c.starts))}</span>` : ""}</span>`; };

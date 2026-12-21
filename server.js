@@ -3998,7 +3998,7 @@ try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs'
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 // The second account's open bets, for the leg cap and the game cap alone (Max, 12-21: "Bring in p2 bets"): what a
 // Bet with the Wife button on bought, kept until its game is over (p2_open.json). In no ledger, not on My bets, no
-// result: the caps and the game meter count its dollars with the owner's own (nvLegsOn), nothing else reads it.
+// result: the caps count its dollars with the owner's own (nvLegsOn), nothing else reads it.
 const NV_P2_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'p2_open.json') : null;
 let NV_P2 = [];
 try { if (NV_P2_FILE) { const l = JSON.parse(require('fs').readFileSync(NV_P2_FILE, 'utf8')); if (Array.isArray(l)) NV_P2 = l; } } catch (_) { /* none bought yet */ }
@@ -4517,11 +4517,16 @@ app.use(['/api/nba/bet-ledger', '/api/nba/open-bets', '/api/nba/kalshi-positions
 // of the same review in the background, with no device's notes (a device's own notes come from My bets' review), at
 // most every NV_POSREV_MS and only while My bets' is older than that. Map id -> { p, at }.
 const NV_POSREV_MS = 5 * 60 * 1000;
-function nvPosFair(acct) {
+// (nvPosFairNow: the two reviews as they stand, nothing started; the notes' answer lists each game's bets with it, nvLegsOn)
+function nvPosFairNow() {
   const lb = nvLb(), RV = lb.review, PR = lb.posRev || (lb.posRev = { at: 0, body: null, busy: null }), out = new Map(), now = Date.now();
   const put = (body, at) => { if (body && now - at < 3600000) for (const x of body.bets || []) if (x && x.p > 0 && x.p < 1 && !(out.get(x.id) && out.get(x.id).at >= at)) out.set(x.id, { p: x.p, at }); };
   put(RV && RV.body, RV ? RV.at : 0);
   put(PR.body, PR.at);
+  return out;
+}
+function nvPosFair(acct) {
+  const lb = nvLb(), RV = lb.review, out = nvPosFairNow(), PR = lb.posRev, now = Date.now();
   if (process.env.POS_REVIEW !== '0' && !PR.busy && now - PR.at > NV_POSREV_MS && !(RV && RV.body && now - RV.at < NV_POSREV_MS)) {
     PR.busy = nvOpenBets([], true, acct).then(body => { Object.assign(PR, { at: Date.now(), body, busy: null }); }, e => { Object.assign(PR, { at: Date.now(), busy: null }); console.log('[cards review] ' + (e && e.message)); });
   }
@@ -5341,17 +5346,28 @@ function nvBetTeams(b) {
   if (codes.length) return codes.slice(0, 2);
   return b.team || row.team ? [String(b.team || row.team).trim().toUpperCase()] : [];
 }
-function nvLegsOn(games) {
+const NV_BET_BOOK = { kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX', novig: 'Novig' };
+// a ledger bet's id on My bets (nvPosFair's key)
+const nvBetFairId = b => (b.via === 'export' ? 'x:' + b.xid : b.book === 'kalshi' && b.ticker ? 'k:' + b.ticker : b.book === 'polymarket' && b.ticker ? 'p:' + b.ticker : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id);
+function nvLegsOn(games, fair) {
   const now = Date.now(), out = {}, by = new Map();
   // (the owner's: the second account's open bets with his own)
-  for (const b of Object.values(nvLb().ledger).concat(nvLb().owner ? nvP2Open(now) : [])) {
+  for (const b of Object.values(nvLb().ledger).concat(nvLb().owner ? nvP2Open(now).map(b => (b ? Object.assign({ book: 'kalshi' }, b) : b)) : [])) {
     if (!b || b.flag || !(Number(b.stake) > 0) || !nvBetOpen(b, now)) continue;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
     for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
     const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = nvBetTeams(b).sort();
     if (!games || !lg || !t.length) continue;
-    const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0 };
+    const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0, bets: [] };
     g.usd = Math.round((g.usd + Number(b.stake)) * 100) / 100; by.set(k, g);
+    // each bet itself, for the game's card to list under its slips where no slip there is it (Max, 12-21: "Like if I have
+    // the nuggets -9.5 and over, show it here. Even if combo isn't priced this pass"; utils/fmt.js gameOff). gm: a bet on
+    // the game's own lines (no leg is a player's); p: its fair chance now as My bets last priced it, else when bet.
+    const keys = nvLegOnKeys(b.player || (b.row && b.row.player), legs), f = fair && fair.get(nvBetFairId(b));
+    const mine = keys.some((x, i) => x && !x.startsWith('lk:') && !BOX.GAME.has(BOX.canon(legs[i].stat) || String(legs[i].stat || '').toLowerCase()));
+    const p = f && f.p > 0 && f.p < 1 ? f.p : b.p0 > 0 && b.p0 < 1 ? Number(b.p0) : null;
+    if (g.bets.length < 40) g.bets.push({ l: String(b.label || (legs || []).map(L => (L && L.text) || '').filter(Boolean).join(' · ') || '').slice(0, 200), usd: Math.round(Number(b.stake) * 100) / 100,
+      x: b.x > 1 ? Number(b.x) : null, bk: NV_BET_BOOK[b.book] || String(b.bookName || b.book || ''), p, key: String(b.key || ''), ks: keys.filter(Boolean).sort().join('\n'), gm: mine ? undefined : 1 });
   }
   if (games) games.push(...by.values());
   return out;
@@ -5371,7 +5387,7 @@ function nvLedgerNotesOut() {
   const gone = new Set();
   for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
   const games = [];
-  return { now, notes, gone: [...gone], legs: nvLegsOn(games), games, canon: BOX.CANON };
+  return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow()), games, canon: BOX.CANON };
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
 function nvLedgerNote(b) {
