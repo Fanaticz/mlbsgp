@@ -1,6 +1,22 @@
 # Changes
 
 
+## 2026-12-21 session (a first quarter's leg on the Discord picture)
+
+(Max, 12-21, a picture of a Knicks @ Cavaliers slip, "Over 56.5 1Q" plain above "**Over 113.5** │ Game Total (1H)":
+"fix this while i have you")
+
+- `novigAlerts.js gameLeg` knew a first half and no quarter. It now reads any part of the game (1Q to 4Q, 1H, 2H) one
+  way: "Over 56.5 │ Game Total (1Q)", "ML │ NY Knicks to Win (1Q)", "Over 28.5 │ CLE Cavaliers Team Total (1Q)".
+- Worse, and not in his picture: a 1Q spread had lost its "1Q". "CLE -2.5 1Q" was posted as "-2.5 │ CLE Cavaliers
+  Spread", the full game's line, and Kalshi's words under it said the same. It says "(1Q)" and "in 1Q" now.
+- The words on the picture and in the message only. No price, fair value or link changes.
+
+**Checked:** `node scripts/novig_alerts_check.js` (new lines for each of those legs), `node
+scripts/discord_push_price_check.js`, `node scripts/push_alerts_check.js`: PASS. The picture drawn by `slip_image.py` for his slip.
+
+**Not checked:** a post to the real Discord channel. Posts already in the channel are not changed.
+
 ## 2026-12-21 session (five things that looked off: a full game's header and button, the grade, Rescan, the PC's empty strip)
 
 (Max, 12-21, after a look over every page at phone and PC size for anything off to the eye: "Fix the top five")

@@ -167,24 +167,26 @@ const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Three
 // Under 80.5" over "Under 135.5" on a CBB slip: "The 2 lines are very confusing"). The wordings are scan.py's
 // and the book scanners': "OU team total Under 80.5" -> Under 80.5 │ OU Team Total; "Under 135.5" -> Under 135.5
 // │ Game Total; "PIT -3.5", "TA&M wins by over 3.5" -> -3.5 │ PIT Spread; "Ohio State moneyline" -> ML │ Ohio
-// State to Win. A first half says so: "(1H)". null for a leg that is none of these.
+// State to Win. A first half or a quarter says so: "(1H)", "(1Q)". null for a leg that is none of these.
+const PERIOD = /\b([1-4][QH]|[QH][1-4])\b/;   // a part of the game: 1Q, 1H (H1 on some books)
 function gameLeg(leg, nm, total) {
   nm = nm || (t => t);
   total = total || 'Game Total';
-  const h = s => (/\b(1H|H1)\b/.test(s) ? ' (1H)' : '');
-  const strip = s => s.replace(/\s*\b(1H|H1)\b\s*/g, ' ').trim();
+  const h = s => { const p = PERIOD.exec(s); return p ? ` (${/^\d/.test(p[1]) ? p[1] : p[1][1] + p[1][0]})` : ''; };
+  const strip = s => s.replace(/\s*\b(?:[1-4][QH]|[QH][1-4])\b\s*/g, ' ').trim();
   // A first half named after the number, "Over 114.5 1H" (a Kalshi 1H total): read as the leg without it, then
   // said "(1H)" like the rest (Max, 12-20, of "Over 114.5 1H" plain above "Over 114.5 │ IND Pacers Team Total":
-  // "Make consistent").
-  const tail = /^(.+?)\s+(?:1H|H1)$/.exec(String(leg));
+  // "Make consistent"). A quarter the same (Max, 12-21, of "Over 56.5 1Q" plain above "Over 113.5 │ Game Total (1H)":
+  // "fix this"); a 1Q spread had lost its "1Q" and read as the game's.
+  const tail = /^(.+?)\s+([1-4][QH]|[QH][1-4])$/.exec(String(leg));
   if (tail) {
     const g = gameLeg(tail[1], nm, total);
-    return g && !/\(1H\)$/.test(g[1]) ? [g[0], `${g[1]} (1H)`] : g;
+    return g && !PERIOD.test(g[1]) ? [g[0], `${g[1]}${h(tail[2])}`] : g;
   }
-  let m = /^(.+?) team total (?:(?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/i.exec(leg);
+  let m = /^(.+?) team total (?:(?:[1-4][QH]|[QH][1-4]) )?(Over|Under) (\d+(?:\.\d+)?)$/i.exec(leg);
   if (m) return [`${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
-  if ((m = /^((?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `${total}${h(leg)}`];
-  if ((m = /^(.+?) (?:1H |H1 )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg)) && / (1H|H1) (Over|Under) /.test(leg)) return [`${m[2]} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
+  if ((m = /^((?:[1-4][QH]|[QH][1-4]) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `${total}${h(leg)}`];
+  if ((m = /^(.+?) (?:(?:[1-4][QH]|[QH][1-4]) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg)) && / (?:[1-4][QH]|[QH][1-4]) (Over|Under) /.test(leg)) return [`${m[2]} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
   if ((m = /^(.+?) wins by over (\d+(?:\.\d+)?)(.*)$/i.exec(leg))) return [`-${m[2]}`, `${nm(strip(m[1]))} Spread${h(leg)}`];
   if ((m = /^(.+?) ([+-]\d+(?:\.\d+)?)( .*)?$/.exec(leg)) && !/^[+-]/.test(leg)) return [m[2], `${nm(strip(m[1]))} Spread${h(leg)}`];
   if ((m = /^(.+?) (?:moneyline|ML|to win|wins?)$/i.exec(leg))) return ['ML', `${nm(strip(m[1]))} to Win${h(leg)}`];

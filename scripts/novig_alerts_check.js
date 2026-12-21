@@ -106,6 +106,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(legsOf({ player: 'ALST @ OU', label: 'OU team total Under 80.5 · Under 135.5' }), ['**Under 80.5** │ OU Team Total', '**Under 135.5** │ Game Total']);
   assert.deepStrictEqual(legsOf({ player: 'PIT @ BAL', label: 'PIT -3.5 · BAL +3.5 1H · Ohio State moneyline · DAL 1H Over 54.5 · 1H Under 20.5' }),
     ['**-3.5** │ PIT Steelers Spread', '**+3.5** │ BAL Ravens Spread (1H)', '**ML** │ Ohio State to Win', '**Over 54.5** │ DAL Cowboys Team Total (1H)', '**Under 20.5** │ Game Total (1H)']);
+  // a quarter is said as a half is (Max, 12-21, "Over 56.5 1Q" plain above "Over 113.5 │ Game Total (1H)": "fix this")
+  assert.deepStrictEqual(A.embed(A.settings({}), 'nba', row({ player: 'NYK @ CLE', label: 'Over 56.5 1Q · Over 113.5 1H · CLE -2.5 1Q · NYK wins 1Q · 1Q Under 20.5 · CLE team total 1Q Over 28.5' })).spec.legs,
+    [['Over 56.5', 'Game Total (1Q)'], ['Over 113.5', 'Game Total (1H)'], ['-2.5', 'CLE Cavaliers Spread (1Q)'], ['ML', 'NY Knicks to Win (1Q)'], ['Under 20.5', 'Game Total (1Q)'], ['Over 28.5', 'CLE Cavaliers Team Total (1Q)']]);
   // the QK line stops at 1 unit and does not say so (Max, 11-30)
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes(' · 🎯 QK 1.00u\n'));
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes(' · 🎯 QK 0.99u\n'));
