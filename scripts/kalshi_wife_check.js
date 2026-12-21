@@ -3,8 +3,8 @@
 // Kalshi. I don't want to ever scan with it"; "I don't care about results or positions for hers").
 // A real server.js with a stand-in for every Python script (scripts/fixtures/kalshi_group_stub.py), no group member.
 // Covers: the server names the account to the owner only; a Bet press that names it buys on its key; no other run of
-// any script ever carries its key (a Fetch, a row's refresh, the positions, the ledger); the buy is in no ledger and
-// makes no file; a press without the name buys on the owner's key as before; Polymarket refuses the name; a wrong
+// any script ever carries its key (a Fetch, a row's refresh, the positions, the ledger); the buy is in no ledger; its
+// dollars count in the leg cap and the game cap (p2_open.json); a press without the name buys on the owner's key as before; Polymarket refuses the name; a wrong
 // name buys nothing; with no KALSHI_WIFE_* set there is no button and the name buys nothing.
 // Expected final line: "ALL KALSHI WIFE CHECKS PASS"
 'use strict';
@@ -85,12 +85,21 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
     let led = (await call('GET', '/api/nba/bet-ledger', OWNER)).j.bets || [];
     ok(!led.some(b => /^kb:/.test(b.id)), 'her buy is not in the owner\'s ledger');
     ok(!fs.readdirSync(dir).some(f => /spouse/.test(f) && f !== 'stub.log'), 'no file of hers is made (no ledger, no session)');
+    // her open bets count in the leg cap and the game cap (Max, 12-21: "Bring in p2 bets"): the notes answer's dollars
+    const sumOf = j => ({ legs: Object.values((j && j.legs) || {}).reduce((m, v) => Math.max(m, v), 0), games: ((j && j.games) || []).reduce((m, g) => m + g.usd, 0) });
+    let capN = sumOf((await call('GET', '/api/nba/bet-ledger?notes=1', OWNER)).j);
+    // (the stand-in's row names no team, so no game: the game's dollars come off the same loop, scripts/leg_cap_check.js)
+    ok(capN.legs > 0, `her bet's dollars are on its legs for the caps: ${JSON.stringify(capN)}`);
+    const p2 = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'p2_open.json'), 'utf8')); } catch (_) { return null; } })();
+    ok(Array.isArray(p2) && p2.length === 1 && p2[0].stake === capN.legs && !JSON.stringify(p2).includes('WIFEKEY') && !JSON.stringify(p2).includes('wife pem'), 'kept in p2_open.json alone: the slip and its dollars, no key');
     ok(!/"kalshi_bet_rows|m:spouse/.test((() => { try { return fs.readFileSync(path.join(dir, 'kalshi_bet_rows.json'), 'utf8'); } catch (_) { return ''; } })()), 'and no row kept for Open bets');
 
     r = await call('POST', '/api/nba/kalshi-bet', OWNER, bet);
     ok(r.s === 200 && r.j.bet && r.j.bet.ticker === 'KXMVE-owner-B1', 'the same press with the button off buys on the owner\'s account');
     led = (await call('GET', '/api/nba/bet-ledger', OWNER)).j.bets || [];
     ok(led.some(b => b.id.startsWith('kb:KXMVE-owner')), '... and is in the owner\'s ledger, as before');
+    const capB = sumOf((await call('GET', '/api/nba/bet-ledger?notes=1', OWNER)).j);
+    ok(capB.legs > capN.legs, `his own bet on the slip is added to hers, not in place of it: ${JSON.stringify(capB)}`);
     r = await call('POST', '/api/nba/poly-bet', OWNER, { league: 'polynbaall', wide: false, key: 'x', stake: 5, x: 3 }, 'spouse');
     ok(r.s === 409 && /Kalshi only/.test(r.j.error || ''), 'Polymarket refuses a press with the button on');
     const n = runsOf(dir).filter(x => x.kid === 'WIFEKEY-5678').length;

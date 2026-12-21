@@ -1,6 +1,31 @@
 # Changes
 
 
+## 2026-12-21 session (the second Kalshi account's open bets in the leg cap, the game cap and the game meter)
+
+(Max, 12-21: "Bring in p2 bets. I think they do." They did not: a Bet with the Wife button on was kept in no ledger,
+so the caps and the meter never saw it, and a game could carry $1,000 on each account.)
+
+- `server.js nvP2Add`, `nvP2Open`, `NV_P2` (`p2_open.json` in the state directory): what a Bet on the second account
+  bought (the slip, its dollars, its start), kept until its game is over. `nvLegsOn` adds them to the owner's own open
+  bets, so the notes answer's `legs` and `games` count both accounts. Still in no ledger, not on My bets, no result
+  read: nothing but the caps reads the file. It holds no key.
+- Her Bet's default stake is now held by the two caps as his is: `nba_scan.html kbetStake`
+  (`Math.min(kbetFull, capRoom)`), `best.html stakeOf`. It was her whole QK $ whatever was already on the leg. A typed
+  stake is still bet as typed.
+- After a Bet on her account the page reads the notes again at once (`pullMine(true)`; Compare's `pullNotes(hdr(), true)`),
+  so the meter and the room move without waiting for the next half minute.
+
+**Checked:** `node scripts/kalshi_wife_check.js` (new: her bet's dollars on its legs in the notes answer, `p2_open.json`
+holds the slip and no key, his own bet on the slip added to hers), `kalshi_wife_header_check` (her Bet now "$50": $450
+of the $500 leg cap is on the leg; it said $450 before), `leg_cap_check`, `notes_sync_check`, `kalshi_tab_speed_check`,
+`compare_speed_check`, `bet_books_e2e`, `kalshi_group_e2e`, `kalshi_group_check`, `fetch_pm_check`, `bet_refused_check`,
+`flag_carry_check`, `card_head_ev_check`: all PASS.
+
+**Not checked:** a real Bet on the second account. Bets she already has open (bought before this, or on Kalshi's own
+app) are not counted: only a Bet made with the button from now on. The stand-in's row names no team, so the game's
+dollars for her bet were not seen in the e2e; they come off the same loop as the owner's (`leg_cap_check`).
+
 ## 2026-12-21 session (the game meter: a ring on each card that fills toward the game cap)
 
 (Max, 12-20: "Add game meter. Do it like a circle that fills up". He had asked "With a $1k cap, how do I pick which

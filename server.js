@@ -3941,6 +3941,28 @@ let NV_KBET = { ok: true, off: '' }, NV_KBET_BUSY = false;
 const NV_KBET_MBUSY = new Set();
 try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs').readFileSync(NV_KBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
+// The second account's open bets, for the leg cap and the game cap alone (Max, 12-21: "Bring in p2 bets"): what a
+// Bet with the Wife button on bought, kept until its game is over (p2_open.json). In no ledger, not on My bets, no
+// result: the caps and the game meter count its dollars with the owner's own (nvLegsOn), nothing else reads it.
+const NV_P2_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'p2_open.json') : null;
+let NV_P2 = [];
+try { if (NV_P2_FILE) { const l = JSON.parse(require('fs').readFileSync(NV_P2_FILE, 'utf8')); if (Array.isArray(l)) NV_P2 = l; } } catch (_) { /* none bought yet */ }
+function nvP2Open(now) {
+  const n = NV_P2.length;
+  NV_P2 = NV_P2.filter(b => b && Number(b.stake) > 0 && nvBetOpen(b, now));
+  if (NV_P2.length !== n && NV_P2_FILE) nvWriteWhole(NV_P2_FILE, JSON.stringify(NV_P2));
+  return NV_P2;
+}
+function nvP2Add(bet, league, row) {
+  if (!bet || bet.side === 'no' || !(bet.x > 1) || !row) return;
+  const at = Math.round((bet.at || Date.now() / 1000) * 1000), stake = Math.round((bet.contracts > 0 ? bet.contracts / bet.x : Number(bet.stake)) * 100) / 100;
+  if (!(stake > 0)) return;
+  const slip = nvLedgerSlip(row);
+  NV_P2.push({ at, stake, board: String(league), lg: NV_PY_LEAGUE(league), player: String(row.player || ''), team: String(row.team || ''),
+    starts: Number(row.starts) > 0 ? Number(row.starts) : null, legs: slip.legs, row: slip.row });
+  nvP2Open(Date.now());
+  if (NV_P2_FILE) nvWriteWhole(NV_P2_FILE, JSON.stringify(NV_P2));
+}
 // A Bet press used to start Python from nothing: about a third of a second loading scan_kalshi.py or
 // scan_polymarket.py before the first call to the book (Max, 12-8: "speed everything up"). After a press, a spare
 // of the same process, the same book, sport and key, is started and left waiting on its input; the next press
@@ -4049,6 +4071,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     nvSeenClear(league, row);   // a Bet went in: the held price (nvSeenCap) is over
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     // The Open bets and Bet history pages are each account's own: a member's bet goes in their own book.
+    if (alt) nvP2Add(r.bet, league, r.row || row);   // hers: for the leg cap and the game cap alone
     if (!alt) nvKlogAdd(r.bet, league, r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
     if (!alt) nvLbRun(nvLbFor(acct), () => nvLedgerKalshi(r.bet, league, r.row || row));   // and for the Bet history page: kept for good
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count() && !alt) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
@@ -5265,7 +5288,8 @@ function nvBetTeams(b) {
 }
 function nvLegsOn(games) {
   const now = Date.now(), out = {}, by = new Map();
-  for (const b of Object.values(nvLb().ledger)) {
+  // (the owner's: the second account's open bets with his own)
+  for (const b of Object.values(nvLb().ledger).concat(nvLb().owner ? nvP2Open(now) : [])) {
     if (!b || b.flag || !(Number(b.stake) > 0) || !nvBetOpen(b, now)) continue;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
     for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;

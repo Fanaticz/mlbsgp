@@ -1659,7 +1659,8 @@ const kbetAlt = c => KALT.on && c.book !== "polymarket";
 // (kbetOwn: the room on the owner's own account, the Wife button on or off; the card's header says that one)
 const kbetOwn = c => { const on = kbetOn(c) + kbetOther(c);
   return Math.min(on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c), Math.round(lineRoom(c)), capRoom(c, c.board || LEAGUE, UNIT).room); };   // an NHL line's slips: the line's room too
-const kbetStake = c => bet50(kbetAlt(c) ? kbetFull(c) : kbetOwn(c));   // (to the nearest $50: utils/fmt.js bet50)
+// (hers: her whole QK $, held by the leg cap and the game cap, which count both accounts: Max, 12-21, "Bring in p2 bets")
+const kbetStake = c => bet50(kbetAlt(c) ? Math.min(kbetFull(c), capRoom(c, c.board || LEAGUE, UNIT).room) : kbetOwn(c));   // (to the nearest $50: utils/fmt.js bet50)
 const kbetText = c => kbetAlt(c) ? `${KALT.name}: Bet $${kbetStake(c)}` : kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
   kbetOn(c) >= kbetFull(c) ? `QK $${kbetFull(c)} is on · bet a typed stake` : `QK $ is on ${c.player.split(" ").slice(-1)[0]} · bet a typed stake`) : `Bet $${kbetStake(c)}`;
 // What is at risk on a slip, as the page shows it: what Kalshi says is held (dollars in, and a dollar a
@@ -1974,6 +1975,7 @@ async function kalshiBet(b) {
           (j.first ? `. That was the $2 test of the button and it landed on the ${pm ? "bought" : "Yes"} side: the next press bets the full amount.` : "")
         : t.side === "no" ? `WRONG SIDE: this landed on the ${pm ? "sold" : "No"} side of the combo. Close it on ${BKN}. The button is now off.`
         : `Accepted at ${ax(t.x)}, but no position showed in time: look at your ${BKN} positions before betting again.`;
+      if (t.side !== "no" && alt) setTimeout(() => pullMine(true), 600);   // hers: the caps and the game meter count it (the server keeps it)
       if (t.side !== "no" && !alt) bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = Object.assign({}, S.rows[i], j.row); }
     } else {
@@ -2158,7 +2160,7 @@ window.addEventListener("storage", e => { if (e.key === BETSLS) bets(); });
 // The login's notes made or taken off on another device (utils/fmt.js pullNotes): read now and every half minute.
 function pullMine(force) {
   const k = KKEY || KPKEY;
-  if (KEY && k) pullNotes({ "X-Scan-Key": KEY, "X-Kalshi-Key": k }, force).then(ch => { if (ch) bets(); });
+  if (KEY && k) pullNotes({ "X-Scan-Key": KEY, "X-Kalshi-Key": k }, force).then(ch => { if (ch) bets(); else if (force) render(); });
 }
 setTimeout(() => pullMine(true), 1500);
 setInterval(() => pullMine(false), 30000);

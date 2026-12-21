@@ -84,6 +84,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   `KALSHI_ASK_USD` (500; $100 until 12-11): the dollars every Kalshi request for quote on a pass, ↻ and Fetch PM asks for.
 - `KALSHI_VAULT_KEY` turns on the Kalshi group.
 - `KALSHI_WIFE_KEY_ID` / `KALSHI_WIFE_PRIVATE_KEY` turn on the Wife button: the owner's Kalshi Bet on a second account.
+  Its Bets' dollars count in the leg cap and the game cap with the owner's (12-21, `server.js nvP2Add`, `p2_open.json`).
   That key only places bets, except while `KALSHI_POOL_UNTIL` (a time, ISO) is ahead: until then it and the owner's own
   key are in the Kalshi scans' pool (`kalshiAccounts.js poolDay`; Max, 12-19: "turn my [key] and my p2 scanners on for today").
 - `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`, `PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` turn on those books.
