@@ -5372,6 +5372,38 @@ function nvKHeldShare() {
     const sh = (held.get(b.ticker) || 0) / g.n;
     return sh >= 0.98 ? 1 : sh <= 0.02 ? 0 : sh; };
 }
+// The result of a Kalshi bet cashed out (Max, 12-21: "i cashed out on a bet. i would like those to cancel out. i really
+// only lost $10 or whatever it was"). A kept bet whose combo the account's list no longer holds, its game not yet
+// played, was sold: the account says what the combo made or lost (scan_kalshi.py --sold: Kalshi's realized P&L less its
+// fees), and the bet is closed at that: res "sold", its pnl the dollars, split by stake where the combo was bought
+// twice. It is then no open bet anywhere (nvBetOpen), and Bet history says "Sold -$10.00". Asked at most every two
+// minutes, and only while such a bet is waiting. A combo Kalshi does not list as closed is left as it is.
+function nvKalshiSold() {
+  const lb = nvLb(), acct = nvLbAcct(lb), P = acct ? nvKposOf(acct) : null, now = Date.now();
+  if (!NV_KALSHI_ON || !P || !(P.at > 0) || P.error || lb.selling || now - (lb.soldAt || 0) < 2 * 60 * 1000) return;
+  const held = new Set(P.list.filter(h => h && h.ticker && h.contracts).map(h => h.ticker));
+  const gone = Object.values(lb.ledger).filter(b => b && b.book === 'kalshi' && b.ticker && String(b.ticker).startsWith('KXMVE') && b.via !== 'history' && !b.res && !b.settled &&
+    Number(b.stake) > 0 && Number(b.at) < P.at - 5 * 60 * 1000 && !held.has(b.ticker) && (b.starts ? Number(b.starts) > now : true));
+  const env = nvLbEnv();
+  if (!gone.length || env === null) return;
+  lb.selling = true; lb.soldAt = now;
+  nvLbRun(lb, () => nvPyFile([NV_KALSHI_PY, '--sold'], { timeout: 60 * 1000, maxBuffer: 16 << 20, env }, (e, out, err) => {
+    lb.selling = false;
+    let list = null;
+    try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
+    if (!Array.isArray(list)) { console.log('[ledger] sold combos not read: ' + String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200)); return; }
+    const by = new Map(list.filter(s => s && s.ticker && Number.isFinite(s.pnl)).map(s => [s.ticker, s]));
+    let n = 0;
+    for (const t of new Set(gone.map(b => b.ticker))) {
+      const s = by.get(t), mine = gone.filter(b => b.ticker === t && !b.res), sum = mine.reduce((a, b) => a + Number(b.stake), 0);
+      if (!s || !(sum > 0)) continue;
+      const net = s.pnl - (Number.isFinite(s.fees) ? s.fees : 0);
+      for (const b of mine) { b.res = 'sold'; b.pnl = Math.round(net * Number(b.stake) / sum * 100) / 100; b.settled = Date.now(); b.graded = 'kalshi'; b.gradeNote = 'sold on Kalshi before its game'; n++; }
+    }
+    if (n) nvLedgerSave();
+    console.log('[ledger] sold on Kalshi: ' + gone.length + ' kept bets off the account, ' + n + ' closed at what they sold for');
+  }));
+}
 function nvLegsOn(games, fair, share) {
   const now = Date.now(), out = {}, by = new Map();
   // (the owner's: the second account's open bets with his own)
@@ -5415,6 +5447,7 @@ function nvLedgerNotesOut() {
   const gone = new Set();
   for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
   const games = [];
+  nvKalshiSold();   // (a bet cashed out: closed at what it sold for, for the next read)
   return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow(), nvKHeldShare()), games, canon: BOX.CANON };
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.

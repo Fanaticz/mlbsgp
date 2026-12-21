@@ -2395,6 +2395,7 @@ def main():
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
+    ap.add_argument("--sold", action="store_true", help="print the account's combos cashed out before their game as JSON: ticker, pnl, fees (read only)")
     ap.add_argument("--settlements", action="store_true",
                     help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
     ap.add_argument("--legs", action="store_true", help="with --settlements: each settled combo with its title and legs")
@@ -2585,6 +2586,12 @@ def main():
         except Refused as e:
             out_["error"] = f"Kalshi refused the key: {e}"
         print(json.dumps(out_))
+        return
+    if a.sold:
+        try:
+            print(json.dumps(kalshi_api.sold()))
+        except Refused as e:
+            raise SystemExit(f"Kalshi refused the read of positions: {e}")
         return
     if a.positions:
         try:

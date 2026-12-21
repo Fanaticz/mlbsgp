@@ -539,6 +539,41 @@ def positions():
     return held
 
 
+def sold():
+    """The account's combos traded and no longer held, their markets not yet settled (--sold; GET
+    /portfolio/positions, count_filter total_traded, settlement_status unsettled): a position cashed out before its
+    game. [{"ticker", "pnl" (dollars made or lost on it, Kalshi's realized_pnl, before fees), "fees" (dollars, the
+    buy's and the sale's)}]. A number Kalshi does not send is None. Read only."""
+    def num(m, name):   # name_dollars, else name in cents
+        for k, div in ((name + "_dollars", 1), (name, 100)):
+            try:
+                if m.get(k) is not None:
+                    return float(m[k]) / div
+            except (TypeError, ValueError):
+                pass
+        return None
+
+    out, cursor = [], None
+    for _ in range(10):
+        q = {"count_filter": "total_traded", "settlement_status": "unsettled", "limit": 200}
+        if cursor:
+            q["cursor"] = cursor
+        st, d = call("GET", "/portfolio/positions", query=q)
+        if st != 200 or not isinstance(d, dict):
+            raise RuntimeError("Kalshi's positions not read (%s)" % st)
+        for m in d.get("market_positions") or []:
+            try:
+                n = float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not n and str(m.get("ticker", "")).startswith("KXMVE"):
+                out.append({"ticker": m["ticker"], "pnl": num(m, "realized_pnl"), "fees": num(m, "fees_paid")})
+        cursor = d.get("cursor")
+        if not cursor or not d.get("market_positions"):
+            break
+    return out
+
+
 def settlements(since=None):
     """The account's settled markets (--settlements; GET /portfolio/settlements, every page): [{"ticker",
     "result" (Kalshi's market_result: "yes", "no", or what else it says), "yes" and "no" (contracts held

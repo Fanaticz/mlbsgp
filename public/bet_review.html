@@ -205,6 +205,8 @@ function stats(list) {
     if (e !== null) { s.en++; s.ein += b.stake; s.exp += b.stake * e; }
     const c = off(b) ? null : evc(b);
     if (e !== null && c !== null) { s.cn++; s.cin += b.stake; s.cexp0 += b.stake * e; s.cexp += b.stake * c; if (b.close.p > b.p0) s.beat++; }
+    // (a bet cashed out before its game: its dollars in the total, no win or loss in the record)
+    if (b.res === "sold") { s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0; }
     if (b.res === "won" || b.res === "lost") {
       s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0;
       if (b.res === "won") s.w++; else s.l++;
@@ -308,7 +310,7 @@ function render() {
     const d = new Date(dayAt(b)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
     const e = ev0(b), c = evc(b);
-    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
+    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` : b.res === "sold" ? `<span class="${b.pnl >= 0 ? "pos" : "neg"}" title="Cashed out on Kalshi before its game">Sold ${sgn(b.pnl || 0)}</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
     const hand = b.graded !== "kalshi" && b.graded !== "polymarket" && !b.outside;   // (a bet outside the tool: its result is Pikkit's or Kalshi's)   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
     html += `<div class="bet"><div class="who">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>`}${esc(b.player || b.label || b.ticker || "")}` +

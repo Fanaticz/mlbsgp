@@ -1,6 +1,36 @@
 # Changes
 
 
+## 2026-12-21 session (a Kalshi bet cashed out is closed at what it sold for)
+
+(Max, 12-21: "i cashed out on a bet. i would like those to cancel out. i really only lost $10 or whatever it was".)
+A Kalshi bet sold before its game stayed open in the ledger, at its whole stake, until the game; then it said "sold on
+Kalshi before it settled: mark it by hand". Now it is closed when the account no longer holds it, at Kalshi's own number.
+
+- `kalshi_api.sold` (new), `scan_kalshi.py --sold`: the account's combos traded and no longer held, their markets not
+  yet settled (`GET /portfolio/positions`, `count_filter=total_traded`, `settlement_status=unsettled`, position 0):
+  each with Kalshi's realized P&L and the fees paid. Read only.
+- `server.js nvKalshiSold` (new): a kept Kalshi bet whose combo the account's last list of positions does not hold,
+  bought five minutes or more before that list, its game not yet started. Its result is `sold`, its `pnl` the realized
+  P&L less the fees, split by stake where the combo was bought twice; `graded` "kalshi". Asked when the pages read the
+  notes (`nvLedgerNotesOut`), at most every two minutes, only while such a bet waits. A combo Kalshi lists no sale of is
+  left open (and is out of the caps all the same: `nvKHeldShare`). A bet whose game was played is the settlements' to grade.
+- With a result it is no open bet: out of the leg cap, the game cap and the game's list (`nvBetOpen`).
+- `public/bet_review.html`: "Sold -$10.00" on its line; its dollars are in the totals, with no win or loss in the record.
+- `scripts/fixtures/kalshi_group_stub.py`: answers `--sold` with `STUB_SOLD`.
+
+**Checked:** `node scripts/kalshi_sold_check.js` (new: a real server, a sold bet at -$10, a combo bought twice, one
+still held, one Kalshi lists no sale of, one whose game was played, the caps before and after, the log), `leg_cap_check`,
+`kalshi_rebuy_check`, `kalshi_group_e2e`, `kalshi_group_check`, `notes_sync_check`, `kalshi_wife_check`,
+`open_bets_live_check`, `pikkit_sync_check`, `bet_books_e2e` (no database), `py_compile`, `scope_check`,
+`module_attr_check`: all PASS. `bet_books_e2e` with `BETBOOKS_PG` fails one line ("the database keeps each bet under
+its account") here, and fails without this change too.
+
+**Not checked:** Kalshi's live answer. The field names (`realized_pnl_dollars`, `fees_paid_dollars`, the two filters)
+are from Kalshi's API as I know it, not from a read with a key: if Kalshi sends none of them the bet is left open and
+the log says "[ledger] sold on Kalshi: N kept bets off the account, 0 closed". Whether `realized_pnl` already has the
+fees taken off: if it does, the loss shown is too big by the fees. A sale on the second account or on Polymarket.
+
 ## 2026-12-21 session (a typed stake: no cap, but an extra 0 is asked once more)
 
 I asked Max whether a typed stake should be held to the leg cap and the game cap. (Max, 12-21: "i dont want a cap at

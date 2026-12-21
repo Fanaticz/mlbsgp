@@ -135,6 +135,9 @@ elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("ST
         n = 0
     time.sleep(float(os.environ.get("STUB_POS_SECS") or 0))
     print(json.dumps([{"ticker": f"KXMVE-{acct or 'owner'}-P{i + 1}", "contracts": 10, "cost": 3.0, "fees": 0.1, "title": "stub", "legs": []} for i in range(n)]))
+elif "--sold" in args and script == "scan_kalshi.py":   # the account's combos cashed out, as given (scripts/kalshi_sold_check.js)
+    note()
+    print(os.environ.get("STUB_SOLD") or "[]")
 elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("STUB_POS"):   # the account's open positions, as given (scripts/bet_books_e2e.js)
     note()
     print(os.environ["STUB_POS"])
