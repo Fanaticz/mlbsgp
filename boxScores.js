@@ -205,4 +205,4 @@ async function got(lg, slip) {
 }
 // A slip's result off its legs' numbers: 'won', 'lost', or null (a push, a leg not found, a player who did not play).
 const resOf = list => (!Array.isArray(list) ? null : list.some(g => g && g.hit === false) ? 'lost' : list.every(g => g && g.hit === true) ? 'won' : null);
-module.exports = { SPORT, GAME, got, gradable, canon, resOf, etDay, nm, legTeam };
+module.exports = { SPORT, GAME, CANON, got, gradable, canon, resOf, etDay, nm, legTeam };

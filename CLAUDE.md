@@ -177,7 +177,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   `BOOK_FV_NEAR_MIN` (30) inside 3 hours of the start. Not counted beside a deep exchange book, or 0.15 from the exchanges' fair.
 - `MATE_GTD=0` turns off the "Mate GTD" tag (12-20; on unless 0): an NBA player's row says when a regular teammate is
   questionable on the injury reports (`server.js nvMateGtd`, `row.mate`; a regular is `MATE_GTD_MIN`, 20, minutes a game
-  over his last ten, off `public/data/nba_teammate_logs.json`). Shown only.
+  over his last ten, off `public/data/nba_teammate_logs.json`). On the row only: the tag was taken off the pages the same day (Max: "It's ugly").
 - `INJURY_REPORT=0`: ESPN's and the NBA's injury reports are not read (no player's rows hidden as out). For the checks, which set it: they need no network.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
@@ -213,6 +213,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The play rating (`utils/grade.js playGrade`, `gradeBadge`, `gradeBox`; `gradeOf` on the book tabs and Compare) | `node scripts/play_grade_check.js`, `node scripts/fv_books_check.js` (a leg's `liq`) |
 | A bet's row under a card worded as its slips, no player's name (`utils/legtext.js legTextOn`; both `offLine`s) | `node scripts/bet_row_words_check.js` |
 | The name filter on any page (`utils/fmt.js slipFind`, `slipHit`; `utils/teamnames.js TEAM_CITY`; the All tab's `q`, `server.js nvNameHit`; the name's own cards first, `utils/slipview.js hitsFirst`) | `node scripts/name_filter_check.js`, `node scripts/search_first_check.js` (the name's cards ahead of the rest of its games), `node scripts/search_below_check.js` (a search on the All tab shows the name's slips under Min EV) |
+| The leg cap and the game cap: $500 on a leg, $1,000 on a game, every book (`server.js nvLegsOn`, `nvLegOnKeys`, `nvBetTeams`; `utils/fmt.js legKeys`, `legOn`, `gameOn`, `capRoom`, `LEG_CAP_U`, `GAME_CAP_U`; `nba_scan.html kbetOwn`, `sizeSub`; `best.html roomOf`) | `node scripts/leg_cap_check.js`, `node scripts/notes_sync_check.js` |
 | The "Mate GTD" tag (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`) | `node scripts/mate_gtd_check.js` |
 | A card's header EV (`nba_scan.html pcBest`, `pcEv`, `pcStale`): the first slip's, with its age when priced before the pass now running | `node scripts/card_head_ev_check.js` |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
@@ -293,7 +294,9 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
   is unverified.
 - Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
   say what a thing does and why; quote Max where his words are the reason.
-- Units: $250 everywhere (the owner's is `OWNER_UNIT`, 250), quarter Kelly. Server-side `wager` and the NHL line
+- Units: $250 everywhere (the owner's is `OWNER_UNIT`, 250), quarter Kelly. A slip's stake on a page is held to two units
+  on any one leg and four on its game, over the login's open bets on every book (Max, 12-20: "Do $500 per leg. And $1,000
+  per game"; `utils/fmt.js capRoom`); a typed stake is bet as typed. Server-side `wager` and the NHL line
   caps stay at $250 a unit; the pages scale them.
 - No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
   If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.

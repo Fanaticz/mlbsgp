@@ -459,9 +459,6 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
 // is bet as typed.
 const bet50 = n => { const r = Math.round(n / 50) * 50; return r > 0 ? r : Math.max(0, Math.round(n)); };
-// "Mate GTD" beside a player's GTD (12-20): the server's note that a regular teammate is questionable (the row's mate),
-// e.g. "Domantas Sabonis questionable (31 min a game)". Amber, the note in its title, as GTD is.
-const mateTag = note => (note ? `<span class="tag q mate" title="${esc(note)}">Mate GTD</span>` : "");
 const UNIT_BASE = 250, UNIT_LS = "nbaUnitOf";
 const unitTag = k => { let h = 7; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) | 0; return String(h); };
 function unitNow() {
@@ -487,6 +484,107 @@ function unitAsk(fn) {
       if (u !== was && fn) fn(u);
     }).catch(() => { UNIT_ASKED = ""; });
 }
+// ---- The leg cap and the game cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"; then
+// "Do $500 per leg. And $1,000 per game") ----
+// On 12-20 he had $625 on one quarterback's 28+ attempts over six slips on two books; each slip was sized by itself.
+// A slip's stake, on every tab, is held to LEG_CAP_U units ($500) less what already rides on any one of its legs, and to
+// GAME_CAP_U units ($1,000) less what rides on its game: the login's open bets on every book and account (the server's
+// ledger, read with the notes: server.js nvLegsOn), and this device's own bets of the last minutes before the server
+// has them. A leg is a player's stat and side, whatever the line (28+ and 29+ attempts are one bet); a game's leg is its
+// line key, else its words. A game is its sport and any team the slip and a bet share. A typed stake is still bet as typed.
+const LEG_CAP_U = 2, GAME_CAP_U = 4, LEGSON_LS = "nbaScanLegsOn";
+let LEGSON = null;   // { at, m: key -> dollars, games, own, canon }, worked out at most every 2 seconds
+function legsOnKeep(j) {
+  if (!j || !j.legs || typeof j.legs !== "object") return false;
+  const v = JSON.stringify({ legs: j.legs, games: Array.isArray(j.games) ? j.games : [], canon: j.canon || {} });
+  try { if (localStorage.getItem(LEGSON_LS) === v) return false; localStorage.setItem(LEGSON_LS, v); } catch (_) { return false; }
+  LEGSON = null;
+  return true;
+}
+const legOnText = t => String(t || "").toLowerCase().replace(/[^a-z0-9.]+/g, " ").trim();
+const LEG_GAME = new Set(["tt", "tot", "cover", "ml", "h1cover", "h1tot", "h1ml", "h1tt", "q1win", "q1cover", "q1tot"]);   // (boxScores.js GAME)
+function legKeys(player, legs, canon) {
+  const who = String(player || "").split(" + ").map(slipName), n = (legs || []).length;
+  return (legs || []).map((L, i) => {
+    if (!L) return null;
+    if (typeof L.lk === "string" && L.lk) return "lk:" + L.lk;
+    const st = canon[L.stat] || canon[String(L.stat || "").toLowerCase()] || String(L.stat || "").toLowerCase();
+    if (!st) return null;
+    const side = L.side || (L.yes === false || L.sell ? "under" : "over");
+    if (LEG_GAME.has(st)) return who.join("+") + "|" + st + "|" + legOnText(L.text || L.pick || (side + " " + L.line));
+    const w = L.who ? slipName(L.who) : who.length === 1 ? who[0] : who.length === n ? who[i] : "";
+    return w ? w + "|" + st + "|" + (side === "under" ? "under" : "over") : null;
+  });
+}
+// A slip's sport and teams, for the game cap: the game's name where the row has one ("CIN @ CAR"), else its team alone.
+const CAP_SPORTS = ["nba", "nfl", "nhl", "cbb", "cfb", "soccer", "tennis"];   // (server.js NV_CAP_SPORTS)
+const capSport = s => CAP_SPORTS.find(k => String(s || "").toLowerCase().includes(k)) || "";
+const capGame = v => String(v || "").split(" + ").find(p => / @ | vs\.? | v /.test(p)) || "";   // ("Anthony Richardson Sr. + IND @ TEN": the part with the teams)
+const capTeams = c => { const g = capGame(c && c.game) || capGame(c && c.player);
+  return g ? g.split(/ @ | vs\.? | v /).map(t => t.trim().toUpperCase()).filter(Boolean) : c && c.team ? [String(c.team).trim().toUpperCase()] : []; };
+// two books' codes for one team: "SA" and "SAS", "NO" and "NOP", "UTAH" and "UTA"
+const CAP_ALIAS = { JAC: "JAX", WSH: "WAS", PHO: "PHX", NOR: "NO", SAN: "SA" };
+const capTeamSame = (a, b) => { a = CAP_ALIAS[a] || a; b = CAP_ALIAS[b] || b; return a === b || (a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a))); };
+function legsOnMap() {
+  const now = Date.now();
+  if (LEGSON && now - LEGSON.at < 2000 && now >= LEGSON.at) return LEGSON;
+  let kept = {}, mine = [], raw = "";
+  try { raw = (localStorage.getItem(LEGSON_LS) || "{}") + "\u0001" + (localStorage.getItem("nbaScanMyBets") || "[]"); } catch (_) {}
+  // (nothing new on the device: the same reading, so what each slip was worked out at is kept, CAPKEPT)
+  if (LEGSON && LEGSON.raw === raw && now - LEGSON.made < 60000 && now >= LEGSON.made) { LEGSON.at = now; return LEGSON; }
+  try { const [a, b] = raw.split("\u0001"); kept = JSON.parse(a || "{}") || {}; mine = JSON.parse(b || "[]") || []; } catch (_) {}
+  const canon = kept.canon && typeof kept.canon === "object" ? kept.canon : {}, m = new Map(Object.entries(kept.legs && typeof kept.legs === "object" ? kept.legs : {}));
+  // this device's own bets: the server has them within seconds, so the larger of the two counts, never their sum
+  const own = new Map(), ownGames = [];
+  for (const b of Array.isArray(mine) ? mine : []) {
+    if (!b || b.flag || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
+    for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean))) own.set(k, (own.get(k) || 0) + Number(b.stake));
+    const lg = capSport(b.board || b.row.board), t = capTeams(Object.assign({}, b.row, { player: b.player || b.row.player, team: b.team || b.row.team }));
+    if (lg && t.length) ownGames.push({ lg, t, usd: Number(b.stake) });
+  }
+  for (const [k, v] of own) if (v > (m.get(k) || 0)) m.set(k, v);
+  return (LEGSON = { at: now, made: now, raw, m, canon, games: Array.isArray(kept.games) ? kept.games : [], own: ownGames });
+}
+// What rides on a slip's most-bet leg: { on: dollars, i: that leg's place in the slip (-1: none) }
+function legOn(row) {
+  const o = legsOnMap(), legs = row && Array.isArray(row.legs) ? row.legs : [];
+  let on = 0, i = -1;
+  if (!o.m.size || !legs.length) return { on, i };
+  legKeys(row.player, legs, o.canon).forEach((k, j) => { const v = (k && o.m.get(k)) || 0; if (v > on) { on = v; i = j; } });
+  return { on, i };
+}
+// What rides on a slip's game, every book
+function gameOn(row, sport) {
+  const o = legsOnMap(), lg = capSport(sport), t = lg ? capTeams(row) : [];
+  if (!t.length || (!o.games.length && !o.own.length)) return 0;
+  const sum = list => list.reduce((s, g) => s + (g && g.lg === lg && Array.isArray(g.t) && g.t.some(a => t.some(b => capTeamSame(String(a), b))) ? Number(g.usd) || 0 : 0), 0);
+  return Math.max(sum(o.games), sum(o.own));
+}
+const legCapUsd = unit => LEG_CAP_U * unit, gameCapUsd = unit => GAME_CAP_U * unit;
+const legRoom = (row, unit) => Math.max(0, Math.round(legCapUsd(unit) - legOn(row).on));
+const gameRoom = (row, sport, unit) => Math.max(0, Math.round(gameCapUsd(unit) - gameOn(row, sport)));
+// The room the two caps leave a slip, which one holds it ("leg" or "game") and the words for its title
+// (kept a slip while the reading is the same: a redraw of 2,400 slips asks for each one's several times)
+const CAPKEPT = new WeakMap();
+function capRoom(row, sport, unit) {
+  const o = legsOnMap(), had = row && typeof row === "object" ? CAPKEPT.get(row) : null;
+  if (had && had.o === o && had.sport === sport && had.unit === unit) return had.v;
+  if (!o.m.size && !o.games.length && !o.own.length) return { room: Math.min(legCapUsd(unit), gameCapUsd(unit)), why: "leg", title: "" };
+  const lr = legRoom(row, unit), gr = gameRoom(row, sport, unit), why = gr < lr ? "game" : "leg";
+  const v = { room: Math.min(lr, gr), why, get title() { return why === "game" ? gameCapTitle(row, sport, unit) : legCapTitle(row, unit); } };
+  if (row && typeof row === "object") CAPKEPT.set(row, { o, sport, unit, v });
+  return v;
+}
+// under a stake a cap holds: "$170 left · leg cap", "game full"
+const capSub = (cap, room) => (room < 1 ? `<small class="full" title="${esc(cap.title)}">${cap.why} full</small>`
+  : `<small title="${esc(cap.title)}">$${Math.round(room).toLocaleString()} left · ${cap.why} cap</small>`);
+function legCapTitle(row, unit) {
+  const o = legOn(row), L = o.i >= 0 ? row.legs[o.i] : null;
+  return o.on > 0 ? `Leg cap: $${Math.round(o.on).toLocaleString()} already rides on ${L && L.text ? "\u201c" + L.text + "\u201d" : "one of its legs"} in your open bets, every book. $${legCapUsd(unit).toLocaleString()} a leg.`
+    : `Leg cap: $${legCapUsd(unit).toLocaleString()} a leg, every book.`;
+}
+const gameCapTitle = (row, sport, unit) => `Game cap: $${Math.round(gameOn(row, sport)).toLocaleString()} already rides on this game in your open bets, every book. $${gameCapUsd(unit).toLocaleString()} a game.`;
+
 const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
 function notesGone() {
   try { const m = JSON.parse(localStorage.getItem(NOTES_GONE_LS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (_) { return {}; }
@@ -508,6 +606,7 @@ async function pullNotes(headers, force) {
   let j = null;
   try { const r = await fetch("/api/nba/bet-ledger?notes=1", { headers }); if (!r.ok) return false; j = await r.json(); } catch (_) { return false; }
   if (!j || !Array.isArray(j.notes)) return false;
+  const legsNew = legsOnKeep(j);   // the login's open bets by leg, for the leg cap
   let list = [];
   try { list = JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]"); } catch (_) {}
   if (!Array.isArray(list)) list = [];
@@ -522,7 +621,7 @@ async function pullNotes(headers, force) {
     changed = true;
   }
   if (changed) try { localStorage.setItem("nbaScanMyBets", JSON.stringify(list)); } catch (_) { return false; }
-  return changed;
+  return changed || legsNew;
 }
 
 // Slips swiped away (Max, 12-8: "One app. One rule"): kept on this device (localStorage nbaScanHidden: a key -> until
@@ -619,5 +718,5 @@ function posKeep(kind, who, j, at) {
 // where there is room. utils/rows.css .fwho.
 const feedWho = (c, lg) => { const g = gameRow(c), n = gameNick(c, lg) || gameFull(c, lg) || (c && c.player) || "";
   const sub = rowGame(c) ? "" : g ? esc(gameLine(c, lg)) : gameHtml(gameLine(c, lg), c, lg);
-  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}${mateTag(c.mate)}` +
+  return `<span class="fn">${g ? gameHtml(n, c, lg) : esc(n)}</span>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}` +
     `<span class="fg">${sub}${c.starts ? `<span class="ft">${sub ? " · " : ""}${esc(tip(c.starts))}</span>` : ""}</span>`; };

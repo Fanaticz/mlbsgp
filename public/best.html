@@ -139,7 +139,6 @@
   .slip .px:has(a) { position:relative; cursor:pointer; } .slip .px a::after { content:""; position:absolute; inset:0; }
   .slip .px small a { position:relative; z-index:1; }
   .slip small.full { color:var(--muted); font-style:italic; }
-  .tag.q + .tag.q { margin-left:5px; }   /* Mate GTD after GTD */
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
   /* the sportsbooks' own SGP prices through Pikkit, with Fetch Pikkit in their box (Max, 12-8: "put each fetch inside
      the thing it fills") */
@@ -208,8 +207,6 @@
     .pc > .who { grid-row:1 / 3; grid-column:1; display:flex; flex-wrap:wrap; align-items:center; }
     .pc > .who > b { flex:0 1 auto; min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .pc > .who > b:has(+ .tag.q) { max-width:calc(100% - 46px); }
-    .pc > .who > b:has(+ .tag.mate) { max-width:calc(100% - 78px); }   /* "Mate GTD" alone, and with GTD before it */
-    .pc > .who > b:has(+ .tag.q + .tag.mate) { max-width:calc(100% - 124px); }
     .pc > .who > .tag.q { flex:none; }
     .pc > .who > small:first-of-type { flex:1 0 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; }
     .pc > .rs { grid-row:1; grid-column:2; }
@@ -685,8 +682,6 @@ WIDE = wideRead();
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
-// a regular teammate questionable (the server's mate), beside it: "Mate GTD" (12-20; utils/fmt.js mateTag)
-const mateOf = cs => (cs.find(c => c.mate) || {}).mate || "";
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
@@ -745,7 +740,7 @@ function offLine(n) {
 // a book's name on a bet line ("Novig", "ProphetX") as its key
 const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
-const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
+const roomOf = c => { const r = Math.min(Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), capRoom(c, spOf(c), UNIT).room), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };   // (and the leg and game caps: utils/fmt.js capRoom)
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
 const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
 const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : bet50(altOn(c) ? sizeOf(c) : roomOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
@@ -834,6 +829,9 @@ const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs
 function sizeSub(c, size, qk) {
   const room = roomOf(c);
+  // (held by the leg cap or the game cap, not the name's room: said so, utils/fmt.js capRoom)
+  const cap = room < size ? capRoom(c, spOf(c), UNIT) : null;
+  if (cap && cap.room <= room) return capSub(cap, room);
   if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
   return `<small>${+qk.toFixed(2)}u</small>`;   // "1u", not "1.00u": as the book tabs write it
@@ -1108,7 +1106,7 @@ function render1() {
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : pairOne ? h.player : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}${mateTag(mateOf(cs))}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : pairOne ? h.player : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
   };

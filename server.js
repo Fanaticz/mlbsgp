@@ -5225,6 +5225,58 @@ function nvNoteGone(id) {
   lb.unbet[id] = Date.now();
   if (lb.unbetFile) try { fs.writeFileSync(lb.unbetFile, JSON.stringify(lb.unbet), { mode: 0o600 }); } catch (_) { /* kept in memory */ }
 }
+// ---- The leg cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"). On 12-20 he had $625 on
+// Anthony Richardson's 28+ attempts over six slips on Kalshi and Polymarket, and $498 on his 200 passing yards over
+// four; each slip was sized as if it stood alone. The pages hold a slip's stake to one unit less what already rides on
+// any one of its legs (utils/fmt.js legRoom). This is the login's open bets by leg, every book and account: a player's
+// leg by his name, the stat and the side, whatever the line (28+ and 29+ attempts are one bet); a game's leg by its line
+// key, else its words. The pages make the same keys (utils/fmt.js legKeys) with the stat names sent here (canon).
+const nvLegOnText = t => String(t || '').toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim();
+function nvLegOnKeys(player, legs) {
+  const who = String(player || '').split(' + ').map(nvNorm), n = (legs || []).length;
+  return (legs || []).map((L, i) => {
+    if (!L) return null;
+    if (typeof L.lk === 'string' && L.lk) return 'lk:' + L.lk;
+    const st = BOX.canon(L.stat) || String(L.stat || '').toLowerCase();
+    if (!st) return null;
+    if (BOX.GAME.has(st)) return who.join('+') + '|' + st + '|' + nvLegOnText(L.text || L.pick || (nvLegSide(L) + ' ' + L.line));
+    const w = L.who ? nvNorm(L.who) : who.length === 1 ? who[0] : who.length === n ? who[i] : '';
+    return w ? w + '|' + st + '|' + (nvLegSide(L) === 'under' ? 'under' : 'over') : null;
+  });
+}
+const nvBetOpen = (b, now) => !b.res && !b.settled && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > now;
+// The game cap beside it (Max, 12-20: "Do $500 per leg. And $1,000 per game"): the same bets by game. A game is its sport
+// and its teams, as each book codes them: the game's name where the bet's row or the day's list gives one ("CIN @ CAR"),
+// Pikkit's two codes, else the bet's own team alone. The pages match a slip to these by any team they share
+// (utils/fmt.js gameOn): a team plays one game while a bet on it is open.
+const NV_CAP_SPORTS = ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer', 'tennis'];
+const nvCapSport = s => NV_CAP_SPORTS.find(k => String(s || '').toLowerCase().includes(k)) || '';
+// ("Anthony Richardson Sr. + IND @ TEN": the game is the part with the teams)
+const nvCapGame = name => String(name || '').split(' + ').find(p => / @ | vs\.? | v /.test(p)) || '';
+const nvCapTeams = name => nvCapGame(name).split(/ @ | vs\.? | v /).map(t => t.trim().toUpperCase()).filter(Boolean);
+function nvBetTeams(b) {
+  const row = b.row && typeof b.row === 'object' ? b.row : {};
+  let name = '';
+  try { name = nvGameName(b.board || b.lg || '', Object.assign({}, row, { player: b.player || row.player, team: b.team || row.team, starts: b.starts || row.starts, event: row.event || b.game || (row.legs && row.legs[0] && row.legs[0].event) })); } catch (_) { /* a board the list does not know */ }
+  if (nvCapGame(name) || nvCapGame(b.player)) return nvCapTeams(nvCapGame(name) ? name : b.player);
+  const codes = [...new Set((b.legs || []).flatMap(L => (L && Array.isArray(L.codes) ? L.codes : [])).map(c => String(c || '').trim().toUpperCase()).filter(Boolean))];
+  if (codes.length) return codes.slice(0, 2);
+  return b.team || row.team ? [String(b.team || row.team).trim().toUpperCase()] : [];
+}
+function nvLegsOn(games) {
+  const now = Date.now(), out = {}, by = new Map();
+  for (const b of Object.values(nvLb().ledger)) {
+    if (!b || b.flag || !(Number(b.stake) > 0) || !nvBetOpen(b, now)) continue;
+    const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
+    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
+    const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = nvBetTeams(b).sort();
+    if (!games || !lg || !t.length) continue;
+    const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0 };
+    g.usd = Math.round((g.usd + Number(b.stake)) * 100) / 100; by.set(k, g);
+  }
+  if (games) games.push(...by.values());
+  return out;
+}
 const nvAmerOf = p => (p > 0 && p < 1 ? Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : null);
 function nvLedgerNotesOut() {
   const lb = nvLb(), now = Date.now(), notes = [];
@@ -5239,7 +5291,8 @@ function nvLedgerNotesOut() {
   }
   const gone = new Set();
   for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
-  return { now, notes, gone: [...gone] };
+  const games = [];
+  return { now, notes, gone: [...gone], legs: nvLegsOn(games), games, canon: BOX.CANON };
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
 function nvLedgerNote(b) {

@@ -1,6 +1,54 @@
 # Changes
 
 
+## 2026-12-20 session (the leg cap and the game cap, every book; the Mate GTD tag off the pages)
+
+(Max, 12-20, of seven slips and $673 on Anthony Richardson: "I feel like I had a lot on Anthony Richardson today
+somehow". Of a cap on the dollars on one leg across all books: "yes. Add that. I thought we had it? Maybe not". Then:
+"Do $500 per leg. And $1,000 per game". And: "Remove teammate tag on the actual app. It's ugly")
+
+- **What there was.** A slip's room was its own QK $ less what is on its player: on the book it is on, with Novig's
+  noted bets (`nba_scan.html kbetOwn`, `kbetOther`), and on Compare (`best.html roomOf`). Nothing counted a leg or a
+  game, and nothing counted every book. On 12-20 he had $625 on Richardson's 28+ attempts over six slips (three on
+  Polymarket, three on Kalshi) and $498 on his 200 passing yards over four. Days with $600 or more on one player
+  returned 5.9% (41 of them), the rest 15.7%.
+- **The server** (`server.js nvLegsOn`, `nvLegOnKeys`, `nvBetOpen`, `nvBetTeams`, `nvCapSport`). The login's open bets,
+  every book and account. By leg: a player's leg is his name, the stat and the side, whatever the line (28+ and 29+
+  attempts are one bet); a game's leg is its line key, else its words. By game: the sport and the game's teams where
+  the bet's row or the day's list names them (`nvGameName`), Pikkit's two codes, else the bet's own team. Settled bets,
+  flags with no dollars and games five hours past their start are not counted. It goes out with the notes
+  (`nvLedgerNotesOut`: `legs`, `games`, and `canon`, `boxScores.js CANON`, now exported).
+- **The pages** (`utils/fmt.js legsOnKeep`, `legKeys`, `legsOnMap`, `legOn`, `gameOn`, `legRoom`, `gameRoom`, `capRoom`,
+  `capSub`; `LEG_CAP_U` 2, `GAME_CAP_U` 4: $500 and $1,000 at a $250 unit). `pullNotes` keeps the answer on the device.
+  A slip's room is no more than $500 less what rides on its most-bet leg, and $1,000 less what rides on its game (any
+  bet of the sport that shares a team with it; two books' codes, "SA" and "SAS", are one team). A Bet just made on the
+  device counts at once (the larger of the device's and the server's sum, never both). `nba_scan.html`: `kbetOwn` (the
+  Kalshi and Polymarket Bet), the Novig and ProphetX cards' `left`, `sizeSub`. `best.html`: `roomOf`, `sizeSub`. Under
+  the stake: "$170 left · leg cap", "game full", the dollars in its title. Each slip's reading is kept while nothing
+  new is on the device (`CAPKEPT`): the Kalshi tab's redraw of 2,400 slips went past its time without it.
+- **What it changes that he may not expect.** A single slip whose QK $ is over $500 is held to $500. A typed stake is
+  still bet as typed. The Wife button's stake is not held (her account's whole QK $, as before).
+- **The Mate GTD tag** is off every page (`mateTag`, `mateOf` and their styles are gone). The server still writes
+  `row.mate` (`nvMateGtd`); nothing shows it.
+- `CLAUDE.md`: the units rule, the checks' row, the `MATE_GTD` line.
+
+**Checked.** `node scripts/leg_cap_check.js` (new: the server's dollars a leg and a game off a made-up ledger; the
+pages' keys the same as the server's; both rooms; a device's own bet; each page's use; no Mate GTD tag on a page).
+`notes_sync_check`, `flag_carry_check`, `bet_books_e2e`, `bets_first_draw_check`, `mate_gtd_check`, `feed_view_check`,
+`play_grade_check`, `card_head_ev_check`, `compare_speed_check`, `kalshi_tab_speed_check`, `kalshi_wife_header_check`,
+`kalshi_wife_check`, `bet_refused_check`, `bet_seen_check`, `game_card_check`, `book_all_tab_check`,
+`compare_all_tab_check`, `wide_view_check`, `compare_file_bet_check`, `kalshi_file_bet_check`, `novig_bet_slip_check`,
+`swap_bets_check`, `pair_card_check`, `fetch_pm_check`, `kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e2e`,
+`kalshi_adopt_e2e`, `rescan_floor_check`, `stay_drop_check`, `name_filter_check`, `ledger_fill_check`,
+`game_bets_check`, `pikkit_sync_check` (second run), `open_bets_live_check`, `price_link_check`, `nfl_slate_check`,
+`server_speed_check`: all pass. `compare_line_cap_check` (2) and `tab_line_cards_check` (1) fail as they did before
+this session (`d0901a4`); not from this.
+
+**Not checked.** The caps on the live pages with his real ledger, on a phone. A game line on two books with no line key
+matches only where their words do. Two teams of one sport whose codes start the same ("LA" and "LAC") read as one
+game: the room is then smaller than it should be, never larger. A bet whose game the ledger cannot name counts on its
+leg, not on a game. A bet made in a book's own app shows once the ledger has it (Pikkit's sync, the account reads).
+
 ## 2026-12-20 session (the half stake on an early NBA Over slip taken out)
 
 (Max, 12-20: "Remove the half stake on early over. Don't like it after all.")
