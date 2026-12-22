@@ -78,6 +78,12 @@ want = sgp.joint(0.26, 0.36, 0.64)
 check("forced_again: the team totals moving give their joint at the row's r", abs(book_util.forced_again(c, old, new) - want) < 1e-5)
 check("forced_again: never held under the game Over's own chance",
       abs(book_util.forced_again(c, old, [0.36, 0.64, 0.10]) - want) < 1e-5)
+# My bets' "was" (scan.was_joint): priced without the implied game Over too (Max, 12-22: ASU o20.5 + WASH o30.5 + o51.5 said
+# "was +265" where the bet was made at +323, the game Over's fall counted on top of the team totals')
+bet = {"j": sgp.joint(0.04, 0.4121, 0.4545), "forced": True,
+       "legs": [{"stat": "tt", "p": 0.4121}, {"stat": "tt", "p": 0.4545}, {"stat": "tot", "p": 0.37, "implied": True}]}
+check("was_joint: a forced slip when bet is its two team totals' joint",
+      abs(scan.was_joint(bet, [0.4707, 0.4885, 0.4325]) - sgp.joint(0.04, 0.4707, 0.4885)) < 1e-5)
 # the threes and NFL forced slips are as they were
 nba = {"j": sgp.joint(0.2, 0.5, 0.4), "forced": True, "legs": [{"stat": "pts"}, {"stat": "tpm"}, {"stat": "reb"}]}
 check("an NBA points + threes slip's implied leg is still the points leg", book_util.implied_leg(nba["legs"]) == 0)

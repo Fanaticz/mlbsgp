@@ -5348,13 +5348,17 @@ def was_joint(c, was):
     change between them was the r's as much as the lines'. This is the fair value when bet as today's r has
     it, and what is left between the two is the lines' own move. Two legs: the r that gives the row's joint
     at its legs now, at the old prices. Three with pair r's: the same three-way joint, and the same cut the
-    row carries over it. Otherwise the joint scaled by the legs' move. None where it can't be worked out."""
+    row carries over it. A forced slip: without its implied leg, as its fair value today is (forced_again; until
+    12-22 the implied game Over's own move was counted on top of the team totals'). Otherwise the joint scaled by
+    the legs' move. None where it can't be worked out."""
     try:
         new, j = [float(L["p"]) for L in c["legs"]], float(c["j"])
         was = [float(x) for x in was]
         if len(was) != len(new) or not all(0 < x < 1 for x in was + new) or not 0 < j < 1:
             return None
-        if len(new) == 2:
+        if c.get("forced"):
+            out = book_util.forced_again(c, new, was)
+        elif len(new) == 2:
             lo, hi = -0.99, 0.99
             for _ in range(30):
                 mid = (lo + hi) / 2

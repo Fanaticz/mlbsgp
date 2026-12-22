@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-22 session (My bets: a forced slip's "was" was too short)
+
+(Max, 12-22, a screenshot of My bets, ASU TT o20.5 + WASH TT o30.5 + o51.5 at "+417, was +265", EV down 40 points: "wtf happened".)
+
+The fair value now is right: the team totals fell from 47.1% / 48.8% to 41.2% / 45.4% since the first bet. The "was" is not: the bets were made at +322 to +330, about +12% to +24% EV.
+My bets shows the fair when bet at today's correlation (`p0r`), and `scan.was_joint` worked that out by all three legs' moves, the game Over's too, though the
+two team totals already win it and the slip is priced without it. Its fall was counted a second time.
+- `scan.py was_joint`: a forced slip goes through `book_util.forced_again`, the rule its fair value today is priced by. Every forced slip on My bets that Novig's review prices (points + threes too).
+- No fair value now, EV now, stake or ledger figure was wrong or has moved: the "was" and the drop beside the EV alone.
+
+**Checked.** `python3 scripts/forced_total_check.py` (a new part, fails on the old code), `builders_snapshot_check.py`, `leg_fair_check.py`, `scope_check.py`, `module_attr_check.py`, `py_compile`; `node scripts/open_bets_live_check.js`, `game_bets_check.js`, `swap_bets_check.js`.
+With the live legs the old code gives +265, the new +323.
+**Not checked.** The live page.
+
 ## 2026-12-22 session (Newest on a wide PC: the game was drawn over the first leg)
 
 (Max, 12-22, a screenshot of the Novig NHL tab on Newest: "messed up".)
