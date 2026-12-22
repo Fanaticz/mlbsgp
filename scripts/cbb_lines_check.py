@@ -155,5 +155,14 @@ for k, v in sorted(cfbs.items()):
     bad = [c["shape"] for c in v if not (len(c["legs"]) == 3 and abs(c["j"] - min(scan.tri_safe([L["p"] for L in c["legs"]], c["rs"]) * c["tri_fix"],
                                                                                 min(L["p"] for L in c["legs"]))) < 1e-5 and c.get("games"))]
     check(not bad, f"{k}: every triple's joint is the copula's on its measured rs x tri_fix, as refair prices it again {bad or ''}")
+# Total with the first half (scan.CBB_H1X): its r by size of spread, off the curve though the file does not mark it used
+# (Max, 12-22: "Split up the r by spreads"); the underdog's side with the Over is the favourite's, sign turned.
+cv = data["shapes"]["fav_1h_cover+over"]["curve"]
+at = lambda sh, sp: scan.cbb_r(data, sh, sp)["r"]   # noqa: E731
+check(all(abs(at(sh, sp) - sg * cv["r"][cv["at"].index(sp)]) < 1e-9 for sp in (2, 10, 28)
+          for sh, sg in (("fav_1h_cover+over", 1), ("dog_1h_cover+under", 1), ("dog_1h_cover+over", -1))),
+      "the 1H spread + total slips' r is the curve's at the spread: 1H underdog + Over " + ", ".join(f"{at('dog_1h_cover+over', sp):+.3f} at {sp}" for sp in (2, 10, 28)))
+one = data["shapes"]["fav_1h_cover+1h_over"]
+check(one["curve"]["used"] or at("fav_1h_cover+1h_over", 28) == one["all"]["r"], "... another shape with no curve in use keeps its one r")
 print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

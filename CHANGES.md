@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-22 session (Novig CBB: the 1H spread + total slips' r by size of spread)
+
+Max, 12-22, on the note under the entry below (one r at every spread for the first-half spread + total slips, though
+past games show it moving with the spread): "Split up the r by spreads".
+
+- `scan.py CBB_BY_SPREAD`, `cbb_r`: the three `h1x` shapes (`CBB_H1X`) are read off their curve by spread, which
+  `cbb_line_correlations.json` already holds. The file marks a curve used from z 3.0 and this one's is 2.84, so one r was
+  used. The curve and not the four bands: it has no jump at a band's edge, and bands were tried in November and were
+  worse on seasons held out. The r now, the 1H underdog + Over (the other two have the sign turned):
+
+  | Spread | 0 | 5 | 10 | 15 | 20 | 28 | 35+ |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | r | +0.04 | 0.00 | -0.03 | -0.06 | -0.08 | -0.10 | -0.10 |
+
+- On a favourite of 28 the 1H underdog + Over is worth less than it was shown (the lead's kind: about +25% at +485, was
+  about +33%), and the other two more. Near an even game it is the other way round.
+- No other slip moves: no other build, three-leg slip or book reads this pair. No data file changed.
+
+**Checked:** `scripts/cbb_lines_check.py` (new: each of the three at the curve's r at 2, 10 and 28 points; a shape with no
+curve in use keeps its one r), `builders_snapshot_check.py` (18 rows moved, all novig:cbb `h1x`, r and joint only, none
+new or gone; `--update` run, the change is meant), `wide_scan_check.py`, `cfb_h1c_check.py`, `cfb_dogml_check.py`,
+`novig_void_check.py`, `rules_check.py`, `scope_check.py`, `module_attr_check.py`, `leg_fair_check.py`,
+`scanner_main_check.py`, `node scripts/leg_fair_check.js`, `py_compile`: all pass.
+
+**Not checked:** a real Novig CBB pass. The curve's change with the spread is just short of the file's own bar for a real
+one, and past 20 points it rests on about 1,740 games.
+
 ## 2026-12-22 session (Novig CBB: the underdog's first-half spread with the Over)
 
 Max, 12-22, with a wide-scan lead (Over 154.5 · 1H Indiana State +15.5, Indiana State @ Kansas: Novig +485, fair +351,

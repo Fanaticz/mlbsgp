@@ -3587,6 +3587,10 @@ CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog
 # would be turned as well; the lead shows Novig's price fights the Over with either side, as in CBB_H1O below.
 # The favourite's first-half spread with the Under is still not asked: no lead shows what Novig pays there.
 CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under", "dog_1h_cover+over")
+# Shapes read off their curve by spread whatever the curve's z (Max, 12-22, on the three above: "Split up the r by
+# spreads"). The curve goes from -0.04 on an even game to +0.10 on a favourite of 28 with the favourite's side, z 2.84
+# where the file's own bar is 3.0, so one r (+0.017) was used at every spread. The third shape turns the first (cbb_r).
+CBB_BY_SPREAD = ("fav_1h_cover+over", "dog_1h_cover+under")
 # The first-half Over with a side (Max, 12-19, on three wide-scan leads: 1H Samford -2.5 + 1H Over 74.5, Wofford @
 # Samford, Novig +355 against a fair +303, our r +0.01 and Novig's price -0.27; Abilene Christian ML + 1H Over 72.5,
 # Novig +327 against +279, 0.00 and -0.29; Stetson +2.5 + 1H Over 72.5 in the same game, +10.2%: "Add these builds to
@@ -3623,7 +3627,8 @@ def cbb_r(measured, shape, spread):
     a real change (cbb_line_correlations.py: both team totals Under falls
     from +0.37 to +0.22 at a 33-point spread; DraftKings paid more than the
     one-r fair on those, 11-17), else the all-games r. Spread bands on their
-    own were tried first: four bands missed the fall and nine were noise."""
+    own were tried first: four bands missed the fall and nine were noise.
+    CBB_BY_SPREAD's shapes are read off their curve always."""
     v = (measured.get("shapes") or {}).get(shape)
     if not v:
         # A shape the file measures the other way round: one leg turned to its other side is the same r with its sign
@@ -3642,7 +3647,7 @@ def cbb_r(measured, shape, spread):
                 cbb_r._turning = False
         return None
     c = v.get("curve")
-    if not (c and c["used"]):
+    if not (c and (c["used"] or shape in CBB_BY_SPREAD)):
         return v["all"]
     x = min(max(spread, c["at"][0]), c["at"][-1])
     i = min(int(x - c["at"][0]), len(c["at"]) - 2)
