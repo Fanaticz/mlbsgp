@@ -19,6 +19,7 @@
 //      and an open Novig bet at Pikkit's price, no fee taken off again (12-22)
 //   11. notes older than the week a sync reads (12-22: nine Novig wins on slips that lost): read again once, and one
 //      joined by game and price to a bet that is not its own lets go of it; the bet is kept under its own legs
+//   12. that reading cut short (an error of Pikkit's, then a restart): it goes on by itself from where it was (12-22)
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -40,6 +41,7 @@ const BET = { _id: hex24(Date.now() - 26 * 3600000, 'px1'), type: 'parlay', inst
   picks: [pick('Over 20.5 · Nickeil Alexander-Walker Points'), pick('Over 3.5 · Nickeil Alexander-Walker Threes')] };
 // the account's history, newest first: the bet above, then 499 older ones (10 days back and more)
 const HIST = [BET].concat(Array.from({ length: 499 }, (_, i) => Object.assign({}, BET, { _id: hex24(Date.now() - (10 * 24 + i) * 3600000, 'old' + i), amount: 10 + (i % 7), profit: 20 })));
+let FAIL_AT = Infinity;   // unfiltered asks from this offset on answer 500 (test 12)
 let asks = 0, FRONT = [];   // FRONT: bets ahead of the history (test 6)
 const offsets = [];   // the offset of each unfiltered /user/bets ask
 const pk = http.createServer((req, res) => {
@@ -53,6 +55,7 @@ const pk = http.createServer((req, res) => {
     if (u.searchParams.get('f1')) return send(200, []);
     const off = Number(u.searchParams.get('offset')) || 0;
     offsets.push(off);
+    if (off >= FAIL_AT) return send(500, {});
     return send(200, FRONT.concat(HIST).slice(off, off + Number(u.searchParams.get('limit') || 20)));
   }
   if (u.pathname.startsWith('/bet/')) return send(200, { bet_details: [{ value: 'institution', display_name: 'ProphetX' }], bet_info: { events: [{ event_info: { league: 'NBA' }, picks: [{ linking_context: { league: NBA } }] }] } });
@@ -325,12 +328,13 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
       pk11('gone', NBA, 'ATL', 'OKC', ['Over 20.5 · Jalen Johnson Points', 'Over 7.5 · Jalen Johnson Rebounds'], { amount: 77, profit: 100 })]);
     const n11 = (n, o) => Object.assign({ id: 'n:' + n + '11', book: 'novig', via: 'note', at: t11, x: 2.75, flag: true, starts: g11, xid: 'novig-' + id11(n), res: 'won', graded: 'export', settled: t11 + 9 * H, noted: { stake: 0, x: 2.75, book: 'novig' } }, o);
     const uabL = [{ stat: 'tt', side: 'over', line: 76.5, text: 'UAB team total Over 76.5' }, { stat: 'tot', side: 'over', line: 146.5, text: 'Over 146.5' }];
-    p = boot(port0 + 11, [], {}, { ledger: {
+    const opt11 = { ledger: {
       'n:uab11': n11('uab', { board: 'cbb', lg: 'cbb', player: 'Belmont @ UAB', team: 'NCAAB', stake: 200, pnl: 350.78, label: 'UAB team total Over 76.5 · Over 146.5', legs: uabL, got: [{ v: 62, hit: false }, { v: 130, hit: false }] }),
       'n:ana11': n11('ana', { board: 'nhl', lg: 'nhl', player: 'ANA @ OTT', stake: 170, pnl: 452.52, label: 'two legs', legs: [{ stat: 'tt', side: 'over', line: 3.5, text: 'ANA team total Over 3.5' }, { stat: 'tot', side: 'over', line: 6.5, text: 'Over 6.5' }], got: [{ v: 0, hit: false }, { v: 0, hit: false }] }),
       'n:own11': n11('own', { board: 'nba', lg: 'nba', player: 'Trae Young', stake: 90, pnl: 100, label: '21+ PTS · 8+ AST', legs: [{ stat: 'pts', line: 20.5, side: 'over' }, { stat: 'ast', line: 7.5, side: 'over' }] }),
       'n:late11': n11('late', { xid: 'novig-' + hex24(t11 + 3.5 * H, 'late'), board: 'cbb', lg: 'cbb', player: 'WMU @ TXST', stake: 60, x: 2.6667, noted: { stake: 0, x: 2.7, book: 'novig' }, pnl: 100, label: 'Over 57.5 · TXST TT Over 35.5', legs: [{ stat: 'tot', side: 'over', line: 57.5, text: 'Over 57.5' }, { stat: 'tt', side: 'over', line: 35.5, text: 'TXST team total Over 35.5' }] }),
-    }, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [NHL]: 'NHL', [CBB]: 'NCAAB' }, lgv: 7 } });
+    }, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [NHL]: 'NHL', [CBB]: 'NCAAB' }, lgv: 7 } };
+    p = boot(port0 + 11, [], {}, opt11);
     await up(p);
     const r11 = await call(p, 'POST', '/api/nba/pikkit-sync');
     for (let i = 0; i < 100 && !/notes read again/.test(p.out); i++) await sleep(300);
@@ -346,6 +350,31 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     const asks11 = offsets.length;
     await call(p, 'POST', '/api/nba/pikkit-sync');
     ok((p.out.match(/notes read again/g) || []).length === 1, 'and only once (' + (offsets.length - asks11) + ' asks on the next sync)');
+    stop(p); p = null;
+
+    // 12. the same, cut short part way (Pikkit answers 500, then the server is started again): it goes on by itself, from
+    //     where it was, with no sync asked (12-22: four restarts in an hour, each putting it back to the start).
+    const i12 = FRONT.findIndex(b => b._id === id11('ana'));
+    FRONT = FRONT.slice(0, i12).concat(Array.from({ length: 70 }, (_, i) => Object.assign({}, BET, { _id: hex24(t11 + 4 * 60000 - i * 1000, 'mid12' + i), type: 'straight', is_sgp: false, picks: BET.picks.slice(0, 1) })), FRONT.slice(i12));
+    FAIL_AT = i12 + 45;
+    p = boot(port0 + 12, [], { PIKKIT_REJOIN_MS: '600000' }, opt11);
+    await up(p);
+    await call(p, 'POST', '/api/nba/pikkit-sync');
+    for (let i = 0; i < 60 && !/notes not read again/.test(p.out); i++) await sleep(300);
+    const dir12 = p.dir, re12 = JSON.parse(fs.readFileSync(path.join(dir12, 'pikkit_session.json'), 'utf8')).re;
+    ok(/notes not read again/.test(p.out) && re12 && re12.off > 0 && re12.n >= 1, 'cut short: its place is kept: ' + JSON.stringify(re12));
+    const gone12 = new Promise(done => p.once('exit', done));
+    p.kill('SIGTERM'); await Promise.race([gone12, sleep(8000)]);
+    FAIL_AT = Infinity; offsets.length = 0;
+    p = boot(port0 + 13, [], { PIKKIT_REJOIN_MS: '1000' }, { dir: dir12 });
+    await up(p);
+    for (let i = 0; i < 60 && !/notes read again/.test(p.out); i++) await sleep(300);
+    const b12 = (await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || [], of12 = id => b12.find(b => b.id === id);
+    ok(/notes read again: 4 of 4, 2 let go of a bet not theirs, 2 of those/.test(p.out), 'started again, it goes on with no sync and comes to the same end (' + ((p.out.match(/.*notes read again.*/) || [''])[0]) + ')');
+    ok(offsets.length && Math.min(...offsets) > 0, '... from where it was, not the start: ' + offsets.join(', '));
+    ok(!of12('n:uab11') && !of12('n:ana11') && of12('n:own11').xid && of12('n:late11').xid && !b12.some(b => b.off) && b12.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', '... the same flags let go, the same profit in all');
+    await sleep(2500);
+    ok((p.out.match(/notes read again/g) || []).length === 1 && JSON.parse(fs.readFileSync(path.join(dir12, 'pikkit_session.json'), 'utf8')).re === undefined, '... once, and its place let go');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

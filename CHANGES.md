@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-22 session (the re-read of old flags goes on after a restart)
+
+(Max, 12-22: "Refreshed, check the last 4 bets again")
+
+- **The re-read of the old "I bet" flags never got to its end.** It ran after a sync alone, from the first page, and took about 20 minutes at the
+  read-ahead's turn; the server was started again at 5:08, 5:23, 5:43 and 5:58 UTC, each time putting it back to the start. Four flags (Isaiah Joe, Ayomanor,
+  Meyers, Davis) still held another slip's bet. It now keeps its place with the session after each page (`server.js nvPikkitRejoin`, `pikkit.re`) and goes on by
+  itself, looked at every minute until done, with no refresh asked. It is still done once a session; no bets' sync runs by itself.
+- A flag left with no bet is let go at the end only if nothing on Pikkit is its own. Where the reading was cut short, the bets kept in the ledger and outside
+  the tool stand for the pages read before.
+- `pikkit_sync_check.js` tries again to clear its folder (a server being stopped was still writing in it: "ENOTEMPTY").
+
+**Checked.** `node scripts/pikkit_sync_check.js` (new part 12: Pikkit's error part way, then a restart, the same end from where it was), `game_bets_check.js`, `ledger_fill_check.js`, `bet_books_e2e.js`,
+`soccer_bets_check.js`, `notes_sync_check.js`, `book_prices_check.js`.
+**Not checked.** On the live ledger, before this went up.
+
 ## 2026-12-22 session (Novig: the re-check of a +EV slip's legs timed, its file reads cut)
 
 (Max, 12-22: "Earlier you said rereading live odds takes a long time", then "yes, time the re-check and speed it up".)

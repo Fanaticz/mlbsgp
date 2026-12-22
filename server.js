@@ -7637,18 +7637,22 @@ function nvPikkitNotes() {
 // back, so they were never looked at again. Once a session, after a sync, at the read-ahead's turn: only the bets a note
 // holds are given to nvLedgerImport, which lets go of one that is not the note's own (nvSameBet) and keeps the bet under
 // its own legs. No other bet is touched, so one let go before does not come back. A note left with no bet (note.off) is
-// matched to one the ledger has, and with none anywhere on Pikkit goes as nvPikkitUnbet's do. Cut short, it starts over.
+// matched to one the ledger has, and with none anywhere on Pikkit goes as nvPikkitUnbet's do. Cut short (a redeploy, an
+// error of Pikkit's), it goes on by itself from the page it was on (pikkit.re, nvPikkitRejoinOn; until 12-22 it started
+// over, on the next sync alone, and four restarts in an hour kept it from its end).
 const NV_PK_RE_FROM = Date.UTC(2026, 11, 5);
 async function nvPikkitRejoin(sid, from) {
   const lb = nvLb(), pk = lb.pikkit;
   if (!pk || pk.rejoined || lb.pkRe) return;
   const held = () => new Set(Object.values(lb.ledger).filter(b => b && b.via === 'note' && b.xid && b.noted && b.at >= NV_PK_RE_FROM).map(b => b.xid));
-  const want = held().size;
+  const re = pk.re || null, want = re ? re.want : held().size;
   if (!want) { pk.rejoined = Date.now(); nvPikkitSave(); return; }
   lb.pkRe = true;
   try {
     const all = [];
-    let off = Math.max(0, from - NV_PIKKIT_PAGE), n = 0;
+    // (a page back from where it was: a bet settled or taken off Pikkit since moves the rest up)
+    let off = Math.max(0, (re ? re.off : from) - NV_PIKKIT_PAGE), n = re ? re.n : 0;
+    if (re) console.log('[pikkit] old "I bet" notes' + nvPkWho() + ': the reading goes on from bet ' + off);
     for (;;) {
       const rows = await nvPikkitPages(sid, null, 0, 1, off);
       if (lb.pikkit !== pk) return;   // (another session since)
@@ -7662,8 +7666,12 @@ async function nvPikkitRejoin(sid, from) {
       const last = rows.length ? parseInt(String(rows[rows.length - 1]._id).slice(0, 8), 16) * 1000 : 0;
       if (rows.next === null || !(last > NV_PK_RE_FROM)) break;
       off = rows.next;
+      if (bets.length) nvLedgerSave();   // (note.off with it)
+      pk.re = { off, n, want }; nvPikkitSave();
     }
     nvPikkitNotes();
+    // (the pages read before it was cut short are not in hand: every bet kept, the ones outside the tool too, stands for them)
+    if (re) all.push(...Object.values(lb.ledger).filter(b => b && b.xid), ...Object.values(lb.others || {}).filter(o => o && o.src === 'pikkit'));
     const un = pk.unbet || (pk.unbet = {}), ids = [];
     let let_ = 0;
     for (const b of Object.values(lb.ledger).filter(b => b && b.off)) {
@@ -7674,11 +7682,17 @@ async function nvPikkitRejoin(sid, from) {
     }
     if (ids.length) nvDbDrop(ids);
     lb.review.at = 0; nvLedgerSave();
-    pk.rejoined = Date.now();
+    pk.rejoined = Date.now(); delete pk.re;
     nvPikkitSave();
     console.log('[pikkit] old "I bet" notes read again' + nvPkWho() + ': ' + n + ' of ' + want + ', ' + let_ + ' let go of a bet not theirs, ' + ids.length + ' of those with none of their own');
   } finally { lb.pkRe = false; }
 }
+// One cut short goes on: looked for every minute, on a session that has synced and is not refused. Asks nothing once done.
+setInterval(() => nvLbEach(() => {
+  const lb = nvLb(), pk = lb.pikkit;
+  if (!pk || !pk.synced || pk.rejoined || lb.pkRe || lb.pkBusy || lb.down) return;
+  NV_PK_ALS.run('bg', () => nvPikkitRejoin(pk.sid, 0)).catch(e => console.log('[pikkit] old "I bet" notes not read again' + nvPkWho() + ', tried again in a minute: ' + e.message));
+}), Number(process.env.PIKKIT_REJOIN_MS) || 60000).unref();
 // "I bet" notes Pikkit never had (Max, 12-5: "if I click I bet and after 24 hours it can't find a match, you can
 // delete it. I prob didn't bet it"): a Novig or ProphetX note made over 24 hours ago, matched to no bet of Pikkit's
 // and given no result by hand, is let go. Only after a sync that read past the note's time and was not cut short,
