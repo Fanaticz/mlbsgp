@@ -209,6 +209,29 @@ const srv = http.createServer((req, res) => {
     const w = await page.evaluate(() => { const d = document.documentElement; return { sw: d.scrollWidth, cw: d.clientWidth }; });
     ok(!errs.length && w.sw <= w.cw, `phone: no sideways scroll (${w.sw}px in ${w.cw}px)`);
     await page.close();
+
+    // 6. The title's line is over the legs, never on them, at every width; at 1100px and up the list is beside the ticket
+    // with a padding of its own (Max, 12-22: "messed up", the game drawn over the first leg)
+    const over = pg => pg.$$eval('.feed', els => els.map(e => {
+      const t = e.querySelector('.fwho .fn').getBoundingClientRect(), l = e.querySelector('.slab').getBoundingClientRect();
+      return { gap: Math.round(l.top - t.bottom), dx: Math.round(l.left - t.left) }; }));
+    for (const width of [390, 900, 1200, 1734]) {
+      ({ page, errs } = await open('', 'nbaNovigScan', 'nba', 'new', [], null, width));
+      const o = await over(page), split = await page.evaluate(() => document.body.classList.contains('split'));
+      ok(o.length === 3 && o.every(x => x.gap >= 0), `Novig Newest at ${width}px: the title clear of the first leg: ` + JSON.stringify(o));
+      if (width >= 1100) ok(split && o.every(x => x.dx === 0), `at ${width}px, beside the ticket: the title in line with the legs`);
+      if (process.env.SHOT && width === 1734) await page.screenshot({ path: process.env.SHOT + '/novig.png', clip: { x: 0, y: 0, width: 1734, height: 800 } });
+      await page.close();
+      const pg = await browser.newPage({ viewport: { width, height: 1400 } });
+      await pg.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: 3, sort: 'new' })); });
+      await pg.goto(base + '/best.html');
+      await pg.waitForSelector('.feed', { timeout: 15000 }).catch(() => {});
+      const c = await over(pg);
+      ok(c.length === 3 && c.every(x => x.gap >= 0), `Compare Newest at ${width}px: the title clear of the first leg: ` + JSON.stringify(c));
+      if (process.env.SHOT && width === 1734) await pg.screenshot({ path: process.env.SHOT + '/compare.png', clip: { x: 0, y: 0, width: 1734, height: 800 } });
+      await pg.close();
+    }
   } finally {
     await browser.close();
     srv.close();

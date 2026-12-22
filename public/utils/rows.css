@@ -124,13 +124,16 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
 
 /* Newest: a slip's top line, across the whole row over the legs and the numbers (utils/fmt.js feedWho; Max, 12-17:
    "Need to redesign this now"): the name in the card title's letters, GTD, the game at the right. */
-.slip:has(> .cbet > .fwho) { position:relative; padding-top:30px; }
+/* (.feed .row in the name: a wide PC's list beside the ticket, body.split .row.slip, sets its own padding and took the
+   title's room, so the game was drawn over the first leg: Max, 12-22, "messed up") */
+.slip:has(> .cbet > .fwho), .feed .row.slip:has(> .cbet > .fwho) { position:relative; padding-top:30px; }
 .slip > .cbet > .fwho { position:absolute; left:8px; right:8px; top:6px; height:20px; margin:0; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; font-weight:400; }
 .fwho .fn { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:14px; font-weight:700; color:var(--txt); }
 .fwho .tag.q { flex:none; margin:0; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }
 .fwho .fg { flex:none; margin-left:auto; padding-left:6px; font-size:11px; color:var(--muted); }
 .fwho .fg .tlogo { width:16px; height:16px; vertical-align:-4px; }
 @media (max-width:760px) { .fwho .ft { display:none; } }
+body.split .slip > .cbet > .fwho { left:16px; right:16px; }   /* in line with the legs, 16px in there */
 
 /* (Newest: the card's own border is the only one; the slip's inside it drew a second line along the top and sides) */
 .feed .row.slip { border:0 !important; }

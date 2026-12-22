@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-22 session (Newest on a wide PC: the game was drawn over the first leg)
+
+(Max, 12-22, a screenshot of the Novig NHL tab on Newest: "messed up".)
+
+On Newest and Grade a slip's top line (the game or the name) sits in 30px kept free over its legs (`utils/rows.css`, `.fwho`). From 1100px wide, where the list
+is beside the ticket, `body.split .row.slip` sets a padding of its own (11px) and won over that, so the title was on top of the first leg. Every book tab and Compare.
+- `public/utils/rows.css`: the 30px holds there too, and the title starts in line with the legs (16px in, it was 8). A phone and a narrow window are as before.
+- `scripts/feed_view_check.js` part 6: the title clear of the first leg at 390, 900, 1200 and 1734px, on Novig and Compare. The check only opened the page at 900 and 390 before,
+  so it never saw this.
+
+**Checked.** `node scripts/feed_view_check.js` (part 6 fails at 1200 and 1734 with the old CSS, passes with the new), `game_card_check.js`, `search_first_check.js`,
+`compare_all_tab_check.js`, `book_all_tab_check.js`; a screenshot of the Novig tab at 1734px looked at.
+**Not checked.** The live site.
+
 ## 2026-12-22 session (NHL teammates on Novig: tonight's line decides, and 0 points + 0 points)
 
 (Max, 12-22, of six wide scan leads the app never asked, Rust / Crosby + Novak, Cirelli + Guentzel, Point + Goncalves: "why are these not in our runs?",
