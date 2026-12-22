@@ -159,7 +159,7 @@ function heading(row) {
 // leg has none of its own. The words are heading()'s, so the two never disagree.
 // Stats in full words on the slip (Max, 12-8: clean up the words): "Cmp" is Completions, "Rec Yds" Receiving Yards.
 const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Threes', PRA: 'Pts + Reb + Ast', 'PTS+REB': 'Pts + Reb',
-                   'PTS+AST': 'Pts + Ast', 'REB+AST': 'Reb + Ast', STL: 'Steals', BLK: 'Blocks', SOG: 'Shots on Goal', TD: 'TD',
+                   'PTS+AST': 'Pts + Ast', 'REB+AST': 'Reb + Ast', STL: 'Steals', BLK: 'Blocks', SOG: 'Shots on Goal', G: 'Goals', SV: 'Saves', TD: 'TD',
                    TDs: 'TDs', Cmp: 'Completions', Rec: 'Receptions', Carries: 'Carries', Rush: 'Rushing Yards',
                    'Rec Yds': 'Receiving Yards', 'Pass Yds': 'Passing Yards', 'Pass Att': 'Pass Attempts', 'Pass TD': 'Passing TDs',
                    'Rush+Rec': 'Rush + Rec Yards', points: 'Points', rebounds: 'Rebounds', assists: 'Assists' };
@@ -232,7 +232,8 @@ function slipPairs(row, board) {
     if (m && !/^(Over|Under|Total) $/.test(m[1])) {
       const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2].startsWith('O') ? 'Over ' + m[2].slice(1) : m[2];
       const name = whoOf(m[1].trim()) || lead;
-      const stat = LEG_WORD[m[3]] || title(m[3]);
+      // Novig's "1+ G" is one goal: "1+ │ Clayton Keller Goal" (Max, 12-21, of "Clayton Keller G": "Should say goal")
+      const stat = m[3] === 'G' && m[2] === '1+' ? 'Goal' : LEG_WORD[m[3]] || title(m[3]);
       return [n, `${name ? name + ' ' : ''}${stat}`];
     }
     return ['', `${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`];

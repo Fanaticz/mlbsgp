@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-21 session (a goal said in words on the Discord slip)
+
+(Max, 12-21, with a Novig Utah at Vancouver slip in Discord, "1+ │ Clayton Keller G" above "1+ │ Vincent Trocheck Assists":
+"Fix this. Should say goal")
+
+- `novigAlerts.js slipPairs`, `LEG_WORD`: Novig's "1+ G" is "1+ │ Clayton Keller Goal" on the slip's picture; "2+ G" and
+  an Under are "Goals". A goalie's "SV", left short the same way, is "Saves".
+- The pages keep the short words ("1+ G"), and so does the message's title when it goes out with no picture.
+
+**Checked:** `node scripts/novig_alerts_check.js`: PASS, with those legs added; the slip's picture drawn and looked at.
+**Not checked:** a message sent to the live channel. Ones already sent keep the old picture.
+
 ## 2026-12-21 session (no cap on a game)
 
 (Max, 12-21, with the Kalshi NBA tab's Kings @ Magic card, "$50 left · game cap" under every slip: "Remove game cap from everything")

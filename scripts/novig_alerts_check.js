@@ -99,6 +99,11 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const socLegs = A.embed(A.settings({}), 'soccer', row({ player: 'Galatasaray @ AEK Athens', team: 'SOC',
     label: 'Galatasaray win · Over 2.5 · Galatasaray U3.5 corners · AEK Athens O4.5 corners' })).spec.legs;
   assert.deepStrictEqual(socLegs, [['ML', 'Galatasaray to Win'], ['Over 2.5', 'Total Goals'], ['Under 3.5', 'Galatasaray Corners'], ['Over 4.5', 'AEK Athens Corners']]);
+  // hockey's goal and saves in words (Max, 12-21, "1+ │ Clayton Keller G": "Should say goal")
+  assert.deepStrictEqual(A.embed(A.settings({}), 'nhl', row({ player: 'Clayton Keller + Vincent Trocheck', team: 'UTA', label: 'Keller 1+ G · Trocheck 1+ AST' })).spec.legs,
+    [['1+', 'Clayton Keller Goal'], ['1+', 'Vincent Trocheck Assists']]);
+  assert.deepStrictEqual(A.embed(A.settings({}), 'nhl', row({ player: 'Clayton Keller', team: 'UTA', label: '2+ G · U24.5 SV' })).spec.legs,
+    [['2+', 'Clayton Keller Goals'], ['Under 24.5', 'Clayton Keller Saves']]);
   // a name with a letter outside a-z (Max, 12-9, "Fenerbahçe U4.5 corners" left as it came)
   assert.deepStrictEqual(A.embed(A.settings({}), 'soccer', row({ player: 'Fenerbahçe v LASK', team: 'Europa League',
     label: 'Fenerbahçe win · Over 2.5 · Fenerbahçe U4.5 corners · LASK O4.5 corners' })).spec.legs,
