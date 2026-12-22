@@ -208,10 +208,12 @@ function pikkitWords(p) {
   const teams = ctx.filter(c => c && c.type === 'string' && /^[A-Z][A-Z0-9]{1,3}$/.test(clean(c.value))).map(c => clean(c.value));
   return teams.length >= 2 ? name + ' ' + teams[0] + ' @ ' + teams[1] : name;
 }
+// (a college code may have a hyphen, a space or an &: "M-OH", "GA SO", "TA&M", "L-MD": 12-22. Not a word of the clock's.)
+const PK_CODE = /^(?=.{2,6}$)[A-Z][A-Z0-9]*(?:[&' -][A-Z0-9]+)?$/, PK_NOCODE = /^(FINAL|LIVE|HALF|OT|SO|F|PPD|TBD|END|AM|PM|ET|CT|HT|FT|VS)$|\d(ST|ND|RD|TH)?$/;
 // The two team codes Pikkit gives a pick's game ("BUFF", "UNT"), in its order, or undefined.
 function pikkitCodes(p) {
   const ctx = Array.isArray(p && p.pick_context) ? p.pick_context : [];
-  const teams = ctx.filter(c => c && c.type === 'string' && /^[A-Z][A-Z0-9]{1,3}$/.test(clean(c.value))).map(c => clean(c.value));
+  const teams = ctx.filter(c => c && c.type === 'string' && PK_CODE.test(clean(c.value)) && !PK_NOCODE.test(clean(c.value))).map(c => clean(c.value));
   return teams.length >= 2 ? teams.slice(0, 2) : undefined;
 }
 function pikkitStart(p) {

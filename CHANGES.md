@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-22 session (a bet's row: the game, its legs under it)
+
+(Max, 12-22, My bets' rows titled "Over 51.5 · Total · Over 2...": "It's hard to read the plays. Can we change them to the game and legs under")
+
+- **A Pikkit bet on a game's lines now reads "ASU @ WASH" with "ASU TT o20.5, WASH TT o30.5, o51.5" under it**, as a flagged bet does. On My bets,
+  Bet history and the bets listed under a game's card. New: `public/utils/betwords.js` (`betWords`), read by the server
+  (`server.js nvOpenBets`, `nvLegsOn`, the bet-ledger answer's `words`) and by the check. The board's own words where its row is known,
+  else Pikkit's words for each leg. A player's leg beside a line has the name on it ("Murray 25+ PTS"). A player's props are as they were.
+- Shown only: a bet's own label, which it is matched by, is not changed.
+- **Pikkit's codes with a hyphen, a space or an & are kept** ("M-OH", "GA SO", "TA&M"; `betExport.js pikkitCodes`, and the leg reader in `server.js`). They were dropped, so those
+  games had no codes to be matched by. A bet read before now shows the teams its legs name ("DEL / M-OH") until Pikkit is read again.
+
+**Checked.** `node scripts/game_bets_check.js` (new part 9), `pikkit_sync_check.js`, `bet_books_e2e.js`, `soccer_bets_check.js`, `open_bets_live_check.js`,
+`ledger_fill_check.js`, `novig_bet_slip_check.js`, `open_bets_first_draw_check.js`, `game_card_check.js`, `kalshi_sold_check.js`, `bet_row_words_check.js`. The words of the 738 such bets on
+the live ledger worked out (none without a title; a sample read by eye), and My bets looked at on a phone's screen with eight of them.
+**Not checked.** Bet history's page by eye; the new codes on a live Pikkit read.
+
 ## 2026-12-22 session (Novig's fee taken off twice on My bets)
 
 (Max, 12-22, Arizona State @ Washington's three Overs at +20.9% on the Novig board and +5.6% on My bets: "It says 5% but all says 21%?")

@@ -4980,7 +4980,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
       items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, pic: !!b.pic, pk: b.src === 'pikkit', board: (seen && seen.league) || b.board || '', row, live: !!seen, was: nvExportWas(b, row), close: nvCloseOf([b]),
         player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, guess: b.p0 > 0 && b.p0guess ? true : undefined, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, guess: b.p0 > 0 && b.p0guess ? true : undefined, noRow: b.noRow || '', legsPk: b.legs || [], game: b.game || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
     }
   }
   // The ledger's own "I bet" notes on Novig and ProphetX that this device did not send (Max, 12-8: "i only see 3
@@ -5062,7 +5062,10 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const why1 = xwhy ? (why ? why + '. ' + xwhy[0].toUpperCase() + xwhy.slice(1) : xwhy[0].toUpperCase() + xwhy.slice(1)) : why;
     const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
       ? `not counted: at this fair value the bet would be ${Math.round(100 * (p * it.pays / it.in - 1))}% above fair. A price over twice the fair payout means the fair value is wrong (a mismatched market or a stale line), as on the scanner` : null;
-    const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
+    // (a bet off Pikkit in a board's words, its game and its legs: utils/betwords.js)
+    const bw = it.file ? BET_WORDS.betWords({ player: it.player, row: it.row, legs: it.legsPk, game: it.game }) : null;
+    if (bw && !row) bw.label.split(' · ').forEach((t, i, all) => { if (all.length === legs.length) legs[i].text = t; });
+    const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: (bw && bw.title) || it.player, team: it.team, label: bw ? bw.label : it.label, title: it.title || '',
       starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, guess: it.guess, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why1 ? why1 + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why1, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       // A game that is over, its legs' numbers read off the box score while the book has not settled the bet yet
@@ -5409,7 +5412,7 @@ function nvLegsOn(games, fair, share) {
     const keys = nvLegOnKeys(b.player || (b.row && b.row.player), legs), f = fair && fair.get(nvBetFairId(b));
     const mine = keys.some((x, i) => x && !x.startsWith('lk:') && !BOX.GAME.has(BOX.canon(legs[i].stat) || String(legs[i].stat || '').toLowerCase()));
     const p = f && f.p > 0 && f.p < 1 ? f.p : b.p0 > 0 && b.p0 < 1 ? Number(b.p0) : null;
-    if (g.bets.length < 40) g.bets.push({ l: String(b.label || (legs || []).map(L => (L && L.text) || '').filter(Boolean).join(' · ') || '').slice(0, 200), usd: Math.round(Number(b.stake) * 100) / 100,
+    if (g.bets.length < 40) g.bets.push({ l: String((b.via === 'export' && (BET_WORDS.betWords(b) || {}).label) || b.label || (legs || []).map(L => (L && L.text) || '').filter(Boolean).join(' · ') || '').slice(0, 200), usd: Math.round(Number(b.stake) * 100) / 100,
       x: b.x > 1 ? Number(b.x) : null, bk: NV_BET_BOOK[b.book] || String(b.bookName || b.book || ''), p, key: String(b.key || ''), ks: keys.filter(Boolean).sort().join('\n'), gm: mine ? undefined : 1 });
   }
   if (games) games.push(...by.values());
@@ -5500,6 +5503,7 @@ function nvLedgerNote(b) {
 // own props: nvExportRow), the bet takes that row: its game's start, its correlation, and so a close and a
 // result off the box score, and today's fair value on the Open bets page.
 const BET_EXPORT = require('./betExport');
+const BET_WORDS = require('./public/utils/betwords');   // a bet off Pikkit in a board's words (the pages' own file)
 const NV_STAT1 = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm', PRA: 'pra', 'pts + reb': 'pr', 'pts + ast': 'pa', 'reb + ast': 'ra', steals: 'stl', blocks: 'blk', 'steals + blocks': 'stk', 'double-double': 'dd',
   'rec yards': 'yds', 'pass yards': 'pyds', 'rush yards': 'ryds', 'rush + rec yards': 'rry', receptions: 'rec', TD: 'td', 'pass att': 'att', completions: 'cmp', 'pass TD': 'ptd', carries: 'car' };
 // An NFL slip, known the same way whoever wrote it (Max, 12-3: Pikkit's "KC -1.5 · Spread · over 6.5 carries" and
@@ -5732,12 +5736,12 @@ function nvPkGameLeg(L) {
   if (!t) return null;
   const h = /\b(1st half|first half|1h)\b/i.test(t) ? 'h1' : '';
   let m;
-  if ((m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\bteam total\b\s*-?\s*([A-Z][A-Z0-9&]{1,5})\s*$/i))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
+  if ((m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\bteam total\b\s*-?\s*([A-Z][A-Z0-9&' -]{1,6}?)\s*$/i))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
   // (the team before the words, "Under 1.5 · LA Team Total": as NHL's may be worded)
   if ((m = t.match(/^([Oo]ver|[Uu]nder)\s+(?:1st [Hh]alf\s+)?(\d+(?:\.\d+)?)\s*·\s*([A-Z][A-Z0-9&]{1,5})\s+[Tt]eam [Tt]otal\b/))) return { k: h + 'tt', code: m[3].toUpperCase(), ln: Number(m[2]), no: /^u/i.test(m[1]) };
   if (!/team total/i.test(t) && (m = t.match(/^(over|under)\s+(?:1st half\s+)?(\d+(?:\.\d+)?)\b.*\btotal\b/i))) return { k: h + 'tot', ln: Number(m[2]), no: /^u/i.test(m[1]) };
-  if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s+([+-]\d+(?:\.\d+)?)\s*·.*\b(spread|handicap)\b/i))) return { k: h + 'cov', code: m[1].toUpperCase(), ln: Number(m[2]) };
-  if ((m = t.match(/^([A-Z][A-Z0-9&]{1,5})\s*·.*\b(moneyline|winner)\b/i))) return { k: h + 'ml', code: m[1].toUpperCase() };
+  if ((m = t.match(/^([A-Z][A-Z0-9&' -]{1,6}?)\s+([+-]\d+(?:\.\d+)?)\s*·.*\b(spread|handicap)\b/i))) return { k: h + 'cov', code: m[1].toUpperCase(), ln: Number(m[2]) };
+  if ((m = t.match(/^([A-Z][A-Z0-9&' -]{1,6}?)\s*·.*\b(moneyline|winner)\b/i))) return { k: h + 'ml', code: m[1].toUpperCase() };
   return null;
 }
 // Whether a book's code reads as a team's name: its start ("BUFF", "FRES"), or its words' first letters.
@@ -7014,7 +7018,7 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   nvLedgerHistory(req.query.settle === '1' && Date.now() - nvLb().hist.at > 2 * 60 * 1000);
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })),
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { words: (b.via === 'export' && BET_WORDS.betWords(b)) || undefined, row: undefined, priced: !!b.row })),
     others: Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]) });   // (the bets outside the tool: Bet history's totals alone, nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),

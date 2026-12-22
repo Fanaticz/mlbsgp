@@ -137,5 +137,23 @@ BOARDS.delete('kalshicfb:x');
 const h200 = F.nvExportRow(Object.assign({}, b200, { at: BETAT, starts: START }));
 ok(h200 && h200.row.key === 'e', '... My bets and the board find the $199.99 bet\'s slip, -12.5 · TT o35.5 · 1H -7.5 (' + (h200 ? h200.row.key : 'none') + ')');
 
+// ---- 9. the bet in words, its game and its legs (Max, 12-22: "It's hard to read the plays. Can we change them to the game
+// and legs under"): public/utils/betwords.js, off the board's row or Pikkit's own words ----
+global.window = {}; require('../public/utils/legtext.js');
+const W = require('../public/utils/betwords.js').betWords, say = b => { const w = W(b); return w ? w.title + ' | ' + global.window.legShow(global.window.legText(w.label)) : null; };
+const lg = (pick, codes, who, text) => ({ pick, codes, who, stat: text ? 'points' : undefined, text: text || pick });
+const words = (b, want, why) => ok(say(b) === want, '9. ' + why + ' (' + say(b) + ')');
+words({ legs: [lg('Over 51.5 · Total', ['ASU', 'WASH']), lg('Over 20.5 · Team Total - ASU', ['ASU', 'WASH']), lg('Over 30.5 · Team Total - WASH', ['ASU', 'WASH'])] }, 'ASU @ WASH | ASU TT o20.5, WASH TT o30.5, o51.5', 'two team totals and the total');
+words({ legs: [lg('Over 56.5 · Total'), lg('Over 28.5 · Team Total - DEL'), lg('Over 27.5 · Team Total - M-OH')] }, 'DEL / M-OH | DEL TT o28.5, M-OH TT o27.5, o56.5', 'kept with no team codes: the teams its legs name');
+words({ legs: [lg('GA SO -6.5 · 1st Half Spread', ['GA SO', 'MRSH']), lg('Under 24.5 · 1st Half Total', ['GA SO', 'MRSH'])] }, 'GA SO @ MRSH | 1H GA SO -6.5, u24.5 1H', 'a first half');
+words({ game: 'DEN @ LAC', legs: [lg('LAC +10.5 · Spread', ['DEN', 'LAC']), lg(undefined, undefined, 'Jamal Murray', 'over 24.5 points')] }, 'DEN @ LAC | Murray 25+ PTS, LAC +10.5', 'a player beside a line: his name on his leg');
+words({ legs: [lg('VFB · Moneyline', ['VFB', 'SCF']), lg('Over 4.5 · SCF Team Total Corners', ['VFB', 'SCF'])] }, 'VFB @ SCF | SCF O4.5 corners, VFB ML', 'soccer corners keep their club');
+words({ row: { player: 'Arizona State @ Washington', label: 'ASU team total Over 20.5 · Over 51.5' }, legs: [lg('x')] }, 'Arizona State @ Washington | ASU TT o20.5, o51.5', "the board's own words where its row is known");
+ok(W({ player: 'Zach Edey', legs: [lg(undefined, undefined, 'Zach Edey', 'over 9.5 points')] }) === null, "... a player's props left as they were");
+const deh = read([prow(['Over 28.5 · Team Total - DEL', 'Over 27.5 · Team Total - M-OH'], 4.31, 6)])[0];
+ok(deh.legs[1].pick === 'Over 27.5 · Team Total - M-OH', '... a code with a hyphen read whole');
+const RP = require('../betExport.js').readPikkit([{ _id: 'a'.repeat(24), amount: 1, odds: 4, status: 'PLACED', profit: null, picks: ['Over 56.5 · Total', 'Over 27.5 · Team Total - M-OH'].map(n => ({ pick_name: n, pick_context: [{ type: 'string', value: 'DEL' }, { type: 'string', value: 'M-OH' }, { type: 'string', value: 'FINAL' }], linking_context: { event: 'e' } })) }], {}).bets[0];
+ok(JSON.stringify(RP.legs[0].codes) === '["DEL","M-OH"]', '... Pikkit\'s codes DEL and M-OH kept, the clock\'s word not one (' + JSON.stringify(RP.legs[0].codes) + ')');
+
 console.log(fails ? fails + ' GAME BETS CHECK(S) FAILED' : 'GAME BETS CHECKS PASS');
 process.exit(fails ? 1 : 0);
