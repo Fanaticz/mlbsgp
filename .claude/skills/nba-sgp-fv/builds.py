@@ -3102,7 +3102,7 @@ def nbaline_candidates(a):
     milestone) with the other side. The lines: his team covering, the game
     total, his team's total (nba_star_lines; his points or points + rebounds +
     assists). The r is scan.nba_prop_r's: league-wide for a
-    player with that line on a team with tonight's spread, less one standard
+    player of his average on a team with tonight's spread, less one standard
     error; asked where the fitted |r| is at least nba_builds.STAR_R, every
     pairing, as on the Novig NBA Team board.
 
@@ -3235,7 +3235,7 @@ def nbaline_candidates(a):
                 lu.pop("nv", None)
                 if same and same["ids"].get("under"):
                     lu["nv"] = same["ids"]["under"]
-                legs[stat] = (la, lu, scan.nba_role(stat, {"line": la["line"], "fo": la["p"]}))
+                legs[stat] = (la, lu, scan.nba_role(stat, {"line": la["line"], "fo": la["p"]}, p))
 
             def lleg(ev, way, g=g, me=me, them=them):
                 _, kind, whose = scan.NBA_PROP_LINES[ev]

@@ -2,8 +2,6 @@
 
 ## 2026-12-22 session (the 3c walk, Polymarket's frozen books, stale alerts, NFL builds)
 
-On the branch only. Not on `main` yet: see "Not checked".
-
 Max, 12-22: "Look for any bugs in correlation or fair value", then "Fix and then do study"; "Yes" to the NFL builds;
 "Yes, change walk to 3c and push to main"; "See why poly freezes and shows old values. It shouldn't"; "Make sure we focus
 on the sooner games first".
@@ -28,15 +26,18 @@ on the sooner games first".
   with WR yards on Novig; the prop + game line cut 0.30 to 0.25 (`rules.py`, `scan.STACK_LOW`, `builds.nfl_stacks`).
 - **The wide scan's NHL r's** come from the app's teammates file (`wide.py`).
 
-**Checked.** 55 Python checks, 54 pass: depth, feeds, leg refresh, builders' own checks, rules, scanner_main, scope,
-module_attr among them. `slip_rank_check.py` fails, on the code before this too (Polymarket's week, by the date).
-`depth_study_check.js` passes with a database. New: `alert_fresh_check.js`, `cfb_dogml_check.py`, `nfl_td_r_check.py`.
-`poly_left_out_check.py`, `poly_live_check.py` pass after the soonest-first change.
+**Checked.** Every `*_check.py`, `*_check.js` and `*_e2e.js` in `scripts/` but `tennis_model_check.py` (it rewrites its
+data file) and `nba_nested_check.py` (a table), those with a database part on a real Postgres; after the merge with
+`main` the builders, rules, scanner_main and leg refresh ones again. All pass but three, each the same without this work:
+`slip_rank_check.py` (Polymarket's week, by the date), `search_below_check.js` (a card's title), and
+`bet_books_e2e.js`'s database part (it fails now and then, on the old code too). `builders_snapshot_check.py --update`:
+the differences are the new NFL slips, one CFB pair (Army ML and Under 39.5, r .043 to .034) and each leg's `read_at`;
+no slip is gone. New: `alert_fresh_check.js`, `cfb_dogml_check.py`, `nfl_td_r_check.py`. The app's Polymarket prices on
+about 345 NBA props against Polymarket's own, three times over: 9 to 14 over 1c off each time, nearly all different ones,
+so prices moving, not frozen (8,400 markets watched then, room for 10,000).
 
-**Not checked.** `builders_snapshot_check.py` fails: its golden file is not made again, the differences not yet gone
-through. The JS and e2e checks were not run again on the whole of this together; `server_speed_check.js` failed 1 of 5
-(held 1,066 ms, limit 1,000). The live exchanges. Whether the full connections are Polymarket's only freeze: 15 of 392
-props on the app were over 1c off Polymarket's own book, and it is not known if those were old or just moving.
+**Not checked.** A live pass with this code. The feed with more markets than it holds, live. An alert to a real phone or
+Discord. Whether the 3c walk evens out Overs and Unders in the results: the depth study says, with more days.
 
 ## 2026-12-22 session (box-score grading: legs not read, or read off the wrong score)
 
@@ -73,6 +74,30 @@ all pass. Then replayed on ESPN's real box scores: of the 19,420 kept slips thes
 result got one and 112 "won" were really lost. Of a sample of 10,323 others, 3 changed: two college slips whose
 first-half Under had been graded on the final score, and one ESPN stat correction. Not checked: the regrade on the
 server's own database (it runs after a deploy).
+
+## 2026-12-22 session (a prop with a game line: the r is for his season average, not the line)
+
+(Max, 12-22, with the scanner's leads, Obi Toppin Over 14.5 points with IND +10.5 at our r +0.27, Novig's +0.02: "Do we
+need to change our scanners R? Or is it doing it correctly", then "Yes. Update")
+
+- The r of a player's points or PRA with his team's spread or a total is measured by role, and a role in the data is a
+  season average. The boards picked it off tonight's line + 0.5: Toppin averages 11.3, and at 14.5 took the 15 to 20
+  scorers' r. His own group's is +0.18, which takes that slip from +11.4% to about +3%.
+- `scan.py nba_role` takes the player's row and gives his average (new `nba_season_avg`: his latest season, or every
+  season in the data under 5 games of it; PRA the three added). Off the line only where the data has no average.
+  `scan.py nba_team_candidates` (Novig) and `builds.py nbaline_candidates` (the exchanges' NBA Lines) both pass it.
+- Tried on the box scores against closing lines first, teams getting 6 or more: a 10 to 15 scorer at his own median line
+  r +0.21 (5,303 games), at a 14.5 line +0.22; one whose last ten games average 15+ at 14.5, +0.21 (823 games, so
+  rough); a 15 to 20 scorer +0.28. The average sets the r, not the line.
+- It goes both ways: a line under a player's average gets his higher group's r.
+- Left as they are: the teammates' r (the Strawther leads' +0.01 held up), the r tables, which slips are asked.
+- `scripts/nba_role_check.py` (new).
+
+**Checked:** `nba_role_check.py`, `builders_snapshot_check.py` (no slip on the made-up slate moved, so it shows nothing broke, not
+the change itself), `rules_check.py`, `nba_q1_check.py`, `nba_h1tt_check.py`, `line_key_check.py`, `scanner_main_check.py`,
+`wide_scan_check.py`, `scope_check.py`, `module_attr_check.py`, `py_compile`: all pass.
+**Not checked:** a live pass. A slip already on a board keeps its old r until the next pass builds it again. Whether this is why
+prop + spread leads have hit 6 of 45 is not known.
 
 ## 2026-12-21 session (a goal said in words on the Discord slip)
 

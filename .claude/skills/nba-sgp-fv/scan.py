@@ -66,7 +66,7 @@ NBA Team (--league nba --kind team): slips with a game line in them
 rebounds + assists with his team's spread, the game total or his team's
 total on the side that goes with it, and his Under with the other side
 (builds.nba_star_lines). The r is
-league-wide for a player with that line on a team with tonight's spread
+league-wide for a player of his average on a team with tonight's spread
 (public/data/nba_line_correlations.json, built by
 scripts/nba_line_correlations.py from four seasons of box scores against
 closing lines), and it turns on who is favoured: a 20-to-25-point scorer's
@@ -76,7 +76,7 @@ a pick'em and -0.08 as a 10-point favourite; a 25-point scorer on a
 covering. Asked where the fitted |r| is at least nba_builds.STAR_R (0.10;
 until 12-4 it was 0.42, the spread only), and priced at the fit less one
 standard error; every pairing (no count since 12-8), players at 20+ minutes
-a game only. His role in the data comes from the line and its price (nba_role).
+a game only. His role in the data is his season average (nba_role).
 Then eight slips across each
 game's own lines (NBA_GAME_SHAPES: team totals with each other and either
 team's with the game total, the underdog's moneyline + Under, the favourite's first-half
@@ -4203,12 +4203,27 @@ NBA_PROP_LINES = {"cover": ("cover", "cover", "mine"), "h1cover": ("h1cover", "h
                   "opp_tt": ("tt", "tt", "theirs"), "over": ("over", "tot", None), "h1over": ("h1over", "h1tot", None)}
 
 
-def nba_role(stat, row):
-    """His expected count tonight, which picks his role in the data (roles
-    there are season averages). Points and PRA: his main line + 0.5. The
+def nba_season_avg(p, stat):
+    """His average of the stat (PRA: the three added) in his latest season, or over every season in the data where he
+    has under 5 games in it (as his minutes are read); None where the data has none."""
+    now = (p.get("by_season") or {}).get(str(p.get("latest_season"))) or {}
+    src = now if (now.get("games") or 0) >= 5 else p
+    v = [src.get(f"{s}_mean") for s in (("pts", "reb", "ast") if stat == "pra" else (stat,))]
+    return None if any(x is None for x in v) else sum(v)
+
+
+def nba_role(stat, row, p=None):
+    """The average that picks his role in the data. Roles there are season averages, so it is his own (p: his row of
+    nba_correlations.json) since 12-22: it was read off the line, and Obi Toppin (11.3 a game) at Over 14.5 took the
+    15 to 20 scorers' r with his team +10.5, +0.27 for +0.18. Measured on the box scores, a 10 to 15 scorer at a 14.5
+    line on a 6+ point underdog reads +0.22, as at his own median line (+0.21); a 15 to 20 scorer +0.28.
+    With no average, off the line: his expected count tonight. Points and PRA: his main line + 0.5. The
     low counts (rebounds, assists, threes): the Poisson mean whose chance of
     clearing the line is the Over's fair value, since a 2.5 threes line at
     +150 is a 2.3-a-game shooter and one at -110 a 2.9."""
+    avg = nba_season_avg(p, stat) if p else None
+    if avg is not None:
+        return avg
     if stat in ("pts", "pra"):
         return row["line"] + 0.5
     need, lo, hi = math.floor(row["line"]) + 1, 0.01, 60.0
@@ -4272,8 +4287,8 @@ def nba_team_candidates(d, by, a):
     props: a player's main-line Over (points, or points + rebounds +
     assists) with a game line on the side that goes with it, and his Under
     with the other side: his team's spread, the game total, his team's
-    total (builds.nba_star_lines). The r is league-wide for a player with
-    that line on a team with tonight's spread (nba_line_correlations.json),
+    total (builds.nba_star_lines). The r is league-wide for a player of
+    his average on a team with tonight's spread (nba_line_correlations.json),
     asked where the fitted |r| is at least nba_builds.STAR_R (0.10); every
     player at 20+ minutes a game, every pairing, Over and Under.
 
@@ -4438,7 +4453,7 @@ def nba_team_candidates(d, by, a):
                     la["text"] = leg_text(la)
                     return la
                 # the one builder every book runs (builds.nba_star_lines)
-                out += B.nba_star_lines(BOOK.name, p, {s: nba_role(s, m) for s, m in mains.items()}, his, evs, T, my_spread, lleg,
+                out += B.nba_star_lines(BOOK.name, p, {s: nba_role(s, m, p) for s, m in mains.items()}, his, evs, T, my_spread, lleg,
                                              lambda la, lb, r, n, ev, fit, g=g, eid=eid, p=p, team=team, my_spread=my_spread, build=build:
                                              row(g, eid, [la, lb], r, n, NBA_PROP_LINES[ev][0], p["name"], p["athlete_id"], team=team,
                                                  role=True, line=ev, spread=my_spread, fit_r=abs(fit), build=build))
