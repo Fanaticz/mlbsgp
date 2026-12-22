@@ -4305,24 +4305,10 @@ def nba_pick(g, k):
 NBA_SHAPE_R = rules.get(None, "nba", "game_r")
 
 
-def nba_team_candidates(d, by, a):
-    """NBA Team board (--league nba --kind team): slips with a game line in
-    them. A game line's fair value is leg_fair's: Novig's, Kalshi's and
-    Polymarket's books on the same line (the sportsbooks' side, Pikkit's
-    and Pinnacle's, is out since 12-9).
-
-    props: a player's main-line Over (points, or points + rebounds +
-    assists) with a game line on the side that goes with it, and his Under
-    with the other side: his team's spread, the game total, his team's
-    total (builds.nba_star_lines). The r is league-wide for a player of
-    his average on a team with tonight's spread (nba_line_correlations.json),
-    asked where the fitted |r| is at least nba_builds.STAR_R (0.10); every
-    player at 20+ minutes a game, every pairing, Over and Under.
-
-    game: NBA_GAME_SHAPES across each game's own lines, at each shape's
-    measured r for the game's size of spread."""
-    import builds as B
-    T = json.load(open(NBA_LINES))
+def nba_line_games(a):
+    """Every NBA game not started, off Novig's catalog: {event id: {name, fav, dog, spread (the favorite's, 0.0 where its
+    main line is too far off even), starts, legs: {(stat, "fav" | "dog" | None, side): [leg]}}}, each leg's fair value
+    leg_fair's. The NBA Team board's, and price_slips' for a bet no board has."""
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME",
                            "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,MONEY_1H,TEAM_TOTAL_1H"})
     import game_lines
@@ -4390,6 +4376,28 @@ def nba_team_candidates(d, by, a):
                 L.update(fair)
                 legs.setdefault(k, []).append(L)
         games[eid] = {"name": name, "fav": fav, "dog": dog, "spread": spread, "starts": ms[0]["startsTs"], "legs": legs}
+    return games
+
+
+def nba_team_candidates(d, by, a):
+    """NBA Team board (--league nba --kind team): slips with a game line in
+    them. A game line's fair value is leg_fair's: Novig's, Kalshi's and
+    Polymarket's books on the same line (the sportsbooks' side, Pikkit's
+    and Pinnacle's, is out since 12-9).
+
+    props: a player's main-line Over (points, or points + rebounds +
+    assists) with a game line on the side that goes with it, and his Under
+    with the other side: his team's spread, the game total, his team's
+    total (builds.nba_star_lines). The r is league-wide for a player of
+    his average on a team with tonight's spread (nba_line_correlations.json),
+    asked where the fitted |r| is at least nba_builds.STAR_R (0.10); every
+    player at 20+ minutes a game, every pairing, Over and Under.
+
+    game: NBA_GAME_SHAPES across each game's own lines, at each shape's
+    measured r for the game's size of spread."""
+    import builds as B
+    T = json.load(open(NBA_LINES))
+    games = nba_line_games(a)
 
     def row(g, eid, ls, r, n, kind, who, pid, **more):
         j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
@@ -5375,22 +5383,138 @@ def review(rows, league, max_spread):
     return out
 
 
+PROP_WORDS = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "PRA"}
+
+
+def price_mixed(s, a, d, by, key, markets, kept):
+    """One slip of price_slips' that is not one player's two stats: {"legs": [{"player", "stat", "line", "side"} or a game's
+    line {"k": cov | tot | tt (h1 before it: the first half), "code", "line", "side"}], "codes": the game's two teams}.
+    Two teammates' props: the pair's own r this season held toward the league's for two players of their size (the wide
+    scan's, wide.pair_rs and nba_block_priors). A prop with a game line: the NBA Team board's r (nba_prop_r, for his role
+    and tonight's spread). Two players of two teams, two game lines: no r is kept here, so {"why"}. A prop leg with "p"
+    is priced at that (the fair value kept near the time of the bet), and nothing is read for it."""
+    want = s.get("legs") or []
+    if len(want) != 2 or not any(L.get("player") for L in want):
+        return {"why": "priced here only for two legs, one of them a player's"}
+    legs, ps, starts = [], [], None
+    for L in want:
+        if not L.get("player"):
+            continue
+        p = by.get(key.get(novig.norm(str(L["player"])), ""))
+        st, line, over = L.get("stat"), float(L["line"]), L.get("side") != "under"
+        if not p:
+            return {"why": f"no correlation is kept for {L['player']}"}
+        if st not in PROP_WORDS:
+            return {"why": "priced here only for points, rebounds, assists, threes and PRA lines"}
+        if isinstance(L.get("p"), (int, float)) and 0 < L["p"] < 1:
+            g = {"id": "", "stat": st, "line": line, "side": "over" if over else "under", "p": L["p"], "fair": sgp.american(L["p"]), "width": 0.0}
+            q = {"line": line, "fo": L["p"] if over else 1 - L["p"]}
+        else:
+            nm, rows = novig.ladder(markets, p["name"])
+            if not nm:
+                return {"why": f"Novig lists no open props for {p['name']} (the game has started, or he is out)"}
+            kalshi_blend(nm, rows, a.max_spread)
+            q = next((x for x in rows.get(st, []) if abs(x["line"] - line) < 1e-9), None)
+            if not q or ("over" if over else "under") not in q["ids"]:
+                return {"why": f"Novig lists no {PROP_WORDS[st]} line at {line:g} for {p['name']}"}
+            if usable(q, a.max_spread):
+                g = leg(st, q, 1 if over else -1)
+            else:
+                ok = [x for x in rows.get(st, []) if usable(x, a.max_spread)]
+                if not over or not ok:
+                    return {"why": f"Novig's book on {p['name']}'s {PROP_WORDS[st]} line at {line:g} is too wide to read a fair value from"}
+                g = shifted(p, st, q, main_line(ok))
+            starts = q.get("starts") or starts
+        g["text"] = f"{math.floor(line) + 1}+ {PROP_WORDS[st]}" if over else f"under {line:g} {PROP_WORDS[st]}"
+        legs.append(g)
+        ps.append((p, q))
+    way = 1
+    if len(ps) == 2:
+        import wide
+        (pa, _), (pb, _) = ps
+        if pa["athlete_id"] == pb["athlete_id"] or not pa.get("team_abbr") or pa.get("team_abbr") != pb.get("team_abbr"):
+            return {"why": "two players of two teams: no correlation is kept for them"}
+        sa, sb = legs[0]["stat"], legs[1]["stat"]
+        if "pra" in (sa, sb):
+            return {"why": "no correlation is kept for a teammate's PRA"}
+        if "mates" not in kept:
+            kept["mates"] = wide.pair_rs() + (wide.nba_block_priors()[0],)
+        _, rs, prior, blocks = kept["mates"]
+        got = rs.get((str(pa["athlete_id"]), str(pb["athlete_id"]), sa, sb))
+        r, n = got[:2] if got else (float(prior.get(f"{sa}+{sb}", 0.0)), 0)
+        cell = blocks.get((sa, sb, wide.nba_block(sa, legs[0]["line"]), wide.nba_block(sb, legs[1]["line"])))
+        if cell:   # (wide.candidates' own rule)
+            r = (n * got[2] + 150 * cell[0]) / (n + 150) if got else cell[0]
+        way = 1 if legs[0]["side"] == legs[1]["side"] else -1
+        kind, who, pid, last = "mates", f"{pa['name']} + {pb['name']}", pa["athlete_id"], [x["name"].split()[-1] for x in (pa, pb)]
+    else:
+        (p, q), x = ps[0], next(L for L in want if not L.get("player"))
+        if "games" not in kept:
+            kept["games"] = nba_line_games(a)
+        codes = [NBA_TEAM.get(c, c) for c in s.get("codes") or []]
+        team = NBA_TEAM.get(p.get("team_abbr"), p.get("team_abbr"))
+        g = next((g for g in kept["games"].values() if {g["fav"], g["dog"]} == set(codes)), None)
+        if not g:
+            return {"why": "Novig lists no open lines for this game (it has started)"}
+        if team not in codes:
+            return {"why": f"{p['name']} is on neither team of this game in the data"}
+        k, code, under = str(x.get("k") or ""), NBA_TEAM.get(x.get("code"), x.get("code")), x.get("side") == "under"
+        h1, k = ("h1", k[2:]) if k.startswith("h1") else ("", k)
+        stat = {"cov": "cover", "tot": "tot", "tt": "tt"}.get(k)
+        if not stat:
+            return {"why": "no correlation is kept for a prop with this kind of game line"}
+        whose = None if stat == "tot" else "fav" if code == g["fav"] else "dog"
+        lb = next((dict(v) for v in g["legs"].get((h1 + stat, whose, "under" if under else "over"), []) if abs(v["line"] - float(x["line"])) < 1e-9), None)
+        if not lb:
+            return {"why": "Novig's book on this game line is too wide, or it is not listed"}
+        mine = code == team
+        ev = {"cover": h1 + "cover", "tot": h1 + "over", "tt": "tt" if mine else "opp_tt"}[stat]
+        if h1 and stat == "tt":
+            return {"why": "no correlation is kept for a prop with a first-half team total"}
+        my_spread = -g["spread"] if team == g["fav"] else g["spread"]
+        _, r, n = nba_prop_r(json.load(open(NBA_LINES)), legs[0]["stat"], nba_role(legs[0]["stat"], q, p), ev, my_spread)
+        if r is None:
+            return {"why": "no correlation is kept for his role with this game line"}
+        # his Over with his team covering, the game's or a team's Over: r; each leg the other way turns it
+        way = (1 if legs[0]["side"] == "over" else -1) * (-1 if under or (stat == "cover" and not mine) else 1)
+        legs.append(lb)
+        kind, who, pid, starts, last = NBA_PROP_LINES[ev][0], p["name"], p["athlete_id"], g["starts"], None
+        if want[0] is x:
+            legs.reverse()
+    j = sgp.joint(way * r, legs[0]["p"], legs[1]["p"])
+    if not priceable(j):
+        return {"why": "its fair value could not be worked out from its legs' prices"}
+    return {"key": ",".join(L["id"] for L in legs), "tier": 2, "player": who, "id": pid, "team": ps[0][0].get("team_abbr") or "", "starts": starts,
+            "legs": legs, "kind": kind, "label": " · ".join((last[i] + " " if last else "") + L["text"] for i, L in enumerate(legs)), "r": way * r, "j": j,
+            "forced": False, "games": n, "model": any(L.get("from") is not None for L in legs),
+            "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in legs), "at": time.time(), "fv_at": time.time()}
+
+
 def price_slips(slips, a):
     """--price (the page's Open bets, for a bet no board has a row of): each slip on stdin, {"player",
     "legs": [{"stat", "line", "side"}]}, as a row a pass would have built: two of one NBA player's points,
     rebounds, assists and threes lines, the legs' fair values off Novig's book and the pair's r from the
     data. Nothing is quoted. A leg is its own line's book where that is tight; an Over on a line whose book
     is wide is modelled from his main line, held inside the line's own bid and ask (shifted, as the 10+ / 10+
-    board's legs are). One answer a slip, in order: the row, or {"why"}."""
+    board's legs are). One answer a slip, in order: the row, or {"why"}.
+    A slip whose legs name their own player or a game's line (Max, 12-22: "These should priced when app first sees
+    [it]"): two teammates' props, or a prop with a game line (price_mixed)."""
     try:
         d, by = sgp.load()
-        markets = novig.fetch(stats=tuple(novig.TYPES))
+        # (every leg's fair chance handed in, a bet seen after its game began: nothing is read)
+        live = any(not (isinstance(L.get("p"), (int, float)) and 0 < L["p"] < 1) for s in slips for L in s.get("legs") or [])
+        pra = any(L.get("stat") == "pra" for s in slips for L in s.get("legs") or [])
+        markets = novig.fetch(stats=tuple(novig.TYPES) + (("pra",) if pra and "pra" not in novig.TYPES else ())) if live else []
     except Exception as e:  # noqa: BLE001  Novig not read: every slip says so
         return [{"why": f"Novig's lines could not be read: {e}"} for _ in slips]
     key = {novig.norm(n): n for n in by}
     out = []
+    kept = {}   # what price_mixed reads once for them all: the games' lines, the teammates' r
     for s in slips:
         try:
+            if any(L.get("player") or L.get("k") for L in s.get("legs") or []):
+                out.append(price_mixed(s, a, d, by, key, markets, kept))
+                continue
             p = by.get(key.get(novig.norm(str(s.get("player") or "")), ""))
             want = s.get("legs") or []
             if not p:

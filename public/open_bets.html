@@ -69,18 +69,21 @@
   .bet .who { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .bet .when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; padding-left:6px; }
   .bet .lab { color:var(--muted); font-size:12.5px; margin-top:1px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
-  .bet .ln { display:flex; align-items:baseline; gap:8px; margin-top:5px; font-variant-numeric:tabular-nums; }
-  .bet .mo { font-size:14px; flex:1; white-space:nowrap; }
-  .bet .ev { font-size:15px; font-weight:650; white-space:nowrap; }
-  .bet .ev small { font-size:12px; font-weight:500; }
   /* EV when bet → EV now, and the move between them (Max, 12-3: "hard to tell what's going up or down in ev%"). */
   .bet .was { color:var(--muted); font-size:12px; text-align:right; padding-right:18px; margin-top:1px; font-variant-numeric:tabular-nums; }
   .mv { display:inline-block; font-size:11.5px; font-weight:700; border-radius:5px; padding:1px 5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .mv.up { background:rgba(62,207,110,.18); color:var(--pos); } .mv.dn { background:rgba(239,91,91,.18); color:var(--neg); } .mv.eq { background:rgba(154,166,182,.14); color:var(--muted); }
-  .bet .mo small { color:var(--muted); font-size:12px; }
   .sortbar { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--muted); margin:14px 0 -6px; }
   .sortbar button { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; font-size:12px; padding:3px 10px; border-radius:14px; }
   .sortbar button.on { border-color:var(--accent); color:var(--txt); }
+  /* The price bet, the fair price and the EV side by side (Max, 12-22: "Can we redesign this? Hard to see what I bet it"). */
+  .bet .lab.legs { color:var(--txt); font-size:14px; }
+  .tri { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr) 12px; gap:0 8px; align-items:start; margin-top:8px; font-variant-numeric:tabular-nums; }
+  .tri .k { color:var(--muted); font-size:11px; }
+  .tri .v { font-size:19px; font-weight:700; line-height:1.25; white-space:nowrap; }
+  .tri .n { color:var(--muted); font-size:12px; white-space:nowrap; min-height:17px; }
+  .tri .n .mv { font-size:11px; }
+  .tri .chev { align-self:center; }
   .bet .chev { color:var(--muted); font-size:16px; transition:transform .15s; width:10px; text-align:center; }
   .bet.open .chev { transform:rotate(90deg); }
   .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
@@ -159,7 +162,6 @@ const $ = id => document.getElementById(id);
 // The numbers as every page writes them (utils/fmt.js: esc, clock, cents, scents, dol, sdol, amp, pct, ago).
 const sgn = scents, d = dol, sd = sdol, pct1 = pct;
 const cls = v => (v >= 0 ? "pos" : "neg");
-const pc = p => (100 * p).toFixed(1) + "%";
 // How long ago a time was: "12m ago"; and short, "12m".
 const agoT = ms => ago(Date.now() - ms, "ago");
 const short = ms => ago(Date.now() - ms);
@@ -377,16 +379,20 @@ function card(b) {
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
   // (the reason in words, not a ⚠: Max, 12-8, on the book tabs' legs, "Replace the warning triangle ... with its reason in text")
   const badge = b.warn ? `<span class="badge bad" title="${esc(b.why || "")}">FV off</span>` : "";
-  // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
-  const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
-  const right = b.done ? `<span class="ev ${b.done === "won" ? "pos" : "neg"}">${b.done === "won" ? "Won" : "Lost"} ${sd(pnlOf(b))}</span>` : b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
-  const under = b.done ? `<div class="was">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet${b.guess ? " (guessed off the scans)" : ""} · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
+  // your price, the fair price, the EV: a cell each, what it was when bet under it
+  const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null, pay = b.all > 0 || b.pays > 0 ? d(b.all || b.pays) : "?";
+  const col = (k, v, n, c) => `<div><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="n">${n}</div></div>`;
+  const tri = `<div class="tri">` + col("Bet at", x ? amp(1 / x) : "—", `${d(b.in)} → ${pay}`) +
+    col(b.fresh || b.done ? "Fair" : b.closed ? "Fair at close" : "Fair, last", b.p > 0 ? amp(b.p) : "—", b.p0 > 0 ? `was ${amp(b.p0)}` : "") +
+    (b.done ? col("Result", b.done === "won" ? "Won" : "Lost", sd(pnlOf(b)), b.done === "won" ? "pos" : "neg")
+      : col("EV", b.ok ? pct1(evPct) : "—", b.ok ? `${sd(b.ev)} ${chip(mvOf(b))}` : "", b.ok ? cls(b.ev) : "mut")) + `<span class="chev">›</span></div>`;
+  const under = b.done ? `<div class="was" style="text-align:left">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : badge ? `<div style="margin-top:4px">${badge}</div>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
     `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
-    (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
+    (sub ? `<div class="lab legs">${esc(sub)}</div>` : "") +
     (b.dummy ? `<div class="lab" title="A leg of another game bet beside this parlay. The EV is the parlay's own, at its own price; the dummy is taken as fair. The payout is the whole bet's.">+ dummy leg: ${esc(b.dummy.replace(/ · (Moneyline|Winner)$/i, " ML").replace(/ · (Spread|Puck Line|Total)$/i, ""))}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
-    `<div class="ln"><span class="mo">${d(b.in)} → ${b.all > 0 || b.pays > 0 ? d(b.all || b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
+    tri + under +
     `<div class="more">${open ? more(b) : ""}</div></div>`;
 }
 function more(b) {
@@ -398,8 +404,7 @@ function more(b) {
       (b.closed ? "At the fair chance read just before the start" : "At today's fair chance") + "; under it, the same at the fair chance when the bet was made" + (b.p0r > 0 ? " (its legs' prices of that day, joined at today's correlation)" : "")) +
     cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${amp(1 / clv.x)} → ${amp(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
       clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${amp(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${amp(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
-    cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? amp(b.p) : "—", b.p0 > 0 ? `${amp(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
-      b.closed ? "The fair chance read in the last minutes before the game started" : "The slip's fair price at today's lines") + `</div>`;
+    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "none kept" : b.guess ? "guessed off the scans" : `fair ${amp(b.p0)}`, then === null ? "" : cls(then), "The EV at the fair chance when the bet was made") + `</div>`;
   // Each leg at its fair price when bet → now, coloured where it has moved half a point or more; listed as every tab
   // lists a slip's legs (utils/slipview.js legList).
   const legFair = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;
@@ -408,7 +413,7 @@ function more(b) {
   const legs = (b.legs || []).filter(L => L.text);
   const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && legs.some(L => L.p > 0 && !L.read);
   const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
-  const nums = [x ? `bet at ${amp(1 / x)} (${x.toFixed(2)}x)` : null, b.fees > 0 ? `${cents(b.fees)} of it fees` : null, b.typed > 0 ? `typed ${cents(b.typed)} on the note` : null,
+  const nums = [x ? `${x.toFixed(2)}x` : null, b.fees > 0 ? `${cents(b.fees)} of it fees` : null, b.typed > 0 ? `typed ${cents(b.typed)} on the note` : null,
     b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? `fair ${amp(b.p0as)} at the correlation of the day` : null,
     b.r !== null && b.r !== undefined && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null,
     BOARD[b.board] && BOARD[b.board] !== b.team ? BOARD[b.board] : null,
