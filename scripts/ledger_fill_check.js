@@ -9,6 +9,7 @@
 //   4. a bet already given up on (fill 2, or 15 tries) is looked up once more (fillv 3; 5 since 12-20: the mended game-line match, then the legs' fair values)
 //   7. a bet with its board's row, found by the row's key: each leg's fair value too, and one filled before without them
 //      again; a lower game Over beside both team totals on the board's higher one, and what My bets shows of it
+//   8. a settled bet with a fair value and none on its legs: given them back off the very reading it came from
 //   5. a slip matched with its teams left out (Pikkit's wrong team) is taken only at the bet's price
 // Expected final line: "LEDGER FILL CHECKS PASS"
 'use strict';
@@ -20,20 +21,21 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i <
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
-const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('const nvLegK = L', 'if (NV_LEDGER_FILE) {') + cut('function nvDummyOn(', '// Undo nvExportOnto') + cut('function nvForcedTotal(', 'function nvExportRowOf(') + cut('function nvExportWas(', '// Each leg\'s fair chance when the bet was made');
+const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('function nvLegsKept(', 'if (NV_LEDGER_FILE) {') + cut('function nvDummyOn(', '// Undo nvExportOnto') + cut('function nvForcedTotal(', 'function nvExportRowOf(') + cut('function nvExportWas(', '// Each leg\'s fair chance when the bet was made');
 const DB = { on: true, sigs: [], slips: [], reads: [] };
 const LB = { ledger: {} };
 const SCAN_DB = {
   get on() { return DB.on; },
   readings: async sigs => DB.reads.filter(o => o.sig && sigs.includes(o.sig)),
+  depthAt: async keys => Object.fromEntries(keys.filter(k => DB.depth && DB.depth[k]).map(k => [k, DB.depth[k]])),
   readingsOf: async ids => DB.reads.filter(o => ids.includes(o.slip)),
   slipsOn: async (days, lgs) => DB.slips.filter(s => days.includes(s.day) && lgs.includes(s.lg)),
 };
 const BOX = { canon: s => s, nm: n => String(n || '').toLowerCase() };
 const etDay = t => new Date(t - 5 * 3600000).toISOString().slice(0, 10);
-const F = new Function('SCAN_DB', 'nvLb', 'nvBetSig', 'nvBookOf', 'nvEtDay', 'nvNflSig', 'nvLedgerSave', 'BOX', 'require',
-  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn, nvExportWas };')(
-  SCAN_DB, () => LB, () => '', l => (/^kalshi/.test(l) ? 'kalshi' : 'novig'), etDay, () => '', () => {}, BOX, p => require(path.join(ROOT, p)));
+const F = new Function('SCAN_DB', 'nvLb', 'nvBetSig', 'nvBookOf', 'nvEtDay', 'nvNflSig', 'nvLedgerSave', 'BOX', 'require', 'LEG_FAIR', 'nvPriceAsk',
+  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn, nvExportWas, nvLegsKept, nvLedgerLegs };')(
+  SCAN_DB, () => LB, () => '', l => (/^kalshi/.test(l) ? 'kalshi' : 'novig'), etDay, () => '', () => {}, BOX, p => require(path.join(ROOT, p)), require(path.join(ROOT, 'legFair.js')), b => b.ask);
 
 const NOW = Date.now(), START = NOW + 2 * 3600000, BETAT = NOW - 30 * 60000, H = 3600000;
 const hex24 = (t, n) => Math.floor(t / 1000).toString(16).padStart(8, '0') + String(n).padStart(16, '0').slice(-16);
@@ -149,6 +151,43 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
     ok(w.p0 === 0.237 && String(w.legs.map(L => L.p)) === '0.44,0.49,0.46', '7. o' + tot + (extra.p0 ? ', filled before without its legs' : '') + ': each leg\'s fair when bet (' + w.legs.map(L => L.p) + ')');
     ok(was && String([0, 1, 2].map(i => was.of('', i))) === '0.46,0.49,0.44', '... and on My bets in the row\'s order');
   }
+
+  // ---- 8: the settled bets that lost their legs' fair values (Max, 12-22: "Fix the settled bets missing leg fairs too") ----
+  const AT = GAME - 3 * H, legs8 = ['Under 1.5 · Team Total - NJ', 'CAR · Moneyline'];
+  DB.slips = [pslip(40, CARNJ, etDay(GAME))];
+  DB.reads = [{ slip: 40, at: AT - 60000, board: 'nhl', book: 'novig', p: 0.3, x: 4.3, legs_p: [0.4, 0.5] },
+    { slip: 40, at: AT, board: 'nhl', book: 'novig', p: 0.3, x: 4.3, legs_p: [0.44, 0.61] }];
+  const done8 = (n, o) => bet(n, legs8, 4.3, Object.assign({ at: AT + 60000, starts: GAME, res: 'lost', p0: 0.3, p0at: AT, p0src: 'scan', fill: 2, fillv: 5, close: { p: 0.29 } }, o));
+  const run8 = async b => { LB.ledger = { [b.id]: b }; await F.nvLedgerLegs(); return String(b.legs.map(L => L.p)); };
+  const h1 = done8(41);
+  ok(await run8(h1) === '0.61,0.44' && h1.p0 === 0.3 && h1.close.p === 0.29, '8. a settled bet given its legs\' back, in its own order, off its own reading; its fair value and close as they were');
+  ok(!/0\./.test(await run8(done8(42, { p0at: AT - 20 * 60000 }))), '... none where the reading is not there');
+  ok(!/0\./.test(await run8(done8(43, { p0: 0.31 }))), '... nor off one of another chance');
+  DB.reads[1].legs_p = [0.25, 0.61];
+  const h4 = done8(44);
+  ok(!/0\./.test(await run8(h4)) && h4.legTries === 1, '... nor legs that could not make that chance (a leg at 0.25, the slip 0.30)');
+  await F.nvLedgerLegs(); await F.nvLedgerLegs(); await F.nvLedgerLegs();
+  ok(h4.legTries === 3, '... and it is tried three times, no more');
+  // one player's NBA slip, on two books: before the legs were kept in one order, only the book whose legs are stored
+  const NB = [{ stat: 'pts', line: 20.5, side: 'over', text: '', id: 'KXNBAPTS-1' }, { stat: 'ast', line: 7.5, side: 'over', text: '', id: 'KXNBAAST-1' }], OLD = Date.parse('2026-12-20T20:00:00Z');
+  const nb = (n, at) => ({ id: 'nb' + n, via: 'export', book: 'novig', board: 'nba', lg: 'nba', key: '', player: 'Trae Young', at, starts: at + 2 * H, res: 'won', p0: 0.3, p0at: at, p0src: 'scan', legs: NB.map(L => ({ stat: L.stat, line: L.line, side: L.side, p: null })) });
+  const nbs = (at, book) => { DB.slips = [{ id: 50, sig: 'trae young:pts,ast', day: etDay(at + 2 * H), lg: 'nba', player: 'Trae Young', legs: NB, row: null }]; DB.reads = [{ slip: 50, at, board: 'nba', book, p: 0.3, x: 3.4, legs_p: [0.55, 0.45] }]; };
+  nbs(OLD, 'novig');
+  ok(!/0\./.test(await run8(nb(1, OLD))), '... an old Novig reading of a slip kept in Kalshi\'s order: left alone');
+  nbs(OLD, 'kalshi');
+  ok(await run8(nb(2, OLD)) === '0.55,0.45', '... Kalshi\'s own: taken');
+  const NEW = Date.parse('2026-12-22T20:00:00Z');
+  nbs(NEW, 'novig');
+  ok(await run8(nb(3, NEW)) === '0.55,0.45', '... and any book\'s since the order is kept');
+  // priced off its legs' kept fairs
+  const LF = require(path.join(ROOT, 'legFair.js')), seen = (n, r) => Object.assign(nb(n, NEW), { p0src: 'seen', r, p0: LF.joint(0.2, 0.55, 0.4), ask: { legs: [{ player: 'Trae Young', stat: 'pts', line: 20.5, side: 'over' }, { player: 'Jalen Johnson', stat: 'reb', line: 9.5, side: 'under' }] } });
+  DB.depth = { [LF.legKey('nba', { stat: 'pts', line: 20.5 }, { player: 'Trae Young' }, 0)]: { p: 0.55 }, [LF.legKey('nba', { stat: 'reb', line: 9.5 }, { player: 'Jalen Johnson' }, 0)]: { p: 0.6 } };
+  ok(await run8(seen(4, 0.2)) === '0.55,0.4', '... one priced off its legs\' kept fairs takes them again, an Under\'s its own side');
+  ok(!/0\./.test(await run8(seen(5, 0.6))), '... not where they do not come to its chance');
+  // a sync's bare legs over the bet's
+  const had8 = [{ stat: 'pts', line: 20.5, side: 'over', who: 'A', p: 0.5, psrc: 'scan' }, { stat: 'ast', line: 7.5, side: 'over', p: 0.4 }], bare8 = had8.map(L => ({ stat: L.stat, line: L.line, side: L.side, p: null, text: 'new' }));
+  ok(String(F.nvLegsKept(had8, bare8).map(L => L.p + L.text)) === '0.5new,0.4new', '... Pikkit\'s legs again, the fair values kept on them');
+  ok(F.nvLegsKept(had8, [bare8[1], bare8[0]]).every(L => L.p === null), '... other legs, or another order: none');
 
   console.log(fails ? fails + ' LEDGER FILL CHECK(S) FAILED' : 'LEDGER FILL CHECKS PASS');
   process.exit(fails ? 1 : 0);

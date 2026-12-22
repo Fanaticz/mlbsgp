@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-22 session (the settled bets' legs' fairs when bet)
+
+(Max, 12-22: "Fix the settled bets missing leg fairs too")
+
+- **A sync wiped them.** A settled bet's board row is dropped (`nvLedgerTrim`), and the next Pikkit sync then wrote Pikkit's bare legs over the bet's, their fair values
+  when bet gone. 198 settled bets had a fair value and none on their legs. The legs' fairs are now kept on Pikkit's wording (`server.js nvLegsKept`); the open bets
+  mended earlier today would have lost theirs the same way.
+- **The lost ones are given back off the scans** (`nvLedgerLegs`, a minute after the start and every half hour, three tries a bet): from the very reading the bet's fair
+  value came from (its time and its chance). p0, the EV and the close are not touched. A bet priced off its legs' kept fairs takes those again where they come to its chance.
+- **Left with none:** a bet whose reading is not found, whose legs could not make its chance, or a player's NBA slip read before 12-22 on another book than the one
+  whose legs are stored (its legs' order can't be told). A bet with no fair value at all is not looked at here.
+
+**Checked.** `node scripts/ledger_fill_check.js` (new part 8), `pikkit_sync_check.js` (new part 14, a bet settled by a sync: fails without the change),
+`game_bets_check.js`, `open_bets_live_check.js`, `bet_books_e2e.js`, `notes_sync_check.js`, `soccer_bets_check.js`.
+**Not checked.** How many of the 198 the live database gives back.
+
 ## 2026-12-22 session (which leg moved, on a Pikkit bet with its board's slip)
 
 (Max, 12-22, of ASU TT o20.5 · WASH TT o30.5 · o51.5 on My bets, +12.1% when bet and -0.9% now, its legs with today's fair alone:

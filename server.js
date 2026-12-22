@@ -6262,7 +6262,9 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
         // put back over them, 12-8: the two wrote over each other and every sync said "13 brought up to date")
         for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && !(k === 'x' && e.dummy) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
         if (e.dummy && nvDummyOn(had, e.dummy, e.x)) { changed = true; (out.why || (out.why = {})).dummy = ((out.why || {}).dummy || 0) + 1; }
-        if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
+        // (Pikkit's legs have no fair value: the ones the bet has are kept on them, nvLegsKept)
+        const legs = nvLegsKept(had.legs, e.legs);
+        if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(legs)) { had.legs = legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
         if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { got: ((out.why || {}).got || 0) + 1 }); }
         if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { out.why = Object.assign(out.why || {}, { res: ((out.why || {}).res || 0) + 1 }); had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
       } else if (had.via === 'note' || nvPolyBtn(had)) { changed = nvExportOnto(had, e); if (changed) (out.why || (out.why = {}))['note:' + changed] = ((out.why || {})['note:' + changed] || 0) + 1; }
@@ -6800,6 +6802,14 @@ async function nvLedgerGrade() {
 //              own book where there is one, within six hours (p0src 'scan').
 //   legs       each leg's fair value at the bet (L.p, psrc 'scan') and at the close (closeScan.legs), where a leg had none.
 // A bet no sig finds is matched to the day's slips by its legs and players. Read once a bet (fill 2), an hour into its game.
+// A bet's legs as Pikkit words them now, each with the fair value when bet it already had (p, psrc). A bet once settled has no
+// board row (nvLedgerTrim), and the next sync wrote Pikkit's bare legs over it: 188 of the 198 settled bets with a fair value and
+// none on their legs (Max, 12-22: "Fix the settled bets missing leg fairs too"). Other legs than before: Pikkit's as they are.
+function nvLegsKept(had, legs) {
+  const same = (a, b) => !!a && !!b && a.stat === b.stat && (a.line ?? null) === (b.line ?? null) && a.side === b.side && !(a.who && b.who && a.who !== b.who);
+  if (!Array.isArray(had) || !Array.isArray(legs) || had.length !== legs.length || !legs.every((L, i) => same(had[i], L))) return legs;
+  return legs.map((L, i) => (had[i].p > 0 && !(L.p > 0) ? Object.assign({}, L, { p: had[i].p }, had[i].psrc ? { psrc: had[i].psrc } : {}) : L));
+}
 // A bet's legs matched to a slip's legs (stat, line and side, a spread's line either way round): the slip's leg
 // index of each of the bet's, or null where any is missing.
 const nvLegK = L => { const st = BOX.canon(L.stat) || String(L.stat || ''); const ln = Number(L.line); return st + '|' + (st === 'cover' || st === 'h1cover' ? Math.abs(ln) : ['ml', 'h1ml'].includes(st) ? '' : ln) + '|' + (['cover', 'h1cover', 'ml', 'h1ml'].includes(st) ? '' : L.side === 'under' ? 'under' : 'over'); };
@@ -6967,6 +6977,61 @@ async function nvLedgerFill() {
   } catch (e) { console.log('[ledger] the scans\' readings not read: ' + e.message); }
   nvLb().filling = false;
 }
+// The settled bets that lost their legs' fair values (nvLegsKept), given them back off the scans: from the very reading the
+// bet's own fair value came from (its time and its chance), so p0, the EV and the close are not touched. No such reading, or
+// legs that could not make that chance: left as they are. A bet priced off its legs' kept fairs (p0src 'seen') takes those
+// again, where they come to its chance. Three tries a bet (the database may not answer).
+// A player's NBA slip is one slip on every book, and until NV_LEGS_ORDERED a reading's legs were in its own book's order, not
+// the stored one (scanDb.inOrder): from before then only a reading of the book whose legs are stored is taken.
+const NV_LEGS_ORDERED = Date.parse('2026-12-22T04:15:00Z');
+const nvLegsFit = (ps, p0) => ps.every(p => p > 0 && p < 1) && p0 <= Math.min(...ps) + 0.01 && p0 >= ps.reduce((a, p) => a + p, 0) - (ps.length - 1) - 0.01;
+async function nvLedgerLegs() {
+  const L0 = nvLb();
+  if (!SCAN_DB.on || L0.legging) return 0;
+  const want = Object.values(L0.ledger).filter(b => b && b.res && b.via === 'export' && b.p0 > 0 && b.p0at && b.starts && !((b.legTries || 0) >= 3) &&
+    Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && !(L.p > 0)));
+  if (!want.length) return 0;
+  L0.legging = true;
+  let n = 0;
+  const put = (b, ps, src) => { b.legs = b.legs.map((L, i) => Object.assign({}, L, { p: ps[i], psrc: src })); delete b.legTries; n++; };
+  try {
+    const by = new Map();
+    for (const b of want) { b.legTries = (b.legTries || 0) + 1; const k = nvEtDay(b.starts) + '|' + b.lg; (by.get(k) || by.set(k, []).get(k)).push(b); }
+    for (const [k, list] of by) {
+      const [day, lg] = k.split('|');
+      for (const b of list.filter(b => b.p0src === 'seen')) {
+        const a = nvPriceAsk(b);
+        if (!a || !a.legs.every(L => L.player) || !Number.isFinite(b.r)) continue;
+        const keys = a.legs.map(L => LEG_FAIR.legKey('nba', { stat: L.stat, line: L.line }, { player: L.player }, 0)), K = await SCAN_DB.depthAt(keys, b.at);
+        if (!keys.every(x => K[x])) continue;
+        const ps = a.legs.map((L, i) => (L.side === 'under' ? 1 - K[keys[i]].p : K[keys[i]].p));
+        if (Math.abs(LEG_FAIR.joint(b.r, ps[0], ps[1]) - b.p0) <= 0.004) put(b, ps, 'seen');
+      }
+      const scan = list.filter(b => b.p0src !== 'seen');
+      if (!scan.length) continue;
+      const slips = await SCAN_DB.slipsOn([day], [lg]), of = new Map();
+      for (const b of scan) of.set(b, new Map([...nvSlipsOfBet(b, slips, [day]).hits, ...(b.key && b.board ? slips.filter(s => s.sig === nvBookOf(b.board) + ':' + b.board + ':' + b.key) : [])].map(s => [s.id, s])));
+      const ids = [...new Set([...of.values()].flatMap(m => [...m.keys()]))], ats = scan.map(b => b.p0at);
+      const reads = ids.length ? await SCAN_DB.readingsOf(ids, Math.min(...ats) - 1000, Math.max(...ats) + 1000) : [];
+      for (const b of scan) {
+        const m = of.get(b);
+        for (const o of reads) {
+          const s = m.get(o.slip);
+          if (!s || Math.abs(o.at - b.p0at) > 5 || Math.abs(o.p - b.p0) > 0.0006 || !Array.isArray(o.legs_p)) continue;
+          if (o.at < NV_LEGS_ORDERED && lg === 'nba' && !/^(novig|kalshi|polymarket|prophetx|dk):/.test(s.sig) && (/^KX/.test(String((s.legs[0] || {}).id || '')) ? 'kalshi' : /^[0-9a-f]{8}-/.test(String((s.legs[0] || {}).id || '')) ? 'novig' : '') !== o.book) continue;
+          const pick = b.legs.every(L => L.pick);
+          const ord = (s.row && pick && (nvGameLegOrder(s.row, b.legs) || nvGameLegOrder(s.row, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, s.legs);
+          const ps = ord && ord.map(j => o.legs_p[j]);
+          if (ps && nvLegsFit(ps, b.p0)) { put(b, ps, 'scan'); break; }
+        }
+      }
+    }
+  } catch (e) { console.log('[ledger] settled bets\' legs not looked up: ' + e.message); }
+  L0.legging = false;
+  nvLedgerSave();
+  console.log('[ledger] settled bets with no fair value on their legs: ' + n + ' of ' + want.length + ' given them back');
+  return n;
+}
 if (NV_LEDGER_FILE) {
   // every book: the owner's and each member's (nvLbEach)
   setInterval(() => nvLbEach(() => {
@@ -6978,7 +7043,7 @@ if (NV_LEDGER_FILE) {
     nvLedgerClose().catch(() => {});
     nvLedgerFill().catch(() => {});   // (an open bet's fair value when bet, from the scans' readings)
   }), 4 * 60 * 1000).unref();
-  const nvLedgerResults = () => nvLbEach(() => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); });
+  const nvLedgerResults = () => nvLbEach(() => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerLegs().catch(() => {}); nvLedgerTrim(); });
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
   // Each night, every Kalshi "I bet" note against the account (nvKalshiUnbet): once a day, in the hour after NV_KRECON_HOUR.
   let nvReconDay = '';

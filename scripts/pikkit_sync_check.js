@@ -393,6 +393,19 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     await up(p); await sleep(500);
     const b13 = (await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || [];
     ok(b13.length === 1 && b13[0].id === 'n:rec13' && b13[0].xid === new13.xid && b13[0].res === 'lost' && b13[0].pnl === -98, 'the flag has its own bet and its result, one bet of the two: ' + JSON.stringify(b13.map(b => [b.id, b.stake, b.res, b.pnl])));
+    stop(p); p = null;
+
+    // 14. a bet's legs keep their fair values when bet once it has settled and its board row is gone (12-22, Max: "Fix the
+    //     settled bets missing leg fairs too": the next sync wrote Pikkit's bare legs over them).
+    FRONT = []; offsets.length = 0;
+    const new14 = BX.readPikkit([BET], { books: { 'inst-px': 'ProphetX' }, leagues: { [NBA]: 'NBA' } }).bets[0];
+    p = boot(port0 + 15, [], {}, { ledger: { ['px:' + new14.xid]: Object.assign({}, new14, { id: 'px:' + new14.xid, via: 'export', acct: 'owner', board: 'pxnba', res: null, pnl: null, p0: 0.35, p0at: new14.at, p0src: 'scan', row: null,
+      legs: new14.legs.map((L, i) => Object.assign({}, L, { p: [0.51, 0.47][i], psrc: 'scan' })) }) } });
+    await up(p);
+    await call(p, 'POST', '/api/nba/pikkit-sync');
+    let b14 = null;
+    for (let i = 0; i < 40 && !(b14 && b14.res); i++) { await sleep(300); b14 = await pxBet(p); }
+    ok(b14 && b14.res === 'won' && b14.p0 === 0.35 && String(b14.legs.map(L => L.p)) === '0.51,0.47', '14. settled by a sync, its legs keep their fair values when bet: ' + JSON.stringify(b14 && [b14.res, b14.legs.map(L => L.p)]));
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');
