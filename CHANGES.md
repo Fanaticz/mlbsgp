@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-22 session (a prop with a game line: the r is for his season average, not the line)
+
+(Max, 12-22, with the scanner's leads, Obi Toppin Over 14.5 points with IND +10.5 at our r +0.27, Novig's +0.02: "Do we
+need to change our scanners R? Or is it doing it correctly", then "Yes. Update")
+
+- The r of a player's points or PRA with his team's spread or a total is measured by role, and a role in the data is a
+  season average. The boards picked it off tonight's line + 0.5: Toppin averages 11.3, and at 14.5 took the 15 to 20
+  scorers' r. His own group's is +0.18, which takes that slip from +11.4% to about +3%.
+- `scan.py nba_role` takes the player's row and gives his average (new `nba_season_avg`: his latest season, or every
+  season in the data under 5 games of it; PRA the three added). Off the line only where the data has no average.
+  `scan.py nba_team_candidates` (Novig) and `builds.py nbaline_candidates` (the exchanges' NBA Lines) both pass it.
+- Tried on the box scores against closing lines first, teams getting 6 or more: a 10 to 15 scorer at his own median line
+  r +0.21 (5,303 games), at a 14.5 line +0.22; one whose last ten games average 15+ at 14.5, +0.21 (823 games, so
+  rough); a 15 to 20 scorer +0.28. The average sets the r, not the line.
+- It goes both ways: a line under a player's average gets his higher group's r.
+- Left as they are: the teammates' r (the Strawther leads' +0.01 held up), the r tables, which slips are asked.
+- `scripts/nba_role_check.py` (new).
+
+**Checked:** `nba_role_check.py`, `builders_snapshot_check.py` (no slip on the made-up slate moved, so it shows nothing broke, not
+the change itself), `rules_check.py`, `nba_q1_check.py`, `nba_h1tt_check.py`, `line_key_check.py`, `scanner_main_check.py`,
+`wide_scan_check.py`, `scope_check.py`, `module_attr_check.py`, `py_compile`: all pass.
+**Not checked:** a live pass. A slip already on a board keeps its old r until the next pass builds it again. Whether this is why
+prop + spread leads have hit 6 of 45 is not known.
+
 ## 2026-12-21 session (a goal said in words on the Discord slip)
 
 (Max, 12-21, with a Novig Utah at Vancouver slip in Discord, "1+ │ Clayton Keller G" above "1+ │ Vincent Trocheck Assists":
