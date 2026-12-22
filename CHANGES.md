@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-22 session (the re-read of old flags checked on the live ledger: UNT, and dummy prices)
+
+(Max, 12-22: "check the 16 bets and dummy legs again")
+
+- **An old flag was let go of its own bet.** UNT @ BUFF, 1H UNT -9.5 · UNT -12.5, $300: a note's board row is dropped after some days, so the re-read
+  (`nvPikkitRejoin`) had the price alone to go by, 3.73x against 3.96x. `server.js nvNoteLegsSame` now reads the note's own legs' words: the same lines,
+  sides and teams on the same game are its bet; other lines are not, whatever the price. On the nine game-line notes let go by then it keeps UNT, still
+  lets go of seven, and leaves one (LA @ CBJ) to the price. The re-read starts over at the next refresh, so UNT is joined again.
+- **A dummy leg can change what Novig pays on the legs beside it.** SMC -19.5 · 1H -12.5 was 2.35x by itself on the board; the same two legs beside
+  UCSB, WICH, FLA or STAN to win paid 3.5x to 4x in all, about what two legs with no correlation would (.559 × .497 is 3.60x). So the board's price
+  is not the one he got, and nine bets read -9%. Past 1.4x for the dummy the parlay's own price is now not known (`nvDummyOn`), and no EV is counted.
+- **Not done, for Max to say:** the right EV there is the whole price × the parlay's chance × the dummy's own fair chance, and nothing keeps the dummy's.
+
+**Checked.** `node scripts/game_bets_check.js` (new part 10), `ledger_fill_check.js` (a 1.69x dummy), `pikkit_sync_check.js`, `bet_books_e2e.js`, `notes_sync_check.js`,
+`soccer_bets_check.js`; the notes let go so far, one by one, against the live ledger.
+**Not checked.** The end of the re-read: it needs one more refresh of My bets.
+
 ## 2026-12-22 session (dummy legs on bets with no "I bet" flag)
 
 (Max, 12-22: "Make sure you account for dummy legs")

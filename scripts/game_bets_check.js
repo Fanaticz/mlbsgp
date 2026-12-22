@@ -155,5 +155,13 @@ ok(deh.legs[1].pick === 'Over 27.5 · Team Total - M-OH', '... a code with a hyp
 const RP = require('../betExport.js').readPikkit([{ _id: 'a'.repeat(24), amount: 1, odds: 4, status: 'PLACED', profit: null, picks: ['Over 56.5 · Total', 'Over 27.5 · Team Total - M-OH'].map(n => ({ pick_name: n, pick_context: [{ type: 'string', value: 'DEL' }, { type: 'string', value: 'M-OH' }, { type: 'string', value: 'FINAL' }], linking_context: { event: 'e' } })) }], {}).bets[0];
 ok(JSON.stringify(RP.legs[0].codes) === '["DEL","M-OH"]', '... Pikkit\'s codes DEL and M-OH kept, the clock\'s word not one (' + JSON.stringify(RP.legs[0].codes) + ')');
 
+// ---- 10. an old note whose board row is gone, known by its own legs' words (12-22: let go of its own $300 bet) ----
+const nl = (stat, line, text, side) => ({ stat, line, side: side || 'over', text });
+const old = { id: 'n:old', via: 'note', book: 'novig', lg: 'cfb', at: BETAT, starts: START, x: 3.73, player: 'UNT @ BUFF', legs: [nl('cover', -9.5, '1H UNT -9.5'), nl('cover', -12.5, 'UNT -12.5')], row: null };
+const pkOld = (names, x, n) => Object.assign({ via: 'export' }, read([prow(names, x, n)])[0], { at: BETAT + 200000, starts: START, lg: 'cfb' });
+ok(SB(old, pkOld(['UNT -9.5 · 1st Half Spread', 'UNT -12.5 · Spread'], 3.9584, 21)) === true, '10. an old flag with no row: its own legs, 6% off in price, still its bet');
+ok(SB(old, pkOld(['UNT -9.5 · 1st Half Spread', 'UNT -13.5 · Spread'], 3.73, 22)) === false, '... another line at the same price is not');
+ok(SB(old, pkOld(['BUFF -9.5 · 1st Half Spread', 'BUFF -12.5 · Spread'], 3.95, 23)) === false, '... nor the other team\'s at another price');
+
 console.log(fails ? fails + ' GAME BETS CHECK(S) FAILED' : 'GAME BETS CHECKS PASS');
 process.exit(fails ? 1 : 0);

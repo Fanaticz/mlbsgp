@@ -131,6 +131,8 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   ok(dm.x === 4.2 && dm.xAll === 5.46 && dm.dummyX === 1.3 && dm.p0 === 0.25, '... then its own book\'s price when bet, 4.20x of 5.46x: +5.0%, not +36.5% (' + [dm.x, dm.xAll, dm.dummyX, dm.p0].join(' | ') + ')');
   F.nvDummyOn(dm, 'HOU · Moneyline', 5.46);
   ok(dm.x === 4.2, '... kept when Pikkit is read again');
+  F.nvDummyOn(dm, 'STAN · Moneyline', 7.1);
+  ok(dm.x === null, '... and none where the dummy would be 1.69x of it: the board\'s price is not the one he got');
 
   console.log(fails ? fails + ' LEDGER FILL CHECK(S) FAILED' : 'LEDGER FILL CHECKS PASS');
   process.exit(fails ? 1 : 0);

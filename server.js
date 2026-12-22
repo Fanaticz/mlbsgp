@@ -5156,6 +5156,8 @@ function nvLbLoad(id) {
   try { if (lb.othersFile) { const j = JSON.parse(fs.readFileSync(lb.othersFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.others, j); } } catch (_) { /* none kept yet */ }
   // Novig's bets kept off Pikkit with its fee taken off twice (nvLedgerImport, until 12-22): back to the price paid, once
   { const n = Object.values(lb.ledger).filter(b => b && b.book === 'novig' && b.via === 'export' && b.res !== 'won' && !b.dummy && b.x > 1 && b.rawX > 1 && b.x < b.rawX * 0.999).map(b => { b.x = b.rawX; }).length;
+    const nd = Object.values(lb.ledger).filter(b => b && b.via === 'export' && b.dummy && b.xAll > 1 && nvDummyOn(b, b.dummy, b.xAll)).length;   // (its rule as it stands now)
+    if (nd) setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave));
     if (n) { console.log('[ledger] ' + (owner ? 'owner' : 'member ' + id) + ': ' + n + ' Novig bets put back to the price Pikkit has'); setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave)); } }
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
@@ -5806,12 +5808,41 @@ const nvBoxNo = (n, e) => !!n && !!e && n.via === 'note' && n.gotSrc !== 'pikkit
 // A note (its row) and Pikkit's bet (its legs' own words): the same slip of a game's lines or not, else null.
 function nvGameSame(a, b) {
   for (const [n, e] of [[a, b], [b, a]]) {
+    if (n && e && !n.row && n.via === 'note' && e.via !== 'note') { const w = nvNoteLegsSame(n, e); if (w !== null) return w; }
     if (!n || !e || !n.row || !Array.isArray(e.legs) || !e.legs.length || !e.legs.every(L => L && L.pick)) continue;
     const r = nvGameSlipSame(n.row, e.legs);
     if (r === 'price') return !nvBoxNo(n, e) && (nvNearX(n.x, e) || nvNearX(n.row.slip_x, e));
     if (r !== null) return r;
   }
   return null;
+}
+// The same for an old note, whose board row is no longer kept (nvLedgerTrim): off the words of its own legs ("1H UNT -9.5",
+// "UNT team total Over 35.5", "Over 146.5"), its game's teams in `player`. true: the same kinds, lines, sides and teams on the
+// same game. false: other lines. null: can't be read, or a team that reads as neither (the price says). (12-22, the re-read:
+// UNT @ BUFF, 1H UNT -9.5 · UNT -12.5, let go of its own $300 bet, its row gone and the two prices 6% apart.)
+function nvNoteLeg(L) {
+  const t = String((L && L.text) || '').replace(/\s+/g, ' ').trim(), h = /\b1H\b/.test(t) || /^h1/.test(String((L && L.stat) || '')) ? 'h1' : '', u = t.replace(/\b1H\b ?/, '').trim();
+  let m;
+  if ((m = u.match(/^(?:.+ @ .+ )?(over|under) (\d+(?:\.\d+)?)$/i)) && !/team total/i.test(u)) return { k: h + 'tot', ln: Number(m[2]), no: /^u/i.test(m[1]) };
+  if ((m = u.match(/^(.+?) team total (over|under) (\d+(?:\.\d+)?)$/i))) return { k: h + 'tt', code: m[1], ln: Number(m[3]), no: /^u/i.test(m[2]) };
+  if ((m = u.match(/^(.+?) ([+-]\d+(?:\.\d+)?)$/))) return { k: h + 'cov', code: m[1], ln: Number(m[2]) };
+  if ((m = u.match(/^(.+?) ML$/))) return { k: h + 'ml', code: m[1] };
+  return null;
+}
+function nvNoteLegsSame(n, e) {
+  const g = String((n && n.player) || '').split(' @ ');
+  if (g.length !== 2 || n.row || !Array.isArray(n.legs) || !n.legs.length || !Array.isArray(e.legs) || !e.legs.length || !e.legs.every(L => L && L.pick)) return null;
+  const A = n.legs.map(nvNoteLeg), B = e.legs.map(nvPkGameLeg);
+  if (A.includes(null) || B.includes(null)) return null;
+  const blind = P => P.k + '|' + (P.k.endsWith('ml') ? '' : P.ln) + (P.no ? '~n' : ''), srt = l => l.map(blind).sort().join(',');
+  if (srt(A) !== srt(B)) return false;
+  // (which of the note's two teams a code is: 0 or 1, else null)
+  const side = c => { const x = String(c || '').toUpperCase(), hit = g.map(t => t.toUpperCase() === x || nvCodeIs(x, [t]) || nvCodeIs(t, [c])); return hit[0] !== hit[1] ? (hit[0] ? 0 : 1) : null; };
+  const codes = (e.legs.find(L => Array.isArray(L.codes) && L.codes.length === 2) || {}).codes;
+  if (!codes || side(codes[0]) === null || side(codes[1]) === null || side(codes[0]) === side(codes[1])) return null;
+  const full = P => blind(P) + (P.code ? '|' + side(P.code) : ''), all = l => l.map(full).sort().join(',');
+  if ([...A, ...B].some(P => P.code && side(P.code) === null)) return null;
+  return all(A) === all(B) ? true : null;   // (the other team's name: Pikkit has it wrong at times, so the price says)
 }
 const nvFlagCross = (a, b) => (a.flag && !b.flag && NV_PK_SYNC.has(b.book)) || (b.flag && !a.flag && NV_PK_SYNC.has(a.book));
 function nvSameBet(a, b) {
@@ -5914,12 +5945,14 @@ function nvExportOnto(note, e) {
 // kept, and the whole parlay's price was set against the same-game parlay's fair chance: CONN @ FAU with Texas to win
 // read +69%). dummy: its words; xAll: Pikkit's whole price; xOwn: the parlay's own price on that book when bet, off the
 // scans' readings (nvLedgerFill); x: that one, or none while it is not known, so no EV is counted off the whole price.
+// Not past 1.4x for the dummy: beside one Novig can price the parlay as if its legs had no correlation (12-18, SMC -19.5 · 1H
+// -12.5: 2.35x by itself, 3.5x to 4x beside UCSB, WICH, FLA or STAN to win), so the board's price is not the one he got.
 function nvDummyOn(b, dummy, whole) {
   const was = JSON.stringify([b.dummy, b.xAll, b.x, b.dummyX]);
   if (!b.dummy) { b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }   // (looked up again, for its own price)
   b.dummy = dummy;
   if (whole > 1) b.xAll = whole;
-  const d = b.xOwn > 1 && b.xAll > 1 ? b.xAll / b.xOwn : null, fits = d >= 0.97 && d <= 2;
+  const d = b.xOwn > 1 && b.xAll > 1 ? b.xAll / b.xOwn : null, fits = d >= 0.97 && d <= 1.4;
   b.x = fits ? b.xOwn : null;
   if (fits) b.dummyX = Math.round(d * 1000) / 1000; else delete b.dummyX;
   return JSON.stringify([b.dummy, b.xAll, b.x, b.dummyX]) !== was;
