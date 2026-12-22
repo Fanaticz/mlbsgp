@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-22 session (phone alerts of several slips never arrived)
+
+Max, 12-22: "Yes, fix the group alerts and push to main".
+
+- **An alert of several slips was turned away by the push service** (`pushAlerts.js message`). 42 to Max's phone since the night
+  of 12-20 got a 400, and every one that arrived was of a single slip. The group's topic was "batch": a topic is base64url,
+  and five letters is no base64 length. It is "newslips" now (8). A newer group alert still takes the place of one not yet
+  delivered, as before.
+- The log's "not sent" line says the push service's own reason beside its number (`send`).
+
+**Checked.** `node scripts/push_alerts_check.js`: its stand-in push service now turns such a topic away; the old code fails
+there and the new passes.
+
+**Not checked.** A real group alert on the phone: that the topic is the reason is read off the log (every group turned away, no
+single one), not from the push service's own words. If one is turned away again, the log now has them.
+
 ## 2026-12-22 session (one line in two games, a slip's leg order, NHL skaters under two names)
 
 The three smaller bugs left from the 12-22 hunt. Asked whether to fix them next, Max, 12-22: "Yes".

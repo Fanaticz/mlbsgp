@@ -27,6 +27,8 @@ function fakeWp() {
     setVapidDetails: (s, a, b) => { W.details = { s, a, b }; },
     sendNotification: async (sub, payload, o) => {
       if (W.gone.has(sub.endpoint)) { const e = new Error('gone'); e.statusCode = 410; throw e; }
+      // a topic is base64url: a length one over a multiple of four is none (12-22: "batch", 5 letters, was turned away with a 400)
+      if (o && o.topic != null && (!/^[A-Za-z0-9_-]{1,32}$/.test(o.topic) || o.topic.length % 4 === 1)) { const e = new Error('bad'); e.statusCode = 400; e.body = '{"reason":"BadWebPushTopic"}'; throw e; }
       W.sent.push({ endpoint: sub.endpoint, msg: JSON.parse(payload), o });
     } };
   return W;

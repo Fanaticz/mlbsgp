@@ -117,7 +117,7 @@ function create(opts) {
     } catch (e) {
       const code = e && e.statusCode;
       if (code === 404 || code === 410) { delete P.phones[id]; saveP(); log(`[push] ${ph.name || id}: the phone's subscription is gone (${code}), dropped`); }
-      else { lastError = 'push service answered ' + (code || (e && e.name) || 'error'); log(`[push] ${ph.name || id}: not sent (${lastError})`); }
+      else { lastError = 'push service answered ' + (code || (e && e.name) || 'error') + (e && e.body ? ': ' + String(e.body).replace(/\s+/g, ' ').slice(0, 80) : ''); log(`[push] ${ph.name || id}: not sent (${lastError})`); }
       return false;
     }
   }
@@ -142,7 +142,7 @@ function create(opts) {
     }
     return { title: `${items.length} new slips · best ${pct(top.row.ev)} EV`,
              body: items.slice(0, 3).map(i => `${BOOK_NAME[i.book]}: ${slipLine(i)}`).join('\n') + (more > 2 ? `\nand ${more - 2} more` : '') + '\nTap for the best one',
-             url, topic: 'batch' };
+             url, topic: 'newslips' };   // (base64url, so never a length one over a multiple of 4: "batch" was turned away, 12-22)
   }
 
   function flush(id) {
