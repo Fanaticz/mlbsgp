@@ -4635,7 +4635,8 @@ const nvLegText = L => String(L.text || (L.stat && L.line != null ? `${L.side ==
 // nvLedgerFill), matched by the game's lines (nvGameLegOrder) or by stat, line and side (nvLegOrder). Every leg or none.
 function nvExportWas(b, row) {
   if (!b || !row || !Array.isArray(b.legs) || !Array.isArray(row.legs) || !b.legs.length || !b.legs.every(L => L && L.p > 0 && L.p < 1)) return null;
-  const ord = (b.legs.every(L => L.pick) && nvGameLegOrder(row, b.legs)) || nvLegOrder(b.legs, row.legs);
+  // (a lower game Over beside both team totals is on the board's slip at a higher one: nvForcedTotal, 12-22)
+  const ord = (b.legs.every(L => L.pick) && (nvGameLegOrder(row, b.legs) || nvGameLegOrder(row, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, row.legs);
   return ord ? { of: (text, i) => { const j = ord.indexOf(i); return j >= 0 ? b.legs[j].p : null; } } : null;
 }
 // Each leg's fair chance when the bet was made (Max, 12-1: save the FV of each line so we can track which ones
@@ -6886,9 +6887,13 @@ async function nvLedgerFill() {
     }
     b.fillv = 5;
   }
+  // (12-22, Max, of ASU TT o20.5 · WASH TT o30.5 · o51.5, +12.1% when bet and -0.9% now: "Why doesn't it show why the EV went
+  // down". A bet of a game's lines that has its board's row is found by the row's key, not by its legs, and its legs were
+  // left with no fair value. An open one with a leg still without is looked up again, its fair value kept meanwhile.)
+  const bare = b => b.p0src === 'scan' && b.via === 'export' && !!b.row && Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && L.pick) && b.legs.some(L => !(L.p > 0));
   const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
-    : !b.res && (!(b.p0 > 0) || (b.dummy && b.via === 'export' && !(b.x > 1))) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
+    : !b.res && (!(b.p0 > 0) || bare(b) || (b.dummy && b.via === 'export' && !(b.x > 1))) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
   if (!want.length) return;
   nvLb().filling = true;
   try {
@@ -6920,8 +6925,9 @@ async function nvLedgerFill() {
         .filter(o => o.p > 0 && o.p < 1 && (Math.abs(o.at - b.starts) < 12 * 3600000 || (o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)))   // (an NFL bet is made days before)
         .filter(o => !byPrice.has(o.slip) || nvNearX(o.x, b));
       const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
-      // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip)
-      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip) || (Array.isArray(o.legs) ? o.legs : null), sr = slipRow.get(o.slip); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && (nvGameLegOrder(sr, b.legs) || nvGameLegOrder(sr, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
+      // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip; by the
+      // bet's own board row where it came by that row's key: the same legs in the same order)
+      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip) || (Array.isArray(o.legs) ? o.legs : null), sr = slipRow.get(o.slip) || (o.sig && b.key && b.row && o.sig === nvBookOf(b.board) + ':' + b.board + ':' + b.key ? b.row : null); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && (nvGameLegOrder(sr, b.legs) || nvGameLegOrder(sr, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
       const done = isDone(b);
       const pre = done && mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
       if (pre) {

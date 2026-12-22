@@ -7,6 +7,8 @@
 //      and marked a guess (p0guess); a reading at the bet's price an hour off beats one at another price ten minutes off
 //   3. a reading inside the six hours before the bet is still taken as before, not a guess
 //   4. a bet already given up on (fill 2, or 15 tries) is looked up once more (fillv 3; 5 since 12-20: the mended game-line match, then the legs' fair values)
+//   7. a bet with its board's row, found by the row's key: each leg's fair value too, and one filled before without them
+//      again; a lower game Over beside both team totals on the board's higher one, and what My bets shows of it
 //   5. a slip matched with its teams left out (Pikkit's wrong team) is taken only at the bet's price
 // Expected final line: "LEDGER FILL CHECKS PASS"
 'use strict';
@@ -18,7 +20,7 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i <
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
-const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('const nvLegK = L', 'if (NV_LEDGER_FILE) {') + cut('function nvDummyOn(', '// Undo nvExportOnto');
+const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('const nvLegK = L', 'if (NV_LEDGER_FILE) {') + cut('function nvDummyOn(', '// Undo nvExportOnto') + cut('function nvForcedTotal(', 'function nvExportRowOf(') + cut('function nvExportWas(', '// Each leg\'s fair chance when the bet was made');
 const DB = { on: true, sigs: [], slips: [], reads: [] };
 const LB = { ledger: {} };
 const SCAN_DB = {
@@ -30,7 +32,7 @@ const SCAN_DB = {
 const BOX = { canon: s => s, nm: n => String(n || '').toLowerCase() };
 const etDay = t => new Date(t - 5 * 3600000).toISOString().slice(0, 10);
 const F = new Function('SCAN_DB', 'nvLb', 'nvBetSig', 'nvBookOf', 'nvEtDay', 'nvNflSig', 'nvLedgerSave', 'BOX', 'require',
-  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn };')(
+  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn, nvExportWas };')(
   SCAN_DB, () => LB, () => '', l => (/^kalshi/.test(l) ? 'kalshi' : 'novig'), etDay, () => '', () => {}, BOX, p => require(path.join(ROOT, p)));
 
 const NOW = Date.now(), START = NOW + 2 * 3600000, BETAT = NOW - 30 * 60000, H = 3600000;
@@ -133,6 +135,20 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   ok(dm.x === 4.2, '... kept when Pikkit is read again');
   F.nvDummyOn(dm, 'STAN · Moneyline', 7.1);
   ok(dm.x === null, '... and none where the dummy would be 1.69x of it: the board\'s price is not the one he got');
+
+  // ---- 7: a bet with its board's row is found by the row's key (Max, 12-22: "Why doesn't it show why the EV went down") ----
+  const L3 = [NL('tt', 'CAR', 2.5, 'over', 'CAR TT o2.5'), NL('tt', 'NJ', 1.5, 'over', 'NJ TT o1.5'), NL('over', null, 4.5, 'over', 'Over 4.5')];
+  const row3 = { player: 'CAR @ NJ', key: 'k3', legs: L3 };
+  DB.slips = [];
+  DB.reads = [{ slip: 30, sig: 'novig:nhl:k3', legs: L3, at: BETAT - 5 * 60000, board: 'nhl', book: 'novig', p: 0.237, x: 4.7, legs_p: [0.46, 0.49, 0.44] }];
+  for (const [n, tot, extra] of [[31, '4.5', {}], [32, '3.5', {}], [33, '4.5', { p0: 0.237, p0src: 'scan', fillv: 5, p0tries: 1 }]]) {
+    const w = bet(n, ['Over ' + tot + ' · Total', 'Over 1.5 · Team Total - NJ', 'Over 2.5 · Team Total - CAR'], 4.7, Object.assign({ board: 'nhl', key: 'k3', row: row3 }, extra));
+    LB.ledger = { [w.id]: w };
+    await F.nvLedgerFill();
+    const was = F.nvExportWas(w, row3);
+    ok(w.p0 === 0.237 && String(w.legs.map(L => L.p)) === '0.44,0.49,0.46', '7. o' + tot + (extra.p0 ? ', filled before without its legs' : '') + ': each leg\'s fair when bet (' + w.legs.map(L => L.p) + ')');
+    ok(was && String([0, 1, 2].map(i => was.of('', i))) === '0.46,0.49,0.44', '... and on My bets in the row\'s order');
+  }
 
   console.log(fails ? fails + ' LEDGER FILL CHECK(S) FAILED' : 'LEDGER FILL CHECKS PASS');
   process.exit(fails ? 1 : 0);

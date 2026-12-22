@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-22 session (which leg moved, on a Pikkit bet with its board's slip)
+
+(Max, 12-22, of ASU TT o20.5 · WASH TT o30.5 · o51.5 on My bets, +12.1% when bet and -0.9% now, its legs with today's fair alone:
+"Why doesn't it show why the EV went down")
+
+- **The legs' fairs when bet were never written on it.** A bet of a game's lines that takes its board's row before `server.js nvLedgerFill` looks it up is found in the
+  scans' readings by the row's key, and only a bet found by its legs had them matched to the slip's. The slip's fair value was kept, its legs' were not, and with a fair
+  value it was not looked up again. 10 of the owner's 12 open college football bets were so. The legs are now matched by the bet's own row.
+- **The open ones are looked up again** (`nvLedgerFill`'s `bare`), their fair value kept meanwhile.
+- **A lower game Over on the board's higher one** (o50.5 on the o51.5 slip, `nvForcedTotal`): `nvExportWas` did not match the two, so My bets would still have shown no
+  leg's fair when bet.
+
+**Checked.** `node scripts/ledger_fill_check.js` (new part 7: fails without the change), `game_bets_check.js`, `pikkit_sync_check.js`, `open_bets_live_check.js`,
+`bet_books_e2e.js`, `notes_sync_check.js`, `soccer_bets_check.js`, `swap_bets_check.js`, `bet_row_words_check.js`.
+**Not checked.** The live ledger's ten bets after the deploy. Settled bets already looked up without their legs are left as they are.
+
 ## 2026-12-22 session (Pikkit's "Rec. Yards" read)
 
 (Max, 12-22: "Yes", to fixing it and matching the older bets again)
