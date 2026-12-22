@@ -40,7 +40,9 @@ const side = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
 function legPlayer(L, row, i) {
   if (typeof L.pl === 'string' && L.pl) return L.pl;
   const names = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
-  const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+)\s/);
+  // ("St. Brown 71+ REC YDS": "St." alone was read as the last name, so Amon-Ra St. Brown's leg had no key and was never
+  // priced again on a teammates slip, 12-22)
+  const m = String(L.text || '').match(/^((?:St\. )?[A-Z][A-Za-z.'-]+)\s/);
   if (m && !/^(over|under|anytime|no|yes|u\d.*|o\d.*)$/i.test(m[1])) {
     // "Snuggerud 1+ G", "McCarthy 2+ passing TDs": one of the slip's own players by last name, else a teammate
     // Two of the slip's players with that last name (Jack Hughes + Luke Hughes, 12-9: Luke's "Hughes 1+ PTS" was read
@@ -243,10 +245,10 @@ const prob = o => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
 
 // Three legs (price.tri_joint): P(all three hit) under a Gaussian copula, the first leg integrated out (Simpson) and
 // joint() for the other two at each value.
-function triJoint(ps, rab, rac, rbc) {
+function triJoint(ps, rab, rac, rbc, steps) {
   const a = nppf(1 - ps[0]), b = nppf(1 - ps[1]), c = nppf(1 - ps[2]);
   const sy = Math.sqrt(1 - rab * rab), sz = Math.sqrt(1 - rac * rac), rc = (rbc - rab * rac) / (sy * sz);
-  const n = 200, hi = Math.max(a, 0) + 9, step = (hi - a) / n;
+  const n = steps || 200, hi = Math.max(a, 0) + 9, step = (hi - a) / n;
   let tot = 0;
   for (let i = 0; i <= n; i++) {
     const x = a + i * step, h = (b - rab * x) / sy, k = (c - rac * x) / sz;
@@ -281,8 +283,8 @@ function triSafe(ps, rs) {
 function triWanted(items, idx) {
   const want = new Map();
   WANT = want;
-  // (only a three-leg slip with its pair r's asks for one: moveJoint)
-  try { for (const it of items) { if (!it.row || !Array.isArray(it.row.legs) || it.row.legs.length !== 3 || !Array.isArray(it.row.rs)) continue; try { reprice(it.sport, it.row, idx); } catch (_) { /* a row reprice can't read */ } } }
+  // (only a three-leg slip with its pair r's, or a double-double's, asks for one: moveJoint)
+  try { for (const it of items) { if (!it.row || !Array.isArray(it.row.legs) || it.row.legs.length !== 3 || !(Array.isArray(it.row.rs) || it.row.kind === 'dd')) continue; try { reprice(it.sport, it.row, idx); } catch (_) { /* a row reprice can't read */ } } }
   finally { WANT = null; }
   return [...want.values()];
 }
@@ -322,6 +324,33 @@ function movedPair(oa, ob, j, na, nb) {
   return MOVE_MEMO.set(k, jointAt(impliedR(oa, ob, j), na, nb, nppfKept(na), nppfKept(nb)));
 }
 
+// A double-double beside two of his other legs. Its joint is built off his 10+ points, rebounds and assists
+// (price.dd_three), which the row does not carry whole, so the slip is moved as a three-way copula: his other two legs
+// at the r the row has for them, and one r of the double-double with each, the one that gives the joint the pass worked
+// out at the legs it had. Scaled by the legs' move, as it was until 12-22, legs that all shortened 2 cents left the slip
+// about 6% too likely (too long where they drifted), worst right after a move; this way it is within 1%.
+// scripts/leg_fair_check.js holds it to price.dd_three's own answers.
+const DD_R_MEMO = memo(20000);
+function ddThree(row, old, now) {
+  const d = row.legs.findIndex(L => L && L.stat === 'dd'), rxy = Number(Array.isArray(row.rs) ? row.rs[0] : row.r), j = Number(row.j);
+  if (d < 0 || !Number.isFinite(rxy) || Math.abs(rxy) >= 1) return null;
+  const ord = [0, 1, 2].filter(i => i !== d).concat(d), o = ord.map(i => old[i]), w = ord.map(i => now[i]);
+  const k = o.join(',') + '|' + rxy + '|' + j;
+  let r = DD_R_MEMO.get(k);
+  if (r === undefined) {
+    let a = -0.6, b = 0.98;
+    for (let n = 0; n < 14; n++) {
+      const mid = (a + b) / 2, s = 2 * mid * mid * rxy;
+      // (r's that can't all hold together are past what the slip's joint asks: 40 steps are enough to place r)
+      if (1 + s - 2 * mid * mid - rxy * rxy < 0.02) { if (mid > 0) b = mid; else a = mid; continue; }
+      if (triJoint(o, rxy, mid, mid, 40) < j) a = mid; else b = mid;
+    }
+    r = DD_R_MEMO.set(k, (a + b) / 2);
+  }
+  const was = triSafe(o, [rxy, r, r]), at = triSafe(w, [rxy, r, r]);
+  return was > 0 && at > 0 ? at * j / was : null;
+}
+
 // The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
 function moveJoint(row, old, now) {
   const j = Number(row.j), lo = Math.min(...now);
@@ -343,7 +372,10 @@ function moveJoint(row, old, now) {
   // over it (its joint over the three-way joint at its old legs: tri_fix, a stackline's 0.95). Max, 12-6, on Isaiah
   // Likely 5+ rec, 50+ yds, TD at +362 on Compare: "Can we check FV. Looks high". Scaling the joint by the legs' move
   // kept the old lift: the TD leg shortened and the slip kept the lift it had at the longer price, +362 where its
-  // r's give +449. A double-double slip (kind dd) is not a three-way copula: moved with its legs as before.
+  // r's give +449. A double-double slip (kind dd) is ddThree's.
+  if (now.length === 3 && !row.forced && row.kind === 'dd') {
+    try { const at = ddThree(row, old, now); if (at > 0) return Math.min(at, lo); } catch (_) { /* moved with its legs, below */ }
+  }
   if (now.length === 3 && !row.forced && row.kind !== 'dd' && Array.isArray(row.rs) && row.rs.length === 3 &&
       row.rs.every(r => Number.isFinite(Number(r)) && Math.abs(r) < 1)) {
     try {

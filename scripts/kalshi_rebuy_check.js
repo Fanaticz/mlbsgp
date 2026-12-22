@@ -26,12 +26,16 @@ const SETTLE = [
   { ticker: 'KXMVE-THRICE', title: 'thrice', result: 'yes', yes: 60, no: 0, cost: 30, fees: 0, revenue: 60, at: s(now - 2 * H), legs: legs('KKKLLL'), buys: [[s(now - 8 * H), 'yes', 20], [s(now - 7 * H), 'yes', 20], [s(now - 6 * H), 'yes', 20]] },
   { ticker: 'KXMVE-HEDGE', title: 'hedge', result: 'no', yes: 10, no: 10, cost: 12, fees: 0, revenue: 0, at: s(now - 2 * H), legs: legs('CCCDDD'), buys: [[s(now - 9 * H), 'yes', 10], [s(now - 5 * H), 'no', 10]] },
   { ticker: 'KXMVE-HIST', title: 'history', result: 'no', yes: 10, no: 0, cost: 3, fees: 0, revenue: 0, at: s(now - 1 * H), legs: legs('EEEFFF'), buys: [[s(now - 30 * H), 'yes', 10]] },
+  // sold before its game (nvKalshiSold closed it at what it sold for), the other side bought to get out of it: left as sold (12-22)
+  { ticker: 'KXMVE-SOLD', title: 'sold', result: 'no', yes: 25, no: 25, cost: 24, fees: 0, revenue: 0, at: s(now - 2 * H), legs: legs('MMMNNN'), buys: [[s(now - 9 * H), 'yes', 25], [s(now - 5 * H), 'no', 25]] },
   { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
 ];
 fs.writeFileSync(path.join(dir, 'settle.json'), JSON.stringify(SETTLE));
 fs.writeFileSync(path.join(dir, 'wife.json'), JSON.stringify([
   { ticker: 'KXMVE-HERS', title: 'hers', result: 'yes', yes: 30, no: 0, cost: 10, fees: 0.5, revenue: 30, at: s(now - 3 * H), legs: legs('IIIJJJ'), buys: [[s(now - 10 * H), 'yes', 30]] },
   { ticker: 'KXNBAPTS-26DEC16IIIJJJ-P25', title: 'single', result: 'no', yes: 10, no: 0, cost: 4, fees: 0, revenue: 0, at: s(now - 3 * H) }]));
+fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'kb:KXMVE-SOLD:1': { id: 'kb:KXMVE-SOLD:1', via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'Kal Player', ticker: 'KXMVE-SOLD', stake: 12.5, x: 2, contracts: 25,
+  at: now - 9 * H, starts: now - 4 * H, p0: 0.5, label: 'sold', legs: [], res: 'sold', pnl: -1.5, settled: now - 5 * H, graded: 'kalshi' } }));
 fs.chmodSync(STUB, 0o755);
 const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'), NV_NIGHT_TZ: (h => h === 0 ? 'Etc/GMT' : h <= 12 ? 'Etc/GMT+' + h : 'Etc/GMT-' + (24 - h))(new Date().getUTCHours()),
   KALSHI_WIFE_KEY_ID: 'WIFEKEY-1', KALSHI_WIFE_PRIVATE_KEY: 'wife pem', KALSHI_WIFE_NAME: 'Jess',
@@ -81,6 +85,8 @@ async function call(method, url, body) {
     ok(dayAt && dayAt({ at: T - D1, res: 'won', starts: T, settled: T + D1, graded: 'export' }) === T, 'a settled Pikkit bet bought the day before: its game\'s day, not when it was read');
     ok(dayAt && dayAt({ at: T - D1, res: 'lost', settled: T, via: 'history' }) === T && dayAt({ at: T - D1, res: 'lost', settled: T, src: 'kalshi', outside: 'x' }) === T, 'a Kalshi combo with no game time: when Kalshi settled it');
     ok(dayAt && dayAt({ at: T - D1, res: 'won', settled: T, graded: 'hand' }) === T - D1, 'a hand result with no game time: the day it was bought (its settled time is only when it was marked)');
+    const sd = by('kb:KXMVE-SOLD:1');
+    ok(sd && sd.res === 'sold' && sd.stake === 12.5 && sd.pnl === -1.5 && !by('ks+:KXMVE-SOLD'), 'a bet cashed out before its game stays sold, at what it sold for (' + JSON.stringify(sd && { s: sd.stake, p: sd.pnl, r: sd.res }) + ')');
     ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
     const hers = by('kw:KXMVE-HERS'), single = by('kw:KXNBAPTS-26DEC16IIIJJJ-P25');
     ok(j.wife === 'Jess', 'the page is told the Wife account\'s name');

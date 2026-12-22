@@ -79,16 +79,6 @@ def main():
     why = K.college_again(c, types.SimpleNamespace(league="cbb", max_spread=0.05), memo={("where", "cbb"): where})
     want = sgp.devig_worst(0.62, 0.40)[0] * (1 - tie["cbb"])
     check(why is None and abs(c["legs"][0]["p"] - want) < 1e-9, f"↻ on a three-way leg: Novig's two-way now less a tied half ({c['legs'][0]['p']:.4f})")
-    # Novig's price is not asked for a slip with a three-way leg: its "nv" is Novig's two-way 1H ML, another bet (Max, 12-15:
-    # "I think these are different markets")
-    asked = []
-    keep = K.novig.parlay
-    K.novig.parlay = lambda ids: (asked.append(ids), (None, "x"))[1]
-    try:
-        how = K.novig_price(c)
-    finally:
-        K.novig.parlay = keep
-    check(how == "refused" and not asked and "novig_x" not in c, "a three-way 1H winner slip: Novig's price (its two-way 1H ML) not asked")
     # the NFL (nflq1 board): the data's two pairs, and ProphetX's two-way leg priced off the exchanges' three-way books
     N = json.load(open(os.path.join(ROOT, "public", "data", "nfl_q1_td.json")))["pairs"]
     check(all(isinstance(N.get(k), float) and 0.5 < N[k] < 0.9 for k in ("h1win+ml", "h1ml+ml")) and N["h1ml+ml"] > N["h1win+ml"],

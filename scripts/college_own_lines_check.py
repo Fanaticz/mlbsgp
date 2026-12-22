@@ -137,7 +137,6 @@ def listed(name, ms):
         return True
     on.lines = lambda stat, team: [(-PX_SPREAD if team == "Duke" else PX_SPREAD)] if stat == "cover" else []
     on.books = None
-    on.own_w = True
     return on
 
 

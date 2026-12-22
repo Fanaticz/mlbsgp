@@ -23,7 +23,7 @@ Python scripts that the server runs as child processes.
 | --- | --- | --- |
 | Novig (exchange) | Its public parlay quote, after its 10% parlay fee. One quote a second, one bucket for the whole server (`NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE`). | `scan.py`, `novig.py` |
 | Kalshi | Kalshi combos (RFQ), signed with the owner's key or a group member's. Bet button buys. | `scan_kalshi.py` |
-| Polymarket US | Polymarket combos (RFQ). Each row also shows Novig's, and optionally Kalshi's, price. Bet button buys. | `scan_polymarket.py` |
+| Polymarket US | Polymarket combos (RFQ). Bet button buys. | `scan_polymarket.py` |
 | ProphetX | Its website's public parlay quote, less ProphetX's published parlay fee (`slip_x`). NBA, NFL, NHL, CFB, CBB and soccer; NFL needs no key. | `scan_prophetx.py` |
 
 All scanner scripts live in `.claude/skills/nba-sgp-fv/`. The folder is named after the skill it started as. Section 3 says how
@@ -57,7 +57,7 @@ member, everything behaves as before the group.
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
 | `kalshi_group.html` | Members, invites, each key's weekly budget. |
 | `index.html` — "Big4Bot" | The tab bar. Each tab is one of the pages here, in a frame. The scan tabs read Compare, Novig, Kalshi, Polymarket, ProphetX, Synth, Scanner. |
-| `nba.html`, `nba_teammates.html`, `nba_quarters.html`, `nfl.html`, `nhl.html` | Correlation and model viewers: NBA points correlations, teammates, quarter splits, NFL receiving, NHL skaters. |
+| `nba.html`, `nba_teammates.html`, `nfl.html`, `nhl.html` | Correlation and model viewers: NBA points correlations, teammates, NFL receiving, NHL skaters. |
 
 The scanner answers only to the passcode in `NOVIG_SCAN_KEY`. The Kalshi boards and Bet buttons answer only to
 `KALSHI_TAB_KEY`, or to a group member's own passcode.
@@ -183,7 +183,7 @@ on every book (Novig's own NBA pairs have none).
 ## 5. Data refresh
 
 `.github/workflows/refresh-data.yml` runs daily at 11:00 UTC and pushes to `main` with `[skip ci]`. It:
-- refreshes NBA correlations, quarters, teammate logs, and game-line correlations;
+- refreshes NBA correlations, teammate logs, and game-line correlations;
 - refreshes CBB game-line correlations;
 - refreshes NFL receiving, stack, game-line and teammate correlations (nflverse);
 - refreshes NHL skater logs and correlations (ESPN on top of the MoneyPuck seed).

@@ -284,11 +284,6 @@ def slip_j(default=0.3):
     return j if isinstance(j, (int, float)) and 0 < j < 1 else default
 
 
-def legs_key():
-    c = getattr(TL, "c", None) or {}
-    return "|".join(str(L.get("id")) for L in c.get("legs") or [])
-
-
 def fakes(books, book):
     """The stand-ins for each book's ask, on top of builders_snapshot_check.stubs(). book: whose pass this is."""
     import kalshi_api
@@ -598,9 +593,6 @@ def read_pass(r, case):
             bad.append(f"a miss on no board this pass started: {json.dumps(e)[:200]}")
             break
     for e in events:
-        if e["type"] == "novig" and not (e.get("key") and isinstance(e.get("set"), dict) and num(e["set"].get("novig_x"))):
-            bad.append(f"a Novig price the server can't set: {json.dumps(e)[:200]}")
-            break
         if e["type"] == "builds" and not all(isinstance(v, list) and len(v) == 2 and all(isinstance(x, int) for x in v) for v in (e.get("counts") or {}).values()):
             bad.append(f"a builds count the server can't add: {json.dumps(e)[:200]}")
             break
@@ -726,7 +718,6 @@ def main():
             results[c["name"]] = got
     shutil.rmtree(warm, ignore_errors=True)
     failed = []
-    by_name = {c["name"]: c for c in every}
     for c in every:
         got = results[c["name"]]
         problems = [(lbl, p) for lbl, f, b in got for p in b]
@@ -745,9 +736,7 @@ def main():
             lim = [e for e in f["events"] if e["type"] == "limits"]
             k = (lim[-1].get("second") or {}).get("priced", 0) if lim else 0
             r = (lim[-1].get("combos") or {}).get("reused", 0) if lim else 0
-            nv = sum(1 for e in f["events"] if e["type"] in ("novig", "kalshi"))
-            return "".join([f", {k} on the second go" if k else "", f", {r} combos reused" if r else "",
-                            f", {nv} other-book prices" if nv else ""])
+            return "".join([f", {k} on the second go" if k else "", f", {r} combos reused" if r else ""])
         line = "  ".join(f"{lbl}: {f['total']} slips, {f['done']['quoted']} asked, {f['done']['priced']} priced"
                          + (f", {f['unasked']} unasked" if f.get("unasked") else "") + more(f) + f" ({f.get('clock')}s on the clock)"
                          for lbl, f, b in got if f.get("done") and not b)

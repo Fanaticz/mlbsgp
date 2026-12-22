@@ -107,7 +107,6 @@
 <script>
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
-const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 let SPORT = "nba", MINEV = 0, Q = "", HALF = true, S = null, GOT = 0, TIMER = null, MSG = "";
 try { const v = JSON.parse(localStorage.getItem("synthBoard") || "{}"); if (v.sport === "nfl") SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; if (v.potential === false) HALF = false; } catch (_) {}
 const save = () => { try { localStorage.setItem("synthBoard", JSON.stringify({ sport: SPORT, minev: MINEV, potential: HALF })); } catch (_) {} };

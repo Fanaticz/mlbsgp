@@ -283,6 +283,17 @@ pinnacle.board_kept = lambda: [dict(pg, start=0)]
 ok(scan.soccer_repin(own) is None and own["legs"][0]["p"] == 0.7 and abs(own["legs"][1]["p"] - 0.70) < 1e-9,
    "a leg off the book's own price stays; the Pinnacle leg beside it is read again")
 
+# 9b. Three legs with every pair's r on the row: rebuilt at the new legs as the pass builds it, not scaled by the legs' move (12-22)
+ps3, rs3 = [0.80, 0.50, 0.55], [0.18, 0.14, 0.15]
+tri = {"player": "Barcelona v Malaga", "starts": 0, "j": 0.987 * scan.soccer_copula(ps3, rs3), "pair_rs": rs3,
+       "legs": [{"stat": "ml", "side": "over", "line": 0.0, "p": ps3[0], "text": "Barcelona win", "sharp": True},
+                {"stat": "crn", "side": "over", "line": 6.5, "p": ps3[1], "text": "Barcelona O6.5 corners", "sharp": True},
+                {"stat": "crn", "side": "under", "line": 4.5, "p": ps3[2], "text": "Malaga U4.5 corners", "sharp": True}]}
+ok(scan.soccer_repin(tri) is None, "a three-leg corners slip read again")
+new3 = [L["p"] for L in tri["legs"]]
+ok(new3 != ps3 and abs(tri["j"] - 0.987 * scan.soccer_copula(new3, rs3)) < 1e-6,
+   f"... its joint is the three-way one at the new legs, with the cut the pass gave it ({tri['j']:.4f})")
+
 # 10. The spread slips (scan.soccer_spread_slips; Max, 12-12: "Add spreads and these type of bets to soccer scanner.
 # Stay around mainlines"). A PSG-like match built off a Poisson score (2.4 to 0.8 goals), so the model fits it.
 import math as _m  # noqa: E402

@@ -48,7 +48,7 @@ jobs:
             refresh-data-cache-
 
       - name: Install dependencies
-        run: pip install pandas openpyxl numpy requests
+        run: pip install pandas numpy requests
 
       # Every script must at least parse on this Python. The refresh steps below carry on past a failure,
       # so a script that does not parse fails without a sound and its data stands still (the first-dunk
@@ -61,10 +61,6 @@ jobs:
       - name: Refresh NBA correlations
         continue-on-error: true
         run: python scripts/nba_fetch_correlations.py --workers 16
-
-      - name: Refresh NBA quarter line scores
-        continue-on-error: true
-        run: python scripts/nba_fetch_quarters.py --workers 16
 
       # Game logs + play-by-play assist links for the NBA TEAMMATES tab (last
       # season + this one, current rosters). Exits non-zero and leaves the file

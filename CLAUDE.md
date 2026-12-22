@@ -38,7 +38,7 @@ Fair value is the same idea everywhere:
 
 | Where | What |
 | --- | --- |
-| `server.js` (~6,300 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. `NV_BOOKS` near the top is the one table of the four books (script, key names, feed, Bet time box); `NV_BOARD_DEFS` is the one table of boards. **Grep it; don't read it whole.** |
+| `server.js` (~9,500 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. `NV_BOOKS` near the top is the one table of the four books (script, key names, feed, Bet time box); `NV_BOARD_DEFS` is the one table of boards. **Grep it; don't read it whole.** |
 | `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `book_util.py` (helpers no book owns, shared by the scanners), `depth.py` (a book's side walked to $1,000), `book.py` (what a book must supply to the shared slip builders: one `Book` a scanner), `builds.py` (the slip builders every book runs), `kalshi_api.py` (Kalshi's client and account reads), `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `book_lists.py` (Kalshi's, Polymarket's and ProphetX's market lists as their feeds read them, for the scanners in place of REST), `px_list.py` (ProphetX's lists read once a minute), `leg_refresh.py` (every leg priced again every minute), `pinnacle.py`. Also the `/nba-sgp-fv` skill. |
 | `.claude/skills/nba-sgp-fv/wide.py` | The wide scan: on Novig, any two teammates' legs (NBA, NFL, NHL) or any two of a college basketball game's lines, less what the app's builds ask; a play is where Novig's own r sits far from the real one. Run from outside the server (a Claude session, its own IP and Novig budget), never by it. Reads the app's Live FVs with the read key. |
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
@@ -63,7 +63,7 @@ Fair value is the same idea everywhere:
 | `public/data/*.json` | Generated data (correlations, game logs, aggregates). Rewritten daily by `.github/workflows/refresh-data.yml`; don't hand-edit. |
 | `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
 | `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi and Polymarket, every minute), `nba_builds_plan.md`. |
-| `CHANGES.md` | The changelog (~9,500 lines, 1.2 MB). **Grep it; don't read it whole.** Newest session first. |
+| `CHANGES.md` | The changelog (~19,000 lines, 2 MB). **Grep it; don't read it whole.** Newest session first. |
 | `TESTING.md`, `LOCAL_RUN.md` | Check list, running at home. |
 | `novig_3s_combos.xlsx`, `share/` | Old artifacts. Leave them alone. |
 
@@ -180,9 +180,6 @@ Feature switches are environment variables. With one unset, its feature is off a
   The server writes `book_lines.json` once a minute: a college line a slip is on, by its Novig outcome, Pinnacle's and FanDuel's
   no-vig price where either has it, else three books' average. `BOOK_FV_MAX_AGE_MIN` (90): how old the Pikkit read may be,
   `BOOK_FV_NEAR_MIN` (30) inside 3 hours of the start. Not counted beside a deep exchange book, or 0.15 from the exchanges' fair.
-- `MATE_GTD=0` turns off the "Mate GTD" tag (12-20; on unless 0): an NBA player's row says when a regular teammate is
-  questionable on the injury reports (`server.js nvMateGtd`, `row.mate`; a regular is `MATE_GTD_MIN`, 20, minutes a game
-  over his last ten, off `public/data/nba_teammate_logs.json`). On the row only: the tag was taken off the pages the same day (Max: "It's ugly").
 - `INJURY_REPORT=0`: ESPN's and the NBA's injury reports are not read (no player's rows hidden as out). For the checks, which set it: they need no network.
 - `PUSH=0` turns phone alerts off. `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are the push keys (unset, a pair is made and kept
   in the state directory: it must be a volume, or phones switch on again after a redeploy). `PUSH_BATCH_S` (30),
@@ -220,7 +217,10 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | A bet's row under a card worded as its slips, no player's name (`utils/legtext.js legTextOn`; both `offLine`s) | `node scripts/bet_row_words_check.js` |
 | The name filter on any page (`utils/fmt.js slipFind`, `slipHit`; `utils/teamnames.js TEAM_CITY`; the All tab's `q`, `server.js nvNameHit`; the name's own cards first, `utils/slipview.js hitsFirst`) | `node scripts/name_filter_check.js`, `node scripts/search_first_check.js` (the name's cards ahead of the rest of its games), `node scripts/search_below_check.js` (a search on the All tab shows the name's slips under Min EV) |
 | The leg cap: $500 on a leg, every book; a game has none (Max, 12-21: "Remove game cap from everything") (`server.js nvLegsOn`, `nvLegOnKeys`, `nvBetTeams`, `nvKHeldShare` (a Kalshi bet cashed out counts no more); `utils/fmt.js legKeys`, `legOn`, `capRoom`, `capLeft` (a card's header: "Leg full"), `gameBets`, `gameOff` (a game's bets no slip of its card is, listed under the card; `nba_scan.html gameOffs`, `best.html moneyLine`), `LEG_CAP_U`; `nba_scan.html kbetOwn`, `sizeSub`; `best.html roomOf`) | `node scripts/leg_cap_check.js`, `node scripts/notes_sync_check.js`, `node scripts/game_card_check.js` (the game's bets under its card) |
-| The "Mate GTD" tag (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`) | `node scripts/mate_gtd_check.js` |
+| A live feed started again after a failed start (`server.js nvFeedRun`); a Polymarket bet's id on My bets (`nvBetFairId`) | `node scripts/feed_restart_check.js` |
+| Polymarket's college race to X points (`race.py`, `scan.race_legs`) | `python3 scripts/race_check.py` |
+| A team's first-half points (kind `h1tt`) on the CFB and the NBA game-line boards | `python3 scripts/cfb_h1tt_check.py`, `python3 scripts/nba_h1tt_check.py` |
+| A three-way first-half winner kept apart from Novig's two-way 1H ML on Compare (`server.js nvSigs`) | `node scripts/h1_win_compare_check.js` |
 | A card's header EV (`nba_scan.html pcBest`, `pcEv`, `pcStale`): the first slip's, with its age when priced before the pass now running | `node scripts/card_head_ev_check.js` |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
 | The Newest and Grade sorts on the book tabs and Compare (a feed, the play alone: `nba_scan.html FEEDSORT`, `nba_scan.html feedCards`, `feedTag`; `best.html feedDraw`; `server.js nvFound`, `row.found`) | `node scripts/feed_view_check.js` |

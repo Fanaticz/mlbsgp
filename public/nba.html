@@ -112,7 +112,6 @@
   .pb { border:1px solid var(--line); border-radius:10px; background:var(--panel);
     padding:12px 14px 14px; margin-bottom:14px; }
   .pb-title { font-size:13px; font-weight:600; margin-bottom:2px; }
-  .pb-sub { color:var(--muted); font-size:11.5px; margin-bottom:10px; }
   .pb-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; margin-bottom:10px; }
   .pb-row { display:flex; flex-wrap:nowrap; gap:10px 14px; align-items:center; min-width:0; }
   .pb-row label { white-space:nowrap; display:flex; align-items:center; min-width:0; }
@@ -304,7 +303,6 @@ let SW = {};            // per-game season weights (recency tilt), from the data
 const gw = g => SW[g.s] || 0;
 let SHOW_SHORT = true;   // include games flagged `short` (low minutes) in box stats + prop builder, as the r values do
 const logOf = p => (p.recent_games || []).filter(g => SHOW_SHORT || !g.short);
-const nShortHidden = p => SHOW_SHORT ? 0 : (p.recent_games || []).filter(g => g.short).length;
 
 const num = (v, d=2) => (v===null||v===undefined||Number.isNaN(v)) ? "—" : v.toFixed(d);
 const get = (o, path) => path.split(".").reduce((a,k)=> (a==null?a:a[k]), o);
@@ -981,9 +979,6 @@ function drawPricer(pb, p, games) {
     return { p: w ? wo / w : null, u: w ? 1 - wo / w : null, fv: false };
   };
   const X = leg(st.xStat, st.xLine, st.xFv, st.xFvU), Y = leg(st.yStat, st.yLine, st.yFv, st.yFvU);
-  const src = X.fv && Y.fv ? "both legs from the fair odds entered"
-    : !X.fv && !Y.fv ? "legs from the game-log hit rates until fair odds are entered"
-    : `${X.fv ? yL : xL} leg from the game-log hit rate until its fair odds are entered`;
   sub.innerHTML = `r <b>${num(r, 3)}</b>`;
   if (X.p === null || Y.p === null || X.p <= 0 || X.p >= 1 || Y.p <= 0 || Y.p >= 1) {
     out.innerHTML = `<div class="pb-note">Not enough games on both sides of a line to price it; enter fair odds.</div>`;
@@ -1498,7 +1493,6 @@ async function init() {
   BOX_SEASON = BLEND[BLEND.length - 1];  // current season
   blendBox();
 
-  const wtxt = Object.entries(SW).map(([k,v])=>`${k}: ${v}`).join(", ");
   document.getElementById("meta").textContent = `Box stats: ${BOX_SEASON} season · r at this season's averages (~)`;
 
   if (!await refreshSlate())

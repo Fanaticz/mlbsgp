@@ -120,6 +120,10 @@ def pair_rs():
     cor = json.load(open(os.path.join(DATA, "nba_teammate_correlations.json")))
     who = {novig.norm(p["name"]): (str(p["id"]), p["team"]) for p in logs["players"]}
     rs = {(str(p["a"]), str(p["b"]), p["x"], p["y"]): (float(p["rs"]), int(p["n"]), float(p.get("r") or 0)) for p in cor["pairs"]}
+    # A same-stat pair (points with points) is in the file once, the lower id first; candidates() asks by name order, so
+    # half of them were not found and took the league's r (12-22). Each is kept both ways round.
+    for (ia, ib, x, y), v in list(rs.items()):
+        rs.setdefault((ib, ia, y, x), v)
     return who, rs, cor.get("prior") or {}
 
 
@@ -802,7 +806,7 @@ def main():
     ap.add_argument("--max", type=int, default=600, help="quotes at most (600: ten minutes)")
     ap.add_argument("--minutes", type=float, default=20.0, help="stop asking after this long (20)")
     ap.add_argument("--min-ev", type=float, default=3.0, help="print slips at this EV%% or better (3)")
-    ap.add_argument("--unit", type=float, default=500.0, help="dollars a unit (500, the owner's)")
+    ap.add_argument("--unit", type=float, default=250.0, help="dollars a unit (250, everyone's)")
     ap.add_argument("--json", default="", metavar="FILE", help="write every asked slip here")
     ap.add_argument("--with-app", action="store_true", help="ask the pairs the app's own builds ask too")
     ap.add_argument("--dry", action="store_true", help="list what would be asked and stop: no quote")

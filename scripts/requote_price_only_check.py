@@ -57,9 +57,9 @@ def counted(name, ret=None, boom=False):
 READS = {
     (novig, "fetch"), (novig, "catalog"), (novig, "live_where"), (novig, "ladder"),
     (scan, "refair"), (scan, "open_outcomes"), (scan, "two_books"), (scan, "kalshi_look"), (scan.live_books, "book"),
-    (K, "call"), (K, "reprice"), (K, "kalshi_check"), (K, "both_books"), (K, "novig_leg"), (K, "kalshi_props"), (K, "novig_price"),
+    (K, "call"), (K, "reprice"), (K, "kalshi_check"), (K, "both_books"), (K, "novig_leg"), (K, "kalshi_props"),
     (K, "college_again"), (K, "q1_again"), (K, "held_again"), (K, "dd_again"),
-    (pm, "call"), (pm, "reprice"), (pm, "market"), (pm, "firm"), (pm, "others"), (pm, "kalshi_props"),
+    (pm, "call"), (pm, "reprice"), (pm, "market"), (pm, "firm"), (pm, "kalshi_props"),
     (px, "px_lines"), (px, "pick_leg"), (px, "game_candidates"), (px, "nfl_candidates"), (px, "nhl_candidates"),
     (px, "cfb_candidates"), (px, "px_nhl_game_candidates"), (px, "_http"),
 }
@@ -148,10 +148,9 @@ def k_run(c, only):
 c0 = check("kalshi", k_run, "price:kalshi", lambda g: K.slip_x(0.30))
 COUNT.clear()
 K.reprice = counted("K.reprice", ret=None)
-K.novig_price = counted("K.novig_price", ret="priced")
 k_run(json.loads(json.dumps(c0)), False)
-ok(COUNT.get("K.reprice") == 1 and not COUNT.get("K.novig_price"), "kalshi: without --price-only the legs are read again (reprice), Novig not asked (12-17)")
-K.reprice, K.novig_price = counted("K.reprice", boom=True), counted("K.novig_price", boom=True)
+ok(COUNT.get("K.reprice") == 1 and "novig.parlay" not in COUNT, "kalshi: without --price-only the legs are read again (reprice), Novig not asked (12-17)")
+K.reprice = counted("K.reprice", boom=True)
 # a game already started is refused on either path, before anything is asked
 COUNT.clear()
 late = dict(c0, starts=int((time.time() - 3600) * 1000))
@@ -163,7 +162,7 @@ ok(got is None and "started" in why and not COUNT, "kalshi: a started game is re
 def p_run(c, only):
     pm.ask = counted("price:polymarket", ret=(0.30, None))
     a.price_only = only
-    got, why = pm.requote(c, a, None)
+    got, why = pm.requote(c, a)
     if not got:
         raise SystemExit("FAIL Polymarket: " + str(why))
     return got
@@ -172,10 +171,9 @@ def p_run(c, only):
 c0 = check("polymarket", p_run, "price:polymarket", lambda g: pm.slip_x(0.30))
 COUNT.clear()
 pm.reprice = counted("pm.reprice", ret=None)
-pm.others = counted("pm.others", ret=None)
 p_run(json.loads(json.dumps(c0)), False)
-ok(COUNT.get("pm.reprice") == 1 and not COUNT.get("pm.others"), "polymarket: without --price-only the legs are read again (reprice, its hold rule), no other book asked (12-17)")
-pm.reprice, pm.others = counted("pm.reprice", boom=True), counted("pm.others", boom=True)
+ok(COUNT.get("pm.reprice") == 1 and not any(k in COUNT for k in ("novig.parlay", "price:kalshi")), "polymarket: without --price-only the legs are read again (reprice, its hold rule), no other book asked (12-17)")
+pm.reprice = counted("pm.reprice", boom=True)
 
 # ---- ProphetX (scan_prophetx.py): px.ask is the ask; requote reads its row from stdin and prints the answer
 xa = argparse.Namespace(league="nba", unit=250.0, kelly=0.25, price_only=True, max_spread=0.04, stake=100.0, fee=None)
@@ -204,7 +202,6 @@ px.px_lines = counted("px.px_lines", ret=lambda: {"bamadebayo": {"lines": {"pts"
 novig.fetch = counted("novig.fetch", ret=[])
 novig.ladder = counted("novig.ladder", ret=(None, {}))
 px.kal.kalshi_props = counted("kal.kalshi_props", ret={})
-px.kal.novig_price = counted("kal.novig_price", ret="priced")
 c1 = json.loads(json.dumps(c0))
 for L in c1["legs"]:
     L["pl"] = "Bam Adebayo"

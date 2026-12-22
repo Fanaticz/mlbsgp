@@ -1,5 +1,70 @@
 # Changes
 
+## 2026-12-22 session (a fresh look: fair values that drifted, stats that counted wrong, dead code out)
+
+Max, 12-22: "Can you check for anymore with a fresh view? Something k wouldn't be able to notice whille using it. FV,
+correlation, old code we can remove, etc". On the list: "1) fix this ... 3) change to $250 4) fix 5) update 6) update ...
+Delete", then "Do whatever you think is correct." (for the three-leg slips' fair value, item 2).
+
+**Fair values**
+
+- **A Polymarket Bet or ↻ could use an old fair value of any age** on its NFL slips and its NBA game-line slips
+  (`scan_polymarket.reprice_nfl`). A leg with no tight book now is held 20 minutes (`HELD_S`) after it was read, then refused,
+  as its NBA props and Kalshi have it (`hold_why`, one rule for both). A leg read off another line has no limit, as before.
+- **A double-double with two of his other legs drifted when its legs moved** (`legFair.js moveJoint`, `ddThree`). The slip's
+  chance was scaled by the legs' move: legs that all shortened by about 3 cents left it about 6% too likely, so it could show
+  as a play. It moves now as a three-way copula, at the one r of the double-double that gives the pass's own joint. Against
+  `price.dd_three` on 36 moves of every leg together: 0.04% off in the middle case where his other two are points, rebounds
+  or assists (6.5% before), 0.3% with threes (5.7% before), 1% at worst (8% before). Where the double-double's own market
+  alone moves on a slip with threes it is still about 5% off, as before.
+- **Soccer's three and four legs the same on ↻** (`scan.soccer_repin`, `soccer_copula`): the pass's own joint at the new
+  legs, from every pair's r on the row, not the legs' move (3 to 6% off after 4 cents). The score model's slips, which have
+  no r for every pair, are as before.
+- **Amon-Ra St. Brown's leg on a teammates slip was never priced again** (`legFair.js legPlayer`): "St." was read as his
+  last name. The same in `server.js nvNflLegKey` (Pikkit's bets matched to a slip) and `nvPkMateLast` (the books asked).
+- **The wide scan missed about half the same-stat pairs' own r** (`wide.pair_rs`): the file has such a pair once, and it was
+  looked up in the other order, so the league's r was used. Kept both ways round now. Its stakes are at $250 a unit, not $500.
+
+**Bets and records**
+
+- **A Kalshi bet cashed out could be written over as won or lost** by the read of the account's history (`server.js
+  nvLedgerBackfill`'s `keepRest`). It stays sold, at what it sold for.
+- **A Polymarket bet on a game's card showed the fair value from when it was bet** (`nvBetFairId`: its symbol is `combo`).
+- **The model check's EV tables counted a slip on the book priced last alone** (`scanDb.calibRows`, `calibration.js`). Each
+  book that priced it counts now, at its last reading. The other tables still count a slip once.
+- **A build's won and lost counted losses it should not** (`scanDb.buildStats`): a slip with a leg that has no result could
+  be lost and never won. It is in neither now.
+- **One failed ESPN request left a whole game's player slips with no result** until a restart (`boxScores.js`, `SHORT`). The
+  game is asked again every 5 minutes; given up three days on.
+- **A live feed that could not start stayed off until the next deploy** (`server.js nvFeedRun`). It is tried again.
+
+**Taken out**
+
+- The hidden NBA quarters page, its data, its fetcher and its step in the daily job. An old `?sport=nbaqtr` bookmark opens
+  Compare.
+- The "Mate GTD" code (`nvMateGtd`, `nvMateRoster`, `MATE_GTD`, `MATE_GTD_MIN`, its check): off the pages since 12-20.
+- `/api/px/relay`, the temporary ProphetX relay of 12-2.
+- The code that asked Novig and Kalshi for a price beside a row, off since 12-17 (`scan_kalshi.novig_price`, `novig_loop`;
+  `scan_polymarket.others`, `--kalshi`; the server's "novig" event).
+- `public/data/nba_teammates.json` and `manifest.json`, which nothing read; the part of `nba_fetch_teammates.py` that made
+  the first (its `fetch_games` stays); CSS rules, variables and imports nothing used.
+- CLAUDE.md, PROJECT_OVERVIEW.md and `docs/live_books_plan.md` say what is there now; four checks that were not in
+  CLAUDE.md's table are.
+
+Two checks were wrong, not the app: `slip_rank_check.py` counted Polymarket's days from midnight UTC (the app's start at 6 AM
+ET), and `search_below_check.js` still looked for a card's title from before 12-16.
+
+**Checked.** Every script in `scripts/` named `*_check` or `*_e2e` but the tennis model's and `nba_nested_check.py`, 171 of
+them: all PASS (four failed on the first run: the two above, and `compare_speed_check.js` and `server_speed_check.js`, which
+pass run by themselves, at the times the old code has). New: `feed_restart_check.js`; cases in `leg_fair_check.js`,
+`soccer_goals_check.py`, `wide_scan_check.py`, `poly_held_check.py`, `kalshi_rebuy_check.js`, `box_stack_check.js`,
+`calibration_check.js` (with a scratch Postgres). `builders_snapshot_check.py`: no slip the scanners build changed. The book
+tabs, Compare, Synth and the viewers on a phone, before and after: the same picture.
+
+**Not checked.** The live books, ESPN and the live database: a real Polymarket Bet refused for its age, how ESPN answers for a
+game with no box score, how long the model check takes there (on 225,000 made-up slips its read went from about 4 s to 7).
+Slips already left with no result are not graded again.
+
 ## 2026-12-22 session (phone alerts of several slips never arrived)
 
 Max, 12-22: "Yes, fix the group alerts and push to main".

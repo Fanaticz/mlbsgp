@@ -106,11 +106,6 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <!-- Live FVs (Max, 12-15: "Do 1"): every leg's live fair and its books. In the menu, beside Synth, so the bar stays as it was. -->
   <button class="sport-btn" id="sportBtnLiveFv" style="display:none" type="button" onclick="setSport('livefv')" aria-pressed="false"><span class="sport-dot"></span>LIVE FVS</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
-  <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
-       ?sport=nbaqtr still opens it. Uncomment to re-enable. -->
-  <!--
-  <button class="sport-btn" id="sportBtnNbaQtr" type="button" onclick="setSport('nbaqtr')" aria-pressed="false"><span class="sport-dot"></span>NBA QTRS</button>
-  -->
   <button class="sport-btn" id="sportBtnNbaTm" type="button" onclick="setSport('nbatm')" aria-pressed="false"><span class="sport-dot"></span>NBA TEAMMATES</button>
   <button class="sport-btn" id="sportBtnNfl" type="button" onclick="setSport('nfl')" aria-pressed="false"><span class="sport-dot"></span>NFL</button>
   <button class="sport-btn" id="sportBtnNhl" type="button" onclick="setSport('nhl')" aria-pressed="false"><span class="sport-dot"></span>NHL</button>
@@ -127,16 +122,9 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
      WRs, TEs and RBs. Same pattern as the NBA tab: a self-contained page
      (public/nfl.html, data from scripts/nfl_fetch_correlations.py) in a
      lazily-sourced iframe. -->
-<!-- NBA quarter splits tab (?sport=nbaqtr): team points scored/allowed per
-     quarter. Self-contained page (public/nba_quarters.html, data from
-     scripts/nba_fetch_quarters.py) in a lazily-sourced iframe. -->
-<div id="page-nbaqtr" class="page" style="padding:0">
-  <iframe id="nbaQtrFrame" title="NBA Quarter Splits" data-src="nba_quarters.html"
-    style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
-</div>
 <!-- NBA teammate correlations tab (?sport=nbatm): AST->PTS, AST->3PM, REB-REB
      and the play-by-play assist network. Self-contained page
-     (public/nba_teammates.html, data from scripts/nba_fetch_teammates.py)
+     (public/nba_teammates.html, data from scripts/nba_teammate_logs.py)
      in a lazily-sourced iframe. -->
 <div id="page-nbatm" class="page" style="padding:0">
   <iframe id="nbaTmFrame" title="NBA Teammate Correlations" data-src="nba_teammates.html"
@@ -212,13 +200,14 @@ if(window.navigator.standalone === true) document.documentElement.classList.add(
 /* The tab opened when the address names none: Compare (Max, 12-21: "when you open up from bookmark, its taking me to
    correlation tab instead of compare tab"), or the NBA correlations on a device with no Kalshi passcode, which Compare
    needs. ?sport=nbacorr counts as naming none: until 12-21 the page wrote it on any address with no tab, so it is in the
-   bookmarks saved then. The NBA correlations tab writes ?sport=nba now, so a refresh stays on it. */
+   bookmarks saved then. The NBA correlations tab writes ?sport=nba now, so a refresh stays on it. So does ?sport=nbaqtr,
+   the NBA quarters page taken out 12-22. */
 function openTab(){
   try { if(localStorage.getItem('nbaScanKalshiKey')) return 'bestscan'; } catch(_){}
   return 'nbacorr';
 }
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(nba|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
+  var m = window.location.search.match(/[?&]sport=(nba|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|livefv|openbets|nfl|nhl)(?:&|$)/i);
   return !m ? openTab() : m[1].toLowerCase() === 'nba' ? 'nbacorr' : m[1].toLowerCase();
 }
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
@@ -359,11 +348,10 @@ function menuMark(){
 }
 function setSport(sport){
   setTimeout(fitFrame, 0); frameWatchSoon();
-  if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'livefv' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
+  if(sport !== 'nbacorr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'livefv' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8); the Ladder tab 12-9 */
   document.body.classList.toggle('sport-nbacorr', sport==='nbacorr');
   document.body.classList.toggle('sport-nfl', sport==='nfl');
   document.body.classList.toggle('sport-nhl', sport==='nhl');
-  document.body.classList.toggle('sport-nbaqtr', sport==='nbaqtr');
   document.body.classList.toggle('sport-nbatm', sport==='nbatm');
   document.body.classList.toggle('sport-nbascan', sport==='nbascan');
   document.body.classList.toggle('sport-kalshiscan', sport==='kalshiscan');
@@ -374,11 +362,8 @@ function setSport(sport){
   document.body.classList.toggle('sport-synthscan', sport==='synthscan');
   document.body.classList.toggle('sport-scanctl', sport==='scanctl');
   document.body.classList.toggle('sport-livefv', sport==='livefv');
-  var show = function(id, on){var el=document.getElementById(id); if(el) el.style.display = on ? '' : 'none';};
   var btnNbaCorr=document.getElementById('sportBtnNbaCorr');
   if(btnNbaCorr){btnNbaCorr.classList.toggle('active', sport==='nbacorr'); btnNbaCorr.setAttribute('aria-pressed', sport==='nbacorr');}
-  var btnNbaQtr=document.getElementById('sportBtnNbaQtr');
-  if(btnNbaQtr){btnNbaQtr.classList.toggle('active', sport==='nbaqtr'); btnNbaQtr.setAttribute('aria-pressed', sport==='nbaqtr');}
   var btnNbaTm=document.getElementById('sportBtnNbaTm');
   if(btnNbaTm){btnNbaTm.classList.toggle('active', sport==='nbatm'); btnNbaTm.setAttribute('aria-pressed', sport==='nbatm');}
   var btnNbaScan=document.getElementById('sportBtnNbaScan');
@@ -411,9 +396,6 @@ function setSport(sport){
     var wn=document.getElementById('page-nbacorr'); if(wn) wn.classList.add('active');
     /* Lazy-source the iframe on first activation. */
     var fr=document.getElementById('nbaCorrFrame'); if(fr && !fr.getAttribute('src') && fr.dataset.src) fr.setAttribute('src', fr.dataset.src);
-  } else if(sport === 'nbaqtr'){
-    var nq=document.getElementById('page-nbaqtr'); if(nq) nq.classList.add('active');
-    var fq=document.getElementById('nbaQtrFrame'); if(fq && !fq.getAttribute('src') && fq.dataset.src) fq.setAttribute('src', fq.dataset.src);
   } else if(sport === 'nbatm'){
     var nt=document.getElementById('page-nbatm'); if(nt) nt.classList.add('active');
     var ft=document.getElementById('nbaTmFrame'); if(ft && !ft.getAttribute('src') && ft.dataset.src) ft.setAttribute('src', ft.dataset.src);
@@ -456,7 +438,6 @@ function setSport(sport){
   try {
     var u = new URL(window.location.href);
     if(sport === 'nbacorr') u.searchParams.set('sport','nba');
-    else if(sport === 'nbaqtr') u.searchParams.set('sport','nbaqtr');
     else if(sport === 'nbatm') u.searchParams.set('sport','nbatm');
     else if(sport === 'nbascan') u.searchParams.set('sport','nbascan');
     else if(sport === 'kalshiscan') u.searchParams.set('sport','kalshiscan');

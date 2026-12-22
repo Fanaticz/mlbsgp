@@ -2062,7 +2062,7 @@ def ex_books(L):
 
 def line_width(t, a):
     """How wide a two_way game line is for a board's --max-spread: Novig's own book on Novig's boards; on another
-    book's board (a.own_w: ProphetX's NHL game lines, 12-14) the widest side as the books that priced it have it
+    book's board (ProphetX's NHL game lines, 12-14) the widest side as the books that priced it have it
     (two_way's "w": a tight Kalshi or Polymarket book on a line Novig is wide on makes it a leg, as on the college
     boards). Max, 12-14: "It shouldn't just use 'if Novig is tight'. We have a fair value list for this very reason"."""
     return t["spread"]   # (two_way's: the books' width on every board since later on 12-14)
@@ -2984,6 +2984,19 @@ def joint_again(j, old2, new2):
     return sgp.joint((lo + hi) / 2, *new2)
 
 
+def soccer_copula(ps, rs):
+    """Three or four legs' joint from every pair's r, in the order the builders keep them (pair_rs: legs 0-1, 0-2, ...).
+    ValueError where the row has no r for every pair."""
+    n = len(ps)
+    pairs = list(itertools.combinations(range(n), 2))
+    if n not in (3, 4) or len(rs or []) != len(pairs):
+        raise ValueError("not every pair's r is on the row")
+    R = [[1.0] * n for _ in range(n)]
+    for (i, k), r in zip(pairs, rs):
+        R[i][k] = R[k][i] = float(r)
+    return price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)
+
+
 def soccer_spec(L, names):
     """A soccer row's leg as soccer_sharp reads it: ((kind, who, way, line), line), or None. Told from the leg's
     stat, side and words (soccer_leg_text, and the corners slips' "<team> win" / "<team> U4.5 corners"): who is the
@@ -3065,7 +3078,7 @@ def soccer_combo_check(c, game, fside):
 
 def soccer_repin(c):
     """A soccer row's Pinnacle legs read again off Pinnacle now, and its joint rebuilt as refair rebuilds one (two
-    legs: the r that gave the row's joint; more: the joint moved with the legs). None, or why it can't be done.
+    legs: the r that gave the row's joint; more: every pair's r on the row, soccer_copula). None, or why it can't be done.
     Max, 12-12 ("Wrong lines?"): a ↻ asked only the book's price again and kept the pass's fair values, an hour
     old and more on a match past Auto-scan's near window. Barcelona win + BTTS No showed BTTS No at +111 while
     Pinnacle said +149 (Kalshi's BTTS went 55c to 60c in that hour), and Villarreal U6.5 corners + U10.5 total
@@ -3105,7 +3118,16 @@ def soccer_repin(c):
     new = [L["p"] for L in c["legs"]]
     if new != old:
         j = c["j"]
-        j = joint_again(j, old, new) if len(new) == 2 else j * math.prod(new) / math.prod(old)
+        if len(new) == 2:
+            j = joint_again(j, old, new)
+        else:
+            # Three or four legs with every pair's r on the row: the same copula at the new legs, times the cut the row
+            # had over it. Scaled by the legs' move alone (until 12-22) a slip came back 3 to 6% too likely after its
+            # legs all shortened 4 cents, and too long after they drifted.
+            try:
+                j *= soccer_copula(new, c.get("pair_rs")) / soccer_copula(old, c.get("pair_rs"))
+            except (TypeError, ValueError, ZeroDivisionError):
+                j *= math.prod(new) / math.prod(old)   # (a score model's slip: no r for every pair)
         c["j"] = min(j, 0.99, min(new))
         unrelated = math.prod(new)
         c.update(lift=c["j"] / unrelated, unrelated_x=1 / unrelated)
@@ -3713,9 +3735,6 @@ def cfb_candidates(a, listed=None, drop=None):
         on = listed(name, ms) if listed else None
         if listed and not on:
             continue
-        # the other books' boards: a leg is as wide as the books that priced it (Kalshi's since 12-9, ProphetX's and
-        # Polymarket's since 12-14: builds.cfb_candidates' on.own_w)
-        own_w = bool(on is not None and (getattr(on, "own_w", False) or getattr(on, "lines", None)))
         sub = {}   # Novig's subject id -> the team's short name, as the spread and moneyline spell it
         for m in ms:
             if m["marketType"] in ("MONEY", "SPREAD"):

@@ -88,7 +88,6 @@
   .ev.neg { color:var(--neg); font-weight:500; }
   .lab { display:none; }
   .det { grid-column:1 / -1; padding:8px 0 2px; cursor:default; }
-  .lgs { display:flex; flex-wrap:wrap; gap:6px; }
   .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; color:var(--muted); white-space:nowrap; }
   .lg b { color:var(--txt); font-weight:600; margin-left:4px; }
   .lg small { font-size:11px; }
@@ -124,7 +123,6 @@
     display:inline-flex; align-items:baseline; max-width:100%; box-sizing:border-box; }
   .chip b { color:var(--pos); margin-left:5px; font-variant-numeric:tabular-nums; flex:none; }
   .chip small { color:var(--muted); margin-left:6px; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-  .chip .cx { flex:none; background:none; border:0; color:var(--muted); cursor:pointer; font-size:14px; padding:0 0 0 8px; }
   .bet { flex:none; margin-left:8px; color:var(--pos); border:1px solid var(--pos); border-radius:999px; padding:0 8px;
     font-size:11.5px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .betform { margin-top:9px; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; font-size:12.5px; color:var(--muted); }
@@ -184,7 +182,6 @@
   .pc .p2 b { font-weight:600; }
   .pc .p2 .pin { color:var(--txt); font-weight:600; }
   .pc .p2 .pgo { color:var(--pos); }
-  .pc .p2 .pov { color:var(--muted); }   /* "$181 over": grey, not red (Max, 12-15: "I don't like the red bar") */
   body.nobets .pc .p2, body.nobets .slip .mine { display:none; }
   body.nobets .offbet { display:none; }
   /* A slip is Compare's row (utils/rows.css; Max, 12-8, screenshots of Compare and the book tabs: "Another example.
@@ -199,7 +196,6 @@
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip > * { min-width:0; }
   .slip .csub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }   /* one line: the board and makers give way first */
-  .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
   .acts a.nv.ab { text-decoration:none; }
   .slip .csub .mkr.one { color:var(--accent); }
   /* the price box is the link into the book, as Compare's is */
@@ -706,7 +702,7 @@ function pairOpts() {
 // ids), so one game takes a couple of minutes instead of the whole board's
 // half hour. Rows of the other games stay as they were.
 async function loadGames() {
-  const el = document.getElementById("game"), league = LEAGUE;
+  const el = document.getElementById("game");
   el.innerHTML = `<option value="">All games</option>`;
   // the picker is off on every tab (Max, 12-3): nothing to load (the code that filled it went 12-9)
 }
@@ -820,7 +816,7 @@ function novigBeside(c, none) {
 // not from this slip's own pull. The slip's own EV, QK $ and buttons stay this book's.
 function paysMore(c) {
   if (!(c.slip_x > 1)) return "";
-  const p = fairP(c), own = ownBook(c);
+  const p = fairP(c);
   // Only a gap worth moving for (Max, 12-3: "very busy", 3.92x there from 2 h ago against 3.90x here): at least 2%
   // more, asked in the last 30 minutes. Smaller or older gaps stay in the opened row's four-book panel.
   const now = serverNow();
@@ -875,7 +871,7 @@ const PKBUSY = new Set(), PKMSG = new Map();
 // bare: the slip's page, where Fetch all asks Pikkit and the "Other prices" tiles say "Not fetched": the box only once
 // Pikkit has answered, and without its button.
 function pkPanel(c, bare) {
-  const k = rk(c), e = c.pikkit, busy = PKBUSY.has(k), x = c.slip_x > 1 ? c.slip_x : null;
+  const k = rk(c), e = c.pikkit, x = c.slip_x > 1 ? c.slip_x : null;
   if (bare && !e) return "";
   const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
   const hold = b => `<span title="The book's hold on these legs: its prices on every combination of the legs' sides, less 100%">${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
@@ -1097,7 +1093,7 @@ async function ktier() {
 // What the account already holds on Kalshi (GET /api/nba/kalshi-positions, read
 // once a minute and after a bet): a line on the row whose legs match. The strip
 // of every combo above the board is gone (Max, 11-25: bets show in their row only).
-let KPOS = [], KPOS_ERR = "", KPOS_OK = false;   // KPOS_OK: the account has been read, and without an error
+let KPOS = [], KPOS_OK = false;   // KPOS_OK: the account has been read, and without an error
 // The Polymarket account's open combos (GET /api/nba/poly-positions), read on the Kalshi and Polymarket tabs alike:
 // one bankroll, so what is on a player on either book counts against his QK $ on both.
 let PPOS = [], PPOS_OK = false;
@@ -1477,10 +1473,6 @@ function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.curve ? "A leg on a Kalshi line Novig doesn’t list: priced off Novig’s nearest line, moved along a normal curve of the margin or total." : c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
     tooGood(c) + (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 5¢: rough fair value. Check sharp odds.">~</span>` : "");
   const g = growTag(c);
-  // The r the fair value was built with (Max, 12-1: list the r we used to calc FV, to spot check them), first
-  // under the bet, as on Compare: one r for two legs, each pair's for three. None on a slip priced
-  // without one (a nested slip, a saved bet not priced).
-  const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
   // (the legs' r is not shown on a row since 12-17: Max, "Remove the rs. I don't need them"; it is in the open slip,
   // beside "Legs": Max, 12-17, "Add the correlation Rs when you click into a bet", utils/slipview.js slipRs)
   const rTag = "";
@@ -1515,7 +1507,7 @@ const ACTS = new Map();
 // in the boxes they fill (venues, pkPanel: Max, 12-8, "put each fetch inside the thing it fills"). a1 keeps the
 // classes the bet's handlers look for (.s3 .betform .kbetrow).
 function phoneActs(t) {
-  const c = t.c, inner = t.pm ? t.primary : t.ibet || t.primary ? (t.ibet || "<span></span>") + (t.primary || "<span></span>") : "";
+  const inner = t.pm ? t.primary : t.ibet || t.primary ? (t.ibet || "<span></span>") + (t.primary || "<span></span>") : "";
   const a2 = `<div class="a2 a2n">${t.dc || "<span></span>"}${t.re || "<span></span>"}</div>`;
   return inner || a2 || t.msg ? `<div class="acts">${inner ? `<div class="a1 s3 kbetrow betform">${inner}</div>` : ""}${a2}${t.msg ? `<span class="kmsg">${esc(t.msg)}</span>` : ""}</div>` : "";
 }
@@ -1600,7 +1592,7 @@ function kposSet(j, at, fresh) {
   KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
   FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p]));
   SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPOS_AT = Math.max(KPOS_AT, at || 0);
-  if (fresh) { KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; }
+  if (fresh) KPOS_OK = Array.isArray(j.positions) && !j.error;
 }
 function pposSet(j, at, fresh) {
   PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 }));
@@ -2060,9 +2052,6 @@ try {
 const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE, wide: WIDE, minev: MINEV, league: LEAGUE, sort: SORT })); } catch (_) {} };
 
 // (esc, am, amx, ax, axc, ago, STALE_MS, QK_OVER, LINE_CAP and moneyText are utils/fmt.js's, shared with Compare)
-const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
-                att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD", int:"INT",
-                car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", sv:"SV", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
 // (every slip, leg and bet line in one wording and one order, whichever book wrote it: utils/legtext.js)
 const shortLegs = s => window.legText(s);
 // Dollars a unit, for the QK $ column: the viewer's (utils/fmt.js unitNow, unitAsk: poll asks the server). $250 for
@@ -2517,7 +2506,7 @@ function slipIn(c) {
 }
 function feedTag(G, c) {
   if (!G || !G.feed) return "";
-  const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]), t = foundAt(c);
+  const mx = cardMaxed(G.head, G.slips.length ? G.slips : [G.head]);
   const H = pairCard(G.head) ? c : G.head;   // (a pair's card: the slip's own way round's money, 12-17)
   const L = lineOf(G.head), all = L ? L.on : NC() ? nameOn(H).on : kbetOn(H) + kbetOther(H);
   const other = Math.round(all - slipIn(c));

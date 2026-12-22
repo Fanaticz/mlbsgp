@@ -65,7 +65,7 @@
   .grid > .px { display:none; }
   .px b { white-space:normal; }
   .px .axx { display:block; font-size:11px; line-height:1.2; }
-  .px .axx .pp, .px .bev { display:none; }
+  .px .axx .pp { display:none; }
   .grid > .px.top { display:block; order:0; }
   .px.top b::before { content:none; }
   /* (a little smaller since 12-17: Max, a DraftKings bet slip beside ours, "lets make the font smaller. Use DK as an

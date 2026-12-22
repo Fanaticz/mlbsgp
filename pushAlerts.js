@@ -130,7 +130,7 @@ function create(opts) {
   const slipPage = it => '/?sport=' + BOOK_TAB[it.book] + (it.board && it.row.key ? '&slip=' + encodeURIComponent(it.board + '|' + it.row.key) : '');
   function message(items, held) {
     items.sort((a, b) => b.row.ev - a.row.ev);
-    const top = items[0], books = [...new Set(items.map(i => i.book))];
+    const top = items[0];
     const url = slipPage(top);
     const more = items.length - 1 + (held || 0);
     if (items.length === 1) {

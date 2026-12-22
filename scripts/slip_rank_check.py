@@ -144,7 +144,7 @@ with open(pf, "w") as f:
     json.dump({}, f)
 os.environ["NV_POLY_ROOM"] = "200"
 got = PM.new_allowed(A())
-left_days = max(1, round((U.week_start(t_now) + 7 * D - (U.week_start(t_now) + int((t_now - U.week_start(t_now)) // D) * D)) / D))
+left_days = max(1, -(-(U.week_start(t_now) + 7 * D - U.poly_day_start(t_now)) // D))   # (a day starts at 6 AM ET: from midnight UTC to then it is still the day before)
 ok(got == -(-2800 // left_days), f"scan_polymarket.new_allowed: 2,800 over the {left_days} days left ({got})")
 os.environ.pop("NV_POLY_ROOM")
 

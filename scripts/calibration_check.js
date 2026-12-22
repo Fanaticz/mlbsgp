@@ -46,6 +46,12 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
   ok(c.byBuild[0].k === 'nba · pts3' && c.byLegs[0].k === '2 legs' && c.byLg[0].k === 'nba', 'by build, legs and sport');
   { const k = calibrate([row(), row({ player: 'Ed Eads', legs: legs2('Ed Eads'), res: 'lost', got: [null, { hit: false }] }), row({ player: 'Fay Fox', legs: legs2('Fay Fox'), res: 'lost', got: [{ v: 0, hit: null }, { hit: false }] })]);
     ok(k.n === 1 && k.all.hit === 1, 'a lost slip with a leg not found, or pushed, is left out (12-22: the same slip with its other leg won has no result, so only the losses were counted)'); }
+  // 12-22: another book's reading of a slip (last: false) is in the EV tables alone
+  { const a = row({ book: 'novig', x: 3.2, at: 2000, p: 0.32, last: true }), b = row({ book: 'kalshi', x: 4, at: 1000, p: 0.3, last: false, legs_p: null }), one = calibrate([a]), two = calibrate([a, b]);
+    const rest = o => JSON.stringify(Object.assign({}, o, { byEv: 0, byRPlay: 0 })), n = l => l.reduce((t, x) => t + x.n, 0);
+    ok(rest(one) === rest(two) && two.slips === 1, 'another book\'s reading of a slip changes no other table, and `slips` counts slips (' + two.slips + ')');
+    ok(n(one.byEv) === 1 && n(two.byEv) === 2 && n(two.byRPlay) === 2, 'the EV tables count the slip once a book (' + JSON.stringify(two.byEv.map(l => [l.k, l.n])) + ')');
+    ok(calibrate([Object.assign({}, a, { p: 0 }), b]).n === 0, 'a slip whose newest reading has no chance is not stood for by another book\'s'); }
   ok(calibrate([]).n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
 
   // ---- 2. made-up seasons ----
@@ -120,6 +126,8 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       ok(r.j.byBuild.some(l => l.k === 'nba · pts3:u') && r.j.byBuild.some(l => l.k === 'nhl · pair') && r.j.byLg.length === 2, 'the build off the row (Unders marked), else the slip\'s kind: ' + JSON.stringify(r.j.byBuild.map(l => l.k)));
       ok(r.j.legs.n === 4 && r.j.legs.all.hit === 2 && near(r.j.legs.all.pred, 0.55) && r.j.byR.length === 2 && near(r.j.byR[0].indep, 0.3), 'the legs\' own chances and hits, and the r\'s table (the slip with no r is not in it)');
       ok(near(r.j.byEv.find(l => l.k === '+8% and up').roi, 3.5 / 2 - 1), 'the EV table at the reading\'s price');
+      ok(r.j.slips === 2 && r.j.byEv.reduce((t, l) => t + l.n, 0) === 3 && (r.j.byEv.find(l => l.k === 'under -5%') || {}).n === 1,
+        '12-22: Ann\'s slip is in the EV table on Kalshi (20% at 3x) and on Novig, `slips` still 2: ' + JSON.stringify(r.j.byEv.map(l => [l.k, l.n])));
       r = await call('/api/calibration?days=14&lg=nhl', { 'X-Paper-Key': READKEY });
       ok(r.s === 200 && r.j.n === 1 && r.j.lg === 'nhl' && r.j.all.hit === 0, 'one sport, with the read key');
       // 12-22: a slip's legs listed the other way round on another board: that reading's legs_p kept in the slip's own order
@@ -133,6 +141,22 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       const rd = await SD.readings(['order1'], Date.now() - 60000, Date.now() + 60000), nv = rd.find(o => o.board === 'novig');
       ok(rd.length === 2 && nv && near(nv.legs_p[0], 0.41) && near(nv.legs_p[1], 0.61) && nv.legs[0].stat === 'pts', 'two boards, the legs in either order: each chance beside its own leg (' + JSON.stringify(nv && nv.legs_p) + ')');
       ok(SD.inOrder([0.1, 0.2], l1, ['x|1|over', 'ast|5.5|under']) === null, '... legs that do not match: none kept');
+      // 12-22: each book's last reading before the start, the last with a price for the EV tables; the newest of all stands for the slip
+      const e = await slip('s6', 'cbb', 'Fay Fox', 'won', [{ hit: true }, { hit: true }], { build: 'zz' });
+      await scan(e, '50 hours', 'kalshi', 0.2, 6, 0.3); await scan(e, '40 hours', 'kalshi', 0.21, 5, 0.3); await scan(e, '39 hours', 'polymarket', 0.22, null, 0.3);
+      await scan(e, '35 hours', 'novig', 0.23, 4, 0.3); await scan(e, '30 hours', 'novig', 0.24, null, 0.4); await scan(e, '1 hour', 'prophetx', 0.9, 1.1, 0.3);
+      const cr = await SD.calibRows(14, 'cbb'), show = o => [o.book, o.p, o.x, o.last].join(' ');
+      ok(cr.map(show).sort().join() === 'kalshi 0.21 5 false,novig 0.23 4 false,novig 0.24  true' && cr.every(o => o.build === 'zz' && o.legs.length === 2 && o.got.length === 2 && Number.isFinite(o.at)),
+        'calibRows: the newest reading (no price on it), and each book\'s last with one; not a book never priced, nor one after the start: ' + cr.map(show).join(', '));
+      const cc = calibrate(cr);
+      ok(cc.slips === 1 && cc.n === 1 && near(cc.all.pred, 0.24) && cc.legs.n === 2 && cc.byEv.reduce((t, l) => t + l.n, 0) === 2 && cc.byEv.map(l => l.k).join() === 'under -5%,+3 to +8%', 'the slip at 24%, its EV at Kalshi\'s 5x (+5%) and Novig\'s 4x (-8%): ' + JSON.stringify(cc.byEv.map(l => [l.k, l.n])));
+      // 12-22: the Builds page counts won and lost only where every leg has a result
+      const T = { hit: true }, F = { hit: false }, B = [['won', [T, T]], ['lost', [T, F]], ['lost', [null, F]], ['lost', [{ v: 3, hit: null }, F]], ['lost', [F, {}]], ['lost', ['x', F]], ['lost', null], ['lost', []]];
+      for (const [i, [res, got]] of B.entries()) await scan(await slip('b' + i, 'cfb', 'B' + i, res, got, { build: 'bb' }), '30 hours', 'kalshi', 0.25, 4.4, 0.1);
+      for (const [i, j] of ['null', '{"hit":false}', '3'].entries()) { const id = await slip('bj' + i, 'cfb', 'J' + i, 'lost', null, { build: 'bb' }); await pg.query('UPDATE slips SET got = $2::jsonb WHERE id = $1', [id, j]); await scan(id, '30 hours', 'kalshi', 0.25, 4.4, 0.1); }
+      const bs = await SD.buildStats(7, 'cfb'), cw = calibrate(await SD.calibRows(7, 'cfb'));
+      ok(bs && bs.length === 1 && bs[0].slips === 11 && bs[0].at3 === 11 && bs[0].won === 1 && bs[0].lost === 6, 'buildStats: a lost slip with a leg of no result is in neither count (1 won, 6 lost of 11); no legs\' results kept (null, empty, not a list) as the model check has it: ' + JSON.stringify(bs));
+      ok(cw.n === 7 && cw.all.hit === 1, 'the model check counts the same seven');
       await SD.end();
       await pg.end();
     }

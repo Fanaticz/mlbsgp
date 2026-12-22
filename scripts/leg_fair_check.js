@@ -217,6 +217,24 @@ const old = Object.assign({}, sr, { at: t0 - 30 });
 F.addReads(ki, { 'nfl|isaiah likely|yds|49.5': { under: 0.40 } }, t0 + 5, 'live', { 'nfl|isaiah likely|yds|49.5': t0 + 4 });
 ok(F.reprice('nfl', old, ki).row.legs[1].p === 0.40, '... one read after it wins');
 
+// "St. Brown 71+ REC YDS" on a teammates slip: "St." was read as the last name, so his leg had no key (12-22)
+const sb = { player: 'Jared Goff + Amon-Ra St. Brown', kind: 'mate', legs: [{ stat: 'pyds', line: 250.5, text: 'Goff 251+ PASS YDS' }, { stat: 'yds', line: 70.5, text: 'St. Brown 71+ REC YDS' }] };
+ok(F.legPlayer(sb.legs[1], sb, 1) === 'Amon-Ra St. Brown' && F.legPlayer(sb.legs[0], sb, 0) === 'Jared Goff', 'St. Brown\'s leg is his');
+
+// A double-double with two of his other legs, moved: price.dd_three's own answers at the old legs and the new (12-22).
+// Scaled by the legs' move, the first came back 6% too likely.
+for (const [r, rs, was, j, now, want] of [   // r of his other two, the row's rs, the legs, the joint, the new legs, the joint there
+  [0.1757, null, [0.58239, 0.62823, 0.32839], 0.214685, [0.61333, 0.65805, 0.3578], 0.242198],
+  [0.1757, null, [0.58239, 0.62823, 0.32839], 0.214685, [0.55092, 0.59761, 0.30001], 0.18906],
+  [0.1948, null, [0.56031, 0.40843, 0.45963], 0.214197, [0.59163, 0.43976, 0.49148], 0.242415],
+  [0.05, [0.05, 0.75, 0.12], [0.6, 0.5, 0.59149], 0.293311, [0.63056, 0.53188, 0.62224], 0.326971],
+  [0.05, [0.05, 0.75, 0.12], [0.6, 0.5, 0.59149], 0.293311, [0.56881, 0.46812, 0.56016], 0.261097],
+]) {
+  const row = { kind: 'dd', r, j, legs: ['a', 'b', 'dd'].map(stat => ({ stat })) };
+  if (rs) row.rs = rs;
+  near(F.moveJoint(row, was, now) / want, 1, 0.01, 'a double-double slip moved');
+}
+
 // two teammates with one last name (Max, 12-9, Jack Hughes 2+ PTS + Luke Hughes 1+ PTS: Luke's leg priced as Jack's):
 // each leg is its own skater's, by its place; where that can't be told, nobody's
 const hh = { player: 'Jack Hughes + Luke Hughes', kind: 'mate', legs: [{ stat: 'pts', line: 1.5, text: 'Hughes 2+ PTS' }, { stat: 'pts', line: 0.5, text: 'Hughes 1+ PTS' }] };

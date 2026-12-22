@@ -124,14 +124,13 @@
   .p2 { background:var(--panel); border:1px solid var(--line); border-top:0; border-bottom:0; padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; font-variant-numeric:tabular-nums; }
   .p2.shut { border-radius:0 0 10px 10px; border-bottom:1px solid var(--line); }
   .p2 .pln { border-bottom:1px dotted currentColor; cursor:help; }
-  .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--muted); }   /* (grey, not red: Max, 12-15) */
+  .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); }
   /* A slip is a row of the list (utils/rows.css, the book tabs' too): the bet | fair | the best price, its book's logo
      before it | EV, the growth under it | the stake | when that price was asked (a PC) | the arrow. */
   .row.slip { border-left:1px solid var(--line); border-right:1px solid var(--line); border-bottom:0; cursor:pointer; }
   .row.slip.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
   .slip > * { min-width:0; }
   .slip .csub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
   .csub .rsq { color:var(--accent); }
   .sub .rsl b { color:var(--accent); }
   .slip .px a { text-decoration:none; color:inherit; white-space:nowrap; }
@@ -157,11 +156,8 @@
   .det { grid-column:1 / -1; padding:8px 0 2px; cursor:default; color:var(--txt); }
   .det .tlegs, .det .vens, .det .pkbox { margin-top:10px; }
   .det .acts { margin-top:10px; }
-  .acts .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
-  .acts .a1 { grid-template-columns:92px minmax(0, 1fr); }
   #rows .acts .a2 button, #ticket .dc, #ticket .re, #sheet .dc, #sheet .re { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
     padding:0 13px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  #rows .acts .a2.a2n { grid-template-columns:minmax(0,1fr) 44px; }
   #rows .acts button.note, #ticket button.note, #sheet button.note { background:var(--panel); border:1px solid var(--muted); color:var(--txt); cursor:pointer; }
   #rows .acts button.note.done, #ticket button.note.done, #sheet button.note.done { border-color:var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, var(--panel)); }
   #rows .acts .rsf, #ticket .rsf, #sheet .rsf { background:none !important; border:1px solid var(--accent) !important; color:var(--accent) !important; cursor:pointer; }
@@ -448,7 +444,7 @@ let CARDS = [], TOP = [], RSCARDS = new Map(), GAME_ALL = null;
 // the main tab", and the main tab's "Nothing in yet · QK $162" here too): the Kalshi and Polymarket accounts' positions,
 // this device's notes of Novig and ProphetX bets (the main tab's list, nbaScanMyBets), and the tracker's imported
 // bets. A bet made here is noted in that list as the main tab's own buttons note theirs, so the main tab shows it.
-let KPOS = [], PPOS = [], PPOS_OK = false, FBETS = [], SYNCED = {};
+let KPOS = [], PPOS = [], FBETS = [], SYNCED = {};
 // each note's fair chance now, as My bets last priced it (the server's file, by the note's id): for a bet with no slip
 let FILEP = new Map();
 // When each account was last read whole (the server's time of it, on this device's clock). A Bet button's bet is
@@ -502,20 +498,20 @@ async function posLoad() {
   try {
     const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { pposSet(j, readAt(j), true); if (!j.error) posKeep("p", posWho(KEY, KKEY), j, readAt(j)); }
+    if (r.ok) { pposSet(j, readAt(j)); if (!j.error) posKeep("p", posWho(KEY, KKEY), j, readAt(j)); }
   } catch (_) {}
   render();
 }
 // One account read put on the page, a fresh one or the last one this device kept (utils/fmt.js posKept), so the first
-// draw has the synced dollars, as the book tabs (Max, 12-15: "Takes a second to load"). A kept read leaves PPOS_OK false.
+// draw has the synced dollars, as the book tabs (Max, 12-15: "Takes a second to load").
 function kposSet(j, at) {
   KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
   FBETS = fileBets(j.file); FILEP = new Map((Array.isArray(j.file) ? j.file : []).filter(b => b && b.nid && b.p > 0).map(b => [String(b.nid), b.p])); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
   KPOS_AT = Math.max(KPOS_AT, at || 0);
 }
-function pposSet(j, at, fresh) {
+function pposSet(j, at) {
   PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 }));
-  PPOS_AT = Math.max(PPOS_AT, at || 0); if (fresh) PPOS_OK = Array.isArray(j.positions) && !j.error;
+  PPOS_AT = Math.max(PPOS_AT, at || 0);
 }
 setInterval(posLoad, 60 * 1000);
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
@@ -882,7 +878,6 @@ const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) :
 // The play's rating at the price shown (Max, 12-18; utils/grade.js). Shown only. A price he got ("your price") has none.
 const gradeOf = (c, b) => (b && !b.yours ? playGrade(c, { p: fairP(c), x: b.x, now: serverNow() }) : null);
 const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
-const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "");
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs
 function sizeSub(c, size, qk) {
   const room = roomOf(c);
@@ -1266,7 +1261,7 @@ function wire(root) {
     // (on a tap only: the redraw that gives the box its focus back while typing must not select what is typed)
     i.onclick = e => { e.stopPropagation(); setTimeout(() => { try { i.select(); } catch (_) {} }, 0); };
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
-      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts, .tka, .sha1");
+      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts, .tka");
       const bb = row && row.querySelector("[data-bet]");
       if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : (st >= 1 ? "Bet $" + st : "Bet") + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
       if (bb && !bb.classList.contains("arm")) bb.classList.toggle("go", st >= 1); };
@@ -1560,7 +1555,7 @@ sheetInit(render);   // a slip's own page on a phone (utils/slipview.js)
 if (KEY && KKEY) {   // (the last account read this device kept: the first draw has the synced dollars)
   const k = posKept("k", posWho(KEY, KKEY)), p = posKept("p", posWho(KEY, KKEY));
   if (k) kposSet(k.j, k.at);
-  if (p) pposSet(p.j, p.at, false);
+  if (p) pposSet(p.j, p.at);
 }
 poll();
 onShown(poll);   // (utils/fmt.js: the tab tapped again, or the phone opened: read at once)

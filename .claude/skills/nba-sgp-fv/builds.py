@@ -163,7 +163,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
         # Over, which gave every Under the Over's vig: 0.7 points on a -160 / +127 line. no_p reads this.
         L["no"] = min(fu, 1 - fo)
     same = next((r for r in nv_rows if r["line"] == k["line"] and r["ids"].get("over")), None)
-    if same:   # Novig's Over on this same line, for its price on the same slip (novig_price)
+    if same:   # Novig's Over on this same line, so the slip is matched to Novig's own (server.js)
         L["nv"] = same["ids"]["over"]
         if same["ids"].get("under"):
             L["nv_u"] = same["ids"]["under"]   # and its Under, for an Under + Under slip's (nba_unders)
@@ -2151,7 +2151,7 @@ def candidates(a):
                 continue
             ls = [dict(la, yes=True), dict(lb, yes=True)]
             for L in ls:
-                L.pop("nv", None)   # Novig won't combine these: its price for the slip is never asked (novig_price needs every leg's id)
+                L.pop("nv", None)   # Novig won't combine these: the slip is matched to none of its own
             lo, hi = -0.999, 0.999   # the copula r that gives this chance after the 0.005, for a refresh
             for _ in range(30):
                 mid = (lo + hi) / 2
@@ -2523,8 +2523,8 @@ def cfb_candidates(a, sport="cfb"):
         # have to have a good FV"). ProphetX lists one line a game, seldom the one Novig is tight on, so a slip was made
         # only where the two met. ProphetX's own book never weighs in on a leg (no feed, and its book never prices a
         # leg, 12-5): its rung is Novig's nearest tight line (with Kalshi's and Polymarket's books on it) moved along
-        # the curve. With lines on, a leg is also as wide as the books that priced it (own_w in scan.cfb_candidates),
-        # not Novig's book alone.
+        # the curve. On every book's board a leg is as wide as the books that priced it, not Novig's book alone
+        # (scan.cfb_candidates; Polymarket's too since 12-14: a line Kalshi is tight on where Novig is wide is a leg).
         kal = BOOK is not None and BOOK.name == "kalshi"
         px = BOOK is not None and BOOK.name == "prophetx"
 
@@ -2555,9 +2555,6 @@ def cfb_candidates(a, sport="cfb"):
                     out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
             return out
         on.lines, on.books = (lines, books) if kal else (lines, ex_books) if px else (None, None)
-        # every book's board: a leg is as wide as the books that priced it, not Novig's book alone (Kalshi's and
-        # ProphetX's by on.lines; Polymarket's since 12-14: a line Kalshi is tight on where Novig is wide is a leg)
-        on.own_w = True
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game

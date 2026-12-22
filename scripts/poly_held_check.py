@@ -10,8 +10,12 @@ scan.two_books are stood in for. Prints ALL POLY HELD CHECKS PASS.
   3. A tight book: the leg is priced fresh and its read_at renewed.
   4. An old row with no read_at: the row's "at" is used (5 minutes ago: held; 25: refused), and kept on the leg.
   5. A leg read off a higher Novig line (from): held as before, with no time limit.
+  6. An NFL slip and an NBA game-line slip (kind "game"), both read by reprice_nfl, which had no time limit until
+     12-22: read 25 minutes ago refused (no POST), 5 minutes ago held, inside the bid and ask, and rough; a sold leg
+     inside its own side's; a leg read off another line (from) with no limit; --price-only reads no leg.
 """
 import argparse
+import json
 import os
 import sys
 import time
@@ -97,7 +101,7 @@ posts.clear()
 got, why = pm.place(row(60, 25 * 60), a, 10, 1.01, 0.0)
 ok(got is None and "25 minutes ago" in (why or "") and not posts, f"2: place does not POST ({why}, {posts})")
 c = row(60, 25 * 60)
-_, why = pm.requote(c, a, {})
+_, why = pm.requote(c, a)
 ok("25 minutes ago" in (why or ""), "2: the refresh (requote) gives the same reason")
 
 # 3. a tight book: priced fresh, read_at renewed
@@ -125,6 +129,54 @@ TIGHT.update(s2=True)
 c = row(3 * 3600, 3 * 3600, from_=24.5)
 ok(pm.reprice(c, a) is None and c["legs"][0]["p"] == 0.40 and c["legs"][0]["src"] == "novig", "5: a from leg is held as before")
 TIGHT.update(s2=False)
+
+# 6. the NFL's legs and an NBA game line's (reprice_nfl)
+pm.nfl_two_books = lambda *x, **k: None   # no tight book on a prop
+K.line_books = lambda *x, **k: None       # nor on a game line
+pm._open = lambda m: True
+
+
+def nfl_row(kind, age_s, leg_age_s=None):
+    c = row(age_s, leg_age_s)
+    x, y = c["legs"]
+    if kind == "game":
+        x.update(stat="cover", line=-3.5, text="MIA -3.5")
+        y.update(stat="tot", line=220.5, text="Over 220.5")
+        c["kind"] = "game"
+    else:
+        x.update(stat="rec", line=4.5, text="5+ receptions")
+        y.update(stat="recyd", line=49.5, text="50+ receiving yards")
+    c["event"] = "e1"
+    return c
+
+
+for kind, lg in (("nfl", "nfl"), ("game", "nba")):
+    a.league = lg
+    for how, c in (("read_at", nfl_row(kind, 60, 25 * 60)), ("no read_at, the row's at", nfl_row(kind, 25 * 60))):
+        why = pm.reprice(json.loads(json.dumps(c)), a)
+        ok(isinstance(why, str) and "25 minutes ago" in why and "no tight book" in why, f"6 {kind}: read 25 minutes ago ({how}) is refused ({why})")
+        posts.clear()
+        got, why = pm.place(c, a, 10, 1.01, 0.0)
+        ok(got is None and "25 minutes ago" in (why or "") and not posts, f"6 {kind}: and place does not POST ({how}: {why}, {posts})")
+    c = nfl_row(kind, 60, 300)
+    ok(pm.reprice(c, a) is None, f"6 {kind}: read 5 minutes ago is held")
+    ok([L["p"] for L in c["legs"]] == [0.40, 0.45], f"6 {kind}: inside Polymarket's bid and ask")
+    ok(all(L["src"] == "held" and abs(L["width"] - 0.10) < 1e-12 for L in c["legs"]) and c["rough"] is True, f"6 {kind}: marked held, the row rough")
+    ok(all(abs(L["read_at"] - (time.time() - 300)) < 5 for L in c["legs"]), f"6 {kind}: read_at not renewed by a hold")
+    c = nfl_row(kind, 60, 300)
+    c["legs"][0].update(sell=True, p=0.70)   # the sold side of 40 / 50 is 50 / 60
+    ok(pm.reprice(c, a) is None and abs(c["legs"][0]["p"] - 0.60) < 1e-12 and abs(c["legs"][0]["width"] - 0.10) < 1e-12,
+       f"6 {kind}: a sold leg is held inside its own side's bid and ask")
+    c = nfl_row(kind, 3 * 3600, 3 * 3600)
+    for L in c["legs"]:
+        L["from"] = 24.5
+    ok(pm.reprice(c, a) is None and c["legs"][0]["src"] == "novig" and not c["rough"], f"6 {kind}: from legs are held as before")
+    # a price-only refresh reads no leg, so the rule is not asked there (server.js sends it only with the legs' live reads)
+    ask, a.price_only = pm.ask, True
+    pm.ask = lambda c, a: (0.30, None)
+    got, why = pm.requote(nfl_row(kind, 60, 25 * 60), a)
+    pm.ask, a.price_only = ask, False
+    ok(got and why is None and [L["p"] for L in got["legs"]] == [0.30, 0.45], f"6 {kind}: --price-only still prices ({why})")
 
 print(f"{n} checks")
 print("ALL POLY HELD CHECKS PASS")

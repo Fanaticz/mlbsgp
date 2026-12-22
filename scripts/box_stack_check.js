@@ -87,6 +87,61 @@ const box = require('../boxScores');
   ok(x && x.v === 67 && x.hit === true, 'a team ESPN spells another way: the other team of the slip\'s own game: ' + JSON.stringify(x));
   g = await box.got('cbb', { player: 'ABC @ XYZ', label: 'XYZ -3.5', starts, legs: [{ stat: 'cover', line: -3.5, side: 'over', text: 'XYZ -3.5' }] });
   ok(!g.got, 'neither team known: still not found, never a guess');
+  // (12-22) a finished game whose players ESPN did not give: the request failed, or its answer had none. The clock is made up.
+  const realNow = Date.now, H = 3600000;
+  let now = Date.parse('2026-12-11T05:00:00Z'), asked = [], sum = {};   // sum: event id -> 'down', or its answer
+  Date.now = () => now;
+  const NONE = { boxscore: { players: [] } }, box1 = (n, pts) => ({ boxscore: { players: [{ statistics: [{ keys: ['minutes', 'points'], athletes: [{ athlete: { displayName: n }, stats: pts == null ? [] : ['30', String(pts)] }] }] }] } });
+  const game = (id, a, b) => ({ id, status: { type: { completed: true } }, competitions: [{ competitors: [team(a, a, 101, [50, 51], false), team(b, b, 110, [55, 55], true)] }] });
+  let events = [game('g1', 'AAA', 'BBB'), game('g2', 'CCC', 'DDD')];
+  global.fetch = async u => {
+    if (!u.includes('summary')) return { ok: true, json: async () => ({ events }) };
+    const id = u.split('event=')[1]; asked.push(id);
+    return sum[id] === 'down' ? { ok: false, status: 503 } : { ok: true, json: async () => sum[id] || NONE };
+  };
+  const tip = Date.parse('2026-12-11T00:00:00Z');   // 7 PM ET on the 10th
+  const pts = (who, when) => box.got('nba', { player: who, label: 'over 20.5 pts', starts: when || tip, legs: [{ stat: 'pts', line: 20.5, side: 'over', text: 'over 20.5 pts' }] });
+  const side = (t, when) => box.got('nba', { player: 'AAA @ BBB', label: t + ' moneyline', starts: when || tip, legs: [{ stat: 'ml', line: 0, side: 'over', text: t + ' moneyline' }] });
+  sum = { g1: 'down', g2: box1('Cy Cole', 25) };
+  g = await pts('Ann Able');
+  ok(g.wait === true && !g.got, 'a finished game whose box score request failed: its player\'s slip waits, not n/a: ' + JSON.stringify(g));
+  g = await pts('Cy Cole');
+  ok(g.got && g.got[0].v === 25 && g.got[0].hit === true, 'a player of the day\'s other game is graded meanwhile');
+  g = await side('BBB');
+  ok(g.got && g.got[0].v === 9 && g.got[0].hit === true, 'a game leg on the game itself too, off its score');
+  g = await side('ZZZ');
+  ok(!g.wait && !g.got, 'a game leg on a team not on the day does not wait for the players');
+  asked = []; now += 2 * 60000; await pts('Ann Able');
+  ok(asked.length === 0, 'the day read again two minutes on: the game not asked again yet (at most every 5 minutes)');
+  sum.g1 = box1('Ann Able'); now += 4 * 60000; g = await pts('Ann Able');
+  ok(g.wait === true && asked.join() === 'g1', 'asked again after 5 minutes, alone; its names there with no numbers yet: waits, not void as did not play: ' + JSON.stringify(g));
+  sum.g1 = NONE; now += 6 * 60000; g = await pts('Ann Able');
+  ok(g.wait === true, 'an answer with no players: waits');
+  sum.g1 = box1('Ann Able', 30); now += 6 * 60000; g = await pts('Ann Able');
+  ok(g.got && g.got[0].v === 30 && box.resOf(g.got) === 'won', 'ESPN gives the players: graded off them, no restart: ' + JSON.stringify(g));
+  asked = []; now += 6 * 60000; await pts('Ann Able');
+  ok(asked.length === 0, 'and the game is kept from then on');
+  // a game ESPN never gives players for: given up
+  const tip2 = Date.parse('2026-12-12T00:00:00Z');
+  events = [game('g3', 'AAA', 'BBB')]; sum = { g3: NONE }; now = tip2 + 5 * H;
+  g = await pts('Ann Able', tip2); ok(g.wait === true, 'a game with no box score, 5 hours after its start: waits');
+  now = tip2 + 40 * H; g = await pts('Ann Able', tip2); ok(g.wait === true, '... 40 hours after: still waits');
+  now = tip2 + 70 * H; g = await pts('Ann Able', tip2);
+  ok(!g.wait && !g.got, '... three days from its day: given up, so the day\'s grading ends: ' + JSON.stringify(g));
+  asked = []; now += H; await pts('Ann Able', tip2); ok(asked.length === 0, '... and asked no more');
+  // an old day first read now (after a restart): one failed request is not the end of it either
+  const tip3 = Date.parse('2026-12-01T00:00:00Z');
+  events = [game('g4', 'AAA', 'BBB')]; sum = { g4: 'down' };
+  g = await pts('Ann Able', tip3); ok(g.wait === true, 'a game two weeks old, its first request failed: waits');
+  now += 2 * H; g = await pts('Ann Able', tip3); ok(g.wait === true, '... two hours on, still failing: waits');
+  now += 2 * H; g = await pts('Ann Able', tip3); ok(!g.wait && !g.got, '... after three hours of asking: given up');
+  // ESPN down with a full slate: three failed requests a read, not one a game
+  const tip4 = Date.parse('2026-12-14T00:00:00Z');
+  events = Array.from({ length: 12 }, (_, i) => game('h' + i, 'T' + i, 'U' + i)); sum = Object.fromEntries(events.map(e => [e.id, 'down'])); asked = []; now = tip4 + 5 * H;
+  g = await pts('Ann Able', tip4); ok(g.wait === true && asked.length === 3, 'ESPN down, 12 games: three asked in one read, the rest left for the next (' + asked.length + ')');
+  sum = Object.fromEntries(events.map((e, i) => [e.id, box1(i === 11 ? 'Ann Able' : 'P' + i, 22)])); now += 6 * 60000;
+  g = await pts('Ann Able', tip4); ok(g.got && g.got[0].v === 22, '... back up: all read, graded');
+  Date.now = realNow;
   console.log(fails ? `${fails} FAILED` : 'ALL BOX STACK CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

@@ -10,7 +10,7 @@
 // its text: "SAS -15.5", "NYG team total Under 19.5", "KC moneyline", "MEM @ DET Under 215.5") and found on the
 // day's scoreboard by abbreviation or name. v is the number the leg is on (a spread's and a moneyline's: the team's
 // margin). A leg that can't be put to a player or a team is null once every game of the day is final; before
-// that the slip waits.
+// that the slip waits. A player's leg waits too while a finished game's players could not be read (SHORT, below).
 //
 // ESPN's site.api.espn.com refuses Railway's addresses (403); site.web.api.espn.com serves the same paths.
 const BASE = 'https://site.web.api.espn.com/apis/site/v2/sports/';
@@ -50,21 +50,29 @@ const KEY = { minutes: 'min', points: 'pts', rebounds: 'reb', assists: 'ast', st
   receptions: 'rec', receivingYards: 'yds', receivingTouchdowns: 'rectd', goals: 'g', shotsTotal: 'sog', timeOnIce: 'toi' };
 const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
 const GAMES = new Map();   // event id -> a finished game, read once
+// A finished game whose players ESPN did not give (the request failed, or its answer had none) is not kept in GAMES
+// (12-22: it was, so one failed request put every player slip of that game down as n/a until a restart). It is asked
+// again, at most every 5 minutes, and a player's leg not found that day waits meanwhile; the game's score still stands
+// for the game legs. Some games never have a box score (a small college's): given up once it is three days from the
+// game's day and it has been asked here for three hours, and then it is read as before, with no players.
+const SHORT = new Map();   // event id -> { first, last (ms, when it was asked), g: the game, its scores alone }
+const SHORT_AGAIN = 5 * 60000, SHORT_DAYS = 3 * 86400000, SHORT_TRY = 3 * 3600000;
 function teamOf(c) {
   const t = c.team || {};
   const ls = (c.linescores || []).map(l => Number(l.value ?? l.displayValue));
   return { abbr: nm(t.abbreviation), names: [t.displayName, t.shortDisplayName, t.location, t.name, t.nickname, t.abbreviation].filter(Boolean).map(nm),
     score: Number(c.score && typeof c.score === 'object' ? c.score.value : c.score), periods: ls, home: c.homeAway === 'home' };
 }
-async function readGame(lg, ev) {
+// ask: false reads the scores alone. The game's `short`: no player of it was read; `failed`: the request itself failed.
+async function readGame(lg, ev, ask) {
   const comp = ev.competitions && ev.competitions[0], teams = ((comp && comp.competitors) || []).map(teamOf);
   const half = lg === 'cbb' ? 1 : lg === 'nhl' ? 1 : 2;   // first half: two quarters, a college half, a hockey first period
   for (const t of teams) t.h1 = t.periods.length >= half ? t.periods.slice(0, half).reduce((a, b) => a + b, 0) : null;
   // the first quarter, where the game has quarters (college basketball plays halves, hockey periods: none)
   for (const t of teams) t.q1 = !['cbb', 'nhl'].includes(lg) && t.periods.length >= 1 && Number.isFinite(t.periods[0]) ? t.periods[0] : null;
   const players = new Map();
-  let sm = null;
-  try { sm = await get(`${BASE}${SPORT[lg]}/summary?event=${ev.id}`); } catch (_) { /* the scores alone */ }
+  let sm = null, failed = false;
+  if (ask) try { sm = await get(`${BASE}${SPORT[lg]}/summary?event=${ev.id}`); } catch (_) { failed = true; /* the scores alone */ }
   for (const team of (sm && sm.boxscore && sm.boxscore.players) || []) for (const grp of team.statistics || []) {
     const keys = grp.keys || [];
     for (const a of grp.athletes || []) {
@@ -84,9 +92,12 @@ async function readGame(lg, ev) {
       players.set(k, s);
     }
   }
-  return { id: ev.id, teams, players };
+  const short = ![...players.values()].some(s => s.played);
+  if (short) players.clear();   // (names with no numbers yet: they would read as players who did not play)
+  return { id: ev.id, teams, players, short, failed };
 }
-// The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished }
+// The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished, short: a
+// finished one's players are still to be read }
 // Kept a minute: every slip of a day asked ESPN for the same scoreboard again, thousands of times a run (12-22).
 const DAYS = new Map();   // lg|ymd -> { at, v: the answer on its way }
 function day(lg, ymd) {
@@ -101,15 +112,30 @@ function day(lg, ymd) {
 async function readDay(lg, ymd) {
   if (!SPORT[lg]) return { games: [], done: true };
   const sb = await get(`${BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${MORE[lg] || ''}`);
-  const games = [];
-  let done = true;
+  const games = [], old = Date.now() - Date.UTC(ymd.slice(0, 4), ymd.slice(4, 6) - 1, ymd.slice(6, 8)) > SHORT_DAYS;
+  let done = true, short = false, failed = 0;
   for (const ev of sb.events || []) {
     const fin = ev.status && ev.status.type && ev.status.type.completed;
     if (!fin) { done = false; continue; }
-    if (!GAMES.has(ev.id)) { GAMES.set(ev.id, await readGame(lg, ev)); if (GAMES.size > 3000) GAMES.delete(GAMES.keys().next().value); }
-    games.push(GAMES.get(ev.id));
+    let g = GAMES.get(ev.id);
+    if (!g) {
+      const had = SHORT.get(ev.id), now = Date.now();
+      if (had && now - had.last < SHORT_AGAIN) g = had.g;
+      else {
+        // three failed in this read: ESPN is down, and each can take 20 seconds to say so. The rest wait for the next read.
+        const ask = failed < 3;
+        g = await readGame(lg, ev, ask);
+        if (g.failed) failed++;
+        if (!g.short || (old && ask && had && now - had.first > SHORT_TRY)) {
+          SHORT.delete(ev.id); g.short = false;
+          GAMES.set(ev.id, g); if (GAMES.size > 3000) GAMES.delete(GAMES.keys().next().value);
+        } else if (ask) { SHORT.set(ev.id, { first: had ? had.first : now, last: Date.now(), g }); if (SHORT.size > 3000) SHORT.delete(SHORT.keys().next().value); }
+      }
+    }
+    if (g.short) short = true;
+    games.push(g);
   }
-  return { games, done };
+  return { games, done, short };
 }
 const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)).replace(/-/g, '');
 
@@ -157,7 +183,7 @@ const ou = (v, L) => { if (!Number.isFinite(v)) return { v: null, hit: null }; c
 async function got(lg, slip) {
   const legs = slip && slip.legs;
   if (!SPORT[lg] || !gradable(legs) || !slip.starts) return { wait: true, why: 'not a leg ESPN gives' };
-  const { games, done } = await day(lg, etDay(slip.starts));
+  const { games, done, short } = await day(lg, etDay(slip.starts));
   const names = String(slip.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
   const parts = String(slip.label || '').split(' · ');
   const last = n => nm(String(n).split(' ').filter(w => !/^(jr|sr|ii|iii|iv)\.?$/i.test(w)).pop());
@@ -221,7 +247,8 @@ async function got(lg, slip) {
   });
   // a total read before the slip's game was known: once more
   out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot', 'q1tot'].includes(canon(legs[i].stat))) { const per = { h1tot: 'h1', q1tot: 'q1' }[canon(legs[i].stat)]; out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
-  if (out.some(g => g === undefined)) { if (!done) return { wait: true }; }
+  // (a finished game's players not read yet: a player's leg not found may be in it, so the slip waits; a game leg does not)
+  if (out.some((g, i) => g === undefined && (!done || (short && !GAME.has(canon(legs[i].stat)))))) return { wait: true };
   if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
   if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };
   return { got: out.map(g => g || null) };

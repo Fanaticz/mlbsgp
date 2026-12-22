@@ -97,7 +97,7 @@ const srv = http.createServer((req, res) => {
     await p3.waitForSelector('.pc', { timeout: 15000 }).catch(() => {});
     await p3.waitForTimeout(1000);
     const who = await p3.$$eval('.pc .pwho', els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
-    ok(who.some(w => /Bryce Young/.test(w) && /Panthers @ Chiefs/.test(w)), 'Young\'s card: "Panthers @ Chiefs": ' + JSON.stringify(who));
+    ok(who.some(w => /Bryce Young/.test(w) && /CAR @ KC/.test(w)), 'Young\'s card: "CAR @ KC" (codes beside the logos since 12-16): ' + JSON.stringify(who));
     const has = async k => (await p3.$$eval('[data-k]', els => els.map(e => e.dataset.k))).some(x => x.endsWith('|' + k));
     const cbb = await p3.evaluate(() => gameLine({ game: 'LSU @ FLA', player: 'Jane Doe', team: 'FLA', team_names: { FLA: 'Florida' }, board: 'cbb' }, 'cbb'));
     ok(cbb === 'LSU @ Florida', 'college by its school: ' + cbb);

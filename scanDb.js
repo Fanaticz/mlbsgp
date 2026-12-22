@@ -571,7 +571,9 @@ async function slipsHistory(days) {
 }
 // Each build's slips on each book over the last `days` days (GET /api/builds/stats; Max, 12-10: "Any other builds we
 // should remove?"): how many slips it priced, how many showed +3% and +8% at any reading, the average EV of its readings,
-// and of the slips that showed +3%, how many the box scores settled won and lost. Reads only.
+// and of the slips that showed +3%, how many the box scores settled won and lost. A slip with a leg that has no result
+// (a push, a leg not found) is in neither count: with its other legs won it has no result, so only its losses were
+// counted and its build looked worse than it is (12-22; the model check's rule, calibration.js `whole`). Reads only.
 async function buildStats(days, lg) {
   if (!(await init())) return null;
   days = Math.max(1, Math.min(30, Math.round(Number(days) || 7)));
@@ -579,10 +581,12 @@ async function buildStats(days, lg) {
     const r = await pool.query(`SELECT book, build, count(*)::int AS slips, count(*) FILTER (WHERE best >= 0.03)::int AS at3,
         count(*) FILTER (WHERE best >= 0.08)::int AS at8, round((sum(ev_sum) / NULLIF(sum(n), 0) * 100)::numeric, 1)::float AS avg_ev,
         round((max(best) * 100)::numeric, 1)::float AS best_ev,
-        count(*) FILTER (WHERE best >= 0.03 AND res = 'won')::int AS won, count(*) FILTER (WHERE best >= 0.03 AND res = 'lost')::int AS lost
+        count(*) FILTER (WHERE best >= 0.03 AND res = 'won' AND whole)::int AS won, count(*) FILTER (WHERE best >= 0.03 AND res = 'lost' AND whole)::int AS lost
       FROM (SELECT c.book, s.id, s.res,
               COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
-              max(c.p * c.x - 1) AS best, sum(c.p * c.x - 1) AS ev_sum, count(*) AS n
+              max(c.p * c.x - 1) AS best, sum(c.p * c.x - 1) AS ev_sum, count(*) AS n,
+              NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.got) = 'array' THEN s.got ELSE '[]'::jsonb END) g
+                           WHERE jsonb_typeof(g->'hit') IS DISTINCT FROM 'boolean') AS whole
             FROM scans c JOIN slips s ON s.id = c.slip
             WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.x IS NOT NULL AND c.p IS NOT NULL
             GROUP BY c.book, s.id, s.res, build) t
@@ -593,6 +597,9 @@ async function buildStats(days, lg) {
 // Every slip the box scores settled won or lost in the last `days` days, at its last reading before the start: what
 // calibration.js sets our chances against (GET /api/calibration; Max, 12-18). lg: one sport, or 'all'. Reads only.
 // A leg is cut to its stat, line, side and words; a void, a push and a slip ESPN can't give are left out.
+// A slip's newest reading is one row (last: true). Each other book that priced it is a row more, at that book's last
+// reading with a price (last: false): only the EV tables read those (12-22: one book's reading alone was given, so a
+// slip counted on the book priced last and on no other). The newest book's own is given too where its newest had no price.
 async function calibRows(days, lg) {
   if (!(await init())) return null;
   days = Math.max(1, Math.min(60, Math.round(Number(days) || 14)));
@@ -602,10 +609,20 @@ async function calibRows(days, lg) {
         COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
         (SELECT jsonb_agg(jsonb_build_object('s', l->>'stat', 'l', l->'line', 'd', l->>'side', 't', l->>'text') ORDER BY o)
            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.legs) = 'array' THEN s.legs ELSE '[]'::jsonb END) WITH ORDINALITY AS e(l, o)) AS legs,
-        c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p
+        c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p,
+        (SELECT json_agg(json_build_object('p', b.p, 'r', b.r, 'x', b.x, 'book', b.book, 'at', extract(epoch FROM b.at) * 1000))
+           FROM (SELECT DISTINCT ON (book) p, r, x, book, at FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL AND x > 1 ORDER BY book, at DESC) b
+          WHERE b.book <> c.book OR c.x IS NULL OR c.x <= 1) AS more
       FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
       WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg]);
-    return r.rows.map(o => Object.assign(o, { at: Number(o.at), legs: o.legs || [], got: Array.isArray(o.got) ? o.got : [] }));
+    const out = [];
+    for (const o of r.rows) {
+      const more = o.more || [];
+      o.more = null;   // (not deleted: that makes each row a slow object, twice the memory over 225,000)
+      out.push(Object.assign(o, { at: Number(o.at), legs: o.legs || [], got: Array.isArray(o.got) ? o.got : [], last: true }));
+      for (const b of more) out.push(Object.assign({}, o, b, { at: Number(b.at), legs_p: null, last: false }));   // (the legs shared, not copied)
+    }
+    return out;
   } catch (e) { say('calibration not read', e); return null; }
 }
 // Every NHL teammates pair the boards priced with tonight's lines read (the row's nhl_line and its note), games already

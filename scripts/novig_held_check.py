@@ -101,15 +101,6 @@ def book(o_levels, u_levels, seq=1):
 DEEP = book([(0.48, 30), (0.47, 900), (0.46, 2000)], [(0.50, 30), (0.49, 900), (0.48, 2000)])
 
 
-def bring_up(F, cat):
-    """A plan taken and every market of it live with a three-level book, the files written (no connection)."""
-    F.groups, F.items, F.league_of, F.order = F.plan(cat, F.cap)
-    F.apply_snapshot({mid: DEEP(mid) for mid in F.items})
-    F.state = "live"
-    F.write_markets()
-    F.write_live()
-
-
 LEGS = {"nfl|isaiah likely|rec|4.5": {"sport": "nfl", "player": "Isaiah Likely", "stat": "rec", "line": 4.5, "sides": ["over"], "starts": START},
         "nfl|dandre swift|td|0.5": {"sport": "nfl", "player": "D'Andre Swift", "stat": "td", "line": 0.5, "sides": ["over"], "starts": START},
         "cbb|o|NCAAB-TOTAL-03-u": {"sport": "cbb", "stat": "", "line": 143.5, "sides": ["x"], "starts": START, "nv": "NCAAB-TOTAL-03-u"},

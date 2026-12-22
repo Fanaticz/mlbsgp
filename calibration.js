@@ -7,7 +7,8 @@
 //   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, byRPlay, legs: { n, all, byP, byStat } }
 //
 // rows: scanDb.calibRows: { lg, day, player, team, game, build, legs: [{ s, l, d, t }], res: 'won' | 'lost',
-//   got: [{ hit } | null], p, r, x, book, at, legs_p }
+//   got: [{ hit } | null], p, r, x, book, at, legs_p, last }
+//   last: false is another book's reading of a slip already given: the EV tables read it, nothing else does.
 // Reads only, and pure: no database here (the check runs it on made-up rows).
 //
 // A line: { k, n, exp, hit, pred, real, z }. pred: the average chance we gave; real: the share that hit; z: how many
@@ -55,11 +56,12 @@ function calibrate(rows) {
   // other legs won it has no result and is never here, so the ones that lost made its build look worse than it is (12-22).
   const whole = o => !Array.isArray(o.got) || !o.got.length || o.got.every(g => g && typeof g.hit === 'boolean');
   rows = (rows || []).filter(o => o && (o.res === 'won' || o.res === 'lost') && o.p > 0 && o.p < 1 && whole(o));
-  // the newest reading of a slip stands for it
+  // the newest reading of a slip stands for it; the EV tables take each book's
   const one = new Map(), perBook = new Map();
   for (const o of rows) {
     const k = slipKey(o), had = one.get(k);
-    if (!had || (o.at || 0) > (had.at || 0)) one.set(k, o);
+    if (o.last === false) { /* a book's own reading: the EV tables' alone */ }
+    else if (!had || (o.at || 0) > (had.at || 0)) one.set(k, o);
     if (o.x > 1) { const kb = k + '~' + o.book, h2 = perBook.get(kb); if (!h2 || (o.at || 0) > (h2.at || 0)) perBook.set(kb, o); }
   }
   const all = acc(), byP = banded(P_NAMES), byLg = new Map(), byBuild = new Map(), byLegs = new Map();
@@ -106,7 +108,7 @@ function calibrate(rows) {
     add(a, o.p, y, gameOf(o)); a.ev += ev; a.pay += y * o.x;
     if (ev >= 0 && Number.isFinite(o.r)) { const b = byRPlay.m.get(R_NAMES[band(o.r, R_EDGES)]); add(b, o.p, y, gameOf(o)); b.ev += ev; b.pay += y * o.x; }
   }
-  return { slips: rows.length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
+  return { slips: rows.filter(o => o.last !== false).length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
     byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(),
     legs: { n: legSeen.size, all: line('All legs', lAll), byP: lP.out(), byStat: lines(lStat).filter(l => l.n >= 20) } };
 }

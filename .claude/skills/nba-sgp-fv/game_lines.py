@@ -440,7 +440,6 @@ def cover():
         pin = pinnacle.lines("NBA")
     except Exception as e:  # noqa: BLE001
         pin, ERRORS["pinnacle"] = [], f"{type(e).__name__}: {e}"[:160]
-    pin_kind = {v: k for k, v in KEY["books"]["pinnacle"].items()}
     by, unteamed = {}, set()
     for m in items:
         by.setdefault(m["eventId"], []).append(m)

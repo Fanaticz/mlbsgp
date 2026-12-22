@@ -228,13 +228,18 @@ function nvFeedRun(F, script, env, again) {
   catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(again, 60000); return; }
   F.proc = p;
   p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log(`[${F.tag}] ` + l.trim().slice(0, 300)); });
-  p.on('error', e => console.log(`[${F.tag}] ` + e.message));
-  p.on('exit', code => {
+  // (a process that can't be started sends 'error' and no 'exit': the feed then stayed off until a redeploy, 12-22)
+  let over = false;
+  const stopped = code => {
+    if (over) return;
+    over = true;
     F.proc = null;
     F.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, F.wait * 2);
     console.log(`[${F.tag}] stopped (${code}); again in ${Math.round(F.wait / 1000)} s`);
     if (!F.timer) F.timer = setTimeout(again, F.wait);
-  });
+  };
+  p.on('error', e => { console.log(`[${F.tag}] ` + e.message); if (p.pid === undefined) stopped('not started'); });
+  p.on('exit', stopped);
 }
 // BOOK TABLE END
 
@@ -1845,12 +1850,10 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; nvRowPut(key, B, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
     else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
-    // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
-    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
   // A pass's word that a book was priced off its top, not walked to $1,000, or not read (12-19: novig.py _served,
@@ -1991,7 +1994,7 @@ function startKalshiGroup(name, wide, auto, who) {
     if (!B) {
       if (e.type === 'limits') { P.limits = e; if (!poly) NV_KLIMIT = e; }   // (its own part's, for its log line)
       if (e.type === 'done' && single) { const B1 = Bs.get(name); B1.seconds = Math.max(B1.seconds || 0, e.seconds || 0); }
-      if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), games: e.games, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), ask_seconds: e.ask_seconds, waited_429: e.waited_429, novig: e.novig, limits: P.limits || NV_KLIMIT })); }
+      if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), games: e.games, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), ask_seconds: e.ask_seconds, waited_429: e.waited_429, limits: P.limits || NV_KLIMIT })); }
       return;
     }
     if (e.type === 'start') { B.total += e.total || 0; B.players = (B.players || 0) + (e.players || 0); B.data = e.data; B.books = null; }   // (each part says its own share)
@@ -2002,7 +2005,6 @@ function startKalshiGroup(name, wide, auto, who) {
       B.done++; B.seen.add(row.key); nvRowPut(keyOf(bd), B, row); nvBookNote(bd, row); nvAlert(bd, wide, row);
     }
     else if (e.type === 'miss') { B.done++; nvMiss(keyOf(bd), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
-    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(bd, r); } }
     else if (e.type === 'builds') {   // the NBA scan: { build: [asked, built] } on each key's share, added up
       const c = B.builds && B.builds.at === B.started ? B.builds.counts : {};
       for (const [b, [k, n]] of Object.entries(e.counts || {})) { const o = c[b] || [0, 0]; c[b] = [o[0] + (k || 0), o[1] + (n || 0)]; }
@@ -2233,53 +2235,7 @@ function nvFlag(league, row) {
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (!O || !(O.maybe.size || O.league)) return row;
   const note = String(row.player || '').split(' + ').map(n => (O.league && O.league.maybe.get(nvKeyX(n))) || O.maybe.get(nvName(n))).find(Boolean);
-  const mate = nvMateGtd(league, row, O);
-  return note || mate ? Object.assign({}, row, note ? { gtd: note } : null, mate ? { mate } : null) : row;
-}
-// A regular teammate who is questionable (Max, 12-20, "Do both"). His NBA bets whose fair fell 10% or more by the start
-// lost $8,345 in three weeks and the rest made $23,037; where two legs fell together, one player's Overs, 67 bets lost
-// $8,902: the player's own night changed, most often with who else plays. The player's own status was already flagged
-// (gtd); this is his teammates'. A regular: MATE_GTD_MIN (20) minutes a game over his last ten, off the teammate logs
-// (public/data/nba_teammate_logs.json, the daily job's: each player's team and minutes). Shown only (row.mate, the
-// pages' "Mate GTD"): no price, stake or rating reads it. MATE_GTD=0 turns it off.
-const NV_MATE_MIN = Number(process.env.MATE_GTD_MIN) > 0 ? Number(process.env.MATE_GTD_MIN) : 20;
-const NV_MATE = { at: 0, by: new Map(), teams: new Map(), of: null, maybe: new Map() };
-function nvMateRoster() {
-  if (Date.now() - NV_MATE.at < 3600000) return NV_MATE;
-  NV_MATE.at = Date.now();
-  try {
-    const d = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'nba_teammate_logs.json'), 'utf8'));
-    const mi = (d.log_fields || []).indexOf('min'), by = new Map(), teams = new Map();
-    for (const p of d.players || []) {
-      const last = ((d.logs || {})[p.id] || []).slice(-10).map(g => Number(g[mi])).filter(Number.isFinite);
-      if (!p.name || !p.team || !last.length) continue;
-      const e = { name: p.name, team: String(p.team).toUpperCase(), min: last.reduce((t, v) => t + v, 0) / last.length };
-      by.set(nvName(p.name), e);
-      (teams.get(e.team) || teams.set(e.team, []).get(e.team)).push(e);
-    }
-    NV_MATE.by = by; NV_MATE.teams = teams; NV_MATE.of = null;
-  } catch (e) { console.warn('Mate GTD: the teammate logs not read: ' + e.message); }
-  return NV_MATE;
-}
-function nvMateGtd(league, row, O) {
-  if (process.env.MATE_GTD === '0' || NV_PY_LEAGUE(league) !== 'nba' || !row || !row.player || String(row.player).includes(' @ ')) return '';
-  const R = nvMateRoster();
-  if (!R.by.size) return '';
-  // each team's questionable regulars, worked out once a report (ESPN's list or the NBA's own changing makes a new one)
-  if (R.of !== O.maybe || R.ofLg !== O.league) {
-    R.of = O.maybe; R.ofLg = O.league; R.maybe = new Map();
-    for (const [team, list] of R.teams) {
-      const q = list.filter(e => e.min >= NV_MATE_MIN && (O.maybe.has(nvName(e.name)) || (O.league && O.league.maybe.has(nvKeyX(e.name))))).sort((p, q2) => q2.min - p.min);
-      if (q.length) R.maybe.set(team, q);
-    }
-  }
-  if (!R.maybe.size) return '';
-  const mine = String(row.player).split(' + ').map(nvName), out = [];
-  for (const n of mine) {
-    const me = R.by.get(n);
-    for (const e of (me && R.maybe.get(me.team)) || []) if (!mine.includes(nvName(e.name)) && !out.includes(e)) out.push(e);
-  }
-  return out.slice(0, 3).map(e => `${e.name} questionable (${Math.round(e.min)} min a game)`).join(' · ');
+  return note ? Object.assign({}, row, { gtd: note }) : row;
 }
 
 // Discord alerts (novigAlerts.js): while Auto-scan is on, every row a pass or
@@ -4157,7 +4113,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
 });
 // POST /api/nba/poly-bet { league, wide, key, stake, x } — the Bet button on a Polymarket row (Max, 12-2:
 // "go for polymarket", the Kalshi button's twin). scan_polymarket.py --bet re-prices the legs, asks
-// Polymarket for `stake` dollars and accepts the lowest answer if the slip still pays within 1% of x (the
+// Polymarket for `stake` dollars and accepts the lowest answer if the slip still pays within BET_SLIP_PCT (3%) of x (the
 // price on the row) and is not under today's fair value; what was bought is read off the account's position
 // in the combo. Both passcodes (the Polymarket boards sit behind the Kalshi one). One bet at a time.
 // Until one bet has been seen to land on the bought side of the combo a press stakes $2 whatever was asked
@@ -5370,8 +5326,9 @@ function nvBetTeams(b) {
   return b.team || row.team ? [String(b.team || row.team).trim().toUpperCase()] : [];
 }
 const NV_BET_BOOK = { kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX', novig: 'Novig' };
-// a ledger bet's id on My bets (nvPosFair's key)
-const nvBetFairId = b => (b.via === 'export' ? 'x:' + b.xid : b.book === 'kalshi' && b.ticker ? 'k:' + b.ticker : b.book === 'polymarket' && b.ticker ? 'p:' + b.ticker : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id);
+// a ledger bet's id on My bets (nvPosFair's key). A Polymarket bet's symbol is kept as `combo`, not `ticker`: looked up by
+// `ticker` alone it had no fair value now, and its card showed the one from when it was bet (12-22).
+const nvBetFairId = b => (b.via === 'export' ? 'x:' + b.xid : b.book === 'kalshi' && b.ticker ? 'k:' + b.ticker : b.book === 'polymarket' && (b.combo || b.ticker) ? 'p:' + (b.combo || b.ticker) : String(b.id || '').startsWith('n:') ? b.id : 'n:' + b.id);
 // A Kalshi bet cashed out (Max, 12-21, of three Keaton Wagler Unders still counted: "i cashed out on one of his"): the
 // ledger keeps it open until its game, so the caps went on counting money no longer on the leg. The account's last list
 // of positions says what is held: a bet whose combo is not on it counts nothing, one sold in part counts the share
@@ -5571,7 +5528,7 @@ function nvNflLegKey(L, player) {
   if (NV_NFL_PROPS.has(st)) {
     if (!Number.isFinite(Number(L.line))) return '';
     // the leg's own player: Pikkit's (who), else a board leg's text that starts with his last name
-    const own = L.who ? nvLastName(L.who) : (m = t.match(/^([A-Z][A-Za-z.'-]+)\s/)) && !/^(over|under|anytime|no|yes)$/i.test(m[1]) ? nvLastName(m[1]) : '';
+    const own = L.who ? nvLastName(L.who) : (m = t.match(/^((?:St\. )?[A-Z][A-Za-z.'-]+)\s/)) && !/^(over|under|anytime|no|yes)$/i.test(m[1]) ? nvLastName(m[1]) : '';
     const who = own || nvLastName(player);
     return who ? `${who}|${st}|${num(L.line)}|${side}` : '';
   }
@@ -6435,6 +6392,9 @@ function nvLedgerBackfill() {
       // the combo are the account's: what Kalshi took less the ledger's stakes, what it paid less the ledger's results.
       const rest = [], restGone = [], restWait = [], fixed = [];
       const keepRest = (h, mine) => {
+        // A bet cashed out is closed at what it sold for (nvKalshiSold), and a row with nothing held says nothing of how a
+        // bet went: this wrote over the sale with won or lost, and the sale's other side counted as more staked (12-22).
+        if (mine.some(b => b.res === 'sold') || !(h.yes > 0 || h.no > 0)) return;
         const id = 'ks+:' + h.ticker, C = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100, S = mine.reduce((a, b) => a + (b.stake || 0), 0);
         // One bet of the ledger's on the combo: it takes the account's dollars in, price and result (Max, 12-17: "Overwrite
         // any odds and amount that match legs"); what it was kept with stays as stake0, x0. Its fair value stays.
@@ -6625,7 +6585,7 @@ function nvPaperPass(league, wide, B) {
   if (!nvKalshi(league) || !B || !B.seen || !B.seen.size) return;
   try {
     const rows = [...B.rows.values()].filter(r => B.seen.has(r.key)).map(r => ({ row: r, hidden: !!(nvLong(league, r) || nvOut(league, r)),
-      gtd: nvFlag(league, r).gtd || null, mate: nvFlag(league, r).mate || null, game: nvGameName(league, r) || null, sigs: nvSigs(league, r), others: nvBooksOf(league, r, true) }));
+      gtd: nvFlag(league, r).gtd || null, game: nvGameName(league, r) || null, sigs: nvSigs(league, r), others: nvBooksOf(league, r, true) }));
     // Decided at the legs' newest reads (nvFreshRow). The rows are taken now (the next pass may empty the board), the
     // decision once the three-leg joints they need are worked out off this thread (nvTriWarm), so a big pass's end
     // does not hold the server.
@@ -8302,7 +8262,7 @@ const NV_PKL_WANT = 4;   // a stat's slip lines asked at most, the nearest the m
 // Kelce's slip was counted as Kelce's line, so Mahomes's books were never asked for 21.5): that last name, else ''.
 function nvPkMateLast(L, r) {
   if (!L || L.who) return '';
-  const m = String(L.text || '').trim().match(/^([A-Z][A-Za-z.'-]+)\s/);
+  const m = String(L.text || '').trim().match(/^((?:St\. )?[A-Z][A-Za-z.'-]+)\s/);
   if (!m || /^(over|under|anytime|no|yes|u\d.*)$/i.test(m[1])) return '';
   const last = nvLastName(m[1]);
   return last && !String(r.player || '').split(' + ').some(n => nvLastName(n) === last) ? last : '';
@@ -9513,37 +9473,6 @@ app.post('/api/nba/novig-push', async (req, res) => {
   try {
     res.json(await NV_ALERTS.push(league, post, await nvGameNameNow(league, row)));
   } catch (e) { res.status(502).json({ error: e.message }); }
-});
-
-// ProphetX relay (temporary, 12-2): the read-only event and market lists of ProphetX's Trading API, asked with
-// PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, for building the ProphetX board. GET only; four paths; behind a
-// passcode kept off the repo (its SHA-256 is below). No balance, order or parlay call is reachable from here.
-const PX_BASE = 'https://cash.api.prophetx.co/partner';
-const PX_RELAY_HASH = '19ba7dfa0e336e452d759906f516c1838f20adc5f95cda538dcf1fcfef22d225';
-const PX_PATHS = /^\/(mm\/get_tournaments|mm\/get_sport_events|v4\/mm\/get_markets|v4\/mm\/get_multiple_markets)$/;
-let PX_SESSION = null;   // { token, until }
-async function pxToken() {
-  if (PX_SESSION && Date.now() < PX_SESSION.until) return PX_SESSION.token;
-  const r = await fetch(PX_BASE + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ access_key: process.env.PROPHETX_ACCESS_KEY, secret_key: process.env.PROPHETX_SECRET_KEY }) });
-  const j = await r.json().catch(() => ({}));
-  const token = j && j.data && j.data.access_token;
-  if (!token) throw new Error('ProphetX login failed (' + r.status + '): ' + JSON.stringify(j).slice(0, 200));
-  PX_SESSION = { token, until: Date.now() + 8 * 60 * 1000 };
-  return token;
-}
-app.get('/api/px/relay', async (req, res) => {
-  const given = require('crypto').createHash('sha256').update(String(req.get('x-px-relay') || '')).digest('hex');
-  if (given !== PX_RELAY_HASH) return res.status(404).end();
-  const p = String(req.query.path || '');
-  if (!PX_PATHS.test(p)) return res.status(400).json({ error: 'path not allowed' });
-  if (!process.env.PROPHETX_ACCESS_KEY || !process.env.PROPHETX_SECRET_KEY) return res.status(503).json({ error: 'ProphetX keys not set' });
-  try {
-    const q = new URLSearchParams(); for (const [k, v] of Object.entries(req.query)) if (k !== 'path') q.set(k, String(v));
-    const r = await fetch(PX_BASE + p + (String(q) ? '?' + q : ''), { headers: { Authorization: 'Bearer ' + await pxToken() } });
-    if (r.status === 401) PX_SESSION = null;
-    res.status(r.status).type('application/json').send(await r.text());
-  } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
 });
 
 app.get('/healthz', (_req, res) => res.send('ok'));

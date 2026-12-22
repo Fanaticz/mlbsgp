@@ -95,8 +95,8 @@ or two (Polymarket, `POLY_LIVE_REFRESH_S` 120: its listing is one call a game), 
     feeds; the Over and the Under each their own value.
   - a game line, by the one rule every board and pass uses (`book_util.line_fair`, called through `price_line`;
     Max, 12-8: "make one"): each book's bid and ask on the leg's own side, devigged worst case. Novig's book counts
-    inside --max-spread, Kalshi's and Polymarket's inside the exchange spread. The tightest book prices the leg,
-    averaged with any book within a cent (`LINE_NEAR`) of its width. A book that does not list the line is not
+    inside --max-spread, Kalshi's and Polymarket's inside the exchange spread. Each that counts is weighed by its
+    size over its width (`depth_fair`, 12-9). A book that does not list the line is not
     counted; one left is that book's price. ProphetX's own book never prices a leg.
     - NBA and NFL lines: Novig's book on the outcome and the exchanges' books on it (by ticker / slug from the feeds).
     - a college line (cbb, cfb): Novig's book alone (the exchanges' college readers carry no prices).

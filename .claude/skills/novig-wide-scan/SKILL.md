@@ -53,7 +53,7 @@ College about 1 in 50, mostly in blowouts. A run with no slip is normal.
   keyless limit is 10, then 1 a second, and they declined to raise it.
 - Read only. Never place a bet, never change the app, never commit.
 - Every row is a lead. Max confirms the other books' SGP price in Pikkit before betting.
-- Stakes shown are quarter Kelly at $500 a unit.
+- Stakes shown are quarter Kelly at $250 a unit.
 - Write plainly and briefly. No key or passcode in any message.
 
 How the scan works and what it measured about Novig's prices: the docstring of `.claude/skills/nba-sgp-fv/wide.py`.

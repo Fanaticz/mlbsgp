@@ -96,28 +96,19 @@ create 5,000 new combos a week. So no board has a count of slips (--max is 0: al
 """
 import argparse
 import calendar
-import itertools
 import json
 import math
 import os
 import re
 import sys
-import threading
 import time
-import urllib.error
-import urllib.parse
-
-import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
 from book import KALSHI as KALSHI_BOOK  # noqa: E402  what a book supplies to the builders (book.py; BOOK, use below)
-import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
-import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
-import quotelog  # noqa: E402  every quote read, for the server to keep
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width; 12-10)
 import price  # noqa: E402  shrunk_r
@@ -652,8 +643,8 @@ def soccer_candidates(a):
     line a team; no slip is moved a line.
     Every leg's fair value is Pinnacle's no-vig price on the same line (pinnacle.board), as on
     the Novig board: a match Pinnacle doesn't list, or a corners line it doesn't price, is not
-    asked. Novig is read only for its price on the same slip, where it lists every leg on the same
-    line (novig_price): no fair value comes from it. The joint is that board's: the copula at the pair r's measured by
+    asked. Novig is read only for its outcome ids, where it lists a leg on the same line (the leg's "nv"):
+    no fair value comes from it. The joint is that board's: the copula at the pair r's measured by
     strength of favourite, times the shape's scale (soccer_corner_correlations.json). A match
     is Pinnacle's by kickoff and both names, and by its 3-way price being within OFF_BOOK of
     Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked.
@@ -682,9 +673,9 @@ def soccer_candidates(a):
             continue
         crn = _markets(kx + "TCORNERS")
         seen["leagues"].append(lg)
-        # Novig's markets for the league, for its price on the same slip beside Kalshi's (novig_price;
-        # Max, 11-29: add Novig compare). Only the outcome ids are taken: no fair value is read from
-        # Novig. If it doesn't answer, the rows carry no Novig price.
+        # Novig's markets for the league (Max, 11-29: add Novig compare). Only the outcome ids are taken (a leg's
+        # "nv", which matches the slip to Novig's own): no fair value and no price is read from Novig. If it
+        # doesn't answer, the legs carry no Novig id.
         nv = {}      # Novig's event id -> its win, corners and goals markets
         try:
             for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS,"
@@ -1480,40 +1471,12 @@ def ask(c, a, fresh=False):
 # doing that? might be way novig is going so slow", and "I dont care about NV or kalshi SGP price"): a Kalshi or
 # Polymarket pass asked Novig's keyless quote for every +EV row, out of the one a second the whole server has, which
 # the Novig scan itself runs on; a Polymarket pass also asked Kalshi for the same slip. The fair value never came from
-# either. Rows drop any such price they carried (no_others). novig_price stays for scan_books' own use: none.
+# either. Rows drop any such price they carried (no_others).
 def no_others(c):
     """Take another book's parlay price off a row: Novig's (novig_x / novig_ev) and Kalshi's on a Polymarket row."""
     for k in ("novig_x", "novig_ev", "kalshi_x", "kalshi_ev", "kalshi_qk", "kalshi_why"):
         c.pop(k, None)
     return c
-
-
-def novig_price(c):
-    """Novig's price for the same slip, as a second opinion beside Kalshi's:
-    c["novig_x"] (what its slip pays after its parlay fee) and c["novig_ev"]
-    at this row's fair value. Asked only where Novig lists every leg on the
-    same line; one keyless Novig quote. Returns "priced", "refused" (Novig
-    lists a leg on another line, or will not price the slip) or "lost" (rate
-    limited or unreachable: worth asking again)."""
-    c.pop("novig_x", None)
-    c.pop("novig_ev", None)
-    ids = [L.get("nv") for L in c["legs"]]
-    # A three-way first-half winner (tie_loses: Kalshi's and Polymarket's, a tied half loses it) is not Novig's 1H ML on
-    # the same team (two-way, a tied half no bet), though its fair is worked out of that outcome ("nv"): Novig's price
-    # would be for another bet (Max, 12-15, Tulsa 1H winner + ML at Kalshi 2.09x beside Novig's 1.99x: "I think these
-    # are different markets")
-    if not all(ids) or any(L.get("tie_loses") for L in c["legs"]):
-        return "refused"
-    try:
-        q, why = novig.parlay(ids)
-        x = novig.slip_multiplier(q) if q else None
-    except Exception:  # noqa: BLE001  an answer from Novig that is not a quote (no "price", not JSON): the row has no Novig price
-        return "lost"  # and neither the pass nor its Novig thread ends on it
-    if x:
-        c["novig_x"] = x
-        c["novig_ev"] = c["j"] * x - 1
-        return "priced"
-    return "lost" if str(why).startswith(("rate limited", "429", "5")) else "refused"
 
 
 def slip_x(p):
@@ -1683,7 +1646,6 @@ def college_again(c, a, read=None, memo=None):
     where = scan.outcomes_now(a.league, ids, cat)
     nv_down = ("where", a.league) in memo and memo[("where", a.league)] is None   # the catalog asked and not read
     old, n = [L["p"] for L in c["legs"]], 0
-    kal = c.get("book") == "kalshi"   # Kalshi's board: a leg is as wide as the books that price it (Max, 12-9: "novig's price shouldnt dictate kalshi's board")
 
     size_on = [None]   # books_on's last line: the size behind it
 
@@ -2531,12 +2493,9 @@ def main():
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
     t0 = time.time()
 
-    out = threading.Lock()   # a pass prints from two threads: its own and the Novig one
-
     def emit(e):
         if a.json:
-            with out:
-                print(json.dumps(e), flush=True)
+            print(json.dumps(e), flush=True)
     if a.check:
         try:
             st, d = call("GET", "/portfolio/balance")
@@ -2716,55 +2675,7 @@ def main():
     # --workers slips in flight at once (Max, 11-27: Kalshi is taking a long time). A slip is about
     # 5 seconds, 3 of them waiting on the makers, so one at a time the four NBA boards were well
     # over an hour. The same number of asks, sooner: nothing here raises what a pass asks for.
-    # Novig's second opinion is one quote a second (its keyless limit, shared with every other pass
-    # on the server), so it is asked on a thread of its own after the row is out (Max, 12-1: 12 minutes
-    # and not done). It was asked inside the worker, under a lock: with auto-scan or a Polymarket pass
-    # taking Novig's one a second, each quote sat through its 429 waits holding the lock, and the eight
-    # workers queued behind it with their Kalshi answers in hand. The price now reaches the row a moment
-    # later as a "novig" event; a pass ends at most NV_TAIL_S after Kalshi's last answer, and a row
-    # Novig had not got to by then shows none (its refresh asks).
-    # The best slip waiting is asked first (Max, 12-1: Jerome's three legs at +41% showed "Novig —" beside a
-    # +12% pair that had its price). They were asked in the order Kalshi answered, a pass of 550 rows has more
-    # above fair than one quote a second gets through, and a quote lost to a 429 was never asked again: which
-    # rows got a price was chance. A lost quote now goes back in the queue (NV_TRIES in all), and the pass's
-    # log line counts what Novig was asked and what it answered (NV).
     import concurrent.futures
-    import queue as pyqueue   # (not "queue": that name is this file's queue(), called above in this function)
-    NV_TAIL_S, NV_TRIES = 90, 3
-    nv_q, nv_stop = pyqueue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
-    nv_n = itertools.count()
-    NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "no_id": 0, "seconds": 0.0}
-
-    def nv_put(c, tries=0):
-        return   # (no Novig price beside a Kalshi row since 12-17: Max, "dont ask novig for parlay price"; no_others)
-        if not all(L.get("nv") for L in c["legs"]):
-            NV["no_id"] += 1   # Novig lists a leg on another line, or not at all: nothing to ask
-            return
-        NV["wanted"] += 0 if tries else 1
-        nv_q.put((-c["ev"], next(nv_n), tries, c))
-
-    def novig_loop():
-        last = 0.0
-        while True:
-            _, _, tries, c = nv_q.get()
-            if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
-                return
-            # (paced by novig.parlay: one bucket for every script on the server, the parts of a split pass included)
-            got, t_ = {"legs": c["legs"], "j": c["j"]}, time.time()
-            how = novig_price(got)
-            last = time.time()
-            NV["asked"] += 1
-            NV["seconds"] += last - t_
-            if how == "lost" and tries + 1 < NV_TRIES:
-                nv_put(c, tries + 1)
-            else:
-                NV[how] += 1
-            if got.get("novig_x"):
-                c["novig_x"], c["novig_ev"] = got["novig_x"], got["novig_ev"]
-                emit(dict({"type": "novig", "key": c["key"], "set": {"novig_x": got["novig_x"], "novig_ev": got["novig_ev"]}},
-                          **({"board": c["board"]} if c.get("board") else {})))
-    nv_thread = threading.Thread(target=novig_loop, daemon=True)
-    nv_thread.start()
 
     def one(c):
         try:
@@ -2774,8 +2685,7 @@ def main():
             return c, None, "Kalshi refused the key", str(e)
         if yes:
             finish(c, yes, a.unit, a.kelly)
-            c.pop("novig_x", None)
-            c.pop("novig_ev", None)
+            no_others(c)
             flag_too_good(c)
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
@@ -2805,10 +2715,6 @@ def main():
             if yes:
                 rows.append(c)
                 emit(dict(c, type="row"))
-                # Novig's price for the same slip only where the slip is above fair (Max, 11-27: I only care
-                # if the play is actually EV). A row's refresh still asks it.
-                if c["ev"] > 0:
-                    nv_put(c)
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
@@ -2854,15 +2760,9 @@ def main():
             SECOND["priced"] += 1
             rows.append(c)
             emit(dict(c, type="row"))
-            if c["ev"] > 0:
-                nv_put(c)
     SECOND["seconds"] = round(time.time() - t2)
     combos_save()
     emit(limits())
-    nv_stop[0] = time.time() + NV_TAIL_S
-    nv_q.put((float("inf"), next(nv_n), 0, None))   # after every row still waiting
-    nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60s timeout)
-    NV.update(seconds=round(NV["seconds"]), left=max(0, NV["wanted"] - NV["priced"] - NV["refused"] - NV["lost"]))
     for board, cs in boards:
         if not board:   # (a single board's pass: its one "done" below)
             continue
@@ -2873,12 +2773,12 @@ def main():
     q_all = _c.Counter(shard_game(c).split("|", 1)[-1] for c in cands if NFL_Q1_SHAPE(c))
     q_ok = _c.Counter(shard_game(c).split("|", 1)[-1] for c in rows if NFL_Q1_SHAPE(c))
     # this key's games, for the server's log: {game: [slips priced, asked, 1Q / 1H / first TD priced, asked]}
-    emit({"type": "done", "games": {g: [g_ok[g], n, q_ok[g], q_all[g]] for g, n in sorted(g_all.items())}, "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
+    emit({"type": "done", "games": {g: [g_ok[g], n, q_ok[g], q_all[g]] for g, n in sorted(g_all.items())}, "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:
             print(f"{c['ev']:+6.1%}  {c['player'][:28]:28s} {c['label'][:34]:34s} fair {c['fair']:+5d}  Kalshi {c['slip']:+5d} "
-                  f"({c['slip_x']:.2f}x, Yes at {c['quote']:.3f})" + (f"  Novig {c['novig_x']:.2f}x" if c.get("novig_x") else "")
+                  f"({c['slip_x']:.2f}x, Yes at {c['quote']:.3f})"
                   + ("  ~" if c["rough"] else ""))
         print(f"{len(rows)} of {len(cands)} priced in {time.time() - t0:.0f}s")
 

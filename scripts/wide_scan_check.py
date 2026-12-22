@@ -87,6 +87,11 @@ ok(abs(bb[("ast", "pts", "over", "over")]["r"] - (14 * 0.33 + 150 * 0.2) / 164) 
 ok("5.5+ AST" in bb[("ast", "pts", "over", "over")]["why"] and "8 to 13 PTS" in bb[("ast", "pts", "over", "over")]["why"] and "5,000 games" in bb[("ast", "pts", "over", "over")]["why"],
    "... and the why names the block and its games")
 
+# 4c. a same-stat pair is in the correlations file once: found whichever of the two is asked first (12-22)
+_, rs_all, _ = wide.pair_rs()
+same = [k for k in rs_all if k[2] == k[3]]
+ok(same and all(rs_all[(b, a_, y, x)] == rs_all[(a_, b, x, y)] for a_, b, x, y in same), f"4c. a same-stat pair's r is found both ways round ({len(same) // 2} pairs)")
+
 # 5. the app's own pairs are left out: a Passer + scorer pair, the team's two top points lines, a pair the app priced
 import nba_builds  # noqa: E402
 nba_builds._FEED[os.path.join(os.path.dirname(os.path.abspath(nba_builds.__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")] = {("1", "2"): (0.12, 2.1)}
