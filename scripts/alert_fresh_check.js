@@ -42,6 +42,7 @@ for name, book, args in (("kalshi", "kalshi", ["--league", "nbaall"]), ("polymar
 
 // ---- 2. the server ----
 const now = Date.now(), starts = now + 5 * 3600e3, X = 3.05, R = 0.3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 // Sam's points leg read .60 on the pass and is .52 now (above fair, then under); Rob's the other way round
 const SAM = 'Stale Sam', ROB = 'Rising Rob', HI = 0.60, LO = 0.52;
 const id = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
@@ -57,7 +58,7 @@ async function server() {
   // a slip of each player on a board already, so the refresh watches their legs
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nba:0': { started: now - 700e3, finished: now - 600e3, total: 2, done: 2,
     rows: [row(SAM, HI, 'seed-sam', { at: now / 1000 - 900 }), row(ROB, LO, 'seed-rob', { at: now / 1000 - 900 })] } }));
-  fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify({ 'nba|stale sam|pts|20.5': { over: LO }, 'nba|rising rob|pts|20.5': { over: HI } }));
+  fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify({ [K('nba|stale sam|pts|20.5')]: { over: LO }, [K('nba|rising rob|pts|20.5')]: { over: HI } }));
   fs.writeFileSync(path.join(dir, 'rows.json'), JSON.stringify([row(SAM, HI, 'sam'), row(ROB, LO, 'rob')]));
   // the pass: its legs read ten minutes ago, its prices now (Novig's rows say so by fv_at, the others on each leg)
   fs.writeFileSync(path.join(dir, 'py.py'), `#!/usr/bin/env python3

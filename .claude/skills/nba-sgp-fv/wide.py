@@ -91,7 +91,7 @@ def num(x):
 
 
 def app_fairs(url, sport="nba", max_age_s=1200):
-    """{ "nba|player|stat|line": { "over": p, "under": p } } off the app's Live FVs ({ "cbb|o|<Novig outcome>": { "x": p } }
+    """{ "nba|player|stat|line|day": { "over": p, "under": p } } off the app's Live FVs ({ "cbb|o|<Novig outcome>": { "x": p } }
     for a game's line); {} where it can't be read."""
     if not url:
         return {}, "no --app"
@@ -239,6 +239,11 @@ def top_usd(m):
         return 0.0
 
 
+def day_of(ms):
+    """The day a game's props are keyed under on Live FVs (ET, legFair.js gameDay), or ""."""
+    return time.strftime("%Y-%m-%d", time.gmtime(float(ms) / 1000 - 5 * 3600)) if ms else ""
+
+
 def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
     """{ (event, team): { player: [leg, ...] } }: each player's a.lines lines a stat nearest even money, both sides."""
     rows = {}
@@ -255,7 +260,7 @@ def legs_of(markets, fairs, who, a, stats=STATS, sport="nba"):
             continue
         if "over" not in q["ids"] or "under" not in q["ids"]:
             continue
-        app = fairs.get(f"{sport}|{app_key(name)}|{q['stat']}|{num(q['line'])}") or {}
+        app = fairs.get(f"{sport}|{app_key(name)}|{q['stat']}|{num(q['line'])}|{day_of(q.get('starts'))}") or {}   # this game's, not his next one's on the same line
         if app.get("over") or app.get("under"):
             # (the app lists the side its slips are on; a side it doesn't list is one less the other)
             fo = app.get("over") or 1 - app["under"]

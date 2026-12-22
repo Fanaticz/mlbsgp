@@ -28,7 +28,7 @@ Novig's catalog is read once a league a run. The run stops pricing at --budget s
 Files (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir):
   leg_watch.json  {"at", "legs": {key: {"sport", "player", "stat", "line", "sides", "starts",
                                         "nv", "kalshi": {"id", "yes"}, "polymarket": {"id", "yes"}}}}
-                  key as legFair.js keys a leg: "nfl|isaiah likely|rec|4.5", or "nba|o|<Novig outcome id>"
+                  key as legFair.js keys a leg: "nfl|isaiah likely|rec|4.5|2026-12-24" (its game's day), or "nba|o|<Novig outcome id>"
   leg_fv.json     {"at", "legs": {key: {"over": p, "under": p} | {"x": p}}, "src": {key: "novig" | ...},
                    "read": {key: seconds},
                    "books": {key: {name: [top bid, top ask, bid, ask, size, share, dollars, walked]}}}

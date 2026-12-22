@@ -236,4 +236,17 @@ ok(F.legKey('nfl', { stat: 'cover', line: 2.5, nv: '0a1b2c3d-0000-4000-8000-0000
 ok(F.legKey('cbb', { stat: 'cover', line: 9.5, yes: true, id: 'KXNCAAMBSPREAD-X' }, {}, 0) === '', '... not a college line (its refresh reads only the pass\'s books)');
 ok(F.legKey('nba', { stat: 'dd', line: 0.5, yes: true, id: 'KXNBA2D-X' }, { player: 'Jalen Johnson' }, 0) === 'nba|jalen johnson|dd|0.5', 'a double-double is a prop like the rest (12-12)');
 
+// 12-22: a player's same line in two games on the boards at once is two legs
+{
+  const d1 = Date.UTC(2026, 11, 23, 1), d2 = d1 + 7 * 86400000, mk = (starts, p, at) => ({ key: 'g' + starts, player: 'Two Games', starts, at, j: p * 0.5, r: 0,
+    slip_x: 3, legs: [{ stat: 'pts', line: 20.5, side: 'over', p }, { stat: 'ast', line: 5.5, side: 'over', p: 0.5 }] });
+  const A = mk(d1, 0.40, 1000), B = mk(d2, 0.60, 2000), it = [A, B].map(row => ({ league: 'nba', sport: 'nba', row, book: 'novig' })), x = F.build(it);
+  ok(F.legKey('nba', A.legs[0], A, 0) === 'nba|two games|pts|20.5|2026-12-22' && F.legKey('nba', B.legs[0], B, 0) === 'nba|two games|pts|20.5|2026-12-29', 'the key ends with its game\'s day (ET)');
+  ok(F.reprice('nba', A, x).row === A, 'the later game\'s newer read does not price tonight\'s leg');
+  F.addReads(x, { 'nba|two games|pts|20.5|2026-12-22': { over: 0.45 } }, 3000);
+  ok(F.reprice('nba', A, x).moved.length === 1 && F.reprice('nba', B, x).row === B, 'the refresh\'s read of tonight\'s moves tonight\'s alone');
+  const w = F.watch(it);
+  ok(w['nba|two games|pts|20.5|2026-12-22'].starts === d1 && w['nba|two games|pts|20.5|2026-12-29'].starts === d2, 'each game\'s leg is asked for by itself, at its own start');
+}
+
 console.log(`leg_fair_check: ${n} checks · PASS`);

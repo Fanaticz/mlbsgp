@@ -5600,12 +5600,14 @@ function nvNflSig(b) {
   return keys.every(Boolean) ? 'nfl:' + keys.sort().join(',') : '';
 }
 // What a kept bet is known by against another: who, and each leg's stat, line and side. '' where the legs can't say.
+// One leg as a slip's sig has it: one name a stat, whatever the book calls it.
+const nvSigLeg = L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; };
 function nvBetSig(b) {
   const nfl = nvNflSig(b);
   if (nfl) return nfl;
   const legs = b && Array.isArray(b.legs) ? b.legs : [];
   if (!legs.length || !b.player || !legs.every(L => L && L.stat && (Number.isFinite(L.line) || L.stat === 'dd' || L.stat === 'double-double'))) return '';
-  return String(b.player).split(' + ').map(nvNorm).sort().join('+') + ':' + legs.map(L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; }).sort().join(',');
+  return String(b.player).split(' + ').map(nvNorm).sort().join('+') + ':' + legs.map(nvSigLeg).sort().join(',');
 }
 // A soccer slip, known the same way whoever wrote it (Max, 12-11, Pikkit's "ALA · Moneyline (3-Way) · Over 1.5 · Total ·
 // Under 4.5 · ALA Team Total Corners · Over 4.5 · LEV Team Total Corners" sat "not priced: no slip on the boards has
@@ -6808,7 +6810,7 @@ async function nvLedgerFill() {
         .filter(o => !byPrice.has(o.slip) || nvNearX(o.x, b));
       const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
       // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip)
-      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip), sr = slipRow.get(o.slip); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && nvGameLegOrder(sr, b.legs)) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
+      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip) || (Array.isArray(o.legs) ? o.legs : null), sr = slipRow.get(o.slip); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && nvGameLegOrder(sr, b.legs)) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
       const done = isDone(b);
       const pre = done && mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
       if (pre) {
@@ -6888,6 +6890,7 @@ const nvLedgerAuth = (req, res) => {
 // other slip by its board's own key. A slip is one a game day. NBA slips of one player's box-score stats get
 // their result off ESPN's box scores once the game is over (nvDbGrade), bet or not: that is every slip the
 // scanner ever showed, with the EV it showed and whether it won.
+SCAN_DB.legWords(L => (L && typeof L === 'object' ? nvSigLeg(L) : ''));   // (each reading's legs_p in the stored slip's leg order)
 function nvDbNote(league, row) {
   if (!SCAN_DB.on || !row || !Array.isArray(row.legs) || !row.legs.length) return;
   const p = nvRowP(row);

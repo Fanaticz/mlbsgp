@@ -23,6 +23,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 const prob = o => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
 const now = Date.now(), starts = now + 20 * 3600e3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const np = [prob(144), prob(-103)], nj = F.joint(0.87, np[0], np[1]);
 const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team: 'NYG', label: 'U4.5 REC · U50.5 YDS',
@@ -35,7 +36,7 @@ const cbbLegs = nv => [{ id: nv ? 'px-1' : U(3), nv: nv ? U(3) : undefined, stat
                        { id: nv ? 'px-2' : U(4), nv: nv ? U(4) : undefined, stat: 'tt', line: 58.5, side: 'under', p: cp[1], text: 'COPP TT u58.5' }];
 const cbbRow = nv => ({ key: nv ? 'px-1,px-2' : `${U(3)},${U(4)}`, type: 'row', player: 'COPP @ LIB', team: '', label: 'LIB TT u78.5 · COPP TT u58.5',
   r: 0.35, j: cj, fair_x: 1 / cj, slip_x: 2.77, ev: cj * 2.77 - 1, qk: 50, wager: 125, at: now / 1000 - 900, starts, legs: cbbLegs(nv) });
-const MOVE = { 'nfl|isaiah likely|rec|4.5': { over: 0.69, under: 0.30 }, ['cbb|o|' + U(3)]: { x: 0.60 } };
+const MOVE = { [K('nfl|isaiah likely|rec|4.5')]: { over: 0.69, under: 0.30 }, ['cbb|o|' + U(3)]: { x: 0.60 } };
 const ncbb = cbbRow(false), pcbb = cbbRow(true);
 const cnote = { id: 'cbb123def', stake: 100, x: 2.77, fair: 150, board: 'cbb', key: ncbb.key, player: ncbb.player, label: ncbb.label, starts, at: now - 900e3, row: ncbb };
 const pnote = { id: 'pxc123def', stake: 100, x: 2.77, fair: 150, board: 'pxcbb', key: pcbb.key, player: pcbb.player, label: pcbb.label, starts, at: now - 900e3, row: pcbb };
@@ -74,7 +75,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     const s = boot(dir); servers.push(s);
     await up(s);
     // (the page's same question inside a minute gets the same answer: asked once the refresh has run)
-    const ran = await until(() => fs.existsSync(path.join(dir, 'leg_fv.json')) && JSON.parse(fs.readFileSync(path.join(dir, 'leg_fv.json'), 'utf8')).legs['nfl|isaiah likely|rec|4.5'], 20);
+    const ran = await until(() => fs.existsSync(path.join(dir, 'leg_fv.json')) && JSON.parse(fs.readFileSync(path.join(dir, 'leg_fv.json'), 'utf8')).legs[K('nfl|isaiah likely|rec|4.5')], 20);
     ok(!!ran, 'the minute\'s refresh ran and moved the leg');
     await sleep(1500);
     let last = null;

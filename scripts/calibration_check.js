@@ -122,6 +122,18 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       ok(near(r.j.byEv.find(l => l.k === '+8% and up').roi, 3.5 / 2 - 1), 'the EV table at the reading\'s price');
       r = await call('/api/calibration?days=14&lg=nhl', { 'X-Paper-Key': READKEY });
       ok(r.s === 200 && r.j.n === 1 && r.j.lg === 'nhl' && r.j.all.hit === 0, 'one sport, with the read key');
+      // 12-22: a slip's legs listed the other way round on another board: that reading's legs_p kept in the slip's own order
+      process.env.DATABASE_URL = PG;
+      const SD = require(require('path').join(__dirname, '..', 'scanDb.js'));
+      SD.legWords(L => ({ points: 'pts', assists: 'ast' }[L.stat] || L.stat) + '|' + L.line + '|' + L.side);
+      const l1 = [{ stat: 'pts', line: 20.5, side: 'over' }, { stat: 'ast', line: 5.5, side: 'under' }], l2 = [{ stat: 'assists', line: 5.5, side: 'under' }, { stat: 'points', line: 20.5, side: 'over' }];
+      const N = (board, legs, legs_p) => ({ sig: 'order1', day: '2026-12-22', lg: 'nba', player: 'Flip Flo', legs, starts: Date.now() + 3600e3, at: Date.now(), board, book: board, p: 0.2, x: 4, r: 0.1, legs_p });
+      SD.scan(N('kalshi', l1, [0.4, 0.6])); await SD.flush();
+      SD.scan(N('novig', l2, [0.61, 0.41])); await SD.flush();
+      const rd = await SD.readings(['order1'], Date.now() - 60000, Date.now() + 60000), nv = rd.find(o => o.board === 'novig');
+      ok(rd.length === 2 && nv && near(nv.legs_p[0], 0.41) && near(nv.legs_p[1], 0.61) && nv.legs[0].stat === 'pts', 'two boards, the legs in either order: each chance beside its own leg (' + JSON.stringify(nv && nv.legs_p) + ')');
+      ok(SD.inOrder([0.1, 0.2], l1, ['x|1|over', 'ast|5.5|under']) === null, '... legs that do not match: none kept');
+      await SD.end();
       await pg.end();
     }
   } finally {

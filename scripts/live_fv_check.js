@@ -21,6 +21,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 const near = (a, b, e = 1e-9) => typeof a === 'number' && Math.abs(a - b) < e;
 
 const now = Date.now(), starts = now + 6 * 3600e3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
 const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U50.5 YDS',
@@ -31,7 +32,7 @@ const nov2 = { key: `${U(1)},${U(3)}`, type: 'row', player: 'Isaiah Likely', tea
   legs: [leg(U(1), 'rec', 4.5, 'under', 0.56, 'U4.5 REC'), leg(U(3), 'car', 2.5, 'under', 0.6, 'U2.5 CAR')] };
 const nov3 = { key: 'K-ANDREWS', type: 'row', player: 'Mark Andrews', team: 'BA', label: '4+ REC', r: 0.1, j: 0.3, fair: 200, slip_x: 3.5, ev: 0.05,
   qk: 40, wager: 100, at: now / 1000 - 200, starts, legs: [leg(U(4), 'rec', 3.5, 'over', 0.5, '4+ receptions')] };   // no game, the team's code another book's
-const KEY = 'nfl|isaiah likely|rec|4.5';
+const KEY = K('nfl|isaiah likely|rec|4.5');
 // the refresh: receptions read at 0.58 Under (0.42 Over); Novig 40 / 44 on the Over (size 800), Kalshi 41 / 43 (2,000), Polymarket 30 / 45 (wide)
 const MOVE = { [KEY]: { over: 0.42, under: 0.58 },
   __books__: { [KEY]: { novig: [0.40, 0.44, 0.395, 0.445, 800, 0.4], kalshi: [0.41, 0.43, 0.405, 0.435, 2000, 0.6], polymarket: [0.30, 0.45, 0.29, 0.46, 50, null] } } };
@@ -113,7 +114,7 @@ async function get(p, url, keys = true) {
        `... Kalshi's book turned to the Under's side: 57 / 59 (${k})`);
     ok(n && near(n[0], 0.56) && near(n[1], 0.60) && n[5] === 0.4, `... Novig's: 56 / 60, 40% of the weight (${n})`);
     ok(pm && pm[5] === null, '... Polymarket listed, not counted');
-    const y = legs.find(L => L.key === 'nfl|isaiah likely|yds|50.5');
+    const y = legs.find(L => L.key === K('nfl|isaiah likely|yds|50.5'));
     ok(y && !y.live && near(y.p, 0.52) && !Object.keys(y.books).length && !y.src.length, `4. a leg the refresh didn't price: the boards' fair, not live, no books (${y && y.p})`);
     ok(r.j.feeds && 'novig' in r.j.feeds && 'kalshi' in r.j.feeds && r.j.refresh && r.j.refresh.on, '... the feeds and the refresh beside it');
     r = await get(srv, '/api/nba/live-fv?sport=nba');

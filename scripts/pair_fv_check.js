@@ -37,7 +37,7 @@ const other = row({ key: 'd', player: 'Travis Kelce', team: 'KC', game: 'LV @ KC
 const tri = row({ key: 'e', player: 'Travis Kelce', team: 'KC', game: 'LV @ KC', label: 'three', j: 0.1, rs: [0.3, 0.2, 0.1] },
   [leg(U(6), 'rec', 5.5, 'over', 0.45, '6+ REC'), leg(U(8), 'td', 0.5, 'over', 0.35, 'TD'), leg(U(9), 'car', 0.5, 'over', 0.3, 'CAR')]);
 const ROWS = [nov, nov2, andrews, other, tri];
-const K = (who, st, ln) => `nfl|${who}|${st}|${ln}`;
+const K = (who, st, ln) => `nfl|${who}|${st}|${ln}|${require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(starts)}`;
 const REC = K('isaiah likely', 'rec', 4.5), YDS = K('isaiah likely', 'yds', 50.5), CAR = K('isaiah likely', 'car', 2.5);
 const MOVE = { [REC]: { over: 0.42, under: 0.58 } };
 

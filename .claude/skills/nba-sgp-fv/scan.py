@@ -384,7 +384,7 @@ def nhl_nested(x, lx, y, ly):
 
 # Novig's spelling -> the data's (ESPN's), where no rule finds it.
 NHL_ALIAS = {"nicholaspaul": "nickpaul", "timstuetzle": "timstutzle", "yurovdanila": "danilayurov",
-             "yegorchinakhov": "egorchinakhov"}
+             "yegorchinakhov": "egorchinakhov", "nicholasrobertson": "nickrobertson", "maximvshabanov": "maximshabanov"}
 
 
 def nhl_ladder(markets, name):
@@ -416,7 +416,7 @@ def nhl_find(d):
 
     def find(name):
         key = novig.norm(name)
-        hits = by.get(NHL_ALIAS.get(key, key))
+        hits = by.get(NHL_ALIAS.get(key, key)) or by.get(key)
         if not hits:
             w = name.split()
             first = novig.norm(w[0])

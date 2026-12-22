@@ -29,6 +29,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 const prob = o => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
 const now = Date.now(), starts = now + 20 * 3600e3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const kp = [prob(-107), prob(-126)], np = [prob(144), prob(-103)];
 const kj = F.joint(0.87, kp[0], kp[1]), nj = F.joint(0.87, np[0], np[1]);
@@ -50,7 +51,7 @@ const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team
 const wide = Object.assign({}, nov, { key: `${U(3)},${U(2)}`, legs: [{ id: U(3), stat: 'rec', line: 7.5, side: 'over', p: 0.2, fair: 400, text: 'O7.5 REC' }, nov.legs[1]] });
 const gone = Object.assign({}, nov, { key: `${U(4)},${U(2)}`, starts: now - 60e3, player: 'Zay Flowers',
   legs: [{ id: U(4), stat: 'rec', line: 5.5, side: 'over', p: 0.5, fair: 100, text: 'O5.5 REC' }, { id: U(6), stat: 'yds', line: 60.5, side: 'over', p: 0.5, fair: 100, text: 'O60.5 YDS' }] });
-const MOVE = { 'nfl|isaiah likely|rec|4.5': { over: 0.69, under: 0.30 }, [`nfl|o|${U(5)}`]: { x: 0.40 }, 'nfl|nobody|rec|1.5': { over: 0.5 } };
+const MOVE = { [K('nfl|isaiah likely|rec|4.5')]: { over: 0.69, under: 0.30 }, [`nfl|o|${U(5)}`]: { x: 0.40 }, [K('nfl|nobody|rec|1.5')]: { over: 0.5 } };
 
 function boot(dir, boards, extra) {
   fs.chmodSync(STUB, 0o755);
@@ -95,16 +96,16 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     const run = await until(() => notes(dir).find(x => x.script === 'leg_refresh.py' && x.watch), 15);
     ok(!!run, `the server runs leg_refresh.py --once (${run ? ((Date.now() - t0) / 1000).toFixed(1) + ' s after boot' : 'never'})`);
     const w = (run && run.watch) || {};
-    const rec = w['nfl|isaiah likely|rec|4.5'];
+    const rec = w[K('nfl|isaiah likely|rec|4.5')];
     ok(rec && rec.sport === 'nfl' && rec.player === 'Isaiah Likely' && rec.stat === 'rec' && rec.line === 4.5 && rec.sides.join() === 'under' && rec.starts === starts,
       'the watch has a prop once, with its sport, player, stat, line, side and start: ' + JSON.stringify(rec));
     const gl = w[`nfl|o|${U(5)}`];
     ok(gl && gl.nv === U(5) && gl.kalshi && gl.kalshi.id === 'KXNFLSPREAD-26DEC06NYGIND-IND3' && gl.kalshi.yes === false && gl.sides.join() === 'x',
       'a game line by Novig\'s outcome, with Kalshi\'s ticker and its No side: ' + JSON.stringify(gl));
-    ok(w['nfl|isaiah likely|rec|3.5'] && w['nfl|isaiah likely|rec|3.5'].sides.sort().join() === 'over,under', 'a Kalshi Yes leg is watched on both sides (its No is kept too)');
-    ok(w['nfl|isaiah likely|yds|49.5'] && w['nfl|isaiah likely|yds|50.5'] && Object.keys(w).length === 5, `every distinct leg (${Object.keys(w).length})`);
-    ok(!w['nfl|isaiah likely|rec|7.5'] && !w['nfl|zay flowers|rec|5.5'], 'not a wide board\'s leg, nor one whose game has started');
-    ok(JSON.parse(fs.readFileSync(path.join(dir, 'leg_watch.json'), 'utf8')).legs['nfl|isaiah likely|rec|4.5'], 'leg_watch.json is beside the boards (the feeds\' directory)');
+    ok(w[K('nfl|isaiah likely|rec|3.5')] && w[K('nfl|isaiah likely|rec|3.5')].sides.sort().join() === 'over,under', 'a Kalshi Yes leg is watched on both sides (its No is kept too)');
+    ok(w[K('nfl|isaiah likely|yds|49.5')] && w[K('nfl|isaiah likely|yds|50.5')] && Object.keys(w).length === 5, `every distinct leg (${Object.keys(w).length})`);
+    ok(!w[K('nfl|isaiah likely|rec|7.5')] && !w[K('nfl|zay flowers|rec|5.5')], 'not a wide board\'s leg, nor one whose game has started');
+    ok(JSON.parse(fs.readFileSync(path.join(dir, 'leg_watch.json'), 'utf8')).legs[K('nfl|isaiah likely|rec|4.5')], 'leg_watch.json is beside the boards (the feeds\' directory)');
 
     // 3. served at the new fair values within a cycle
     const best = await until(async () => {

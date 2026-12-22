@@ -71,7 +71,7 @@ function numbers() {
   const row = { key: 'tri', player: 'Made Up', legs, rs, j: 0.14, slip_x: 8, at: 1000, starts: Date.now() + 3600e3 };
   const items = [{ league: 'kalshinfltri', sport: 'nfl', row, wide: false }];
   const idx = F.build(items);
-  F.addReads(idx, { 'nfl|made up|rec|4.5': { over: 0.5512 } }, 2000);
+  F.addReads(idx, { ['nfl|made up|rec|4.5|' + F.gameDay(row.starts)]: { over: 0.5512 } }, 2000);
   const t0 = Date.now(), want = F.triWanted(items, idx), took = Date.now() - t0;
   ok(want.length === 2 && want.every(w => typeof w[0] === 'string' && w[1].length === 3 && w[2].length === 3) && took < 50, `a three-leg slip whose leg moved: its two joints (old legs, new legs) are listed, not worked out (${want.length}, ${took} ms)`);
   for (const [k, ps, r3] of want) F.triPut(k, F.triSafe(ps, r3));   // (what legFairWorker.js sends back)

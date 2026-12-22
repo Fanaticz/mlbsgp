@@ -46,6 +46,7 @@ const TR = require(path.join(ROOT, 'legTrail.js')), LF = require(path.join(ROOT,
 }
 
 const now = Date.now(), nowS = now / 1000, starts = now + 6 * 3600e3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
 const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U50.5 YDS',
@@ -54,7 +55,7 @@ const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team
 const nov2 = { key: `${U(1)},${U(3)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · U2.5 CAR',
   r: 0.2, j: 0.3, fair: 230, slip_x: 3.6, ev: 0.08, qk: 60, wager: 150, at: nowS - 300, starts,
   legs: [leg(U(1), 'rec', 4.5, 'under', 0.56, 'U4.5 REC'), leg(U(3), 'car', 2.5, 'under', 0.6, 'U2.5 CAR')] };
-const REC = 'nfl|isaiah likely|rec|4.5', YDS = 'nfl|isaiah likely|yds|50.5';
+const REC = K('nfl|isaiah likely|rec|4.5'), YDS = K('nfl|isaiah likely|yds|50.5');
 // the refresh: receptions read at 0.58 Under. The trail: 0.50 an hour ago, 0.54 thirty minutes ago; yards 0.52 all along.
 const MOVE = { [REC]: { over: 0.42, under: 0.58 } };
 const TRAIL = { v: 1, step: TR.STEP, ticks: [Math.round(nowS - 3600), Math.round(nowS - 1800), Math.round(nowS - 10)],

@@ -164,8 +164,10 @@ const all = [];   // every answer's text, to look for a session ID in
 
     // ---- the database: every bet under its account ----
     if (pg) {
-      const q = await until(async () => { const x = await pg.query('SELECT acct, id FROM bets'); return x.rows.some(o => o.acct === amy) && x.rows.some(o => o.acct === ben) && x.rows; }, 15000);
-      ok(q && q.some(o => o.acct === 'owner' && o.id === 'ks:KXMVE-owner-H1') && q.some(o => o.acct === amy && o.id === 'ks:KXMVE-' + amy + '-H1'), 'the database keeps each bet under its account');
+      // (the owner's settled combo is folded into their note of it, so it is kept under either id: 12-22, the check went by when the copy was made)
+      const ownH1 = o => o.acct === 'owner' && ['ks:KXMVE-owner-H1', 'n:kalsettled'].includes(o.id) && o.combo && o.res === 'won';
+      const q = await until(async () => { const x = await pg.query('SELECT acct, id, res, data::text LIKE '%KXMVE-owner-H1%' AS combo FROM bets'); return x.rows.some(o => o.acct === amy) && x.rows.some(o => o.acct === ben) && x.rows.some(ownH1) && x.rows; }, 15000);
+      ok(q && q.some(ownH1) && q.some(o => o.acct === amy && o.id === 'ks:KXMVE-' + amy + '-H1'), 'the database keeps each bet under its account');
       ok(q && q.some(o => o.acct === ben && o.id === 'n:bennote01') && q.some(o => o.acct === ben && o.id.startsWith('kb:KXMVE-' + ben)) && !q.some(o => o.acct !== ben && (o.id === 'n:bennote01' || o.id.includes(ben))), '... ben\'s note and buy under ben, and only there');
     } else console.log('skip the database part (no BETBOOKS_PG)');
 

@@ -44,7 +44,7 @@ who = {novig.norm("Al Passer"): ("1", "AAA"), novig.norm("Bo Scorer"): ("2", "AA
        novig.norm("Di Other"): ("4", "BBB")}
 rs = {("1", "2", "ast", "pts"): (0.12, 14, 0.33)}
 prior = {"ast+reb": -0.007}
-fairs = {"nba|al passer|ast|7.5": {"over": 0.55, "under": 0.45}, "nba|bo scorer|reb|4.5": {"over": 0.4, "under": 0.6}}
+fairs = {"nba|al passer|ast|7.5|1969-12-31": {"over": 0.55, "under": 0.45}, "nba|bo scorer|reb|4.5|1969-12-31": {"over": 0.4, "under": 0.6}}
 a = argparse.Namespace(lines=1, leg_lo=0.25, leg_hi=0.75, max_spread=0.05, min_size=100, min_pred=-100.0, own_books=True)
 rows = wide.legs_of(markets, fairs, who, a)
 team = rows[("E1", "AAA")]

@@ -209,6 +209,37 @@ def put(p: dict, row: list) -> str:
     return "new"
 
 
+def merge_twins(logs: dict) -> list[str]:
+    """Two skaters on file under one MoneyPuck id are one man spelled two ways ("Nicholas" and "Nick Robertson", "Max"
+    and "Maxim Shabanov", "Olli Mtt" and "Olli Maatta": found 12-22, last season's games under one name and this
+    season's under the other, so neither had his whole history). One log is kept, the one ESPN knows him by (else the
+    newer), with every game of both; the other name is an alias. Returns a line each."""
+    by, said = {}, []
+    for k, p in logs["players"].items():
+        if p.get("mp_id"):
+            by.setdefault(str(p["mp_id"]), []).append(k)
+    for keys in by.values():
+        if len(keys) < 2:
+            continue
+        P = logs["players"]
+        keys = sorted(keys, key=lambda k: (P[k].get("espn_id") is not None, max([g[D] for g in P[k]["games"]] or [0])))
+        keep = P[keys[-1]]
+        for k in keys[:-1]:
+            old = P.pop(k)
+            for g in old["games"]:
+                put(keep, g)
+            ids = {i for i in [old.get("espn_id")] + (old.get("espn_other_ids") or []) if i} - {keep.get("espn_id")}
+            if ids:
+                keep["espn_other_ids"] = sorted(ids | set(keep.get("espn_other_ids") or []))
+            for a, v in list(logs["aliases"].items()):   # (a spelling that led to the old name leads to the kept one)
+                if a.endswith("|" + old["grp"]) and v == k.split("|")[0]:
+                    logs["aliases"][a] = keys[-1].split("|")[0]
+            logs["aliases"][k] = keys[-1].split("|")[0]
+            said.append(f"{old['name']} ({len(old['games'])} games) = {keep['name']}, {len(keep['games'])} games in all")
+        keep["games"].sort(key=lambda g: g[D])
+    return said
+
+
 # --- MoneyPuck -----------------------------------------------------------------
 
 def moneypuck(logs: dict, seasons: list[int]) -> None:
@@ -1486,6 +1517,11 @@ def main() -> None:
                          ("changed team", "moved"), ("UNMATCHED, added as new", "unmatched"), ("failed", "failed")):
             for line in rep[k]:
                 print(f"  {label}: {line}", file=sys.stderr)
+    twins = merge_twins(logs)
+    for line in twins:
+        print(f"  one skater under two names: {line}", file=sys.stderr)
+    if twins:
+        save_logs(logs)
     out = build(logs)
     write_json(OUT, out, separators=(",", ":"))
     lines = build_lines(logs)

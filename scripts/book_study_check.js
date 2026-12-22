@@ -22,14 +22,15 @@ let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
 const now = Date.now(), starts = now + 30 * 60e3;   // (inside the hour: the short step)
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
 const row = (key, player, st) => ({ key, type: 'row', player, team: 'BAL', game: 'BAL @ PIT', label: 'x', r: 0.8, j: 0.4, fair: 150, slip_x: 2.9, ev: 0.12, qk: 100, wager: 250,
   at: now / 1000 - 60, starts: st, legs: [leg(key.split(',')[0], 'rec', 4.5, 'over', 0.45, '5+ REC'), leg(key.split(',')[1], 'yds', 50.5, 'over', 0.5, '51+ YDS')] });
 const under = r => { r.legs[0].side = 'under'; r.legs[0].p = 0.55; return r; };
 const rows = [row(`${U(1)},${U(2)}`, 'Isaiah Likely', starts), row(`${U(3)},${U(4)}`, 'Far Away', now + 30 * 3600e3), under(row(`${U(5)},${U(6)}`, 'Under Guy', starts))];
-const UREC = 'nfl|under guy|rec|4.5';
-const REC = 'nfl|isaiah likely|rec|4.5', YDS = 'nfl|isaiah likely|yds|50.5', FAR = 'nfl|far away|rec|4.5', FARY = 'nfl|far away|yds|50.5';
+const UREC = K('nfl|under guy|rec|4.5');
+const REC = K('nfl|isaiah likely|rec|4.5'), YDS = K('nfl|isaiah likely|yds|50.5'), FAR = K('nfl|far away|rec|4.5', now + 30 * 3600e3), FARY = K('nfl|far away|yds|50.5', now + 30 * 3600e3);
 const fv = study => ({ legs: { [REC]: { over: 0.4404, under: 0.5596 }, [YDS]: { over: 0.5, under: 0.5 }, [FAR]: { over: 0.4, under: 0.6 }, [FARY]: { over: 0.5, under: 0.5 }, [UREC]: { over: 0.44, under: 0.56 } },
   src: { [UREC]: 'kalshi+novig', [REC]: 'novig', [YDS]: 'novig', [FAR]: 'novig', [FARY]: 'novig' }, books: { [UREC]: { novig: [0.43, 0.45, 0.43, 0.45, 500, 0.4, 300, true], kalshi: [0.43, 0.45, 0.43, 0.45, 900, 0.6, 700, true] } }, study });
 const S1 = { [REC]: [0.4592, 0.4547, 0.4478, 0.4404], [FAR]: [0.41, 0.405, 0.402, 0.4] };
@@ -94,7 +95,7 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
   await admin.query(`CREATE DATABASE ${name}`);
   const u = new URL(process.env.BOOK_PG); u.pathname = '/' + name;
   const db = new Pool({ connectionString: u.toString() });
-  const of = async (k, sd) => { try { return (await db.query('SELECT * FROM book_study WHERE key = $1 AND side = $2 ORDER BY id', [k, sd])).rows; } catch (_) { return []; } };
+  const of = async (k, sd) => { try { return (await db.query('SELECT * FROM book_study WHERE key = $1 AND side = $2 ORDER BY id', [k.replace(/\|\d{4}-\d\d-\d\d$/, ''), sd])).rows; } catch (_) { return []; } };
   const nr = (a, b, e) => Math.abs(Number(a) - b) < (e || 1e-4);
   A = await boot(u.toString());
   try {
@@ -105,7 +106,7 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
        && Math.abs(new Date(r.starts).getTime() - starts) < 2000 && r.age >= 100 && r.age < 400, `the live fair, the books' average and each book's, the exchange, the read's age (${JSON.stringify(r)})`);
     r = (await of(UREC, 'under')).pop() || {};
     ok(nr(r.fair, 0.56) && r.bk > 0.5 && r.bk < 0.58 && r.nb === 1 && r.ex === 'kalshi+novig' && nr(r.liq, 1000, 1), `an Under at the Under's fair and the books' Under, both exchanges and their $1,000 (${JSON.stringify(r)})`);
-    ok(!(await of(YDS, 'over')).length && !(await of('nfl|under guy|yds|50.5', 'over')).length, 'no book on the leg, or the books on another line alone: no row');
+    ok(!(await of(YDS, 'over')).length && !(await of(K('nfl|under guy|yds|50.5'), 'over')).length, 'no book on the leg, or the books on another line alone: no row');
     ok(!(await of(FAR, 'over')).length, 'a leg starting more than a day off: no row');
     ok(/\[book-study\] \d+ legs kept this run/.test(A.srv.out), 'the log says it');
     // 3. the same again

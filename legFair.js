@@ -61,7 +61,7 @@ function legPlayer(L, row, i) {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const outcome = L => (typeof L.nv === 'string' && UUID.test(L.nv) ? L.nv : typeof L.id === 'string' && UUID.test(L.id) ? L.id : '');
 
-// A leg's key ('' where it isn't kept), and the side it is kept under. A player's prop: sport|player|stat|line, its
+// A leg's key ('' where it isn't kept), and the side it is kept under. A player's prop: sport|player|stat|line|day, its
 // side over or under. A game line, every sport (Max, 12-5: "And cbb. And cfb. Stop saying just one sport"):
 // sport|o|Novig's outcome id, which is one side of one line, kept as side "x".
 // A game line Novig doesn't list (the NFL's quarters, first touchdown team and first-half team total; the NBA's first
@@ -81,6 +81,14 @@ function exMarket(L) {
   if (ex.polymarket && typeof ex.polymarket.id === 'string' && ex.polymarket.id) return `p:${ex.polymarket.id}:${exYN(ex.polymarket.yes)}`;
   return '';
 }
+// A prop's key ends with its game's day (ET; no game starts between midnight and 5 AM): sport|player|stat|line|2026-12-24.
+// Without it a player's same line in two games on the boards at once (tomorrow's NBA props beside tonight's, next
+// week's NFL beside this week's) was one key, so one game's read priced the other's leg (found 12-22: 16 NBA keys on two
+// games at that moment). A game line's key is its own market already. A row with no start: no day, as before.
+function gameDay(starts) {
+  const st = Number(starts) || 0;
+  return st > 0 ? new Date(st - 5 * 3600000).toISOString().slice(0, 10) : '';
+}
 function legKey(sport, L, row, i) {
   const st = String(L.stat || ''), ln = Number(L.line);
   if (!sport || L.line == null || !Number.isFinite(ln)) return '';
@@ -92,7 +100,9 @@ function legKey(sport, L, row, i) {
     return m ? `${sport}|o|${m}` : '';
   }
   const who = legPlayer(L, row, i);
-  return who ? `${sport}|${norm(who)}|${st}|${ln}` : '';
+  if (!who) return '';
+  const day = gameDay(row && row.starts);
+  return `${sport}|${norm(who)}|${st}|${ln}` + (day ? '|' + day : '');
 }
 const keySide = (k, L) => (k.includes('|o|') ? 'x' : side(L));
 
@@ -415,7 +425,7 @@ function pairR(items, sport, a, b) {
   const [ka, sa] = String(a).split('#'), [kb, sb] = String(b).split('#');
   if (!ka || !kb || ka === kb) return null;
   const prop = k => !k.includes('|o|');
-  const stem = k => k.split('|').slice(0, 3).join('|');   // sport|player|stat
+  const stem = k => { const p = k.split('|'); return p.slice(0, 3).join('|') + '|' + (p[4] || ''); };   // sport|player|stat, and the game's day
   const lineOf = k => Number(k.split('|')[3]);
   const sgn = (x, y) => (x === y ? 1 : -1);
   let best = null;
@@ -453,4 +463,4 @@ function pairR(items, sport, a, b) {
   return { r: best.r, from: ['slip', 'flipped', 'other line'][best.tier], label: best.label, board: best.board };
 }
 
-module.exports = { legAt, pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };
+module.exports = { legAt, gameDay, pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };

@@ -19,12 +19,13 @@ let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
 const now = Date.now(), starts = now + 30 * 60e3;   // (inside the hour: the short step)
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
 const row = (key, player, st) => ({ key, type: 'row', player, team: 'BAL', game: 'BAL @ PIT', label: 'x', r: 0.8, j: 0.4, fair: 150, slip_x: 2.9, ev: 0.12, qk: 100, wager: 250,
   at: now / 1000 - 60, starts: st, legs: [leg(key.split(',')[0], 'rec', 4.5, 'over', 0.45, '5+ REC'), leg(key.split(',')[1], 'yds', 50.5, 'over', 0.5, '51+ YDS')] });
 const rows = [row(`${U(1)},${U(2)}`, 'Isaiah Likely', starts), row(`${U(3)},${U(4)}`, 'Far Away', now + 30 * 3600e3)];
-const REC = 'nfl|isaiah likely|rec|4.5', YDS = 'nfl|isaiah likely|yds|50.5', FAR = 'nfl|far away|rec|4.5', FARY = 'nfl|far away|yds|50.5';
+const REC = K('nfl|isaiah likely|rec|4.5'), YDS = K('nfl|isaiah likely|yds|50.5'), FAR = K('nfl|far away|rec|4.5', now + 30 * 3600e3), FARY = K('nfl|far away|yds|50.5', now + 30 * 3600e3);
 const fv = study => ({ legs: { [REC]: { over: 0.4404, under: 0.5596 }, [YDS]: { over: 0.5, under: 0.5 }, [FAR]: { over: 0.4, under: 0.6 }, [FARY]: { over: 0.5, under: 0.5 } },
   src: { [REC]: 'novig', [YDS]: 'novig', [FAR]: 'novig', [FARY]: 'novig' }, books: {}, study });
 const S1 = { [REC]: [0.4592, 0.4547, 0.4478, 0.4404, 0.4581], [FAR]: [0.41, 0.405, 0.402, 0.4, 0.409] };
@@ -82,12 +83,12 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
   await admin.query(`CREATE DATABASE ${name}`);
   const u = new URL(process.env.DEPTH_PG); u.pathname = '/' + name;
   const db = new Pool({ connectionString: u.toString() });
-  const count = async k => { try { return (await db.query('SELECT count(*)::int AS n FROM depth_study WHERE key = $1', [k])).rows[0].n; } catch (_) { return -1; } };
+  const count = async k => { try { return (await db.query('SELECT count(*)::int AS n FROM depth_study WHERE key = $1', [k.replace(/\|\d{4}-\d\d-\d\d$/, '')])).rows[0].n; } catch (_) { return -1; } };
   A = await boot(u.toString());
   try {
     // 2. one row
     ok(await until(async () => (await count(REC)) === 1, 30), 'a leg with a study is kept once');
-    const r = (await db.query('SELECT * FROM depth_study WHERE key = $1', [REC])).rows[0] || {};
+    const r = (await db.query('SELECT * FROM depth_study WHERE key = $1', [REC.replace(/\|\d{4}-\d\d-\d\d$/, '')])).rows[0] || {};
     ok(nr(r.f0, 0.4592) && nr(r.f250, 0.4547) && nr(r.f500, 0.4478) && nr(r.f1000, 0.4404) && nr(r.near, 0.4581) && nr(r.fair, 0.4404) && r.sport === 'nfl'
        && Math.abs(new Date(r.starts).getTime() - starts) < 2000, `its five fairs, the app's own, its sport and start (${JSON.stringify(r)})`);
     ok((await count(YDS)) === 0, 'a leg with no study (a counted book without its walks): no row');

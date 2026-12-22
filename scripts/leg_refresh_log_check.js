@@ -22,12 +22,13 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 const near = (a, b, e = 1e-9) => typeof a === 'number' && Math.abs(a - b) < e;
 
 const now = Date.now(), starts = now + 6 * 3600e3;
+const K = (k, st = starts) => k + '|' + require(require('path').join(__dirname, '..', 'legFair.js')).gameDay(st);   // a prop's key has its game's day (12-22)
 const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const leg = (id, stat, line, side, p, text) => ({ id, stat, line, side, p, fair: 0, text });
 const row = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team: 'BAL', game: 'BAL @ PIT', label: 'U4.5 REC · 51+ YDS',
   r: 0.8, j: 0.4, fair: 150, slip_x: 2.9, ev: 0.12, qk: 100, wager: 250, at: now / 1000 - 60, starts,
   legs: [leg(U(1), 'rec', 4.5, 'under', 0.55, 'U4.5 REC'), leg(U(2), 'yds', 50.5, 'over', 0.5, '51+ YDS')] };
-const REC = 'nfl|isaiah likely|rec|4.5', YDS = 'nfl|isaiah likely|yds|50.5';
+const REC = K('nfl|isaiah likely|rec|4.5'), YDS = K('nfl|isaiah likely|yds|50.5');
 // Novig off its catalog on receptions (walked false) beside Kalshi's feed book (true); yards on Novig's walked book
 const books = top => ({
   [REC]: { novig: [0.40, 0.44, 0.40, 0.44, 800, 0.4, 350, !top], kalshi: [0.41, 0.43, 0.405, 0.435, 2000, 0.6, 900, true] },

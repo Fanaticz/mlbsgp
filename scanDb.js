@@ -116,6 +116,21 @@ function init() {
 
 // ---- scans ----
 const SLIP_ID = new Map();   // sig|day -> the slip's id
+// sig|day -> the slip's legs as they are stored (the first board's order), each as text. A player's slip is one slip on every
+// book, and two boards can list its legs the other way round: each reading's legs_p is put in the stored order
+// (12-22; it was kept in the reading's own, so the model check could set one leg's chance beside the other's result).
+const SLIP_LEGS = new Map();
+let legText = L => (L && typeof L === 'object' ? [L.stat, L.line == null ? '' : Number(L.line), L.side].join('|') : '');
+const legWords = f => { legText = f; };   // (server.js: a leg as a slip's own sig has it, one stat name whatever the book's)
+const legsText = legs => (Array.isArray(legs) ? legs.map(legText) : []);
+// p: one number a leg of `legs`; the same in the order of `want` (legsText of the stored legs), or null where they do not match.
+function inOrder(p, legs, want) {
+  if (!Array.isArray(p) || !Array.isArray(want) || !Array.isArray(legs) || p.length !== legs.length || want.length !== legs.length) return null;
+  const mine = legsText(legs), used = new Set(), out = [];
+  if (mine.every((t, i) => t === want[i])) return p;
+  for (const w of want) { const i = mine.findIndex((t, x) => t === w && !used.has(x)); if (i < 0) return null; used.add(i); out.push(p[i]); }
+  return out;
+}
 const LAST = new Map();      // sig|day|board -> the last reading kept, as text: the same again is not kept
 let QUEUE = [], FLUSHING = false;
 // n: { sig, day, lg, player, team, label, kind, legs, starts (ms), row, at (ms), board, book, p, x, r, novig_x, kalshi_x }
@@ -139,11 +154,11 @@ async function flush() {
         SELECT s.sig, s.day, s.lg, s.player, s.team, s.label, s.kind, s.legs, to_timestamp(NULLIF(s.starts, 0) / 1000.0), s.row
           FROM jsonb_to_recordset($1::jsonb) AS s(sig text, day text, lg text, player text, team text, label text, kind text, legs jsonb, starts double precision, row jsonb)
         ON CONFLICT (sig, day) DO UPDATE SET starts = COALESCE(EXCLUDED.starts, slips.starts), row = COALESCE(EXCLUDED.row, slips.row)
-        RETURNING id, sig, day`, [JSON.stringify([...fresh.values()])]);
-      if (SLIP_ID.size > 200000) SLIP_ID.clear();
-      for (const s of r.rows) SLIP_ID.set(s.sig + '|' + s.day, s.id);
+        RETURNING id, sig, day, legs`, [JSON.stringify([...fresh.values()])]);
+      if (SLIP_ID.size > 200000) { SLIP_ID.clear(); SLIP_LEGS.clear(); }
+      for (const s of r.rows) { SLIP_ID.set(s.sig + '|' + s.day, s.id); SLIP_LEGS.set(s.sig + '|' + s.day, legsText(s.legs)); }
     }
-    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null, legs_p: Array.isArray(n.legs_p) ? n.legs_p : null })).filter(c => c.slip);
+    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null, legs_p: inOrder(n.legs_p, n.legs, SLIP_LEGS.get(n.sig + '|' + n.day)) })).filter(c => c.slip);
     if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x, legs_p)
       SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x, CASE WHEN jsonb_typeof(c.legs_p) = 'array' THEN ARRAY(SELECT (jsonb_array_elements_text(c.legs_p))::real) END
         FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real, legs_p jsonb)
@@ -169,6 +184,9 @@ function depthStudy(rows) {
   }
   return n;
 }
+// A prop's key without its game's day (legFair.js gameDay): the studies' tables have the start itself, and their rows
+// from before 12-22 have no day.
+const noDay = n => Object.assign({}, n, { key: String(n.key).replace(/\|\d{4}-\d\d-\d\d$/, '') });
 async function flushDepthStudy() {
   if (!on || DFLUSHING || !DQUEUE.length || !(await init())) return;
   DFLUSHING = true;
@@ -177,7 +195,7 @@ async function flushDepthStudy() {
     await pool.query(`INSERT INTO depth_study (at, sport, key, starts, fair, f0, f250, f500, f1000, near)
       SELECT to_timestamp(q.at), q.sport, q.key, to_timestamp(q.starts), q.fair, q.f0, q.f250, q.f500, q.f1000, q.near
         FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, sport text, key text, starts double precision, fair real,
-                                                f0 real, f250 real, f500 real, f1000 real, near real)`, [JSON.stringify(batch)]);
+                                                f0 real, f250 real, f500 real, f1000 real, near real)`, [JSON.stringify(batch.map(noDay))]);
   } catch (e) { say('depth study not kept (' + batch.length + ')', e); }
   DFLUSHING = false;
 }
@@ -229,7 +247,7 @@ async function flushBookStudy() {
     await pool.query(`INSERT INTO book_study (at, sport, key, side, starts, fair, ex, liq, bk, nb, age, books)
       SELECT to_timestamp(q.at), q.sport, q.key, q.side, to_timestamp(q.starts), q.fair, q.ex, q.liq, q.bk, q.nb, q.age, q.books
         FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, sport text, key text, side text, starts double precision, fair real,
-                                                ex text, liq real, bk real, nb int, age real, books jsonb)`, [JSON.stringify(batch)]);
+                                                ex text, liq real, bk real, nb int, age real, books jsonb)`, [JSON.stringify(batch.map(noDay))]);
   } catch (e) { say('book study not kept (' + batch.length + ')', e); }
   BFLUSHING = false;
 }
@@ -369,10 +387,10 @@ async function grade(list) {   // [{ id, res, note, got }]
 async function readings(sigs, from, to) {
   if (!sigs.length || !(await init())) return [];
   try {
-    const r = await pool.query(`SELECT s.sig, c.slip, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r, c.legs_p
+    const r = await pool.query(`SELECT s.sig, s.legs, c.slip, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r, c.legs_p
       FROM slips s JOIN scans c ON c.slip = s.id
       WHERE s.sig = ANY($1) AND c.at >= to_timestamp($2 / 1000.0) AND c.at <= to_timestamp($3 / 1000.0) ORDER BY c.at`, [sigs, from, to]);
-    return r.rows.map(o => ({ sig: o.sig, slip: Number(o.slip), at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r, legs_p: o.legs_p || null }));
+    return r.rows.map(o => ({ sig: o.sig, legs: o.legs || null, slip: Number(o.slip), at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r, legs_p: o.legs_p || null }));
   } catch (e) { say('readings not read', e); return []; }
 }
 // The same, of some slips by their ids (a bet matched to a slip by its legs: server.js nvLedgerFill).
@@ -635,4 +653,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-22 session (one line in two games, a slip's leg order, NHL skaters under two names)
+
+The three smaller bugs left from the 12-22 hunt. Asked whether to fix them next, Max, 12-22: "Yes".
+
+- **The same line in two games is two legs** (`legFair.js legKey`, `gameDay`). A prop's key was sport, player, stat, line,
+  so a player's Over 20.5 tonight and his Over 20.5 in his next game shared one read, and the newer priced both (16 of
+  309 NBA keys on the live app at that moment). The key now ends with the game's day, ET: "nba|name|pts|20.5|2026-12-24".
+  Every reader takes it from there: the index, `leg_watch.json`, the leg refresh, Live FVs, the trend. The wide scan
+  (`wide.day_of`) and the promo finder (`promo.own_nfl`) ask by the day too, and Live FVs' Pick 2 keeps two games' lines
+  apart (`pairR`). The depth and book studies' tables keep the key without the day, as their older rows have it (they have
+  the start): `scanDb.js noDay`. After the deploy the legs' reads and trends start again under the new keys.
+- **A slip's legs in one order in the database** (`scanDb.js flush`, `inOrder`; `server.js nvSigLeg`). Two books can list a
+  player's slip the other way round. It is one slip there, with the first board's legs, but each reading's `legs_p` was in
+  its own order, so the model check could set one leg's chance beside the other's result. It is put in the stored order
+  now, and a bet's close and fair by leg read the stored legs too (`readings`, `nvLedgerFill`). Rows from before this
+  can't be put right: the order they were read in was not kept.
+- **NHL skaters on file twice** (`scripts/nhl_fetch_correlations.py merge_twins`). Six had last season under one spelling and
+  this season under another, with one MoneyPuck id: Max / Maxim Shabanov, Nicholas / Nick Robertson, Olli Mtt / Maatta,
+  Joseph / Joe Veleno, Josh / Joshua Mahura, Felix Unger Sorum. They are one log now, the other name an alias
+  (`scan.NHL_ALIAS`: Novig's "Nicholas Robertson" and "Maxim V. Shabanov"). The data files are not in this commit: they
+  are made again by the daily job (11:00 UTC), as MoneyPuck, which one of them reads, can't be reached from here.
+
+**Also.** `scripts/bet_books_e2e.js`'s database part failed now and then on any code: the owner's settled combo is folded into
+their own note of it, and the check looked for it under its first id. It takes either now.
+
+**Checked.** On the final code, all passing: `leg_fair` (js, py, e2e; new: one line in two games), `leg_refresh` (py, e2e, log),
+`live_fv`, `pair_fv`, `fv_trend`, `fv_books`, `open_bets_live`, `alert_fresh`, `novig_alerts`, `push_alerts`, `discord_push_price`,
+`novig_held`, `wide_scan`, `novig_promo`, `nhl_twins` (new), `nhl_tonight`, `nhl_saves`, `nhl_line_study`, `ledger_fill`,
+`game_bets`, `soccer_bets`, `swap_bets`, `notes_sync`, `leg_cap`, `kalshi_extra_leg`, `kalshi_leg_fair`, `book_prices`, `feed_view`,
+`compare_all_tab`, `synth`, `not_built`, `server_speed`, `builders_snapshot`, `scanner_main`, `scope`, `module_attr`, `py_compile`;
+with a real Postgres `calibration` (new: a slip read with its legs in either order), `depth_study`, `book_study`, `paper`, `bet_books`.
+
+**Not checked.** The daily job's own run of the merge (a `--no-fetch` run here merged the six and kept 636 skaters; its files
+were not kept). Live prices after the deploy.
+
 ## 2026-12-22 session (the 3c walk, Polymarket's frozen books, stale alerts, NFL builds)
 
 Max, 12-22: "Look for any bugs in correlation or fair value", then "Fix and then do study"; "Yes" to the NFL builds;

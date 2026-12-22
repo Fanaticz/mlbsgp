@@ -206,6 +206,8 @@ def own_nfl(fv, a, now, markets=None, data=None):
         if not game or not game_hit(a.game, {"game": game}) or (st and (st / 1000 <= now or st / 1000 > now + a.hours * 3600)):
             continue
 
+        day = time.strftime("%Y-%m-%d", time.gmtime(st / 1000 - 5 * 3600)) if st else ""   # (a prop's key has its game's day: legFair.js gameDay)
+
         def leg(o, **k):
             e = live.get(f"nfl|o|{o['outcomeId']}#x")
             return e and dict(id=o["outcomeId"], key=e["key"], side="x", who="", p=float(e["p"]), line=0, **k)
@@ -254,7 +256,7 @@ def own_nfl(fv, a, now, markets=None, data=None):
                 continue
             name = novig.player_name(m)
             p, o = people.get(novig.norm(name)), next((o for o in m["outcomes"] if o["name"].startswith("Over")), None)
-            e = live.get(f"nfl|{app_key(name)}|td|0.5#over")
+            e = live.get(f"nfl|{app_key(name)}|td|0.5|{day}#over")
             if not p or not o or not e:
                 continue
             td = {"id": o["outcomeId"], "key": e["key"], "side": "over", "who": name, "stat": "td", "line": 0.5, "p": float(e["p"]), "text": "1+ TD"}

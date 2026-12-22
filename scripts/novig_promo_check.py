@@ -43,12 +43,13 @@ def S(label, j, x, legs, game="SF @ LAC", at=now - 60, r=0.2, starts=st):
     return {"board": "nfl", "label": label, "game": game, "team": "", "starts": starts, "kind": "", "r": r, "j": j, "x": x, "ev": j * x - 1, "at": at, "legs": legs}
 
 
+DAY = time.strftime("%Y-%m-%d", time.gmtime(st / 1000 - 5 * 3600))   # (a prop's key has its game's day)
 ML = L(1, "nfl|o|id1", "x", "", "win", 0, 0.30, "LAC moneyline")
-TD = L(2, "nfl|omarion hampton|td|0.5", "over", "Omarion Hampton", "td", 0.5, 0.44, "1+ TD")
+TD = L(2, f"nfl|omarion hampton|td|0.5|{DAY}", "over", "Omarion Hampton", "td", 0.5, 0.44, "1+ TD")
 OV = L(3, "nfl|o|id3", "x", "", "over", 50.5, 0.51, "SF @ LAC Over 50.5")
-ATT = L(4, "nfl|brock purdy|att|29.5", "over", "Brock Purdy", "att", 29.5, 0.45, "30+ PASS ATT")
-LONG = L(5, "nfl|keaton mitchell|td|0.5", "over", "Keaton Mitchell", "td", 0.5, 0.08, "1+ TD")
-ONE = L(6, "nfl|george kittle|yds|55.5", "under", "George Kittle", "yds", 55.5, 0.5, "U55.5 YDS")
+ATT = L(4, f"nfl|brock purdy|att|29.5|{DAY}", "over", "Brock Purdy", "att", 29.5, 0.45, "30+ PASS ATT")
+LONG = L(5, f"nfl|keaton mitchell|td|0.5|{DAY}", "over", "Keaton Mitchell", "td", 0.5, 0.08, "1+ TD")
+ONE = L(6, f"nfl|george kittle|yds|55.5|{DAY}", "under", "George Kittle", "yds", 55.5, 0.5, "U55.5 YDS")
 OTHER = L(7, "nfl|o|id7", "x", "", "win", 0, 0.6, "DET moneyline")
 SLIPS = [S("ml+td", 0.16, 5.5, [ML, TD]), S("ml+td old", 0.15, 5.4, [ML, TD], at=now - 900), S("ml+over", 0.16, 5.9, [ML, OV]),
          S("att", 0.25, 4.2, [ATT, OV]), S("long", 0.03, 30, [LONG, OV]), S("one book", 0.25, 3.9, [ONE, OV]),
