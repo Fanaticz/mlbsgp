@@ -5063,14 +5063,17 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
       ? `not counted: at this fair value the bet would be ${Math.round(100 * (p * it.pays / it.in - 1))}% above fair. A price over twice the fair payout means the fair value is wrong (a mismatched market or a stale line), as on the scanner` : null;
     // (a bet off Pikkit in a board's words, its game and its legs: utils/betwords.js)
+    const kb = it.file ? nvLb().ledger['px:' + String(it.id).slice(2)] : it.note && kalshiOk ? nvLb().ledger[it.id] : null, dm = (kb && kb.dummy) || undefined;   // a dummy leg of another game beside the slip (nvExportOnto, nvDummyOn)
+    const dmWhy = dm && !(it.pays > 0) ? 'a dummy leg (' + dm + ') is in the price Pikkit has, and what this parlay alone paid when bet is not known: no EV is counted' : null;
     const bw = it.file ? BET_WORDS.betWords({ player: it.player, row: it.row, legs: it.legsPk, game: it.game }) : null;
     if (bw && !row) bw.label.split(' · ').forEach((t, i, all) => { if (all.length === legs.length) legs[i].text = t; });
     const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: (bw && bw.title) || it.player, team: it.team, label: bw ? bw.label : it.label, title: it.title || '',
-      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, guess: it.guess, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why1 ? why1 + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why1, legs,
+      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, guess: it.guess, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why1 ? why1 + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : dmWhy || why1, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       // A game that is over, its legs' numbers read off the box score while the book has not settled the bet yet
       // (Max, 12-3: "A lot are settled"): 'won' or 'lost' as the box score has it, and the legs' numbers.
-      done: it.begun && Array.isArray(it.got) ? BOX.resOf(it.got) || undefined : undefined, got: it.begun && Array.isArray(it.got) ? it.got : undefined,
+      // (every leg in with a dummy leg beside them is not won: the dummy may have lost)
+      done: it.begun && Array.isArray(it.got) && !(dm && BOX.resOf(it.got) === 'won') ? BOX.resOf(it.got) || undefined : undefined, dummy: dm, all: dm && kb.xAll > 1 ? it.in * kb.xAll : undefined, got: it.begun && Array.isArray(it.got) ? it.got : undefined,
       // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
       // the book last answered for these legs, on a board's own row (a pass asks it; the row a bet carries holds the
       // price it was bought at), with when. No quote is asked here.
@@ -5152,7 +5155,7 @@ function nvLbLoad(id) {
   try { if (lb.unbetFile) { const j = JSON.parse(fs.readFileSync(lb.unbetFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.unbet, j); } } catch (_) { /* none let go */ }
   try { if (lb.othersFile) { const j = JSON.parse(fs.readFileSync(lb.othersFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.others, j); } } catch (_) { /* none kept yet */ }
   // Novig's bets kept off Pikkit with its fee taken off twice (nvLedgerImport, until 12-22): back to the price paid, once
-  { const n = Object.values(lb.ledger).filter(b => b && b.book === 'novig' && b.via === 'export' && b.res !== 'won' && b.rawX > 1 && b.x < b.rawX * 0.999).map(b => { b.x = b.rawX; }).length;
+  { const n = Object.values(lb.ledger).filter(b => b && b.book === 'novig' && b.via === 'export' && b.res !== 'won' && !b.dummy && b.x > 1 && b.rawX > 1 && b.x < b.rawX * 0.999).map(b => { b.x = b.rawX; }).length;
     if (n) { console.log('[ledger] ' + (owner ? 'owner' : 'member ' + id) + ': ' + n + ' Novig bets put back to the price Pikkit has'); setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave)); } }
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
@@ -5907,6 +5910,20 @@ function nvExportOnto(note, e) {
   if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && (note.xAll || x) > 1 ? Math.round(e.stake * ((note.xAll || x) - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
   return changed;
 }
+// The same for a bet Pikkit has and no flag does (Max, 12-22: "Make sure you account for dummy legs"; the dummy was not
+// kept, and the whole parlay's price was set against the same-game parlay's fair chance: CONN @ FAU with Texas to win
+// read +69%). dummy: its words; xAll: Pikkit's whole price; xOwn: the parlay's own price on that book when bet, off the
+// scans' readings (nvLedgerFill); x: that one, or none while it is not known, so no EV is counted off the whole price.
+function nvDummyOn(b, dummy, whole) {
+  const was = JSON.stringify([b.dummy, b.xAll, b.x, b.dummyX]);
+  if (!b.dummy) { b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }   // (looked up again, for its own price)
+  b.dummy = dummy;
+  if (whole > 1) b.xAll = whole;
+  const d = b.xOwn > 1 && b.xAll > 1 ? b.xAll / b.xOwn : null, fits = d >= 0.97 && d <= 2;
+  b.x = fits ? b.xOwn : null;
+  if (fits) b.dummyX = Math.round(d * 1000) / 1000; else delete b.dummyX;
+  return JSON.stringify([b.dummy, b.xAll, b.x, b.dummyX]) !== was;
+}
 // Undo nvExportOnto: the note back to what it was noted at, with no bet of the file's numbers on it.
 // A Pikkit bet with the note's start where Pikkit gives none: it leaves the time off once a game is over, and a note made
 // well before Pikkit saw its bet then read as another bet (12-22: WMU @ TXST, the same three legs, 84 minutes apart, was let
@@ -5926,7 +5943,7 @@ function nvLedgerNoteOfExport(note) {
   // a picture's bet (Novig's: the picture names no book): the same legs on the same game, at dollars or a price near the note's
   if (!hit && note.book === 'novig') hit = Object.values(nvLb().ledger).filter(o => o.via === 'export' && o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
   if (!hit) return;
-  nvExportOnto(note, hit);
+  nvExportOnto(note, hit.dummy && hit.xAll > 1 ? Object.assign({}, hit, { x: hit.xAll }) : hit);
   delete nvLb().ledger[hit.id];
   return hit.id;
 }
@@ -6129,7 +6146,8 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
       if (had.via === 'export') {
         // (a bet given a board's row, nvExportAttach or nvExportPrice, takes that row's start and game: Pikkit's are not
         // put back over them, 12-8: the two wrote over each other and every sync said "13 brought up to date")
-        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
+        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && !(k === 'x' && e.dummy) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
+        if (e.dummy && nvDummyOn(had, e.dummy, e.x)) { changed = true; (out.why || (out.why = {})).dummy = ((out.why || {}).dummy || 0) + 1; }
         if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
         if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { got: ((out.why || {}).got || 0) + 1 }); }
         if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { out.why = Object.assign(out.why || {}, { res: ((out.why || {}).res || 0) + 1 }); had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
@@ -6151,6 +6169,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     const id = 'px:' + e.xid;
     const b = nvLb().ledger[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
       key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, src: e.src || undefined, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, closeX: e.closeX || undefined, rawX: e.rawX || undefined };
+    if (e.dummy) nvDummyOn(b, e.dummy, e.x);
     if (e.got) { b.got = e.got; b.gotSrc = 'pikkit'; }
     if (e.res) { b.res = e.res; b.pnl = e.pnl; b.settled = e.settled || Date.now(); b.graded = 'export'; }
     byXid.set(e.xid, b);
@@ -6751,7 +6770,7 @@ async function nvLedgerFill() {
   }
   const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
-    : !b.res && !(b.p0 > 0) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
+    : !b.res && (!(b.p0 > 0) || (b.dummy && b.via === 'export' && !(b.x > 1))) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
   if (!want.length) return;
   nvLb().filling = true;
   try {
@@ -6797,10 +6816,15 @@ async function nvLedgerFill() {
       let at0 = mine(obs.filter(o => o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)).sort((p, q) => q.at - p.at)[0];
       let guess = false;
       if (!at0) {
-        const xs = [b.x, b.rawX].filter(v => v > 1);
+        const xs = b.dummy && !(b.x > 1) ? [] : [b.x, b.rawX].filter(v => v > 1);   // (a dummy leg's price is no slip's)
         const off = o => (o.x > 1 && xs.length ? Math.min(...xs.map(v => Math.abs(Math.log(o.x / v)))) / 0.03 : 3) + Math.abs(o.at - b.at) / 3600000;
         at0 = mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => off(p) - off(q))[0];
         guess = !!at0;
+      }
+      // (a dummy leg beside it: the parlay's own price on that book, the reading nearest the bet within the hour)
+      if (b.dummy && b.via === 'export' && !(b.xOwn > 1)) {
+        const o = obs.filter(o => o.book === b.book && o.x > 1 && Math.abs(o.at - b.at) <= 3600000 && o.at <= b.starts).sort((p, q) => Math.abs(p.at - b.at) - Math.abs(q.at - b.at))[0];
+        if (o) { b.xOwn = o.x; nvDummyOn(b, b.dummy, b.xAll); }
       }
       if (at0) {
         if (!(b.p0 > 0) || b.p0src === 'scan') { b.p0 = at0.p; b.p0at = at0.at; b.p0src = 'scan'; if (guess) b.p0guess = true; else delete b.p0guess; }
@@ -7039,8 +7063,9 @@ app.post('/api/nba/bet-ledger', (req, res) => {
     const b = nvLb().ledger[String(body.grade.id)], r = String(body.grade.res || '');   // (nvLb().ledger has no prototype: only a kept bet's id finds one)
     if (!b) return res.status(404).json({ error: 'no such bet' });
     if (!['won', 'lost', 'void', ''].includes(r)) return res.status(400).json({ error: 'won, lost, void or nothing' });
-    if (r && !b.x && r === 'won') return res.status(400).json({ error: 'this bet was saved without its price' });
-    if (r) { b.res = r; b.pnl = r === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : r === 'lost' ? -b.stake : 0; b.settled = b.settled || Date.now(); b.graded = 'hand'; }
+    const px = b.xAll > 1 ? b.xAll : b.x;   // (a dummy leg beside it: paid at the whole price)
+    if (r && !px && r === 'won') return res.status(400).json({ error: 'this bet was saved without its price' });
+    if (r) { b.res = r; b.pnl = r === 'won' ? Math.round((b.stake * px - b.stake) * 100) / 100 : r === 'lost' ? -b.stake : 0; b.settled = b.settled || Date.now(); b.graded = 'hand'; }
     else { delete b.res; delete b.pnl; delete b.settled; delete b.graded; }
     n++;
   }
@@ -7518,7 +7543,7 @@ async function nvPikkitRejoin(sid, from) {
     for (;;) {
       const rows = await nvPikkitPages(sid, null, 0, 1, off);
       if (lb.pikkit !== pk) return;   // (another session since)
-      const read = BET_EXPORT.readPikkit(rows, { books: pk.books, leagues: pk.leagues }).bets, mine = held(), bets = read.filter(b => mine.has(b.xid));
+      const read = BET_EXPORT.readPikkit(rows, { books: pk.books, leagues: pk.leagues }).bets, mine = held(), bets = read.filter(b => mine.has(b.xid) || (b.dummy && (lb.ledger['px:' + b.xid] || {}).via === 'export' && !lb.ledger['px:' + b.xid].dummy));   // (and one kept with its dummy leg not said: nvDummyOn)
       all.push(...read);
       if (bets.length) {
         const was = Object.values(lb.ledger).filter(b => bets.some(e => e.xid === b.xid) && b.via === 'note'), o = nvLedgerImport('', 0, { bets, bad: [] });

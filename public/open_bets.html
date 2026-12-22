@@ -334,7 +334,7 @@ function render() {
   const sum = (l, f) => l.reduce((t, b) => t + f(b), 0);
   const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
   const up = ok.filter(b => !b.begun), live = ok.filter(b => b.begun);
-  const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), okRisk = sum(ok, b => b.in), pays = sum(bets, b => b.pays || 0);
+  const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), okRisk = sum(ok, b => b.in), pays = sum(bets, b => b.all || b.pays || 0);
 
   $("sum").innerHTML = bets.length ?
     `<div class="big">${d(risk)} <small>at risk · ${bets.length} bet${bets.length === 1 ? "" : "s"}</small></div>` +
@@ -384,8 +384,9 @@ function card(b) {
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
     `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
+    (b.dummy ? `<div class="lab" title="A leg of another game bet beside this parlay. The EV is the parlay's own, at its own price; the dummy is taken as fair. The payout is the whole bet's.">+ dummy leg: ${esc(b.dummy.replace(/ · (Moneyline|Winner)$/i, " ML").replace(/ · (Spread|Puck Line|Total)$/i, ""))}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
-    `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
+    `<div class="ln"><span class="mo">${d(b.in)} → ${b.all > 0 || b.pays > 0 ? d(b.all || b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
     `<div class="more">${open ? more(b) : ""}</div></div>`;
 }
 function more(b) {

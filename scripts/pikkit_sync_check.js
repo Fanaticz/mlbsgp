@@ -225,6 +225,18 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(d8 && d8.x === 3.45 && Math.abs(d8.xAll - 3.66) < 0.001 && d8.dummyX === 1.061 && /GTWN/.test(d8.dummy || ''), `... at the board's 3.45x for the two legs, 3.66x in all, the dummy named (${d8 && [d8.x, d8.xAll, d8.dummyX, d8.dummy].join(' | ')})`);
     ok(d8 && Math.abs(d8.p0 * d8.x - 1 - 0.0695) < 1e-3, '... so its EV is the slip\'s own, 6.95%, not ' + (0.31 * 3.66 - 1).toFixed(4) + ' at the whole price');
     stop(p); p = null;
+    // 8b. The same bet with no flag (Max, 12-22: "Make sure you account for dummy legs"): the dummy kept and named, the whole
+    //     price not taken for the parlay's own, before and after a second read, and no win said while the dummy may lose.
+    p = boot(port0 + 7, [], {}, { ledger: {}, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [CBB]: 'NCAAB' } } });
+    await up(p);
+    for (const w of ['read', 'read again']) {
+      await call(p, 'POST', '/api/nba/pikkit-sync');
+      const u8 = ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.stake === 170);
+      ok(u8.length === 1 && u8[0].via === 'export' && /GTWN/.test(u8[0].dummy || '') && u8[0].xAll === 3.66 && !u8[0].x, `8b. ${w}, no flag: the dummy named, 3.66x in all, no price of its own yet (${u8.map(b => [b.dummy, b.xAll, b.x].join(' | ')).join(', ')})`);
+    }
+    const o8 = ((await call(p, 'POST', '/api/nba/open-bets', { bets: [] })).j.bets || [])[0];
+    ok(o8 && /GTWN/.test(o8.dummy || '') && Math.abs(o8.all - 170 * 3.66) < 0.01 && !o8.pays && /dummy leg/.test(o8.why || ''), `... My bets says so, $622 if all hit, no EV off the whole price (${o8 && [o8.dummy, o8.all, o8.pays, o8.why].join(' | ')})`);
+    stop(p); p = null;
 
     // 9. Two sports are never one bet (Max, 12-15: his Clingan 13+ PTS · 13+ REB flag, 3.66x on Novig's board, took
     //    his $344 North Texas -12.5 + 1H -7.5 at +263: the games two hours apart and the prices within 3%, so the

@@ -18,7 +18,7 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i <
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
-const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('const nvLegK = L', 'if (NV_LEDGER_FILE) {');
+const body = cut('const NV_GAME_LG', 'function nvGameSame(') + cut('const nvLegK = L', 'if (NV_LEDGER_FILE) {') + cut('function nvDummyOn(', '// Undo nvExportOnto');
 const DB = { on: true, sigs: [], slips: [], reads: [] };
 const LB = { ledger: {} };
 const SCAN_DB = {
@@ -30,7 +30,7 @@ const SCAN_DB = {
 const BOX = { canon: s => s, nm: n => String(n || '').toLowerCase() };
 const etDay = t => new Date(t - 5 * 3600000).toISOString().slice(0, 10);
 const F = new Function('SCAN_DB', 'nvLb', 'nvBetSig', 'nvBookOf', 'nvEtDay', 'nvNflSig', 'nvLedgerSave', 'BOX', 'require',
-  body + '\nreturn { nvLedgerFill, nvGameSlipSame };')(
+  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn };')(
   SCAN_DB, () => LB, () => '', l => (/^kalshi/.test(l) ? 'kalshi' : 'novig'), etDay, () => '', () => {}, BOX, p => require(path.join(ROOT, p)));
 
 const NOW = Date.now(), START = NOW + 2 * 3600000, BETAT = NOW - 30 * 60000, H = 3600000;
@@ -119,6 +119,18 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   LB.ledger = { [g2.id]: g2 };
   await F.nvLedgerFill();
   ok(!g2.starts, '... nor from a game that began more than an hour before the bet');
+
+  // ---- a dummy leg of another game beside the parlay (Max, 12-22: "Make sure you account for dummy legs") ----
+  DB.slips = [slip(1, CARNJ)];
+  DB.reads = [{ slip: 1, at: BETAT - 5 * 60000, board: 'kalshinhl', book: 'kalshi', p: 0.25, x: 4.6 }, { slip: 1, at: BETAT - 8 * 60000, board: 'nhl', book: 'novig', p: 0.25, x: 4.2 }];
+  const dm = bet(9, ['CAR · Moneyline', 'Under 1.5 · Team Total - NJ'], 5.46);
+  F.nvDummyOn(dm, 'HOU · Moneyline', 5.46);
+  ok(dm.x === null && dm.xAll === 5.46, 'a dummy leg in the price: no price of the parlay\'s own at first');
+  LB.ledger = { [dm.id]: dm };
+  await F.nvLedgerFill();
+  ok(dm.x === 4.2 && dm.xAll === 5.46 && dm.dummyX === 1.3 && dm.p0 === 0.25, '... then its own book\'s price when bet, 4.20x of 5.46x: +5.0%, not +36.5% (' + [dm.x, dm.xAll, dm.dummyX, dm.p0].join(' | ') + ')');
+  F.nvDummyOn(dm, 'HOU · Moneyline', 5.46);
+  ok(dm.x === 4.2, '... kept when Pikkit is read again');
 
   console.log(fails ? fails + ' LEDGER FILL CHECK(S) FAILED' : 'LEDGER FILL CHECKS PASS');
   process.exit(fails ? 1 : 0);

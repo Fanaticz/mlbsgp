@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-22 session (dummy legs on bets with no "I bet" flag)
+
+(Max, 12-22: "Make sure you account for dummy legs")
+
+- **A Pikkit bet with a dummy leg and no flag lost the dummy.** `betExport.js` found it, `server.js nvLedgerImport` did not keep it, so the whole
+  parlay's price was set against the same-game parlay's fair chance (CONN @ FAU's bets beside Texas to win read +51% to +69%). A flagged one was
+  right: it keeps its board's price (all 15 on the live ledger). The day's fee fix changed none of those.
+- Now (`nvDummyOn`): the dummy is kept (`dummy`), Pikkit's whole price is `xAll`, and `x` is the parlay's own price on that book, the scans'
+  reading nearest the bet within the hour (`nvLedgerFill`, `xOwn`). Not known: no price and no EV, and My bets says why. Never the whole price.
+- My bets names it ("+ dummy leg: GTWN ML"), and its payout is the whole bet's (`all`). A dummy bet whose own legs all hit is not called won
+  off the box score: the dummy may have lost (NOP @ SAC, o230.5 · 1H o118.5 did). A result set by hand pays the whole price.
+- Bets already kept get their dummy at the next Pikkit read: the last ones at the sync, back to 12-5 at the re-read (`nvPikkitRejoin`).
+  One whose game was over 5 days ago is not looked up in the scans: it shows no EV.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (new 8b), `ledger_fill_check.js` (new part: 4.20x of 5.46x, +5.0% and not +36.5%), `bet_books_e2e.js`,
+`game_bets_check.js`, `soccer_bets_check.js`, `open_bets_live_check.js`, `open_bets_first_draw_check.js`, `novig_bet_slip_check.js`, `notes_sync_check.js`, `flag_carry_check.js`.
+**Not checked.** The live ledger's older dummy bets: that needs a My bets refresh. The dummy's line on My bets by eye.
+
 ## 2026-12-22 session (a bet's row: the game, its legs under it)
 
 (Max, 12-22, My bets' rows titled "Over 51.5 · Total · Over 2...": "It's hard to read the plays. Can we change them to the game and legs under")
