@@ -81,6 +81,19 @@ function table(first, ls, name, more) {
       <td class="n">${pc(l.pred)}</td><td class="n">${pc(l.real)}</td><td class="n ${zc(l)}">${sg(l.real - l.pred)}</td><td class="n ${zc(l)}">${l.z == null ? "–" : l.z.toFixed(1)}</td><td>${say(l)}</td></tr>`).join("")}
   </table></div>`;
 }
+// Our chance against no r and against each book's price (calibration.js versus; 12-22).
+const BOOK = { novig: "Novig's price", kalshi: "Kalshi's price", polymarket: "Polymarket's price", prophetx: "ProphetX's price" };
+function vsTable(ls) {
+  const who = l => (l.z == null ? `<span class="mut">too few</span>` : l.z >= 2 ? `<span class="pos">ours is better</span>` : l.z <= -2 ? `<span class="neg">it is better</span>` : `<span class="mut">too close to call</span>`);
+  return `<div class="box"><table><tr><th>Ours against</th><th class="n">Count</th><th class="n" title="Our share in the mix of the two that fits the results best, and how far off it could be either way">Our share</th><th class="n" title="Our chance's score, slip by slip (log loss). Lower is better.">Our score</th>
+    <th class="n" title="The other's score on the same slips. Lower is better.">Its score</th><th class="n" title="How far ahead ours is, in standard errors, counted by game. Under 2 either way is noise.">z</th><th></th></tr>
+    ${ls.map(l => `<tr class="${l.z == null ? "dead" : ""}"><td>${esc(BOOK[l.k] || l.k)}</td><td class="n">${l.n.toLocaleString()}</td><td class="n">${l.w == null ? "–" : l.pm > 0.5 ? `<span class="mut">can't tell yet</span>` : `${Math.round(l.w * 100)}% <span class="mut">± ${Math.round(l.pm * 100)}</span>`}</td><td class="n">${l.ours.toFixed(4)}</td><td class="n">${l.other.toFixed(4)}</td>
+      <td class="n">${l.z == null ? "–" : l.z.toFixed(1)}</td><td>${who(l)}</td></tr>`).join("")}
+  </table></div>
+  <p class="note">Each slip scored by itself: a confident miss costs the most, and a lower score is better. A book's price has its cut taken off first.
+    "Our share" is the mix of the two that fits the results best. 100%: the other adds nothing to our chance. 67%: a third of the weight belongs on the price, so the EV we show is too high.
+    Where the ± reaches 100, that is not settled yet. Against no r, 100% means the r is the right size, less means it is too strong.</p>`;
+}
 function render(j) {
   if (!j.n) { $("wrap").innerHTML = `<p class="mut">No slip settled by the box scores in this window.</p>`; return; }
   const a = j.all, L = j.legs;
@@ -93,6 +106,7 @@ function render(j) {
       Slips of one game stand or fall together, so z counts by game. Under 2 either way is noise; "we're too high" means the slips hit less often than our fair chance said.</p></div>
     <h2>By the EV a slip showed</h2>${table("EV at the last reading", j.byEv, null, ev)}
     <p class="note">The one that matters. A slip counts once a book here, at that book's price. If the +3% and +8% lines hit less than we said, the EV we show is too high.</p>
+    ${j.vs && j.vs.length ? `<h2>Ours against the price, and against no r</h2>${vsTable(j.vs)}` : ""}
     <h2>By the chance we gave</h2>${table("Our chance", j.byP)}
     <h2>The correlation</h2>${table("The slip's r", j.byR, null, rr)}
     <p class="note">"No r" is the legs' chances multiplied. Where Hit sits nearer We said than No r, the r is right to be there; where it sits nearer No r, the r is too strong.</p>

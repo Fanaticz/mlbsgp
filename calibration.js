@@ -4,7 +4,7 @@
 // the chance we gave it beside how often it hit. By chance band, sport, build, number of legs, the r, and the EV it
 // showed; and each leg by itself, so a leg's fair value and the correlation are told apart.
 //
-//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, byRPlay, legs: { n, all, byP, byStat } }
+//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, byRPlay, vs, legs: { n, all, byP, byStat } }
 //
 // rows: scanDb.calibRows: { lg, day, player, team, game, build, legs: [{ s, l, d, t }], res: 'won' | 'lost',
 //   got: [{ hit } | null], p, r, x, book, at, legs_p, last }
@@ -51,6 +51,53 @@ const legKey = L => String((L && (L.t || [L.s, L.l, L.d].join(':'))) || '').toLo
 const slipKey = o => [o.lg, o.day, String(o.player || '').toLowerCase(), (o.legs || []).map(legKey).sort().join('|')].join('~');
 const gameOf = o => [o.lg, o.day, String(o.game || o.team || o.player || '').toLowerCase()].join('~');
 
+// Our chance against another on the same slips (12-22, Max: "Add"): the legs with no r, or what a book's price says.
+//   { k, n, games, ours, other, z, w, pm }
+// ours, other: the log loss, slip by slip (lower is better). A book's price carries its cut, so that is taken off first, as
+// one step in log-odds over all its slips (cut: true): the best its price could do. z: how far ours is ahead, by game.
+// w: our share in the mix of the two that fits what happened best (in log-odds, any one step for the cut): 1, the other
+// adds nothing to ours; 0, ours adds nothing to it. pm: about 95% either way. Both null on too few games.
+const VS_SLIPS = 200, VS_GAMES = 30;
+const lgt = p => { const q = Math.min(1 - 1e-4, Math.max(1e-4, p)); return Math.log(q / (1 - q)); };
+const loss = (t, y) => Math.log(1 + Math.exp(y ? -t : t));   // t: log-odds
+function versus(k, rows, cut) {   // rows: [our chance, the other's, 1 or 0, game]
+  const n = rows.length, T = rows.map(o => { const b = lgt(o[1]); return [lgt(o[0]) - b, b, o[2], o[3]]; });
+  // chance = 1 / (1 + e^-(b + c + w * (ours - b))), by Newton's steps; free: w fitted too, else 0
+  const fit = free => {
+    let c = 0, w = 0;
+    for (let it = 0; it < 50; it++) {
+      let g0 = 0, g1 = 0, h00 = 0, h01 = 0, h11 = 0;
+      for (const [d, b, y] of T) { const q = 1 / (1 + Math.exp(-(b + c + w * d))), v = q * (1 - q); g0 += y - q; g1 += (y - q) * d; h00 += v; h01 += v * d; h11 += v * d * d; }
+      const det = h00 * h11 - h01 * h01;
+      if (!(h00 > 1e-9) || (free && !(det > 1e-9 * h00 * h00))) return null;
+      const s0 = free ? (h11 * g0 - h01 * g1) / det : g0 / h00, s1 = free ? (h00 * g1 - h01 * g0) / det : 0;
+      c += s0; w += s1;
+      if (!Number.isFinite(c + w) || Math.abs(c) > 20 || Math.abs(w) > 50) return null;
+      if (Math.abs(s0) + Math.abs(s1) < 1e-9) return { c, w, h00, h01, det };
+    }
+    return null;
+  };
+  const off = cut ? fit(false) : { c: 0 };
+  if (!n || !off) return null;
+  let ours = 0, other = 0;
+  const D = T.map(([d, b, y]) => { const a = loss(b + d, y), o = loss(b + off.c, y); ours += a; other += o; return o - a; });
+  const mu = (other - ours) / n, cl = new Map();
+  T.forEach((t, i) => cl.set(t[3], (cl.get(t[3]) || 0) + D[i] - mu));
+  let v = 0;
+  for (const s of cl.values()) v += s * s;
+  const enough = n >= VS_SLIPS && cl.size >= VS_GAMES, f = enough ? fit(true) : null;
+  let pm = null;
+  if (f) {   // the error on w, each game's slips taken together
+    const S = new Map();
+    for (const [d, b, y, g] of T) { const e = y - 1 / (1 + Math.exp(-(b + f.c + f.w * d))); S.set(g, (S.get(g) || 0) + e * (f.h00 * d - f.h01) / f.det); }
+    let s2 = 0;
+    for (const s of S.values()) s2 += s * s;
+    pm = 1.96 * Math.sqrt(s2);
+  }
+  return { k, n, games: cl.size, ours: r4(ours / n), other: r4(other / n), z: enough && v > 0 ? Math.round(mu * n / Math.sqrt(v) * 100) / 100 : null,
+    w: f ? Math.round(f.w * 100) / 100 : null, pm: pm == null ? null : Math.round(pm * 100) / 100 };
+}
+
 function calibrate(rows) {
   // A slip with a leg that has no result (a push, a tied half, a leg not found) is left out, lost ones too: where its
   // other legs won it has no result and is never here, so the ones that lost made its build look worse than it is (12-22).
@@ -67,7 +114,7 @@ function calibrate(rows) {
   const all = acc(), byP = banded(P_NAMES), byLg = new Map(), byBuild = new Map(), byLegs = new Map();
   const alt = a => ({ indep: a.altN ? r4(a.alt / a.altN) : null });
   const byR = banded(R_NAMES, alt), rAll = acc();
-  const legSeen = new Map();
+  const legSeen = new Map(), noR = [], priced = new Map();   // versus()'s rows: the legs multiplied; each book's price
   for (const o of one.values()) {
     const y = o.res === 'won' ? 1 : 0, g = gameOf(o), legs = Array.isArray(o.legs) ? o.legs : [];
     add(all, o.p, y, g);
@@ -80,6 +127,7 @@ function calibrate(rows) {
     const lp = Array.isArray(o.legs_p) ? o.legs_p : [];
     if (Number.isFinite(o.r) && legs.length >= 2 && lp.length === legs.length && lp.every(p => p > 0 && p < 1)) {
       const ind = lp.reduce((t, p) => t * p, 1);
+      noR.push([o.p, ind, y, g]);
       for (const a of [byR.m.get(R_NAMES[band(o.r, R_EDGES)]), rAll]) { add(a, o.p, y, g); a.alt += ind; a.altN++; }
     }
     // each leg of a player's (or a pair's, or a game's) slips once a day, at its newest reading
@@ -105,11 +153,14 @@ function calibrate(rows) {
   const byRPlay = banded(R_NAMES, money);
   for (const o of perBook.values()) {
     const y = o.res === 'won' ? 1 : 0, ev = o.p * o.x - 1, a = byEv.m.get(EV_NAMES[band(ev, EV_EDGES)]);
+    if (!priced.has(o.book)) priced.set(o.book, []);
+    priced.get(o.book).push([o.p, 1 / o.x, y, gameOf(o)]);
     add(a, o.p, y, gameOf(o)); a.ev += ev; a.pay += y * o.x;
     if (ev >= 0 && Number.isFinite(o.r)) { const b = byRPlay.m.get(R_NAMES[band(o.r, R_EDGES)]); add(b, o.p, y, gameOf(o)); b.ev += ev; b.pay += y * o.x; }
   }
+  const vs = [versus('No r', noR, false), ...[...priced.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => versus(k, l, true))].filter(Boolean);
   return { slips: rows.filter(o => o.last !== false).length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
-    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(),
+    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(), vs,
     legs: { n: legSeen.size, all: line('All legs', lAll), byP: lP.out(), byStat: lines(lStat).filter(l => l.n >= 20) } };
 }
 module.exports = { calibrate, slipKey };

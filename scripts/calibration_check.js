@@ -76,6 +76,22 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
   c = calibrate(season(3000, 0, 0.5));
   ok(c.all.z <= -2 && Math.abs(c.legs.all.z) < 2, 'an r too strong (0.5 said, none true): the slips read "too high" (z ' + c.all.z + ') while the legs stay in line (z ' + c.legs.all.z + ')');
   ok(c.byEv.length === 1 && c.byEv[0].k === '+3 to +8%' && near(c.byEv[0].ev, 0.05) && c.byEv[0].roi < -0.1, 'and its slips shown at +5% returned ' + Math.round(c.byEv[0].roi * 1000) / 10 + '%');
+  // 12-22: ours against no r and against a book's price (calibration.js versus)
+  { const V = (l, k) => l.vs.find(o => o.k === k), lo = p => Math.log(p / (1 - p)), un = t => 1 / (1 + Math.exp(-t));
+    const h = calibrate([row(), row({ player: 'Bob Baker', legs: legs2('Bob Baker'), game: 'CCC @ DDD', res: 'lost', got: [{ hit: true }, { hit: false }], p: 0.1, legs_p: [0.4, 0.3], x: 8 })]), v = V(h, 'No r');
+    ok(near(v.ours, -(Math.log(0.3) + Math.log(0.9)) / 2) && near(v.other, -(Math.log(0.25) + Math.log(0.88)) / 2) && v.z === null && v.w === null, 'the score by hand: 30% won and 10% lost, against 25% and 12%; two games are too few for a z or a share: ' + JSON.stringify(v));
+    const right = V(calibrate(season(3000, 0.5, 0.5)), 'No r'), wrong = V(calibrate(season(3000, 0, 0.5)), 'No r');
+    ok(right.z >= 2 && right.ours < right.other, 'a right r scores better than no r (z ' + right.z + ')');
+    ok(wrong.z <= -2 && wrong.ours > wrong.other, 'an r that is not there scores worse (z ' + wrong.z + ')');
+    // what happens is a mix of ours and the price's, `share` ours, the book's cut (0.15 in log-odds) on its price
+    const mixed = share => { const out = []; for (let g = 0; g < 20000; g++) { const a = lo(0.3) + 0.5 * gauss(), b = lo(0.3) + 0.5 * gauss(), won = rnd() < un(share * a + (1 - share) * b);
+      out.push(row({ player: 'M' + g, game: 'M' + g, legs: legs2('M' + g), res: won ? 'won' : 'lost', got: [{ hit: won }, { hit: won }], p: un(a), x: 1 / un(b + 0.15), book: 'novig' })); } return V(calibrate(out), 'novig'); };
+    for (const t of [1, 0.67, 0]) { const m = mixed(t); ok(Math.abs(m.w - t) <= 1.5 * m.pm && m.pm < 0.12, 'a book\'s price, our true share ' + t + ': read as ' + m.w + ' +- ' + m.pm + ' (z ' + m.z + ')'); }
+    const s4 = season(400, 0.3, 0.3).map((o, i) => Object.assign(o, { x: 2 + (i % 7) / 2 })), t4 = [];
+    for (const o of s4) for (let i = 0; i < 5; i++) t4.push(Object.assign({}, o, { legs: o.legs.map(L => Object.assign({}, L, { t: L.t + ' #' + i })) }));
+    const v1 = V(calibrate(s4), 'kalshi'), v5 = V(calibrate(t4), 'kalshi');
+    ok(v5.n === 5 * v1.n && near(v1.z, v5.z, 0.011) && near(v1.pm, v5.pm, 0.011), 'each slip five times in its game: the same z and +- (' + [v1.z, v5.z, v1.pm, v5.pm] + ')');
+    ok(calibrate([]).vs.length === 0 && V(calibrate([row({ x: null })]), 'kalshi') === undefined, 'no rows, or no price: no line'); }
   // ten slips on one game are not ten bets: the z counts by game
   const one = season(400, 0.3, 0.3), ten = [];
   for (const o of one) for (let i = 0; i < 10; i++) ten.push(Object.assign({}, o, { legs: o.legs.map(L => Object.assign({}, L, { t: L.t + ' #' + i })) }));
@@ -102,7 +118,7 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
     for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
     ok((await call('/api/calibration')).s === 403 && (await call('/api/calibration', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/calibration: refused with no passcode, and with the scanner\'s alone');
     let r = await call('/calibration.html');
-    ok(r.s === 200 && r.t.includes('/api/calibration') && r.t.includes('By the EV a slip showed'), 'the page is served');
+    ok(r.s === 200 && r.t.includes('/api/calibration') && r.t.includes('By the EV a slip showed') && r.t.includes('Ours against the price'), 'the page is served');
     ok((await call('/open_bets.html')).t.includes('href="calibration.html"'), 'My bets links to it');
     if (!PG) {
       ok((await call('/api/calibration', keys)).s === 503, 'with no database: 503, as Builds');

@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-22 session (Model check: our chance scored against no r and against each book's price)
+
+(Max, 12-22, of a primer on prediction market math: "Any of this help?", then "Resesch it", then "Add".)
+
+A new table on the Model check page, "Ours against the price, and against no r". Reads only: no fair value, EV or stake is moved.
+- `calibration.js versus` (the answer's `vs`): on the same slips, our chance's log loss beside the other's, how far ahead ours is (z, by game), and our share in the mix
+  of the two that fits the results best, with its error. "No r" is the legs multiplied. A book's price is 1 / what it paid at that book's last reading, its cut taken off
+  as one step in log-odds. Under 200 slips or 30 games: no z and no share.
+- `public/calibration.html vsTable`. A share known to no better than 50 points either way reads "can't tell yet".
+
+What the last week's settled slips say (12-15 to 12-22, `/api/slips/history`, run through the same function):
+- **The r is right.** 140,469 slips: we said 29.6%, 29.6% hit; the legs multiplied say 23.1%. Our share against no r: 102%, 8 either way.
+- **The price knows something our fair does not.** Our share against Novig's price 67%, 28 either way; Kalshi's 63%, 42 either way. ProphetX's adds nothing (101%, 6 either way).
+  So a big EV is likely shown too high (14 days on the page: +8% and up showed +13.3%, returned +3.6%). One week, near the edge of noise: nothing priced off it. Look again after a few more weeks.
+- **Looked at and left alone:** `NOVIG_REST_MOVE` as a share of a leg's chance in place of half a point. Of 1,172 Novig slips at -5% or worse tonight, none could reach 0% at the same
+  price with every leg moved just under half a point our way.
+
+**Checked.** `node scripts/calibration_check.js` with `CALIB_PG` (new: the score by hand, a right and a made-up r, a true share of 1, 0.67 and 0 read back, slips copied in one game);
+the page drawn with the real week at 390 and 1000px and looked at. The week takes 2.1 s to work out, 1.5 before (kept 10 minutes a window).
+**Not checked.** The live site after the deploy; the 60-day window's time.
+
 ## 2026-12-22 session (Newest on a wide PC: the game was drawn over the first leg)
 
 (Max, 12-22, a screenshot of the Novig NHL tab on Newest: "messed up".)
