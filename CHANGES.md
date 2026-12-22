@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-22 session (a finished game's bet let go of its own note)
+
+(Max, 12-22: "Refreshed, check where the 16 bets ended up")
+
+- **Pikkit leaves a bet's start time off once its game is over**, and `nvSameBet` then goes by how close the two were made (30 minutes by
+  game and price). So a sync let go of notes that had their own bet: WMU @ TXST (the same three legs, 84 minutes apart; taken back at the
+  next sync), and TA&M -31.5 and -32.5 with Over 182.5 and Mahomes 2+ passing TDs with under 1 interceptions at 04:08 UTC, before this
+  morning's change. `server.js nvWithStart`: for a pair already joined, and before a note is dropped (`nvPikkitUnbet`,
+  `nvPikkitRejoin`), the bet is taken at the note's start where Pikkit gives none. It is never used to join a new pair.
+- The once-only read of old notes (`nvPikkitRejoin`) was running with that fault, and drops a note with no bet at its end: this deploy
+  stops it part way. It starts over at the next refresh.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (part 11: a note's own bet seen 3.5 hours later, no start given, is kept), and the area's other checks.
+**Not checked.** The live read, until the next refresh. The TA&M and Mahomes flags stay apart from their bets, whose dollars and results are kept.
+
 ## 2026-12-22 session (old "I bet" notes on the wrong Pikkit bet; 16 college pairs for the wide scan)
 
 (Max, 12-22, on nine Novig wins kept on slips that lost, and on the college pairs no build and no scan asked: "Update. And add")

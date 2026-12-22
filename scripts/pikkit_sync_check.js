@@ -305,6 +305,8 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     FRONT = new11.concat([pk11('uab', CBB, 'BEL', 'UAB', ['Under 146.5 · Total', 'Under 76.5 · Team Total - UAB']),
       pk11('ana', NHL, 'ANA', 'OTT', ['Some Market · Winner', 'Other Market · Winner'], { amount: 170, profit: 452.52 }),
       pk11('own', NBA, 'ATL', 'OKC', ['Over 20.5 · Trae Young Points', 'Over 7.5 · Trae Young Assists'], { amount: 90, profit: 100 }),
+      // (e): the note's own bet, seen by Pikkit 3.5 hours after it, its game over: Pikkit gives no start (12-22, WMU @ TXST)
+      pk11('late', CBB, 'WMU', 'TXST', ['Over 57.5 · Total', 'Over 35.5 · Team Total - TXST'], { _id: hex24(t11 + 3.5 * H, 'late'), amount: 60, profit: 100, picks: ['Over 57.5 · Total', 'Over 35.5 · Team Total - TXST'].map(x => { const q = pk9(x, CBB, 'WMU', 'TXST', g11, 'ev-late'); q.pick_context = q.pick_context.filter(c => c.type !== 'time'); return q; }) }),
       pk11('gone', NBA, 'ATL', 'OKC', ['Over 20.5 · Jalen Johnson Points', 'Over 7.5 · Jalen Johnson Rebounds'], { amount: 77, profit: 100 })]);
     const n11 = (n, o) => Object.assign({ id: 'n:' + n + '11', book: 'novig', via: 'note', at: t11, x: 2.75, flag: true, starts: g11, xid: 'novig-' + id11(n), res: 'won', graded: 'export', settled: t11 + 9 * H, noted: { stake: 0, x: 2.75, book: 'novig' } }, o);
     const uabL = [{ stat: 'tt', side: 'over', line: 76.5, text: 'UAB team total Over 76.5' }, { stat: 'tot', side: 'over', line: 146.5, text: 'Over 146.5' }];
@@ -312,18 +314,20 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
       'n:uab11': n11('uab', { board: 'cbb', lg: 'cbb', player: 'Belmont @ UAB', team: 'NCAAB', stake: 200, pnl: 350.78, label: 'UAB team total Over 76.5 · Over 146.5', legs: uabL, got: [{ v: 62, hit: false }, { v: 130, hit: false }] }),
       'n:ana11': n11('ana', { board: 'nhl', lg: 'nhl', player: 'ANA @ OTT', stake: 170, pnl: 452.52, label: 'two legs', legs: [{ stat: 'tt', side: 'over', line: 3.5, text: 'ANA team total Over 3.5' }, { stat: 'tot', side: 'over', line: 6.5, text: 'Over 6.5' }], got: [{ v: 0, hit: false }, { v: 0, hit: false }] }),
       'n:own11': n11('own', { board: 'nba', lg: 'nba', player: 'Trae Young', stake: 90, pnl: 100, label: '21+ PTS · 8+ AST', legs: [{ stat: 'pts', line: 20.5, side: 'over' }, { stat: 'ast', line: 7.5, side: 'over' }] }),
+      'n:late11': n11('late', { xid: 'novig-' + hex24(t11 + 3.5 * H, 'late'), board: 'cbb', lg: 'cbb', player: 'WMU @ TXST', stake: 60, x: 2.6667, noted: { stake: 0, x: 2.7, book: 'novig' }, pnl: 100, label: 'Over 57.5 · TXST TT Over 35.5', legs: [{ stat: 'tot', side: 'over', line: 57.5, text: 'Over 57.5' }, { stat: 'tt', side: 'over', line: 35.5, text: 'TXST team total Over 35.5' }] }),
     }, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [NHL]: 'NHL', [CBB]: 'NCAAB' }, lgv: 7 } });
     await up(p);
     const r11 = await call(p, 'POST', '/api/nba/pikkit-sync');
     for (let i = 0; i < 100 && !/notes read again/.test(p.out); i++) await sleep(300);
     const b11 = (await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || [], of11 = id => b11.find(b => b.id === id), px11 = n => of11('px:novig-' + id11(n));
-    ok(r11.s === 200 && /notes read again: 3 of 3, 2 let go of a bet not theirs, 2 of those/.test(p.out), 'the three old notes\' bets read again, two let go (' + ((p.out.match(/.*notes (?:not )?read again.*/) || [''])[0]) + ')');
+    ok(r11.s === 200 && /notes read again: 4 of 4, 2 let go of a bet not theirs, 2 of those/.test(p.out), 'the four old notes\' bets read again, two let go (' + ((p.out.match(/.*notes (?:not )?read again.*/) || [''])[0]) + ')');
     ok(!of11('n:uab11'), 'the UAB flag, no bet of its own on Pikkit, is gone');
     ok(px11('uab') && px11('uab').res === 'won' && px11('uab').pnl === 350.78 && /Under 146.5/.test(px11('uab').label), '... the win is kept under its own legs: ' + (px11('uab') || {}).label);
     ok(!of11('n:ana11') && px11('ana') && px11('ana').pnl === 452.52, 'legs that can\'t be compared: the box score rules the win out, and it is let go');
     ok(of11('n:own11') && of11('n:own11').xid && of11('n:own11').pnl === 100, 'the note with its own bet is left as it is');
+    ok(of11('n:late11') && of11('n:late11').xid && of11('n:late11').pnl === 100, 'nor is a note let go of its own bet where Pikkit gives no start (the game over) and saw it hours later');
     ok(!px11('gone'), 'an old bet not in the ledger is not brought back');
-    ok(b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '903.30', 'the profit is the same in all: ' + b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2));
+    ok(b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', 'the profit is the same in all: ' + b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2));
     const asks11 = offsets.length;
     await call(p, 'POST', '/api/nba/pikkit-sync');
     ok((p.out.match(/notes read again/g) || []).length === 1, 'and only once (' + (offsets.length - asks11) + ' asks on the next sync)');

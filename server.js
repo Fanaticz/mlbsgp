@@ -5902,6 +5902,10 @@ function nvExportOnto(note, e) {
   return changed;
 }
 // Undo nvExportOnto: the note back to what it was noted at, with no bet of the file's numbers on it.
+// A Pikkit bet with the note's start where Pikkit gives none: it leaves the time off once a game is over, and a note made
+// well before Pikkit saw its bet then read as another bet (12-22: WMU @ TXST, the same three legs, 84 minutes apart, was let
+// go of at one sync and taken back at the next). For a pair already joined, or before a note is dropped: never to join one.
+const nvWithStart = (e, note) => (e.starts > 0 || !(note.starts > 0) ? e : Object.assign({}, e, { starts: note.starts }));
 function nvNoteUnjoin(note) {
   const n = note.noted || {};
   note.stake = Number(n.stake) || 0; note.x = n.x > 1 ? n.x : null; if (n.book) note.book = n.book;
@@ -6110,7 +6114,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     let had = byXid.get(e.xid);
     // A note joined to this bet by a rule since found too loose (nvSameBet; Max, 12-15: his Clingan flag held his North
     // Texas bet): let go of it, put back as it was noted, and the bet read again as new (the note finds its own below).
-    if (had && had.via === 'note' && had.noted && !nvSameBet(Object.assign({}, had, had.noted), e)) {
+    if (had && had.via === 'note' && had.noted && !nvSameBet(Object.assign({}, had, had.noted), nvWithStart(e, had))) {
       nvNoteUnjoin(had); byXid.delete(e.xid); notes.add(had); had = null; out.unjoined = (out.unjoined || 0) + 1;
     }
     if (had) {
@@ -7526,7 +7530,7 @@ async function nvPikkitRejoin(sid, from) {
     let let_ = 0;
     for (const b of Object.values(lb.ledger).filter(b => b && b.off)) {
       let_++; delete b.off;
-      if (b.xid || b.graded === 'hand' || all.some(e => nvSameBet(b, e))) continue;
+      if (b.xid || b.graded === 'hand' || all.some(e => nvSameBet(b, nvWithStart(e, b)))) continue;
       un[b.id] = Date.now(); ids.push(b.id); delete lb.ledger[b.id];
       console.log('[pikkit] "I bet" note with no bet of its own on Pikkit, let go' + nvPkWho() + ': ' + b.book + ' ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
     }
@@ -7557,7 +7561,7 @@ function nvPikkitUnbet(bets, rows, recent, cut, now) {
   const ids = [];
   for (const n of Object.values(nvLb().ledger)) {
     if (!n || n.via !== 'note' || !NV_PK_SYNC.has(n.book) || n.xid || n.res || !(n.at >= from) || !(n.at < now - NV_UNBET_MS)) continue;
-    if (bets.some(e => nvSameBet(n, e))) continue;   // (a flag: Pikkit's bet of the same legs on either of its books, nvSameBet)
+    if (bets.some(e => nvSameBet(n, nvWithStart(e, n)))) continue;   // (a flag: Pikkit's bet of the same legs on either of its books, nvSameBet)
     console.log('[pikkit] "I bet" note not found on Pikkit after 24 h, let go' + nvPkWho() + ': ' + n.book + ' ' + n.player + ' · ' + (n.label || '') + ' · $' + n.stake + ' · ' + new Date(n.at).toISOString());
     un[n.id] = now; ids.push(n.id);
     delete nvLb().ledger[n.id];
