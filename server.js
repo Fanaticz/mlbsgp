@@ -6891,6 +6891,8 @@ async function nvLedgerFill() {
   // down". A bet of a game's lines that has its board's row is found by the row's key, not by its legs, and its legs were
   // left with no fair value. An open one with a leg still without is looked up again, its fair value kept meanwhile.)
   const bare = b => b.p0src === 'scan' && b.via === 'export' && !!b.row && Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && L.pick) && b.legs.some(L => !(L.p > 0));
+  // (its tries put back once: the o50.5 bet of that game had used its 15 before it had a fair value at all)
+  for (const b of Object.values(nvLb().ledger)) if (b && !b.bareAgain && bare(b)) { b.bareAgain = true; b.p0tries = 0; delete b.p0try; }
   const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
     : !b.res && (!(b.p0 > 0) || bare(b) || (b.dummy && b.via === 'export' && !(b.x > 1))) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));

@@ -141,7 +141,7 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   const row3 = { player: 'CAR @ NJ', key: 'k3', legs: L3 };
   DB.slips = [];
   DB.reads = [{ slip: 30, sig: 'novig:nhl:k3', legs: L3, at: BETAT - 5 * 60000, board: 'nhl', book: 'novig', p: 0.237, x: 4.7, legs_p: [0.46, 0.49, 0.44] }];
-  for (const [n, tot, extra] of [[31, '4.5', {}], [32, '3.5', {}], [33, '4.5', { p0: 0.237, p0src: 'scan', fillv: 5, p0tries: 1 }]]) {
+  for (const [n, tot, extra] of [[31, '4.5', {}], [32, '3.5', {}], [33, '4.5', { p0: 0.237, p0src: 'scan', fillv: 5, p0tries: 15, p0try: NOW }]]) {
     const w = bet(n, ['Over ' + tot + ' · Total', 'Over 1.5 · Team Total - NJ', 'Over 2.5 · Team Total - CAR'], 4.7, Object.assign({ board: 'nhl', key: 'k3', row: row3 }, extra));
     LB.ledger = { [w.id]: w };
     await F.nvLedgerFill();
