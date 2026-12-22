@@ -193,8 +193,8 @@ const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
 // Max, 12-3: "See if you can sync from Pikkit". The rows of Pikkit's /user/bets (server.js nvPikkitSync), read
 // into bets shaped as readExport's, so the ledger keeps them by the export file's rules (nvLedgerImport). Seen
 // 12-3 in a real answer: { _id (24 hex: a Mongo id, its first 8 the time Pikkit made it, in seconds), type
-// ('parlay' | 'straight'), institution_id (the book), odds (decimal; a Novig parlay's before its parlay fee, as
-// the export file's), is_sgp, status ('PLACED' while open), amount, profit (null while open), picks: [{
+// ('parlay' | 'straight'), institution_id (the book), odds (decimal; a Novig parlay's what the slip pays,
+// its fee in it), is_sgp, status ('PLACED' while open), amount, profit (null while open), picks: [{
 // pick_name ("Over 14.5 · Terrence Shannon Points", "KC -1.5 · Spread", "Yes · Walker Kessler Double Double",
 // "Over 0.5 · Rashee Rice TDs", "Over 19.5 · Jared McCain PRA (Points + Rebounds + Assists)"), pick_context
 // (the teams, away first, as strings beside their logos; the start as { type: 'time' } before it starts, the

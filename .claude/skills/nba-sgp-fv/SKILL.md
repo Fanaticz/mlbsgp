@@ -9,11 +9,10 @@ description: Fair value of an NBA same-player SGP (2+ legs of points, rebounds, 
 
 - **Slip:** player, legs and payout (no slip, legs only → `--payout novig`,
   see Related).
-- **Pikkit's Novig price is not what Novig pays.** Pikkit shows Novig's raw
-  parlay quote; the slip pays that after Novig's parlay fee (+359 on
-  Pikkit is 4.23x on the slip). For a Novig price read off Pikkit, add
-  `--before-fee`. A Novig slip's own multiplier, and other books' prices on
-  Pikkit, are used as shown. Novig milestones: "26+ Points · Yes" =
+- **Pikkit's Novig price is what the slip pays**, Novig's fee in it (checked
+  12-22 on 124 bets from 11-28 on, against the board's price after the fee).
+  Use it as shown, like a slip's own multiplier and other books' prices on
+  Pikkit. `--before-fee` is for a raw quote off Novig's own API. Novig milestones: "26+ Points · Yes" =
   Over 25.5, "10+ Assists · No" = Under 9.5. The payout (Novig "3.80x", or
   American) is the price for EV and Kelly.
 - **Leg odds, in order of preference:**

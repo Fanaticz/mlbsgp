@@ -5148,6 +5148,9 @@ function nvLbLoad(id) {
   try { if (lb.pkFile) { const j = JSON.parse(fs.readFileSync(lb.pkFile, 'utf8')); if (j && typeof j.sid === 'string') lb.pikkit = j; } } catch (_) { /* not connected */ }
   try { if (lb.unbetFile) { const j = JSON.parse(fs.readFileSync(lb.unbetFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.unbet, j); } } catch (_) { /* none let go */ }
   try { if (lb.othersFile) { const j = JSON.parse(fs.readFileSync(lb.othersFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.others, j); } } catch (_) { /* none kept yet */ }
+  // Novig's bets kept off Pikkit with its fee taken off twice (nvLedgerImport, until 12-22): back to the price paid, once
+  { const n = Object.values(lb.ledger).filter(b => b && b.book === 'novig' && b.via === 'export' && b.res !== 'won' && b.rawX > 1 && b.x < b.rawX * 0.999).map(b => { b.x = b.rawX; }).length;
+    if (n) { console.log('[ledger] ' + (owner ? 'owner' : 'member ' + id) + ': ' + n + ' Novig bets put back to the price Pikkit has'); setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave)); } }
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
   if (!owner && SCAN_DB.on && !Object.keys(lb.ledger).length) SCAN_DB.loadBets(id).then(list => nvLbRun(lb, () => {
@@ -5785,7 +5788,7 @@ function nvGameSlipMatch(row, legs) {
   if (!pb.includes(null) && pb.slice().sort().join(',') === rk.map(blind).sort().join(',')) return { same: 'price', order: order(pb, rk.map(blind)) };
   return false;
 }
-// A board's price and a Pikkit bet's (its quote before Novig's fee, or after) within 3%.
+// A board's price and a Pikkit bet's within 3%.
 const nvNearX = (x, e) => x > 1 && [e && e.rawX, e && e.x].some(v => v > 1 && Math.abs(x / v - 1) <= 0.03);
 // A note whose legs the box scores settled and a Pikkit bet whose result they rule out: Pikkit has it won and a leg of
 // the note's lost, or lost with every leg won and no dummy leg to lose it. They are not one bet where only the game and
@@ -5829,7 +5832,7 @@ function nvSameBet(a, b) {
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
-  // to 3% (a Novig parlay's quote before or after its fee). With no start on either, made within half an hour.
+  // to 3%. With no start on either, made within half an hour.
   const near = (u, v) => u > 1 && v > 1 && Math.abs(u / v - 1) <= 0.03;
   // (a dummy leg of another game is in Pikkit's price and not in the note's: the game and the hours alone, betExport.js)
   const px = !!(a.dummy || b.dummy) || near(a.x, b.x) || near(a.x, b.rawX) || near(a.rawX, b.x);
@@ -5878,15 +5881,14 @@ function nvExportOnto(note, e) {
   let changed = false;
   const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = (changed ? changed + '+' : '') + k; } };
   if (!note.xid) { note.noted = { stake: note.stake, x: note.x, book: note.book }; note.xid = e.xid; changed = 'xid'; }
-  // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
+  // (a Novig parlay: the note's own, the slip's
   // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
   let x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
   // A dummy leg (betExport.js readPikkit; Max, 12-9, Over 130.5 + Robert Morris O 60.5 with GTWN to win beside
   // them, 3.66x: "Do bets with dummy legs map to main SGP?"): Pikkit's price is the whole parlay's, the dummy in it,
   // and the note's fair value is the same-game parlay's alone. The note keeps the price its board showed for that
   // parlay, so its EV, CLV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
-  // (dummyX: Pikkit's price over the note's, up to 2x for a heavy favourite; from 0.97x, as Pikkit's price can be
-  // the book's quote after its fee). Only a price the same book showed: a flag pressed on another book's board
+  // (dummyX: Pikkit's price over the note's, up to 2x for a heavy favourite; from 0.97x). Only a price the same book showed: a flag pressed on another book's board
   // showed that board's. Pikkit's whole price is xAll, and the dollars won or lost are Pikkit's. With no price on
   // the note, or a ratio outside that, Pikkit's price stands.
   if (e.dummy) {
@@ -6095,14 +6097,13 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   for (const e of read.bets.sort((a, b) => a.at - b.at)) {
     // The owner's DraftKings bets are not kept (Max, 12-8: "I don't need my old DK bets"): the file's or Pikkit's are skipped.
     if (e.book === 'dk' && nvLb().owner) { out.dk = (out.dk || 0) + 1; continue; }
-    // Novig's parlays: the tracker gives Novig's quote before its parlay fee, and works a win's profit out from
-    // that (.claude/skills/nba-sgp-fv: "+359 on Pikkit is 4.23x on the slip"). Kept at what the slip pays:
-    // the quote's chance raised by the fee (novig.py FEE_RULES "new": 0.038 x -log2 of the chance).
+    // Novig's parlays: Pikkit's price is the slip's own, Novig's fee already in it (12-22: of 124 won bets with the price
+    // their board showed, after the fee, Pikkit's was the same, to 1.5% at each day's median, from 11-28 on). Until 12-22 the fee was
+    // taken off it again: wins were put right on 12-3 (Max: Pikkit's +$29.6k sat by Novig's own $28k, the tool's $15.7k), and
+    // open and lost bets read about 7% short (Max, 12-22, +21% on the board and +5.6% on My bets). rawX: Pikkit's, kept beside
+    // a note's own price (nvExportOnto).
     if (e.book === 'novig' && e.legs.length >= 2 && e.x > 1) {
-      const q = 1 / e.x;
-      e.rawX = e.x; e.x = Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000;
-      // A win's profit is Pikkit's, as Novig paid it (Max, 12-3: Pikkit's +$29.6k sits by Novig's own $28k; worked
-      // out again from the quote less the fee it came to $15.7k): the price paid follows from it.
+      e.rawX = e.x;
       if (e.res === 'won') {
         if (Number.isFinite(e.pnl) && e.pnl > 0 && e.stake > 0) e.x = Math.round((1 + e.pnl / e.stake) * 10000) / 10000;
         else e.pnl = Math.round(e.stake * (e.x - 1) * 100) / 100;
@@ -6163,18 +6164,17 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read' + (out.unjoined ? ', ' + out.unjoined + ' let go of a note not theirs' : ''));
   return out;
 }
-const nvNovigPaid = x => { const q = 1 / x; return Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000; };   // a Novig parlay's quote, after its parlay fee (as nvLedgerImport)
 const nvLegPart = L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; };
 const nvNear = (a, b) => (a > 0 && b > 0 ? Math.abs(Math.log(a / b)) : Infinity);
 // How far a typed note is from a picture's bet, null where it is not that bet: the same legs, on the same game
 // (or, with no start on one of them, noted in the last day and a half), and dollars within about 1.6x or a price
-// within 5% (the picture's own, or for a Novig parlay what it pays after the fee).
+// within 5% (the picture's own).
 function nvPicNote(n, e) {
   const sn = nvBetSig(n), se = nvBetSig(e);
   if (!sn || sn !== se) return null;
   if (n.starts > 0 && e.starts > 0 ? Math.abs(n.starts - e.starts) > 3 * 3600000 : Math.abs(n.at - (e.seen || e.at)) > 36 * 3600000) return null;
-  const q = e.rawX || e.x;   // the card's own price: a kept bet's quote before the fee
-  const ds = nvNear(n.stake, e.stake), dx = Math.min(nvNear(n.x, q), q > 1 && e.legs.length >= 2 ? nvNear(n.x, nvNovigPaid(q)) : Infinity);
+  const q = e.rawX || e.x;   // the card's own price: Pikkit's, where a note's own is kept beside it
+  const ds = nvNear(n.stake, e.stake), dx = nvNear(n.x, q);
   return ds <= 0.5 || dx <= 0.05 ? ds + Math.min(dx, 1) : null;
 }
 NV_FAIR_ON = true;
@@ -7338,7 +7338,7 @@ function nvPikkitTwin(pk, old) {
   if (!(ds <= Math.max(1, 0.02 * pk.stake))) return null;
   if (pk.starts > 0 && old.starts > 0 ? Math.abs(pk.starts - old.starts) > 3 * 3600000 : Math.abs(pk.at - (old.seen || old.at)) > 36 * 3600000) return null;
   const q = pk.rawX || pk.x, ox = old.rawX || old.x;
-  if (q > 1 && ox > 1 && Math.min(nvNear(ox, q), nvNear(old.x, pk.x), (pk.legs || []).length >= 2 ? nvNear(ox, nvNovigPaid(q)) : Infinity) > 0.03) return null;
+  if (q > 1 && ox > 1 && Math.min(nvNear(ox, q), nvNear(old.x, pk.x)) > 0.03) return null;
   return ds;
 }
 function nvPikkitFold() {

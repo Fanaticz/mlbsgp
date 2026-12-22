@@ -16,6 +16,7 @@
 //   7, 8. a flag made on another book's board; a dummy leg
 //   9. an NBA props flag never joined to a college football bet at a like price and time (12-15, Clingan and North
 //      Texas), and a join the old rule made let go of at the next sync
+//      and an open Novig bet at Pikkit's price, no fee taken off again (12-22)
 //   11. notes older than the week a sync reads (12-22: nine Novig wins on slips that lost): read again once, and one
 //      joined by game and price to a bet that is not its own lets go of it; the bet is kept under its own legs
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
@@ -205,11 +206,11 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
 
     // 8. A dummy leg (Max, 12-9, a Novig SGP+ of Over 130.5 + Robert Morris O 60.5 with GTWN to win beside them,
     //    3.66x, $170: "Do bets with dummy legs map to main SGP?"): the note made on the slip of the two RMU @ DUQ legs
-    //    takes Pikkit's bet, keeps the price its board showed for those two legs, and names the dummy. (Pikkit gives
-    //    Novig's quote before its parlay fee: 3.9349 is the 3.66x Novig shows.)
+    //    takes Pikkit's bet, keeps the price its board showed for those two legs, and names the dummy. (Pikkit gives the
+    //    slip's own price, its fee in it: 12-22.)
     const CBB = '5fc19b4e542917b3cedce7cb', now8 = Date.now(), game8 = new Date(now8 + 3 * H).toISOString(), early8 = new Date(now8 + H).toISOString();
     const pick8 = (name, a, b, t, ev) => ({ pick_name: name, pick_context: [{ type: 'string', value: a }, { type: 'string', value: b }, { type: 'time', value: t }], linking_context: { league: CBB, event: ev } });
-    FRONT = [{ _id: hex24(now8 - 40 * 60000, 'nvdummy'), type: 'parlay', institution_id: 'inst-nv', odds: 3.9349, is_sgp: false, status: 'PLACED', amount: 170, profit: null,
+    FRONT = [{ _id: hex24(now8 - 40 * 60000, 'nvdummy'), type: 'parlay', institution_id: 'inst-nv', odds: 3.66, is_sgp: false, status: 'PLACED', amount: 170, profit: null,
       picks: [pick8('Over 130.5 · Total', 'RMU', 'DUQ', game8, 'ev-rmu'), pick8('Robert Morris O 60.5 · Team Total', 'RMU', 'DUQ', game8, 'ev-rmu'), pick8('GTWN · Winner', 'RID', 'GTWN', early8, 'ev-gtwn')] }];
     const L8 = {
       'n:dummy1': { id: 'n:dummy1', book: 'novig', via: 'note', board: 'cbb', lg: 'cbb', at: now8 - 45 * 60000, stake: 170, x: 3.45, p0: 0.31, player: '', team: 'Robert Morris', label: 'Over 130.5 · Robert Morris O 60.5',
@@ -259,6 +260,8 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(r9b.s === 200 && b9.cl && b9.cl.stake === 250 && b9.cl.xid === 'novig-' + CLID, `(b) the flag lets go of North Texas and takes Clingan's $250 (${b9.cl && [b9.cl.stake, b9.cl.xid].join(' ')})`);
     ok(b9.unt.length === 1 && b9.unt[0].id !== 'n:clin01' && b9.unt[0].stake === 344, `... North Texas back as its own bet (${b9.unt.map(b => b.id + ' $' + b.stake).join(', ') || 'none'})`);
     ok(b9.all.filter(b => b.player === 'Donovan Clingan').length === 1, '... one Clingan bet, not two');
+    ok(b9.unt[0] && b9.unt[0].x === 3.63 && a9.unt[0] && a9.unt[0].x === 3.63, `... North Texas, open, at Pikkit's own 3.63x, no fee taken off again (${[a9.unt[0], b9.unt[0]].map(b => b && b.x).join(', ')})`);
+    ok(/1 Novig bets put back to the price Pikkit has/.test(p.out), '... and a bet kept at the fee taken twice (3.432x) is put back to 3.68x when the ledger is read');
     ok(/let go of a Pikkit bet that was not its own/.test(p.out), '... and the log says so');
     stop(p); p = null;
 

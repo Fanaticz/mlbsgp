@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-22 session (Novig's fee taken off twice on My bets)
+
+(Max, 12-22, Arizona State @ Washington's three Overs at +20.9% on the Novig board and +5.6% on My bets: "It says 5% but all says 21%?")
+
+- **Pikkit's price on a Novig parlay is the slip's own, its fee in it.** `server.js nvLedgerImport` took it for the quote before the fee and
+  took the fee off again. His bets at 4.97x were kept at 4.57x, so My bets, Bet history and a card's "In: $360 at +367" read about 7% short.
+  Wins were put right on 12-3; open and lost bets were not. A bet flagged "I bet" keeps its board's price and was right.
+  Found on the live ledger: 124 won bets that have the board's price (after the fee) from 11-28 on. Pikkit's is the same, to 1.5% at each day's
+  median. Before 11-28 there is no board price to set it against; those bets are read the same way.
+- Now kept at Pikkit's price. The ones on file are put back when the ledger is read (`nvLbLoad`, the log says how many: 1,444 in the copy
+  read today, 40 of them open). No dollars won or lost change: a loss is its stake, a win was already Pikkit's.
+- The rest of the gap is real: the board has the price now (5.19x), My bets the price paid.
+- `nvNovigPaid` is gone, and matching a bet to a note or a picture no longer tries a price with the fee off. `nba-sgp-fv/SKILL.md` said to
+  use `--before-fee` on a Pikkit price: corrected.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (an open Novig bet at Pikkit's price; one kept short put back), `bet_books_e2e.js`,
+`game_bets_check.js`, `soccer_bets_check.js`, `ledger_fill_check.js`, `open_bets_live_check.js`, `notes_sync_check.js`, `flag_carry_check.js`, `novig_bet_slip_check.js`.
+**Not checked.** A Novig slip's own screen beside Pikkit's row for the same bet.
+
 ## 2026-12-22 session (a finished game's bet let go of its own note)
 
 (Max, 12-22: "Refreshed, check where the 16 bets ended up")

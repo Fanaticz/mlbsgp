@@ -57,7 +57,7 @@ ok(F.nvAbbrFit('KOL', '1. FC Köln') > 0 && F.nvAbbrFit('RBL', 'RB Leipzig') > 0
 // ---- 4. the flagged note (the board's legs, as the ledger keeps a note: nvLedgerSlip) takes Pikkit's bet ----
 const note = { id: 'n:1', via: 'note', book: 'novig', board: 'soccer', lg: 'soccer', flag: true, stake: 0, x: 9.71, at: BETAT - 5 * 60000, starts: START,
   player: 'Deportivo Alavés v Levante', legs: ALA.legs.map(x => Object.assign({}, x, { text: x.text })) };
-const pk = Object.assign({}, ala, { via: 'export', x: 9.0, rawX: 10.1372 });   // (nvLedgerImport: Novig's quote less its fee)
+const pk = Object.assign({}, ala, { via: 'export', x: 10.1372, rawX: 10.1372 });
 ok(F.nvSameBet(note, pk) === true && F.nvSameBet(pk, note) === true, '4. the flag is Pikkit\'s bet, the price 4.4% apart');
 ok(F.nvSameBet(note, Object.assign({}, pk, { starts: START + 7 * 86400000, at: BETAT + 7 * 86400000 })) === false, '4. not a bet on next week\'s game');
 const tfcNote = Object.assign({}, note, { player: TFC.player, legs: TFC.legs });
