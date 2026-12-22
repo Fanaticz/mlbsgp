@@ -20,6 +20,7 @@
 //   11. notes older than the week a sync reads (12-22: nine Novig wins on slips that lost): read again once, and one
 //      joined by game and price to a bet that is not its own lets go of it; the bet is kept under its own legs
 //   12. that reading cut short (an error of Pikkit's, then a restart): it goes on by itself from where it was (12-22)
+//   13. receiving yards worded "Rec. Yards" (12-22), and the bets kept without them
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -375,6 +376,23 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(!of12('n:uab11') && !of12('n:ana11') && of12('n:own11').xid && of12('n:late11').xid && !b12.some(b => b.off) && b12.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', '... the same flags let go, the same profit in all');
     await sleep(2500);
     ok((p.out.match(/notes read again/g) || []).length === 1 && JSON.parse(fs.readFileSync(path.join(dir12, 'pikkit_session.json'), 'utf8')).re === undefined, '... once, and its place let go');
+    stop(p); p = null;
+
+    // 13. Pikkit's "Rec. Yards", with its period, read as receiving yards; a bet kept before that (no stat on the leg, 12-22, Max's
+    //     Ayomanor and Meyers flags) is read again when the server starts, and the flag of its legs takes it.
+    const BX = require(path.join(ROOT, 'betExport.js')), t13 = now11 - 16 * 24 * H, pick13 = x => ({ pick_name: x, pick_context: [{ type: 'string', value: 'WAS' }, { type: 'string', value: 'TEN' }], linking_context: { league: '5fc19b66542917b3cedce72f', event: 'e13' } });
+    const new13 = BX.readPikkit([{ _id: hex24(t13 + 2 * H, 'rec13'), type: 'parlay', institution_id: 'nv', odds: 2.9412, is_sgp: true, status: 'SETTLED_LOSS', amount: 98, profit: -98, picks: ['Over 25.5 · Elic Ayomanor Rec. Yards', 'Over 2.5 · Elic Ayomanor Receptions'].map(pick13) }], { books: { nv: 'Novig' } }).bets[0];
+    ok(new13.player === 'Elic Ayomanor' && new13.legs[0].stat === 'rec yards' && new13.legs[0].line === 25.5 && new13.label === 'over 25.5 rec yards · over 2.5 receptions', 'Rec. Yards is read: ' + new13.label);
+    ok(BX.legOf('Over 89.5 · Bhayshul Tuten Rush + Rec. Yards JAX @ TB').stat === 'rush + rec yards' && BX.legOf('Over 19.5 · Khalil Shakir Long Rec. BUF @ KC').stat === '', '... Rush + Rec. Yards too, and his longest catch is not it');
+    const old13 = Object.assign({}, new13, { id: 'px:' + new13.xid, via: 'export', acct: 'owner', board: 'nfl', graded: 'export', starts: null, label: 'Over 25.5 · Elic Ayomanor Rec. Yards WAS · over 2.5 receptions',
+      legs: [{ text: 'Over 25.5 · Elic Ayomanor Rec. Yards WAS', stat: '', side: 'over', line: 25.5, p: null, who: 'Elic Ayomanor Rec. Yards WAS' }, new13.legs[1]] });
+    const again13 = JSON.parse(JSON.stringify(old13));
+    ok(BX.recAgain(again13) && JSON.stringify(again13.legs) === JSON.stringify(new13.legs) && again13.label === new13.label && !BX.recAgain(again13), '... and a kept one is put as a new one is, once');
+    p = boot(port0 + 14, [], {}, { ledger: { [old13.id]: old13,
+      'n:rec13': { id: 'n:rec13', via: 'note', book: 'novig', lg: 'nfl', board: 'nfl', acct: 'owner', at: t13, starts: t13 + 3 * H, stake: 98, x: 2.94126, player: 'Elic Ayomanor', label: '3+ REC · 26+ YDS', legs: [{ stat: 'rec', line: 2.5, side: 'over', text: '3+ REC' }, { stat: 'yds', line: 25.5, side: 'over', text: '26+ YDS' }] } } });
+    await up(p); await sleep(500);
+    const b13 = (await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || [];
+    ok(b13.length === 1 && b13[0].id === 'n:rec13' && b13[0].xid === new13.xid && b13[0].res === 'lost' && b13[0].pnl === -98, 'the flag has its own bet and its result, one bet of the two: ' + JSON.stringify(b13.map(b => [b.id, b.stake, b.res, b.pnl])));
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

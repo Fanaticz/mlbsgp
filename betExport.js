@@ -90,10 +90,11 @@ const STATS = [
   [/\b(?:made\s+)?(?:threes|three[\s-]*pointers?|three[\s-]*point(?:ers)?\s+field\s+goals?|3[\s-]*pointers?|3[\s-]*pt(?:rs?|s)?|3[\s-]*point(?:ers)?\s+field\s+goals?|3pm|3s)(?:\s+made)?\b/i, 'tpm'],
   [/\btriple[\s-]*double\b/i, 'triple-double'],
   [/\bdouble[\s-]*double\b/i, 'dd'],
-  [/\b(?:rush(?:ing)?\s*(?:\+|&|and)\s*rec(?:eiving)?)\s+y(?:ar)?ds\b/i, 'rush + rec yards'],
+  // (Pikkit's "Rec. Yards", with a period: 12-22, 221 bets' leg read as no stat)
+  [/\b(?:rush(?:ing)?\s*(?:\+|&|and)\s*rec(?:eiving)?)\.?\s+y(?:ar)?ds\b/i, 'rush + rec yards'],
   [/\bpass(?:ing)?\s+y(?:ar)?ds\b/i, 'pass yards'],
   [/\brush(?:ing)?\s+y(?:ar)?ds\b/i, 'rush yards'],
-  [/\brec(?:eiving)?\s+y(?:ar)?ds\b/i, 'rec yards'],
+  [/\brec(?:eiving)?\.?\s+y(?:ar)?ds\b/i, 'rec yards'],
   [/\bpass(?:ing)?\s+(?:tds?|touchdowns?)\b/i, 'pass TD'],
   [/\bpass(?:ing)?\s+att(?:empt)?s?\b/i, 'pass att'],
   [/\b(?:pass(?:ing)?\s+)?completions\b/i, 'completions'],
@@ -235,6 +236,28 @@ function pikkitLegGot(p, L) {
   if (hit === null && v !== null && Number.isFinite(Number(L.line)) && (L.side === 'over' || L.side === 'under')) hit = v === Number(L.line) ? null : L.side === 'over' ? v > Number(L.line) : v < Number(L.line);
   return { v, hit, ctx: ctx.slice(0, 120) };
 }
+// A slip's words: each leg's, with a player's last name before his where the slip has more than one.
+const labelOf = (legs, who) => legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
+// A bet kept with a receiving-yards leg not read ("Over 25.5 · Elic Ayomanor Rec. Yards WAS", no stat, until 12-22), put as
+// readPikkit gives it now: the leg, the slip's player and its words. True where one was. (A sync reads a week back.)
+function recAgain(b) {
+  if (!b || !Array.isArray(b.legs)) return false;
+  let n = 0;
+  const legs = b.legs.map(L => {
+    const m = L && !L.stat && String(L.text || '').match(/^(over|under) (\d+(?:\.\d+)?) · (.+? (?:Rush \+ )?Rec\. Yards)(?: ([A-Z]{2,4}))?$/i);
+    if (!m) return L;
+    const R = legOf(m[1] + ' ' + m[2] + ' ' + m[3] + ' ' + (m[4] || 'NFL') + ' @ NFL');
+    if (!R.player || !R.stat) return L;
+    n++;
+    const o = Object.assign({}, L, { text: R.text, stat: R.stat, side: R.side, line: R.line, who: R.player });
+    delete o.pick; delete o.codes;
+    return o;
+  });
+  if (!n) return false;
+  const P = legs.map(L => ({ text: L.text, player: L && PLAYER_STATS.has(L.stat) && L.who ? L.who : '' })), who = [...new Set(P.map(L => L.player).filter(Boolean))];
+  b.legs = legs; b.player = who.join(' + ').slice(0, 80); b.label = labelOf(P, who).slice(0, 200);
+  return true;
+}
 function readPikkit(rows, opts) {
   const books = (opts && opts.books) || {}, leagues = (opts && opts.leagues) || {};
   const bets = [], bad = [], seen = new Set();
@@ -275,7 +298,7 @@ function readPikkit(rows, opts) {
     // Pikkit's own flag where it gives one, else two legs or more all on one event (or one game by the teams).
     const evs = [...new Set(picks.map(p => p && p.linking_context && p.linking_context.event).filter(Boolean))];
     const sgp = picks.length >= 2 && (!!lone || r.is_sgp === true || (r.is_sgp !== false && (evs.length === 1 && evs.length > 0 || (!evs.length && games.length === 1))));
-    const label = legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
+    const label = labelOf(legs, who);
     bets.push({ xid: book + '-' + id, src: 'pikkit', sgp, book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
       // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
@@ -292,4 +315,4 @@ function readPikkit(rows, opts) {
   return { bets, bad };
 }
 
-module.exports = { PIKKIT_LEAGUES, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, readPikkit };
+module.exports = { PIKKIT_LEAGUES, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, readPikkit, recAgain };

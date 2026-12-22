@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-22 session (Pikkit's "Rec. Yards" read)
+
+(Max, 12-22: "Yes", to fixing it and matching the older bets again)
+
+- **Pikkit words receiving yards "Rec. Yards", with a period, and `betExport.js legOf` knew "Rec Yards" alone.** The leg had no stat: the bet took no board's slip,
+  no fair value and no flag. 221 of the owner's bets, none with a fair value. Read now, "Rush + Rec. Yards" too; his longest catch ("Long Rec.") is not it.
+- **The bets kept before are read again as the server starts** (`betExport.recAgain`, `server.js nvLbLoad`): the leg, the slip's player and its words; those of the last
+  5 days are looked up in the scans again, and a flag with no bet takes its own. Tried on a copy of the live ledger: Ayomanor ($98, lost), Jakobi Meyers
+  ($200, won) and T.J. Hockenson ($150, lost) join theirs, 4,071 bets to 4,068, the profit the same to the cent.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (new part 13), `game_bets_check.js`, `ledger_fill_check.js`, `bet_books_e2e.js`, `soccer_bets_check.js`, `notes_sync_check.js`,
+`open_bets_live_check.js`, `name_filter_check.js`, `bet_row_words_check.js`, `flag_carry_check.js`, `kalshi_group_check.js`.
+**Not checked.** How many of the 221 the scans' readings give a fair value (older than 5 days are not looked up).
+
 ## 2026-12-22 session (the re-read of old flags goes on after a restart)
 
 (Max, 12-22: "Refreshed, check the last 4 bets again")

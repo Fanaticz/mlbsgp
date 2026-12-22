@@ -5167,6 +5167,16 @@ function nvLbLoad(id) {
     const nd = Object.values(lb.ledger).filter(b => b && b.via === 'export' && b.dummy && b.xAll > 1 && nvDummyOn(b, b.dummy, b.xAll)).length;   // (its rule as it stands now)
     if (nd) setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave));
     if (n) { console.log('[ledger] ' + (owner ? 'owner' : 'member ' + id) + ': ' + n + ' Novig bets put back to the price Pikkit has'); setImmediate(() => NV_LB_ALS.run(lb, nvLedgerSave)); } }
+  // Pikkit's bets kept with a receiving-yards leg not read (betExport.js recAgain; Max, 12-22, on his Ayomanor and Meyers flags left
+  // with no result beside their own bets): read now, looked up in the scans again, and the flags matched to them.
+  // (once the file is read whole: the owner's ledger is loaded before BET_EXPORT is there)
+  setImmediate(() => NV_LB_ALS.run(lb, () => {
+    const again = Object.values(lb.ledger).filter(b => b && b.via === 'export' && BET_EXPORT.recAgain(b));
+    if (!again.length) return;
+    for (const b of again) { b.p0tries = 0; delete b.p0try; if (b.fill === 2) delete b.fill; }
+    console.log('[ledger] ' + (owner ? 'owner' : 'member ' + id) + ': ' + again.length + ' Pikkit bets\' receiving-yards legs read');
+    lb.review.at = 0; nvLedgerSave(); nvPikkitNotes();
+  }));
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
   if (!owner && SCAN_DB.on && !Object.keys(lb.ledger).length) SCAN_DB.loadBets(id).then(list => nvLbRun(lb, () => {
