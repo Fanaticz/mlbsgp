@@ -584,7 +584,7 @@ def cbb_candidates(games, rs, a):
 # Left to the app: NFL, a QB with a teammate where the stacks file has the two stats' row (QB stacks), and two
 # non-QB teammates' Over + Over on the stats Teammates asks (scan.NFL_MATE_STATS); NHL, Over + Over for two skaters
 # the teammates file gives r 0.20 or better, their own 0.25, half their 5-on-5 minutes on one line (rules.py
-# mate_r, nhl_own, line_share); and with --app any two players' two stats the app priced in two days.
+# mate_r, nhl_own, line_share), or two forwards on one first or second line tonight, and those pairs' 0 points + 0 points (12-22); and with --app any two players' two stats the app priced in two days.
 LOG_MIN, LOG_K = 8, 150
 # NHL: no shots on goal. On 12-17 Novig's price for a shots leg with any teammate's leg implied an r of +0.3 to +0.99
 # whichever way the two were picked (119 quotes, none within 9% of fair): its hold on those, not a view.
@@ -744,10 +744,18 @@ def log_app(league, players):
         M = json.load(open(os.path.join(DATA, "nhl_teammate_correlations.json"))).get("pairs") or {}
     except (OSError, ValueError):
         M = {}
+    KINDS = {("pts", "pts"), ("g", "pts"), ("g", "ast"), ("ast", "ast")}   # scan.NHL_MATE_KINDS
 
     def on(ia, A, ib, B, sa, sb):
-        if not sa == sb == "over":
+        zero = sa == sb == "under" and A["stat"] == B["stat"] == "pts" and A["line"] == B["line"] == 0.5
+        if not (sa == sb == "over" or zero):   # (0 points + 0 points: the app's since 12-22)
             return False
+        # two forwards on one first or second line tonight: the app asks them whatever their past (12-22; rules.py nhl_new_line)
+        if players[ia]["grp"] == players[ib]["grp"] == "F" and (A["stat"], B["stat"]) in KINDS | {(y, x) for x, y in KINDS}:
+            import nhl_tonight
+            on_ = nhl_tonight.line_of(players[ia]["team"], players[ia]["name"], players[ib]["name"])
+            if on_ and on_.split(" ")[-1] in ("F1", "F2"):
+                return True
         for a_, b_, x, y in ((ia, ib, A, B), (ib, ia, B, A)):
             e = M.get(f"{a_}>{b_}") or {}
             v = (e.get(f"{x['stat']}_{y['stat']}") or {}).get(f"{num(x['line'])}|{num(y['line'])}")

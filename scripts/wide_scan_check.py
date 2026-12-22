@@ -211,6 +211,11 @@ nc = at("pts1", "over", "pts4", "over")
 ok(nc is None or abs(nc["r"] - 0.6 * 0.075) < 1e-3, "... too few games of their own: a + b x tonight's share of ice for two forwards on two lines")
 ok(nc is not None and nc["n"] == 0 and "share of ice" in nc["why"], "... and the why says so")
 ok(at("ast1", "over", "pts2", "over") is None, "... assists with a teammate's points, which the file has not got: not priced (linemates' r is far over the average)")
+on = wide.log_app("nhl", hp)
+P5, G5 = hl("pts", 1), hl("g", 1)
+ok(on(one, P5, two, P5, "over", "over") and on(one, P5, two, P5, "under", "under") and on(one, G5, two, P5, "over", "over")
+   and not on(one, P5, two, P5, "over", "under") and not on(one, G5, two, G5, "under", "under") and not on(one, P5, noc, P5, "under", "under"),
+   "... two forwards on F1 tonight: Over + Over and 0 points + 0 points are the app's (12-22); the other ways, and a pair on two lines, are asked here")
 bl = at("blk1", "over", "pts2", "over")
 ok(bl is not None and bl["r"] == wide.log_r(hp, prh, one, hl("blk", 1), two, hl("pts", 2))[0], "... blocks, whose r does not hang on the line: the league's, as before")
 nhl_tonight.lines = lambda team: None

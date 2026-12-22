@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-22 session (NHL teammates on Novig: tonight's line decides, and 0 points + 0 points)
+
+(Max, 12-22, of six wide scan leads the app never asked, Rust / Crosby + Novak, Cirelli + Guentzel, Point + Goncalves: "why are these not in our runs?",
+then "i believe we been saving the NHL line data to see if its a new line, does history matter? can you dig into that", then "Yes. Update".)
+
+What was measured, on the shift charts of 1,635 games since October 2025 (120 more had none to read), two forwards sharing 60% or more of their ice that night,
+each leg at his own rate in his other games, the r by likelihood, about 0.02 either way:
+- **A new line is nearly as good as an old one.** Points + points: +0.49 on the pair's first game together, +0.52 after 1 or 2, +0.55 after 3 to 5, +0.54 after 11
+  or more. A goal with an assist: +0.46, +0.47, +0.46, +0.48. The app's average at that share is 0.02 to 0.04 over the new ones.
+- **A pair's own r from when they were apart says nothing of the new line:** +0.49 where it was below 0, +0.51 where it was 0.25 or better. Long-time linemates: +0.57 at
+  0.25 or better, about +0.46 under it.
+- **Listed on one line with under 30% of their ice together before** (the board's own notes since 12-5, `/api/nhl/line-study`): with one power-play unit too, 32 pairs really shared
+  78%, 3 of them under half; one line alone, 83 pairs, 62%, 17 under half. The risk is the line changing before the game.
+
+What was changed, Novig's NHL board alone (`rules.py`: overrides for "novig", "nhl"; Kalshi and ProphetX as before):
+- `nhl_new_line` 1: two forwards on one first or second line on Daily Faceoff's page are asked with no `line_share` (half their 5-on-5 this season) and no `nhl_own` (0.25)
+  (`builds.nhl_mate_pair`'s "listed", `nhl_mate_slip`). The 15 games together, the r of 0.20 and +1000 stay. With the lines not read, on F3 / F4 or on one power play alone, the past decides as before.
+- `nhl_new_cut` 0.03: a pair short of `line_share` has that off its r, and "new line" on its note and under the slip (`utils/legtext.js nhlTonight`).
+- `nhl_zero` 1: 0 points + 0 points, both Unders at 0.5, for a pair whose 1+ points Overs pass (`scan.nhl_mate_candidates`). The r is the Overs' own (one 2x2 table). The rows carry
+  `under`, so they are ranked on their own record.
+- `wide.py log_app`: the wide scan leaves those to the app.
+
+**Checked.** `python3 scripts/nhl_tonight_check.py` (new part 4a), `wide_scan_check.py`, `rules_check.py`, `builders_snapshot_check.py` (`--update`: 29 new slips on novig:nhl, none gone, no other board moved),
+`scanner_main_check.py`, `nhl_saves_check.py`, `leg_fair_check.py`, `slip_rank_check.py`, `scope_check.py`, `module_attr_check.py`, `py_compile`; `node scripts/leg_fair_check.js`, `nhl_line_study_check.js`,
+`tab_line_cards_check.js`, `compare_line_cap_check.js`, `compare_unders_check.js`, `box_stack_check.js`, `novig_alerts_check.js`. The builder on Novig's live list, no quote asked: 784 teammate slips and line threes, 210 of them
+on new lines and 130 both Unders; all six leads built.
+**Not checked.** A live pass with quotes: about 300 more slips are on the list, and the NHL's 15-minute box may not reach them all (the ranking decides). The three-forward slips take the r uncut, as before.
+The Kalshi Bet on one of the 0 points slips.
+
 ## 2026-12-22 session (the last settled bets with no legs' fairs)
 
 (Max, 12-22: "fill in the 35 still blank ones". 163 of the 198 were given back this morning.)

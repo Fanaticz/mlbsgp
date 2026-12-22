@@ -1019,7 +1019,11 @@ def nhl_mate_candidates(markets, d, a):
     leg at --nhl-two or more (25%), and no slip longer than --nhl-max-fair (+1000). Each test is skipped where the
     scan has no such option (rules.py fills them). Those tests are the one pair of builders every book's teammates
     run (builds.nhl_mate_pair, nhl_mate_slip); the kinds (NHL_MATE_KINDS at his main lines; Kalshi's builds.NHL_KINDS
-    at its milestones), the pairing both ways round and the count a skater stay Novig's."""
+    at its milestones), the pairing both ways round and the count a skater stay Novig's.
+    Since 12-22 (Max, "Yes. Update"), Novig's alone: two forwards on one first or second line tonight need neither
+    --line-share nor --nhl-own (--nhl-new-line; a pair short of --line-share has --nhl-new-cut off its r and "new line" on its
+    note), and --nhl-zero: 0 points + 0 points, both Unders at 0.5, for a pair whose 1+ points Overs pass those tests. Two
+    skaters each with a point and each without one are one 2x2 table, so the r is the same."""
     M = json.load(open(NHL_MATES))
     find = nhl_find(d)
     sides, half = {}, {}   # (event, team) -> [(skater, main lines, starts)]; skater's key -> his 0.5 lines
@@ -1057,13 +1061,15 @@ def nhl_mate_candidates(markets, d, a):
                 if not info:
                     continue
                 tn, tonight, tline, tnames = info["tn"], info["tonight"], info["tline"], info["tnames"]
-                for x, y in NHL_MATE_KINDS:
-                    if x not in ma or y not in mb or (x == y and k < i):
-                        continue
+                ways = [(x, y, 1, ma[x], mb[y]) for x, y in NHL_MATE_KINDS if x in ma and y in mb and not (x == y and k < i)]
+                za, zb = half[pa["key"]].get("pts"), half[pb["key"]].get("pts")
+                if getattr(a, "nhl_zero", None) and k > i and za and zb:
+                    ways.append(("pts", "pts", -1, za, zb))   # 0 points + 0 points (12-22)
+                for x, y, side, ra, rb in ways:
                     # each slip's tests, every book's (builds.nhl_mate_slip): their own r at --nhl-own, a 2+ points leg
                     # at --nhl-two, the r at tonight's share of ice time at --mate-r
-                    la, lb = leg(x, ma[x], 1), leg(y, mb[y], 1)
-                    got = builds.nhl_mate_slip(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], la, lb, a)
+                    la, lb = leg(x, ra, side), leg(y, rb, side)
+                    got = builds.nhl_mate_slip(M, pa, pb, x, ra["line"], y, rb["line"], la, lb, a, info)
                     if not got:
                         continue
                     r, _, n, rnote = got
@@ -1081,7 +1087,8 @@ def nhl_mate_candidates(markets, d, a):
                                  "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
                                  "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
                                  "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
-                                 "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+                                 "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9,
+                                 **({"under": True} if side < 0 else {})})
             out += top(sorted(mine, key=lambda c: -c["r"]), a.per)   # --per 0 (rules.py since 12-8): every one
     out.sort(key=lambda c: -c["r"])
     out = out[:a.max] if a.max else out
@@ -6083,7 +6090,7 @@ def scan_kalshi_series():
 # The options whose default is rules.py's: {option: rule}
 RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_floor": "pts_floor", "pts_floor_line": "pts_floor_line", "stock_r": "stock_r", "stock_leg": "stock_leg",
              "pr_r": "pr_r", "pr_leg": "pr_leg", "mate_r": "mate_r", "dd_leg": "dd_min", "nhl_game_r": "game_r",
-             "mate_games": "mate_games", "line_share": "line_share", "nhl_own": "nhl_own", "nhl_two": "nhl_two", "nhl_max_fair": "nhl_max_fair",
+             "mate_games": "mate_games", "line_share": "line_share", "nhl_own": "nhl_own", "nhl_new_line": "nhl_new_line", "nhl_new_cut": "nhl_new_cut", "nhl_zero": "nhl_zero", "nhl_two": "nhl_two", "nhl_max_fair": "nhl_max_fair",
              "per": "per", "tri": "tri", "tri_min_ev": "tri_min_ev", "star_pts": "star_pts", "alt_gate": "alt_gate",
              "alt_spread": "alt_spread"}
 
@@ -6158,6 +6165,9 @@ def main():
     ap.add_argument("--mate-games", type=int, default=None, help="NHL teammates: games together a pair needs (15)")
     ap.add_argument("--line-share", type=float, default=None, help="NHL teammates: share of the lighter one's 5-on-5 minutes on one line (0.5)")
     ap.add_argument("--nhl-own", type=float, default=None, help="NHL teammates: the pair's own r on their games, at least (0.25)")
+    ap.add_argument("--nhl-new-line", type=int, default=None, help="NHL teammates: 1, two forwards on one F1 or F2 tonight need no --line-share and no --nhl-own (1)")
+    ap.add_argument("--nhl-new-cut", type=float, default=None, help="NHL teammates: the r taken off such a pair short of --line-share (0.03)")
+    ap.add_argument("--nhl-zero", type=int, default=None, help="NHL teammates: 1, 0 points + 0 points too (1)")
     ap.add_argument("--nhl-two", type=float, default=None, help="NHL teammates: a 2+ points leg's fair value, at least (0.25)")
     ap.add_argument("--nhl-max-fair", type=float, default=None, help="NHL teammates: the longest fair value, American (1000; 0: no limit)")
     ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (default: --line-r when given, else 0)")

@@ -2680,14 +2680,20 @@ def nhl_mate_pair(M, ka, kb, a, team, na, nb, cache=None):
     They play together?", then "Yes please"; none of it without --tonight). cache: {(name, name): what the page said},
     for a book that asks a pair both ways round. -> (None, why) where it fails ("games", "apart", "split", "low"), else
     ({"pair", "together" (nhl_together's why), "tn", "tonight" (the page's word), "tline" (the line they share tonight,
-    "TB F2": Compare caps a line's slips together, Max 12-5), "tnames"}, None)."""
+    "TB F2": Compare caps a line's slips together, Max 12-5), "tnames", "listed", "new"}, None).
+    "listed" (12-22, a scan with --nhl-new-line: Novig's): two forwards on one first or second line on that page. The line
+    decides, not the past: --line-share is not asked here, nor --nhl-own in nhl_mate_slip. "new": --line-share is short,
+    so the r is cut by --nhl-new-cut there. (Shift charts of 1,635 games: a pair's first game on a line has a points r of
+    +0.49, linemates of 11 games or more +0.54; a new pair's own past r, below 0 or over 0.25, +0.49 and +0.51.)"""
     pair = M["pairs"].get(f"{ka}>{kb}")
     if not pair or pair["n"] < (getattr(a, "mate_games", None) or 0):
         return None, "games"
     ok, why = nhl_together(pair, a) if getattr(a, "line_share", None) is not None else (True, None)
-    if not ok:
-        return None, "apart"
     on = getattr(a, "tonight", True)
+    listed = bool(on and getattr(a, "nhl_new_line", None) and ka.endswith("|F") and kb.endswith("|F")
+                  and str(nhl_tonight.line_of(team, na, nb)).split(" ")[-1] in ("F1", "F2"))
+    if not ok and not listed:
+        return None, "apart"
     k = tuple(sorted((na, nb)))
     if cache is not None and k in cache:
         tn, tonight = cache[k]
@@ -2709,23 +2715,28 @@ def nhl_mate_pair(M, ka, kb, a, team, na, nb, cache=None):
         return None, "low"
     tline = nhl_tonight.line_of(team, na, nb) if on and tn is not None else None
     return {"pair": pair, "together": why, "tn": tn, "tonight": tonight, "tline": tline,
-            "tnames": nhl_tonight.line_names(team, na, nb) if tline else []}, None
+            "tnames": nhl_tonight.line_names(team, na, nb) if tline else [], "listed": listed, "new": listed and not ok}, None
 
 
-def nhl_mate_slip(M, A, B, x, lx, y, ly, La, Lb, a):
+def nhl_mate_slip(M, A, B, x, lx, y, ly, La, Lb, a, info=None):
     """One teammates slip's tests, every book's: A's leg (x, at line lx) with B's (y, ly). A, B: the skaters as
     scan.nhl_mate_r reads them ({"key", "grp", "name", "team_abbr"}); La, Lb: the legs ("line", "p"). The pair's own r on
     their games at these lines (the file's [shrunk, own, ...]) at --nhl-own or more; a leg over one point (2+ points)
     at --nhl-two or more, the high scorers only (Max, 12-3); the r at tonight's share of ice time together
     (scan.nhl_mate_r, nhl_share_r; Max, 12-5) at --mate-r or more. A test the scan has no option for is not asked.
+    info: nhl_mate_pair's: a "listed" pair is not asked for its own r, a "new" one's r is cut by --nhl-new-cut.
     -> (r, own r, games together, note) or None."""
     pair = M["pairs"].get(f"{A['key']}>{B['key']}") or {}
     own = (pair.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
-    if getattr(a, "nhl_own", None) is not None and (not own or own[1] < a.nhl_own):
+    info = info or {}
+    if getattr(a, "nhl_own", None) is not None and not info.get("listed") and (not own or own[1] < a.nhl_own):
         return None
     if getattr(a, "nhl_two", None) and any(L["line"] > 1 and L["p"] < a.nhl_two for L in (La, Lb)):
         return None
     r, n, note = scan.nhl_mate_r(M, A, B, x, lx, y, ly, tonight=getattr(a, "tonight", True))
+    if r is not None and info.get("new"):
+        r = round(r - a.nhl_new_cut, 4)
+        note = " · ".join(x for x in (note, f"new line: r less {a.nhl_new_cut:g}, {r:+.2f}") if x)
     if r is None or r < a.mate_r:
         return None
     return r, own, n, note

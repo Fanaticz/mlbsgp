@@ -76,6 +76,10 @@ RULES = {
         "nhl_own": 0.25,     # the pair's own r before it is shrunk
         "mate_games": 15,    # games together a pair needs
         "line_share": 0.50,  # share of 5-on-5 minutes on one line
+        "nhl_new_line": 0,   # 1: two forwards on one first or second line tonight are asked with no line_share and no nhl_own
+                             # (builds.nhl_mate_pair, "listed"). Novig's alone (below)
+        "nhl_new_cut": 0.03,  # ... and the r taken off such a pair whose line_share is short ("new line"): measured 12-22
+        "nhl_zero": 0,       # 1: 0 points + 0 points for a pair whose 1+ points Overs pass (both Unders, the same r). Novig's alone
         "per_pair": 0,       # slips a pair of teammates (0: no cap; 2 until 12-8)
         "line_each_kind": 0,  # a skater's leg with a game line (builds.nhl_skater_lines): 1, his best with each kind of line
                               # (moneyline, puck line, total, team total), per in all; 0, every one at --line-r or more,
@@ -187,6 +191,12 @@ OVERRIDES = [
     ("novig", "nfl", None, "stack_low_r", 0.15,
      "Max, 12-22 (\"Yes\", to trying a QB's passing yards with his WR's TD, r 0.19 to 0.22, and passing TDs with his WR's yards, "
      "0.15 to 0.25, on Novig alone): Novig has no count of new combos; Kalshi's and Polymarket's allowance goes to the stronger pairs."),
+    # --- NHL teammates (scan.nhl_mate_candidates)
+    ("novig", "nhl", None, "nhl_new_line", 1,
+     "Max, 12-22 (\"Yes. Update\", to tonight's line deciding on Novig first): on 1,635 games' shift charts two forwards on a new line "
+     "had a points r of +0.49, long-time linemates +0.54, and a pair's own r from when they were apart said nothing of it."),
+    ("novig", "nhl", None, "nhl_zero", 1,
+     "Max, 12-22 (\"Yes. Update\", to 0 points + 0 points on Novig first): the wide scan's leads of that day; the app asked Overs alone."),
     # --- a prop with a game line, two game lines
     # --- the longest fair value
     ("novig", "nba", None, "max_fair", 0.0,
@@ -231,7 +241,7 @@ SHOWN = {
             "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "game_near", "pair_cut", "threes_forced", "tri_need_pts", "dd_other", "star_pts", "tri", "tri_min_ev", "gate"),
     "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "stack_low_r", "line_r", "tri_line_r", "q1_prop_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
             "per", "tri_per", "tri_forced", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev"),
-    "nhl": ("lo", "hi", "min_r", "line_r", "line_each_kind", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_two",
+    "nhl": ("lo", "hi", "min_r", "line_r", "line_each_kind", "mate_r", "nhl_own", "mate_games", "line_share", "nhl_new_line", "nhl_new_cut", "nhl_zero", "per_pair", "nhl_two",
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
     "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
     "cfb": ("game_r", "too_good", "max_spread", "dog_min", "cfb_max_fair"),

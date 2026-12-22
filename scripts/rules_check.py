@@ -42,6 +42,7 @@ SGP = os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp")
 # The rule options a builder reads (when its scanner's namespace has them)
 KEYS = ("lo", "hi", "leg_min", "min_r", "line_r", "max_fair", "pts_floor", "pts_floor_line", "dd_min", "dd_leg", "tri_pts", "tri_r", "stock_r",
         "stock_leg", "pr_r", "pr_leg", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_game_r", "nhl_two",
+        "nhl_new_line", "nhl_new_cut", "nhl_zero",
         "nhl_max_fair", "per", "max_spread", "kalshi_spread", "px_spread", "tri", "tri_min_ev", "star_pts", "alt_spread",
         "alt_gate", "gate")
 
@@ -57,7 +58,7 @@ PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, '
        'pts_floor_line': 10, 'max_spread': 0.05, 'px_spread': 0.05}
 NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
        'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_leg': 0.3, 'stock_r': 0.15, 'mate_games': 15, 'line_share': 0.5,
-       'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0,
+       'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0, 'nhl_new_line': 0, 'nhl_new_cut': 0.03, 'nhl_zero': 0,
        'per': 0, 'max_spread': 0.05, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'star_pts': 26.5,
        'alt_gate': -8.0, 'gate': 0.0}
 PX_NFL = {'hi': 0.85, 'line_r': 0.25, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
@@ -89,7 +90,7 @@ ARGS = {
     'NV_NBA': dict(NV_, pts_floor_line=7, min_r=0.15),
     'NV_TEAM': dict(NV_, pts_floor_line=7, min_r=0.15),
     'NV_NFL': dict(NV_, max_fair=700.0, line_r=0.25),
-    'NV_NHL': NV_,
+    'NV_NHL': dict(NV_, nhl_new_line=1, nhl_zero=1),
 }
 # What differs on a Novig board by its --kind or --scope, as scan.main set it before the 12-8 move (applied in this
 # order, each on top of the set above): main scope asks no three legs (the Ladder boards' gate, band and lines went 12-9); the
@@ -101,6 +102,8 @@ NV_BOARD = (
 )
 # What Max decided on 12-8, and where it shows above (the values before were the ones in each set less these)
 DECIDED = {
+    14: "Novig NHL teammates (Max, 12-22, \"Yes. Update\"): nhl_new_line 1 and nhl_zero 1 on NV_NHL alone (tonight's line decides for two "
+        "forwards; 0 points + 0 points); nhl_new_cut 0.03, read where nhl_new_line is 1",
     13: "NFL prop + game line, two legs: line_r 0.25 on every book (Max, 12-22, \"Yes\"; 0.30 until then). Three legs and the "
         "1Q / 1H board's team props keep 0.30 under names of their own (tri_line_r, q1_prop_r)",
     1: "longest fair +700 NBA and NFL on every book (Novig NBA none): PM, PX_OWN, NV_NFL max_fair 700 (NV_NFL was 600, PM 0, "

@@ -254,6 +254,41 @@ Mold = {"priors": {"values": {"FF": {"g_ast": {"0.5|0.5": {"knots": [[15, 0.12]]
 ok(scan.nhl_share_r(Mold, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B") == (0.40, None),
    "a teammates file from before 12-5 (no share averages): the r as it was")
 
+# 4a. a new line (Max, 12-22, "Yes. Update"): Novig's teammates by tonight's line, not the past; every other book as before
+Mn = {"priors": {"values": {"FF": {"pts_pts": {"0.5|0.5": {"share": [0.0, 0.66]}}}, "FD": {}}},
+      "pairs": {"a|F>b|F": {"n": 88, "share": [0.11, 0.18, 88], "line": [18.5, 0.11], "pts_pts": {"0.5|0.5": [0.07, -0.09, 0.03, 0.59, 0.43]}},
+                "c|F>d|F": {"n": 80, "share": [0.60, 0.80, 80], "line": [300, 0.70], "pts_pts": {"0.5|0.5": [0.40, 0.10, 0.03, 0.5, 0.5]}}}}
+base = dict(tonight=True, mate_games=15, line_share=0.5, nhl_own=0.25, nhl_two=0.25, mate_r=0.2)
+NVA, KA = argparse.Namespace(**base, nhl_new_line=1, nhl_new_cut=0.03), argparse.Namespace(**base)
+LEG = {"line": 0.5, "p": 0.5}
+
+
+def pair_slip(a, x, y, nx, ny):
+    got, why = builds.nhl_mate_pair(Mn, x, y, a, "TOR", nx, ny)
+    if not got:
+        return why, None
+    sk = lambda k, n: {"key": k, "grp": "F", "name": n, "team_abbr": "TOR", "toi_mean": 15}  # noqa: E731
+    return got, builds.nhl_mate_slip(Mn, sk(x, nx), sk(y, ny), "pts", 0.5, "pts", 0.5, LEG, LEG, a, got)
+
+
+AB, CD = ("a|F", "b|F", "Al A", "Bo B"), ("c|F", "d|F", "Cy C", "Di D")
+reset()
+PAGES[TOR] = page({"f1": ["Al A", "Bo B"], "f2": ["Cy C", "Di D"], "pp1": ["Al A", "Bo B"]})
+i, s = pair_slip(NVA, *AB)
+ok(s and i["new"] and abs(s[0] - (0.07 + 0.66 * (0.81 - 0.11) - 0.03)) < 1e-3 and "new line: r less 0.03" in s[3],
+   f"new line, F1 tonight: asked, its r at tonight's share less 0.03 ({s and (s[0], s[3])})")
+ok("81% of ice time together tonight" in s[3], "... the share's note still there for the lines study")
+i, s = pair_slip(NVA, *CD)
+ok(s and i["listed"] and not i["new"] and "new line" not in s[3], "long-time linemates with a low r of their own: asked, no cut")
+ok(pair_slip(KA, *AB) == ("apart", None) and pair_slip(KA, *CD)[1] is None, "the other books (no such options): neither is asked, as before")
+for groups, what in (({"f3": ["Al A", "Bo B"], "pp1": ["Al A", "Bo B"]}, "F3 with one power play"), ({"f1": ["Al A"], "f2": ["Bo B"], "pp1": ["Al A", "Bo B"]}, "one power play alone")):
+    reset()
+    PAGES[TOR] = page(groups)
+    ok(pair_slip(NVA, *AB) == ("apart", None), f"{what}: the past decides as before, not asked")
+reset()
+PAGES.pop(TOR, None)
+ok(pair_slip(NVA, *AB) == ("apart", None), "lines not read: the past decides, not asked")
+
 # 4b. three forwards on one line tonight, each a leg (scan.nhl_line3_candidates; Max, 12-17: Hischier 1+ goal,
 # Gritsyuk 1+ points, Evangelista 1+ points). The real teammates file and skaters; Novig's lines made up.
 D3 = {p["name"]: p for p in json.load(open(os.path.join(HERE, "..", "public", "data", "nhl_correlations.json")))["players"]}
