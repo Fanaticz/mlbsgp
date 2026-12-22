@@ -5133,6 +5133,7 @@ REREAD_AFTER_S = 120
 REREAD_EVERY_S = 150
 
 
+KEEP_EVERY_S = 60   # how often a running pass writes down what it has asked
 ASKED_KEEP_S = 6 * 3600   # a last ask older than this says nothing about the order
 
 
@@ -5141,7 +5142,8 @@ def asked_file(league):
 
 
 def load_asked(league):
-    """{slip key: [when it was last asked (ms), its outcome ids]} from the passes before, or {}."""
+    """{slip key: [when it was last asked (ms), its outcome ids, its legs' fair chances then, the pass's number, its EV
+    (None: no price)]} from the passes before, or {}. (The last three since 12-22: book_util.novig_rests.)"""
     try:
         with open(asked_file(league)) as f:
             d = json.load(f)
@@ -5166,6 +5168,26 @@ def save_asked(league, asked):
         os.replace(tmp, asked_file(league))
     except OSError:
         pass
+
+
+def rest_pass(league, done=None):
+    """The number of the board's Auto-scan pass (book_util.novig_rests), kept beside its asks; done: this pass ran to
+    its end, so the next one is a number on."""
+    path = os.path.join(novig.live_dir(), f"novig_rest_{league}.json")
+    try:
+        with open(path) as f:
+            n = int(json.load(f)["n"])
+    except (OSError, ValueError, KeyError, TypeError):
+        n = 0
+    if done is not None:
+        try:
+            tmp = f"{path}.{os.getpid()}.tmp"
+            with open(tmp, "w") as f:
+                json.dump({"n": done + 1}, f)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    return n
 
 
 def open_outcomes(league):
@@ -5780,9 +5802,36 @@ def scan(a, emit):
     # the pass ends (Max, 12-17, a Leafs three-forward slip at +11.4% still listed 56 minutes after its last price,
     # dimmed, while the NHL pass ran: "If no play, why is this shown?", "But it's old. 56 minutes").
     whole = a.league not in ("nba", "tennis") and not (a.tri and a.tier in (0, 4))
+    # A known loser rests on an Auto-scan pass (server.js sends NV_REST; rules.py NOVIG_REST_*, book_util.novig_rests): not
+    # asked, and its row stays as it is (the "rest" event), until its turn comes or a leg's fair value moves. A Fetch, a
+    # card's Rescan and a run by hand ask everything. gone: the resting slips with their last EV, for the tests below
+    # that go by what a slip paid (the gate, the moved lines, the third legs).
+    prev_asked, asked_now = load_asked(a.league), {}
+    auto_rest, pass_n = os.environ.get("NV_REST") == "1", rest_pass(a.league)
+    every, under, move = int(rules.budget("NOVIG_REST_EVERY")), -rules.budget("NOVIG_REST_EV") / 100, rules.budget("NOVIG_REST_MOVE") / 100
+    gone, woke = [], [0]
+
+    def awake(cs):
+        out, now_ms = [], time.time() * 1000
+        for c in cs:
+            last = prev_asked.get(c["key"])
+            how = book_util.novig_rests(c, last, pass_n if auto_rest else None, every, under, move, now_ms, ASKED_KEEP_S * 1000)
+            if how == "rest":
+                gone.append(dict(c, ev=last[4]))
+            else:
+                out.append(c)
+                woke[0] += how == "moved"
+        return out
+
+    def say_rest(k):
+        if len(gone) > k:
+            emit({"type": "rest", "keys": [c["key"] for c in gone[k:]]})
+    built = [c["key"] for c in cands + moved]
+    cands = awake(cands)
     emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}),
           "league": a.league, "data": d["generated_at"][:10], "at": t0,
-          "built": [c["key"] for c in cands + moved] if whole else None})
+          "built": built if whole else None})
+    say_rest(0)
     pace, rows, lock = Pace(), [], threading.Lock()
 
     # --first: the slips the last pass left at the top of the board, best
@@ -5800,8 +5849,6 @@ def scan(a, emit):
     # is asked after the ones whose legs have, so the 1-a-second quotes go first where the price may have changed
     # (Max, 12-4). Every slip is still asked once a pass. Without the feed (or for a leg it doesn't watch) the
     # order is as it was. asked_now: this pass's asks, kept for the next pass (asked_file).
-    prev_asked, asked_now = load_asked(a.league), {}
-
     def still(c):
         p = prev_asked.get(c["key"])
         if not p or time.time() * 1000 - p[0] > ASKED_KEEP_S * 1000:
@@ -5896,13 +5943,15 @@ def scan(a, emit):
             c["fv_at"] = at
         return None
 
+    kept = [time.time()]
+
     def one(c):
         if box.over():   # past the NFL or NHL pass's time box: not asked, and no "miss" (the last pass's row stays)
             with lock:
                 box.skipped += 1
             return
         pace.wait()
-        asked_now[c["key"]] = [int(time.time() * 1000), [L["id"] for L in c["legs"]]]
+        ask = [int(time.time() * 1000), [L["id"] for L in c["legs"]], [round(L["p"], 5) for L in c["legs"]], pass_n, None]
         quote, why = novig.parlay([L["id"] for L in c["legs"]])
         if quote and not priceable(c.get("j")):   # mine() leaves these out; never a reason to end the pass
             quote, why = None, "its fair value could not be worked out from its legs' prices"
@@ -5925,6 +5974,12 @@ def scan(a, emit):
                     if at0:
                         c["at"] = at0                   # ... and as old as it is: a wait on the catalog does not make it new
         with lock:
+            ask[4] = round(float(c["ev"]), 4) if quote else None
+            asked_now[c["key"]] = ask
+            if time.time() - kept[0] > KEEP_EVERY_S:   # (a redeploy ends a pass with no word: what it asked counts all the same)
+                kept[0] = time.time()
+                save_asked(a.league, asked_now)
+                nba_builds.save_ev("novig", rows, a.league)
             if quote:
                 if a.league == "nba":
                     nba_builds.tag(c)   # the build it is (the pages filter by it)
@@ -5936,31 +5991,39 @@ def scan(a, emit):
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as pool:
         first = soonest(c for c in cands if c["tier"] == 1)
         list(pool.map(one, first))
-        best, asked = {}, {c["id"] for c in first}
-        for c in list(rows):
+        slept = [c for c in gone if c["tier"] == 1]   # (a resting main line counts at its last EV)
+        best, asked = {}, {c["id"] for c in first + slept}
+        for c in list(rows) + slept:
             best[c["id"]] = max(best.get(c["id"], -9.0), c["ev"])
 
         def go(c):
             return c.get("pr") or c.get("ddm") or c["id"] not in asked or best.get(c["id"], -9.0) * 100 > a.gate
         rest = [c for c in cands if c["tier"] != 1]
-        if first:   # leagues with no Points + Threes tier are not gated
-            kept = [c for c in rest if go(c)]
-            emit({"type": "more", "add": len(kept) - len(rest)})
+        if first or slept:   # leagues with no Points + Threes tier are not gated
+            some = [c for c in rest if go(c)]
+            emit({"type": "more", "add": len(some) - len(rest)})
         else:
-            kept = rest
-        list(pool.map(one, soonest(kept)))
-        cands = first + kept
+            some = rest
+        list(pool.map(one, soonest(some)))
+        cands = first + some
+
+        def more_of(cs):
+            """Slips a later stage adds: the resting ones left out, the rest counted."""
+            k = len(gone)
+            cs = awake(cs)
+            say_rest(k)
+            if cs:
+                emit({"type": "more", "add": len(cs)})
+            return cs
         if a.league == "nba" and a.stars:
-            asked_keys = {c["key"] for c in cands}
-            more = mine([c for c in star_triples(ctx, rfun, a) if c["key"] not in asked_keys])
+            asked_keys = {c["key"] for c in cands + gone}
+            more = more_of(mine([c for c in star_triples(ctx, rfun, a) if c["key"] not in asked_keys]))
             if more:
-                emit({"type": "more", "add": len(more)})
                 cands = cands + more
                 list(pool.map(one, soonest(more)))
         if a.league == "tennis":   # a match's other lines, where its main-line slips priced near fair (tennis_grid)
-            more = mine(tennis_grid(ctx, rows, {c["key"] for c in cands}))
+            more = more_of(mine(tennis_grid(ctx, rows + gone, {c["key"] for c in cands + gone})))
             if more:
-                emit({"type": "more", "add": len(more)})
                 cands = cands + more
                 list(pool.map(one, soonest(more)))
         if moved:
@@ -5971,22 +6034,22 @@ def scan(a, emit):
             # about the line beside it. Spread + total slips track the model
             # (every one of 8 within 3% of its slip), so theirs are asked only
             # when the slip itself priced at --alt-gate or better.
-            ev = {c["key"]: c["ev"] for c in rows}
-            more = [c for c in moved if c.get("kind") != "cover" or ev.get(c["alt"], -9.0) * 100 >= a.alt_gate]
+            ev = {c["key"]: c["ev"] for c in rows + gone}
+            more = more_of([c for c in moved if c.get("kind") != "cover" or ev.get(c["alt"], -9.0) * 100 >= a.alt_gate])
             if more:
-                emit({"type": "more", "add": len(more)})
                 cands = cands + more
                 list(pool.map(one, soonest(more)))
         if a.tri and a.tier in (0, 4):
-            more = mine(triples([c for c in rows if go(c)], ctx, stats, rfun, a))
-            emit({"type": "more", "add": len(more)})
+            more = more_of(mine(triples([c for c in rows + gone if go(c)], ctx, stats, rfun, a)))
             cands = cands + more
             list(pool.map(one, soonest(more)))
     save_asked(a.league, asked_now)
+    if auto_rest:
+        rest_pass(a.league, done=pass_n)
     nba_builds.save_ev("novig", rows, a.league)   # what each priced slip paid (the NFL and NHL boards' next order; every board's record)
     if box.skipped:
         print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
-    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "at": time.time(), "novig_cache": dict(novig.CACHE_STATS)})
+    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "resting": len(gone), "moved": woke[0], "at": time.time(), "novig_cache": dict(novig.CACHE_STATS)})
     return rows
 
 
@@ -6083,7 +6146,9 @@ def main():
                     help="NHL: also ask pairs with the skater's points (Novig refused them on 11-12)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob; rules.py max_spread: 0.05)")
     ap.add_argument("--alt-spread", type=float, default=None, help="widest book for the second threes milestone (rules.py alt_spread: 0.08)")
-    ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once")
+    ap.add_argument("--workers", type=int, default=8,
+                    help="quotes in flight at once. Novig answers one in about 3.1 s (12-22), so 3 could never pass 0.97 a second, and "
+                         "a worker busy with a +EV slip's legs was speed lost (NFL: 0.75 a second). novig.gate holds them all to Novig's limit")
     ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250 on every board, NHL too since 12-4)")
     ap.add_argument("--kelly", type=float, default=0.25, help="Kelly fraction (default quarter)")
     ap.add_argument("--min-ev", type=float, default=None, help="print only rows at this EV%% or better")

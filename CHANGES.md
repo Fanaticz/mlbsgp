@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-22 session (Novig faster: known losers rest, more quotes in flight, passes that restarts cut off)
+
+(Max, 12-22: "How can we make Novig faster?"; then, on resting the slips that keep pricing badly, "yes. But add a build
+back to scan if leg FVs changed", and yes to the slow NFL pass and to the gaps between passes. He also asked "Can we set
+up a different ip address? Split up the sports": not done, Novig turned down a higher limit on 12-10.)
+
+What the log said (12-21 13:22 to 12-22 05:19 UTC, 16 hours, about 38,900 quotes, two thirds of what one a second allows):
+- **Losers.** At their last Novig reading before the start (7 days), 72% (NFL) to 83% (NHL) of the slips were at -5% EV or
+  worse, and 1 to 4% at +3% or better. Every one was asked every pass.
+- **Three workers.** Novig takes about 3.1 s to answer a quote (6 timed today), so 3 at once could never pass 0.97 a
+  second, and any time a worker spent on a +EV slip's legs (`scan.reread`) was speed lost. NFL has the most +EV slips (a
+  quarter of a pass) and ran at 0.75 a second.
+- **Restarts.** Every gap of over a minute between two passes had a server restart in it: 33 restarts, 237 minutes, a
+  quarter of the time. The pass running was lost with no line in the log, and its next one asked everything again.
+
+What was changed:
+- `book_util.novig_rests`, `scan.py` (`awake`, `more_of`, `rest_pass`), `rules.BUDGETS` `NOVIG_REST_EV` 5, `NOVIG_REST_EVERY` 3,
+  `NOVIG_REST_MOVE` 0.5: on an Auto-scan pass a slip last priced at -5% or worse is asked one pass in three. It is asked at
+  once when any leg's fair value has moved half a point of chance or more, either way, since the slip was last asked. Not on any
+  move at all: every leg had moved by something since its board's last pass, so nothing would have rested. A slip never asked, with no price last
+  time, or last asked over 6 hours ago is asked. A Fetch, a Rescan and a run by hand ask everything.
+- A resting slip's row stays on the board at its last price and age (the pass's "rest" event; `server.js` `B.rest`). The tests
+  that go by what a slip paid (the gate, CBB's moved lines, third legs, tennis's other lines) read its last EV.
+- `scan.py --workers` 8, was 3. `novig.gate` still holds every script on the server to Novig's 10, then 1 a second.
+- A running pass writes down what it has asked every minute (`KEEP_EVERY_S`; `save_asked`, `save_ev`), not only at its end. The
+  pass number goes up only when a pass ends, so after a restart the losers already asked are not asked again.
+- `server.js nvCutOff`: "[novig] cut off by a restart" in the log. The `[novig] pass` line has `resting` and `moved`.
+- `scripts/not_built_check.js` reads the new wording of scan.py's "built".
+
+**Checked**: `python3 scripts/novig_rest_check.py` and `node scripts/novig_rest_server_check.js` (both new),
+`scanner_main_check.py`, `builders_snapshot_check.py`, `slip_rank_check.py`, `rules_check.py`, `novig_gate_check.py`,
+`novig_cache_check.py`, `novig_live_check.py`, `novig_conns_check.py`, `novig_held_check.py`, `novig_some_check.py`,
+`scan_hold_check.py`, `tennis_board_check.py`, `requote_price_only_check.py`, `scope_check.py`, `module_attr_check.py`,
+`novig_live_server_check.js`, `novig_near_check.js`, `not_built_check.js`, `sunday_windows_check.js`, `kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `rescan_stop_check.js`, `alert_fresh_check.js`, `fetch_pm_check.js`, `board_twins_check.js`: PASS.
+**Not checked**: a live pass. How many slips rest on a real day is not known: a late-night look had 61% of NBA's and 53%
+of CBB's legs moved half a point since their last pass, against 5% of NHL's and 9% of CFB's, so NBA and CBB may save
+little. How long a re-read of the legs takes on the server was not timed. The log's `resting`, `moved` and `seconds` will say.
+
 ## 2026-12-22 session (a bet priced when the app first sees it; My bets' cards redrawn)
 
 (Max, 12-22, six bets under "Can't price": "These should priced when app first sees kt"; then, of the cards: "Can we redesign this? Hard to see what I bet it")

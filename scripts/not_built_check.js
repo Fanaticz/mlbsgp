@@ -32,7 +32,7 @@ B = board(); gone.length = 0;
 nvNotBuilt('nhl', B, new Set(['d,e']), [], 0, T + 1);
 ok(B.rows.has('h,i'), '--full-before: a later game\'s row stays');
 const py = fs.readFileSync(path.join(__dirname, '..', '.claude/skills/nba-sgp-fv/scan.py'), 'utf8');
-ok(/"built": \[c\["key"\] for c in cands \+ moved\] if whole else None/.test(py), 'scan.py sends the built keys at the start');
+ok(/built = \[c\["key"\] for c in cands \+ moved\][\s\S]*"built": built if whole else None/.test(py), 'scan.py sends the built keys at the start');
 ok(/Array\.isArray\(e\.built\)\) nvNotBuilt\(/.test(src), 'the pass\'s start event calls nvNotBuilt');
 console.log(bad ? `${bad} NOT BUILT CHECK(S) FAILED` : 'ALL NOT BUILT CHECKS PASS');
 process.exit(bad ? 1 : 0);

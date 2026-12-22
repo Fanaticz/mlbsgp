@@ -500,6 +500,25 @@ def rested(order, seen, n, every, under):
     return out, len(order) - len(out)
 
 
+def novig_rests(c, last, n, every, under, move, now_ms, keep_ms):
+    """Whether a Novig Auto-scan pass leaves slip c out (12-22; rules.py NOVIG_REST_*): "rest", "moved" (it would have
+    rested, but a leg's fair value moved) or "ask". last: its last ask, [ms, outcome ids, the legs' fair chances, the
+    pass's number, EV] (scan.save_asked; fewer or None: ask). n: this pass's number, which goes up only when a pass runs
+    to its end: a loser asked by a pass a redeploy cut off is not asked again by the pass that takes its place."""
+    if n is None or not every or every < 2 or not last or len(last) < 5 or last[4] is None or last[4] > under:
+        return "ask"
+    legs = c["legs"]
+    if now_ms - last[0] > keep_ms or list(last[1]) != [L["id"] for L in legs] or len(last[2]) != len(legs):
+        return "ask"
+    import zlib
+    since = n - last[3]
+    if since < 0 or since >= every or (since and (zlib.crc32(str(c.get("key")).encode()) + n) % every == 0):
+        return "ask"
+    if any(abs(L["p"] - p) >= move - 1e-9 for L, p in zip(legs, last[2])):
+        return "moved"
+    return "rest"
+
+
 def new_allowance(made, now, per_day, per_pass, week_cap, room=0):
     """Kalshi's new combos this pass may make (12-8): at most per_pass, at most per_day less what the key made in the
     last 24 hours, and never past week_cap less room in any 7 days (Kalshi's limit is a rolling week a key). made: the

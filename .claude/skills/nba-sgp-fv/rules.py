@@ -279,6 +279,14 @@ BUDGETS = {
     # Novig"): 2,183 at one quote a second is 36 minutes, the server's one quote budget held the whole time. 15 minutes
     # is about 900, best first.
     "NOVIG_NHL_PASS_MIN": 15,
+    # A known loser rests on Novig's Auto-scan too (Max, 12-22: "How can we make Novig faster?"; 72 to 83% of each sport's
+    # Novig slips were at -5% EV or worse at their last reading before the start, the week to 12-22): a slip last priced at
+    # NOVIG_REST_EV % under zero EV or worse is asked one pass in NOVIG_REST_EVERY (0 or 1: every pass, as before) ...
+    "NOVIG_REST_EV": 5,
+    "NOVIG_REST_EVERY": 3,
+    # ... unless a leg's fair value has moved this many points of chance since the slip was last asked (Max, 12-22: "add
+    # a build back to scan if leg FVs changed"). Over a round of the boards every leg moves by a hair, so 0 rests nothing.
+    "NOVIG_REST_MOVE": 0.5,
     # Kalshi: every slip whose combo the key has made (kept 4 days: scan_kalshi.combos) is asked again, free. New combos
     # (5,000 a key in any 7 days) are paced: at most this many in any 24 hours a key (5,000 / 7 is 714) ...
     "KALSHI_NEW_A_DAY": 700,

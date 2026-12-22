@@ -23,6 +23,12 @@ python3 scripts/rules_check.py
 # the days to Monday, the time boxes on a fake clock). No network. Expected final line: "ALL SLIP RANK CHECKS PASS"
 python3 scripts/slip_rank_check.py
 
+# Novig's Auto-scan rests known losers (asked one pass in three, at once when a leg's fair value moves), a pass a restart
+# cut off, eight workers held to Novig's one quote a second; and the server's side of it. No network, under a minute.
+# Expected final lines: "ALL NOVIG REST CHECKS PASS", "ALL NOVIG REST SERVER CHECKS PASS"
+python3 scripts/novig_rest_check.py
+node scripts/novig_rest_server_check.js
+
 # Each scanner's real main() (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py) on every board the server
 # starts and every --league the script takes, with the server's arguments (--json, Kalshi's and Polymarket's shards,
 # Auto-scan's --before, two passes in a row, small time boxes). Off builders_snapshot_check.py's slate, a made-up

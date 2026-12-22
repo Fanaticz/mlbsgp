@@ -555,7 +555,7 @@ function nvSaveBoardsNow(sync) {
   if (NV_SAVE_T) { clearTimeout(NV_SAVE_T); NV_SAVE_T = null; }
   if (!NV_SCAN_FILE) return;
   const t0 = Date.now(), out = {};
-  for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined });
+  for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined, rest: undefined });
   const text = JSON.stringify(out);
   const ms = Date.now() - t0;
   NV_SAVE_TOOK = ms;
@@ -567,8 +567,14 @@ function nvSaveBoards() {
   if (!NV_SCAN_FILE || NV_SAVE_T) return;
   NV_SAVE_T = setTimeout(() => { NV_SAVE_T = null; nvSaveBoardsNow(false); }, Math.min(15000, Math.max(NV_SAVE_MS, 20 * NV_SAVE_TOOK)));
 }
+// A Novig pass a redeploy ends, in the log (12-22): it left no line, so the time looked like a gap between passes.
+function nvCutOff() {
+  if (!NV_RUN) return;
+  const B = NV_BOARDS.get(NV_RUN.key) || {};
+  console.log('[novig] cut off by a restart', JSON.stringify({ board: NV_RUN.key, auto: !!NV_RUN.auto, done: B.done || 0, total: B.total || 0, seconds: Math.round((Date.now() - (B.started || Date.now())) / 1000) }));
+}
 // Railway stops the old server with SIGTERM on a redeploy: a save still waiting is made first.
-for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (NV_SAVE_T) nvSaveBoardsNow(true); try { nvPkLinesFlush(); } catch (_) { /* nothing waiting */ } process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { nvCutOff(); if (NV_SAVE_T) nvSaveBoardsNow(true); try { nvPkLinesFlush(); } catch (_) { /* nothing waiting */ } process.exit(0); });
 // The server held up for over a second is said in the log, with how long, so a slow spell shows when it happened.
 (() => { let last = Date.now(); setInterval(() => { const now = Date.now(), lag = now - last - 500; last = now; if (lag > 1000) console.log(`[lag] the server was held ${lag} ms`); }, 500).unref(); })();
 try {
@@ -1826,14 +1832,15 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
   }
   let proc;
   try {
-    const env = Object.assign({}, kenv, { NV_QUOTES: '1', NV_HOLD_FILE });
+    // NV_REST: a Novig Auto-scan pass rests its known losers (scan.py, rules.py NOVIG_REST_*; Max, 12-22); a Fetch asks all.
+    const env = Object.assign({}, kenv, { NV_QUOTES: '1', NV_HOLD_FILE, NV_REST: auto && !NV_OWN_SCRIPT[league] ? '1' : '' });
     proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch (e) {
     B.error = 'scan could not start: ' + e.message;
     return;
   }
   let live = true;   // false once the pass has ended or been stopped
-  Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events, before: before || 0, why: {},
+  Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), rest: new Set(), events, before: before || 0, why: {},
                      pass: { by: by ? by.id : null, auto: !!auto, via: acct ? acct.id : null } });
   // Kept at once: a restart part-way through the pass still knows it began, so Auto-scan doesn't run this board again first.
   nvSaveBoards();
@@ -1841,19 +1848,20 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) nvPassClear(key, B);
   const timer = setTimeout(() => { const R = own ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
-  let err = '', ok = false, firstAt = 0, cache = null;   // firstAt: when the first slip came back (the log line's build_seconds)
+  let err = '', ok = false, firstAt = 0, cache = null, rested = null;   // firstAt: when the first slip came back (the log line's build_seconds)
   const onEvent = e => {
     if (!live) return;
     if (!firstAt && (e.type === 'row' || e.type === 'miss')) firstAt = Date.now();
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; if (Array.isArray(e.built)) nvNotBuilt(key, B, new Set(e.built), events, before, full); }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
+    else if (e.type === 'rest') { for (const k of e.keys || []) B.rest.add(k); }   // built, not asked this pass: their rows stay
     else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; nvRowPut(key, B, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
     else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; rested = { resting: e.resting || 0, moved: e.moved || 0 }; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
   // A pass's word that a book was priced off its top, not walked to $1,000, or not read (12-19: novig.py _served,
@@ -1883,7 +1891,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
       // Nor does a pass of today's games about later days' rows.
       // (with a Kalshi group too: the board isn't emptied at the start, so this is where its old rows go)
       for (const [k, r] of [...B.rows]) {
-        if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) { nvGone(key, r); B.rows.delete(k); }   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
+        if (!B.seen.has(k) && !B.rest.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) { nvGone(key, r); B.rows.delete(k); }   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
       }
     } else {
       B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
@@ -1906,7 +1914,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     if (!onKalshi && !nvPx(league)) {
       const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
       console.log('[novig] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
-        seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null, novig_cache: cache,
+        seconds: Math.round((Date.now() - B.started) / 1000), build_seconds: firstAt ? Math.round((firstAt - B.started) / 1000) : null, novig_cache: cache, ...(rested || {}),
         ...(B.window && events.length ? { window: new Date(B.window).toISOString(), games: events.length } : {}),
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
     }
