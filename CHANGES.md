@@ -31,7 +31,10 @@ Not done: legs named `h1cov`, `q1cov`, and the NFL's and NHL's `over` are still 
 Checked: `box_stack_check.js` (ten new cases), `calibration_check.js` with a Postgres (one new case), the reopening SQL
 against a throwaway Postgres (the four kinds reopened once, a clean slip and one over 21 days old left alone),
 `paper_check.js` with a Postgres, `bet_books_e2e.js`, `ledger_fill_check.js`, `game_bets_check.js`, `leg_cap_check.js`:
-all pass. Not checked: ESPN's live answers (blocked from the session), so how many of the 12,565 now get a result.
+all pass. Then replayed on ESPN's real box scores: of the 19,420 kept slips these fixes could touch, 7,810 with no
+result got one and 112 "won" were really lost. Of a sample of 10,323 others, 3 changed: two college slips whose
+first-half Under had been graded on the final score, and one ESPN stat correction. Not checked: the regrade on the
+server's own database (it runs after a deploy).
 
 ## 2026-12-21 session (a goal said in words on the Discord slip)
 
