@@ -350,9 +350,8 @@ const LINE_CAP = 1.25;
 // line when nothing on the card is above fair; flag, a slip on the card is flagged "I bet" and Pikkit's sync has not
 // brought its dollars yet: a small green check in place of "No bets" (Max, 12-15: "Can we show a little green check
 // where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip; then "Don't
-// say flagged. Just a small little check"); full, "Game full" or "Leg full" where the leg cap or the game cap leaves no slip
-// of the card any room (capLeft): said in place of a room there is not (12-21: "$132 left" over slips that each said
-// "game full"; Max: "Fix the top five").
+// say flagged. Just a small little check"); full, "Leg full" where the leg cap leaves no slip
+// of the card any room (capLeft): said in place of a room there is not (12-21; Max: "Fix the top five").
 function moneyText(on, cap, togo, o) {
   o = o || {};
   const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
@@ -462,7 +461,7 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // button to nearest $50? Looks better to bet $150 than $163"). Only the amount the button bets: the QK $, the room left
 // and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
 // is bet as typed.
-// cap: a hard limit (an NHL line's room, the leg and game caps) that the $50 is never rounded past: down to the $50 under
+// cap: a hard limit (an NHL line's room, the leg cap) that the $50 is never rounded past: down to the $50 under
 // it instead. The QK $ itself is not one (nearest, so up to $25 past it).
 const bet50 = (n, cap) => { let r = Math.round(n / 50) * 50; if (cap >= 0 && r > cap) r = Math.floor(cap / 50) * 50;
   return r > 0 ? r : Math.max(0, Math.round(n)); };
@@ -507,16 +506,16 @@ function unitAsk(fn) {
       if (u !== was && fn) fn(u);
     }).catch(() => { UNIT_ASKED = ""; });
 }
-// ---- The leg cap and the game cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"; then
-// "Do $500 per leg. And $1,000 per game") ----
+// ---- The leg cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"; then "Do $500 per
+// leg"). A game has no cap: it had one of $1,000 from 12-20 to 12-21 (Max, 12-21: "Remove game cap from everything") ----
 // On 12-20 he had $625 on one quarterback's 28+ attempts over six slips on two books; each slip was sized by itself.
-// A slip's stake, on every tab, is held to LEG_CAP_U units ($500) less what already rides on any one of its legs, and to
-// GAME_CAP_U units ($1,000) less what rides on its game: the login's open bets on every book and account (the server's
+// A slip's stake, on every tab, is held to LEG_CAP_U units ($500) less what already rides on any one of its legs:
+// the login's open bets on every book and account (the server's
 // ledger, read with the notes: server.js nvLegsOn), and this device's own bets of the last minutes before the server
 // has them. A leg is a player's stat and side, whatever the line (28+ and 29+ attempts are one bet); a game's leg is its
-// line key, else its words. A game is its sport and any team the slip and a bet share. A typed stake is still bet as typed.
-const LEG_CAP_U = 2, GAME_CAP_U = 4, LEGSON_LS = "nbaScanLegsOn", OWN_BET_MS = 15 * 60e3;
-let LEGSON = null;   // { at, m: key -> dollars, games, own, canon }, worked out at most every 2 seconds
+// line key, else its words. A typed stake is still bet as typed.
+const LEG_CAP_U = 2, LEGSON_LS = "nbaScanLegsOn", OWN_BET_MS = 15 * 60e3;
+let LEGSON = null;   // { at, m: key -> dollars, games, canon }, worked out at most every 2 seconds
 function legsOnKeep(j) {
   if (!j || !j.legs || typeof j.legs !== "object") return false;
   const v = JSON.stringify({ legs: j.legs, games: Array.isArray(j.games) ? j.games : [], canon: j.canon || {} });
@@ -539,7 +538,7 @@ function legKeys(player, legs, canon) {
     return w ? w + "|" + st + "|" + (side === "under" ? "under" : "over") : null;
   });
 }
-// A slip's sport and teams, for the game cap: the game's name where the row has one ("CIN @ CAR"), else its team alone.
+// A slip's sport and teams, to find its game's bets (gameBets): the game's name where the row has one ("CIN @ CAR"), else its team alone.
 const CAP_SPORTS = ["nba", "nfl", "nhl", "cbb", "cfb", "soccer", "tennis"];   // (server.js NV_CAP_SPORTS)
 const capSport = s => CAP_SPORTS.find(k => String(s || "").toLowerCase().includes(k)) || "";
 const capGame = v => String(v || "").split(" + ").find(p => / @ | vs\.? | v /.test(p)) || "";   // ("Anthony Richardson Sr. + IND @ TEN": the part with the teams)
@@ -560,15 +559,13 @@ function legsOnMap() {
   // this device's own bets: the server has them within seconds, so the larger of the two counts, never their sum.
   // Only those of the last 15 minutes (12-21): after that the server's count is the word, which lets go of a Kalshi bet
   // cashed out (Max: "i cashed out on one of his"; server.js nvKHeldShare). The device's note of it would hold the cap full.
-  const own = new Map(), ownGames = [];
+  const own = new Map();
   for (const b of Array.isArray(mine) ? mine : []) {
     if (!b || b.flag || !(Number(b.at) > now - OWN_BET_MS) || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
     for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean))) own.set(k, (own.get(k) || 0) + Number(b.stake));
-    const lg = capSport(b.board || b.row.board), t = capTeams(Object.assign({}, b.row, { player: b.player || b.row.player, team: b.team || b.row.team }));
-    if (lg && t.length) ownGames.push({ lg, t, usd: Number(b.stake) });
   }
   for (const [k, v] of own) if (v > (m.get(k) || 0)) m.set(k, v);
-  return (LEGSON = { at: now, made: now, raw, m, canon, games: Array.isArray(kept.games) ? kept.games : [], own: ownGames });
+  return (LEGSON = { at: now, made: now, raw, m, canon, games: Array.isArray(kept.games) ? kept.games : [] });
 }
 // What rides on a slip's most-bet leg: { on: dollars, i: that leg's place in the slip (-1: none) }
 function legOn(row) {
@@ -578,47 +575,36 @@ function legOn(row) {
   legKeys(row.player, legs, o.canon).forEach((k, j) => { const v = (k && o.m.get(k)) || 0; if (v > on) { on = v; i = j; } });
   return { on, i };
 }
-// What rides on a slip's game, every book
-function gameOn(row, sport) {
-  const o = legsOnMap(), lg = capSport(sport), t = lg ? capTeams(row) : [];
-  if (!t.length || (!o.games.length && !o.own.length)) return 0;
-  const sum = list => list.reduce((s, g) => s + (g && g.lg === lg && Array.isArray(g.t) && g.t.some(a => t.some(b => capTeamSame(String(a), b))) ? Number(g.usd) || 0 : 0), 0);
-  return Math.max(sum(o.games), sum(o.own));
-}
-const legCapUsd = unit => LEG_CAP_U * unit, gameCapUsd = unit => GAME_CAP_U * unit;
+const legCapUsd = unit => LEG_CAP_U * unit;
 const legRoom = (row, unit) => Math.max(0, Math.round(legCapUsd(unit) - legOn(row).on));
-const gameRoom = (row, sport, unit) => Math.max(0, Math.round(gameCapUsd(unit) - gameOn(row, sport)));
-// The room the two caps leave a slip, which one holds it ("leg" or "game") and the words for its title
+// The room the leg cap leaves a slip, and the words for its title
 // (kept a slip while the reading is the same: a redraw of 2,400 slips asks for each one's several times)
 const CAPKEPT = new WeakMap();
-function capRoom(row, sport, unit) {
+function capRoom(row, unit) {
   const o = legsOnMap(), had = row && typeof row === "object" ? CAPKEPT.get(row) : null;
-  if (had && had.o === o && had.sport === sport && had.unit === unit) return had.v;
-  if (!o.m.size && !o.games.length && !o.own.length) return { room: Math.min(legCapUsd(unit), gameCapUsd(unit)), why: "leg", title: "" };
-  const lr = legRoom(row, unit), gr = gameRoom(row, sport, unit), why = gr < lr ? "game" : "leg";
-  const v = { room: Math.min(lr, gr), why, get title() { return why === "game" ? gameCapTitle(row, sport, unit) : legCapTitle(row, unit); } };
-  if (row && typeof row === "object") CAPKEPT.set(row, { o, sport, unit, v });
+  if (had && had.o === o && had.unit === unit) return had.v;
+  if (!o.m.size) return { room: legCapUsd(unit), title: "" };
+  const v = { room: legRoom(row, unit), get title() { return legCapTitle(row, unit); } };
+  if (row && typeof row === "object") CAPKEPT.set(row, { o, unit, v });
   return v;
 }
-// A card's room under the two caps, for its header (moneyText): the most they leave any of these slips, the room left on the
-// game, and the words where they leave none. slips: the card's above fair, [slip, its sport]; on: the dollars in on the card.
+// A card's room under the leg cap, for its header (moneyText): the most it leaves any of these slips, and the words
+// where it leaves none. slips: the card's above fair; on: the dollars in on the card.
 function capLeft(slips, unit, on) {
-  if (!slips.length) return { room: Infinity, game: Infinity, full: "" };
-  const cs = slips.map(([c, sport]) => capRoom(c, sport, unit)), room = Math.max(...cs.map(c => c.room));
-  return { room, game: Math.max(...slips.map(([c, sport]) => gameRoom(c, sport, unit))),
-    full: roomLeft(room, on) >= 1 ? "" : cs.some(c => c.why === "game") ? "Game full" : "Leg full" };
+  if (!slips.length) return { room: Infinity, full: "" };
+  const room = Math.max(...slips.map(c => capRoom(c, unit).room));
+  return { room, full: roomLeft(room, on) >= 1 ? "" : "Leg full" };
 }
-// under a stake a cap holds: "$170 left · leg cap", "game full"
-const capSub = (cap, room) => (room < 1 ? `<small class="full" title="${esc(cap.title)}">${cap.why} full</small>`
-  : `<small title="${esc(cap.title)}">$${Math.round(room).toLocaleString()} left · ${cap.why} cap</small>`);
+// under a stake the cap holds: "$170 left · leg cap", "leg full"
+const capSub = (cap, room) => (room < 1 ? `<small class="full" title="${esc(cap.title)}">leg full</small>`
+  : `<small title="${esc(cap.title)}">$${Math.round(room).toLocaleString()} left · leg cap</small>`);
 function legCapTitle(row, unit) {
   const o = legOn(row), L = o.i >= 0 ? row.legs[o.i] : null;
   return o.on > 0 ? `Leg cap: $${Math.round(o.on).toLocaleString()} already rides on ${L && L.text ? "\u201c" + L.text + "\u201d" : "one of its legs"} in your open bets, every book. $${legCapUsd(unit).toLocaleString()} a leg.`
     : `Leg cap: $${legCapUsd(unit).toLocaleString()} a leg, every book.`;
 }
-const gameCapTitle = (row, sport, unit) => `Game cap: $${Math.round(gameOn(row, sport)).toLocaleString()} already rides on this game in your open bets, every book. $${gameCapUsd(unit).toLocaleString()} a game.`;
 
-// The login's open bets on a slip's game, every book, as the server lists them with the game cap's dollars (server.js
+// The login's open bets on a slip's game, every book, as the server lists them (server.js
 // nvLegsOn's `bets`): { l: its legs in words, usd, x, bk: the book, p: its fair chance now, key, ks: its leg keys, gm: 1
 // where it is a bet on the game's own lines, no player's }.
 function gameBets(row, sport) {

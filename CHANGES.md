@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-21 session (no cap on a game)
+
+(Max, 12-21, with the Kalshi NBA tab's Kings @ Magic card, "$50 left · game cap" under every slip: "Remove game cap from everything")
+
+- A slip's stake is no longer held to $1,000 on its game, on any book tab or Compare, the Bet buttons and the Wife
+  button included. It is its QK $ less what is on the name, as before. "game cap", "game full" and a card's "Game full"
+  are gone.
+- The leg cap ($500 on one leg, every book) and an NHL line's max stay: he named the game cap alone.
+- `utils/fmt.js`: `GAME_CAP_U`, `gameOn`, `gameRoom`, `gameCapUsd`, `gameCapTitle` are out; `capRoom(row, unit)`,
+  `capLeft(slips, unit, on)` and `capSub` know the leg cap alone. `nba_scan.html` and `best.html` call them so.
+- The server still lists each game's open bets (`server.js nvLegsOn`): a game's card lists the ones no slip of it is.
+- Not touched: the paper account's own limit on a game (`paperTrade.js RULES.perGame`, `perGameRisk`). It bets no money.
+
+**Checked:** `leg_cap_check.js` (a game with $5,000 on it still leaves a slip its whole $500 a leg), `notes_sync`, `game_card`,
+`kalshi_wife`, `kalshi_wife_header`, `kalshi_sold`, `compare_line_cap`, `tab_line_cards`, `pair_card`, `swap_bets`, `compare_file_bet`,
+`kalshi_file_bet`, `novig_bet_slip`, `bets_first_draw`, `compare_speed`, `kalshi_tab_speed`, `feed_view`, `flag_carry` checks: PASS.
+**Not checked:** the live site with his own bets.
+
 ## 2026-12-21 session (CLAUDE.md: independent thinking)
 
 (Max, 12-21, with a screenshot of the rule: "Add this to my md file")

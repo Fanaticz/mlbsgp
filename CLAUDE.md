@@ -84,7 +84,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   `KALSHI_ASK_USD` (500; $100 until 12-11): the dollars every Kalshi request for quote on a pass, ↻ and Fetch PM asks for.
 - `KALSHI_VAULT_KEY` turns on the Kalshi group.
 - `KALSHI_WIFE_KEY_ID` / `KALSHI_WIFE_PRIVATE_KEY` turn on the Wife button: the owner's Kalshi Bet on a second account.
-  Its Bets' dollars count in the leg cap and the game cap with the owner's (12-21, `server.js nvP2Add`, `p2_open.json`).
+  Its Bets' dollars count in the leg cap with the owner's (12-21, `server.js nvP2Add`, `p2_open.json`).
   That key only places bets, except while `KALSHI_POOL_UNTIL` (a time, ISO) is ahead: until then it and the owner's own
   key are in the Kalshi scans' pool (`kalshiAccounts.js poolDay`; Max, 12-19: "turn my [key] and my p2 scanners on for today").
 - `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`, `PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` turn on those books.
@@ -219,7 +219,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The play rating (`utils/grade.js playGrade`, `gradeBadge`, `gradeBox`; `gradeOf` on the book tabs and Compare) | `node scripts/play_grade_check.js`, `node scripts/fv_books_check.js` (a leg's `liq`) |
 | A bet's row under a card worded as its slips, no player's name (`utils/legtext.js legTextOn`; both `offLine`s) | `node scripts/bet_row_words_check.js` |
 | The name filter on any page (`utils/fmt.js slipFind`, `slipHit`; `utils/teamnames.js TEAM_CITY`; the All tab's `q`, `server.js nvNameHit`; the name's own cards first, `utils/slipview.js hitsFirst`) | `node scripts/name_filter_check.js`, `node scripts/search_first_check.js` (the name's cards ahead of the rest of its games), `node scripts/search_below_check.js` (a search on the All tab shows the name's slips under Min EV) |
-| The leg cap and the game cap: $500 on a leg, $1,000 on a game, every book (`server.js nvLegsOn`, `nvLegOnKeys`, `nvBetTeams`, `nvKHeldShare` (a Kalshi bet cashed out counts no more); `utils/fmt.js legKeys`, `legOn`, `gameOn`, `capRoom`, `capLeft` (a card's header: "Game full"), `gameBets`, `gameOff` (a game's bets no slip of its card is, listed under the card; `nba_scan.html gameOffs`, `best.html moneyLine`), `LEG_CAP_U`, `GAME_CAP_U`; `nba_scan.html kbetOwn`, `sizeSub`; `best.html roomOf`) | `node scripts/leg_cap_check.js`, `node scripts/notes_sync_check.js`, `node scripts/game_card_check.js` (the game's bets under its card) |
+| The leg cap: $500 on a leg, every book; a game has none (Max, 12-21: "Remove game cap from everything") (`server.js nvLegsOn`, `nvLegOnKeys`, `nvBetTeams`, `nvKHeldShare` (a Kalshi bet cashed out counts no more); `utils/fmt.js legKeys`, `legOn`, `capRoom`, `capLeft` (a card's header: "Leg full"), `gameBets`, `gameOff` (a game's bets no slip of its card is, listed under the card; `nba_scan.html gameOffs`, `best.html moneyLine`), `LEG_CAP_U`; `nba_scan.html kbetOwn`, `sizeSub`; `best.html roomOf`) | `node scripts/leg_cap_check.js`, `node scripts/notes_sync_check.js`, `node scripts/game_card_check.js` (the game's bets under its card) |
 | The "Mate GTD" tag (`server.js nvFlag`, `nvMateGtd`, `nvMateRoster`) | `node scripts/mate_gtd_check.js` |
 | A card's header EV (`nba_scan.html pcBest`, `pcEv`, `pcStale`): the first slip's, with its age when priced before the pass now running | `node scripts/card_head_ev_check.js` |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
@@ -305,8 +305,8 @@ stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line
 - Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
   say what a thing does and why; quote Max where his words are the reason.
 - Units: $250 everywhere (the owner's is `OWNER_UNIT`, 250), quarter Kelly. A slip's stake on a page is held to two units
-  on any one leg and four on its game, over the login's open bets on every book (Max, 12-20: "Do $500 per leg. And $1,000
-  per game"; `utils/fmt.js capRoom`); a typed stake is bet as typed, past any cap (Max, 12-21: "i dont want a cap at all"),
+  on any one leg, over the login's open bets on every book (Max, 12-20: "Do $500 per leg"; `utils/fmt.js capRoom`), with no
+  cap on a game (Max, 12-21: "Remove game cap from everything"); a typed stake is bet as typed, past any cap (Max, 12-21: "i dont want a cap at all"),
   but one ten times the slip's QK $ or more is asked once more ("a cap if i clearly added another 0"; `utils/fmt.js zeroAsk`). Server-side `wager` and the NHL line
   caps stay at $250 a unit; the pages scale them.
 - No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").

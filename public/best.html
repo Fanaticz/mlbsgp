@@ -689,8 +689,8 @@ try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 // a game's bet (the server's list) is a slip by its words
 const GSAME = (b, c) => !!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player);
-// the leg cap's and the game cap's room for a card's slips above fair (utils/fmt.js capLeft), for its header
-const capOf = (cs, on) => capLeft(cs.filter(c => sizeOf(c) > 0).map(c => [c, spOf(c)]), UNIT, on);
+// the leg cap's room for a card's slips above fair (utils/fmt.js capLeft), for its header
+const capOf = (cs, on) => capLeft(cs.filter(c => sizeOf(c) > 0), UNIT, on);
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
@@ -722,8 +722,8 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
       if (i >= 0) had.splice(i, 1); else more += Number(b.usd); }
     const on = k.on + more;
     flag = !(on > 0) && cardFlagged(myBets(), every || cs);
-    const cl = capOf(cs, on);   // (the sides share the game's room)
-    t = moneyText(on, cap, on > 0 ? Math.min(Math.max(0, togo - Math.round(more)), cl.game) : 0, { flag, full: cl.full });
+    const cl = capOf(cs, on);
+    t = moneyText(on, cap, on > 0 ? Math.max(0, togo - Math.round(more)) : 0, { flag, full: cl.full });
     k = { on, lines: k.lines };
   } else {
     k = onName(n);
@@ -769,11 +769,11 @@ function offLine(n) {
 // a book's name on a bet line ("Novig", "ProphetX") as its key
 const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
-const roomOf = c => { const on = onName(c.player).on, r = Math.min(Math.max(0, sizeOf(c) - Math.round(on)), capRoom(c, spOf(c), UNIT).room), lr = lineRoom(c.player); return roomLeft(lr === null ? r : Math.min(r, Math.round(lr)), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // (and the leg and game caps: utils/fmt.js capRoom)
+const roomOf = c => { const on = onName(c.player).on, r = Math.min(Math.max(0, sizeOf(c) - Math.round(on)), capRoom(c, UNIT).room), lr = lineRoom(c.player); return roomLeft(lr === null ? r : Math.min(r, Math.round(lr)), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // (and the leg cap: utils/fmt.js capRoom)
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
 const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
-const hardOf = c => { const cr = capRoom(c, spOf(c), UNIT).room, lr = lineRoom(c.player); return lr === null ? cr : Math.min(cr, Math.round(lr)); };   // (the caps the $50 is never rounded past)
-const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? bet50(Math.min(sizeOf(c), capRoom(c, spOf(c), UNIT).room), capRoom(c, spOf(c), UNIT).room) : bet50(roomOf(c), hardOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
+const hardOf = c => { const cr = capRoom(c, UNIT).room, lr = lineRoom(c.player); return lr === null ? cr : Math.min(cr, Math.round(lr)); };   // (the caps the $50 is never rounded past)
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? bet50(Math.min(sizeOf(c), capRoom(c, UNIT).room), capRoom(c, UNIT).room) : bet50(roomOf(c), hardOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -886,8 +886,8 @@ const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs
 function sizeSub(c, size, qk) {
   const room = roomOf(c);
-  // (held by the leg cap or the game cap, not the name's room: said so, utils/fmt.js capRoom)
-  const cap = room < size ? capRoom(c, spOf(c), UNIT) : null;
+  // (held by the leg cap, not the name's room: said so, utils/fmt.js capRoom)
+  const cap = room < size ? capRoom(c, UNIT) : null;
   if (cap && cap.room <= room) return capSub(cap, room);
   if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
@@ -1396,8 +1396,8 @@ async function bet(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best || BETTING) return;
   // (no room and nothing typed: said at the first press, not after a "Confirm $0")
-  if (!(stakeOf(c, k) >= 1)) { ARM = null; const cap = capRoom(c, spOf(c), UNIT);
-    MSG.set(k, `${cap.room < 1 ? `This ${cap.why} is full.` : `The QK $ is already on ${c.player || "this player"}.`} To add more, type a stake in the box.`); render(); return; }
+  if (!(stakeOf(c, k) >= 1)) { ARM = null; const cap = capRoom(c, UNIT);
+    MSG.set(k, `${cap.room < 1 ? `This leg is full.` : `The QK $ is already on ${c.player || "this player"}.`} To add more, type a stake in the box.`); render(); return; }
   // a typed stake ten times the slip's QK $: asked once more (Max, 12-21: "a cap if i clearly added another 0"; utils/fmt.js zeroAsk)
   if (STK.get(k) > 0 && !(ARM && ARM.k === k)) { const z = zeroAsk(k, Number(STK.get(k)), sizeOf(c)); if (z) { MSG.set(k, z); render(); return; } }
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }

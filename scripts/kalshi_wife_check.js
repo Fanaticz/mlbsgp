@@ -4,7 +4,7 @@
 // A real server.js with a stand-in for every Python script (scripts/fixtures/kalshi_group_stub.py), no group member.
 // Covers: the server names the account to the owner only; a Bet press that names it buys on its key; no other run of
 // any script ever carries its key (a Fetch, a row's refresh, the positions, the ledger); the buy is in no ledger; its
-// dollars count in the leg cap and the game cap (p2_open.json); a press without the name buys on the owner's key as before; Polymarket refuses the name; a wrong
+// dollars count in the leg cap (p2_open.json); a press without the name buys on the owner's key as before; Polymarket refuses the name; a wrong
 // name buys nothing; with no KALSHI_WIFE_* set there is no button and the name buys nothing.
 // Expected final line: "ALL KALSHI WIFE CHECKS PASS"
 'use strict';
@@ -85,7 +85,7 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
     let led = (await call('GET', '/api/nba/bet-ledger', OWNER)).j.bets || [];
     ok(!led.some(b => /^kb:/.test(b.id)), 'her buy is not in the owner\'s ledger');
     ok(!fs.readdirSync(dir).some(f => /spouse/.test(f) && f !== 'stub.log'), 'no file of hers is made (no ledger, no session)');
-    // her open bets count in the leg cap and the game cap (Max, 12-21: "Bring in p2 bets"): the notes answer's dollars
+    // her open bets count in the leg cap (Max, 12-21: "Bring in p2 bets"): the notes answer's dollars
     const sumOf = j => ({ legs: Object.values((j && j.legs) || {}).reduce((m, v) => Math.max(m, v), 0), games: ((j && j.games) || []).reduce((m, g) => m + g.usd, 0) });
     let capN = sumOf((await call('GET', '/api/nba/bet-ledger?notes=1', OWNER)).j);
     // (the stand-in's row names no team, so no game: the game's dollars come off the same loop, scripts/leg_cap_check.js)
