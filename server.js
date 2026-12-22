@@ -1861,7 +1861,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; rested = { resting: e.resting || 0, moved: e.moved || 0 }; if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; cache = e.novig_cache || null; rested = { resting: e.resting || 0, moved: e.moved || 0, reread: e.reread || null };   /* reread: what the re-checks of +EV slips' legs took */ if (nvPx(league)) B.pxDone = { asked: e.quoted, novig: e.novig, times: e.times }; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
   };
   nvJsonLines(proc.stdout, onEvent);
   // A pass's word that a book was priced off its top, not walked to $1,000, or not read (12-19: novig.py _served,

@@ -5133,6 +5133,8 @@ REREAD_AFTER_S = 120
 REREAD_EVERY_S = 150
 
 
+FEED_HOLD_S = 3.0   # a pass's copy of the live feeds' files is read again after this long (novig.live_hold); a quote takes as long
+KALSHI_READS = [0, 0.0]   # legs whose Kalshi book was asked for in refair with its feed lacking it, and the seconds that took
 KEEP_EVERY_S = 60   # how often a running pass writes down what it has asked
 ASKED_KEEP_S = 6 * 3600   # a last ask older than this says nothing about the order
 
@@ -5261,7 +5263,10 @@ def refair(c, league, max_spread, where=None, read=None, kbook=True):
                     kb, ka, kz = got
                 else:
                     import scan_kalshi
+                    tk = time.time()
                     st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
+                    KALSHI_READS[0] += 1
+                    KALSHI_READS[1] += time.time() - tk
                     # its order book walked to $1,000, as the feed's is (kalshi_api.rest_book, 12-19); not read: the
                     # market's listed top and the size at it, as before (counted: kalshi_api.TOPS)
                     got = scan_kalshi.kalshi_api.rest_book(L["kal"], scan_kalshi.call) if st == 200 and kbook else None
@@ -5891,6 +5896,11 @@ def scan(a, emit):
     # and the others wait for that pull, so a burst of slips above fair costs one. A pull that fails is
     # not tried again inside the same REREAD_EVERY_S, and the slips that needed it are not shown.
     fresh, flock = {"where": None, "at": t0, "tried": None, "why": None}, threading.Lock()
+    novig.live_hold(FEED_HOLD_S)
+    live_books.hold(FEED_HOLD_S)
+    # what the re-checks took, for the "done" line and the server's log (Max, 12-22: "time the re-check and speed it up")
+    took = {"n": 0, "s": 0.0, "max": 0.0, "pulls": 0, "pull_s": 0.0}
+    files0, kalshi0 = list(novig.LIVE_READS), list(KALSHI_READS)
 
     def reread(c):
         """A slip quoted above fair on old legs: its legs at Novig's book now and its fair value rebuilt,
@@ -5908,13 +5918,15 @@ def scan(a, emit):
         with flock:
             now = time.time()
             if live is not None:
-                where, at, err = live, now, None
+                where, at, err = live, min(now, novig.live_read_at()), None
             elif fresh["tried"] is None or now - fresh["tried"] >= REREAD_EVERY_S:
                 fresh["tried"] = now
                 try:
                     fresh.update(where=open_outcomes(a.league), at=now, why=None)
                 except Exception as e:  # noqa: BLE001  Novig not read: no slip is shown on the old legs
                     fresh.update(where=None, why=f"{type(e).__name__} {e}")
+                took["pulls"] += 1
+                took["pull_s"] += time.time() - now
             if live is None:
                 where, at, err = fresh["where"], fresh["at"], fresh["why"]
                 if where is not None and some:
@@ -5965,7 +5977,11 @@ def scan(a, emit):
             # has these legs (a read off the feed costs no request: every slip above fair is checked against now).
             if a.league in REFAIR and c["ev"] > 0 and (time.time() - t0 > REREAD_AFTER_S
                                                        or novig.live_where([L["id"] for L in c["legs"]]) is not None):
+                t1 = time.time()
                 why = reread(c)
+                t1 = time.time() - t1
+                with lock:
+                    took.update(n=took["n"] + 1, s=took["s"] + t1, max=max(took["max"], t1))
                 if why:
                     quote = None
                 else:
@@ -6049,7 +6065,12 @@ def scan(a, emit):
     nba_builds.save_ev("novig", rows, a.league)   # what each priced slip paid (the NFL and NHL boards' next order; every board's record)
     if box.skipped:
         print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
-    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "resting": len(gone), "moved": woke[0], "at": time.time(), "novig_cache": dict(novig.CACHE_STATS)})
+    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "resting": len(gone), "moved": woke[0], "at": time.time(),
+          "reread": {"n": took["n"], "s": round(took["s"], 1), "max": round(took["max"], 1),
+                     "files": novig.LIVE_READS[0] - files0[0], "files_s": round(novig.LIVE_READS[1] - files0[1], 1),
+                     "pulls": took["pulls"], "pull_s": round(took["pull_s"], 1),
+                     "kalshi": KALSHI_READS[0] - kalshi0[0], "kalshi_s": round(KALSHI_READS[1] - kalshi0[1], 1)},
+          "novig_cache": dict(novig.CACHE_STATS)})
     return rows
 
 

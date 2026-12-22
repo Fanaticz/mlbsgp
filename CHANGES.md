@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-22 session (Novig: the re-check of a +EV slip's legs timed, its file reads cut)
+
+(Max, 12-22: "Earlier you said rereading live odds takes a long time", then "yes, time the re-check and speed it up".)
+
+On a pass a slip that prices above fair has its legs read again off the live feeds before it is shown (`scan.py reread`).
+Timed on made-up feeds of about the live ones' size (Novig 10,000 markets, Kalshi 10,000, Polymarket 9,500, each
+rewritten every second; the server's Novig and Kalshi counts are a guess, Polymarket's is from its log):
+- The time is in parsing the three feeds' files, whole, at every change: 0.17 s for one worker, 0.39 s with three, 0.71 s
+  with eight, each parsing its own copy. Working the fair value out is 1 ms for two legs, 16 ms for three.
+- That does not account for the 3 to 4 seconds a re-check seemed to cost on yesterday's NFL passes (worked out from the
+  passes' times, not measured). The ways left are the server's own speed, Novig's whole list pulled for a leg the feed
+  lacks, and Kalshi asked for a leg its feed lacks.
+
+What was changed:
+- One worker reads a feed's file and the others wait for that copy (`novig.LIVE_LOCK`), in every script.
+- A Novig pass keeps each copy 3 seconds (`scan.FEED_HOLD_S`, `novig.live_hold`, `live_books.hold`). The leg refresh, a ↻, a Bet
+  and the other books' passes read at each change as before. A slip's "read at" is the copy's own time (`novig.live_read_at`).
+- Eight workers on the same made-up feeds: 0.71 s a re-check before, 0.06 s now.
+- The `[novig] pass` line has `reread`: the re-checks (n, s, max: seconds in all and the longest), the files parsed (files, files_s,
+  the whole pass), Novig's list pulled (pulls, pull_s) and Kalshi asked for a leg (kalshi, kalshi_s).
+
+**Checked**: `novig_rest_check.py` (new part 4), `scanner_main_check.py`, `builders_snapshot_check.py`, `leg_refresh_check.py`,
+`novig_live_check.py`, `novig_conns_check.py`, `novig_held_check.py`, `novig_some_check.py`, `novig_gate_check.py`, `novig_cache_check.py`,
+`depth_check.py`, `leg_fair_check.py`, `feed_lines_check.py`, `prop_near_check.py`, `line_curve_check.py`, `kalshi_live_check.py`,
+`kalshi_top_check.py`, `poly_live_check.py`, `feed_wait_check.py`, `book_lists_check.py`, `requote_price_only_check.py`, `bet_price_check.py`,
+`wide_scan_check.py`, `scope_check.py`, `module_attr_check.py`, `leg_refresh_e2e.js`, `novig_rest_server_check.js`,
+`novig_live_server_check.js`, `alert_fresh_check.js`: PASS.
+**Not checked**: a live pass. What a re-check takes on the server is what `reread` in the log will say.
+
 ## 2026-12-22 session (Novig faster: known losers rest, more quotes in flight, passes that restarts cut off)
 
 (Max, 12-22: "How can we make Novig faster?"; then, on resting the slips that keep pricing badly, "yes. But add a build

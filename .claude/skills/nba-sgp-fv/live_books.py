@@ -69,9 +69,26 @@ def snap(on=True):
         c["stamp"] = c["sstamp"] = None
 
 
+HOLD_S = 0.0   # a Novig pass's keep of each file (novig.LIVE_HOLD_S says why): 0, read at each change
+
+
+def hold(s):
+    """Keep a copy of each feed's file this many seconds."""
+    global HOLD_S
+    HOLD_S = max(0.0, float(s))
+
+
 def _read(path, c, key, skey):
-    """The JSON at path, read again only when its mtime or size changed; None when it isn't there or can't be read."""
+    """The JSON at path, read again only when its mtime or size changed; None when it isn't there or can't be read.
+    One thread reads; the others wait for its copy."""
+    with novig.LIVE_LOCK:
+        return _read_now(path, c, key, skey)
+
+
+def _read_now(path, c, key, skey):
     if SNAP and c[skey] is not None and c[key] is not None:
+        return c[key]
+    if HOLD_S and c[skey] is not None and c[key] is not None and 0 <= time.time() - (c.get(skey + "_t") or 0) < HOLD_S:
         return c[key]
     try:
         st = os.stat(path)
@@ -81,8 +98,11 @@ def _read(path, c, key, skey):
     stamp = (st.st_mtime_ns, st.st_size)
     if c[skey] != stamp:
         try:
+            t = time.time()
             with open(path) as f:
                 c[key] = json.load(f)
+            novig.LIVE_READS[0] += 1
+            novig.LIVE_READS[1] += time.time() - t
         except (OSError, ValueError):
             c[key] = None   # half a file (a writer that didn't rename): no book this time, read again next time
             return None

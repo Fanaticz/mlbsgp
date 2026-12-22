@@ -25,6 +25,7 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -295,6 +296,25 @@ def _live_load():
 
 LIVE_SNAP = False
 
+# A Novig pass (scan.scan, 12-22) reads each feed's file again at most every so many seconds, for all its workers. The
+# feeds write theirs about every second, so each re-check of a +EV slip's legs used to parse all three anew, and workers
+# at it together each parsed their own copy. 0: at each change, as every other reader does. The lock: one worker reads,
+# the others wait for that copy. LIVE_READS: [files parsed, seconds spent on it], for the pass's log line.
+LIVE_HOLD_S = 0.0
+LIVE_LOCK = threading.RLock()
+LIVE_READS = [0, 0.0]
+
+
+def live_hold(s):
+    """Keep a copy of the feed's file this many seconds (live_books.hold is the exchanges' feeds')."""
+    global LIVE_HOLD_S
+    LIVE_HOLD_S = max(0.0, float(s))
+
+
+def live_read_at():
+    """When the copy of the feed's file in hand was read (unix seconds), or now."""
+    return _LIVE.get("read_t") or time.time()
+
 
 def live_snap(on=True):
     """The feed's file read once and kept until this is called again (leg_refresh.once), or with on False read at
@@ -306,6 +326,21 @@ def live_snap(on=True):
 
 def _live_state():
     """((bids file, markets file), None) when the feed is live and fresh; else (None, why not)."""
+    with LIVE_LOCK:
+        return _live_state_now()
+
+
+def _where(m):
+    """{outcome id: (its market, its place)} of the markets file m, made once a file."""
+    with LIVE_LOCK:
+        if _LIVE["where"] is None or _LIVE.get("where_of") is not m:
+            _LIVE["where"] = {o["outcomeId"]: (it, i) for its in (m.get("leagues") or {}).values() for it in its
+                              for i, o in enumerate(it.get("outcomes") or [])}
+            _LIVE["where_of"] = m
+        return _LIVE["where"]
+
+
+def _live_state_now():
     if os.environ.get("NOVIG_LIVE") == "0":
         return None, "NOVIG_LIVE=0"
     d = live_dir()
@@ -313,9 +348,14 @@ def _live_state():
     try:
         # (LIVE_SNAP: the leg refresh's run reads the file once, as live_books.SNAP; live_snap() starts the next)
         st = None if LIVE_SNAP and _LIVE["stamp"] is not None and _LIVE["bids"] else os.stat(bp)
+        if LIVE_HOLD_S and _LIVE["stamp"] is not None and _LIVE["bids"] and 0 <= time.time() - (_LIVE.get("read_t") or 0) < LIVE_HOLD_S:
+            st = None
         if st is not None and _LIVE["stamp"] != (st.st_mtime_ns, st.st_size):
+            t = time.time()
             with open(bp) as f:
                 _LIVE["bids"] = json.load(f)
+            LIVE_READS[0] += 1
+            LIVE_READS[1] += time.time() - t
             _LIVE["stamp"], _LIVE["read_t"] = (st.st_mtime_ns, st.st_size), time.time()
         b = _LIVE["bids"]
         if not b or b.get("state") != "live" or not b.get("markets"):
@@ -427,10 +467,7 @@ def live_where(outcome_ids):
     if not lv:
         return None
     b, m = lv
-    if _LIVE["where"] is None:
-        _LIVE["where"] = {o["outcomeId"]: (it, i) for its in (m.get("leagues") or {}).values() for it in its
-                          for i, o in enumerate(it.get("outcomes") or [])}
-    idx, live, now, out = _LIVE["where"], b.get("m") or {}, time.time() * 1000, {}
+    idx, live, now, out = _where(m), b.get("m") or {}, time.time() * 1000, {}
     whole = set((b.get("cover") or {}).get("NBA") or ())   # (the curve needs a game's every rung: a group watched whole)
     for oid in outcome_ids:
         if oid not in idx:
@@ -482,9 +519,7 @@ def moved_since(outcome_ids, t_ms):
     if not lv:
         return None
     b, m = lv
-    if _LIVE["where"] is None:
-        live_where([])
-    idx, live = _LIVE["where"], b.get("m") or {}
+    idx, live = _where(m), b.get("m") or {}
     up = float(b.get("up") or 0)
     if up > t_ms:   # (the feed came up after: what changed before that is not known)
         return None
