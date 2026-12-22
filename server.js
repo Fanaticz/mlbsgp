@@ -7504,7 +7504,7 @@ const NV_PK_RE_FROM = Date.UTC(2026, 11, 5);
 async function nvPikkitRejoin(sid, from) {
   const lb = nvLb(), pk = lb.pikkit;
   if (!pk || pk.rejoined || lb.pkRe) return;
-  const held = () => new Set(Object.values(lb.ledger).filter(b => b && b.via === 'note' && b.xid && b.noted && b.at >= NV_PK_RE_FROM && b.at < Date.now() - NV_PIKKIT_WEEK + 86400000).map(b => b.xid));
+  const held = () => new Set(Object.values(lb.ledger).filter(b => b && b.via === 'note' && b.xid && b.noted && b.at >= NV_PK_RE_FROM).map(b => b.xid));
   const want = held().size;
   if (!want) { pk.rejoined = Date.now(); nvPikkitSave(); return; }
   lb.pkRe = true;

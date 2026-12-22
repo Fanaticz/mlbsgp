@@ -11,6 +11,8 @@
   `nvPikkitRejoin`), the bet is taken at the note's start where Pikkit gives none. It is never used to join a new pair.
 - The once-only read of old notes (`nvPikkitRejoin`) was running with that fault, and drops a note with no bet at its end: this deploy
   stops it part way. It starts over at the next refresh.
+  It now reads on from where the sync's own pages end, whatever the day: a sync reads 200 bets of the week at most, so a note of a
+  few days ago (WCU @ FUR, 12-19) could fall between the two.
 
 **Checked.** `node scripts/pikkit_sync_check.js` (part 11: a note's own bet seen 3.5 hours later, no start given, is kept), and the area's other checks.
 **Not checked.** The live read, until the next refresh. The TA&M and Mahomes flags stay apart from their bets, whose dollars and results are kept.
