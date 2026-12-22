@@ -161,9 +161,10 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   const run8 = async b => { LB.ledger = { [b.id]: b }; await F.nvLedgerLegs(); return String(b.legs.map(L => L.p)); };
   const h1 = done8(41);
   ok(await run8(h1) === '0.61,0.44' && h1.p0 === 0.3 && h1.close.p === 0.29, '8. a settled bet given its legs\' back, in its own order, off its own reading; its fair value and close as they were');
-  ok(!/0\./.test(await run8(done8(42, { p0at: AT - 20 * 60000 }))), '... none where the reading is not there');
+  const two8 = DB.reads; DB.reads = [];
+  ok(!/0\./.test(await run8(done8(42))), '... none where there is no reading'); DB.reads = two8;
   ok(!/0\./.test(await run8(done8(43, { p0: 0.31 }))), '... nor off one of another chance');
-  DB.reads[1].legs_p = [0.25, 0.61];
+  DB.reads = [DB.reads[1]]; DB.reads[0].legs_p = [0.25, 0.61];
   const h4 = done8(44);
   ok(!/0\./.test(await run8(h4)) && h4.legTries === 1, '... nor legs that could not make that chance (a leg at 0.25, the slip 0.30)');
   await F.nvLedgerLegs(); await F.nvLedgerLegs(); await F.nvLedgerLegs();
@@ -173,12 +174,32 @@ const CARNJ = [NL('win', 'CAR', null, 'under', 'CAR ML'), NL('tt', 'NJ', 1.5, 'u
   const nb = (n, at) => ({ id: 'nb' + n, via: 'export', book: 'novig', board: 'nba', lg: 'nba', key: '', player: 'Trae Young', at, starts: at + 2 * H, res: 'won', p0: 0.3, p0at: at, p0src: 'scan', legs: NB.map(L => ({ stat: L.stat, line: L.line, side: L.side, p: null })) });
   const nbs = (at, book) => { DB.slips = [{ id: 50, sig: 'trae young:pts,ast', day: etDay(at + 2 * H), lg: 'nba', player: 'Trae Young', legs: NB, row: null }]; DB.reads = [{ slip: 50, at, board: 'nba', book, p: 0.3, x: 3.4, legs_p: [0.55, 0.45] }]; };
   nbs(OLD, 'novig');
-  ok(!/0\./.test(await run8(nb(1, OLD))), '... an old Novig reading of a slip kept in Kalshi\'s order: left alone');
-  nbs(OLD, 'kalshi');
-  ok(await run8(nb(2, OLD)) === '0.55,0.45', '... Kalshi\'s own: taken');
+  ok(await run8(nb(1, OLD)) === '0.55,0.45', '... an old reading of a slip first scanned on another book: taken, the legs as first scanned not saying otherwise');
+  DB.slips[0].legs = NB.map((L, i) => Object.assign({}, L, { p: [0.44, 0.56][i] }));
+  ok(!/0\./.test(await run8(nb(2, OLD))), '... left alone where they say it is the other way round');
   const NEW = Date.parse('2026-12-22T20:00:00Z');
   nbs(NEW, 'novig');
   ok(await run8(nb(3, NEW)) === '0.55,0.45', '... and any book\'s since the order is kept');
+  // no reading of its own with legs: the nearest of its slip that comes to its chance, then the legs as first scanned
+  const LFJ = require(path.join(ROOT, 'legFair.js')).joint, nr = (n, o) => Object.assign(nb(n, NEW), { r: 0.2, p0: LFJ(0.2, 0.55, 0.45) }, o);
+  nbs(NEW + 40 * 60000, 'novig');
+  let w8 = nr(6);
+  ok(await run8(w8) === '0.55,0.45' && w8.legs[0].psrc === 'near', '... the nearest reading of its slip, marked near');
+  DB.reads[0].legs_p = [0.6, 0.5];
+  ok(!/0\./.test(await run8(nr(7))), '... not one that comes to another chance');
+  DB.reads = []; DB.slips[0].legs = NB.map((L, i) => Object.assign({}, L, { p: [0.551, 0.45][i] }));
+  ok(await run8(nr(8)) === '0.551,0.45', '... then the legs as first scanned');
+  // Pikkit's own words for a leg (soccer's corners, a moneyline): by line and side; another game's slip never
+  const SL = [{ stat: 'crn', line: 4.5, side: 'under', text: 'a' }, { stat: 'ml', line: null, side: 'over', text: 'b' }, { stat: 'crn', line: 4.5, side: 'over', text: 'c' }];
+  const sc = n => ({ id: 'sc' + n, via: 'export', book: 'novig', board: 'soccer', lg: 'soccer', key: 'sk', player: '', at: NEW, starts: NEW + 2 * H, res: 'lost', p0: 0.12, p0at: NEW, p0src: 'scan',
+    legs: [{ stat: 'moneyline', line: null, side: 'over', p: null }, { stat: 'team total corners', line: 4.5, side: 'over', p: null }, { stat: 'team total corners', line: 4.5, side: 'under', p: null }] });
+  DB.slips = [{ id: 60, sig: 'novig:soccer:sk', day: etDay(NEW + 2 * H), lg: 'soccer', player: 'Toulouse @ Auxerre', legs: SL, row: null }];
+  DB.reads = [{ slip: 60, at: NEW, board: 'soccer', book: 'novig', p: 0.12, x: 7, legs_p: [0.46, 0.52, 0.48] }];
+  ok(await run8(sc(1)) === '0.52,0.48,0.46', '... a soccer slip\'s legs by line and side');
+  DB.slips = [pslip(40, [NL('win', 'SEA', null, 'over', 'SEA ML'), NL('tt', 'COL', 1.5, 'under', 'COL team total Under 1.5')], etDay(GAME))];
+  DB.slips[0].player = 'SEA @ COL'; DB.slips[0].row.player = 'SEA @ COL';
+  DB.reads = [{ slip: 40, at: AT, board: 'nhl', book: 'novig', p: 0.3, x: 4.3, legs_p: [0.44, 0.61] }];
+  ok(!/0\./.test(await run8(done8(46))), '... another game\'s slip of the same lines, at the same time and chance: never');
   // priced off its legs' kept fairs
   const LF = require(path.join(ROOT, 'legFair.js')), seen = (n, r) => Object.assign(nb(n, NEW), { p0src: 'seen', r, p0: LF.joint(0.2, 0.55, 0.4), ask: { legs: [{ player: 'Trae Young', stat: 'pts', line: 20.5, side: 'over' }, { player: 'Jalen Johnson', stat: 'reb', line: 9.5, side: 'under' }] } });
   DB.depth = { [LF.legKey('nba', { stat: 'pts', line: 20.5 }, { player: 'Trae Young' }, 0)]: { p: 0.55 }, [LF.legKey('nba', { stat: 'reb', line: 9.5 }, { player: 'Jalen Johnson' }, 0)]: { p: 0.6 } };

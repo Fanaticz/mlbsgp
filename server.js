@@ -6977,19 +6977,40 @@ async function nvLedgerFill() {
   } catch (e) { console.log('[ledger] the scans\' readings not read: ' + e.message); }
   nvLb().filling = false;
 }
-// The settled bets that lost their legs' fair values (nvLegsKept), given them back off the scans: from the very reading the
-// bet's own fair value came from (its time and its chance), so p0, the EV and the close are not touched. No such reading, or
-// legs that could not make that chance: left as they are. A bet priced off its legs' kept fairs (p0src 'seen') takes those
-// again, where they come to its chance. Three tries a bet (the database may not answer).
-// A player's NBA slip is one slip on every book, and until NV_LEGS_ORDERED a reading's legs were in its own book's order, not
-// the stored one (scanDb.inOrder): from before then only a reading of the book whose legs are stored is taken.
+// The settled bets that lost their legs' fair values (nvLegsKept), given them back off the scans; p0, the EV and the close are
+// not touched. In turn (Max, 12-22: "fill in the 35 still blank ones"):
+//   1. the very reading the bet's own fair value came from (its time and its chance): psrc 'scan';
+//   2. another reading of the same slip, the nearest in time, whose legs come to the bet's chance within 0.4 points: 'near';
+//   3. the slip's legs as first scanned, where they do (readings before 12-3 kept no legs): 'near'.
+// Legs that could not make the bet's chance are never taken. A bet priced off its legs' kept fairs (p0src 'seen') takes those
+// again, where they come to its chance. Three tries a bet (the database may not answer); legv 2: tried again by these rules.
+// The order: until 12-22 a reading's legs were in its own board's order, not the stored one. Of 72,540 readings where the two
+// can be told apart by the legs as first scanned, 72,405 are in the stored order; one that reads the other way round is not taken.
 const NV_LEGS_ORDERED = Date.parse('2026-12-22T04:15:00Z');
 const nvLegsFit = (ps, p0) => ps.every(p => p > 0 && p < 1) && p0 <= Math.min(...ps) + 0.01 && p0 >= ps.reduce((a, p) => a + p, 0) - (ps.length - 1) - 0.01;
+const nvLegsTurned = (ps, legs) => ps.length === 2 && legs.every(L => L.p > 0) && Math.abs(ps[0] - legs[1].p) + Math.abs(ps[1] - legs[0].p) + 0.06 < Math.abs(ps[0] - legs[0].p) + Math.abs(ps[1] - legs[1].p);
+// A bet's legs on a slip's where the two word a stat their own way (Pikkit's "Over 4.5 · AUX Team Total Corners", a 1H moneyline):
+// the same stat first, then the only leg left of that line and side, then a moneyline with the one moneyline left.
+function nvLegOrderLoose(betLegs, slipLegs) {
+  if (!Array.isArray(betLegs) || !Array.isArray(slipLegs) || betLegs.length !== slipLegs.length || !betLegs.length) return null;
+  const out = betLegs.map(() => -1), used = new Set(), num = v => (v === null || v === undefined || v === '' ? null : Number(v)), side = L => (L.side === 'under' ? 'under' : 'over');
+  const pass = same => betLegs.forEach((L, i) => {
+    if (out[i] >= 0) return;
+    const c = slipLegs.map((M, x) => x).filter(x => !used.has(x) && same(L, slipLegs[x])), rivals = betLegs.filter((K, k) => out[k] < 0 && k !== i && c.some(x => same(K, slipLegs[x])));
+    if (c.length === 1 && !rivals.length) { out[i] = c[0]; used.add(c[0]); }
+  });
+  const ml = L => /^(ml|h1ml|win|h1win|moneyline)$/.test(String(L.stat || ''));
+  pass((L, M) => nvLegK(L) === nvLegK(M));
+  pass((L, M) => !ml(L) && !ml(M) && num(L.line) !== null && num(L.line) === num(M.line) && side(L) === side(M));
+  pass((L, M) => ml(L) && ml(M));
+  return out.includes(-1) ? null : out;
+}
 async function nvLedgerLegs() {
   const L0 = nvLb();
   if (!SCAN_DB.on || L0.legging) return 0;
-  const want = Object.values(L0.ledger).filter(b => b && b.res && b.via === 'export' && b.p0 > 0 && b.p0at && b.starts && !((b.legTries || 0) >= 3) &&
-    Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && !(L.p > 0)));
+  const lost = b => b && b.res && b.via === 'export' && b.p0 > 0 && b.p0at && b.starts && Array.isArray(b.legs) && b.legs.length > 0 && b.legs.every(L => L && !(L.p > 0));
+  for (const b of Object.values(L0.ledger)) if (lost(b) && b.legv !== 2) { b.legv = 2; delete b.legTries; }
+  const want = Object.values(L0.ledger).filter(b => lost(b) && !((b.legTries || 0) >= 3));
   if (!want.length) return 0;
   L0.legging = true;
   let n = 0;
@@ -7009,21 +7030,34 @@ async function nvLedgerLegs() {
       }
       const scan = list.filter(b => b.p0src !== 'seen');
       if (!scan.length) continue;
-      const slips = await SCAN_DB.slipsOn([day], [lg]), of = new Map();
-      for (const b of scan) of.set(b, new Map([...nvSlipsOfBet(b, slips, [day]).hits, ...(b.key && b.board ? slips.filter(s => s.sig === nvBookOf(b.board) + ':' + b.board + ':' + b.key) : [])].map(s => [s.id, s])));
-      const ids = [...new Set([...of.values()].flatMap(m => [...m.keys()]))], ats = scan.map(b => b.p0at);
-      const reads = ids.length ? await SCAN_DB.readingsOf(ids, Math.min(...ats) - 1000, Math.max(...ats) + 1000) : [];
+      const slips = await SCAN_DB.slipsOn([day], [lg]);
       for (const b of scan) {
-        const m = of.get(b);
+        const pick = b.legs.every(L => L.pick), mine = nvNamesOf(b), known = !!b.game || b.legs.some(L => Array.isArray(L.codes));
+        const order = s => (s.row && pick && (nvGameLegOrder(s.row, b.legs) || nvGameLegOrder(s.row, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, s.legs) || nvLegOrderLoose(b.legs, s.legs);
+        const legsOf = (s, ps) => { const o = Array.isArray(ps) && ps.length === s.legs.length ? order(s) : null, q = o && o.map(j => ps[j]); return q && nvLegsFit(q, b.p0) ? q : null; };
+        // the slips that are the bet's, surely; then those of its lines and players (a game's lines alone only where the bet
+        // does not say its game: another game's slip is never one), taken only by the bet's own reading
+        const m = nvSlipsOfBet(b, slips, [day]), sure = new Map([...(m.sure ? m.hits : []), ...(b.key && b.board ? slips.filter(s => s.sig === nvBookOf(b.board) + ':' + b.board + ':' + b.key) : [])].map(s => [s.id, s]));
+        const maybe = new Map(slips.filter(s => !sure.has(s.id) && [...nvNamesOf(s)].every(x => mine.has(x)) && nvLegOrderLoose(b.legs, s.legs) && (nvNamesOf(s).size > 0 || !known)).map(s => [s.id, s]));
+        const all = new Map([...sure, ...maybe]), got = [];
+        const reads = all.size ? await SCAN_DB.readingsOf([...all.keys()], b.p0at - 1000, b.p0at + 1000) : [];
         for (const o of reads) {
-          const s = m.get(o.slip);
-          if (!s || Math.abs(o.at - b.p0at) > 5 || Math.abs(o.p - b.p0) > 0.0006 || !Array.isArray(o.legs_p)) continue;
-          if (o.at < NV_LEGS_ORDERED && lg === 'nba' && !/^(novig|kalshi|polymarket|prophetx|dk):/.test(s.sig) && (/^KX/.test(String((s.legs[0] || {}).id || '')) ? 'kalshi' : /^[0-9a-f]{8}-/.test(String((s.legs[0] || {}).id || '')) ? 'novig' : '') !== o.book) continue;
-          const pick = b.legs.every(L => L.pick);
-          const ord = (s.row && pick && (nvGameLegOrder(s.row, b.legs) || nvGameLegOrder(s.row, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, s.legs);
-          const ps = ord && ord.map(j => o.legs_p[j]);
-          if (ps && nvLegsFit(ps, b.p0)) { put(b, ps, 'scan'); break; }
+          const s = all.get(o.slip);
+          if (!s || Math.abs(o.at - b.p0at) > 5 || Math.abs(o.p - b.p0) > 0.0006 || (o.at < NV_LEGS_ORDERED && Array.isArray(o.legs_p) && nvLegsTurned(o.legs_p, s.legs))) continue;
+          const ps = legsOf(s, o.legs_p);
+          if (ps) got.push({ ps, sure: sure.has(s.id) });
         }
+        // (two other slips' readings at that very time and chance, with other legs: neither)
+        const own = got.find(g => g.sure) || (got.length && got.every(g => String(g.ps) === String(got[0].ps)) ? got[0] : null);
+        if (own) { put(b, own.ps, 'scan'); continue; }
+        const makes = (ps, p) => (ps.length === 2 && Number.isFinite(b.r) ? Math.abs(LEG_FAIR.joint(b.r, ps[0], ps[1]) - b.p0) <= 0.004 : p > 0 && Math.abs(p - b.p0) <= 0.004);
+        const near = sure.size ? (await SCAN_DB.readingsOf([...sure.keys()], b.p0at - 12 * 3600000, Math.min(b.starts, b.p0at + 12 * 3600000))).sort((p, q) => Math.abs(p.at - b.p0at) - Math.abs(q.at - b.p0at)) : [];
+        let ps = null;
+        for (const o of near) { const s = sure.get(o.slip), q = s && !(Array.isArray(o.legs_p) && o.at < NV_LEGS_ORDERED && nvLegsTurned(o.legs_p, s.legs)) && legsOf(s, o.legs_p); if (q && makes(q, o.p)) { ps = q; break; } }
+        if (!ps) for (const s of sure.values()) { const q = legsOf(s, s.legs.map(L => L.p)); if (q && q.length === 2 && makes(q)) { ps = q; break; } }
+        if (ps) { put(b, ps, 'near'); continue; }
+        console.log('[ledger] no legs\' fair values for ' + b.id + ' (' + String(b.label || '').slice(0, 80) + ', ' + b.p0 + '): ' + sure.size + ' slip(s) its own, ' + maybe.size + ' of its lines, ' + reads.filter(o => Math.abs(o.at - b.p0at) <= 5).length + ' reading(s) then' +
+          near.slice(0, 1).map(o => ', nearest ' + JSON.stringify([o.p, o.r, o.legs_p])).join('') + [...sure.values()].slice(0, 1).map(s => ', first scanned ' + JSON.stringify(s.legs.map(L => [L.stat, L.line, L.p]))).join(''));
       }
     }
   } catch (e) { console.log('[ledger] settled bets\' legs not looked up: ' + e.message); }

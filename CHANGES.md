@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-22 session (the last settled bets with no legs' fairs)
+
+(Max, 12-22: "fill in the 35 still blank ones". 163 of the 198 were given back this morning.)
+
+- **Most of the 21 NBA ones were held back by a rule too strict** (`server.js nvLedgerLegs`): a reading from before 12-22 was taken only where its book was the one
+  that first scanned the slip, as its legs could be the other way round. Of 72,540 readings that can be told apart by the legs as first scanned (`/api/slips/history`), 72,405
+  are in the stored order. Taken now, but for one that reads the other way round (`nvLegsTurned`).
+- **Legs worded another way** (soccer's corners, a 1H moneyline, a total on an NFL prop's slip): matched by the same stat, then the only leg left of that line
+  and side, then the one moneyline (`nvLegOrderLoose`). A slip of game lines is never taken for a bet whose game is known and is another.
+- **No legs on the very reading** (Novig's NFL of 12-3, before readings kept them): the nearest reading of the same slip, else its legs as first scanned, only where
+  they come to the bet's own chance within 0.4 points. Marked `psrc: 'near'`.
+- The bets left with none are said in the log, with why. p0, the EV and the close are not touched. The tries are put back once (`legv` 2).
+
+**Checked.** `node scripts/ledger_fill_check.js` (part 8), `game_bets_check.js`, `pikkit_sync_check.js`, `open_bets_live_check.js`, `bet_books_e2e.js`,
+`notes_sync_check.js`, `soccer_bets_check.js`. **Not checked.** How many of the 35 the live database gives back.
+
 ## 2026-12-22 session (the settled bets' legs' fairs when bet)
 
 (Max, 12-22: "Fix the settled bets missing leg fairs too")
