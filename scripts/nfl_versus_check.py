@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))
 import scan  # noqa: E402
 import scan_kalshi as K  # noqa: E402
+import rules  # noqa: E402
 import builds  # noqa: E402  the builders (nfl_legs is theirs)
 
 fails = []
@@ -69,6 +70,23 @@ ok(len([c for c in K.nfl_candidates(a2)[0] if c.get("order_r") == 0.5]) == 4, "a
 a3 = types.SimpleNamespace(**dict(vars(a), unders=False))
 ok(len([c for c in K.nfl_candidates(a3)[0] if c.get("order_r") == 0.5]) == 2, "--no-unders: the Overs alone")
 ok(K.nfl_order(d) < K.nfl_order({k: v for k, v in dict(d, r=0.3).items() if k != "order_r"}), "asked as if at r 0.5: ahead of an r 0.30 slip the same day")
+
+print("a QB and his receiver: the pairs added 12-22")
+S0 = {"stack": [{"qb": q, "stat": t, "pos": pos, "by": "tgt", "min": 3.0, "max": None, "r": r, **({"at": 1.5} if q == "ptd" else {})}
+                for q, t, pos, r in (("pyds", "rec", "WR", 0.36), ("pyds", "td", "WR", 0.21), ("ptd", "yds", "WR", 0.18), ("pyds", "td", "TE", 0.21))]}
+S0["stack"].append({"qb": "ptd", "stat": "yds", "pos": "TE", "by": "tgt", "min": 3.0, "max": None, "r": 0.18, "at": 1.5})
+lg = lambda s, q: {"stat": s, "side": q}  # noqa: E731
+def built(pos, low, more=False):
+    rows = builds.nfl_stacks({"pyds": 249.5, "ptd": 1.5}, lg, {"group": pos}, {"rec": 4.5, "yds": 55.5, "td": 0.5}, lg, S0, lambda p, k: 6.0 if k == "tgt_mean" else 0.0,
+                             types.SimpleNamespace(min_r=0.25, per=0, unders=True), lambda la, lb, r: {"k": (la["stat"], lb["stat"], la["side"]), "r": r}, more=more, low=low)
+    return sorted(c["k"] for c in rows)
+both = lambda *ks: sorted((x, y, q) for x, y in ks for q in (1, -1))  # noqa: E731
+low = rules.get("novig", "nfl", "stack_low_r")
+ok(built("WR", None) == both(("pyds", "rec")), "every book: passing yards + his receptions, both ways, once; the two weak pairs not asked")
+ok(built("WR", low) == both(("pyds", "rec"), ("pyds", "td"), ("ptd", "yds")), "Novig: passing yards + a WR's TD and passing TDs + his yards too, from r 0.15")
+ok(built("WR", low, True) == built("WR", low), "with --scope all each still once")
+ok(built("TE", low) == [], "a tight end's weak pairs: not asked")
+ok(all(rules.get(b, "nfl", "stack_low_r") == rules.get(b, "nfl", "min_r") for b in ("kalshi", "polymarket", "prophetx")), "Novig's alone")
 
 print("\n" + ("ALL NFL VERSUS CHECKS PASS" if not fails else f"{len(fails)} NFL VERSUS CHECK(S) FAILED"))
 sys.exit(1 if fails else 0)

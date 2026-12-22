@@ -1521,6 +1521,19 @@ def slip_x(p):
     return 1 / (p + FEE * p * (1 - p))
 
 
+def stamp_read(cands, t):
+    """Each leg of a pass's slips given the time its books were read (read_at, seconds): t, when the build that read
+    them began, never later than the read. finish() stamps the row's "at" when the slip is quoted, minutes later on a
+    long pass, and the server took the leg to be as new as that: the minute refresh's newer read of it was passed over
+    and an alert went out on the old one (12-22). A leg that carries its own read time keeps it; one read off another
+    line (from) has no book of its own and is not stamped."""
+    for c in cands:
+        for L in c["legs"]:
+            if L.get("from") is None:
+                L.setdefault("read_at", round(t, 3))
+    return cands
+
+
 def finish(c, yes, unit, kelly):
     p, dec = sgp.prob(sgp.american(c["j"])), slip_x(yes)
     b = dec - 1
@@ -1583,7 +1596,7 @@ def novig_leg(c, i, L, m, a, memo):
     rows = novig_game(novig.ladder(memo[stat], name)[1], c)   # his game on Novig must be this row's
     bid, ask, size = kalshi_now(L["id"], m)
     k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size, "who": (name, stat, L["line"]),
-         "bid": bid, "ask": ask, "book": "kalshi", "sport": "nba"}
+         "bid": bid, "ask": ask, "book": "kalshi", "sport": "nba", "starts": c.get("starts")}
     who = memo["by"].get(novig.norm(name)) if stat in SERIES.values() and a.league != "nbaline" else None
     n = pick_leg(stat, [k], rows.get(stat, []), a, who)
     if not n:
@@ -1846,7 +1859,7 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     nv = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
     # Novig's book, Kalshi's, Polymarket's off its live feed where it is up (scan.two_books)
     b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
-                       kname="kalshi", sport=lg.lower())
+                       kname="kalshi", sport=lg.lower(), starts=c.get("starts"))
     if not b:
         return alone
     # (chance, width, src, the other side's chance: its own worst-case fair value, as pick_leg's L["no"])
@@ -1908,9 +1921,9 @@ def reprice(c, a, read=None, memo=None):
             # price is worse than no row.
             why = novig_leg(c, i, L, book[L["id"]], a, memo)
             # HELD_S runs from when this leg was last read off a book (read_at), not from the row's "at": finish()
-            # renews that on every refresh, and a leg refreshed every few minutes was held with no end. A leg with
-            # no read_at (a row from the pass, or from before legs carried one) is given the row's "at" as it is
-            # now, the pass's or the last refresh that read it, and keeps it.
+            # renews that on every refresh, and a leg refreshed every few minutes was held with no end. A pass's leg
+            # carries when the pass read it (stamp_read, 12-22). A leg with no read_at (a row from before then) is
+            # given the row's "at" as it is now, and keeps it.
             L.setdefault("read_at", c.get("at") or 0)
             if why and 0 < bid < offer < 1 and time.time() - (L.get("read_at") or 0) <= HELD_S:
                 # Neither book is tight on the leg now, and the row was priced minutes ago off one that was (Max,
@@ -2630,7 +2643,7 @@ def main():
     # in one pass, each board's slips built as on a pass of its own (no count since 12-8), then all of them
     # ranked one way and asked (queue). Each event carries its board ("kalshinba3", ...) for server.js to file it under.
     def build_all():
-        cands, d, boards = [], None, []
+        cands, d, boards, t_read = [], None, [], time.time()   # t_read: before any book is read (stamp_read)
         for lg in group or (a.league,):
             cs, d = build(board_args(lg) if group else a)
             if lg.startswith(("nba", "nfl")):   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
@@ -2643,6 +2656,7 @@ def main():
                     c["board"] = "kalshi" + lg
                 boards.append(("kalshi" + lg, cs))
             cands += cs
+        stamp_read(cands, t_read)
         return cands, {"generated_at": (d or {}).get("generated_at") or ""}, boards
     # (a split pass: built once, by part 1, and read by the others: shard_slate)
     cands, d, boards = shard_slate(a, build_all, (SEEN, SOCCER_SEEN))

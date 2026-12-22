@@ -23,7 +23,7 @@ ABSENT is where a book has no code for a rule at all, so no line here can change
 
 The rules in short (Max, 12-8):
   two game lines: no r floor (game_r 0: any pair whose sides go together)
-  prop + game line: 0.30 (line_r; NBA asks from nba_builds.STAR_R 0.10, which line_r does not reach)
+  prop + game line: 0.30 (line_r; NFL 0.25 since 12-22; NBA asks from nba_builds.STAR_R 0.10, which line_r does not reach)
   two props: NBA 0.15 (Polymarket 0.25, its weekly combo cap), NFL 0.25
   NBA legs 30%+ (Novig's own NBA pairs: no floor)
   longest fair +700 NBA and NFL (Novig NBA: none); NHL +1000
@@ -62,6 +62,10 @@ RULES = {
                              # Novig's since 11-12; every book's since 12-8 (Max: "add that everywhere (3s)"; the
                              # exchanges' 3-Leg board asked 0.03)
         "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
+        "tri_line_r": 0.30,  # NFL three legs with a game line: the better of the two props' r with it (line_r until 12-22)
+        "q1_prop_r": 0.30,   # NFL 1Q / 1H board: a team's touchdowns, yards or field goals with a line (line_r until 12-22)
+        "stack_low_r": 0.25, # NFL: a QB's passing yards with his WR's TD, or passing TDs with his WR's yards (scan.STACK_LOW);
+                             # Novig's is lower (below)
         "int_r": 0.15,       # NFL: a QB's interceptions with his other props (builds.INT_MIN_R; the same)
         # The longest fair value a slip is asked at, American (0: no limit)
         "max_fair": 0.0,     # no limit, but on the NBA and NFL boards (below)
@@ -168,6 +172,8 @@ RULES = {
     },
     "nfl": {
         "max_fair": 700.0,   # Max, 12-1: the same cutoff for the NFL; 12-8, Novig's from +600: "700"
+        "line_r": 0.25,      # a player's prop with a game line, two legs (Max, 12-22, "What other builds are we skipping in nfl", then
+                             # "Yes" to 0.25 from 0.30: a QB's 2+ passing TDs, a back's yards or TD with his team covering, a TD with the total)
     },
 }
 
@@ -178,6 +184,9 @@ OVERRIDES = [
      "Kalshi, Novig and ProphetX ask from 0.15; Max left Polymarket's as it is (12-8: \"Do whatever you think on the "
      "correlation floor\")."),
     # (Novig's own min_r, 0.15 on the NFL and 0.10 on the NHL, is the shared 0.25 since 12-8, Max: "Fix Novig. .25")
+    ("novig", "nfl", None, "stack_low_r", 0.15,
+     "Max, 12-22 (\"Yes\", to trying a QB's passing yards with his WR's TD, r 0.19 to 0.22, and passing TDs with his WR's yards, "
+     "0.15 to 0.25, on Novig alone): Novig has no count of new combos; Kalshi's and Polymarket's allowance goes to the stronger pairs."),
     # --- a prop with a game line, two game lines
     # --- the longest fair value
     ("novig", "nba", None, "max_fair", 0.0,
@@ -220,7 +229,7 @@ SHOWN = {
     "nba": ("game_r", "leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
             "max_fair", "pts_floor", "pts_floor_line", "too_good", "max_spread", "book_spread", "alt_spread", "per", "game_per_leg",
             "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "game_near", "pair_cut", "threes_forced", "tri_need_pts", "dd_other", "star_pts", "tri", "tri_min_ev", "gate"),
-    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
+    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "stack_low_r", "line_r", "tri_line_r", "q1_prop_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
             "per", "tri_per", "tri_forced", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev"),
     "nhl": ("lo", "hi", "min_r", "line_r", "line_each_kind", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_two",
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),

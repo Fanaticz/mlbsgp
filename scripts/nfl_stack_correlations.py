@@ -12,16 +12,19 @@ scripts/nfl_fetch_correlations.py covers one player's own props, per player.
 These are league-wide numbers by role instead: a QB-receiver pair shares a
 dozen games a season, far too few to estimate one pair on its own, and that
 script already found a player's own r predicts worse than his position's
-average. The role is the position and the player's volume that season
-(targets a game for the receiving stats, carries a game for rushing).
+average. The one thing about a player's own props fitted here is `own`: his
+receptions, yards or carries with his own anytime TD, by position (OWN_TD),
+which that script reads as the average it moves each player's r toward.
+The role is the position and the player's volume that season (targets a game
+for the receiving stats, carries a game for rushing).
 
 What r is
 ---------
 The Gaussian-copula correlation that reproduces how often both legs hit.
 Within each group of games (one QB + one receiver in one season, or one
 player's season against the lines), each stat is cut at that group's median
-(anytime TD at 1+, passing TDs at 2+ and, in a row of their own, at 3+; the
-game lines at the closing number: Over, cover, team total Over). r solves
+(anytime TD at 1+, passing TDs at 1+, 2+ and 3+, a row each; the game lines
+at the closing number: Over, cover, team total Over). r solves
 
     sum over groups [ n a b + (n - 1) (J(r; a, b) - a b) ] = games both hit
 
@@ -136,8 +139,11 @@ FIXED = {"td": 0.5, "int": 0.5, "ptd": 1.5, "over": 0.0, "cover": 0.0, "tt": 0.0
 # Passing TDs are also fitted at 3+. A good offence's main line is 2.5 (Purdy
 # 3+ at 35% against 2+ at 65%, 11-15), and the r fitted at 2+ said such a slip
 # hit more often than it did: every pairing with passing TDs gets one more
-# row, `at` 2.5, beside the 2+ row (`at` 1.5).
-PTD_AT = (1.5, 2.5)
+# row, `at` 2.5, beside the 2+ row (`at` 1.5). And one at 1+, `at` 0.5
+# (12-22): a leg on 1+ took the 2+ row, the nearest (scan.role_r), and its r
+# is another one: with his team total about 0.08 lower, with a receiver's TD
+# about 0.1 higher.
+PTD_AT = (0.5, 1.5, 2.5)
 
 # (QB stat, teammate's stat, teammate positions, role volume)
 STACKS = (("pyds", "yds", ("WR", "TE", "RB"), "tgt"), ("pyds", "rec", ("WR", "TE", "RB"), "tgt"),
@@ -153,6 +159,14 @@ GAME = (("pyds", ("QB",), None), ("ptd", ("QB",), None), ("att", ("QB",), None),
 # "qb TDs vs other team pass tempts"): when one throws touchdowns, the other team is behind and throws more. Fitted on
 # each QB's season of games against whoever started for the other side.
 VERSUS = (("ptd", "att"), ("pyds", "att"))
+# A player's own props with his own anytime TD (12-22): (stat, position, role volume, the volume a game his season
+# needs: nfl_fetch_correlations.SHRINK_POOL's). That script's own estimate uses his TD count and every yard he gained,
+# not what a slip asks (over the main line, 1+ TD), and reads too high for a receiver: a tight end's yards + TD 0.40,
+# where 0.31 is what gives the games both hit. So its averages for these pairs are fitted here, on hits, as the stacks'
+# are. One r a position: by targets the fits run a little lower for the busiest receivers, not by more than their error.
+OWN_TD = (("rec", "WR", "tgt", 3.0), ("yds", "WR", "tgt", 3.0), ("rec", "TE", "tgt", 3.0), ("yds", "TE", "tgt", 3.0),
+          ("rec", "RB", "tgt", 3.0), ("yds", "RB", "tgt", 3.0),
+          ("ryds", "RB", "car", 8.0), ("rry", "RB", "car", 8.0), ("car", "RB", "car", 8.0), ("ryds", "QB", None, 0.0))
 LINES = ("over", "cover", "tt", "win", "h1over", "h1cover", "h1win")
 BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands of the closing spread
 # Lines whose r depends on whether his team is the underdog: one more fit per
@@ -569,6 +583,17 @@ def ptd_lines(*stats):
     return [({"at": L}, {"ptd": L}) for L in PTD_AT] if "ptd" in stats else [({}, None)]
 
 
+def own_td(ps: dict, vol: dict) -> list[dict]:
+    """A player's own prop with his own anytime TD, one row for each of OWN_TD: every player-season of MIN_GROUP games
+    or more at that position and volume (a QB's: the games he started)."""
+    out = []
+    for stat, pos, by, lo in OWN_TD:
+        rows = [(vol[key][by] if by else 1.0, [(g["p"][stat], g["p"]["td"]) for g in games])
+                for key, games in ps.items() if games[0]["p"]["pos"] == pos and len(games) >= MIN_GROUP]
+        out += [{"stat": stat, "with": "td", "pos": pos, "by": by, **b} for b in buckets(rows, (lo,), stat, "td")]
+    return out
+
+
 def line_pairs(lines: dict) -> list[dict]:
     """Two game lines of one game, for the promo finder (.claude/skills/novig-promo/promo.py; Max, 12-17, on slips of
     SF -10.5 with Over 50.5 and SF's moneyline with Over 50.5: "i was just giving you an example of plays"): a team's
@@ -699,8 +724,8 @@ def main() -> None:
         "team_games": len(teams),
         "method": "Gaussian-copula r that reproduces how often both legs hit at each group's median lines, "
                   "solved on simulated seasons so a rate read off a dozen games does not inflate it "
-                  "(anytime TD 1+, game lines at the closing number; passing TDs at 2+ and again at 3+, "
-                  "one row each, `at` 1.5 and 2.5); role = position and "
+                  "(anytime TD 1+, game lines at the closing number; passing TDs at 1+, 2+ and 3+, "
+                  "one row each, `at` 0.5, 1.5 and 2.5); role = position and "
                   "that season's targets or carries a game; check = the same at upper-third lines. "
                   "win and h1win are fitted within 3-point bands of the closing spread; rows with a side "
                   "(dog: underdog of 3.5+, fav: favourite of 3.5+, even: between; bigfav: favourite of 7.5+, "
@@ -717,6 +742,7 @@ def main() -> None:
         "stack": stack,
         "game": game,
         "versus": versus,
+        "own": own_td(ps, vol),
         "line_pairs": line_pairs(lines),
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -737,6 +763,9 @@ def main() -> None:
     print("QB with the other team's QB")
     for b in versus:
         show(b, f"{b['qb']}{'@%g' % b['at'] if 'at' in b else ''}·other QB {b['opp']}")
+    print("A player's prop with his own TD (nfl_fetch_correlations.py's averages)")
+    for b in payload["own"]:
+        show(b, f"{b['stat']}·td {b['pos']}" + (f" {rng(b)} {b['by']}/g" if b["by"] else ""))
     print("Prop with a game line")
     for b in game:
         show(b, f"{b['stat']}{'@%g' % b['at'] if 'at' in b else ''}·{b['line']} {b['pos']}" + (f" {rng(b)} {b['by']}/g" if b["by"] else "") + (f" {b['side']}" if b["side"] else ""))

@@ -10,6 +10,10 @@
   5. scan_polymarket.book: a read that fails (a 429, no answer) and goes back as an empty book is counted, and
      unread_say() says how many in one stderr line. A strict read (None) and a 200 with no book in it are not counted.
      The answer's shape is as before.
+  6. A market on no connection has no book on the feed (12-22): not the last one it had, served as live for hours. Cut,
+     its connection's later messages are not listened to, and a connection that drops takes out every book of its own.
+     One moved between connections that are up keeps its book; moved to one not up, it has none till that one's comes.
+     One that comes back to a connection still subscribed to it is subscribed again, for a whole book.
 Expected final line: "ALL POLY LEFT OUT CHECKS PASS"
 """
 import contextlib
@@ -42,11 +46,18 @@ class Thread:   # a connection that opens no socket
         pass
 
 
-class Conn:
+class WS:   # ... and keeps what it was sent
+    def __init__(self):
+        self.sent = []
+
+    def send_json(self, o):
+        self.sent.append(o)
+
+
+class Conn(PL.Conn):
     def __init__(self, feed, i):
-        self.feed, self.n, self.want, self.cap, self.full = feed, i, set(), feed.subs_cap, False
-        self.subs, self.state, self.why, self.beat, self.resync = {}, "live", None, None, True
-        self.stop, self.thread = PL.threading.Event(), Thread()
+        super().__init__(feed, i)
+        self.state, self.thread, self.ws = "live", Thread(), WS()
 
 
 PL.Conn = Conn
@@ -80,6 +91,15 @@ on = set().union(*[c.want for c in f.conns])
 ok(len(on) == ROOM and f.left_out == len(slugs) - ROOM == 150, f"350 watched: {len(on)} on the connections, {f.left_out} left out (it was 0 before the fix)")
 ok(set(BOARD) <= on, "the boards' own legs are on a connection first")
 ok(len(said) == 1 and "150 of 350 markets left out" in said[0], f"said once, with the count: {said}")
+
+# 2b. the soonest games next (Max, 12-22: "Make sure we focus on the sooner games first"), one under way last
+h, now = PL.Feed(["nba"], D), PL.now_ms()
+sat, tonight, under = [f"a-sat-{i:03d}" for i in range(150)], [f"m-tonight-{i:03d}" for i in range(150)], [f"b-on-{i:03d}" for i in range(50)]
+h.starts = {**{s: now + 4 * 86400000 for s in sat + BOARD}, **{s: now + 3600000 for s in tonight}, **{s: now - 60000 for s in under}}
+assign(h, sat + tonight + under + BOARD)
+on2 = set().union(*[c.want for c in h.conns])
+ok(set(tonight) <= on2 and set(BOARD) <= on2 and not on2 & set(under) and len(on2 & set(sat)) == ROOM - 153,
+   f"full: every market of tonight's games on, the later game's in what room is left ({len(on2 & set(sat))} of 150), none of a game under way")
 
 # 4. the status file and the reason
 f.listed, f.state = 1.0, "connecting"
@@ -130,6 +150,98 @@ err = io.StringIO()
 with contextlib.redirect_stderr(err):
     P.unread_say()
 ok(not err.getvalue(), "none unread: nothing said")
+
+# 6. no book for a market on no connection
+os.environ["POLY_LIVE_SUB_GAP_S"] = "0.001"
+FUT = int(PL.time.time() * 1000) + 9_000_000
+
+
+def md(slug, bid="0.49", ask="0.51", state="MARKET_STATE_OPEN"):
+    return {"marketSlug": slug, "state": state, "bids": [{"px": {"value": bid}, "qty": "5000"}], "offers": [{"px": {"value": ask}, "qty": "5000"}]}
+
+
+def full(k=200, conns=2):
+    """A feed full to the last place, every connection up and subscribed, every market with a book."""
+    g = PL.Feed(["nba"], D)
+    g.listed, g.max_conns = 1.0, conns
+    sl = [f"m-{i:04d}" for i in range(k)]
+    g.starts = {s: FUT for s in sl + ["a-new"]}
+    assign(g, sl)
+    for c in g.conns:
+        c.sync()
+        for s in c.want:
+            g.apply(md(s), c) if "conn" in PL.Feed.apply.__code__.co_varnames else g.apply(md(s))
+    g.set_state("live")
+    return g, sl
+
+
+def served(g):
+    g.write_live()
+    return json.load(open(os.path.join(D, "polymarket_live.json")))["m"]
+
+
+g, sl = full()
+ok(set(served(g)) == set(sl), "200 markets on two full connections: every book served")
+last, B = sl[-1], g.conns[1]
+assign(g, ["a-new"] + sl)   # one more listed: the last by name is cut
+ok(g.left_out == 1 and last not in B.want and last not in served(g) and len(served(g)) == 199,
+   "one more market listed: the one cut has no book on the feed (it was served as live, frozen, until the market closed)")
+g.apply(md(last, "0.30", "0.32"), B)
+ok(last not in served(g), "... nor from a late message on the connection still subscribed to it")
+B.sync()
+g.apply(md("a-new"), B)
+nsent = len(B.ws.sent)
+assign(g, sl)   # the new one gone again: the cut one is back
+B.sync()
+new = [s for x in B.ws.sent[nsent:] for s in (x.get("subscribe") or {}).get("marketSlugs", [])]
+ok(last in B.want and last in new and B.sub_of.get(last) in B.subs, "back on the connection: subscribed again, so Polymarket sends its whole book")
+g.apply(md(last, "0.20", "0.22"), B)
+ok(abs(served(g)[last][0] - 0.20) < 1e-9 and "a-new" not in served(g), "... and that one is served")
+
+# (the same with nothing resubscribed in between: cut and back while the subscription stands)
+g, sl = full(150)
+B = g.conns[1]
+assign(g, sl[:-1])
+B.sync()
+ok(sl[-1] in B.sub_of and sl[-1] not in served(g), "a market dropped, its subscription left standing: no book")
+nsent = len(B.ws.sent)
+assign(g, sl)
+B.sync()
+new = [s for x in B.ws.sent[nsent:] for s in (x.get("subscribe") or {}).get("marketSlugs", [])]
+ok(sl[-1] in new and len(served(g)) == 149, "... back again: its subscription is made again, the others' books kept meanwhile")
+
+# a connection that drops
+g, sl = full()
+A, B = g.conns
+mine = set(B.want)
+assign(g, ["a-new"] + sl)
+B.drop_books()
+ok(set(served(g)) == set(A.want) and not (set(served(g)) & mine), "a connection drops: every book it was subscribed to is out, the cut one's too; the other's stay")
+
+# a market moved
+g, sl = full(150)
+A, B = g.conns
+mv = sorted(A.want)[0]
+A.give_back([mv])
+assign(g, sl)
+ok(mv in B.want and mv in served(g), "moved to a connection that is up: its book stays while that one's comes")
+B.sync()
+A.drop_books()
+ok(mv in served(g), "... and the old connection dropping does not take it")
+B.drop_books()
+ok(mv not in served(g), "... the new one dropping does")
+g, sl = full(150)
+A, B = g.conns
+mv = sorted(A.want)[0]
+B.drop_books()   # down: a market is given to it while it opens again
+A.give_back([mv])
+assign(g, sl)
+ok(mv in B.want and mv not in served(g), "moved to a connection that is not up: no book until that one has it")
+g.apply(md(mv, "0.10", "0.12"), A)
+ok(mv not in served(g), "... the old connection's messages for it not listened to")
+B.sync()
+g.apply(md(mv, "0.44", "0.46"), B)
+ok(mv in served(g), "... that connection subscribed and its book in: served")
 
 import shutil  # noqa: E402
 shutil.rmtree(D, ignore_errors=True)

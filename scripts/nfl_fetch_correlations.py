@@ -46,6 +46,25 @@ whose sample r happens to be high). The between-player spread tau is the
 method-of-moments estimate held to 0.02-0.05: the most that held up out of
 sample was about 0.04 (WR REC-YDS); larger estimates were noise.
 
+A pair with his TD (12-22)
+--------------------------
+The estimate above uses the TD count (two TDs count double) and every yard,
+and a slip asks neither: it asks over the main line and 1+ TD. The big games
+hold the two-TD games, so the estimate is higher than the r that gives how
+often both legs hit: 0.40 against 0.31 on a tight end's yards + TD. Fitting
+one player on his hits is too noisy (a dozen TDs), so the average his r is
+moved toward is fitted on hits instead, by position over ten seasons
+(nfl_stack_correlations.py `own`, its OWN_TD), and only how far his own
+estimate sits from its own position's average, both on the count, is added to
+it:
+
+    r = hits average + w * (his estimate - the average of those estimates)
+
+w is worked out as before. What is left: his gap is still measured on the
+count, but w is under 0.1 there. `count_prior` in the output's fits is the
+average that used to be the prior. Pairs with passing TDs (a QB's) stay as
+they were: at 2+, their main line, they match the hits.
+
 Data source (public ESPN endpoints, no key required):
   - Teams + rosters:
       https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams[/{id}/roster]
@@ -143,6 +162,8 @@ def pairs_of(group: str) -> tuple:
 SHRINK_POOL = {"min_games": 20, "min_tgt": 3.0, "min_att": 20.0, "min_car": 8.0}
 SHRINK_TAU = (0.02, 0.05)  # floor, cap
 RHO_CLAMP = 0.99
+# The averages of the pairs with an anytime TD, fitted on hits (nfl_stack_correlations.own_td).
+HITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "data", "nfl_stack_correlations.json")
 
 ND = NormalDist()
 
@@ -467,7 +488,19 @@ def process_player(sess: requests.Session, aid: str, info: dict, seasons: list[i
     }
 
 
-def add_shrinkage(players: list[dict]) -> dict:
+def hit_priors(path: str = HITS) -> dict[str, dict]:
+    """{"WR.rec_td": {r, se, games, ...}}: each position's r for a prop with his own TD, off the stack file's `own`.
+    A pair it lacks ends the run: the count's average would go back in unseen."""
+    with open(path, encoding="utf-8") as f:
+        own = {f"{b['pos']}.{b['stat']}_td": b for b in json.load(f).get("own") or []}
+    want = {f"{g}.{k}" for g in set(POSITIONS.values()) for k, _, y in pairs_of(g) if y == "td"}
+    if want - set(own):
+        sys.exit(f"No r fitted on hits for {', '.join(sorted(want - set(own)))} in {path}: "
+                 "run nfl_stack_correlations.py first. The data file is left as it was.")
+    return {k: own[k] for k in want}
+
+
+def add_shrinkage(players: list[dict], hits: dict[str, dict]) -> dict:
     """Empirical-Bayes shrink of each player's weighted copula r toward the
     average of rotation players at his position, written to
     p[pair]["shrunk"] = {"r", "prior", "w"}.
@@ -478,7 +511,10 @@ def add_shrinkage(players: list[dict]) -> dict:
     happens to run high the smallest noise and so the most weight on it.
     tau^2 = spread of the pool's r around the prior minus their average noise
     (method of moments), held to SHRINK_TAU. Players with no r of their own
-    (e.g. no TD in any game) get the prior."""
+    (e.g. no TD in any game) get the prior.
+
+    `hits` (hit_priors): a pair with an anytime TD is moved toward the r that gives how often both legs hit, and
+    keeps only his own distance from the pool's average (the module docstring's "A pair with his TD")."""
     def noise(e: dict, prior: float) -> float:
         r0 = min(RHO_CLAMP, abs(prior) / e["f"])
         return e["f"] ** 2 * (1 - r0 * r0) ** 2 / e["neff"]
@@ -518,19 +554,23 @@ def add_shrinkage(players: list[dict]) -> dict:
             if len(pool) < 5:
                 continue
             m, tau2 = fit(pool)
+            hit = hits.get(f"{group}.{key}")
+            prior = hit["r"] if hit else m
             for p in members:
                 e = p["_est"][key]
                 if e is None:
-                    p[key]["shrunk"] = {"r": round(m, 4), "prior": round(m, 4), "w": 0.0}
+                    p[key]["shrunk"] = {"r": round(prior, 4), "prior": round(prior, 4), "w": 0.0}
                     continue
                 w = tau2 / (tau2 + noise(e, m))
-                p[key]["shrunk"] = {"r": round(w * e["rho"] + (1 - w) * m, 4),
-                                    "prior": round(m, 4), "w": round(w, 3)}
-            fits[f"{group}.{key}"] = {"prior": round(m, 4), "tau": round(math.sqrt(tau2), 4),
-                                      "pool_n": len(pool), "pool": src}
+                r = prior + w * (e["rho"] - m) if hit else w * e["rho"] + (1 - w) * m
+                p[key]["shrunk"] = {"r": round(r, 4), "prior": round(prior, 4), "w": round(w, 3)}
+            fits[f"{group}.{key}"] = {"prior": round(prior, 4), "tau": round(math.sqrt(tau2), 4),
+                                      "pool_n": len(pool), "pool": src,
+                                      **({"count_prior": round(m, 4), "se": hit["se"], "hit_games": hit["games"]} if hit else {})}
     return {"method": "empirical Bayes: weighted copula r shrunk toward rotation players at the "
                       "same position; noise evaluated at the prior; tau held to "
-                      f"{SHRINK_TAU[0]}-{SHRINK_TAU[1]}",
+                      f"{SHRINK_TAU[0]}-{SHRINK_TAU[1]}; a pair with his anytime TD: the prior is fitted on how often "
+                      "both legs hit (nfl_stack_correlations.json, own), plus w x (his r - count_prior)",
             "pool": SHRINK_POOL, "fits": fits}
 
 
@@ -556,6 +596,7 @@ def main() -> None:
                     help="Cap players processed (0 = all). For quick test runs.")
     args = ap.parse_args()
 
+    hits = hit_priors()
     sess = make_session()
     print("Building rosters + this week's slate ...", file=sys.stderr)
     sched = schedule_week(sess)
@@ -594,7 +635,7 @@ def main() -> None:
         sys.exit("No game logs from ESPN; refusing to overwrite the data file.")
 
     players.sort(key=lambda p: p["name"].lower())
-    shrinkage = add_shrinkage(players)
+    shrinkage = add_shrinkage(players, hits)
     for p in players:
         del p["_est"]
     reportable = [p for p in players if p["n_games"] >= args.min_games and p["group"] != "QB"]

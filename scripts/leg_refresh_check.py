@@ -19,6 +19,10 @@ Where live_books.py isn't there yet, a stand-in reads those files the same way.
      done line counts the legs with Novig counted off its top.
  12. A full run with Novig's catalog unread (a 429, a network error): the sport's props and lines keep their last read
      and the done line names the sport; a leg the run read and could not price still drops out.
+ 15. One game a leg (12-22): only books on the leg's own game price it. Novig, Kalshi or Polymarket on his next game
+     (this week's line pulled, next week's on the same number) is no book for it.
+ 16. A double-double (12-22): the lower of its market and what his 10+ points, rebounds and assists make, as the pass
+     (price.dd_reconcile), and a player whose 10+ lines can't be read into it is left out, not priced at the market.
 Expected final line: "ALL LEG REFRESH CHECKS PASS"
 """
 import contextlib
@@ -33,6 +37,7 @@ import types
 
 D = tempfile.mkdtemp(prefix="leg-refresh-")
 os.environ.update(NOVIG_LIVE_DIR=D, NOVIG_LIVE="0", NV_QUOTES="0")
+os.environ["LEG_DEPTH_NEAR"] = "0"   # (the walk itself is checked here, its price within 15c; the 3c price since 12-22: depth_check.py)
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
 sys.path.insert(0, SKILL)
@@ -454,7 +459,7 @@ ok(bid.alt and ask.alt and abs(bid.alt[0][0] - 0.44) < 1e-9 and abs(ask.alt[0][0
    and bid.alt[0][0] > bid.alt[1][0] > bid.alt[2][0] > bid and ask.alt[1][0] == 0.48 and ask.alt[2][0] == 0.48,
    f"each side carries its walk at the top, $250 and $500 ({bid.alt}, {ask.alt})")
 st = leg_refresh.study([("novig", bid, ask, size)], ["novig"])
-ok(st and len(st) == 4 and st[0] > st[1] > st[2] > st[3] and abs(st[0] - sgp.devig_worst(0.48, 0.56)[0]) < 1e-4
+ok(st and len(st) == 5 and st[0] > st[1] > st[2] > st[3] and abs(st[0] - sgp.devig_worst(0.48, 0.56)[0]) < 1e-4
    and abs(st[3] - sgp.devig_worst(float(ask), 1 - float(bid))[0]) < 1e-4, f"study: the fair at the top, $250, $500, $1,000 ({st})")
 fb, fa = depth.flip(bid, ask)
 su = leg_refresh.study([("novig", fb, fa, size)], ["novig"])
@@ -489,6 +494,128 @@ time.sleep(0.02)
 feed_book("kalshi", "SNAP-T", [0.60, 0.64, 900, time.time() * 1000, 0.61, 0.63, 500, None])
 ok(abs(float(LB.book("kalshi", "SNAP-T")[0]) - 0.60) < 1e-9, "off: each change read, as before")
 ok(LB.SNAP is False and novig.LIVE_SNAP is False, "a run leaves the snapshot off behind it")
+
+# 15. One game a leg (12-22). Joe Blow's 50+ yards on two weeks: this week at about 58%, next week's at about 40%.
+print("\n15. one game a leg")
+WK1, WK2 = LATER, LATER + 7 * 86400 * 1000
+
+
+def feed_file(src, props, starts, m):
+    """A feed's files: its index (his soonest game's markets, each with its start) and its live books."""
+    feed_file.gen += 1
+    idx = f"{src}_live_index.{feed_file.gen}.json"
+    with open(os.path.join(D, idx), "w") as fh:
+        json.dump({"gen": feed_file.gen, "props": props, "starts": starts}, fh)
+    with open(os.path.join(D, f"{src}_live.json"), "w") as fh:
+        json.dump({"book": src, "gen": feed_file.gen, "index": idx, "at": time.time(), "state": "live", "m": m}, fh)
+
+
+feed_file.gen = 100
+
+
+def joe(k_start, p_start):
+    feed_file("kalshi", {"nfl": {"joeblow": {"yds": {"49.5": "K"}}}}, {"K": k_start}, {"K": [0.58, 0.60, 5000, 0]})
+    feed_file("polymarket", {"nfl": {"joeblow": {"yds": {"49.5": "P"}}}}, {"P": p_start} if p_start else {}, {"P": [0.57, 0.60, 5000, 0]})
+
+
+this = prop("w1", "Joe Blow", "RECEIVING_YARDS", 49.5, 0.57, 0.40, ev="W1", starts=WK1)
+nxt = prop("w2", "Joe Blow", "RECEIVING_YARDS", 49.5, 0.39, 0.58, ev="W2", starts=WK2)
+
+
+def leg_on(starts, markets):
+    r = leg_refresh.Run(0.05, time.time() + 60)
+    r.markets["nfl"] = list(markets)
+    got = leg_refresh.price_prop({"_key": "k", "sport": "nfl", "player": "Joe Blow", "stat": "yds", "line": 49.5, "starts": starts}, r, ("yds",))
+    return got and (got[0]["over"], got[1])
+
+
+joe(WK1, WK1)
+a1, a2 = leg_on(WK1, [this, nxt]), leg_on(WK2, [this, nxt])
+ok(a1 and a1[1] == "kalshi+novig+polymarket" and a1[0] > 0.56, f"this week's leg: all three books, this week's ({a1})")
+ok(a2 and a2[1] == "novig" and near(a2[0], sgp.devig_worst(0.42, 0.61)[0], 1e-4), f"next week's leg: Novig's row on that game alone ({a2})")
+a3 = leg_on(WK1, [nxt])
+ok(a3 and a3[1] == "kalshi+polymarket" and a3[0] > 0.56, f"this week's leg once Novig has pulled its line: the exchanges' alone ({a3})")
+joe(WK2, WK2)
+ok(leg_on(WK1, [nxt]) is None, "... and with every book on next week's: not priced (the board's own read stands)")
+joe(WK1 + 4 * 3600 * 1000, None)
+a4 = leg_on(WK1, [this])
+ok(a4 and a4[1] == "kalshi+novig+polymarket", f"a start four hours off (Kalshi's is worked out) or not known: counted, as before ({a4})")
+joe(WK1 + 24 * 3600 * 1000, WK1)
+a5 = leg_on(WK1, [this])
+ok(a5 and a5[1] == "novig+polymarket", f"tomorrow's game of a back-to-back: another game ({a5})")
+ok(leg_on(None, [this])[1] == "kalshi+novig+polymarket", "a leg with no start: every book, as before")
+# the pass: scan.two_books off Novig's row (it carries its game), kalshi_blend's Kalshi row
+joe(WK1, WK1)
+row2 = novig.quote(nxt)
+row2["who"] = ("Joe Blow", "yds", 49.5)
+got = scan.two_books(dict(row2), None, None, 0.05, sport="nfl")
+ok(scan.LAST["names"] == ["novig"], f"a pass told to price next week's game: this week's books are left out ({scan.LAST['names']})")
+got = scan.two_books(dict(row2), 0.58, 0.60, 0.05, ksize=5000, kname="kalshi", sport="nfl", starts=WK1)
+ok(scan.LAST["names"] == ["kalshi", "polymarket"] or scan.LAST["names"] == ["polymarket", "kalshi"], f"a Kalshi board's leg this week: Novig's next-week row is no book ({scan.LAST['names']})")
+kept = scan.KALSHI.get("nfl")
+scan.KALSHI["nfl"] = {"joeblow": {"starts": WK1, "stats": {"yds": [{"line": 49.5, "ticker": "K", "bid": 0.58, "ask": 0.60, "size": 5000}]}}}
+rows2 = {"yds": [dict(row2)]}
+scan.kalshi_blend("Joe Blow", rows2, 0.05, nfl=True)
+ok(near(rows2["yds"][0]["fo"], row2["fo"]) and "kal" not in rows2["yds"][0], "kalshi_blend: Kalshi's row on this week is not put on Novig's for next week")
+row1 = dict(novig.quote(this), who=("Joe Blow", "yds", 49.5))
+rows1 = {"yds": [row1]}
+scan.kalshi_blend("Joe Blow", rows1, 0.05, nfl=True)
+ok(row1.get("kal") == "K" and "kalshi" in row1["fvb"] and "polymarket" in row1["fvb"], f"... and on this week's it is ({row1.get('fvb')})")
+scan.KALSHI["nfl"] = kept
+
+# 16. A double-double held as the pass holds it (12-22)..
+print("\n16. a double-double: the lower of its market and his 10+ lines")
+import price  # noqa: E402
+sgp.CORR = os.path.join(HERE, "fixtures", "builders", "nba_data.json")
+data, by = sgp.load()
+P0 = max((p for p in data["players"] if p["pts_mean"] > 14), key=lambda p: p["reb_mean"])
+NAME, NM = P0["name"], novig.norm(P0["name"])
+TENS = {"pts": (0.88, 0.90), "reb": (0.60, 0.62), "ast": (0.10, 0.12)}
+
+
+def dd_feed(mkt_bid, mkt_ask, tens=TENS):
+    m = {"T" + s: [b, a, 5000, 0] for s, (b, a) in tens.items()}
+    m["DD"] = [mkt_bid, mkt_ask, 5000, 0]
+    feed_file("kalshi", {"nba": {NM: {"dd": {"0.5": "DD"}, **{s: {"9.5": "T" + s} for s in tens}}}}, {k: LATER for k in m}, m)
+    feed_file("polymarket", {}, {}, {})
+
+
+def rf(x, y):
+    return price.shrunk_r(data, by, P0, x, y)[0]
+
+
+def dd_run(name=NAME):
+    r = leg_refresh.Run(0.05, time.time() + 60)
+    r.markets["nba"] = []
+    got = leg_refresh.price_prop({"_key": "d", "sport": "nba", "player": name, "stat": "dd", "line": 0.5, "starts": LATER}, r, ("dd", "pts", "reb", "ast"))
+    return got and got[0]["over"], r
+
+
+fair = {s: round(sgp.devig_worst(a, 1 - b)[0], 4) for s, (b, a) in TENS.items()}
+built = price.dd_joint(fair, rf)
+hi, lo_ = built + 0.05, built - 0.05
+dd_feed(round(hi - 0.01, 3), round(hi + 0.01, 3))
+got, r = dd_run()
+mkt = sgp.devig_worst(round(hi + 0.01, 3), 1 - round(hi - 0.01, 3))[0]
+want = price.dd_reconcile(mkt, fair, rf)[0]
+ok(got is not None and mkt > built + 0.02 and near(got, want, 1e-5) and near(got, built, 1e-5),
+   f"{NAME}: his 10+ lines make {built:.1%}, the market says {mkt:.1%}: refreshed at {got if got is None else round(got, 4)}, the lower")
+ok(not r.errors and list(r.books["d"]) == ["kalshi"], f"... no error, the market's own books still shown ({r.errors})")
+dd_feed(round(lo_ - 0.01, 3), round(lo_ + 0.01, 3))
+got, r = dd_run()
+mkt = sgp.devig_worst(round(lo_ + 0.01, 3), 1 - round(lo_ - 0.01, 3))[0]
+ok(near(got, mkt, 1e-5), f"the market the lower: the market ({got:.4f})")
+ok(r.dd_data is None and os.path.exists(os.path.join(D, leg_refresh.DD_CACHE)), "the second run read him off the kept file, not the data file")
+feed_file("kalshi", {"nba": {"nobodyatall": {"dd": {"0.5": "DD"}}}}, {}, {"DD": [0.4, 0.42, 5000, 0]})
+ok(dd_run("Nobody Atall")[0] is None, "a player not in the data (his 10+ lines can't be worked out), a tight market on him: left out, not priced at the bare market")
+# the whole run asks Novig for his 10+ lines with a double-double on the watch
+with open(os.path.join(D, "leg_watch.json"), "w") as fh:
+    json.dump({"at": time.time(), "legs": {f"nba|{NAME.lower()}|dd|0.5": {"sport": "nba", "player": NAME, "stat": "dd", "line": 0.5, "sides": ["over"], "starts": LATER}}}, fh)
+dd_feed(round(hi - 0.01, 3), round(hi + 0.01, 3))
+CALLS.clear()
+fvD, outD = run()
+ok(set(CALLS[0][2]) == {"dd", "pts", "reb", "ast"} and near(fvD["legs"][f"nba|{NAME.lower()}|dd|0.5"]["over"], built, 1e-5),
+   f"a whole run: his points, rebounds and assists read with it, the leg written at the lower ({CALLS}, {fvD['legs']})")
 
 import shutil  # noqa: E402
 shutil.rmtree(D, ignore_errors=True)

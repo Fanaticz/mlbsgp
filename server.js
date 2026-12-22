@@ -785,7 +785,7 @@ function nvBookPut(sigs, book, e, soft) {
 function nvBookNote(league, row) {
   const book = nvBook4(league);
   if (!book || !row || !Array.isArray(row.legs)) return;
-  if (NV_FAIR_ON) { nvFairNote(league, row); try { nvDbNote(league, row); } catch (e) { console.log('[db] a reading not kept: ' + e.message); } }
+  if (NV_FAIR_ON) { const f = nvFreshRow(league, row); nvFairNote(league, f); try { nvDbNote(league, f); } catch (e) { console.log('[db] a reading not kept: ' + e.message); } }
   const sigs = nvSigs(league, row);
   if (!sigs.length) return;
   const at = Math.round((row.at || Date.now() / 1000) * 1000), base = { at, starts: row.starts || 0, league, key: row.key };
@@ -957,7 +957,7 @@ function nvLegRefresh(fast) {
 }
 setInterval(nvLegRefresh, LEG_REFRESH_MS).unref();
 // The depth study (Max, 12-19: "Do you think the walk is to much? Just looking at the top", then "Sure" to keeping a
-// record). leg_refresh.py writes each leg's fair with its counted books at the top, $250, $500 and $1,000 (leg_fv.json
+// record). leg_refresh.py writes each leg's fair with its counted books at the top, $250, $500 and $1,000, and as priced now (leg_fv.json
 // "study"); a minute's full run hands them here and each leg's row is kept (scanDb.depthStudy, Postgres) at most every
 // DEPTH_STUDY_STEP_S (1800; every 5 minutes in the last hour before the start), only where a number moved by 0.002 or more since the row last kept, and only in the
 // DEPTH_STUDY_AHEAD_H (24) hours before its start. A leg's last row before the start is its close. Nothing is priced
@@ -1203,6 +1203,16 @@ function nvLegFresh(league, row, opt) {
   if (!sport || !row) return row;
   try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
+// A row just priced, at its legs' newest reads, for what is decided or written down once off it: the alerts, the paper
+// account, the database's reading, the fair value a bet is matched to. A pass reads its legs at its start and asks for
+// prices for minutes after, so the row as it came has the start's fair value: the page showed the new one within a
+// minute, the alert had gone out on the old (12-22; Max: "Fix"). The row itself where nothing newer is read. The price
+// is the one asked, and its time (at); the stored row is not changed.
+function nvFreshRow(league, row) {
+  const f = nvLegFresh(league, row);
+  if (f !== row) delete f.legfair;   // (f is nvLegFresh's own copy; the note of what moved is for the pages)
+  return f;
+}
 // Which way a fair value is moving (legTrail.js; Max, 12-16: "Do you think we should show a trend of what the FV is
 // doing? Like if it's going up or down?", 12-17 after the mock-up: "Sure. Let's do it"). Every FV_TREND_STEP_S (300)
 // the newest fair of every leg (nvLegIdx) is kept, for two hours, in leg_trail.json beside the boards (a redeploy
@@ -1371,9 +1381,9 @@ function nvBetRow(league, row) {
 // opt.reread (the Pikkit button: Max, 12-3, "i think pikkit button should do that") always reads the legs again.
 const LEG_LIVE_MAX_S = Number(process.env.LEG_LIVE_MAX_S) > 0 ? Number(process.env.LEG_LIVE_MAX_S) : Math.max(180, 3 * LEG_REFRESH_MS / 1000);
 const LEG_LIVE_PROPS = ['nba', 'nfl', 'nhl'], LEG_LIVE_LINES = ['nba', 'nfl', 'nhl', 'cbb', 'cfb'];   // leg_refresh.py: LEAGUE; EXCHANGE_LINES + COLLEGE (NHL's lines since 12-12)
-// A leg's own last read (seconds): its read_at, else the row's "at" (legFair's legAt).
+// A leg's own last read (seconds): its read_at, else the row's fv_at or "at" (legFair's legAt).
 const NV_LEG_STALE_S = Math.max(60, Number(process.env.LEG_STALE_S) || 20 * 60);
-const nvLegReadAt = (L, row) => Number(L && L.read_at) || Number(row && row.at) || 0;
+const nvLegReadAt = LEG_FAIR.legAt;
 function nvPriceOnly(league, wide, row, opt) {
   if (opt && opt.reread) return { on: false, why: 'the legs asked for again' };
   if (process.env.LEG_REFRESH === '0') return { on: false, why: 'the live leg refresh is off' };
@@ -2281,7 +2291,9 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
 // refresh's rows included.
 function nvAlert(league, wide, row) {
-  nvFound(league, row, row && row.ev);   // a new play noted when it is priced (the Newest sort)
+  const f = nvFreshRow(league, row);   // at its legs' newest reads, not the pass's start (12-22)
+  nvFound(league, row, f && f.ev);   // a new play noted when it is priced (the Newest sort), on the stored row
+  row = f;
   row = nvSeenCap(league, row);   // at a Bet's held price where that is lower (a slip a Bet was just refused on is not pushed at the scan's price)
   nvPhoneAlert(league, wide, row);   // phone alerts first: every book's board, whatever Auto-scan (pushAlerts.js)
   if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;
@@ -3893,6 +3905,9 @@ app.get('/api/calibration', nvHistory(async req => {
 }));
 // GET /api/book-study?days=14: what the book study's record says (scanDb.bookStudyStats; reads only, as the routes above).
 app.get('/api/book-study', nvHistory(async req => SCAN_DB.bookStudyStats(req.query.days)));
+// GET /api/depth-study?days=14: the depth study's record, each started leg's last fairs before its start and 3 hours
+// before (scanDb.depthStudyRows; 12-22, Max: "Fix and then do study"). Reads only, as the routes above.
+app.get('/api/depth-study', nvHistory(async req => SCAN_DB.depthStudyRows(req.query.days)));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {
@@ -3964,12 +3979,19 @@ function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
   // does not make an old read look new to the next ↻ (nvPriceOnly's NV_LEG_STALE_S)
   const keepAt = r => Object.assign({}, r, { legs: (r.legs || []).map(L => (L && typeof L === 'object' && !L.read_at && L.from == null
     ? Object.assign({}, L, { read_at: nvLegReadAt(L, row) }) : L)) });
+  const began = Date.now() / 1000;
   nvPyAsk(args, { env, ms: 90 * 1000, input: po.on ? keepAt(nvBetRow(league, row)) : row }, A => {
     if (A.start) return finish('could not start: ' + A.start, null, 502);
     if (A.timeout) return finish(BK.name + ' did not answer', null, 504);
     const r = A.r;
     if (!r || r.error || !r.key) return finish((r && r.error) || A.err || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
+    // Novig's legs read again carry no time of their own (scan.refair; the other scanners stamp theirs): all of them
+    // where the row says every leg was read (fv_at), else the ones that moved. Else a leg read now would count as old.
+    if (!po.on && nvBook4(league) === 'novig' && Array.isArray(r.legs)) {
+      const all = Number(r.fv_at) >= began - 1;
+      r.legs = r.legs.map((L, i) => (L && L.from == null && (all || !(row.legs[i] && row.legs[i].p === L.p)) ? Object.assign({}, L, { read_at: began }) : L));
+    }
     if (B && B.rows.has(r.key)) { if (KA.count() && PE) r.via = (nvPoly(league) ? PE.p : PE.k).id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
     else { const g = NV_GONE.get(`${league}:${wide ? 1 : 0}|${r.key}`); if (g) g.row = r; }
     nvBookNote(league, r);
@@ -6602,7 +6624,14 @@ function nvPaperPass(league, wide, B) {
   try {
     const rows = [...B.rows.values()].filter(r => B.seen.has(r.key)).map(r => ({ row: r, hidden: !!(nvLong(league, r) || nvOut(league, r)),
       gtd: nvFlag(league, r).gtd || null, mate: nvFlag(league, r).mate || null, game: nvGameName(league, r) || null, sigs: nvSigs(league, r), others: nvBooksOf(league, r, true) }));
-    PAPER.onPass({ board: league, book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide: !!wide, rows });
+    // Decided at the legs' newest reads (nvFreshRow). The rows are taken now (the next pass may empty the board), the
+    // decision once the three-leg joints they need are worked out off this thread (nvTriWarm), so a big pass's end
+    // does not hold the server.
+    const said = e => console.log('[paper] pass not decided: ' + e.message);
+    nvTriWarm().then(() => {
+      for (const c of rows) c.row = nvFreshRow(league, c.row);
+      PAPER.onPass({ board: league, book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide: !!wide, rows });
+    }).catch(said);
   } catch (e) { console.log('[paper] pass not decided: ' + e.message); }
 }
 setTimeout(() => PAPER.grade().catch(() => {}), 60000).unref();

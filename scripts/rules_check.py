@@ -60,15 +60,16 @@ NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0
        'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0,
        'per': 0, 'max_spread': 0.05, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'star_pts': 26.5,
        'alt_gate': -8.0, 'gate': 0.0}
-PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
+PX_NFL = {'hi': 0.85, 'line_r': 0.25, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
 ARGS = {
     'K_OTHER': K_,
     'K_NHL': K_,
-    'K_NFL': dict(K_, max_fair=700.0),
-    'K_NFL_TRI': dict(K_, max_fair=700.0),
+    'K_NFL': dict(K_, max_fair=700.0, line_r=0.25),
+    'K_NFL_TRI': dict(K_, max_fair=700.0, line_r=0.25),
     'K_NBA': dict(K_, max_fair=700.0, min_r=0.15),
     'PM': dict(PM_, max_fair=700.0),
     'PM_TRI': dict(PM_, max_fair=700.0),
+    'PM_NFL': dict(PM_, max_fair=700.0, line_r=0.25),
     'PM_COLLEGE': PM_,
     'PX_GAMES': {'max_spread': 0.05},
     'PX_OWN': dict(PX_, max_fair=700.0, pts_floor_line=7, min_r=0.15),
@@ -87,7 +88,7 @@ ARGS = {
     'NV': NV_,
     'NV_NBA': dict(NV_, pts_floor_line=7, min_r=0.15),
     'NV_TEAM': dict(NV_, pts_floor_line=7, min_r=0.15),
-    'NV_NFL': dict(NV_, max_fair=700.0),
+    'NV_NFL': dict(NV_, max_fair=700.0, line_r=0.25),
     'NV_NHL': NV_,
 }
 # What differs on a Novig board by its --kind or --scope, as scan.main set it before the 12-8 move (applied in this
@@ -100,6 +101,8 @@ NV_BOARD = (
 )
 # What Max decided on 12-8, and where it shows above (the values before were the ones in each set less these)
 DECIDED = {
+    13: "NFL prop + game line, two legs: line_r 0.25 on every book (Max, 12-22, \"Yes\"; 0.30 until then). Three legs and the "
+        "1Q / 1H board's team props keep 0.30 under names of their own (tri_line_r, q1_prop_r)",
     1: "longest fair +700 NBA and NFL on every book (Novig NBA none): PM, PX_OWN, NV_NFL max_fair 700 (NV_NFL was 600, PM 0, "
        "ProphetX had none); max_fair 0 on the other sports' sets (Kalshi's cbb, cfb, nhl and soccer held 700, never read there)",
     2: "points floor 30% of 10+ (Kalshi, Polymarket) and of 7+ (Novig, ProphetX): pts_floor_line everywhere; Polymarket's "
@@ -164,14 +167,14 @@ FROZEN = {
         'nbaline': [('K.nbaline_candidates', 'PM')],
         'nbastk': [('K.stock_candidates', 'PM')],
         'nbatri': [('K.candidates', 'PM')],
-        'nfl': [('K.nfl_candidates', 'PM')],
+        'nfl': [('K.nfl_candidates', 'PM_NFL')],
         'nflall': [
-            ('K.nfl_candidates', 'PM'), ('K.nflline_candidates', 'PM'), ('K.nfltri_candidates', 'PM_TRI'),
-            ('K.nflq1_candidates', 'PM'),
+            ('K.nfl_candidates', 'PM_NFL'), ('K.nflline_candidates', 'PM_NFL'), ('K.nfltri_candidates', 'PM_NFL'),
+            ('K.nflq1_candidates', 'PM_NFL'),
         ],
-        'nflline': [('K.nflline_candidates', 'PM')],
-        'nflq1': [('K.nflq1_candidates', 'PM')],
-        'nfltri': [('K.nfltri_candidates', 'PM_TRI')],
+        'nflline': [('K.nflline_candidates', 'PM_NFL')],
+        'nflq1': [('K.nflq1_candidates', 'PM_NFL')],
+        'nfltri': [('K.nfltri_candidates', 'PM_NFL')],
     },
     'prophetx': {
         'cbb': [('K.cfb_candidates', 'PX_GAMES')],

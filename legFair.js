@@ -96,8 +96,19 @@ function legKey(sport, L, row, i) {
 }
 const keySide = (k, L) => (k.includes('|o|') ? 'x' : side(L));
 
-// When a leg was read (seconds): its own read time (a Kalshi refresh's read_at), else its row's.
-const legAt = (L, row) => Number(L.read_at) || Number(row.at) || 0;
+// When a leg was read (seconds): its own read time (read_at: a Kalshi, Polymarket or ProphetX pass's leg since 12-22,
+// any leg read again), else when its row's fair values were (fv_at: a Novig pass reads its legs at its start, or again
+// on a slip above fair), else the row's "at". "at" is when the book's price was asked, up to a pass's length after the
+// legs were read: taken as the legs' own time it kept a pass's 20-minute-old read over the refresh's of a minute ago,
+// and alerts went out on it (found 12-22: +3.4% sent, -5.6% on the page a minute later).
+function legAt(L, row) {
+  const own = Number(L && L.read_at) || 0;
+  if (own > 0) return own;
+  const at = Number(row && row.at) || 0, fv = Number(row && row.fv_at) || 0;
+  return fv > 0 && fv < at ? fv : at;
+}
+// When an index entry was read (seconds): a kept leg of the refresh has its own time (read), older than the run's `at`.
+const readOf = e => (e.read != null ? Number(e.read) || 0 : e.at);
 
 // Every leg's newest read: Map(key -> { over?, under? }), each { p, at, board }. items: [{ league, sport, row, wide }].
 function build(items) {
@@ -167,10 +178,11 @@ function watch(items) {
 }
 
 // leg_refresh.py's answers (leg_fv.json's legs: { key: { over?, under?, x? } }) put in the index as reads at `at`
-// (seconds), board "live". The newest read still wins: a board that read a leg after the run keeps its own.
+// (seconds), board "live". The newest read still wins: a board that read a leg after the refresh did keeps its own.
 // readAt (leg_fv.json's "read": { key: seconds }): when each leg was last read off a tight book. A fast run keeps a
 // leg the feeds don't hold at its last read (leg_refresh.py --live-only), so that can be older than the run's `at`.
-// Kept on the entry as `read` (never after `at`); a leg without one was read at `at`. Only reprice's stamp reads it.
+// Kept on the entry as `read` (never after `at`); a leg without one was read at `at`. Which read is the newest goes by
+// it (12-22; it went by the run's `at`, so a leg kept from an hour ago beat a pass that had just read it).
 function addReads(idx, reads, at, board = 'live', readAt = null) {
   if (!idx || !reads || !(at > 0)) return idx;
   for (const [k, v] of Object.entries(reads)) {
@@ -181,7 +193,7 @@ function addReads(idx, reads, at, board = 'live', readAt = null) {
       const p = Number(v[sd]);
       if (!(p > 0 && p < 1)) continue;
       const e = idx.get(k) || {};
-      if (!e[sd] || at > e[sd].at) e[sd] = { p, at, board, read: rt };
+      if (!e[sd] || rt > readOf(e[sd])) e[sd] = { p, at, board, read: rt };
       idx.set(k, e);
     }
   }
@@ -350,10 +362,10 @@ function reprice(sport, row, idx, opt) {
     const p = Number(L.p), k = L.from == null ? legKey(sport, L, row, i) : '';
     const e = k && (idx.get(k) || {})[keySide(k, L)];
     if (!e) return p;
-    const was = legAt(L, row);
-    if (stamp && e.board === 'live') { const r = e.read != null ? Number(e.read) || 0 : e.at; if (r > was + 1) reads[i] = r; }
-    if (!(e.at > was + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
-    moved.push({ i, was: p, now: e.p, board: e.board, at: e.at });
+    const was = legAt(L, row), r = readOf(e);
+    if (stamp && e.board === 'live' && r > was + 1) reads[i] = r;
+    if (!(r > was + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
+    moved.push({ i, was: p, now: e.p, board: e.board, at: r });
     return e.p;
   });
   // where the row can't be moved, only the legs whose value stands are stamped (a moved leg keeps its old p here)
@@ -441,4 +453,4 @@ function pairR(items, sport, a, b) {
   return { r: best.r, from: ['slip', 'flipped', 'other line'][best.tier], label: best.label, board: best.board };
 }
 
-module.exports = { pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };
+module.exports = { legAt, pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };

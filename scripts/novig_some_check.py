@@ -20,6 +20,7 @@ os.environ["BOOK_LIVE"] = "0"       # no exchange feed here: Novig's book alone 
 os.environ["BOOK_FV"] = "0"
 os.environ.pop("LEG_DEPTH_USD", None)
 os.environ.pop("LEG_DEPTH_RANGE", None)
+os.environ["LEG_DEPTH_NEAR"] = "0"   # (the walk itself is checked here, its price within 15c; the 3c price since 12-22: depth_check.py)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
@@ -195,13 +196,13 @@ ok(float(nvb["bid"]) < 0.50 - 0.02 and near(depth.top(nvb["bid"]), 0.50) and nea
    f"... the bid is the walk ({float(nvb['bid']):.4f}), not the top (0.50), which the 5c rule still reads")
 
 # ---- E1. shift_deep: Novig's book must be deep too
-scan.feed_books = lambda sport, who, skip=None: []
+scan.feed_books = lambda sport, who, skip=None, starts=None: []
 ok(builds.shift_deep({"qty": 33.0, "who": ("x", "pts", 30.5)}, ["novig"]) is False, "a Novig book of 33 contracts is not a deep book: no fair is moved off it alone")
 ok(builds.shift_deep({"qty": 500.0}, ["novig"]) is True and builds.shift_deep({"qty": 4000.0}, ["novig"]) is True, "500 contracts or more: deep")
 ok(builds.shift_deep({"qty": None}, ["novig"]) is True and builds.shift_deep({}, ["novig"]) is True, "Novig's size not known: deep, as before")
-scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.3, 0.32, 900.0)]
+scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.3, 0.32, 900.0)]
 ok(builds.shift_deep({"qty": 33.0}, ["novig", "kalshi"]) is True, "a thin Novig book beside a deep Kalshi book on the line: deep")
-scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.3, 0.32, 90.0)]
+scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.3, 0.32, 90.0)]
 ok(builds.shift_deep({"qty": 33.0}, ["novig", "kalshi"]) is False and builds.shift_deep({"qty": 33.0}, ["kalshi"]) is False, "thin books only: not deep")
 
 # ---- E2. curve_blend: the curve weighed by the size behind its line

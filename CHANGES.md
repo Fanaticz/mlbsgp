@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-22 session (the 3c walk, Polymarket's frozen books, stale alerts, NFL builds)
+
+On the branch only. Not on `main` yet: see "Not checked".
+
+Max, 12-22: "Look for any bugs in correlation or fair value", then "Fix and then do study"; "Yes" to the NFL builds;
+"Yes, change walk to 3c and push to main"; "See why poly freezes and shows old values. It shouldn't"; "Make sure we focus
+on the sooner games first".
+
+- **The walk's price is off the levels within 3c of a side's best** (`depth.py near_reach`, `_fill`; `LEG_DEPTH_NEAR`,
+  0.03; 0 is the walk as before). An Over's book is thin under its best bid, so walking 15c deep pulled Overs down about
+  1.4c on NBA props and most +EV plays were Unders. The contracts (which books count, their weight), the dollars shown
+  and the 5c rule are as before. The depth study keeps the four old depths and the new price (`depth_study.near`);
+  `GET /api/depth-study` reads it (`scanDb.depthStudyRows`).
+- **Polymarket's frozen books** (`poly_live.py`). With more markets than its 10 connections hold (13,324 for 10,000 last
+  night), a market cut kept its last book and it was served as live. It has none now (`Feed.assign`, `Conn.holds`,
+  `drop`). When full: the boards' legs, then the soonest games (by slug until now), games under way last.
+- **Alerts, the paper account and the database's readings on an old fair value**: each leg carries when its book was
+  read (`scan_kalshi.stamp_read`, Polymarket and ProphetX too), `legFair.js legAt` / `addReads` go by it, and
+  `server.js nvFreshRow` prices a row at its legs' newest reads first. The 20-minute holds count from that read too.
+- **Next week's line for the same player** is not averaged in (`live_books.same_start`, `scan.two_books` `starts`). The
+  leg refresh prices double-doubles and moved lines as the pass does (`leg_refresh.py`). CFB dog moneyline slips use
+  the measured r's (`scan.tri_pairs`).
+- **NFL TD r's** shrunk toward their own prior, each QB passing TD line with its own r (`scripts/nfl_fetch_correlations.py`,
+  `scripts/nfl_stack_correlations.py`; both data files made again by them).
+- **NFL builds**: QB passing yards with a receiver's catches on every book; passing yards with a WR TD and passing TDs
+  with WR yards on Novig; the prop + game line cut 0.30 to 0.25 (`rules.py`, `scan.STACK_LOW`, `builds.nfl_stacks`).
+- **The wide scan's NHL r's** come from the app's teammates file (`wide.py`).
+
+**Checked.** 55 Python checks, 54 pass: depth, feeds, leg refresh, builders' own checks, rules, scanner_main, scope,
+module_attr among them. `slip_rank_check.py` fails, on the code before this too (Polymarket's week, by the date).
+`depth_study_check.js` passes with a database. New: `alert_fresh_check.js`, `cfb_dogml_check.py`, `nfl_td_r_check.py`.
+`poly_left_out_check.py`, `poly_live_check.py` pass after the soonest-first change.
+
+**Not checked.** `builders_snapshot_check.py` fails: its golden file is not made again, the differences not yet gone
+through. The JS and e2e checks were not run again on the whole of this together; `server_speed_check.js` failed 1 of 5
+(held 1,066 ms, limit 1,000). The live exchanges. Whether the full connections are Polymarket's only freeze: 15 of 392
+props on the app were over 1c off Polymarket's own book, and it is not known if those were old or just moving.
+
 ## 2026-12-22 session (box-score grading: legs not read, or read off the wrong score)
 
 Max, 12-22: "Look for any bugs in correlation or fair value. Stuff I wouldn't be able to see while using app", then "fix

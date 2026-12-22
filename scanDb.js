@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS quotes (
 CREATE TABLE IF NOT EXISTS depth_study (
   id bigserial PRIMARY KEY, at timestamptz NOT NULL, sport text, key text NOT NULL, starts timestamptz,
   fair real, f0 real, f250 real, f500 real, f1000 real);
+-- near: the walk a leg is priced at since 12-22 (the levels within 3c of the top, depth.near_reach). f1000 is still within
+-- 15c, the price until then.
+ALTER TABLE depth_study ADD COLUMN IF NOT EXISTS near real;
 -- book_study (12-21, Max: "Should we use book fair value in the morning weighted with PM?", then "Yes add that
 -- record"): a leg's own side at the app's fair (the exchanges') beside the sportsbooks' no-vig price on the same line
 -- (Pikkit's read: their average, how many, each book's), with the exchanges that priced it and the dollars behind
@@ -161,7 +164,7 @@ function depthStudy(rows) {
   for (const r of rows) {
     if (!r || !r.key || !Array.isArray(r.f) || r.f.length < 4 || DQUEUE.length >= 100000) continue;
     DQUEUE.push({ at: Number(r.at) || Date.now() / 1000, sport: String(r.sport || ''), key: String(r.key), starts: r.starts ? Number(r.starts) / 1000 : null,
-      fair: r.fair == null ? null : Number(r.fair), f0: r.f[0], f250: r.f[1], f500: r.f[2], f1000: r.f[3] });
+      fair: r.fair == null ? null : Number(r.fair), f0: r.f[0], f250: r.f[1], f500: r.f[2], f1000: r.f[3], near: r.f[4] ?? null });
     n++;
   }
   return n;
@@ -171,12 +174,26 @@ async function flushDepthStudy() {
   DFLUSHING = true;
   const batch = DQUEUE.splice(0, 5000);
   try {
-    await pool.query(`INSERT INTO depth_study (at, sport, key, starts, fair, f0, f250, f500, f1000)
-      SELECT to_timestamp(q.at), q.sport, q.key, to_timestamp(q.starts), q.fair, q.f0, q.f250, q.f500, q.f1000
+    await pool.query(`INSERT INTO depth_study (at, sport, key, starts, fair, f0, f250, f500, f1000, near)
+      SELECT to_timestamp(q.at), q.sport, q.key, to_timestamp(q.starts), q.fair, q.f0, q.f250, q.f500, q.f1000, q.near
         FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, sport text, key text, starts double precision, fair real,
-                                                f0 real, f250 real, f500 real, f1000 real)`, [JSON.stringify(batch)]);
+                                                f0 real, f250 real, f500 real, f1000 real, near real)`, [JSON.stringify(batch)]);
   } catch (e) { say('depth study not kept (' + batch.length + ')', e); }
   DFLUSHING = false;
+}
+// What the record holds (12-22, Max: "Fix and then do study"): each leg whose game has started, its last row before the
+// start (its close) and its last one 3 or more hours before, [key, starts (s), hours before, fair, top, $250, $500, $1,000,
+// near]. The results are looked up by whoever reads it (GET /api/depth-study).
+async function depthStudyRows(days) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(30, Math.round(Number(days) || 14)));
+  try {
+    const q = h => pool.query(`SELECT DISTINCT ON (key, starts) key, extract(epoch FROM starts)::int AS s, extract(epoch FROM starts - at)::float8 / 3600 AS h, fair, f0, f250, f500, f1000, near
+      FROM depth_study WHERE starts < now() AND starts > now() - make_interval(days => $1) AND at < starts - make_interval(hours => $2) ORDER BY key, starts, at DESC`, [days, h]);
+    const out = r => r.rows.map(o => [o.key, o.s, Math.round(o.h * 100) / 100, o.fair, o.f0, o.f250, o.f500, o.f1000, o.near]);
+    const a = await q(0), b = await q(3);
+    return { days, cols: ['key', 'starts', 'hours', 'fair', 'f0', 'f250', 'f500', 'f1000', 'near'], close: out(a), early: out(b) };
+  } catch (e) { say('depth study not read', e); return null; }
 }
 async function depthStudyPrune() {
   if (!on || !(DEPTH_STUDY_DAYS > 0) || !(await init())) return 0;
@@ -618,4 +635,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

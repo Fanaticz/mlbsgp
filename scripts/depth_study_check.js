@@ -27,7 +27,7 @@ const rows = [row(`${U(1)},${U(2)}`, 'Isaiah Likely', starts), row(`${U(3)},${U(
 const REC = 'nfl|isaiah likely|rec|4.5', YDS = 'nfl|isaiah likely|yds|50.5', FAR = 'nfl|far away|rec|4.5', FARY = 'nfl|far away|yds|50.5';
 const fv = study => ({ legs: { [REC]: { over: 0.4404, under: 0.5596 }, [YDS]: { over: 0.5, under: 0.5 }, [FAR]: { over: 0.4, under: 0.6 }, [FARY]: { over: 0.5, under: 0.5 } },
   src: { [REC]: 'novig', [YDS]: 'novig', [FAR]: 'novig', [FARY]: 'novig' }, books: {}, study });
-const S1 = { [REC]: [0.4592, 0.4547, 0.4478, 0.4404], [FAR]: [0.41, 0.405, 0.402, 0.4] };
+const S1 = { [REC]: [0.4592, 0.4547, 0.4478, 0.4404, 0.4581], [FAR]: [0.41, 0.405, 0.402, 0.4, 0.409] };
 const done = { type: 'done', legs: 4, priced: 4, kept: 0, props: 4, lines: 0, left: 0, started: 0, seconds: 0.01, timed_out: false, errors: [], top: 0, novig_unread: [] };
 const STUB = `#!/usr/bin/env python3
 import json, os, sys, time
@@ -57,12 +57,13 @@ async function boot(db) {
     DATABASE_URL: db || '', DISCORD_WEBHOOK_URL: '' });
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  srv.out = '';
+  srv.out = ''; srv.port = port;
   srv.stdout.on('data', c => { srv.out += c; }); srv.stderr.on('data', c => { srv.out += c; });
   for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${port}/`); break; } catch (_) { await sleep(200); } }
   const get = async url => { const r = await fetch(`http://127.0.0.1:${port}${url}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
   return { srv, dir, ctl, get, stop: async () => { srv.kill(); await sleep(300); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
+const nr = (a, b) => Math.abs(Number(a) - b) < 1e-4;
 const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (await f()) return true; await sleep(200); } return false; };
 
 (async () => {
@@ -87,16 +88,15 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
     // 2. one row
     ok(await until(async () => (await count(REC)) === 1, 30), 'a leg with a study is kept once');
     const r = (await db.query('SELECT * FROM depth_study WHERE key = $1', [REC])).rows[0] || {};
-    const nr = (a, b) => Math.abs(Number(a) - b) < 1e-4;
-    ok(nr(r.f0, 0.4592) && nr(r.f250, 0.4547) && nr(r.f500, 0.4478) && nr(r.f1000, 0.4404) && nr(r.fair, 0.4404) && r.sport === 'nfl'
-       && Math.abs(new Date(r.starts).getTime() - starts) < 2000, `its four fairs, the app's own, its sport and start (${JSON.stringify(r)})`);
+    ok(nr(r.f0, 0.4592) && nr(r.f250, 0.4547) && nr(r.f500, 0.4478) && nr(r.f1000, 0.4404) && nr(r.near, 0.4581) && nr(r.fair, 0.4404) && r.sport === 'nfl'
+       && Math.abs(new Date(r.starts).getTime() - starts) < 2000, `its five fairs, the app's own, its sport and start (${JSON.stringify(r)})`);
     ok((await count(YDS)) === 0, 'a leg with no study (a counted book without its walks): no row');
     ok((await count(FAR)) === 0, 'a leg starting more than a day off: no row');
     ok(/\[depth-study\] 1 legs kept this run/.test(A.srv.out), 'the log says it once');
     // 3. the same again, and a move inside the step
     await sleep(4000);
     ok((await count(REC)) === 1, 'the same numbers on the next runs: no new row');
-    A.ctl({ fv: fv(Object.assign({}, S1, { [REC]: [0.47, 0.4547, 0.4478, 0.4404] })), done });
+    A.ctl({ fv: fv(Object.assign({}, S1, { [REC]: [0.47, 0.4547, 0.4478, 0.4404, 0.4581] })), done });
     await sleep(4000);
     ok((await count(REC)) === 1, 'a number moved, inside the step: no new row yet');
   } finally { await A.stop(); }
@@ -109,6 +109,16 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
     await db.query(`UPDATE depth_study SET at = now() - interval '40 days' WHERE id = (SELECT min(id) FROM depth_study)`);
     process.env.DATABASE_URL = u.toString();
     const SD = require(path.join(ROOT, 'scanDb.js'));
+    // the read (GET /api/depth-study): a started leg's last row before its start, and its last 3 hours or more before
+    await db.query(`INSERT INTO depth_study (at, sport, key, starts, fair, f0, f250, f500, f1000, near) VALUES
+      (now() - interval '9 hours', 'nba', 'nba|x|pts|9.5', now() - interval '4 hours', .5, .51, .50, .49, .48, .505),
+      (now() - interval '5 hours', 'nba', 'nba|x|pts|9.5', now() - interval '4 hours', .6, .61, .60, .59, .58, .605),
+      (now() - interval '3 hours', 'nba', 'nba|x|pts|9.5', now() - interval '4 hours', .9, .91, .90, .89, .88, .905)`);
+    const dr = (await A.get('/api/depth-study?days=5')).j || {};
+    ok(dr.close && dr.close.length === 1 && nr(dr.close[0][3], 0.6) && nr(dr.close[0][8], 0.605) && dr.early.length === 1 && nr(dr.early[0][3], 0.5) && Math.abs(dr.early[0][2] - 5) < 0.05,
+      'GET /api/depth-study: a started leg at its last row before the start and at 3+ hours before; none after it, none not started: ' + JSON.stringify(dr));
+    ok((await fetch(`http://127.0.0.1:${A.srv.port}/api/depth-study`).catch(() => ({ status: 0 }))).status !== 200, '... and not without a passcode');
+    await db.query("DELETE FROM depth_study WHERE key = 'nba|x|pts|9.5'");
     const gone = await SD.depthStudyPrune();
     ok(gone === 1 && (await count(REC)) === 1, `rows older than DEPTH_STUDY_DAYS are deleted (${gone})`);
     ok(SD.depthStudy([{ key: 'k', f: [0.5, 0.5] }, null, { f: [1, 2, 3, 4] }]) === 0, 'a row with no key or fewer than four fairs is not queued');

@@ -196,7 +196,26 @@ F.addReads(si5, { 'nfl|isaiah likely|rec|4.5': { under: 0.5 }, 'nfl|isaiah likel
   'live', { 'nfl|isaiah likely|rec|4.5': t0 + 840, 'nfl|isaiah likely|yds|49.5': 0 });
 const s5 = F.reprice('nfl', sr, si5, { stamp: true });
 ok(s5.row.legs[0].read_at === t0 + 840 && !('read_at' in s5.row.legs[1]), 'a kept leg is stamped at its own read, one with no good read time not at all');
-ok(si5.get('nfl|isaiah likely|rec|4.5').under.at === t0 + 900, '... the index\'s "at" (which read wins, what the pages show) is the run\'s, as before');
+ok(si5.get('nfl|isaiah likely|rec|4.5').under.at === t0 + 900, '... the index\'s "at" (what the pages show) is the run\'s, as before');
+// 10. which read is the newest goes by when a book was read (12-22). A pass's row is stamped at its quote, minutes after
+// its legs were read (L.read_at; a Novig row's fv_at): the refresh's read in between is the newer one
+const pass = at => Object.assign({}, sr, { at, legs: [recU(0.5, { read_at: t0 }), Object.assign(ydsU(49.5, 0.45), { read_at: t0 })] });
+const p1 = pass(t0 + 1200), pi = F.build([{ league: 'kalshinfl', sport: 'nfl', row: p1 }]);
+ok(pi.get('nfl|isaiah likely|rec|4.5').under.at === t0, 'a leg is indexed at its own read, not at the row\'s quote');
+F.addReads(pi, { 'nfl|isaiah likely|rec|4.5': { under: 0.42 } }, t0 + 1100);
+const pr1 = F.reprice('nfl', p1, pi);
+ok(pr1.moved.length === 1 && pr1.row.legs[0].p === 0.42 && pr1.row.ev < p1.j * 4 - 1 && pr1.row.at === t0 + 1200, 'a slip quoted after the refresh is priced at the refresh\'s read of its leg, its "at" still the quote\'s');
+const n1 = Object.assign({}, sr, { at: t0 + 1200, fv_at: t0 }), n1i = F.build([{ league: 'nfl', sport: 'nfl', row: n1 }]);
+F.addReads(n1i, { 'nfl|isaiah likely|rec|4.5': { under: 0.42 } }, t0 + 1100);
+ok(F.reprice('nfl', n1, n1i).row.legs[0].p === 0.42 && F.legAt(n1.legs[0], n1) === t0, '... and a Novig row by its fv_at');
+ok(F.legAt({ p: 0.5 }, { at: t0, fv_at: t0 + 50 }) === t0 && F.legAt({ p: 0.5, read_at: 7 }, { at: t0 }) === 7 && F.legAt({ p: 0.5 }, { at: t0 }) === t0, 'legAt: read_at, else fv_at where it is before "at", else "at"');
+// a leg the refresh kept from an earlier run (its "read") does not beat a pass that has read it since
+const ki = F.build([{ league: 'kalshinfl', sport: 'nfl', row: pass(t0 + 3) }]);
+F.addReads(ki, { 'nfl|isaiah likely|rec|4.5': { under: 0.40 } }, t0 + 5, 'live', { 'nfl|isaiah likely|rec|4.5': t0 - 55 });
+ok(ki.get('nfl|isaiah likely|rec|4.5').under.p === 0.5, 'a kept read from before the pass\'s loses to it, however new the run');
+const old = Object.assign({}, sr, { at: t0 - 30 });
+F.addReads(ki, { 'nfl|isaiah likely|yds|49.5': { under: 0.40 } }, t0 + 5, 'live', { 'nfl|isaiah likely|yds|49.5': t0 + 4 });
+ok(F.reprice('nfl', old, ki).row.legs[1].p === 0.40, '... one read after it wins');
 
 // two teammates with one last name (Max, 12-9, Jack Hughes 2+ PTS + Luke Hughes 1+ PTS: Luke's leg priced as Jack's):
 // each leg is its own skater's, by its place; where that can't be told, nobody's

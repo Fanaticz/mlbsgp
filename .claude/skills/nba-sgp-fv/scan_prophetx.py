@@ -1563,7 +1563,7 @@ def requote(a):
     as a pass prices it (pick_leg: Novig's, Kalshi's and Polymarket's books on the line), the
     slip's chance at the r it was priced with, then ProphetX's price for it. NFL: the slip as a pass would list it now
     (nfl_candidates), found by its key, then ProphetX's price."""
-    c = json.load(sys.stdin)
+    c, t_read = json.load(sys.stdin), time.time()   # t_read: before the legs' books are read again
     out = lambda e: print(json.dumps(e))   # noqa: E731
     before = (c.get("starts") or 0) + 60000 or None
     only = getattr(a, "price_only", False)
@@ -1631,6 +1631,8 @@ def requote(a):
             return out({"error": "the slip's chance is no longer above zero at its r"})
         c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),
                  rough=any(L["width"] > a.max_spread + 1e-9 for L in legs))
+    if not only:   # (every leg is a fresh one, read just now)
+        kal.stamp_read([c], t_read)
     got, why = ask(c, a.stake)
     if not got:
         return out({"error": f"ProphetX: {why}"})
@@ -2140,6 +2142,7 @@ def main():
             cands += px_nhl_saves_candidates(a)
         except Exception as e:  # noqa: BLE001  the saves slips missing, not the board
             print(f"ProphetX's NHL saves were not read ({type(e).__name__}: {e})", file=sys.stderr)
+    kal.stamp_read(cands, t0)   # when the legs' books were read: the quotes come minutes later (12-22)
     if nba:
         # (nba_builds is the file's import: one here made the name local to all of main, and the NFL, NHL and college
         # passes, which skip this branch, failed at the ranking below, 12-8)

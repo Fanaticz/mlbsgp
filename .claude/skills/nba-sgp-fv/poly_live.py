@@ -446,12 +446,15 @@ class Feed:
                   f"{added} new, {dropped} gone", file=sys.stderr, flush=True)
 
     # -- messages
-    def apply(self, md):
+    def apply(self, md, conn=None):
+        """One market's book as a connection sent it. Only the connection the market is on now is listened to: one it
+        was cut or moved from may still be subscribed to it, and a book taken from there would freeze when it stops.
+        (conn None: any connection that wants it.)"""
         slug = md.get("marketSlug") or md.get("market_slug")
         if not slug:
             return
         with self.lock:
-            if slug not in self.watch:
+            if slug not in self.watch or not any(slug in c.want for c in ([conn] if conn else self.conns)):
                 return
             state = md.get("state")
             if state and state != OPEN:   # closed, suspended, halted, expired: not a price to take
@@ -468,25 +471,35 @@ class Feed:
     def assign(self):
         """Every watched market to one connection: a connection keeps what it has that is still watched, the new ones
         go where there is room (its subscriptions x 100), and a new connection is opened for the rest. A connection
-        left with nothing is closed."""
+        left with nothing is closed. A market on no connection has no book here after it (12-22, "Fix and then do
+        study"): a market cut kept its last book, and write_live served it as live, never changing, for as long as
+        the market was listed."""
         board = board_slugs(self.dir)
         with self.lock:
             board |= board_props(self.dir, self.props)
             self.reassign = False
             want = {s for s in self.watch if s not in self.bad}
             # More markets than the connections hold (12-12: 14,029 watched, 4,029 left out, cut by slug order, so a
-            # leg on a board could go unread: TEN wins 1Q priced off Kalshi alone). The boards' own legs go first.
+            # leg on a board could go unread: TEN wins 1Q priced off Kalshi alone). The boards' own legs go first, then
+            # the games that start soonest (Max, 12-22: "Make sure we focus on the sooner games first"; by slug, the
+            # alphabet, until then). A game that has started goes last: its books are not served (write_live).
+            t = now_ms()
+
+            def turn(s):
+                st = self.starts.get(s)
+                return (st is not None and st <= t, s not in board, float("inf") if st is None else st, s)
             room_all = self.max_conns * self.subs_cap * MAX_SUB
             cut = max(0, len(want) - room_all)   # watched, and on no connection: these have no Polymarket book on the feed
             if cut:
-                want = set(sorted(want, key=lambda s: (s not in board, s))[:room_all])
+                want = set(sorted(want, key=turn)[:room_all])
             for c in self.conns:
-                n = len(c.want)
-                c.want &= want
-                if len(c.want) != n:
+                gone = c.want - want
+                if gone:
+                    c.want -= gone
+                    c.again |= gone   # (asked for afresh if they come back to it: Conn.sync)
                     c.resync = True
             placed = set().union(*[c.want for c in self.conns]) if self.conns else set()
-            rest = sorted(want - placed)
+            rest = sorted(want - placed, key=turn)
             for c in self.conns:
                 room = 0 if c.full else c.cap * MAX_SUB - len(c.want)
                 if rest and room > 0:
@@ -503,6 +516,11 @@ class Feed:
                 new.append(c)
             idle = [c for c in self.conns if not c.want]
             self.conns = [c for c in self.conns if c.want]
+            # A market moved to a connection that is up keeps its book until that one's own comes, moments later. One
+            # moved to a connection not up yet, or on none, has none: nothing would change it.
+            held = {s for c in self.conns for s in c.want if c.holds(s)}
+            for s in [s for s in self.books if s not in held]:
+                self.books.pop(s)
             # What was cut above is left out too. Until 12-19 only `rest` was counted, which is what was left of the
             # markets already cut to the room: always 0, so the log line and the status's reason never came (10,000 of
             # 13,200 to 14,700 watched on the feed, and no word of the rest).
@@ -518,7 +536,7 @@ class Feed:
             c.thread.start()
         if say and left:
             print(f"poly_live: {left} of {cut + len(want)} markets left out: {self.max_conns} connections are full "
-                  f"(room for {room_all}; the boards' own legs go first). A leg on one has no Polymarket book on the feed.",
+                  f"(room for {room_all}; the boards' own legs go first, then the soonest games). A leg on one has no Polymarket book on the feed.",
                   file=sys.stderr, flush=True)
         elif say:
             print("poly_live: no market left out now: every watched market is on a connection", file=sys.stderr, flush=True)
@@ -606,6 +624,7 @@ class Conn:
         self.feed, self.n = feed, n
         self.stop = threading.Event()
         self.want = set()
+        self.again = set()   # taken off this connection while it was subscribed to them (sync)
         self.cap = feed.subs_cap
         self.full = False   # it gave markets back (no room): no new ones until it reconnects
         self.ws, self.why_closed = None, None
@@ -624,6 +643,20 @@ class Conn:
         with self.feed.lock:
             self.state, self.why = state, why
             self.feed.dirty = True
+
+    def holds(self, s):
+        """This connection keeps market s's book current, or is about to: s is its own, and it is up or has asked for
+        s since it opened. Read under the feed's lock."""
+        return s in self.want and (self.state == "live" or s in self.sub_of)
+
+    def drop(self, slugs):
+        """These markets' books are not current here any more: taken out, but for one another connection holds."""
+        F = self.feed
+        with F.lock:
+            for s in slugs:
+                if s in F.books and not any(c is not self and c.holds(s) for c in F.conns):
+                    F.books.pop(s)
+                    F.dirty = True
 
     # -- subscriptions
     def subscribe(self, slugs):
@@ -647,11 +680,17 @@ class Conn:
         """Subscribe what this connection covers and isn't subscribed. A subscription some of whose markets are no
         longer watched is left as it is (the feed ignores them); one with none left is unsubscribed (12-6: asking for
         the rest again each relist was ~90 messages at once). With no room for the new ones, this connection's
-        subscriptions are made again, packed."""
+        subscriptions are made again, packed. A market taken off this connection and now back on it, still in one of
+        its subscriptions, has no book (assign, relist) and would have none until it next changed: Polymarket sends a
+        whole book only on a subscribe. That subscription is made again."""
         F = self.feed
         self.resync = False
         with F.lock:
             want = {s for s in self.want if s in F.watch and s not in F.bad}
+            back = {self.sub_of[s] for s in self.again & want if s in self.sub_of}
+            self.again = {s for s in self.again if s in self.sub_of and s not in want}
+        for rid in back & set(self.subs):
+            self.unsubscribe(rid)
         for rid in [r for r, ss in self.subs.items() if not any(s in want for s in ss)]:
             self.unsubscribe(rid)
         todo = sorted(s for s in want if self.sub_of.get(s) not in self.subs)
@@ -663,6 +702,7 @@ class Conn:
             todo = sorted(want)
         for i in range(0, len(todo), MAX_SUB):
             if self.halted() or len(self.subs) >= self.cap:
+                self.drop(todo[i:])   # (not subscribed: no book of theirs is current)
                 return
             self.subscribe(todo[i:i + MAX_SUB])
 
@@ -706,6 +746,7 @@ class Conn:
                 with F.lock:
                     F.bad[slugs[0]] = time.time()
                     F.why_bad = f"Polymarket refused {slugs[0]}: {err}"
+                    F.books.pop(slugs[0], None)   # (a book from another connection, or an earlier subscription)
                 self.say(f"Polymarket refused {slugs[0]}: {err}; not asked again for {BAD_S // 60} min")
 
     # -- messages
@@ -745,7 +786,7 @@ class Conn:
                     continue   # (Polymarket's answer to an unsubscribe: {"requestId", "unsubscribed": true})
                 md = msg.get("marketData") or msg.get("market_data")
                 if isinstance(md, dict):
-                    F.apply(md)
+                    F.apply(md, self)
                 elif self.odd < 5:   # something not in the docs: shown, a few a connection
                     self.odd += 1
                     self.say(f"unexpected message: {raw[:300]}")
@@ -753,12 +794,14 @@ class Conn:
             self.why_closed = _said(e) if isinstance(e, Closed) else f"{type(e).__name__}: {e}"
 
     def drop_books(self):
-        """The connection gone: its markets' books are not current any more."""
-        F = self.feed
-        with F.lock:
-            for s in list(self.sub_of):
-                if s in self.want and F.books.pop(s, None) is not None:
-                    F.dirty = True
+        """The connection gone: the books of everything it was subscribed to or had been given are not current any more.
+        Not live from here (run says why), and subscribed to nothing, so assign does not count a market moved to it
+        now as held."""
+        with self.feed.lock:
+            self.state = "connecting"
+            mine = set(self.sub_of) | self.want
+            self.subs, self.sub_of, self.again = {}, {}, set()
+        self.drop(mine)
 
     # -- one connection
     def session(self):

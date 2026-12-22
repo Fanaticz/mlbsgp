@@ -13,6 +13,8 @@ No network, no real key: the check makes an Ed25519 key when it runs, and the fa
   8. a key Polymarket doesn't take: down, and why; a stopped feed says so; the key is never in the log
   9. only the markets a fair value uses: props Novig or Kalshi also has, legs on the boards; POLY_LIVE_ALL=1 all
  10. several connections: at most 10 subscriptions on one (2 in the check), told or learnt from the refusals
+ 11. more markets than the connections hold: the one cut has no book served; back on, its book comes again though it
+     has not moved
 Expected final line: "ALL POLY LIVE CHECKS PASS"
 """
 import base64
@@ -354,6 +356,36 @@ for told in (True, False):
         f3.terminate()
         f3.wait(10)
         lf.close()
+
+# ----------------------------------------------------------------------------------- 11. a market cut from a full feed
+# (12-22) One connection of one subscription: room for 100. A 101st listed cuts the last by name. Its last book stayed
+# on the feed, served as live and never changing. Taken off, it has to come back whole when there is room again:
+# Polymarket sends a book on a subscribe or a change, and this one has not changed.
+EV11 = {"nba": [{"slug": "nba-lal-bos", "startTime": SOON, "teams": TEAMS,
+                 "markets": [mk(f"nba-q{i:03d}-pts-10", "basketball_player_points", 10, f"Player {i}") for i in range(100)]}]}
+f11 = FakePoly(EV11, kid, pub, beat_s=0.5)
+p11, d11 = f11.start(), tempfile.mkdtemp(prefix="polylive-cut-")
+e11 = dict(env, POLYMARKET_GATEWAY=f"http://127.0.0.1:{p11}", POLY_WS_URL=f"ws://127.0.0.1:{p11}/v1/ws/markets", NOVIG_LIVE_DIR=d11,
+           POLY_LIVE_LEAGUES="nba", POLY_LIVE_REFRESH_S="1", POLY_LIVE_CONN_SUBS="1", POLY_LIVE_MAX_CONNS="1")
+lf = open(os.path.join(d11, "feed.log"), "w")
+f3 = subprocess.Popen([sys.executable, PY, "--stream"], env=e11, stderr=lf)
+try:
+    lv = lambda: json.load(open(os.path.join(d11, "polymarket_live.json")))   # noqa: E731
+    LAST = "nba-q099-pts-10"
+    ok(bool(wait(lambda: lv()["state"] == "live" and len(lv()["m"]) == 100, 20)), "a full feed: 100 markets, 100 books")
+    ms = EV11["nba"][0]["markets"]
+    with f11.lock:
+        EV11["nba"][0]["markets"] = ms + [mk("nba-a-new-pts-10", "basketball_player_points", 10, "Al New")]
+    j = wait(lambda: lv()["left_out"] == 1 and "nba-a-new-pts-10" in lv()["m"] and lv(), 15)
+    ok(bool(j) and LAST not in j["m"] and j["n"] == 100, f"a 101st listed: the one cut is not served ({(j or {}).get('n')} books, {LAST in (j or {}).get('m', {})})")
+    with f11.lock:
+        EV11["nba"][0]["markets"] = ms
+    j = wait(lambda: lv()["left_out"] == 0 and LAST in lv()["m"] and lv(), 15)
+    ok(bool(j) and "nba-a-new-pts-10" not in j["m"] and j["n"] == 100, "room again: its book is back, whole, though it never moved")
+finally:
+    f3.terminate()
+    f3.wait(10)
+    lf.close()
 
 # ------------------------------------------------------------------- 9. a game not read keeps its markets (12-17)
 # Max, 12-17: "pull all 3 websockets and see if they dont have a match". The server's log had the watch drop by 2,500

@@ -163,9 +163,33 @@ def book(src, mid):
     return bid, ask, size
 
 
-def find(src, sport, name, stat, line):
+SAME_GAME_MS = 12 * 3600 * 1000   # two books' starts for one game are within this (builds.SAME_GAME_S: Kalshi's is worked out; a back-to-back is a day apart)
+
+
+def same_start(x, y):
+    """Whether two start times (ms) can be one game's: within 12 hours. True where either isn't known (nothing is
+    turned away on a guess)."""
+    try:
+        return not x or not y or abs(float(x) - float(y)) <= SAME_GAME_MS
+    except (TypeError, ValueError):
+        return True
+
+
+def same_game(src, mid, starts):
+    """Whether the feed's market is on the game that starts at `starts` (ms), by the index's own start for it. True
+    where either isn't known. A feed lists a player's soonest game, which is not the leg's where a book has pulled this
+    week's line, or on a pass told to price a later game (12-22)."""
+    if not starts:
+        return True
+    b = _live(src)
+    ix = _index(src, b) if b is not None else None
+    return same_start((ix.get("starts") or {}).get(str(mid)) if isinstance(ix, dict) else None, starts)
+
+
+def find(src, sport, name, stat, line, starts=None):
     """(market id, bid, ask, size) of a player's prop on the feed's index: sport "nba", "nfl" or "nhl", the stat by
     the scanners' names, the Over line (4.5 for 5+). None where the feed has no such market or isn't fresh.
+    starts: the leg's own game (ms): None too where the market is on another game of his (same_game).
     An NHL name goes through scan.NHL_ALIAS on both sides, as the Kalshi NHL board reads Kalshi's (Kalshi's
     "Nicholas Paul" is Novig's "Nick Paul")."""
     b = _live(src)
@@ -188,6 +212,8 @@ def find(src, sport, name, stat, line):
     except (TypeError, ValueError):
         return None
     mid = ((props.get(key) or {}).get(stat) or {}).get(ln)
+    if mid and not same_start((ix.get("starts") or {}).get(str(mid)), starts):
+        return None
     got = book(src, mid) if mid else None
     return (mid,) + got if got else None
 

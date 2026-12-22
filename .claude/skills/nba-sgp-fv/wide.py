@@ -18,7 +18,8 @@ What a probe of each found on 12-17 (--probe, a few hundred quotes each):
   college: Novig's r and ours agree within 0.05 on every shape (330 quotes), so few plays: 7 at +3% or better, all in
     games with a 30+ point spread, where the measured r has the fewest games behind it.
   NHL: 4 of 260 at +3% or better, all one skater's assists or points Under with a linemate's Over, where Novig's r was
-    0.15 to 0.25 under ours. Shots on goal are not asked (see LOG_STATS).
+    0.15 to 0.25 under ours. Shots on goal are not asked (see LOG_STATS). Those were not plays: until 12-22 our r for
+    linemates was held toward every teammate pair's average, so it was too near 0 (see nhl_r).
   NFL: 2 of 280, both Over + Over (Novig's r -0.26 and -0.08); at the median its r is 0.1 above ours, which is its hold.
 
 What it does:
@@ -560,6 +561,8 @@ def cbb_candidates(games, rs, a):
 #   a prior: every two current teammates in the league with LOG_MIN games together, by their positions and the two
 #     stats, each leg hit or missed at the player's own median, pooled into one r;
 #   the pair's own held toward the prior by LOG_K games (150, the NBA file's k: an NFL pair has 30 games at most, so it is mostly the prior).
+# The NHL's r is not that one but the app's own (12-22; nhl_r): the league's average is over all teammates, most of whom
+# hardly share the ice, and it was held on linemates too.
 # Left to the app: NFL, a QB with a teammate where the stacks file has the two stats' row (QB stacks), and two
 # non-QB teammates' Over + Over on the stats Teammates asks (scan.NFL_MATE_STATS); NHL, Over + Over for two skaters
 # the teammates file gives r 0.20 or better, their own 0.25, half their 5-on-5 minutes on one line (rules.py
@@ -657,6 +660,50 @@ def log_r(players, prior, ia, A, ib, B):
             f"their own: {len(rows)} games together read {own:+.2f} at these lines, held toward the league's {p0:+.2f} for {what}")
 
 
+# What the teammates file has no numbers for (nhl_r), measured 12-22 on its own pairs by the share of ice they skate
+# together, two forwards (r over all of them, then at 60% of ice or more):
+#   blocks with a teammate's points +0.01, -0.03; with his assists +0.01, -0.02; with his goal +0.01, -0.01; with his blocks +0.02, +0.04
+#   assists with a teammate's points +0.12, +0.46; a goal with a teammate's goal -0.02, +0.05
+# So a blocks leg's r does not hang on the line, and the old way (log_r) is right for it. The others' does: not priced.
+NHL_FLAT = ("blk",)
+
+
+def nhl_lines_read(teams):
+    """The teams whose lines tonight can be read off Daily Faceoff (nhl_tonight). Asked once a team here: a page that
+    can't be read is asked again at every call, and a run prices thousands of pairs."""
+    import nhl_tonight
+    return {t for t in teams if nhl_tonight.lines(t)}
+
+
+def nhl_r(players, prior, M, ia, A, ib, B, tonight=False):
+    """(r, games together, why) for two NHL teammates' legs, both as Overs: the app's own r (scan.nhl_mate_r off M, the
+    teammates file): the pair's shrunk r on their games, else a + b x their share of ice time for their positions,
+    each at tonight's share (tonight: the team's lines were read; else their last 10 games' share). None where it can't
+    be priced: a stat pair or line the file has no numbers for (blocks aside: NHL_FLAT), or a pair whose share of ice
+    is not known. Until 12-22 every pair was held toward one league average whoever skated with whom (+0.14 for two
+    forwards' points, held by 150 games), so Necas + MacKinnon's points came out +0.31 where the app has +0.57, and an
+    Under with a linemate's Over looked like +EV."""
+    if A["stat"] in NHL_FLAT or B["stat"] in NHL_FLAT:
+        return log_r(players, prior, ia, A, ib, B)
+    import scan
+    P = {i: {"key": i, "grp": players[i]["grp"], "name": players[i]["name"], "team_abbr": players[i]["team"], "toi_mean": 0.0} for i in (ia, ib)}
+    for p, X, q, Y in ((ia, A, ib, B), (ib, B, ia, A)):   # (the file has a goal with a teammate's points, not the other way)
+        kind, lines = f"{X['stat']}_{Y['stat']}", f"{float(X['line'])}|{float(Y['line'])}"
+        if lines not in (M["priors"]["values"].get(P[p]["grp"] + P[q]["grp"], {}).get(kind) or {}):
+            continue
+        r, n, note = scan.nhl_mate_r(M, P[p], P[q], X["stat"], float(X["line"]), Y["stat"], float(Y["line"]), tonight=tonight)
+        if r is None or (not n and not note):
+            return None   # (no share of ice known: what is left is the average at their ice time, linemates or not)
+        what = f"a {P[p]['grp']}'s {NAMES[X['stat']]} with a teammate {P[q]['grp']}'s {NAMES[Y['stat']]}"
+        if n:
+            own = M["pairs"][f"{p}>{q}"][kind][lines]
+            why = f"the app's r: {n} games together read {own[1]:+.2f} at these lines, held toward pairs who share as much ice: {own[0]:+.2f}"
+        else:
+            why = f"the app's r for {what} by share of ice (too few games of their own)"
+        return r, n, why + (f"; {note}" if note else "")
+    return None
+
+
 def log_app(league, players):
     """on(ia, A, ib, B, side a, side b) -> True where the app's own builds ask this slip."""
     if league == "nfl":
@@ -692,8 +739,12 @@ def log_app(league, players):
     return on
 
 
-def log_candidates(rows, players, prior, a, asked=frozenset()):
+def log_candidates(rows, players, prior, a, asked=frozenset(), mates=None):
+    """mates: the NHL's teammates file, read here when not given."""
     on = (lambda *x: False) if a.with_app else log_app(a.league, players)
+    if a.league == "nhl":
+        M = mates or json.load(open(os.path.join(DATA, "nhl_teammate_correlations.json")))
+        read = nhl_lines_read({team for _, team in rows})
     out, a.skipped = [], 0
     for (event, team), ps in rows.items():
         ps = sorted(ps.items())
@@ -701,7 +752,7 @@ def log_candidates(rows, players, prior, a, asked=frozenset()):
             for (nb, ib), lb in ps[i + 1:]:
                 for A in la:
                     for B in lb:
-                        got = log_r(players, prior, ia, A, ib, B)
+                        got = nhl_r(players, prior, M, ia, A, ib, B, team in read) if a.league == "nhl" else log_r(players, prior, ia, A, ib, B)
                         if got is None:
                             continue
                         r, n, why = got

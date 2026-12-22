@@ -27,6 +27,7 @@ os.environ["BOOK_LIVE"] = "1"
 os.environ.pop("BOOK_LIST", None)
 os.environ.pop("LEG_DEPTH_USD", None)
 os.environ.pop("LEG_DEPTH_RANGE", None)
+os.environ["LEG_DEPTH_NEAR"] = "0"   # (the walk itself is checked here, its price within 15c; the 3c price since 12-22: depth_check.py)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))

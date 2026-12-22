@@ -119,7 +119,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
         # props), else this pass's (BOOK.book_of_ev: "polymarket" on scan_polymarket.py's pass). two_books takes the other
         # exchanges' books on the line off their live feeds, by its sport, and never prices off ProphetX's.
         b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
-                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport"))   # the Novig boards' rule too
+                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport"), starts=k.get("starts"))   # the Novig boards' rule too
         if b:
             fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
@@ -195,7 +195,7 @@ def shift_deep(r, names):
         q = r.get("qty")
         if q is None or q >= scan.KALSHI["size"]:
             return True
-    for name, _bid, _ask, size in scan.feed_books("nba", r.get("who")):
+    for name, _bid, _ask, size in scan.feed_books("nba", r.get("who"), starts=r.get("starts")):
         if name in names and size is not None and size >= scan.KALSHI["size"]:
             return True
     return False
@@ -359,18 +359,20 @@ def nfl_pairs(p, have, leg_of, a, row):
     return out
 
 
-def nfl_stacks(qhave, qleg, p, have, leg_of, S, vol, a, row, more=False):
+def nfl_stacks(qhave, qleg, p, have, leg_of, S, vol, a, row, more=False, low=None):
     """A receiver's slips with his QB: the QB's passing leg with his (scan.STACK_PAIRS, and scan.STACK_MORE with
     `more`: Novig's --scope all) at the role r by his targets, Over + Over and Under + Under; the QB's attempts or
     passing yards against a back's carries or rushing yards (scan.STACK_AGAINST), one Over and the other Under both
     ways. His --per best of the Overs, and with --unders his --per best with an Under in them (--per 0, every book's
-    since 12-8: all of them)."""
+    since 12-8: all of them). low: the least r scan.STACK_LOW's pairs are asked at with a wide receiver (Novig's
+    stack_low_r, 12-22)."""
     overs, unders = [], []
-    for qs, ts in scan.STACK_PAIRS + (scan.STACK_MORE if more else ()):
+    lows = scan.STACK_LOW if low is not None and low < a.min_r and p["group"] == "WR" else ()
+    for qs, ts in dict.fromkeys(scan.STACK_PAIRS + (scan.STACK_MORE if more else ()) + lows):
         if qs not in qhave or ts not in have:
             continue
         r = scan.stack_r(S["stack"], p, vol, qs, ts, scan.ptd_at(qs, qhave[qs]))
-        if r is not None and r >= a.min_r:
+        if r is not None and r >= (low if (qs, ts) in lows else a.min_r):
             overs.append(row(qleg(qs, 1), leg_of(ts, 1), r))
             unders.append(row(qleg(qs, -1), leg_of(ts, -1), r))
     for qs, ts in scan.STACK_AGAINST:   # one goes with the other's Under
@@ -473,7 +475,7 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
             if ra is None or rb is None:
                 continue
             way = 1 if ra + rb > 0 else -1
-            if min(ra * way, rb * way) < 0.10 or max(ra * way, rb * way) < a.line_r:
+            if min(ra * way, rb * way) < 0.10 or max(ra * way, rb * way) < rules.get(book, "nfl", "tri_line_r"):
                 continue
             lc = line_leg(pa, line, way)
             if lc:
@@ -794,13 +796,13 @@ NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team c
 # the ceiling, the same bet twice. The floor is rules.py's game_r, 0 since 12-8 (Max: "Just don't want to miss plays
 # like this where correlation is .04 or something but priced way off"): it was 0.30, under which a total with a team
 # winning (r about 0) fell. A pair measured under 0 is still not asked. A pair with one of a team's props (NFL_Q1_PROPS:
-# touchdowns, yards, field goals) is a prop with a game line, asked from line_r (0.30) as on every other board.
+# touchdowns, yards, field goals) is a prop with a game line, asked from q1_prop_r (0.30).
 NFL_Q1_MIN_R, NFL_Q1_MAX_R = rules.get(None, "nfl", "game_r"), rules.get(None, "nfl", "q1_max_r")   # 0, 0.90 (rules.py)
-NFL_Q1_PROPS, NFL_Q1_PROP_R = ("tds", "oyds", "fgs"), rules.get(None, "nfl", "line_r")
+NFL_Q1_PROPS, NFL_Q1_PROP_R = ("tds", "oyds", "fgs"), rules.get(None, "nfl", "q1_prop_r")
 
 
 def nflq1_floor(k):
-    """The least r the pair kind k ("q1win+ftd") is asked at: game_r for two game lines, line_r with a team prop."""
+    """The least r the pair kind k ("q1win+ftd") is asked at: game_r for two game lines, q1_prop_r with a team prop."""
     return NFL_Q1_PROP_R if any(x in NFL_Q1_PROPS for x in k.split("+")) else NFL_Q1_MIN_R
 NFL_Q1_PER_GAME = rules.get(None, "nfl", "q1_per")   # 0: every slip a game (40 until 12-8, the most lift first; rules.py)
 NFL_Q1_BAND = (rules.get(None, "nfl", "q1_lo"), rules.get(None, "nfl", "q1_hi"))   # (0.30, 0.70): a spread or total leg is the line nearest even money inside this (rules.py)
@@ -1485,7 +1487,7 @@ def dd_tens(p, info, rows, a):
         k = next((k for k in info["stats"].get(s, []) if k["line"] == 9.5), None)
         nv = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
         b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
-                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport")) if k else None
+                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport"), starts=k.get("starts")) if k else None
         if b:
             parts[s], how[s] = b[0], "book"
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
@@ -2291,12 +2293,12 @@ def stock_candidates(a):
             for k in info["stats"].get(stat, []):
                 # who: the line by name, so the other exchanges' feeds price it where Novig has no row (12-14; pick_leg's rule)
                 b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"),
-                                   who=k.get("who"), kname=k.get("book") or BOOK.book_of_ev, sport="nba")
+                                   who=k.get("who"), kname=k.get("book") or BOOK.book_of_ev, sport="nba", starts=k.get("starts"))
                 fvb = scan.books_of(b[3]) if b else []
                 o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
                 if o:   # Kalshi's (BOOK.stock_other)
                     b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"),
-                                       who=k.get("who"), kname=o.get("book") or "kalshi", sport="nba")
+                                       who=k.get("who"), kname=o.get("book") or "kalshi", sport="nba", starts=k.get("starts"))
                     if b:
                         ok = lambda x: x if 0 < x < 1 else None   # noqa: E731
                         fvb = scan.books_of(b[3])
@@ -3259,7 +3261,13 @@ def novig_game(rows, info):
     Kalshi's markets are for. Each site gives a player's soonest game, and near tip-off those differ for a
     team on a back-to-back (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's):
     tomorrow's Novig prices would then be the fair values of tonight's Kalshi legs. Kalshi's start is worked
-    out and Novig's is the clock's, so they are held to SAME_GAME_S of each other, not to the minute."""
+    out and Novig's is the clock's, so they are held to SAME_GAME_S of each other, not to the minute.
+    The game's start is also put on each of the board's own rows on him ("starts"), so the other exchange's book on
+    the line is taken only where it is on the same game (scan.two_books' starts, 12-22)."""
+    if info.get("starts") and isinstance(info.get("stats"), dict):
+        for v in info["stats"].values():
+            for k in v:
+                k["starts"] = info["starts"]
     nv = next((r["starts"] for v in rows.values() for r in v if r.get("starts")), None)
     try:
         if nv and info.get("starts") and abs(float(nv) - float(info["starts"])) > SAME_GAME_S * 1000:

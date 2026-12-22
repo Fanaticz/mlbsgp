@@ -16,6 +16,12 @@ Every book is fed through here as the bids on each of its two sides (Kalshi's Ye
 bids, Polymarket's bids and its offers as No bids at 1 - the price). LEG_DEPTH_USD=0 prices off the top again
 (the best level alone), as before 12-10.
 
+The price is off the levels within LEG_DEPTH_NEAR (3c) of a side's best alone (Max, 12-22: "Yes, change walk to 3c"; 15c
+until then). On 153 NBA props on Kalshi the night before, the Over's best bid was 50 contracts with the next orders well
+under it, the Under's 300 with more close by: walked to $1,000 the Over's side slipped 4.5c and the Under's 1.8c, so an
+Over's fair came out 1.4c under the middle of the market and most +EV plays were Unders. Within 3c it is 0.2c. The
+contracts (a book's size: which books count, and their weight) are still the walk's within LEG_DEPTH_RANGE (15c).
+
 No import here but os: the feeds (kalshi_live.py, poly_live.py, novig_live.py) and the scanners all load it.
 """
 import functools
@@ -23,6 +29,7 @@ import os
 
 FILL = 1000.0   # dollars walked on a side (LEG_DEPTH_USD)
 RANGE = 0.15    # how far below a side's best price a level is still walked (LEG_DEPTH_RANGE)
+NEAR = 0.03     # and how far for its price to count in the average (LEG_DEPTH_NEAR)
 
 
 # Novig's qty is in cents of payout ("Minimum Currency Units", docs.novig.com), not contracts: Ja Morant 24.5 points +
@@ -60,9 +67,19 @@ def reach():
         return RANGE
 
 
-def _near(rows):
-    """The levels (best first) within reach() of the best."""
-    r = reach()
+def near_reach():
+    """How far below a side's best price a level still counts in the price walked, in dollars a contract
+    (LEG_DEPTH_NEAR, 0.03); 0 or less: as far as reach(), as before 12-22."""
+    try:
+        v = os.environ.get("LEG_DEPTH_NEAR")
+        return NEAR if v in (None, "") else float(v)
+    except ValueError:
+        return NEAR
+
+
+def _near(rows, r=None):
+    """The levels (best first) within reach() of the best (or within r)."""
+    r = reach() if r is None else r
     if r <= 0 or not rows:
         return rows
     floor = rows[0][0] - r - 1e-9
@@ -98,10 +115,19 @@ def _take(rows, near, usd):
     return (got_px / got_usd if got_usd > 0 else near[0][0]), got_q
 
 
+def _fill(rows, near, usd):
+    """((price, contracts) as the walk gives them, the plain walk within reach()): the price off the levels within
+    near_reach() of the best, the contracts off all of them within reach()."""
+    w, r = _take(rows, near, usd), near_reach()
+    if usd <= 0 or r <= 0 or near[-1][0] >= near[0][0] - r - 1e-9:
+        return w, w
+    return (_take(rows, _near(near, r), usd)[0], w[1]), w
+
+
 def walk(bids, usd=None):
     """(price, contracts) of one side's resting bids walked best (highest) first until `usd` dollars of a taker's
-    stake on the other side (contracts x (1 - price)) is filled: the bids' prices averaged by those dollars, and the
-    contracts taken. bids: [(price, contracts)] in any order, a price given more than once added up. None where
+    stake on the other side (contracts x (1 - price)) is filled: the prices of the bids within near_reach() (3c) of the
+    best averaged by those dollars, and the contracts taken. bids: [(price, contracts)] in any order, a price given more than once added up. None where
     there is no bid. usd 0 (or LEG_DEPTH_USD=0): the best price and the contracts at it. Only the levels within
     reach() (15c) of the best are walked: a side with less than `usd` in that range is all of it, and its contracts
     are what is in that range (so a thin book stays thin to book_util.depth_fair, held inside Novig's bid and ask)."""
@@ -109,7 +135,7 @@ def walk(bids, usd=None):
     rows = _rows(bids)
     if not rows:
         return None
-    return rows[0] if usd <= 0 else _take(rows, _near(rows), usd)
+    return rows[0] if usd <= 0 else _fill(rows, _near(rows), usd)[0]
 
 
 def _side(bids, usd):
@@ -120,8 +146,9 @@ def _side(bids, usd):
     if not rows:
         return None
     near = _near(rows)
-    return (_take(rows, near, usd), rows[0], round(sum(q * (1 - p) for p, q in near), 2),
-            tuple((round(w[0], 4), round(w[1], 2)) for w in (_take(rows, near, d) for d in STUDY)))
+    got, plain = _fill(rows, near, usd)
+    return (got, rows[0], round(sum(q * (1 - p) for p, q in near), 2),
+            tuple((round(w[0], 4), round(w[1], 2)) for w in (plain if d == usd else _take(rows, near, d) for d in STUDY)))
 
 
 def side_usd(bids):
@@ -183,8 +210,9 @@ class Px(float):
 # The depth study (Max, 12-19: "Do you think the walk is to much? Just looking at the top", then "Sure" to keeping a
 # record): each side also walked to these dollars (0: the top of the book and the contracts at it), kept beside the
 # price a leg is really priced at so the fair at each depth can be set against the close and the result later
-# (leg_refresh.study, scanDb's depth_study). Nothing is priced off them.
-STUDY = (0.0, 250.0, 500.0)
+# (leg_refresh.study, scanDb's depth_study). Nothing is priced off them. Each is walked within reach() (15c), $1,000
+# too: the price legs had until 12-22, beside the one they have now (near_reach, 3c).
+STUDY = (0.0, 250.0, 500.0, 1000.0)
 
 
 def alts(bids):

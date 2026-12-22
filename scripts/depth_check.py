@@ -20,6 +20,7 @@ SK = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
 sys.path.insert(0, SK)
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp"))
 os.environ.pop("LEG_DEPTH_USD", None)
+os.environ["LEG_DEPTH_NEAR"] = "0"   # the walk's price as far as its reach, 15c, as until 12-22; the 3c price is the last part
 os.environ["NOVIG_LIVE"] = "0"
 os.environ["BOOK_LIVE"] = "0"
 
@@ -206,6 +207,25 @@ ok(sd and near(depth.width(sd[1], sd[2]), 0.03) and near(float(sd[2]), 1 - n[0])
 ok(t and near(t["qty"], min(y[1], n[1]), 0.01), f"... its weight the contracts walked ({t and t['qty']})")
 top = scan.two_way(dict(GL, outcomes=[{k: v for k, v in o.items() if k != "levels"} for o in GL["outcomes"]]))
 ok(top and near(top["p"][0], sgp.devig_worst(0.53, 0.50)[0]), f"two_way with no levels (the catalog, a feed down): the top, as before ({top and top['p']})")
+
+# --- the price off the levels within 3c of the best alone (12-22, Max: "Yes, change walk to 3c")
+os.environ.pop("LEG_DEPTH_NEAR")
+ok(depth.near_reach() == 0.03, "LEG_DEPTH_NEAR unset: 3c")
+OV, UN = [(0.50, 50), (0.44, 800), (0.40, 3000)], [(0.49, 300), (0.48, 3000)]   # an NBA Over: little bid at the top, then a gap; its Under deep
+b, a, s = depth.two_sided(OV, UN)
+os.environ["LEG_DEPTH_NEAR"] = "0"
+wb, wa, ws = depth.two_sided(OV, UN)
+os.environ.pop("LEG_DEPTH_NEAR")
+ok(near(b, 0.50) and wb < 0.43, f"the Over's bid: 50.0c, the orders 6c and 10c under it not averaged in ({b}; within 15c it was {wb})")
+ok(a == wa and 0.51 < a < 0.52, f"the Under's side, all within 3c: walked as before ({a})")
+ok(s == ws, f"the contracts, which say whether a book counts and its weight, are the walk's as before ({s:.0f})")
+fo, wo = sgp.devig_worst(a, 1 - b)[0], sgp.devig_worst(wa, 1 - wb)[0]
+ok(fo - wo > 0.02, f"the Over's fair {fo:.4f}, not {wo:.4f}")
+ok(depth.width(b, a) == depth.width(wb, wa) and b.usd == wb.usd, "the width and the dollars shown: as before")
+ok(b.alt == wb.alt and len(b.alt) == 4 and near(b.alt[3][0], wb) and near(b.alt[0][0], 0.50), f"the depth study's walks are the same, $1,000 within 15c kept beside ({b.alt})")
+ok(depth.walk(OV) == (0.50, depth.walk(OV)[1]) and near(depth.walk([(0.50, 100), (0.47, 5000)])[0], 0.4716, 0.001), "a level exactly 3c off the best counts")
+fb, fa = depth.flip(b, a)
+ok(near(fb, 1 - a) and near(fa, 0.50), "the other side of it, turned round")
 
 print(f"\n{'ALL DEPTH CHECKS PASS' if not BAD else f'{len(BAD)} DEPTH CHECK(S) FAILED'}")
 sys.exit(1 if BAD else 0)

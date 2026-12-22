@@ -14,7 +14,9 @@ How a leg is priced:
   a player's prop    Novig's ladder row on the line (novig.fetch + novig.ladder, which read Novig's live feed;
                      scan.nhl_ladder for an NHL skater), with Kalshi's and Polymarket's books on it from their
                      feeds (live_books.find), by scan.two_books: each book that is tight, weighed by depth over
-                     width (book_util.depth_fair). The Over and the Under each their own value.
+                     width (book_util.depth_fair). The Over and the Under each their own value. Only books on the
+                     leg's own game ("starts") count (12-22). A double-double is held to the lower of its market and
+                     what his 10+ points, rebounds and assists make, as on the pass (dd_low).
   a game line        the one rule for a game line, every board's (book_util.line_fair): Novig's book on the leg's
                      own outcome (scan.two_way) and, for an NBA, NFL or NHL line, the exchanges' books on it (by
                      Kalshi ticker / Polymarket slug, from the feeds: the board's own market, and any the leg was
@@ -48,6 +50,7 @@ stdout: one JSON line, {"type": "done", "legs", "priced", "props", "lines", "lef
 network error); their legs keep their last read.
 """
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -59,6 +62,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import novig  # noqa: E402
 import scan  # noqa: E402
 import book_util  # noqa: E402  ftd_spread
+import price  # noqa: E402  (a double-double's rule: dd_low)
 import depth  # noqa: E402  (the top of a book: the Live FVs page's books)
 
 try:   # the exchanges' feeds (kalshi_live.py, poly_live.py); without them a leg is priced off Novig's book alone
@@ -79,6 +83,11 @@ def _live_only(query):
     raise RuntimeError(f"{query.get('league')} {LIVE_ONLY_WHY}")
 
 
+def row_starts(rows):
+    """When the game a player's Novig rows are on starts (ms), or None."""
+    return next((r["starts"] for v in rows.values() for r in v if r.get("starts")), None)
+
+
 class Run:
     """One run's reads: Novig's markets once a league, ladders once a player, outcomes once a sport."""
 
@@ -93,6 +102,7 @@ class Run:
         self.held = set()   # the legs not priced for it: each keeps its last read (once)
         self.read_s = 0.0   # seconds spent reading Novig's props and lines (the feed's files, or its catalog over the network): the done line's
         self.study = {}   # key: study()'s answer, the leg's fair at each depth (leg_fv.json "study": the depth study only)
+        self.dd = self.dd_data = None   # dd_player's: the players kept, and the data file where it was read
         self.books = {}   # key: book_list's answer, each leg's books as read (leg_fv.json "books": the Live FVs page)
 
     def err(self, what):
@@ -116,18 +126,30 @@ class Run:
             self.read_s += time.time() - t
         return self.markets[sport]
 
-    def ladder(self, sport, player, stats):
-        """Novig's rows for the player ({stat: rows}), {} where Novig lists none for him."""
+    def ladder(self, sport, player, stats, starts=None):
+        """Novig's rows for the player ({stat: rows}), {} where Novig lists none for him. starts: the leg's own game
+        (ms). novig.ladder reads his soonest game; where that is another one, his rows on the leg's game are read
+        instead, {} where Novig has none on it (12-22: this week's leg was priced off next week's line once Novig had
+        pulled this week's)."""
         k = (sport, novig.norm(player))
         if k not in self.ladders:
-            ms = self.market_list(sport, stats)
-            try:
-                got = (scan.nhl_ladder if sport == "nhl" else novig.ladder)(ms, player) if ms else (None, {})
-            except Exception as e:  # noqa: BLE001
-                self.err(f"{player}: {type(e).__name__}: {e}")
-                got = (None, {})
-            self.ladders[k] = got[1] or {}
+            self.ladders[k] = self._ladder(sport, player, self.market_list(sport, stats))
+        rows = self.ladders[k]
+        if live_books is None or not starts or live_books.same_start(row_starts(rows), starts):
+            return rows
+        k += (round(float(starts)),)
+        if k not in self.ladders:
+            self.ladders[k] = self._ladder(sport, player, [m for m in self.market_list(sport, stats)
+                                                          if live_books.same_start(m.get("startsTs"), starts)])
         return self.ladders[k]
+
+    def _ladder(self, sport, player, ms):
+        try:
+            got = (scan.nhl_ladder if sport == "nhl" else novig.ladder)(ms, player) if ms else (None, {})
+        except Exception as e:  # noqa: BLE001
+            self.err(f"{player}: {type(e).__name__}: {e}")
+            got = (None, {})
+        return got[1] or {}
 
     def outcome(self, sport, oid):
         """(Novig's market as now, the outcome's place in it), or None: the live feed first, else one catalog pull
@@ -152,14 +174,17 @@ class Run:
         return self.outcomes[sport].get(oid)
 
 
-def more_books(sport, player, stat, line):
-    """The exchanges' books on a prop from their feeds: [(name, bid, ask, size)], or None with no feed reader."""
+def more_books(sport, player, stat, line, starts=None):
+    """The exchanges' books on a prop from their feeds: [(name, bid, ask, size)], or None with no feed reader.
+    starts: the leg's own game (ms); a book on another game of his is left out (live_books.same_game)."""
     if live_books is None:
         return None
     out = []
     for src in EXCHANGES:
         try:
             got = live_books.find(src, sport, player, stat, line)
+            if got and not live_books.same_game(src, got[0], starts):
+                got = None
         except Exception:  # noqa: BLE001  a feed that can't be read adds nothing
             got = None
         if got:
@@ -179,8 +204,8 @@ def nv_walked(levels):
 
 
 def study(books, counted):
-    """[the leg's fair with every counted book at the top of its book, walked to $250, to $500, and to the fill
-    ($1,000)], or None. For the depth study only (Max, 12-19: "Do you think the walk is to much? Just looking at the
+    """[the leg's fair with every counted book at the top of its book, walked to $250, to $500, to $1,000
+    (each within 15c of the top: depth.STUDY), and as a leg is priced now (the levels within 3c, depth.near_reach; 12-22)], or None. For the depth study only (Max, 12-19: "Do you think the walk is to much? Just looking at the
     top", then "Sure" to keeping a record): leg_fv.json "study", which the server keeps every quarter hour
     (scanDb's depth_study) to set each depth against the close and the result. Nothing is priced off it.
     books [(name, bid, ask, size)], counted the names the fair averaged. The same books count at every depth (the 5c
@@ -268,6 +293,66 @@ def two_books(row, max_spread, who, sport, more):
                               ksize=k[3] if k else None, who=who)
 
 
+DD_CACHE = "leg_dd_players.json"   # what dd_low reads of the players with a double-double leg, out of the 26 MB data file
+
+
+def dd_player(name, run):
+    """{"p": the player as nba_correlations.json has him, "pair": {"pts,reb": r, ...}} for dd_low, or None for one not
+    in it. The file takes about half a second to read and a run can start every 5 seconds, so what was read is kept
+    beside the feeds (DD_CACHE), good while the data file is the same one."""
+    key = novig.norm(name)
+    path = scan.sgp.CORR
+    st = os.stat(path)
+    stamp = [st.st_mtime_ns, st.st_size]
+    cache = os.path.join(novig.live_dir(), DD_CACHE)
+    if run.dd is None:
+        try:
+            with open(cache) as f:
+                got = json.load(f)
+            run.dd = got["players"] if got.get("stamp") == stamp else {}
+        except (OSError, ValueError, KeyError, AttributeError):
+            run.dd = {}
+    if key not in run.dd:
+        if run.dd_data is None:
+            run.dd_data = scan.sgp.load()
+            run.dd_names = {novig.norm(n): p for n, p in run.dd_data[1].items()}
+        d, by = run.dd_data
+        p = run.dd_names.get(key)
+        run.dd[key] = p and {"p": p, "pair": {f"{x},{y}": price.shrunk_r(d, by, p, x, y)[0]
+                                              for x, y in itertools.combinations(price.DD_PARTS, 2)}}
+        write_whole(cache, {"stamp": stamp, "players": run.dd})
+    return run.dd[key]
+
+
+def dd_low(leg, run, stats, mkt):
+    """A double-double's chance by the pass's rule (price.dd_reconcile, builds.dd_setup; Max, 11-30 and 12-5: his
+    double-double and his 10+ lines are one event, priced at the lower): never above what his 10+ points, rebounds and
+    assists make at this run's reads of them, nor above its own market (mkt). Until 12-22 the refresh wrote the market
+    alone, so a minute after a pass had held the leg every slip with it went back up (about 1.7 points of EV for each
+    point between the two). The 10+ chances as builds.dd_tens reads them: the line off the exchanges' books by the one
+    rule where an exchange lists it, else Novig's 10+ line or his nearest tight one shifted, else his game log. None
+    where it can't be worked out."""
+    try:
+        got = dd_player(leg["player"], run)
+        if not got:
+            return None
+        p, pair, starts = got["p"], got["pair"], leg.get("starts")
+        rows = run.ladder("nba", leg["player"], stats, starts)
+        parts, how = price.dd_parts(p, leg["player"], rows, run.max_spread)
+        for s in price.DD_PARTS:
+            more = more_books("nba", leg["player"], s, 9.5, starts)
+            row = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
+            b = two_books(row, run.max_spread, (leg["player"], s, 9.5), "nba", more) if more else None
+            if b:
+                parts[s], how[s] = b[0], "book"
+        tens = {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
+        low = price.dd_reconcile(mkt, tens, lambda x, y: pair[",".join(sorted((x, y), key=price.ORDER.index))])[0]
+        return round(low, 6) if 0 < low < 1 else None
+    except Exception as e:  # noqa: BLE001  one leg's trouble is not the run's
+        run.err(f"{leg.get('player')}'s double-double: {type(e).__name__}: {e}")
+        return None
+
+
 def price_prop(leg, run, stats):
     """{"over": p, "under": p} and the source, or None."""
     sport, player, stat = leg.get("sport"), leg.get("player"), leg.get("stat")
@@ -277,7 +362,8 @@ def price_prop(leg, run, stats):
         return None
     if sport not in LEAGUE or not player or stat not in novig.ALL_TYPES:
         return None
-    rows = run.ladder(sport, player, stats)
+    starts = leg.get("starts")
+    rows = run.ladder(sport, player, stats, starts)
     if sport in run.off:
         # A fast run, and Novig's feed does not hold this sport's props now: the leg keeps its last read. Priced on, it
         # was the exchanges' books alone, with no Novig in it: a leg at 0.29 off Novig came back 0.39 off seven
@@ -287,15 +373,21 @@ def price_prop(leg, run, stats):
         run.held.add(leg.get("_key"))
         return None
     row = next((r for r in rows.get(stat, []) if abs(r["line"] - line) < 1e-9), None)
-    more = more_books(sport, player, stat, line)
+    more = more_books(sport, player, stat, line, starts)
     b = two_books(row, run.max_spread, (player, stat, line), sport, more)
     if not b or not (0 < b[0] < 1) or not (b[1] is None or 0 < b[1] < 1):
         return None
     out = {"over": round(b[0], 6)}
     if b[1] is not None:
         out["under"] = round(b[1], 6)
-    # the books counted, by name ("kalshi+novig+polymarket"), as a game line's: the pages show them beside the leg
+    # the books counted by name are read now: dd_low prices his 10+ lines by the same rule after this
     names = getattr(scan, "LAST", {}).get("names")
+    if stat == "dd" and sport == "nba":
+        low = dd_low(leg, run, stats, out["over"])
+        if low is None:
+            return None   # his 10+ lines could not be read into it: the boards' own read stands, not the bare market
+        out["over"] = low
+    # names: the books counted, by name ("kalshi+novig+polymarket"), as a game line's: the pages show them beside the leg
     nv = [("novig", depth.with_alt(depth.Px(row["bid"], row.get("top_bid", row["bid"]), row.get("usd")), getattr(row["bid"], "alt", None)),
            depth.with_alt(depth.Px(row["ask"], row.get("top_ask", row["ask"])), getattr(row["ask"], "alt", None)), row.get("qty"))] \
         if row and row.get("bid") is not None and row.get("ask") is not None else []
@@ -405,6 +497,8 @@ def once(a):
     for leg in legs.values():
         if leg.get("player") and leg.get("stat") in novig.ALL_TYPES:
             stats.setdefault(leg.get("sport"), set()).add(leg["stat"])
+            if leg["stat"] == "dd":
+                stats["nba"].update(price.DD_PARTS)   # (his 10+ lines, which the double-double is held to: dd_low)
     out, src, n = {}, {}, {"props": 0, "lines": 0, "started": 0}
     timed_out = False
     # lines first (a read or two a sport), then props grouped by player (one ladder each)

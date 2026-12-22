@@ -65,12 +65,12 @@ def _kal_books(r, *x, **k):
 
 
 scan.two_books = _kal_books
-scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 40 if who[2] == 29.5 else 900)]
+scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.52, 0.56, 40 if who[2] == 29.5 else 900)]
 L = builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5})
 ok(L is not None and L.get("from") == 34.5, "a thin Kalshi book alone on 29.5 moves no fair: the next line up, priced off a deep one, is taken")
-scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 40)]
+scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.52, 0.56, 40)]
 ok(builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5}) is None, "thin books on every line above: no leg")
-scan.feed_books = lambda sport, who, skip=None: [("kalshi", 0.52, 0.56, 900)]
+scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.52, 0.56, 900)]
 L = builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5})
 ok(L is not None and L.get("from") == 29.5, "a deep Kalshi book on 29.5 still moves its fair, as before")
 scan.two_books, scan.feed_books = _two, _feed

@@ -4,6 +4,8 @@
   2. every pair of teammates, all four ways; players on two teams are never paired
   3. the pair's own r where the file has it (turned round for Over + Under), else the stat pair's prior
   4. the joint is the copula's at that r; the guess orders the asks; EV and quarter Kelly off Novig's price after its fee
+  5 to 7. what is left to the app's builds; college basketball; the NFL's r off the game logs
+  8. the NHL's r is the app's own (12-22): linemates at their share of ice, not every teammate pair's average
 Expected final line: "ALL WIDE SCAN CHECKS PASS"
 """
 import argparse
@@ -154,5 +156,61 @@ ok("400 games together" in why and "held toward" in why and "under 10 games toge
 on = wide.log_app("nfl", pl)
 ok(on("a", A, "b", B, "over", "over") and not on("a", A, "b", B, "under", "under") and not on("a", A, "b", {"stat": "rec", "line": 3.5}, "over", "over"),
    "... two receivers' yards Over + Over is the app's (Teammates); Under + Under and yards + receptions are asked here")
+
+# 8. NHL: the app's teammates file and rule (scan.nhl_mate_r). A made-up league where most teammate pairs never skate
+# together, so its average is near 0, and two linemates who score together.
+import nhl_tonight  # noqa: E402
+LN = {"read": 9e12, "players": {novig.norm(n): {"name": n, "ev": ev, "pp": None, "out": None, "gtd": False}
+                                for n, ev in (("Li One", "f1"), ("Li Two", "f1"), ("No Chart", "f3"))}}
+nhl_tonight.lines = lambda team: LN if team == "T" else None   # (no network)
+hp = {}
+for i, nm in enumerate(["Li One", "Li Two", "No Chart"] + [f"Far {k}" for k in range(9)]):
+    hp[f"{nm.replace(' ', '').lower()}|F"] = {"name": nm, "team": "T", "grp": "F", "games": {}}
+for g in range(100):
+    z = rnd.gauss(0, 1)
+    for i, p in enumerate(hp.values()):
+        up = float((z if i < 2 else rnd.gauss(0, 1)) + rnd.gauss(0, 0.8) > 0)
+        p["games"][g] = {"pts": up, "g": 0.0 if rnd.random() < 0.6 else up, "ast": up, "blk": float(rnd.random() < 0.5)}
+for p in hp.values():
+    p["games"] = {g: v for g, v in p["games"].items() if p["name"] != "No Chart" or g < 5}
+one, two, far, noc = "lione|F", "litwo|F", "far0|F", "nochart|F"
+sh = {"0.5|0.5": {"share": [0.0, 0.6], "knots": [[12, 0.12], [18, 0.2]]}}
+MT = {"priors": {"values": {"FF": {"pts_pts": sh, "g_pts": sh}}}, "pairs": {}}
+for x, y, s, r_ in ((one, two, 0.8, 0.57), (one, far, 0.05, 0.03), (two, far, 0.05, 0.03)):
+    e = {"n": 98, "share": [s, s, 90], "pts_pts": {"0.5|0.5": [r_, r_ - 0.05, 0.1, 0.5, 0.5]}, "g_pts": {"0.5|0.5": [r_ - 0.2, r_ - 0.2, 0.1, 0.4, 0.5]}}
+    MT["pairs"][f"{x}>{y}"] = MT["pairs"][f"{y}>{x}"] = e
+hl = lambda st, i, ln=0.5: {"ids": {"over": f"{st}{i}", "under": f"{st}{i}"}, "stat": st, "line": ln, "fo": 0.5, "fu": 0.5, "src": "app", "starts": 1, "usd": 1}   # noqa: E731
+hr = {("E1", "T"): {("Li One", one): [hl("pts", 1), hl("ast", 1), hl("blk", 1)], ("Li Two", two): [hl("pts", 2), hl("g", 2)],
+                    ("Far 0", far): [hl("pts", 3)], ("No Chart", noc): [hl("pts", 4)]}}
+ah = argparse.Namespace(**dict(vars(a), league="nhl", with_app=True, min_pred=-100.0))
+prh = wide.log_priors(hp, wide.LOG_STATS["nhl"])
+kw = {"mates": MT} if "mates" in wide.log_candidates.__code__.co_varnames else {}
+hc = wide.log_candidates(hr, hp, prh, ah, **kw)
+key = lambda c: tuple(sorted((L["id"], L["side"]) for L in c["legs"]))   # noqa: E731
+got = {key(c): c for c in hc}
+at = lambda i, si, k, sk: got.get(tuple(sorted(((i, si), (k, sk)))))   # noqa: E731
+oo, ou = at("pts1", "over", "pts2", "over"), at("pts1", "under", "pts2", "over")
+ok(abs(oo["r"] - 0.57) < 1e-9 and oo["n"] == 98 and "app's r" in oo["why"], f"8. linemates' points: the app's r off the teammates file, +0.57 ({oo['r']:+.2f}), not held toward the league's {prh[('F', 'F', 'pts', 'pts')][0]:+.2f}")
+ok(abs(ou["r"] + 0.57) < 1e-9 and abs(ou["j"] - sgp.joint(-0.57, 0.5, 0.5)) < 1e-12, "... an Under with the linemate's Over: that r turned round")
+ok(abs(at("pts1", "over", "g2", "over")["r"] - 0.37) < 1e-9, "... a goal with a teammate's points, whichever is named first")
+nc = at("pts1", "over", "pts4", "over")
+ok(nc is None or abs(nc["r"] - 0.6 * 0.075) < 1e-3, "... too few games of their own: a + b x tonight's share of ice for two forwards on two lines")
+ok(nc is not None and nc["n"] == 0 and "share of ice" in nc["why"], "... and the why says so")
+ok(at("ast1", "over", "pts2", "over") is None, "... assists with a teammate's points, which the file has not got: not priced (linemates' r is far over the average)")
+bl = at("blk1", "over", "pts2", "over")
+ok(bl is not None and bl["r"] == wide.log_r(hp, prh, one, hl("blk", 1), two, hl("pts", 2))[0], "... blocks, whose r does not hang on the line: the league's, as before")
+nhl_tonight.lines = lambda team: None
+got = {key(c): c for c in wide.log_candidates(hr, hp, prh, ah, **kw)}
+ok(at("pts1", "over", "pts4", "over") is None and abs(at("pts1", "over", "pts2", "over")["r"] - 0.57) < 1e-9,
+   "... tonight's lines not read: a pair with no share of ice known is left out, the others at their last ten games' share")
+# the real file: Necas + MacKinnon while it has them (the app's 0.57 on 12-22; the old way 0.31)
+rp, RM = wide.sport_logs("nhl"), json.load(open(os.path.join(wide.DATA, "nhl_teammate_correlations.json")))
+best = max((e["pts_pts"]["0.5|0.5"][0], k) for k, e in RM["pairs"].items() if "0.5|0.5" in (e.get("pts_pts") or {}) and e.get("share") and all(x in rp for x in k.split(">")))
+x, y = best[1].split(">")
+r8 = wide.nhl_r(rp, {}, RM, x, {"stat": "pts", "line": 0.5}, y, {"stat": "pts", "line": 0.5})
+s8 = RM["pairs"][best[1]]["share"]
+ok(abs(r8[0] - (best[0] + RM["priors"]["values"][rp[x]["grp"] + rp[y]["grp"]]["pts_pts"]["0.5|0.5"]["share"][1] * (s8[1] - s8[0]))) < 1e-3 or r8[0] == 0.8,
+   f"... the real file's highest pair, {rp[x]['name']} + {rp[y]['name']}: its r there {best[0]:+.2f}, at their last ten games' share {r8[0]:+.2f}")
+
 print("ALL WIDE SCAN CHECKS PASS" if not fails else f"{fails} WIDE SCAN CHECK(S) FAILED")
 sys.exit(1 if fails else 0)

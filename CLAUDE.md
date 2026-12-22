@@ -99,7 +99,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   pass, and NFL goes first (`server.js nvKickWindows`, 12-13); `NV_SUNDAY_NFL=0` turns that off.
 - `LEG_DEPTH_USD` (1000): each side of a leg's book is walked until this many dollars of a taker's stake are filled,
   and priced at their average (`depth.py`); 0 prices off the top again. `LEG_DEPTH_RANGE` (0.15): only levels within
-  this far of a side's best price are walked (orders far out are not the market's price; 0 = no limit). `NOVIG_BOOK=0` puts Novig's feed back on the
+  this far of a side's best price are walked (orders far out are not the market's price; 0 = no limit). `LEG_DEPTH_NEAR` (0.03; Max, 12-22: "change walk to 3c"): only levels within this far of the best count in the price; the contracts are still the whole walk's; 0 = as far as the walk. `NOVIG_BOOK=0` puts Novig's feed back on the
   `bbo` channel (the best bid alone; its legs then priced off the top). With a feed down, the catalog and the REST
   listings give the top alone, so those legs are priced off the top. `python3 scripts/depth_report.py` (on the
   server) says how far each book's legs moved.
@@ -158,7 +158,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `PX_QUOTE_GAP_S` (0.25): the least time between two ProphetX quote asks, all workers; a 429 doubles it (to 6 s) and answers ease it back; it and a 429's hold carry to the next pass (`px_quote_pace.json`). `PX_GIVE_UP_S` (240): a ProphetX pass stops after this long with nothing but 429s. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
 - `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history`,
-  `/api/slips/history`, `/api/builds/stats`, `/api/calibration`, `/api/book-study`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
+  `/api/slips/history`, `/api/builds/stats`, `/api/calibration`, `/api/book-study`, `/api/depth-study`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
   pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under two thirds of the budget (40 of
@@ -260,6 +260,8 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
 | Soccer on Compare (`NV_BEST.soccer`, `NV_BEST_OWN_FAIR`) | `node scripts/soccer_compare_e2e.js` |
 | Tennis (Novig's board: `scan.tennis_candidates`, the novig-tennis-scan skill's `tennis.py`) | `python3 scripts/tennis_board_check.py` (about a minute); `python3 scripts/tennis_model_check.py` rewrites the results check |
+| When a leg was read, and what is decided off it: alerts, paper, the database (`stamp_read`, `legFair.legAt`, `server.js nvFreshRow`) | `node scripts/alert_fresh_check.js`, `node scripts/leg_fair_check.js` |
+| CFB dog moneyline slips' r's (`scan.tri_pairs`); the NFL TD r's | `python3 scripts/cfb_dogml_check.py`; `python3 scripts/nfl_td_r_check.py` |
 | Novig alerts | `node scripts/novig_alerts_check.js`; the Discord button's price (`/api/nba/novig-push`, `nvPushPrice`): `node scripts/discord_push_price_check.js` |
 | Phone alerts (`pushAlerts.js`, `nvPhoneAlert`, `/api/push/*`, `public/sw.js`, `public/utils/push.js`, the manifest) | `node scripts/push_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |

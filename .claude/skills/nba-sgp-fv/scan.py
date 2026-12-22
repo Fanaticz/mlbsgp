@@ -268,7 +268,10 @@ teams' scores tied by what those two sds imply, and the margin tied to the
 total by CFB_KAPPA x spread / total (an assumption, not measured on college
 results; Novig's own quotes imply about the same). On 182 quotes over four
 games (11-13) Novig priced these within a point or two of that model, so
-after the fee nearly every row is under fair: rows are leads.
+after the fee nearly every row is under fair: rows are leads. Since 12-15 a
+shape cfb_line_correlations.json measures is priced at its measured r, and
+since 12-22 the underdog's moneyline + Under too (and that pair with his team
+total Over, off its three pairs); the model is what is left where it has none.
 
 College basketball (--league cbb): the same model on NCAAB.
 The favourite's spread + Over and the underdog's spread + Under; then, with
@@ -832,6 +835,8 @@ def saves_feed(items):
         m.pop("_feed", None)   # (a catalog kept between reads: an earlier read's book is not this one's)
         try:
             got = live_books.find("kalshi", "nhl", novig.player_name(m), "sv", float(m["strike"]))
+            if got and not live_books.same_game("kalshi", got[0], m.get("startsTs")):
+                got = None   # (Kalshi's line on his other game: 12-22)
         except Exception:  # noqa: BLE001  a feed that can't be read adds no book
             got = None
         if not got:
@@ -1266,16 +1271,18 @@ LAST = {"names": None}   # the books two_books counted on the line it priced las
 EXCHANGES = book_util.EXCHANGES   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
 
 
-def feed_books(sport, who, skip=None):
+def feed_books(sport, who, skip=None, starts=None):
     """[(name, bid, ask, size)]: Kalshi's and Polymarket's books on the line `who` names, (player, stat, line),
-    off their live feeds (live_books.find), each but `skip`. [] where no feed is fresh or none lists the line."""
+    off their live feeds (live_books.find), each but `skip`. [] where no feed is fresh or none lists the line.
+    starts: the leg's own game (ms). A feed keeps a player's soonest game, so a book on another game's market is left
+    out (live_books.same_game, 12-22); None: not asked."""
     if not sport or not who:
         return []
     out = []
     for name in EXCHANGES:
         if name == skip:
             continue
-        got = live_books.find(name, sport, who[0], who[1], who[2])
+        got = live_books.find(name, sport, who[0], who[1], who[2], starts=starts)
         if got:
             out.append((name,) + tuple(got[1:]))
     return out
@@ -1289,7 +1296,7 @@ except ValueError:
     PROP_NEAR = 0.08
 
 
-def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None, kname="kalshi", sport=None, more=None):
+def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None, kname="kalshi", sport=None, more=None, starts=None):
     """One line's fair value from the exchanges' books on it: (Over, Under, width, src), src "novig", "kalshi",
     "polymarket" or "both", or None when no book is tight enough.
     nv: Novig's row on the line (novig.quote) or None. kbid, kask, ksize: the Yes bid and ask on the same
@@ -1316,11 +1323,18 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     "both"; the width is that book's, or the widest of those averaged. No sportsbook is in it since 12-9 (Max:
     "Only FV we use pinny for is soccer"). Novig's row carries the line as "who"; `who`, (player, stat, line),
     names it where there is no Novig row (the other exchanges' books on it: feed_books). With no feed and no
-    `more`, the answer is the two-book rule's to the digit."""
+    `more`, the answer is the two-book rule's to the digit.
+    One game a leg (12-22): each book gives a player's soonest listed game, so with this week's line pulled from Novig
+    its next week's on the same number was averaged with Kalshi's and Polymarket's for this week. starts: the leg's own
+    game (ms), for a board whose row it is; Novig's row on another game is then no book. With none given it is Novig's
+    row's own. The feeds' books are held to that game (feed_books). kname's own book is the caller's to match
+    (kalshi_blend does). A start not known on either side: as before."""
     LAST["names"] = None
     who = (nv or {}).get("who") or who
+    if nv is not None and not live_books.same_start(nv.get("starts"), starts):
+        nv = None
     if more is None:
-        more = feed_books(sport, who, skip=kname)
+        more = feed_books(sport, who, skip=kname, starts=starts or (nv or {}).get("starts"))
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
     ex, near, seen = [], [], set()   # (width, fo, fu, name, size), each exchange once
     for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
@@ -1393,6 +1407,11 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
             KALSHI[at] = {}
     key = novig.norm(nm)
     who = KALSHI[at].get(NHL_ALIAS.get(key, key) if nhl else key)
+    # Kalshi's markets are on his soonest game there, Novig's rows on his soonest here (or the one picked): one game's
+    # books only (12-22; until then this week's Kalshi line was averaged with Novig's for next week)
+    nvs = next((r["starts"] for v in rows.values() for r in v if r.get("starts")), None)
+    if who and not live_books.same_start(who.get("starts"), nvs):
+        who = None
     sport = "nhl" if nhl else "nfl" if nfl else "nba"
     for stat, rs in rows.items():
         ks = {k["line"]: k for k in (who or {}).get("stats", {}).get(stat, [])}
@@ -1403,7 +1422,7 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
             # Polymarket's book too, off its live feed where it is up (two_books: Novig, Kalshi, Polymarket; Max,
             # 12-5). A line Kalshi doesn't list is priced again only where the feed has Polymarket's book on it:
             # with no feed the row stays Novig's, as before.
-            more = feed_books(sport, r.get("who") or (nm, stat, r["line"]), skip="kalshi")
+            more = feed_books(sport, r.get("who") or (nm, stat, r["line"]), skip="kalshi", starts=r.get("starts"))
             if not k and not more:
                 continue
             b = two_books(r, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None,
@@ -1467,9 +1486,13 @@ def nfl_candidates(markets, by, a):
 
 STACK_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_stack_correlations.json")
 STACK_PROPS = ("pyds", "ptd", "cmp", "att", "yds", "rec", "td", "ryds", "car", "rry")
-# QB stat + teammate's stat asked by default; --scope all adds the weaker two.
-STACK_PAIRS = (("pyds", "yds"), ("ptd", "td"), ("cmp", "rec"), ("pyds", "td"))
-STACK_MORE = (("pyds", "rec"), ("ptd", "yds"))
+# QB stat + teammate's stat asked by default; --scope all adds the weaker one.
+# (Passing yards + his receptions, r 0.26 to 0.39, is asked by every book since 12-22, Max: "Yes"; --scope all alone until then,
+# which no pass runs.)
+STACK_PAIRS = (("pyds", "yds"), ("ptd", "td"), ("cmp", "rec"), ("pyds", "td"), ("pyds", "rec"))
+STACK_MORE = (("ptd", "yds"),)
+# Asked with a wide receiver from rules.py's stack_low_r where the board has one under min_r (Novig's, 0.15; 12-22).
+STACK_LOW = (("pyds", "td"), ("ptd", "yds"))
 # QB stat + his back's stat that go against each other (r by the back's
 # carries): asked Over + Under and Under + Over.
 STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
@@ -1493,7 +1516,7 @@ LINE_TYPES = {"over": "TOTAL", "cover": "SPREAD", "win": "MONEY", "tt": "TEAM_TO
 def role_r(table, vol, at=None, **match):
     """The role's r from nfl_stack_correlations.json: the row matching
     `match` whose volume bucket holds `vol` (targets or carries a game).
-    Passing TDs are fitted at 2+ and again at 3+ (rows with `at` 1.5 and
+    Passing TDs are fitted at 1+, 2+ and 3+ (rows with `at` 0.5, 1.5 and
     2.5): `at` is the passing-TD leg's own line, and the row fitted nearest
     it is used (2+ when no line is given). At 3+ the r with a receiver's TD
     is lower than at 2+ and the r with the team total higher."""
@@ -2237,7 +2260,7 @@ def nflx_candidates(a, game):
                     out += builds.nfl_stacks(qhave, lambda s, q, qb=qb, qmain=qmain, who=who: prop_leg(qb, s, qmain, who, q), p,
                                              {s: main[s]["line"] for s in main}, lambda s, q, p=p, main=main: prop_leg(p, s, main, side=q),
                                              S, vol, a, lambda la, lb, r, p=p, starts=starts: row(p, starts, la, lb, r, "stack", 7),
-                                             more=a.scope == "all")
+                                             more=a.scope == "all", low=rules.get("novig", "nfl", "stack_low_r"))
                 # his passing with the other team's QB's (builds.nfl_versus)
                 them = [x for t, xs in sides.items() if t != team for x in xs if x[0]["group"] == "QB"]
                 if them:
@@ -3505,6 +3528,21 @@ def cbb_tri(measured, shape, spread):
     return [g["r"] for g in got], t["fix"], min(g["n"] for g in got)
 
 
+def tri_pairs(measured, shape, spread):
+    """(rs, fix, n) of a three-leg shape off its three pairs' own r's alone (legs a, b, c: ab, ac, bc), each read by
+    cbb_r: for a shape the file measures the pairs of and not the triple (the underdog's moneyline, the game Under and
+    his own total Over, which fight each other: the last pair is dog_tt_over+over turned). The fix is the file's where
+    it has the triple, else 1: the copula on those pairs as it is (12-22, 7,900 FBS games: the script's own fix for that
+    slip comes to 0.98; inside bands of the spread, at these r's, the three hit 1.08 times what this says, give or take
+    0.04; the score model it takes the place of ran 15% over at spreads of 5 to 18). None where a pair is missing."""
+    got = cbb_tri(measured, shape, spread)
+    if got:
+        return got
+    x, y, z = shape.split("+")
+    rs = [cbb_r(measured, f"{p}+{q}", spread) for p, q in ((x, y), (x, z), (y, z))]
+    return None if any(g is None for g in rs) else ([g["r"] for g in rs], 1.0, min(g["n"] for g in rs))
+
+
 # Against the grain (Max, 12-17, on Holy Cross +43.5 with Texas A&M's team total Over 104.5, a lead of the wide scan
 # that Novig paid +684 on against a fair +585: "can we add that to the official app instead of here? make it a build
 # just for novig"). The board's own pairs with one leg turned to its other side: two legs that fight each other, so a
@@ -3875,7 +3913,12 @@ def cfb_candidates(a, listed=None, drop=None):
             dog_ml = None
         under, under_alt = pick("tot", side="under"), pick("tot", side="under", target=0.30, within=0.08)
         dog_tt = pick("tt", dog)
-        shapes = [("dogml", None, [dog_ml, under]), ("dogml", None, [dog_ml, under_alt]), ("dogml", None, [dog_ml, under, dog_tt]),
+        # The underdog winning outright with the game Under, each at its measured r (cfb_line_correlations.json:
+        # dog_ml+under, +0.03), the alt Under and the triple with his own total Over too (tri_pairs). Until 12-22 they
+        # had no shape name and were priced off the board's score model (CFB_KAPPA, an assumption: r +0.06 to +0.15 at
+        # spreads of 5 to 18), about 8% over how often the two hit in 3,700 games and 15% over on the triple.
+        shapes = [("dogml", "dog_ml+under", [dog_ml, under]), ("dogml", "dog_ml+under", [dog_ml, under_alt]),
+                  ("dogml", "dog_ml+under+dog_tt_over", [dog_ml, under, dog_tt]),
                   ("cover", "fav_cover+over", [pick("cover", fav), pick("tot")]), ("cover", "dog_cover+under", [pick("cover", dog), under])]
         if board["pin"] or board["own"]:
             fav_ttu, dog_ttu = pick("tt", fav, "under"), pick("tt", dog, "under")
@@ -4046,7 +4089,8 @@ def cfb_candidates(a, listed=None, drop=None):
             seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 and not rc else None
             if seen:
                 R[0][1] = R[1][0] = seen["r"]
-            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" else None
+            tri = cbb_tri(measured, shape, abs(mu_m)) if kind == "triple" else \
+                tri_pairs(measured, shape, abs(mu_m)) if kind == "dogml" and len(ls) == 3 else None
             if kind == "triple" and not tri and a.league == "cfb" and not any(L["half"] for L in ls):
                 # A full-game CFB triple the file doesn't measure (no file yet): the board's own score model, where
                 # all three legs are cuts of the same two scores (both_scores, exact on the model). Carried as the
@@ -4057,9 +4101,9 @@ def cfb_candidates(a, listed=None, drop=None):
                 if not (priceable(jm) and priceable(cop)):
                     return None
                 tri = (rs, jm / cop, None)   # (the r's as the row keeps them: a refresh at the same legs gives jm again)
-            if kind == "triple":
-                if not tri:
-                    return None   # a triple the file has no r's for: not made
+            if kind == "triple" and not tri:
+                return None   # a triple the file has no r's for: not made
+            if tri:
                 rs, fix, n3 = tri
                 R = [[1.0, rs[0], rs[1]], [rs[0], 1.0, rs[2]], [rs[1], rs[2], 1.0]]
                 seen = {"n": n3} if n3 else None
@@ -4576,6 +4620,7 @@ def dd_hold(cands, markets, d, by, a):
             continue
         try:
             dd_rows = novig.ladder(nvdd, p["name"])[1].get("dd", []) if nvdd else []
+            dd_rows = [q for q in dd_rows if live_books.same_start(q.get("starts"), cs[0].get("starts"))]   # his game on the slips (12-22)
             there = kd.get(novig.norm(p["name"]))
             if there and there["stats"].get("dd") and abs(there["starts"] - (cs[0].get("starts") or 0)) <= K.SAME_GAME_S * 1000:
                 L = K.pick_leg("dd", there["stats"]["dd"], dd_rows, b)
@@ -5134,7 +5179,7 @@ def refair(c, league, max_spread, where=None, read=None, kbook=True):
         who = (novig.player_name(m), L["stat"], t["strike"]) if t and L.get("stat") in novig.ALL_TYPES and sport else None
         # the exchanges' books on a line Kalshi didn't list on the pass, off their live feeds (Polymarket's; Kalshi's
         # if it lists it now), as kalshi_blend weighs them: none without a feed, and the line is Novig's as before
-        more = feed_books(sport, who) if t and who and not L.get("kal") and over_first(m) else []
+        more = feed_books(sport, who, starts=m.get("startsTs")) if t and who and not L.get("kal") and over_first(m) else []
         if t and (L.get("kal") or more) and over_first(m):   # a line an exchange lists too: the books again, by the same rule (two_books)
             st, kb, ka, kz = 200, None, None, None
             if L.get("kal"):
@@ -5161,7 +5206,7 @@ def refair(c, league, max_spread, where=None, read=None, kbook=True):
             # (two_way's bids: each side walked to $1,000 where the feed gave the levels, the top kept for the 5c rule;
             # its qty the contracts walked, else what is bid at the top: the same Novig book the boards price, 12-14)
             nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": t.get("qty"),
-                  "bid": t["bids"][0], "ask": nv_side(t, 0)[2]}
+                  "bid": t["bids"][0], "ask": nv_side(t, 0)[2], "starts": m.get("startsTs")}
             b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"]),
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:

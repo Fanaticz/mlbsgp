@@ -1161,7 +1161,7 @@ def reprice(c, a):
         # Novig's book, Polymarket's, Kalshi's off its live feed where it is up (scan.two_books)
         if not book_util.is_line(L):
             b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
-                               kname="polymarket", sport="nba")
+                               kname="polymarket", sport="nba", starts=c.get("starts"))
         if L.get("from") is not None and L.get("sell"):
             # a sold leg on a fair moved off a higher Novig line: no price for its Under (builds.nba_under_leg, 12-16)
             return f"{L.get('text') or name} has no book of its own, and its Under can't be read off another line"
@@ -1179,8 +1179,9 @@ def reprice(c, a):
                 # No book is tight on the leg now. Its old fair value is held only within HELD_S of when it was
                 # last read off a book (read_at), as on Kalshi since 11-16; before, it was held with no end, and a
                 # row priced hours ago could be bet on it (Max, 12-8: Polymarket button - "whatever you think").
-                # read_at, not the row's "at": finish() renews "at" on every refresh. A leg with no read_at (a row
-                # from the pass, or from before legs carried one) is given the row's "at" as it is now, and keeps it.
+                # read_at, not the row's "at": finish() renews "at" on every refresh. A pass's leg carries when the pass
+                # read it (K.stamp_read, 12-22); one with no read_at (a row from before then) is given the row's "at" as
+                # it is now, and keeps it.
                 L.setdefault("read_at", c.get("at") or 0)
                 age = time.time() - (L.get("read_at") or 0)
                 if age > K.HELD_S:
@@ -1286,7 +1287,7 @@ def reprice_nfl(c, a):
             # calcing FV of individual legs"). It read Polymarket's book alone and kept Novig's from the pass.
             # A sold leg (an Under) is the Under's own worst-case fair value, not 1 - the Over.
             p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
-            L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
+            L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3], read_at=time.time())   # two_books names each exchange itself
             scan.put_books(L, b[3])   # the books counted, for the page's logos
             continue
         fvb = []
@@ -1295,13 +1296,13 @@ def reprice_nfl(c, a):
             # A game line: Novig's book on the leg's own outcome and Polymarket's, by the one rule for a game line, as
             # the pass reads it (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read
             # Polymarket's alone, and held a leg the pass had priced off Novig.
-            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], fvb=fvb)
+            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time(), fvb=fvb)
             continue
         if L.get("sell"):
             bid, offer = depth.flip(bid, offer)
         if L.get("src") != "novig" and 0 < bid < offer < 1 and depth.width(bid, offer) <= a.kalshi_spread + 1e-9:
             p = sgp.devig_worst(offer, 1 - bid)[0]
-            L.update(p=p, fair=sgp.american(p), width=depth.width(bid, offer), src="polymarket")
+            L.update(p=p, fair=sgp.american(p), width=depth.width(bid, offer), src="polymarket", read_at=time.time())
         else:
             p = min(max(L["p"], bid), offer)
             L.update(p=p, fair=sgp.american(p))
@@ -1335,7 +1336,7 @@ def nfl_two_books(c, L, name, bid, offer, size, a, memo):
     if got:
         bid, offer, size = got
     return scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
-                          kname="polymarket", sport="nfl")
+                          kname="polymarket", sport="nfl", starts=c.get("starts"))
 
 
 def market(slug):
@@ -2057,7 +2058,7 @@ def main():
     import copy
     group = a.league in GROUPS
     def build_all():
-        cands, d, boards = [], None, []
+        cands, d, boards, t_read = [], None, [], time.time()   # t_read: before any book is read (K.stamp_read)
         for lg in GROUPS.get(a.league, (a.league,)):
             b = copy.copy(a)
             b.league, b.max = lg, raw_max if raw_max is not None else 0   # (no board's own count since 12-8)
@@ -2078,6 +2079,7 @@ def main():
             if not one_board:
                 boards.append(("kalshipoly" + lg, cs))
             cands += cs
+        K.stamp_read(cands, t_read)
         return cands, {"generated_at": (d or {}).get("generated_at") or ""}, boards
     # (a split pass: built once, by part 1, and read by the others: scan_kalshi.shard_slate)
     cands, d, boards = K.shard_slate(a, build_all, (SEEN, K.SEEN))
