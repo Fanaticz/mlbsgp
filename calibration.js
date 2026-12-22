@@ -51,7 +51,10 @@ const slipKey = o => [o.lg, o.day, String(o.player || '').toLowerCase(), (o.legs
 const gameOf = o => [o.lg, o.day, String(o.game || o.team || o.player || '').toLowerCase()].join('~');
 
 function calibrate(rows) {
-  rows = (rows || []).filter(o => o && (o.res === 'won' || o.res === 'lost') && o.p > 0 && o.p < 1);
+  // A slip with a leg that has no result (a push, a tied half, a leg not found) is left out, lost ones too: where its
+  // other legs won it has no result and is never here, so the ones that lost made its build look worse than it is (12-22).
+  const whole = o => !Array.isArray(o.got) || !o.got.length || o.got.every(g => g && typeof g.hit === 'boolean');
+  rows = (rows || []).filter(o => o && (o.res === 'won' || o.res === 'lost') && o.p > 0 && o.p < 1 && whole(o));
   // the newest reading of a slip stands for it
   const one = new Map(), perBook = new Map();
   for (const o of rows) {

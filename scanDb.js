@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS scans (
 -- got: each leg's own number off the box score (12-3: a leg's hit or miss, apart from the slip's, is what checks a
 -- leg's fair value and the correlation between them), and the player's minutes: [{ v, hit, min }] in the legs' order.
 ALTER TABLE slips ADD COLUMN IF NOT EXISTS got jsonb;
+ALTER TABLE slips ADD COLUMN IF NOT EXISTS graded_v int;
 -- legs_p: each leg's fair chance at the reading, in the slip's legs' order (12-3: a leg's fair value checked by its own result)
 ALTER TABLE scans ADD COLUMN IF NOT EXISTS legs_p real[];
 CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
@@ -325,22 +326,25 @@ if (on) { setTimeout(() => { quotesPrune(); }, 60000).unref(); setInterval(() =>
 async function ungraded(lg) {
   if (!(await init())) return [];
   const r = await pool.query(`SELECT id, player, label, kind, legs, extract(epoch FROM starts) * 1000 AS starts FROM slips
-    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '10 days' LIMIT 20000`, [lg]);
+    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '21 days' LIMIT 20000`, [lg]);
   return r.rows.map(s => ({ id: s.id, player: s.player, label: s.label || '', kind: s.kind || '', legs: s.legs || [], starts: Number(s.starts) }));
 }
 // Once (12-7): the slips put down as a push before boxScores.js read a stack's QB leg ("Rattler 22+ completions" on
 // the receiver's row) and a "1H" spread filed as a full game's. 988 NFL stacks, 263 three-leg stacks and 422 college
 // halves sat as pushes, most of them wins, so the scans' history read those slips as never winning. Graded again by
 // nvDbGrade: one graded after the cutoff is the new code's and is left alone.
+const GRADE_V = 2;   // the grader's version, kept on each slip it grades: raise it when boxScores.js reads a leg another way
 async function reopenPushes() {
   if (!(await init())) return 0;
-  const r = await pool.query(`UPDATE slips SET res = NULL WHERE res = 'push' AND graded < '2026-12-08T00:00:00Z'
-    AND starts > now() - interval '10 days'`);
+  // (12-22: every slip graded before GRADE_V with a leg that has no result, a first half's or quarter's leg, or no game
+  // found, whatever its result: a leg not read could only make its slip lose. Once each: grade() writes GRADE_V.)
+  const r = await pool.query(`UPDATE slips SET res = NULL WHERE res IS NOT NULL AND COALESCE(graded_v, 1) < $1 AND starts > now() - interval '21 days'
+    AND (got::text ~ '"hit": null|\\[null|, null' OR legs::text ~* '\\m1[HQ]\\M' OR note = 'no leg found in a final game')`, [GRADE_V]);
   return r.rowCount || 0;
 }
 async function grade(list) {   // [{ id, res, note, got }]
   if (!list.length || !(await init())) return;
-  await pool.query(`UPDATE slips s SET res = g.res, note = g.note, got = g.got, graded = now()
+  await pool.query(`UPDATE slips s SET res = g.res, note = g.note, got = g.got, graded = now(), graded_v = ${GRADE_V}
     FROM jsonb_to_recordset($1::jsonb) AS g(id bigint, res text, note text, got jsonb) WHERE s.id = g.id`, [JSON.stringify(list)]);
 }
 // The readings of some slips (by sig) between two times, oldest first: [{ sig, at (ms), board, book, p, x, r }].

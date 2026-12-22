@@ -36,7 +36,8 @@ const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h
 // tie is no result, so the slip was void and not lost). "h1win" is both books' name: Novig's two-way first-half
 // moneyline on the NFL boards and Kalshi's three-way winner (KXNBA1H, KXNFL1H). The three-way one is told by its
 // Kalshi ticker, or by its words ("SAS wins 1H"; the two-way leg reads "SAS 1H moneyline").
-const tieLoses = L => String(L.stat || '').toLowerCase() === 'h1win' && (/^KX[A-Z0-9]*1H-/i.test(String(L.id || '')) || /\bwins 1H\b/i.test(String(L.text || '')));
+// (12-22: a college one is filed as a plain moneyline, "MICH 1H winner" on KXNCAAMB1H-...: told the same way.)
+const tieLoses = L => ['h1win', 'ml', 'win'].includes(String(L.stat || '').toLowerCase()) && (L.tie_loses === true || /^KX[A-Z0-9]*1H-/i.test(String(L.id || '')) || /\bwins 1H\b|\b1H winner\b/i.test(String(L.text || '')));
 // a player's number for a stat (s: the line normalized by readGame)
 const SUMS = { pts: ['pts'], reb: ['reb'], ast: ['ast'], tpm: ['tpm'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
   stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'],
@@ -86,7 +87,18 @@ async function readGame(lg, ev) {
   return { id: ev.id, teams, players };
 }
 // The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished }
-async function day(lg, ymd) {
+// Kept a minute: every slip of a day asked ESPN for the same scoreboard again, thousands of times a run (12-22).
+const DAYS = new Map();   // lg|ymd -> { at, v: the answer on its way }
+function day(lg, ymd) {
+  const k = lg + '|' + ymd, had = DAYS.get(k);
+  if (had && Date.now() - had.at < 60000) return had.v;
+  const v = readDay(lg, ymd);
+  if (DAYS.size > 60) DAYS.clear();
+  DAYS.set(k, { at: Date.now(), v });
+  v.catch(() => DAYS.delete(k));
+  return v;
+}
+async function readDay(lg, ymd) {
   if (!SPORT[lg]) return { games: [], done: true };
   const sb = await get(`${BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${MORE[lg] || ''}`);
   const games = [];
@@ -107,7 +119,8 @@ function legTeam(L) {
   const t = String(L.text || '').trim().replace(/^1H\s+/i, '');
   let m = t.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)(?:\s+1[HQ])?(?:\s+spread)?$/i);
   if (m) return { team: m[1], line: Number(m[2]), fromText: true };
-  m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|wins?|ML)\b/i) || t.match(/^(.+?)\s+team total\b/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
+  // ("DAL 1H team total Under 55.5", "NE 1H Over 7.5", "MICH 1H winner", 12-22: the team was read as "DAL 1H", or not at all)
+  m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|winner|wins?|ML)\b/i) || t.match(/^(.+?)\s+(?:1[HQ]\s+)?team total\b/i) || t.match(/^([^@]+?)\s+1[HQ]\s+(?:Over|Under)\s+\d/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
   if (m) return { team: m[1], line: Number(L.line), fromText: false };
   return { team: L.team || L.who || null, line: Number(L.line), fromText: false };
 }
@@ -115,18 +128,27 @@ function legTeam(L) {
 // found": ESPN's Spurs are "SA"). Only codes no team of any of these leagues uses as its own.
 const ESPN_CODE = { sas: 'sa', nyk: 'ny', gsw: 'gs', nop: 'no', uta: 'utah', was: 'wsh', pho: 'phx',
   tbl: 'tb', njd: 'nj', sjs: 'sj', lak: 'la', jac: 'jax' };
-const findTeam = (games, name) => {
+const findTeam = (games, name, exact) => {
   const k = nm(name), alt = ESPN_CODE[k];
   if (!k) return null;
   for (const g of games) for (const [i, t] of g.teams.entries()) if (t.abbr === k || t.names.includes(k) || (alt && t.abbr === alt)) return { g, t, o: g.teams[1 - i] };
-  for (const g of games) for (const [i, t] of g.teams.entries()) if (k.length >= 4 && t.names.some(n => n.startsWith(k) || k.startsWith(n) && n.length >= 4)) return { g, t, o: g.teams[1 - i] };
+  if (!exact) for (const g of games) for (const [i, t] of g.teams.entries()) if (k.length >= 4 && t.names.some(n => n.startsWith(k) || k.startsWith(n) && n.length >= 4)) return { g, t, o: g.teams[1 - i] };
   return null;
+};
+// The same, or, for a team ESPN spells some other way (a college code: "IUPUI", "QUOC"), the other team of the slip's own
+// game "RMU @ IUPUI" where that one is found by its exact code or name (12-22: over 3,000 college legs had no number).
+const findSide = (games, name, player) => {
+  const hit = findTeam(games, name);
+  if (hit) return hit;
+  const m = String(player || '').match(/^(.+?)\s+(?:@|vs\.?)\s+(.+)$/i), k = nm(name);
+  const o = m && k && (nm(m[1]) === k ? m[2] : nm(m[2]) === k ? m[1] : null), x = o && findTeam(games, o, true);
+  return x ? { g: x.g, t: x.o, o: x.t } : null;
 };
 // "MEM @ DET Under 215.5", or the slip's own "VAN @ ND": a total's game
 const gameOfTotal = (games, text, player) => {
   for (const s of [text, player]) {
     const m = String(s || '').match(/^(.+?)\s+@\s+(.+?)(?:\s+(?:1H\s+)?(?:Over|Under)\b.*)?$/i);
-    if (m) { const a = findTeam(games, m[1]); if (a) return a.g; }
+    if (m) { const a = findTeam(games, m[1], true) || findTeam(games, m[2], true) || findTeam(games, m[1]); if (a) return a.g; }
   }
   return null;
 };
@@ -150,7 +172,7 @@ async function got(lg, slip) {
   // and the slip could only lose or be void, never win). He is found in the row's player's own game by that name.
   const other = (L, i) => {
     if (L.who || names.length !== 1) return null;
-    const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+(?:\s[A-Z][A-Za-z.'-]+)?)\s+(?:(?:under|over)\s+)?\d/);
+    const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+(?:\s[A-Z][A-Za-z.'-]+)?)\s+(?:(?:under|over)\s+|[UO](?=\d))?\d/);   // ("Mahomes U245.5 PASS YDS" too, 12-22)
     if (!m || nm(m[1]) === last(names[0]) || nm(m[1]) === nm(names[0])) return null;
     const g = games.find(g => g.players.get(nm(names[0])));
     if (!g) return null;
@@ -168,12 +190,13 @@ async function got(lg, slip) {
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
       const min = Number.isFinite(s.min) ? Math.round(s.min * 10) / 10 : null;
       if (st === 'dd') { const tens = ['pts', 'reb', 'ast', 'stl', 'blk'].filter(k => s[k] >= 10).length; return { v: tens, hit: L.side === 'under' ? tens < 2 : tens >= 2, min }; }
-      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
+      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'rec', 'car', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
       return Object.assign(ou(v, L), { min });
     }
     // a first half's leg filed under the full game's stat, its text saying so ("1H PFW -6.5" as a spread): the half
     // per: the leg's period ('h1', 'q1') or none; pts: a team's points in it (NaN where ESPN gave no line score for it)
-    const per = st.startsWith('q1') ? 'q1' : st.startsWith('h1') || /^1H\s/i.test(String(L.text || '')) ? 'h1' : null;
+    // (the words anywhere in it, 12-22: "MICH 1H ML" and "BYU 1H team total Over 10.5" were graded on the final score)
+    const per = st.startsWith('q1') ? 'q1' : st.startsWith('h1') || /\b1H\b/i.test(String(L.text || '')) ? 'h1' : /\b1Q\b/i.test(String(L.text || '')) ? 'q1' : null;
     const h1 = !!per, base = /^(h1|q1)/.test(st) ? st.slice(2) : st;
     const pts = t => (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score);
     if (base === 'tot') {
@@ -182,7 +205,7 @@ async function got(lg, slip) {
       return total(g);
       function total(gm) { const v = gm.teams.reduce((a, t) => a + pts(t), 0); return ou(v, L); }
     }
-    const lt = legTeam(L), hit = lt.team && findTeam(games, lt.team);
+    const lt = legTeam(L), hit = lt.team && findSide(games, lt.team, slip.player);
     if (!hit) return undefined;
     gameOf = gameOf || hit.g;
     const me = pts(hit.t), them = pts(hit.o);

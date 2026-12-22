@@ -44,6 +44,8 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
     ok(hi === '0.35 to 0.50,0.50 to 0.70,0.70 and up,All with an r', 'a strong r has its own band (0.70 and up), split from 0.35 and up: ' + hi); }
   ok(c.legs.n === 4 && c.legs.all.hit === 3 && near(c.legs.all.pred, (0.5 + 0.5 + 0.4 + 0.3) / 4), 'legs: four legs, each once though Ann\'s slip was read three times; 3 of 4 hit');
   ok(c.byBuild[0].k === 'nba · pts3' && c.byLegs[0].k === '2 legs' && c.byLg[0].k === 'nba', 'by build, legs and sport');
+  { const k = calibrate([row(), row({ player: 'Ed Eads', legs: legs2('Ed Eads'), res: 'lost', got: [null, { hit: false }] }), row({ player: 'Fay Fox', legs: legs2('Fay Fox'), res: 'lost', got: [{ v: 0, hit: null }, { hit: false }] })]);
+    ok(k.n === 1 && k.all.hit === 1, 'a lost slip with a leg not found, or pushed, is left out (12-22: the same slip with its other leg won has no result, so only the losses were counted)'); }
   ok(calibrate([]).n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
 
   // ---- 2. made-up seasons ----

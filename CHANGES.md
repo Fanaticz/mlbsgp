@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-22 session (box-score grading: legs not read, or read off the wrong score)
+
+Max, 12-22: "Look for any bugs in correlation or fair value. Stuff I wouldn't be able to see while using app", then "fix
+the grading bugs while the reviews finish". **No price, fair value or stake changes.** This is the scans' history and the
+Model check. Found in 60 days of the scans' history (297,874 slips): 12,565 slip-legs had no result on a slip that was
+graded. If another leg lost, the slip was "lost"; if the others won, it had no result. So those slips could only lose.
+
+- `boxScores.js got`: "Mahomes U245.5 PASS YDS" on a receiver's row is read off the QB (the `U245.5` wording was not;
+  1,313 of 3,448 passing-yards Unders had no result). A player who played and has no receiving or rushing line has 0
+  catches or carries.
+- `boxScores.js legTeam`: "DAL 1H team total Under 55.5", "NE 1H Over 7.5" and "MICH 1H winner" give the team. None of
+  the NBA's first-half team totals (4,504 slip-legs) had been graded.
+- A first half's or quarter's leg is told by its words anywhere in the text. "MICH 1H ML" (college, filed as a plain
+  moneyline) was graded on the final score: all 1,256 beside a game moneyline had the game's own margin. Kalshi's
+  college "1H winner" loses on a tied half (`tieLoses`); the two-way "1H ML" has no result there.
+- `findSide`: a team ESPN spells another way ("IUPUI", "QUOC") is the other team of the slip's own game, where that one is
+  found by its exact code or name. Neither found: still no result.
+- `day`: a scoreboard is kept a minute. Every slip of a day asked ESPN for it again.
+- `calibration.js calibrate`: a slip with a leg that has no result (a push, a tied half, not found) is left out, lost ones
+  too.
+- `scanDb.js reopenPushes`: the slips above from the last 21 days are graded again, once each, 90 seconds after the server
+  starts (`slips.graded_v`, `GRADE_V` 2). `ungraded` reads 21 days back (10 until now). Older ones stay as they are; the
+  Model check leaves out those with a leg not read, but an older first-half moneyline graded on the final score stays.
+
+The Model check's numbers for college first halves, NFL stacks and NBA first-half team totals will move once it has run.
+
+Not done: legs named `h1cov`, `q1cov`, and the NFL's and NHL's `over` are still "not a leg ESPN gives" (n/a, left out).
+
+Checked: `box_stack_check.js` (ten new cases), `calibration_check.js` with a Postgres (one new case), the reopening SQL
+against a throwaway Postgres (the four kinds reopened once, a clean slip and one over 21 days old left alone),
+`paper_check.js` with a Postgres, `bet_books_e2e.js`, `ledger_fill_check.js`, `game_bets_check.js`, `leg_cap_check.js`:
+all pass. Not checked: ESPN's live answers (blocked from the session), so how many of the 12,565 now get a result.
+
 ## 2026-12-21 session (a goal said in words on the Discord slip)
 
 (Max, 12-21, with a Novig Utah at Vancouver slip in Discord, "1+ │ Clayton Keller G" above "1+ │ Vincent Trocheck Assists":
