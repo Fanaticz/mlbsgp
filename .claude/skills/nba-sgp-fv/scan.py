@@ -3581,9 +3581,12 @@ CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog
 # game total with the favourite's first-half spread, both on one side: his first-half spread with the Over, the
 # underdog's with the Under (the same r, both legs turned). Novig's CBB board only (kind "h1x"). Each at its own r in
 # cbb_line_correlations.json, by size of spread where the file has a curve; a game the file has no r for gets none.
-# The other two ways (the favourite's first-half spread with the Under) are not asked: Novig's r there would be
-# the sign turned, so it pays less than fair.
-CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
+# The underdog's first-half spread with the Over too (Max, 12-22, on the wide scan's Over 154.5 + 1H Indiana State
+# +15.5, Indiana State @ Kansas: Novig +485 against a fair +351, our r -0.05 and Novig's price -0.46: "Add this build to
+# cbb"). Its r is the first shape's with the sign turned (cbb_r). It was left out on 12-18 on the guess that Novig's r
+# would be turned as well; the lead shows Novig's price fights the Over with either side, as in CBB_H1O below.
+# The favourite's first-half spread with the Under is still not asked: no lead shows what Novig pays there.
+CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under", "dog_1h_cover+over")
 # The first-half Over with a side (Max, 12-19, on three wide-scan leads: 1H Samford -2.5 + 1H Over 74.5, Wofford @
 # Samford, Novig +355 against a fair +303, our r +0.01 and Novig's price -0.27; Abilene Christian ML + 1H Over 72.5,
 # Novig +327 against +279, 0.00 and -0.29; Stetson +2.5 + 1H Over 72.5 in the same game, +10.2%: "Add these builds to

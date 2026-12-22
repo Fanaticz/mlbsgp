@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-22 session (Novig CBB: the underdog's first-half spread with the Over)
+
+Max, 12-22, with a wide-scan lead (Over 154.5 · 1H Indiana State +15.5, Indiana State @ Kansas: Novig +485, fair +351,
++29.8% EV; our r -0.05, Novig's price implied -0.46): "Add this build to cbb".
+
+The Total with the first half build (12-18, kind `h1x`) asked the favourite's first-half spread with the Over and the
+underdog's with the Under. The underdog's with the Over was left out on a guess: that Novig's r would have its sign
+turned there and pay less than fair. This lead says otherwise: Novig prices the Over as fighting either side's
+first-half spread, as it does the first-half Over with a side (`CBB_H1O`).
+
+- `scan.py CBB_H1X`: a third shape, `dog_1h_cover+over`, on Novig's CBB board only. It is the same kind, `h1x`, so the
+  pages, alerts and builds' stats hold it with the other two. No data file changed: `cbb_r` reads it as
+  `fav_1h_cover+over` with the sign turned, r -0.017 on 19,372 games.
+- `wide.py CBB_H1X`: the wide scan leaves this shape to the app now.
+- The favourite's first-half spread with the Under is still not asked: no lead shows what Novig pays there. The wide
+  scan still asks it.
+
+**The r on a big favourite.** The board uses one r at every spread for this pair, since its curve's z is 2.84 and a curve
+is used from 3.0. By spread it is +0.02 under 6 points, -0.02 at 6 to 12, -0.07 at 12 to 20 and -0.12 past 20 (1,742 games,
+give or take 0.04). So on a game like Indiana State @ Kansas the board shows more EV than the big-spread games support:
+at +485, about +33% at -0.017 against about +24% at -0.12 (worked out with two even legs that give the lead's fair). The
+other two `h1x` shapes have the same r and are off the other way there, shown low. Not changed: a pricing change is Max's call.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (novig:cbb 213 slips -> 219, 6 new, 0 gone, no other board
+moved; `--update` run, the change is meant), `wide_scan_check.py`, `cbb_lines_check.py`, `cfb_h1c_check.py`,
+`novig_void_check.py`, `h1_ml_check.py`, `book_fv_check.py`, `rules_check.py`, `scope_check.py`, `module_attr_check.py`,
+`leg_fair_check.py`, `scanner_main_check.py`, `slip_rank_check.py`, `node scripts/leg_fair_check.js`, `py_compile`: all pass.
+
+**Not checked:** a real Novig CBB pass with the shape on (a few more quotes a game with the spread and total rungs);
+Novig's real prices on these slips across games. One lead is not a pattern.
+
 ## 2026-12-22 session (the re-read of old flags checked on the live ledger: UNT, and dummy prices)
 
 (Max, 12-22: "check the 16 bets and dummy legs again")

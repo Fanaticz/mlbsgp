@@ -387,8 +387,9 @@ CBB_PAIRS = ("fav_cover+over", "dog_cover+under", "fav_tt_under+dog_tt_under", "
 CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
                "dog_cover+fav_1h_cover", "fav_cover+dog_1h_cover", "fav_tt_over+dog_tt_under", "fav_tt_under+dog_tt_over")
 # The app's Total with the first half build (scan.CBB_H1X, 12-18: this scan's Over + 1H Tulane -7.5 lead): the app's
-# now, so left out here too. The check holds this list to scan.py's.
-CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under")
+# now, so left out here too; the underdog's with the Over since 12-22 (this scan's Over + 1H Indiana State +15.5 lead).
+# The check holds this list to scan.py's.
+CBB_H1X = ("fav_1h_cover+over", "dog_1h_cover+under", "dog_1h_cover+over")
 # The app's first-half Over with a side build (scan.CBB_H1O, 12-19: this scan's 1H Samford -2.5 + 1H Over 74.5,
 # Abilene Christian ML + 1H Over 72.5 and Stetson +2.5 + 1H Over 72.5 leads): the app's now, so left out here too.
 CBB_H1O = ("fav_1h_cover+1h_over", "dog_1h_cover+1h_over", "fav_ml+1h_over", "dog_ml+1h_over", "fav_cover+1h_over", "dog_cover+1h_over")
