@@ -16,6 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp"))
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 import novig  # noqa: E402
 import sgp  # noqa: E402
 import wide  # noqa: E402
@@ -137,6 +138,14 @@ ok(tuple(scan.CBB_H1X) == tuple(wide.CBB_H1X) and not any(frozenset(s.split("+")
    "... the app's Total with the first half shapes (scan.CBB_H1X) are left out too, and the list here is scan.py's")
 ok(tuple(scan.CBB_H1O) == tuple(wide.CBB_H1O) and all(frozenset(s.split("+")) in app for s in wide.CBB_H1O),
    "... the app's first-half Over with a side shapes (scan.CBB_H1O) are left out too, and the list here is scan.py's")
+gold = json.load(open(os.path.join(ROOT, "scripts", "fixtures", "builders", "golden.json")))["runs"]
+pairs = lambda k: {frozenset(x["shape"].split("+")) for x in gold[k]["rows"] if x["shape"].count("+") == 1}   # noqa: E731
+measured = {frozenset(k.split("+")) for k in json.load(open(os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")))["shapes"] if k.count("+") == 1}
+sides = {s for ab in wide.CBB_SIDES.values() for s in ab}
+new = {s for s in measured - app if s <= sides}
+ok(app == pairs("novig:cbb"), f"... the pairs left out are the ones the app's Novig CBB board builds, no more and no fewer ({len(app)}; differ: {sorted('+'.join(sorted(x)) for x in app ^ pairs('novig:cbb'))})")
+ok(len(new) == 16 and not any(new & pairs(k) for k in gold if k.endswith(":cbb")), f"... {len(new)} pairs the file measures are on no book's board: {', '.join(sorted('+'.join(sorted(x)) for x in new))}")
+ok({"fav_cover+under", "dog_cover+over"} <= shapes, "... and they are asked: a spread with the total against it")
 ok("fav_cover+over" not in shapes and "fav_tt_over+fav_1h_tt_over" in shapes, "... the app's spread + Over is left out; a team total with its first-half team total is asked")
 x = next(x for x in cc if x["shape"] == "fav_tt_over+fav_1h_tt_under")
 ok(x["r"] < -0.5 and x["j"] < x["legs"][0]["p"] * x["legs"][1]["p"], f"... a way round that turns one side: r turned ({x['r']:+.2f}), the joint below the legs' product")

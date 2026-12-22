@@ -5787,12 +5787,18 @@ function nvGameSlipMatch(row, legs) {
 }
 // A board's price and a Pikkit bet's (its quote before Novig's fee, or after) within 3%.
 const nvNearX = (x, e) => x > 1 && [e && e.rawX, e && e.x].some(v => v > 1 && Math.abs(x / v - 1) <= 0.03);
+// A note whose legs the box scores settled and a Pikkit bet whose result they rule out: Pikkit has it won and a leg of
+// the note's lost, or lost with every leg won and no dummy leg to lose it. They are not one bet where only the game and
+// the price say so (12-22: nine Novig wins of 12-6 to 12-13 sat on slips that lost). Where the legs say so, Pikkit stands.
+const nvBoxNo = (n, e) => !!n && !!e && n.via === 'note' && n.gotSrc !== 'pikkit' && Array.isArray(n.got) && n.got.length > 0 &&
+  ((e.res === 'won' && n.got.some(g => g && g.hit === false && !g.dnp)) ||
+   (e.res === 'lost' && !n.dummy && !e.dummy && n.got.length === (n.legs || []).length && n.got.every(g => g && g.hit === true)));
 // A note (its row) and Pikkit's bet (its legs' own words): the same slip of a game's lines or not, else null.
 function nvGameSame(a, b) {
   for (const [n, e] of [[a, b], [b, a]]) {
     if (!n || !e || !n.row || !Array.isArray(e.legs) || !e.legs.length || !e.legs.every(L => L && L.pick)) continue;
     const r = nvGameSlipSame(n.row, e.legs);
-    if (r === 'price') return nvNearX(n.x, e) || nvNearX(n.row.slip_x, e);
+    if (r === 'price') return !nvBoxNo(n, e) && (nvNearX(n.x, e) || nvNearX(n.row.slip_x, e));
     if (r !== null) return r;
   }
   return null;
@@ -5827,7 +5833,7 @@ function nvSameBet(a, b) {
   const near = (u, v) => u > 1 && v > 1 && Math.abs(u / v - 1) <= 0.03;
   // (a dummy leg of another game is in Pikkit's price and not in the note's: the game and the hours alone, betExport.js)
   const px = !!(a.dummy || b.dummy) || near(a.x, b.x) || near(a.x, b.rawX) || near(a.rawX, b.x);
-  if (!px) return false;
+  if (!px || nvBoxNo(a, b) || nvBoxNo(b, a)) return false;
   if (a.starts > 0 && b.starts > 0) return Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 6 * 3600 * 1000;
   return dt <= 30 * 60 * 1000;
 }
@@ -7465,10 +7471,7 @@ async function nvPikkitSync() {
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
-  const gone = [];
-  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && (NV_PK_SYNC.has(b.book) || b.flag) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
-  if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
-  out.matched = gone.length;
+  out.matched = nvPikkitNotes();
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   out.unbet = nvPikkitUnbet(read.bets, rows, recent, cut, now);
@@ -7478,7 +7481,61 @@ async function nvPikkitSync() {
   delete out.kalshi; delete out.kalshiIn;
   nvLb().pikkit.synced = now; nvLb().pikkit.cut = cut; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
+  if (!cut) NV_PK_ALS.run('bg', () => nvPikkitRejoin(sid, recent.length)).catch(e => console.log('[pikkit] old "I bet" notes not read again' + nvPkWho() + ': ' + e.message));
   return out;
+}
+function nvPikkitNotes() {
+  const gone = [];
+  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && (NV_PK_SYNC.has(b.book) || b.flag) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
+  return gone.length;
+}
+// The "I bet" notes joined to a Pikkit bet since 12-5, read once more (Max, 12-22, on nine Novig wins kept on slips that
+// lost: "Update"). They were joined by game and price before the rule was tightened on 12-15, and a sync reads a week
+// back, so they were never looked at again. Once a session, after a sync, at the read-ahead's turn: only the bets a note
+// holds are given to nvLedgerImport, which lets go of one that is not the note's own (nvSameBet) and keeps the bet under
+// its own legs. No other bet is touched, so one let go before does not come back. A note left with no bet (note.off) is
+// matched to one the ledger has, and with none anywhere on Pikkit goes as nvPikkitUnbet's do. Cut short, it starts over.
+const NV_PK_RE_FROM = Date.UTC(2026, 11, 5);
+async function nvPikkitRejoin(sid, from) {
+  const lb = nvLb(), pk = lb.pikkit;
+  if (!pk || pk.rejoined || lb.pkRe) return;
+  const held = () => new Set(Object.values(lb.ledger).filter(b => b && b.via === 'note' && b.xid && b.noted && b.at >= NV_PK_RE_FROM && b.at < Date.now() - NV_PIKKIT_WEEK + 86400000).map(b => b.xid));
+  const want = held().size;
+  if (!want) { pk.rejoined = Date.now(); nvPikkitSave(); return; }
+  lb.pkRe = true;
+  try {
+    const all = [];
+    let off = Math.max(0, from - NV_PIKKIT_PAGE), n = 0;
+    for (;;) {
+      const rows = await nvPikkitPages(sid, null, 0, 1, off);
+      if (lb.pikkit !== pk) return;   // (another session since)
+      const read = BET_EXPORT.readPikkit(rows, { books: pk.books, leagues: pk.leagues }).bets, mine = held(), bets = read.filter(b => mine.has(b.xid));
+      all.push(...read);
+      if (bets.length) {
+        const was = Object.values(lb.ledger).filter(b => bets.some(e => e.xid === b.xid) && b.via === 'note'), o = nvLedgerImport('', 0, { bets, bad: [] });
+        n += bets.length;
+        if (o.unjoined) for (const b of was) if (!bets.some(e => e.xid === b.xid)) b.off = 1;
+      }
+      const last = rows.length ? parseInt(String(rows[rows.length - 1]._id).slice(0, 8), 16) * 1000 : 0;
+      if (rows.next === null || !(last > NV_PK_RE_FROM)) break;
+      off = rows.next;
+    }
+    nvPikkitNotes();
+    const un = pk.unbet || (pk.unbet = {}), ids = [];
+    let let_ = 0;
+    for (const b of Object.values(lb.ledger).filter(b => b && b.off)) {
+      let_++; delete b.off;
+      if (b.xid || b.graded === 'hand' || all.some(e => nvSameBet(b, e))) continue;
+      un[b.id] = Date.now(); ids.push(b.id); delete lb.ledger[b.id];
+      console.log('[pikkit] "I bet" note with no bet of its own on Pikkit, let go' + nvPkWho() + ': ' + b.book + ' ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
+    }
+    if (ids.length) nvDbDrop(ids);
+    lb.review.at = 0; nvLedgerSave();
+    pk.rejoined = Date.now();
+    nvPikkitSave();
+    console.log('[pikkit] old "I bet" notes read again' + nvPkWho() + ': ' + n + ' of ' + want + ', ' + let_ + ' let go of a bet not theirs, ' + ids.length + ' of those with none of their own');
+  } finally { lb.pkRe = false; }
 }
 // "I bet" notes Pikkit never had (Max, 12-5: "if I click I bet and after 24 hours it can't find a match, you can
 // delete it. I prob didn't bet it"): a Novig or ProphetX note made over 24 hours ago, matched to no bet of Pikkit's

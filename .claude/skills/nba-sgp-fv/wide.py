@@ -373,6 +373,15 @@ CBB_SIDES = {"cover": ("fav_cover", "dog_cover"), "tot": ("over", "under"), "ml"
 # Novig's own r for two groups' bases, where a probe measured it (filled from a run's --json "novig_r"); a pair not
 # here is guessed at our r, so its asks are ordered by nothing and come after the ones that are.
 NOVIG_R_CBB = {}
+# The pairs the app's Novig CBB board asks (scan.cfb_candidates): its own, then its later builds below. Until 12-22 every
+# pair cbb_line_correlations.json measures was left out as the app's, and 16 of those no board asks (a moneyline with the
+# total, a total with the other half's team total, a spread with a team total against it): asked here now (Max, 12-22: "And
+# add"). The check holds these lists, together, to the pairs that board builds (scripts/fixtures/builders/golden.json).
+CBB_PAIRS = ("fav_cover+over", "dog_cover+under", "fav_tt_under+dog_tt_under", "fav_tt_under+under", "dog_cover+dog_tt_under",
+             "fav_1h_cover+fav_cover", "fav_1h_ml+fav_ml", "dog_1h_ml+dog_ml", "fav_tt_over+dog_tt_over", "fav_tt_over+over",
+             "dog_tt_under+under", "dog_tt_over+over", "fav_cover+fav_tt_over", "dog_ml+dog_tt_over", "dog_1h_cover+dog_cover",
+             "1h_under+under", "1h_over+over",
+             "fav_1h_cover+fav_tt_over", "dog_1h_cover+dog_tt_over", "fav_1h_cover+dog_tt_under", "dog_1h_cover+fav_tt_under")   # (these four: scan.CFB_H1C)
 # The app's Against the grain build (scan.CBB_AGAINST, 12-17: the board's pairs with one leg turned, once this scan's
 # leads): the app's now, so left out here. The check holds this list to scan.py's.
 CBB_AGAINST = ("dog_cover+fav_tt_over", "fav_cover+fav_tt_under", "fav_cover+dog_tt_over",
@@ -434,8 +443,7 @@ def cbb_rs(path=None):
 
 def cbb_app_shapes():
     """The pairs the app's CBB board asks: { frozenset of two sides' names }."""
-    cor = json.load(open(os.path.join(DATA, "cbb_line_correlations.json")))
-    return {frozenset(k.split("+")) for k in list(cor.get("shapes") or {}) + list(CBB_AGAINST) + list(CBB_H1X) + list(CBB_H1O) if len(set(k.split("+"))) == 2}
+    return {frozenset(k.split("+")) for k in CBB_PAIRS + CBB_AGAINST + CBB_H1X + CBB_H1O}
 
 
 def cbb_two_way(m, fairs, a):

@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-22 session (old "I bet" notes on the wrong Pikkit bet; 16 college pairs for the wide scan)
+
+(Max, 12-22, on nine Novig wins kept on slips that lost, and on the college pairs no build and no scan asked: "Update. And add")
+
+- **Notes on the wrong bet** (`server.js`). An "I bet" note takes the Pikkit bet it was: by its legs, else by the game, the time
+  and a price within 3%. The second way put other slips of the same game on nine notes from 12-6 to 12-13 (won, with a leg the
+  box score has lost), and on WCU @ FUR on 12-19 (lost, both legs won). The dollars are right in total; the slip is wrong.
+  - `nvBoxNo`: where the legs can't be compared, a bet won is not a note's with a lost leg, and a bet lost is not a note's with
+    every leg won and no dummy leg. In `nvSameBet` and `nvGameSame`'s price match. Where the legs do match, Pikkit's result stands.
+  - `nvPikkitRejoin`: a sync reads a week back, so the notes joined before the rule was tightened on 12-15 were never looked at
+    again. Once, after the next whole sync (My bets' refresh), at the read-ahead's turn, the bets those notes hold are read again
+    from 12-5 on. A bet that is not the note's own is let go and kept under its own legs, with its result and dollars; the note takes
+    its own bet if the ledger has it, and goes if Pikkit has none (as `nvPikkitUnbet`: 24 hours, no match). The log says which.
+    Cut short, it starts over at the next sync. No other bet is touched.
+  - `nvPikkitNotes`: the sync's matching of notes to kept bets, now called from both.
+- **The wide scan's college pairs** (`wide.py cbb_app_shapes`, `CBB_PAIRS`). It left out every pair `cbb_line_correlations.json`
+  measures as the app's. 16 of them are on no book's board, so nothing asked them: a moneyline with the total (4), a moneyline with a
+  team total (3), a spread with the total or a team total the other way (5), a first-half total with a team total (4). The list is now
+  what the app's Novig CBB board builds (36 pairs). 6 more on a first-half moneyline stay out: this scan does not read that line.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (new part 11: three old notes, two let go, one kept, the profit the same in all, a bet
+let go before not brought back, once only), `bet_books_e2e.js`, `game_bets_check.js`, `ledger_fill_check.js`, `soccer_bets_check.js`,
+`notes_sync_check.js`, `open_bets_live_check.js`, `swap_bets_check.js`, `calibration_check.js`; `python3 scripts/wide_scan_check.py` (the
+list held to the pairs the board builds, the 16 on no book's board), `builders_snapshot_check.py`, `scope_check.py`, `module_attr_check.py`.
+**Not checked.** Pikkit itself: which slip each bet really was is known only once the sync has run. A copy of the live ledger has 16
+such notes: the nine wins, WCU @ FUR and six more losses; each stays where its legs match Pikkit's. The 16 pairs have not been asked on Novig.
+
 ## 2026-12-22 session (a fresh look: fair values that drifted, stats that counted wrong, dead code out)
 
 Max, 12-22: "Can you check for anymore with a fresh view? Something k wouldn't be able to notice whille using it. FV,
