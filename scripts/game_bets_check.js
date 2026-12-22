@@ -28,7 +28,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 const body = cut('const NV_SOCCER_KINDS', 'const NV_EXPORT_SAME_MS') + cut('const NV_SAME_LG', '// Of the bets a note may be') + cut('function nvExportRow(b)', '// ---- Every scan');
 const BOARDS = new Map();   // the boards, as NV_BOARDS: 'cfb:…' -> { rows }
 const F = new Function('NV_PY_LEAGUE', 'NV_STAT1', 'nvLastName', 'nvBetSig', 'NV_PK_SYNC', 'NV_EXPORT_SAME_MS', 'require', 'NV_BOARDS', 'nvBookOf', 'nvLegSide', 'nvLegText',
-  body + '\nreturn { nvGameSlipSame, nvGameLegOrder, nvSameBet, nvExportRow };')(
+  body + '\nreturn { nvGameSlipSame, nvGameLegOrder, nvSameBet, nvExportRow, nvForcedTotal };')(
   l => l, { points: 'pts', rebounds: 'reb' }, n => String(n || '').toLowerCase().split(/[^a-z]+/).filter(Boolean).pop() || '',
   b => (b && b.player && Array.isArray(b.legs) && b.legs.length && b.legs.every(L => L.stat && Number.isFinite(L.line)) ? b.player + ':' + b.legs.map(L => L.stat + L.line).sort().join(',') : ''),
   new Set(['novig', 'prophetx']), 3 * 3600 * 1000, p => require(path.join(ROOT, p)), BOARDS,
@@ -162,6 +162,13 @@ const pkOld = (names, x, n) => Object.assign({ via: 'export' }, read([prow(names
 ok(SB(old, pkOld(['UNT -9.5 · 1st Half Spread', 'UNT -12.5 · Spread'], 3.9584, 21)) === true, '10. an old flag with no row: its own legs, 6% off in price, still its bet');
 ok(SB(old, pkOld(['UNT -9.5 · 1st Half Spread', 'UNT -13.5 · Spread'], 3.73, 22)) === false, '... another line at the same price is not');
 ok(SB(old, pkOld(['BUFF -9.5 · 1st Half Spread', 'BUFF -12.5 · Spread'], 3.95, 23)) === false, '... nor the other team\'s at another price');
+
+// ---- 11. both teams' totals Over with a lower game Over: the board's slip at their sum (12-22, ASU @ WASH o50.5) ----
+const tt3 = (a, b, g) => [{ pick: 'Over ' + g + ' · Total' }, { pick: 'Over ' + a + ' · Team Total - ASU' }, { pick: 'Over ' + b + ' · Team Total - WASH' }];
+const f11 = F.nvForcedTotal(tt3(20.5, 30.5, 50.5));
+ok(!!f11 && f11[0].pick === 'Over 51.5 · Total' && f11[1].pick.includes('20.5'), '11. o20.5 and o30.5 with o50.5: priced as o51.5');
+ok(F.nvForcedTotal(tt3(20.5, 30.5, 51.5)) === null && F.nvForcedTotal(tt3(20.5, 30.5, 52.5)) === null, '... o51.5 is itself, and o52.5 is not in with them');
+ok(F.nvForcedTotal([{ pick: 'Over 50.5 · Total' }, { pick: 'Under 20.5 · Team Total - ASU' }, { pick: 'Over 30.5 · Team Total - WASH' }]) === null, '... nor with a team total Under');
 
 console.log(fails ? fails + ' GAME BETS CHECK(S) FAILED' : 'GAME BETS CHECKS PASS');
 process.exit(fails ? 1 : 0);

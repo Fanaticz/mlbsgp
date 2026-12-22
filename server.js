@@ -5036,10 +5036,10 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const row = !fresh && !it.begun && row0 && !it.no ? nvLegFresh(it.board, row0) : row0;
     const legMoved = row !== row0 && row && row.legfair && row.legfair.moved && row.legfair.moved.length ? row.legfair.moved.length : 0;
     // (a started bet's close: only with the slip's row, whose legs it is read by)
-    const close = it.begun && row && !it.no ? it.close : null;
+    const close = it.begun && (row || it.file) && !it.no ? it.close : null;
     // today's fair value, the close of a bet whose game has started, or the row's as it was last priced
     // (a note saved without its legs: the fair value it was bet at)
-    const p1 = fresh ? gj : close ? close.p : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
+    const p1 = fresh ? gj : close ? close.p : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note || it.file ? it.p0 : null;   // (a bet off Pikkit with no row: what it was worth when bet, 12-22)
     // (a combo with legs from other games: the slip's fair times each of theirs, priced on its own: nvXtraFair)
     const xp = it.extra ? (it.extra.every(e => e.p > 0 && e.p < 1) ? it.extra.reduce((t, e) => t * e.p, 1) : null) : 1;
     const p = p1 != null && xp != null ? p1 * xp : it.extra ? null : p1;
@@ -5049,9 +5049,9 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const parts = row && Array.isArray(row.legs) ? String(it.label || row.label || '').split(' · ') : [];
     const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
     const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && gl[i] ? gl[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && gl[i] && gl[i].read), live: !!(fresh && gl[i] && gl[i].live) || undefined }))
-      : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
+      : (it.legs0 || []).map((t, i) => ({ text: t, p: it.file && p1 != null && (it.legsPk || [])[i] && it.legsPk[i].p > 0 ? it.legsPk[i].p : null, read: false }));
     if (it.extra && row) for (const e of it.extra) legs.push({ text: e.text, p: e.p > 0 ? e.p : null, p0: null, read: e.src === 'kalshi' || undefined, other: true });
-    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? (it.pk ? 'synced from Pikkit' : 'from the tracker\'s ' + (it.pic ? 'picture' : 'export')) + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : (it.book === 'kalshi' || it.book === 'polymarket') && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
+    const why = it.no ? 'on the No side of the combo: not priced here' : !row && it.file && p1 != null ? (close ? 'the game has started: held at its closing fair value' : 'shown at the fair value it was bet at' + (it.begun ? ': the game has started' : ': no slip on the boards has these legs now')) : !row ? (it.file ? (it.pk ? 'synced from Pikkit' : 'from the tracker\'s ' + (it.pic ? 'picture' : 'export')) + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : (it.book === 'kalshi' || it.book === 'polymarket') && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
@@ -5983,6 +5983,20 @@ function nvLedgerNoteOfExport(note) {
 // The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
 // bet's own book, for a game that starts after the bet was made and inside three days of it.
 function nvExportRow(b) {
+  const hit = nvExportRowOf(b), F = !hit && b && Array.isArray(b.legs) ? nvForcedTotal(b.legs) : null;
+  return hit || (F ? nvExportRowOf(Object.assign({}, b, { legs: F })) : null);
+}
+// Both teams' totals Over with the game Over at any line under what they add to: the game Over is always in with them, so
+// it is the board's slip at the highest such line (Max, 12-22: ASU TT o20.5 · WASH TT o30.5 · o50.5 with no fair value,
+// the same with o51.5 beside it at +330: 21 and 31 is 52). The legs with the total at that line, or null. Only to price it.
+function nvForcedTotal(legs) {
+  if (!Array.isArray(legs) || legs.length !== 3) return null;
+  const P = legs.map(nvPkGameLeg), tt = P.filter(p => p && p.k === 'tt' && !p.no), i = P.findIndex(p => p && p.k === 'tot' && !p.no);
+  if (i < 0 || tt.length !== 2 || tt[0].code === tt[1].code) return null;
+  const top = Math.floor(tt[0].ln) + Math.floor(tt[1].ln) + 1.5;
+  return P[i].ln < top ? legs.map((L, n) => (n === i ? Object.assign({}, L, { line: top, pick: 'Over ' + top + ' · Total', text: 'Over ' + top + ' · Total' }) : L)) : null;
+}
+function nvExportRowOf(b) {
   if (b && b.lg === 'soccer') return nvExportRowBy(b, nvSoccerBoard, row => nvSoccerSame(b, row) === true);
   if (b && b.lg === 'nhl' && String(b.player || '').includes(' + ')) {
     const ps = nvPairSig(b);
@@ -6075,7 +6089,7 @@ setInterval(() => {
 // A bet of the file that has no slip yet takes its board's row, where a board has one (at the import, and again
 // while it is open: the board may not have had the slip when the file was read).
 function nvExportAttach(b) {
-  if (!b || b.via !== 'export' || b.res || b.row || (b.starts && !b.pic) || b.at < Date.now() - 4 * 86400000) return false;
+  if (!b || b.via !== 'export' || b.res || b.row || (b.starts && b.starts <= Date.now() && !b.pic) || b.at < Date.now() - 4 * 86400000) return false;
   // the board's row now; else the slip as a scan last priced it. Its fair value when bet: the scans' reading (nvFairOf).
   const fair = nvFairOf(b);
   const hit = nvExportRow(b) || (fair && fair.e.row ? { league: fair.e.league, row: fair.e.row } : null);
@@ -6084,27 +6098,70 @@ function nvExportAttach(b) {
   if (!slip.row) return false;
   if (fair && fair.obs && !(b.p0 > 0)) { b.p0 = fair.obs.p; b.p0at = fair.obs.at; }
   b.row = slip.row; b.board = hit.league; delete b.boardGuess; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
-  b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
+  b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : b.starts || null; b.r = slip.r; b.rough = slip.rough;
   { const g = nvBetCtx(hit.row).game; if (g) b.game = g; }   // (the game only: the rest of the row is today's, not the bet's)
   // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
   return true;
 }
 // A bet of the file that no board has a row of (Max, 12-2, of a picture's Simons 16+ points with 4+ threes:
 // "Current EV isn't being shown"; the boards ask a player's main lines and a band of higher ones, and he bet
-// another). Its row is built off Novig's own book (scan.py --price: the legs' fair values there, the pair's r
+// another; 12-22, two teammates' props, or a prop with a game line, that no build makes). Its row is built off Novig's own book (scan.py --price: the legs' fair values there, the pair's r
 // from the data, nothing quoted), and kept on the bet as a board's row is: priced again from then on as any
 // other, and built again every two minutes the page is read (a leg modelled from his main line is not one a
-// review reads again). Asked once every two minutes a bet at most, before its game starts. NBA, two of one
-// player's lines. Its fair value when bet stays unknown: nothing read it then.
+// review reads again). Asked once every two minutes a bet at most, before its game starts. NBA, two legs.
+// Asked as soon as the bet is read off Pikkit too, not only when My bets is open (Max, 12-22: "These should priced when app
+// first sees [it]"), and what it reads then is the fair value when bet where none is kept (a guess, marked so, past 15
+// minutes after the bet). A bet first seen after its game began: two teammates' props at the fair values kept for their
+// legs near the time of the bet (scanDb.depthAt); a game line's is not kept by its words, so that one stays unpriced.
 let NV_XPRICE_BUSY = null;
-function nvExportPrice() {
+function nvPriceAsk(b) {
+  if (!b || b.lg !== 'nba' || !Array.isArray(b.legs) || b.legs.length !== 2) return null;
+  if (nvBetSig(b) && !String(b.player).includes(' + ')) return { player: b.player, legs: b.legs.map(L => ({ stat: NV_STAT1[L.stat] || L.stat, line: L.line, side: L.side === 'under' ? 'under' : 'over' })) };
+  const legs = b.legs.map(L => {
+    const P = L && nvPkGameLeg(L);
+    if (P) return P.ln == null ? null : { k: P.k, code: P.code, line: P.ln, side: P.no ? 'under' : 'over' };
+    return L && L.who && Number.isFinite(L.line) && L.stat ? { player: L.who, stat: NV_STAT1[L.stat] || L.stat, line: L.line, side: L.side === 'under' ? 'under' : 'over' } : null;
+  });
+  if (legs.includes(null) || !legs.some(L => L.player)) return null;
+  const codes = (b.legs.find(L => Array.isArray(L.codes) && L.codes.length === 2) || {}).codes || String(b.game || '').split(' @ ');
+  return { legs, codes };
+}
+// The bets of two props first seen once their game began, or with no start: their legs as kept when bet (above).
+async function nvExportLate() {
+  if (!SCAN_DB.on || !SCAN_DB.depthAt) return 0;
+  const now = Date.now(), want = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.row && !(b.p0 > 0) && b.stake > 0 && b.book !== 'kalshi' && b.at > now - 4 * 86400000 &&
+    !(b.starts > now) && !(b.lateTry > now - 10 * 60000) && (b.lateTries || 0) < 3).map(b => [b, nvPriceAsk(b)]).filter(([, a]) => a && a.legs.every(L => L.player)).slice(0, 40);
+  const got = [];
+  for (const [b, a] of want) {
+    b.lateTry = now; b.lateTries = (b.lateTries || 0) + 1;
+    const keys = a.legs.map(L => LEG_FAIR.legKey('nba', { stat: L.stat, line: L.line }, { player: L.player }, 0)), K = await SCAN_DB.depthAt(keys, b.at), R = keys.map(k => K[k]);
+    if (!R.every(Boolean) || Math.abs(R[0].starts - R[1].starts) > 3600000 || R[0].starts > now) continue;
+    a.legs.forEach((L, i) => { L.p = L.side === 'under' ? 1 - R[i].p : R[i].p; });
+    got.push([b, a, R]);
+  }
+  if (!got.length) return 0;
+  const rows = await new Promise(done => nvPyAsk([NV_SCAN_PY, '--price', '--league', 'nba'], { ms: 60 * 1000, stderr: 'ignore', input: got.map(g => g[1]) }, A => done(Array.isArray(A.r) ? A.r : [])));
+  let n = 0;
+  got.forEach(([b, a, R], i) => {
+    const row = rows[i];
+    if (!row || !(row.j > 0 && row.j < 1) || b.p0 > 0) return;
+    b.p0 = row.j; b.p0at = Math.min(...R.map(r => r.at)); b.p0src = 'seen'; b.r = row.r; if (!b.starts) b.starts = R[0].starts;
+    b.legs.forEach((L, k) => { L.p = a.legs[k].p; L.psrc = 'seen'; });
+    n++;
+  });
+  if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bet(s) first seen after the start priced at their legs when bet'); }
+  return n;
+}
+// Every bet just read, or still with no fair value: priced now (the import, and every 4 minutes).
+function nvExportPriceSoon() { nvExportPrice(true).then(() => nvExportLate()).catch(e => console.log('[ledger] new bets not priced: ' + e.message)); }
+function nvExportPrice(fresh) {   // fresh: only the bets with no row yet, five times at most
   if (NV_XPRICE_BUSY) return NV_XPRICE_BUSY;
   const now = Date.now();
-  const want = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.res && (!b.row || b.built) && b.book !== 'kalshi' && b.lg === 'nba' && b.stake > 0 && nvBetSig(b) && !String(b.player).includes(' + ') &&
-    Array.isArray(b.legs) && b.legs.length === 2 && !(b.starts > 0 && b.starts <= now) && b.at > now - 4 * 86400000 && !(b.triedAt > now - 120000) && (b.built || !nvExportRow(b))).slice(0, 40);
+  const want = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.res && (!b.row || (b.built && !fresh)) && b.book !== 'kalshi' && b.stake > 0 && nvPriceAsk(b) && !(fresh && (b.tried || 0) >= 5) &&
+    !(b.starts > 0 && b.starts <= now) && b.at > now - 4 * 86400000 && !(b.triedAt > now - 120000) && (b.built || !nvExportRow(b))).slice(0, 40);
   if (!want.length) return Promise.resolve(0);
-  want.forEach(b => { b.triedAt = now; });
-  const ask = want.map(b => ({ player: b.player, legs: b.legs.map(L => ({ stat: NV_STAT1[L.stat] || L.stat, line: L.line, side: L.side === 'under' ? 'under' : 'over' })) }));
+  want.forEach(b => { b.triedAt = now; b.tried = (b.tried || 0) + 1; });
+  const ask = want.map(nvPriceAsk);
   NV_XPRICE_BUSY = new Promise(done => {
     const end = list => {
       NV_XPRICE_BUSY = null;
@@ -6121,6 +6178,11 @@ function nvExportPrice() {
         b.row = slip.row; b.board = 'nba'; delete b.boardGuess; b.key = String(row.key || ''); b.team = String(row.team || '');
         if (Number(row.starts) > 0) b.starts = Number(row.starts);
         b.r = slip.r; b.rough = slip.rough; b.built = true;
+        if (!(b.p0 > 0)) {   // (what it was worth when the app first saw it)
+          b.p0 = row.j; b.p0at = Date.now(); b.p0src = 'seen'; if (Date.now() - b.at > 15 * 60000) b.p0guess = true;
+          const ord = ask[i].player ? nvLegOrder(b.legs, row.legs) : b.legs.map((_, k) => k);
+          if (ord) b.legs.forEach((L, k) => { if (!(L.p > 0)) { L.p = row.legs[ord[k]].p; L.psrc = 'seen'; } });
+        }
         nvFairNote('nba', row);
         n++;
       });
@@ -6216,6 +6278,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
   if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards || out.unjoined) nvLedgerSave();
   nvLb().review.at = 0;   // the Open bets page prices the new list, not the last minute's
+  if (pre) setImmediate(nvExportPriceSoon);
   console.log('[ledger] ' + (pre ? 'Pikkit' : 'export file') + ' read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date' + (out.why ? ' (' + Object.entries(out.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ', ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read' + (out.unjoined ? ', ' + out.unjoined + ' let go of a note not theirs' : ''));
   return out;
@@ -6731,6 +6794,10 @@ const nvNamesOf = o => new Set([...String(o.player || '').split(' + '), ...(Arra
 // The day's slips that are a bet's: by its legs and players, or a game's lines by the slip's row. sure false: matched
 // with the teams left out (nvGameSlipSame 'price'), the caller's to take only at the bet's price.
 function nvSlipsOfBet(b, slips, days) {
+  const m = nvSlipsOfBetAt(b, slips, days), F = m.hits.length ? null : nvForcedTotal(b.legs);
+  return F ? nvSlipsOfBetAt(Object.assign({}, b, { legs: F }), slips, days) : m;
+}
+function nvSlipsOfBetAt(b, slips, days) {
   const mine = nvNamesOf(b), on = s => days.includes(s.day) && s.lg === b.lg;
   // (an NFL slip: by its game lines' teams too, which the legs' match leaves out: KC moneyline is not LAR's)
   const nfl = b.lg === 'nfl' ? nvNflSig(b) : '';
@@ -6836,7 +6903,7 @@ async function nvLedgerFill() {
         .filter(o => !byPrice.has(o.slip) || nvNearX(o.x, b));
       const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
       // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip)
-      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip) || (Array.isArray(o.legs) ? o.legs : null), sr = slipRow.get(o.slip); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && nvGameLegOrder(sr, b.legs)) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
+      const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip) || (Array.isArray(o.legs) ? o.legs : null), sr = slipRow.get(o.slip); const ord = sl ? (sr && b.legs.every(L => L && L.pick) && (nvGameLegOrder(sr, b.legs) || nvGameLegOrder(sr, nvForcedTotal(b.legs)))) || nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
       const done = isDone(b);
       const pre = done && mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
       if (pre) {
@@ -6881,6 +6948,7 @@ if (NV_LEDGER_FILE) {
     let n = 0;
     for (const b of Object.values(nvLb().ledger)) if (nvExportAttach(b)) n++;
     if (n) nvLedgerSave();
+    nvExportPriceSoon();
     nvLedgerClose().catch(() => {});
     nvLedgerFill().catch(() => {});   // (an open bet's fair value when bet, from the scans' readings)
   }), 4 * 60 * 1000).unref();

@@ -213,6 +213,18 @@ async function depthStudyRows(days) {
     return { days, cols: ['key', 'starts', 'hours', 'fair', 'f0', 'f250', 'f500', 'f1000', 'near'], close: out(a), early: out(b) };
   } catch (e) { say('depth study not read', e); return null; }
 }
+// Each prop's kept fair value nearest before a time (12-22: a bet the app first sees after its game began, priced at its legs
+// as they were when bet: server.js nvExportPrice). keys with no day. { key: { p (the Over's), starts (ms), at (ms) } }.
+async function depthAt(keys, at) {
+  if (!keys.length || !(await init())) return {};
+  try {
+    const r = await pool.query(`SELECT DISTINCT ON (key) key, fair, extract(epoch FROM starts) * 1000 AS s, extract(epoch FROM at) * 1000 AS t FROM depth_study
+      WHERE key = ANY($1) AND at <= to_timestamp($2 / 1000.0) + interval '5 minutes' AND at > to_timestamp($2 / 1000.0) - interval '6 hours'
+        AND starts > to_timestamp($2 / 1000.0) - interval '10 minutes' AND starts < to_timestamp($2 / 1000.0) + interval '24 hours' AND fair > 0 AND fair < 1
+      ORDER BY key, at DESC`, [keys, at]);
+    return Object.fromEntries(r.rows.map(o => [o.key, { p: Number(o.fair), starts: Number(o.s), at: Number(o.t) }]));
+  } catch (e) { say('kept fair values not read', e); return {}; }
+}
 async function depthStudyPrune() {
   if (!on || !(DEPTH_STUDY_DAYS > 0) || !(await init())) return 0;
   try {
@@ -670,4 +682,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthAt, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

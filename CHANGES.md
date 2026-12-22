@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-22 session (a bet priced when the app first sees it; My bets' cards redrawn)
+
+(Max, 12-22, six bets under "Can't price": "These should priced when app first sees kt"; then, of the cards: "Can we redesign this? Hard to see what I bet it")
+
+- **Priced as it comes in.** A bet no board has a slip of was priced for one NBA player's two stats alone, and only when My bets was opened. Now every
+  Pikkit read prices its new bets at once (`server.js nvExportPriceSoon`, `nvPriceAsk`; again every 4 minutes, five tries), and it takes two teammates' props
+  and a prop with a game line too (`scan.price_mixed`; `scan.nba_line_games` is the NBA Team board's own game reading, moved out, nothing in it changed).
+  The legs are off the books as the boards read them. The r: teammates, the wide scan's rule (the pair's own this season held toward the league's); a prop
+  with a line, the NBA Team board's (`nba_prop_r`). What it reads first is kept as the fair value when bet, marked a guess past 15 minutes after the bet.
+- **Seen after the start.** Two teammates' props (Braun + Strawther, DeRozan + Strawther) take the fair values the depth study kept for their legs near the
+  time of the bet (`scanDb.depthAt`, `nvExportLate`). A bet with a game line is not: the record has no words for a line. Nesmith + IND +8.5 and
+  Wagler + LAC +11.5 stay unpriced.
+- **ASU TT o20.5 · WASH TT o30.5 · o50.5** is the o51.5 slip: 21 and 31 is 52 (`nvForcedTotal`). Priced as that one.
+- **A bet given its start by a scan never took its board's row** (`nvExportAttach` stopped at any bet with a start), and one with a fair value and no row
+  read "Can't price" (Murray + LAC +10.5, 0.2732 at its close). Both fixed (`nvOpenBets`).
+- **My bets' card** (`public/open_bets.html card`, `.tri`): Bet at, Fair, EV side by side on each card, what each was when bet and the dollars under them; the legs in
+  the page's own text colour. The opened card has CLV and the EV when bet.
+- Not covered: two opponents' props, a prop with a moneyline, other sports' slips no board makes. They say why.
+
+**Checked.** `python3 scripts/bet_price_check.py` (new), `builders_snapshot_check.py`, `scanner_main_check.py`, `nba_role_check.py`, `low_line_check.py`, `wide_scan_check.py`, `module_attr_check.py`,
+`scope_check.py`; `node scripts/game_bets_check.js` (new part 11), `pikkit_sync_check.js`, `bet_books_e2e.js`, `ledger_fill_check.js`, `soccer_bets_check.js`, `open_bets_live_check.js`,
+`open_bets_first_draw_check.js`, `novig_bet_slip_check.js`, `notes_sync_check.js`, `flag_carry_check.js`, `swap_bets_check.js`, `kalshi_wife_check.js`, `depth_study_check.js`. One slip of tomorrow's (George 15+ points · TOR -1.5) priced
+off the live books. The card drawn at a phone's width.
+**Not checked.** A new Pikkit bet priced on its read, on the live server.
+
 ## 2026-12-22 session (the re-read of old flags checked on the live ledger: UNT, and dummy prices)
 
 (Max, 12-22: "check the 16 bets and dummy legs again")
