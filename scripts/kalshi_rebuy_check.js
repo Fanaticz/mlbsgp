@@ -8,6 +8,10 @@
 //   - a combo held on both Yes and No (a hedge): kept outside the tool, the account's dollars in and out;
 //   - a combo of the history alone: dated when it was bought (its first buy), not when it settled;
 //   - a combo the ledger has at the account's own dollars: nothing more kept;
+//   - two bets on one combo kept as voids at $0 before Kalshi's result was in (12-23: $499.93 of Max's, really lost): each
+//     given Kalshi's result now; two on a combo that paid 40c a contract (a leg voided): each its part of it;
+//   - a combo settled with no result yet: waited on; one whose legs can't be read: the one kept stays;
+//   - Bet history's totals count a void that made or lost dollars, and not a plain refund;
 //   - the Wife account's settlements (Max, 12-17: "Can you add wife's P&L to app? All in one view"): each kept outside
 //     the tool as hers (acct 'wife'), her dollars, and the page told her name.
 // Expected final line: "KALSHI REBUY CHECKS PASS"
@@ -29,12 +33,21 @@ const SETTLE = [
   // sold before its game (nvKalshiSold closed it at what it sold for), the other side bought to get out of it: left as sold (12-22)
   { ticker: 'KXMVE-SOLD', title: 'sold', result: 'no', yes: 25, no: 25, cost: 24, fees: 0, revenue: 0, at: s(now - 2 * H), legs: legs('MMMNNN'), buys: [[s(now - 9 * H), 'yes', 25], [s(now - 5 * H), 'no', 25]] },
   { ticker: 'KXMVE-ONCE', title: 'once', result: 'yes', yes: 20, no: 0, cost: 10, fees: 0, revenue: 20, at: s(now - 2 * H), legs: legs('GGGHHH'), buys: [[s(now - 7 * H), 'yes', 20]] },
+  { ticker: 'KXMVE-LATE', title: 'late', result: 'no', yes: 60, no: 0, cost: 30, fees: 0, revenue: 0, value: 0, at: s(now - 2 * H), legs: legs('OOOPPP') },
+  { ticker: 'KXMVE-PART', title: 'part', result: 'scalar', yes: 60, no: 0, cost: 30, fees: 0, revenue: 24, value: 0.4, at: s(now - 2 * H), legs: legs('QQQRRR') },
+  { ticker: 'KXMVE-WAIT', title: 'wait', result: '', yes: 10, no: 0, cost: 5, fees: 0, revenue: 0, at: s(now - 1 * H), legs: legs('SSSTTT') },
+  { ticker: 'KXMVE-OLD', title: 'old', result: 'yes', yes: 10, no: 0, cost: 5, fees: 0, revenue: 10, at: s(now - 60 * 24 * H) },
 ];
 fs.writeFileSync(path.join(dir, 'settle.json'), JSON.stringify(SETTLE));
 fs.writeFileSync(path.join(dir, 'wife.json'), JSON.stringify([
   { ticker: 'KXMVE-HERS', title: 'hers', result: 'yes', yes: 30, no: 0, cost: 10, fees: 0.5, revenue: 30, at: s(now - 3 * H), legs: legs('IIIJJJ'), buys: [[s(now - 10 * H), 'yes', 30]] },
   { ticker: 'KXNBAPTS-26DEC16IIIJJJ-P25', title: 'single', result: 'no', yes: 10, no: 0, cost: 4, fees: 0, revenue: 0, at: s(now - 3 * H) }]));
-fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'kb:KXMVE-SOLD:1': { id: 'kb:KXMVE-SOLD:1', via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'Kal Player', ticker: 'KXMVE-SOLD', stake: 12.5, x: 2, contracts: 25,
+const voided = (t, n, stake) => ({ ['kb:' + t + ':' + n]: { id: 'kb:' + t + ':' + n, via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'Kal Player', ticker: t, stake, x: 2, contracts: stake * 2,
+  at: now - (9 - n) * H, starts: now - 4 * H, p0: 0.5, label: 'voided', legs: [], res: 'void', pnl: 0, settled: now - 2 * H, graded: 'kalshi' } });
+fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ ...voided('KXMVE-LATE', 1, 10), ...voided('KXMVE-LATE', 2, 20), ...voided('KXMVE-PART', 1, 10), ...voided('KXMVE-PART', 2, 20),
+  'ks:KXMVE-OLD': { id: 'ks:KXMVE-OLD', via: 'history', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: '', ticker: 'KXMVE-OLD', stake: 5, x: 2, contracts: 10, at: now - 61 * 24 * H, starts: null, p0: null, label: 'old',
+    legs: [{ text: '20+ points', stat: 'pts', side: 'over', line: 19.5, p: null }, { text: '5+ assists', stat: 'ast', side: 'over', line: 4.5, p: null }], res: 'won', pnl: 5, settled: now - 60 * 24 * H, graded: 'kalshi' },
+  'kb:KXMVE-SOLD:1': { id: 'kb:KXMVE-SOLD:1', via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'Kal Player', ticker: 'KXMVE-SOLD', stake: 12.5, x: 2, contracts: 25,
   at: now - 9 * H, starts: now - 4 * H, p0: 0.5, label: 'sold', legs: [], res: 'sold', pnl: -1.5, settled: now - 5 * H, graded: 'kalshi' } }));
 fs.chmodSync(STUB, 0o755);
 const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_SETTLE: path.join(dir, 'settle.json'), STUB_SETTLE_WIFE: path.join(dir, 'wife.json'), NV_NIGHT_TZ: (h => h === 0 ? 'Etc/GMT' : h <= 12 ? 'Etc/GMT+' + h : 'Etc/GMT-' + (24 - h))(new Date().getUTCHours()),
@@ -87,6 +100,14 @@ async function call(method, url, body) {
     ok(dayAt && dayAt({ at: T - D1, res: 'won', settled: T, graded: 'hand' }) === T - D1, 'a hand result with no game time: the day it was bought (its settled time is only when it was marked)');
     const sd = by('kb:KXMVE-SOLD:1');
     ok(sd && sd.res === 'sold' && sd.stake === 12.5 && sd.pnl === -1.5 && !by('ks+:KXMVE-SOLD'), 'a bet cashed out before its game stays sold, at what it sold for (' + JSON.stringify(sd && { s: sd.stake, p: sd.pnl, r: sd.res }) + ')');
+    const L = [1, 2].map(n => by('kb:KXMVE-LATE:' + n)), P = [1, 2].map(n => by('kb:KXMVE-PART:' + n));
+    ok(L.every(b => b && b.res === 'lost') && L[0].pnl === -10 && L[1].pnl === -20, 'two bets on a combo kept as voids at $0 that Kalshi settled No: both lost, -$10 and -$20 (' + JSON.stringify(L.map(b => b && [b.res, b.pnl])) + ')');
+    ok(P.every(b => b && b.res === 'void') && P[0].pnl === -2 && P[1].pnl === -4, 'two on a combo that paid 40c a contract: void, -$2 and -$4 (' + JSON.stringify(P.map(b => b && [b.res, b.pnl])) + ')');
+    ok(!all.some(b => /WAIT/.test(b.id)), 'a combo settled with no result yet: not kept till Kalshi says');
+    const old = (j.bets || []).find(b => b.id === 'ks:KXMVE-OLD');
+    ok(old && old.legs.length === 2 && old.pnl === 5, 'a kept combo whose legs could not be read this time stays, its legs too');
+    const st = src.match(/const ev0 = [\s\S]*?function stats\(list\) \{[\s\S]*?\n\}/), T3 = st && new Function(st[0] + ' return stats;')()([{ stake: 10, x: 2, res: 'void', pnl: -4 }, { stake: 10, x: 2, res: 'void', pnl: 0 }, { stake: 10, x: 2, res: 'won', pnl: 10 }]);
+    ok(T3 && T3.pnl === 6 && T3.sin === 20 && T3.w === 1 && T3.l === 0, 'Bet history\'s totals: a void that lost $4 counts, a refund does not, neither a win or a loss (' + JSON.stringify(T3 && [T3.pnl, T3.sin, T3.w, T3.l]) + ')');
     ok(by('n:once001') && !by('ks+:KXMVE-ONCE') && !by('ks:KXMVE-ONCE'), 'a combo the ledger has at the account\'s dollars: nothing more kept');
     const hers = by('kw:KXMVE-HERS'), single = by('kw:KXNBAPTS-26DEC16IIIJJJ-P25');
     ok(j.wife === 'Jess', 'the page is told the Wife account\'s name');

@@ -6393,6 +6393,25 @@ async function nvLedgerClose() {
   } catch (e) { console.log('[ledger] close not read: ' + e.message); }
   nvLb().closing = false;
 }
+// What a settled Kalshi market says of a Yes: { res, v }, v the dollars a Yes contract paid, or null where Kalshi has
+// not said yet (12-23: a settlement read before its result was in was kept as a void at $0 for good: three bets on one
+// combo, $499.93, that Kalshi settled No). "scalar" is a combo with a leg voided (a player who sat out): it pays part of
+// a dollar, kept as a void with what it really made or lost. No result and nothing paid is waited on for a day, then it
+// is taken as what was paid.
+function nvKRes(h) {
+  if (h.result === 'yes') return { res: 'won', v: 1 };
+  if (h.result === 'no') return { res: 'lost', v: 0 };
+  const said = typeof h.value === 'number' && (h.result || h.value > 0);
+  if (!said && !h.result && !(h.revenue > 0) && !(h.at && Date.now() - h.at * 1000 > 86400000)) return null;
+  const v = said ? h.value : h.yes > 0 && !(h.no > 0) ? (Number(h.revenue) || 0) / h.yes : null;
+  return v === null ? { res: 'void', v } : { res: v > 0.9999 ? 'won' : v < 0.0001 ? 'lost' : 'void', v };
+}
+// A kept bet given that result: a won bet at its own price, a part paid at its own contracts.
+function nvKGrade(b, r) {
+  const n = b.contracts > 0 ? b.contracts : b.x > 0 ? b.stake * b.x : 0;
+  b.res = r.res;
+  b.pnl = r.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : r.res === 'lost' ? -b.stake : r.v !== null && n > 0 ? Math.round((n * r.v - b.stake) * 100) / 100 : 0;
+}
 // A Kalshi bet's result: the account's settlements (scan_kalshi.py --settlements), read while a kept Kalshi
 // bet has a game two hours or more behind it and no result. A combo that settled Yes won.
 function nvLedgerSettle(force, recon) {
@@ -6427,11 +6446,16 @@ function nvLedgerSettle(force, recon) {
         if (!s) continue;
         if (!b.ticker && s.ticker) b.ticker = s.ticker;
         if (s.ticker && nvLb().ledger['ks:' + s.ticker]) { delete nvLb().ledger['ks:' + s.ticker]; same++; }
-        if (b.res && b.graded !== 'box') continue;   // Kalshi's result or one set by hand stands; a box-score one gives way to Kalshi's
+        // Kalshi's result or one set by hand stands; a box-score one gives way to Kalshi's, and Kalshi's void is read again
+        const again = b.res === 'void' && b.graded === 'kalshi';
+        if (b.res && b.graded !== 'box' && !again) continue;
         // Nothing held on the Yes side when it settled: it was sold first, and what it sold for is not in a settlement.
-        if (!(s.yes > 0)) { if (!b.gradeNote) { b.gradeNote = 'sold on Kalshi before it settled: mark it by hand'; sold++; } continue; }
-        b.res = s.result === 'yes' ? 'won' : s.result === 'no' ? 'lost' : 'void';
-        b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
+        if (!(s.yes > 0)) { if (again) continue; if (!b.gradeNote) { b.gradeNote = 'sold on Kalshi before it settled: mark it by hand'; sold++; } continue; }
+        const r = nvKRes(s);
+        if (!r || (again && (s.no > 0 || r.v === null))) continue;   // (no result yet: the next read; both sides held: the history's to say)
+        const was = b.res + ' ' + b.pnl;
+        nvKGrade(b, r);
+        if (again && was === b.res + ' ' + b.pnl) continue;
         b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; delete b.gradeNote; n++;
       }
       const gone = held ? nvKalshiUnbet(notes, by, byLegs, held, now) : 0;
@@ -6556,10 +6580,11 @@ function nvLedgerBackfill() {
       const notSgp = [], outside = [];
       // (a combo let go below, as the tool's bet, is kept outside it: Bet history counts it)
       const keepOut = (h, why) => { const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100; if (!(stake > 0)) return;
+        if (!(Array.isArray(h.legs) && h.legs.length) && nvLb().others['ks:' + h.ticker]) return;   // (its legs not read this time: kept as it was)
         const at = nvBought(h) || (h.at ? h.at * 1000 : Date.now()), legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.id || ''), stat: '', side: L.side === 'no' ? 'under' : 'over' }));
         const pnl = Math.round((nvKPaid(h) - stake) * 100) / 100, both = h.no > 0;   // (No held too, a hedge: the dollars in and out are the account's, its price none)
         outside.push({ id: 'ks:' + h.ticker, outside: why, book: 'kalshi', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : '', at, stake, x: both ? null : Math.round(h.yes / stake * 10000) / 10000,
-          res: both ? (pnl > 0.005 ? 'won' : pnl < -0.005 ? 'lost' : 'void') : h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl, label: String(h.title || h.ticker), legs, src: 'kalshi', settled: h.at ? h.at * 1000 : undefined }); };
+          res: both ? (pnl > 0.005 ? 'won' : pnl < -0.005 ? 'lost' : 'void') : nvKRes(h).res, pnl, label: String(h.title || h.ticker), legs, src: 'kalshi', settled: h.at ? h.at * 1000 : undefined }); };
       // A combo the ledger has (the Bet button's buy, a note) that the account holds more of: bought again, on Kalshi's
       // app or with the button once more (Max, 12-17, Pikkit's 12-16 against Bet history's: a combo with $499.96 in on
       // Kalshi and $249.98 in the ledger). The rest is kept outside the tool, so Bet history's dollars in and result on
@@ -6574,7 +6599,7 @@ function nvLedgerBackfill() {
         // any odds and amount that match legs"); what it was kept with stays as stake0, x0. Its fair value stays.
         if (mine.length === 1 && C > 0) {
           const b = mine[0], paid = nvKPaid(h), x = h.no > 0 ? null : h.yes > 0 ? Math.round(h.yes / C * 10000) / 10000 : null;
-          const res = h.no > 0 ? (paid - C > 0.005 ? 'won' : paid - C < -0.005 ? 'lost' : 'void') : h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', pnl = Math.round((paid - C) * 100) / 100;
+          const res = h.no > 0 ? (paid - C > 0.005 ? 'won' : paid - C < -0.005 ? 'lost' : 'void') : nvKRes(h).res, pnl = Math.round((paid - C) * 100) / 100;
           if (b.stake !== C || (x && b.x !== x) || b.res !== res || b.pnl !== pnl) {
             if (b.stake0 === undefined) { b.stake0 = b.stake; b.x0 = b.x; }
             fixed.push(String(h.ticker).slice(-12) + ' $' + b.stake + ' x' + b.x + ' → $' + C + ' x' + x + ' ' + res + ' ' + pnl);
@@ -6582,6 +6607,12 @@ function nvLedgerBackfill() {
           }
           if (nvLb().others[id]) restGone.push(id);
           return;
+        }
+        // Several bets on the combo, one kept as a void: each read again (12-23: only a combo's one bet was put right).
+        const r = nvKRes(h);
+        if (!(h.no > 0) && r.v !== null) for (const b of mine) if (b.res === 'void' && b.graded === 'kalshi') {
+          const was = b.pnl; nvKGrade(b, r);
+          if (b.res !== 'void' || b.pnl !== was) fixed.push(String(h.ticker).slice(-12) + ' $' + b.stake + ' void ' + was + ' → ' + b.res + ' ' + b.pnl);
         }
         if (!(C - S > Math.max(1, 0.02 * C))) { if (nvLb().others[id]) restGone.push(id); return; }
         if (mine.some(b => !b.res || typeof b.pnl !== 'number')) { restWait.push(String(h.ticker).slice(-12)); return; }   // (the ledger's own not graded yet: next read)
@@ -6598,6 +6629,7 @@ function nvLedgerBackfill() {
       const seen = [];
       for (const h of list) {
         if (!h || !/^KXMVE/.test(String(h.ticker || ''))) continue;
+        if (!nvKRes(h)) continue;   // (settled, its result not in yet: the next read)
         const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '';
         if (have.has(h.ticker) || (lk && haveLegs.has(lk))) {
           // (the ledger's bets on this combo: by its ticker; by its legs only where the ledger has no bet with the ticker,
@@ -6614,6 +6646,8 @@ function nvLedgerBackfill() {
         if (!(h.yes > 0)) continue;
         // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
         // them"): every leg on one event (the market ID's middle part: KXNFLRECYDS-25DEC04KCLAR-...), two or more.
+        // (its legs not read this time, Kalshi's list and its archive both without it: one already kept stays as it is)
+        if (!(Array.isArray(h.legs) && h.legs.length) && nvLb().ledger['ks:' + h.ticker]) continue;
         const evs = new Set((Array.isArray(h.legs) ? h.legs : []).map(L => String(L.id || '').split('-')[1] || '?'));
         if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } keepOut(h, 'not one game'); continue; }
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
@@ -6622,7 +6656,7 @@ function nvLedgerBackfill() {
           const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]] || NV_KLINE[t[0]] || t[0].replace(/^KX/, '').toLowerCase(), num = t[t.length - 1], under = L.side === 'no';
           return { text: (/^\d+$/.test(num) && NV_KSTAT[t[0]] ? (under ? 'under ' + num + ' ' : num + '+ ') : under ? 'no ' : '') + st, stat: st, side: under ? 'under' : 'over', line: /^\d+$/.test(num) ? Number(num) - 0.5 : null, p: null };
         });
-        const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', settledAt = h.at ? h.at * 1000 : Date.now();
+        const res = nvKRes(h).res, settledAt = h.at ? h.at * 1000 : Date.now();
         // Dated when it was bought, as Pikkit and the Bet button's bets are (12-17: dated when it settled, a combo bet on
         // the 15th that settled after midnight counted on the 16th); the time of a combo settled before the buys were
         // read is kept, else when it settled.
@@ -7258,7 +7292,8 @@ function nvWifeHistory() {
     if (!Array.isArray(list)) { const why = String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200); console.log('[ledger] ' + KA.alt.name + '\'s Kalshi history not read: ' + why); return done({ error: why }); }
     const keep = [];
     for (const h of list) {
-      if (!h || !h.ticker) continue;
+      if (!h || !h.ticker || !nvKRes(h)) continue;
+      if (!(Array.isArray(h.legs) && h.legs.length) && ((nvLb().others['kw:' + h.ticker] || {}).legs || []).length) continue;   // (its legs not read this time)
       const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
       if (!(stake > 0)) continue;
       const pnl = Math.round((nvKPaid(h) - stake) * 100) / 100, one = h.yes > 0 && !(h.no > 0) ? h.yes : h.no > 0 && !(h.yes > 0) ? h.no : 0;

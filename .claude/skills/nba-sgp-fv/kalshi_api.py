@@ -578,7 +578,7 @@ def settlements(since=None):
     """The account's settled markets (--settlements; GET /portfolio/settlements, every page): [{"ticker",
     "result" (Kalshi's market_result: "yes", "no", or what else it says), "yes" and "no" (contracts held
     on each side), "cost" (dollars paid, the two sides together), "fees" (dollars), "revenue" (dollars
-    paid out), "at" (epoch seconds it settled)}]. since: epoch seconds, only what settled after it
+    paid out), "value" (dollars a Yes contract paid), "at" (epoch seconds it settled)}]. since: epoch seconds, only what settled after it
     (Kalshi's min_ts). Read only. Kalshi is moving these fields from whole cents and whole contracts to
     strings ("..._dollars", "..._fp"): the new one is read where it is there, else the old (cents / 100;
     fee_cost has always been dollars). A field Kalshi does not send, or one that is no number, is None."""
@@ -619,7 +619,7 @@ def settlements(since=None):
             out.append({"ticker": m.get("ticker"), "result": m.get("market_result"),
                         "yes": num(m, "yes_count_fp", "yes_count"), "no": num(m, "no_count_fp", "no_count"),
                         "cost": round(sum(costs), 4) if costs else None, "fees": num(m, "fee_cost_dollars", "fee_cost"),
-                        "revenue": dollars(m, "revenue"), "at": at})
+                        "revenue": dollars(m, "revenue"), "value": dollars(m, "value"), "at": at})
         cursor = d.get("cursor")
         if not cursor or not d.get("settlements"):
             break
@@ -668,13 +668,19 @@ def fills(since):
 def settled_legs(rows):
     """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
-    40 at a time; a combo Kalshi no longer lists keeps neither. For the server's Bet history: the bets made
+    40 at a time, then Kalshi's archive (/historical/markets, 12-23) for those not on it: a market settled some seven
+    weeks ago is there alone (docs.kalshi.com, historical data). A combo on neither keeps neither. For the server's Bet history: the bets made
     before it kept them, which have no row of the board to name their legs."""
     held = [r for r in rows if str(r.get("ticker") or "").startswith("KXMVE")]
     info = {}
     for i in range(0, len(held), 40):
         st, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in held[i:i + 40]), "limit": 1000, "mve_filter": "only"},
                      signed=False)
+        if st == 200:
+            info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
+    gone = [h["ticker"] for h in held if h["ticker"] not in info]
+    for i in range(0, len(gone), 40):   # (no mve_filter here: the archive refuses it beside tickers)
+        st, d = call("GET", "/historical/markets", query={"tickers": ",".join(gone[i:i + 40]), "limit": 1000}, signed=False)
         if st == 200:
             info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
     # When each was bought: the buys of the combos settled in the last 12 days (one read of the account's fills).

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-23 session (Kalshi voids: a loss kept as $0, and voids left out of Bet history's totals)
+
+(Max, 12-23, of five public prediction market repos: "Should we look into their code to see if we have any errors", then "Yes, fix all three and push to main".)
+
+Every Kalshi bet in the ledger (1,483, on 1,321 combos) was set against Kalshi's own results. Three were wrong, all on one combo.
+- **A loss kept as a void at $0.** Chase Brown 50+ rushing yards + anytime TD (12-20), three bets, $499.93: Kalshi has it No. `server.js nvLedgerSettle` called any result but yes
+  or no a void, most likely read before Kalshi had posted the result, and never looked again; the account's history put right only a combo with one bet (`keepRest`).
+  Now `nvKRes` says what a settled market paid a Yes, or that Kalshi has not said yet (waited on, a day at most), and `nvKGrade` grades a kept bet by it. A void of Kalshi's is read again
+  by both reads, each bet on the combo. The three are put right by the next read of Kalshi's history; nothing was edited by hand.
+- **A void that paid part.** A combo with a leg voided (a player who sat out) pays part of a dollar ("scalar"). A bet on one is still "void", now with what it made or lost from the first read
+  (`kalshi_api.settlements`' new "value"). `public/bet_review.html stats` left every void out of the result; it counts one that made or lost dollars, as it does a sold one: no win or
+  loss, and not in "Against expected". A plain refund counts nowhere, as before. The row says "Void +$x". Twelve such bets, +$464.25; with the $499.93 the total falls about $36.
+- **Old combos' legs.** Kalshi moves a market settled some seven weeks ago to `/historical/markets` (the line stood at 11-05; the oldest bet is 11-17). Its legs then came back empty, and
+  the history read let the kept bet go as "not one game". A failed read did the same. `kalshi_api.settled_legs` asks the archive for the ones not on the list, and a kept combo whose legs
+  can't be read stays as it is (`nvLedgerBackfill`, `keepOut`, `nvWifeHistory`).
+
+No fair value, EV or stake is moved.
+
+**Checked.** `node scripts/kalshi_rebuy_check.js` (new: two voids on a combo Kalshi settled No, two on one that paid 40c, one with no result yet, one with no legs, the page's totals),
+`python3 scripts/kalshi_archive_check.py` (new), `kalshi_sold_check.js`, `bet_books_e2e.js`, `pikkit_sync_check.js`, `game_bets_check.js`, `ledger_fill_check.js`, `kalshi_wife_check.js`,
+`soccer_bets_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_top_check.py`, `scope_check.py`, `module_attr_check.py`: all pass. Kalshi's live archive was asked for five
+combos by ticker and gave each one's legs; it refuses `mve_filter` beside tickers.
+**Not checked.** Why Kalshi's first answer was neither yes nor no: that read is gone. The archive on Max's own bets: none is old enough yet.
+
 ## 2026-12-23 session (Bet history: same-game parlays only, no singles)
 
 (Max, 12-23: "Make sure we don't track singles into the app, just SGPs.")
