@@ -43,6 +43,7 @@ Files, beside the boards (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else the temp dir),
   novig_live_status.json  novig_live.json without "m", for the server's Scanner page
 """
 import base64
+import glob
 import hashlib
 import json
 import os
@@ -70,6 +71,7 @@ GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}   # lifecycle kinds after wh
 # Last, they take only the room under the cap the pro leagues leave (whole groups, larger first), so nothing that
 # was watched before is dropped for them.
 DEFAULT_LEAGUES = "NBA,NHL,NFL,NCAAB,NCAAF"
+OLD_LIST_S = 600   # an earlier run's market list is removed once this old (write_markets)
 BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long
 # A market that missed a message (a seq gap) keeps its old bids until its snapshot comes. It is served that long and
 # no longer (12-19 audit: a gapped market sat frozen in the file while the main loop was busy subscribing, and
@@ -512,10 +514,15 @@ class Feed:
             gen = self.gen
         # One file a generation, named in novig_live.json: a reader always gets the list its bids go with, however
         # the two writes fall. The two before it are kept a while for a reader still on one; older ones go.
+        # An earlier run's too (12-23): the count starts at 1 again with every run, so the last files of a run that got
+        # further were never reached, and every redeploy left some on the volume. A higher number is an earlier run's:
+        # it goes once OLD_LIST_S old (a reader may still be on the last run's until novig_live.json names this one).
         self._write(f"novig_live_markets.{gen}.json", obj)
-        for g in range(max(1, gen - 6), gen - 2):
+        for f in glob.glob(self.path("novig_live_markets.*.json")):
+            g = os.path.basename(f).split(".")[1]
             try:
-                os.remove(self.path(f"novig_live_markets.{g}.json"))
+                if g.isdigit() and (int(g) < gen - 2 or (int(g) > gen and time.time() - os.path.getmtime(f) > OLD_LIST_S)):
+                    os.remove(f)
             except OSError:
                 pass
         self.dirty = True

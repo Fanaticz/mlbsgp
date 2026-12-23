@@ -404,9 +404,36 @@ const NV_SCAN_FILE = (() => {
 // last good copy, not half a file (the Bet button's off switch is one of these files).
 let NV_TMP_N = 0;   // two saves of one file in the same millisecond each get a tmp of their own
 const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.' + (NV_TMP_N++) + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, () => {}); else fsx.rename(tmp, file, () => {}); }); };
-if (NV_SCAN_FILE) require('fs').readdir(path.dirname(NV_SCAN_FILE), (e, names) => {   // what a redeploy in the middle of a write left behind
-  for (const n of names || []) if (/\.tmp$/.test(n)) require('fs').unlink(path.join(path.dirname(NV_SCAN_FILE), n), () => {});
-});
+// What a redeploy in the middle of something left behind goes at start, and once an hour what a killed scan left
+// (12-23, Railway: "Volume of mlbsgp is 81% full"): half-written files (.tmp, and the scripts' own <file>.<pid>), and a
+// split pass's lists and slate (shard_<token>_*, startKalshiGroup), which only the end of the pass removed: a redeploy
+// in the middle of one left its slate for good. At start nothing is running, so all of them go; later only those older
+// than the longest a pass may run. Nothing else is touched.
+const NV_LEFT = /\.tmp$|\.(json|pkl)\.\d+$|^shard_[0-9a-f]+_(\d+\.json|slate\.pkl)$/;
+function nvStateSweep(olderMs) {
+  if (!NV_SCAN_FILE) return;
+  const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE), now = Date.now(), kinds = new Map();
+  let gone = 0, freed = 0, total = 0, names = [];
+  try { names = fsx.readdirSync(dir); } catch (_) { return; }
+  for (const n of names) {
+    try {
+      const f = path.join(dir, n), st = fsx.statSync(f);
+      if (!st.isFile()) continue;
+      if (NV_LEFT.test(n) && now - st.mtimeMs >= olderMs) { fsx.unlinkSync(f); gone++; freed += st.size; continue; }
+      const kind = n.replace(/^shard_[0-9a-f]+_/, 'shard_*_').replace(/\.\d+(?=\.|$)/g, '.*'), k = kinds.get(kind) || { n: 0, size: 0 };
+      k.n++; k.size += st.size; total += st.size; kinds.set(kind, k);
+    } catch (_) { /* gone meanwhile */ }
+  }
+  const mb = b => (b / 1048576).toFixed(1) + ' MB';
+  if (gone) console.log(`[state] ${gone} left-over file(s) removed, ${mb(freed)}`);
+  // what is on the volume, the biggest first: at start and every hour, so a file that grows is seen in the log
+  const big = [...kinds].sort((a, b) => b[1].size - a[1].size).slice(0, 12).map(([k, v]) => `${k}${v.n > 1 ? ` x${v.n}` : ''} ${mb(v.size)}`);
+  let disk = '';
+  try { const d = fsx.statfsSync(dir); disk = ` (the disk: ${mb((d.blocks - d.bfree) * d.bsize)} of ${mb(d.blocks * d.bsize)})`; } catch (_) { /* an older Node */ }
+  console.log(`[state] ${mb(total)} kept${disk}: ${big.join(', ')}`);
+}
+nvStateSweep(0);
+setInterval(() => nvStateSweep(NV_SCAN_MAX_MS + 3600e3), 3600e3).unref();
 // Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch, the
 // combos already made and the alerts already sent outlive a redeploy: they do only on a volume (/data).
 const NV_STATE_KEPT = (() => {   // is the state directory on a disk of its own (a mounted volume), not the container's?

@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-23 session (the volume filling up)
+
+(Max, 12-23, Railway's mail "Volume of mlbsgp is 81% full in production": "how can we fix this?")
+
+- The app's `/data` volume (1 GB) went from 17 MB on 12-1 to about 600 MB on 12-22 and peaked at 816 MB on 12-23. The day it peaked it grew about 150 MB between 15:00 and 18:05 UTC, across ten redeploys, and stayed level in the hour after the last one. Two things are left behind by a redeploy:
+- Novig's feed counts its market lists (`novig_live_markets.<n>.json`) from 1 again at every start and removed only those just behind its count, so the last ones of a run that got further stayed for good. `novig_live.py write_markets` now removes every one but the newest three; an earlier run's higher number once 10 minutes old.
+- A split Kalshi or Polymarket pass keeps its slate and lists in `shard_<token>_*`, removed only when the pass ends. A redeploy in the middle left them, and the scripts' half-written `<file>.<pid>`. `server.js nvStateSweep` removes them at start (it was `.tmp` files only), and hourly those older than the longest a pass may run.
+- The log now says what is on the volume, the biggest first, at start and every hour: `[state] ... kept`.
+
+**Checked.** `node scripts/state_sweep_check.js` (new), `novig_live_check.py`, `novig_held_check.py`, `novig_conns_check.py`, `kalshi_shard_check.py`, `scope_check.py`, `novig_live_server_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `leg_refresh_log_check.js`: all pass.
+
+**Not checked.** The files on Railway's volume: they can't be listed from here, so how much each of the two holds is not known. The first `[state]` lines after the deploy say it.
+
 ## 2026-12-23 session (the same money in on a game on every tab)
 
 (Max, 12-23, Compare and the Kalshi tab side by side: "Not Matching". Warriors @ Clippers said $100 on Compare and $299.94 on Kalshi; Thunder @ Pelicans $749.89 and $449.97)
