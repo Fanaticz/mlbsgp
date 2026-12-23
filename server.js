@@ -4739,10 +4739,12 @@ function nvKposWords(h) {
 const NV_KUNREAD = new Set();
 function nvKposUnread(list) {
   for (const h of list) {
-    if (h && h.alone && !NV_KUNREAD.has(h.ticker)) { NV_KUNREAD.add(h.ticker); console.log('[kalshi] a bet the list gave no legs for, asked by itself: ' + h.ticker + ' ' + (nvKposWords(h) || h.title)); continue; }
-    if (!h || NV_KUNREAD.has(h.ticker) || !/(yes|no) [^,]+?: \d+\+/.test(String(h.title || '')) || nvKposWords(h)) continue;
+    if (!h || NV_KUNREAD.has(h.ticker)) continue;
+    const w = nvKposWords(h), prot = (h.legs || []).some(L => L.prot);
+    if (prot || h.alone) console.log('[kalshi] a bet ' + (prot ? 'with protection on' : 'the list gave no legs for, asked by itself') + ': ' + h.ticker + ' ' + (w || h.title));
+    else if (w || !/(yes|no) [^,]+?: \d+\+/.test(String(h.title || ''))) continue;
     NV_KUNREAD.add(h.ticker);
-    console.log('[kalshi] a bet\'s legs not read: ' + h.ticker + ' "' + h.title + '" legs ' + JSON.stringify(h.legs || null));
+    if (!w) console.log('[kalshi] a bet\'s legs not read: ' + h.ticker + ' "' + h.title + '" legs ' + JSON.stringify(h.legs || null));
   }
 }
 // A player's last name as Kalshi's market codes spell it (DENNJOKIC: Nikola Jokić)

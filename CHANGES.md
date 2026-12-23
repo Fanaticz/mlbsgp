@@ -4,14 +4,18 @@
 
 (Max, 12-23, his $299.92 on Scoot Henderson under his card on Compare as "yes Scoot Henderson: 15+,yes Scoot Henderson: 4+", no fair value, not on the 15+ PTS · 4+ REB slip above it: "These show weird")
 
-- Kalshi's title has no stat; the stat and the match to a slip both come from the combo's legs, and this one's did not read. Why is not known yet: `server.js nvKposUnread` puts such a bet in the log once, with its legs as Kalshi gave them.
+- (Max: "I think I did that bet with protection on. Maybe that's why") Kalshi's player protection is a market of its own beside each prop's: KXNBAPTSPROT, KXNBAREBPROT ... (its help page and its listings). The app knew neither, so such a bet
+  had no stat and was on no slip. `kalshi_api.plain_leg` gives each such leg as the plain market with "prot": it is on its slip, in words, with a fair value. The fair is the plain bet's: a protected leg also pays its pregame price where the player
+  plays the first half and not after it, short of the mark, so the bet is worth a little more than shown. The scans and the Bet button do not buy protected legs.
+- Kalshi's title has no stat; the stat and the match to a slip both come from the combo's legs: `server.js nvKposUnread` puts such a bet in the log once, with its legs as Kalshi gave them.
 - `kalshi_api.positions`: a combo the list of markets gives with no legs is asked by itself (`/markets/{ticker}`).
 - `NV_KSTAT` has steals, blocks and steals + blocks, so those bets are worded too.
 - `nvKposWords`: a double-double in a combo is worded ("Alperen Sengun double-double · 8+ assists · 25+ points"; the log had his Sengun bet unread). A bet asked by itself is said in the log.
 - A bet's row under a card is the card's foot: the slip over it no longer keeps round corners and a line (`.row.slip.last:has(+ .offbet)`, the book tabs and Compare).
 
 **Checked.** `swap_bets_check.js`, `card_bets_listed_check.js`, `kalshi_rebuy_check.js`, `kalshi_extra_leg_check.js`, `kalshi_group_check.js`, `bet_books_e2e.js`, `kalshi_archive_check.py`, `module_attr_check.py`, `compare_file_bet_check.js`, `kalshi_sold_check.js`, `open_bets_live_check.js`: all pass.
-**Not checked.** Kalshi's live answer (the cloud session can't reach it), and the row's look on a phone.
+`kalshi_archive_check.py` has a protected leg and a combo with no legs on the list, `swap_bets_check.js` the double-double and blocks.
+**Not checked.** Kalshi's live answer for his bet (the cloud session can't reach his account), and the row's look on a phone.
 
 ## 2026-12-23 session (no leg cap; every open bet under a card's plays)
 

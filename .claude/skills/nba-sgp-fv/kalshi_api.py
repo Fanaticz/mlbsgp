@@ -497,6 +497,19 @@ def open_rfq(ticker, stake, older=0):
     return call("POST", "/communications/rfqs", body) if gone else (st, d)
 
 
+def plain_leg(L):
+    """A combo's leg as {"id", "side"}. One bought with Kalshi's player protection on (12-23, Max's Henderson bet) is on a market of its
+    own, KXNBAPTSPROT-26DEC23PORBOS-... beside KXNBAPTS-26DEC23PORBOS-...: the same player, stat and
+    milestone, but it settles at its pregame price where he plays the first half, not after it, and is short of the mark
+    (help.kalshi.com, Protected Player Markets). It is given as the plain market, which is the leg a board's slip is on,
+    with "prot": True."""
+    t = str(L.get("market_ticker") or "")
+    series, _, rest = t.partition("-")
+    if series.endswith("PROT") and rest:
+        return {"id": series[:-4] + "-" + rest, "side": L.get("side"), "prot": True}
+    return {"id": L.get("market_ticker"), "side": L.get("side")}
+
+
 def positions():
     """The account's open combo positions (--positions; the page's "On
     Kalshi" strip and row lines): [{"ticker", "contracts" (negative on the No
@@ -540,7 +553,7 @@ def positions():
     for h in held:
         m = info.get(h["ticker"]) or {}
         h["title"] = m.get("yes_sub_title") or h["ticker"]
-        h["legs"] = [{"id": L.get("market_ticker"), "side": L.get("side")} for L in m.get("mve_selected_legs") or []]
+        h["legs"] = [plain_leg(L) for L in m.get("mve_selected_legs") or []]
         h["status"] = m.get("status")
     return held
 
@@ -703,5 +716,5 @@ def settled_legs(rows):
         m = info.get(h["ticker"])
         if m:
             h["title"] = m.get("yes_sub_title") or h["ticker"]
-            h["legs"] = [{"id": L.get("market_ticker"), "side": L.get("side")} for L in m.get("mve_selected_legs") or []]
+            h["legs"] = [plain_leg(L) for L in m.get("mve_selected_legs") or []]
     return rows
