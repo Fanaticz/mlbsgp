@@ -1551,7 +1551,7 @@ const rescanFirst = c => `<button type="button" class="kb rsf" data-re="${esc(rk
 // ProphetX, where the link puts the legs on the slip (Max, 12-9: "Make the green box of the odds a link for Novig and
 // PX. I click it all the time"). Not on a stale price: that slip's button is "Rescan first" (12-8). Kalshi's and
 // Polymarket's boxes stay part of the row on a phone: their Bet is on the opened slip.
-const rowPrice = c => (DESK() || (c.book !== "kalshi" && c.book !== "polymarket" && !stale(c)) ? nvLink(c, axc(c.slip_x), true) : axc(c.slip_x));
+const rowPrice = c => (DESK() || ((c.book === "kalshi" ? isKalshiCombo(c.combo) : c.book !== "polymarket") && !stale(c)) ? nvLink(c, axc(c.slip_x), true) : axc(c.slip_x));
 // (not dimmed on Newest while a pass runs, Max, 12-14: "Why did it fade", then "Yes" to keeping it bright: a pass's start
 // dimmed the whole feed at once; each slip's age is still on the line under it)
 const rowCls = (c, last, lo, has) => `row slip grid${last ? " last" : ""}${isOld(c) && SORT !== "new" ? " old" : ""}${has ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === rk(c) ? " sel" : ""}`;

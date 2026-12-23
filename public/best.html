@@ -943,8 +943,8 @@ function slipRow(c, last, lo) {
   const rTag = null;   // (the legs' r is not shown since 12-17: Max, "Remove the rs. I don't need them")
   // The price is the link into the book on a PC; on a phone too where the best price is Novig's or ProphetX's and
   // fresh (Max, 12-9: "Make the green box of the odds a link for Novig and PX. I click it all the time"): those links
-  // put the legs on the slip. The rest of the row still opens it.
-  const lk = DESK() || ((best && (best.b === "novig" || best.b === "prophetx")) && !old);
+  // put the legs on the slip. Kalshi's too since 12-23, where the row has its combo. The rest of the row still opens it.
+  const lk = DESK() || ((best && (best.b === "novig" || best.b === "prophetx" || (best.b === "kalshi" && isKalshiCombo(best.combo)))) && !old);
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk && !best.yours ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +

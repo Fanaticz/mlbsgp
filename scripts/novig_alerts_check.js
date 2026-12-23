@@ -234,6 +234,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
     assert.strictEqual(kc.description.split('\n')[7], `**[Open combo ↗](${KC})**`);
     assert.ok(!kc.description.includes('/k/'));
   }
+  // the picture's message, the one the channel gets: its one Link is the same address (Max, 12-23: "Add link to bot too")
+  const kp = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }), { pic: true });
+  assert.strictEqual(kp.description, `**[Link ↗](${KC})**`);
   const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
   assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
   // the game on every message (Max, 12-2: the grading bot could not tell which game). A Kalshi row names it

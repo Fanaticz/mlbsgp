@@ -1,7 +1,7 @@
 // The price box is a link on a phone where the price is Novig's or ProphetX's (Max, 12-9: "Make the green box of the
 // odds a link for Novig and PX. I click it all the time thinking it is"). Compare (public/best.html) on an iPhone, in
 // Chromium, every /api/ call answered here: no server.js, no network, no key. A tap anywhere in the box, not only on
-// its number, lands on the link; a Kalshi price and a stale price stay part of the row (the row opens).
+// its number, lands on the link; Kalshi's too where the row has its combo (12-23). A stale price stays part of the row (the row opens).
 // Expected final line: "ALL PRICE LINK CHECKS PASS"
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -19,6 +19,7 @@ const ROWS = [
   row('n', 'Ann Novig', { novig: { x: 4.0, at: now, ids: NV } }),
   row('p', 'Bob Prophet', { prophetx: { x: 4.0, at: now, ids: ['pxleg0001', 'pxleg0002'] } }),
   row('k', 'Cal Kalshi', { kalshi: { x: 4.0, at: now, combo: 'KXMVETEST-S2026ABC-123DEF' } }),
+  row('g', 'Eve Game', { kalshi: { x: 4.0, at: now, url: 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26dec23okcnop' } }),
   row('o', 'Dee Old', { novig: { x: 4.0, at: now - 40 * 60e3, ids: NV } }),
 ];
 const srv = http.createServer((req, res) => {
@@ -55,10 +56,11 @@ const srv = http.createServer((req, res) => {
       return a ? a.getAttribute('href') : 'row';
     }, k);
     ok(!errs.length, 'no page error ' + errs.join(' '));
-    const n = await hit('n'), p = await hit('p'), kk = await hit('k'), o = await hit('o');
+    const n = await hit('n'), p = await hit('p'), kk = await hit('k'), o = await hit('o'), g = await hit('g');
     ok(n === 'novigapp://events/' + NV.join(','), "Novig's box, its corner: the Novig app with the legs: " + n);
     ok(/prophetx/i.test(p), "ProphetX's box, its corner: ProphetX with the legs: " + p);
-    ok(kk === 'row', "Kalshi's box: part of the row: " + kk);
+    ok(kk === 'https://kalshi.com/s/m/KXMVETEST-S2026ABC/123DEF', "Kalshi's box, its corner: the Kalshi app with the legs (Max, 12-23): " + kk);
+    ok(g === 'row', "a Kalshi price with no combo to open: part of the row: " + g);
     // Kalshi's combo link: the address its app shares a combo with on a phone, the other on a computer (Max, 12-23)
     const T = 'KXMVETEST-S2026ABC-123DEF', kh = () => { const c = ROWS.find(c => c.key === 'k'); return hrefOf(c, 'kalshi', c.books.kalshi); };
     const inPage = pg => pg.evaluate(`(() => { const ROWS = ${JSON.stringify(ROWS)}; return (${kh})(); })()`);

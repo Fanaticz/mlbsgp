@@ -8,11 +8,14 @@
   The share address is our combo's ticker with its last dash a slash, so nothing new is asked of Kalshi.
 - `public/utils/fmt.js kalshiCombo`: a phone gets the share address, a computer keeps the one that works. Used by the book tabs (`nba_scan.html nvLink`, `bookLink`) and Compare (`best.html hrefOf`).
 - One link serves both a phone and a computer in the Discord message (`novigAlerts.js`) and on Synth (`server.js nvSynthLink`, was `/k/`): the share address, which Kalshi's website sends on to the old one.
-- The price box on a phone is still part of the row for a Kalshi price, as before (12-9).
+- The green price box is a link on a phone for Kalshi too (Max: "Sure"), where the price is fresh and the row has its combo: `best.html slipRow`, `nba_scan.html rowPrice`. A tap anywhere else on the row opens the slip, with Bet.
+- The Discord bot's picture message has it on its "Link ↗" (Max: "Add link to bot too"). A message sent before this keeps the old address.
 
 **Checked.** Two shared links' tickers are combos on Kalshi's own API (event and market as read here); Kalshi's website sends `/s/m/...` on to `combos?marketTicker=<the ticker>`; Kalshi's list of addresses its iPhone app opens has `/s/m/*`.
-`price_link_check.js` (a phone's and a computer's Kalshi link), `novig_alerts_check.js`, `synth_check.js`: all pass.
-**Not checked.** The link on a real phone: that the app puts the legs on the slip is what the share link is for, but it was not tapped from here. Max is to try it.
+`price_link_check.js` (a phone's and a computer's Kalshi link, the box), `novig_alerts_check.js` (the picture's message too), `synth_check.js`, `kalshi_tab_speed_check.js`, `tab_line_cards_check.js`, `card_bets_listed_check.js`, `compare_switch_check.js`: all pass.
+`compare_speed_check.js` fails its folded redraw (under 150 ms) in the cloud session with and without the box change: 218 to 232 ms with it, 179 and 193 without; all cards open, 513 and 604 with, 548 and 584 without (limit 600).
+On a real phone: Max tapped the share link of a live combo (Pelicans over 116.5, game over 229.5): "It works!"
+**Not checked.** A tap on the box itself on a real phone, and a new Discord message's link.
 
 ## 2026-12-23 session (a Kalshi bet's legs not read)
 
