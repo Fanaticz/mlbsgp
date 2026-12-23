@@ -4315,6 +4315,7 @@ function nvKposRead(acct, ttl) {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
         const fresh = gen === (mem ? P0.gen : NV_KPOS_GEN);
+        if (Array.isArray(list)) nvKposUnread(list);
         if (Array.isArray(list)) set({ at: fresh ? Date.now() : 0, list, error: null, busy: null });
         else set({ at: Date.now(), list: nvKposOf(acct).list, error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null });
         done();
@@ -4630,7 +4631,7 @@ function nvReviewRun(py, lg, rows) {
     });
   });
 }
-const NV_KSTAT = { KXNBAPTS: 'points', KXNBAREB: 'rebounds', KXNBAAST: 'assists', KXNBA3PT: 'threes', KXNBAPRA: 'PRA', KXNBAPR: 'pts + reb', KXNBAPA: 'pts + ast', KXNBARA: 'reb + ast',
+const NV_KSTAT = { KXNBAPTS: 'points', KXNBAREB: 'rebounds', KXNBAAST: 'assists', KXNBA3PT: 'threes', KXNBAPRA: 'PRA', KXNBAPR: 'pts + reb', KXNBAPA: 'pts + ast', KXNBARA: 'reb + ast', KXNBASTL: 'steals', KXNBABLK: 'blocks', KXNBASTOCK: 'steals + blocks',
   KXNFLREC: 'receptions', KXNFLRECYDS: 'rec yards', KXNFLTD: 'TD', KXNFLPASSATT: 'pass att', KXNFLPASSCOMP: 'completions', KXNFLPASSYDS: 'pass yards', KXNFLPASSTDS: 'pass TD',
   KXNFLRSHATT: 'carries', KXNFLRSHYDS: 'rush yards', KXNFLRRYDS: 'rush + rec yards', KXNFLPASSINT: 'INT',
   KXNHLGOAL: 'goals', KXNHLAST: 'assists', KXNHLPTS: 'points' };
@@ -4725,6 +4726,16 @@ function nvKposWords(h) {
     return got[i][2] + ' ' + (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st;
   });
   return out.every(Boolean) ? out.join(' · ') : '';
+}
+// A player combo nvKposWords can't read is said in the log once, with its legs as Kalshi gave them (Max, 12-23, his
+// Henderson bet under his card as "yes Scoot Henderson: 15+,yes Scoot Henderson: 4+": "These show weird").
+const NV_KUNREAD = new Set();
+function nvKposUnread(list) {
+  for (const h of list) {
+    if (!h || NV_KUNREAD.has(h.ticker) || !/(yes|no) [^,]+?: \d+\+/.test(String(h.title || '')) || nvKposWords(h)) continue;
+    NV_KUNREAD.add(h.ticker);
+    console.log('[kalshi] a bet\'s legs not read: ' + h.ticker + ' "' + h.title + '" legs ' + JSON.stringify(h.legs || null));
+  }
 }
 // A player's last name as Kalshi's market codes spell it (DENNJOKIC: Nikola Jokić)
 const nvLastCode = name => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().split(/\s+/).pop().toUpperCase().replace(/[^A-Z]/g, '');

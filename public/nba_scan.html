@@ -193,6 +193,7 @@
   #rows { --nb:1; }
   .row.slip { border-left:1px solid var(--line); border-right:1px solid var(--line); border-bottom:0; padding:9px 10px; }
   .row.slip.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
+  body .row.slip.last:has(+ .offbet) { border-bottom:0; border-radius:0; }   /* (a bet's row under it is the card's foot) */
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip > * { min-width:0; }
   .slip .csub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }   /* one line: the board and makers give way first */

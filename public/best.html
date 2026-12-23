@@ -129,6 +129,7 @@
      before it | EV, the growth under it | the stake | when that price was asked (a PC) | the arrow. */
   .row.slip { border-left:1px solid var(--line); border-right:1px solid var(--line); border-bottom:0; cursor:pointer; }
   .row.slip.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
+  body .row.slip.last:has(+ .offbet) { border-bottom:0; border-radius:0; }   /* (a bet's row under it is the card's foot) */
   .slip > * { min-width:0; }
   .slip .csub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .csub .rsq { color:var(--accent); }

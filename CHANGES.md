@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-23 session (a Kalshi bet's legs not read)
+
+(Max, 12-23, his $299.92 on Scoot Henderson under his card on Compare as "yes Scoot Henderson: 15+,yes Scoot Henderson: 4+", no fair value, not on the 15+ PTS · 4+ REB slip above it: "These show weird")
+
+- Kalshi's title has no stat; the stat and the match to a slip both come from the combo's legs, and this one's did not read. Why is not known yet: `server.js nvKposUnread` puts such a bet in the log once, with its legs as Kalshi gave them.
+- `kalshi_api.positions`: a combo the list of markets gives with no legs is asked by itself (`/markets/{ticker}`).
+- `NV_KSTAT` has steals, blocks and steals + blocks, so those bets are worded too.
+- A bet's row under a card is the card's foot: the slip over it no longer keeps round corners and a line (`.row.slip.last:has(+ .offbet)`, the book tabs and Compare).
+
+**Checked.** `swap_bets_check.js`, `card_bets_listed_check.js`, `kalshi_rebuy_check.js`, `kalshi_extra_leg_check.js`, `kalshi_group_check.js`, `bet_books_e2e.js`, `kalshi_archive_check.py`, `module_attr_check.py`, `compare_file_bet_check.js`, `kalshi_sold_check.js`, `open_bets_live_check.js`: all pass.
+**Not checked.** Kalshi's live answer (the cloud session can't reach it), and the row's look on a phone.
+
 ## 2026-12-23 session (no leg cap; every open bet under a card's plays)
 
 (Max, 12-23: "Remove the $500 leg cap". Then: "For plays that are on the board, can we always show the open bets I have with that group/player under it?")

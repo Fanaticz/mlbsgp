@@ -531,6 +531,11 @@ def positions():
         _, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in held[i:i + 40]), "limit": 1000, "mve_filter": "only"},
                     signed=False)
         info.update({m["ticker"]: m for m in d.get("markets") or []})
+    # A combo the list gave with no legs, or not at all, is asked by itself (Max, 12-23: his Henderson bet, "These show weird")
+    for h in [h for h in held if not (info.get(h["ticker"]) or {}).get("mve_selected_legs")][:20]:
+        st, d = call("GET", "/markets/" + h["ticker"], signed=False)
+        if st == 200 and d.get("market"):
+            info[h["ticker"]] = d["market"]
     for h in held:
         m = info.get(h["ticker"]) or {}
         h["title"] = m.get("yes_sub_title") or h["ticker"]
