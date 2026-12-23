@@ -150,8 +150,9 @@ async function load(settle) {
     if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} BUSY = false; return lock(j.off ? "The Kalshi boards are off on the server, and the bet history with them." : "Enter the Kalshi passcode."); }
     if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    // The bets outside the tool (singles, parlays across games, tennis, Fanatics ...; Max, 12-15: "Let's match them
-    // all"): counted with the rest, so the totals are Pikkit's; never in an edge (no fair value kept).
+    // The bets outside the tool (an SGP in tennis, a Kalshi combo bought again ...; Max, 12-15: "Let's match them
+    // all"): counted with the rest; never in an edge (no fair value kept). No singles and no parlays across games
+    // (Max, 12-23: "just SGPs"): the server does not send them (nvNotSgp).
     j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
     D = j;
     $("wrap").style.display = "";
@@ -300,7 +301,7 @@ function render() {
   if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
   const out = list.filter(b => b.outside && b.acct !== "wife" && b.stake > 0).length, hers = list.filter(b => b.acct === "wife" && b.stake > 0);
   if (hers.length) { const hp = hers.reduce((a, b) => a + (Number(b.pnl) || 0), 0); read += `${hers.length} bet${hers.length === 1 ? " is" : "s are"} on ${esc(D.wife)}'s Kalshi account (${sgn(hp)}): counted in the results and the dollars in, from her account's history. `; }
-  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool (a single, a parlay across games, another league or book, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in, as Pikkit counts them.`;
+  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (an SGP in another league, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in. Singles and parlays across games are not counted.`;
   $("read").innerHTML = read;
   $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";
   const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);

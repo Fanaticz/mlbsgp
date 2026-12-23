@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-23 session (Bet history: same-game parlays only, no singles)
+
+(Max, 12-23: "Make sure we don't track singles into the app, just SGPs.")
+
+The ledger (My bets, the flags, the boards) already kept SGPs alone. Bet history also counted the bets outside the tool since 12-15
+("Let's match them all"), singles among them. Today's word replaces that one.
+- `server.js nvNotSgp`: a single, or a parlay across games, of Pikkit's (Novig, ProphetX), of Kalshi's history or of the Wife account's. `nvOthersKeep`
+  no longer keeps one. One kept before stays in `bet_others.json` and is sent to no page (`nvOthersOut`), so its dollars and result are out of Bet history's totals.
+- Still counted there: an SGP in a league the tool does not bet (tennis), a Kalshi combo bought again or held on both sides, the Wife account's
+  combos, an SGP with a dummy leg of another game.
+- So Bet history no longer adds up to Pikkit's whole total. The log's day tally (`nvPkDayLog`) sets Pikkit's SGPs against it.
+- `public/bet_review.html`: its note on the bets outside the tool says so.
+
+**Checked.** `node scripts/pikkit_sync_check.js` (part 10: new ones not kept, old ones not counted and not deleted), `node scripts/kalshi_rebuy_check.js`
+(her single not kept), `game_bets_check.js`, `kalshi_sold_check.js`, `bet_books_e2e.js`, `soccer_bets_check.js`, `ledger_fill_check.js`: all pass. Made-up bets.
+**Not checked.** The live site and Max's own bets. A Polymarket combo's legs do not say their game, and a Kalshi combo Kalshi no longer lists has no
+legs to read, so one of those across games would still count (neither can be a single). So would a parlay across games in a league the tool does not
+bet, kept off Pikkit before today and over a week old: its game was not kept with it.
+
 ## 2026-12-22 session (Model check: our chance scored against no r and against each book's price)
 
 (Max, 12-22, of a primer on prediction market math: "Any of this help?", then "Resesch it", then "Add".)

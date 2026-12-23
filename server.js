@@ -5222,16 +5222,40 @@ function nvLedgerSave() {
 }
 // The bets outside the tool (Max, 12-15, Bet history 126 bets +$8,279 against Pikkit's 138 +$11,403: "Let's match
 // them all"): a single, a parlay across games, a league the tool does not bet (tennis), a book Pikkit reads that the
-// tool does not (Fanatics, FanDuel ...), and a Kalshi combo that is not one game. The ledger still holds the tool's
+// tool does not (Fanatics, FanDuel ...), and a Kalshi combo that is not one game (the singles and the parlays across
+// games no more: 12-23, below). The ledger still holds the tool's
 // bets alone (My bets, the flags, the boards' "already bet" read it); these are kept apart, by id, and sent to Bet
 // history only, where they count in the bets, the dollars in and the results, never in an edge (no fair value).
+// Same-game parlays alone since 12-23 (Max: "Make sure we don't track singles into the app, just SGPs"): a single or a
+// parlay across games is not kept (nvNotSgp), and one kept before is left in the file, marked, and counted nowhere
+// (nvOthersOut). So Bet history is no longer Pikkit's whole total. What stays: an SGP in a league the tool does not bet
+// (tennis), a Kalshi combo bought again or held on both sides, the Wife account's combos.
+// Whether a bet kept outside the tool is known not to be a same-game parlay. Pikkit says so itself (betExport's sgp;
+// one kept before has only its reason and its legs). Kalshi's: a market that is no combo is a single; a combo's legs are
+// market IDs, whose middle part is the game. A combo with one leg of another game beside two or more of one game is that
+// game's SGP with a dummy leg, as Pikkit's are read. A combo Kalshi no longer lists has no legs to tell by: it stays.
+function nvNotSgp(b) {
+  if (b.notSgp || b.sgp === false) return true;
+  const legs = b.legs || [];
+  if (b.src === 'pikkit') return b.sgp !== true && (b.outside === 'single' || b.outside === 'not one game' || legs.length < 2);
+  if (b.src !== 'kalshi') return false;
+  if (!/^k[sw]\+?:KXMVE/.test(b.id)) return true;
+  const evs = legs.map(L => (/^KX/.test(String(L.text || '')) ? String(L.text).split('-')[1] : '') || '');
+  if (!evs.length || evs.includes('')) return false;
+  const n = {}; for (const e of evs) n[e] = (n[e] || 0) + 1;
+  const c = Object.values(n);
+  return legs.length < 2 || !(c.length === 1 || (c.length === 2 && legs.length >= 3 && c.filter(k => k === 1).length === 1));
+}
+const nvOthersOut = () => { const lb = nvLb(); return Object.values(lb.others).filter(o => o && !lb.ledger[o.id] && !nvNotSgp(o)); };
 function nvOthersKeep(list, gone) {
   const lb = nvLb();
   let n = 0;
   for (const id of gone || []) if (lb.others[id]) { delete lb.others[id]; n++; }
   for (const b of list) {
     if (!b || !b.id || !(b.stake > 0) || lb.ledger[b.id]) continue;
-    const o = lb.others[b.id], k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
+    const o = lb.others[b.id];
+    if (nvNotSgp(b)) { if (o && !o.notSgp) { o.notSgp = true; n++; } continue; }
+    const k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
       pnl: b.pnl, label: String(b.label || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side })), starts: b.starts || null, settled: b.settled || undefined, src: b.src, acct: b.acct || undefined };
     if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
     lb.others[b.id] = k; n++;
@@ -7269,7 +7293,7 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { words: (b.via === 'export' && BET_WORDS.betWords(b)) || undefined, row: undefined, priced: !!b.row })),
-    others: Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]) });   // (the bets outside the tool: Bet history's totals alone, nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
+    others: nvOthersOut() });   // (the bets outside the tool: Bet history's totals alone, nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,
@@ -7654,7 +7678,7 @@ function nvPkDayLog(rows, bets) {
   const pkAt = b => { const r = byId.get(String(b.xid || '').split('-').pop()) || {}; return r.time_placed || r.placed_at || r.time_created || null; };
   console.log('[pikkit] day by Pikkit\'s id time: ' + fmt(tally(bets, b => day(b.at))));
   if (bets.some(pkAt)) console.log('[pikkit] day by Pikkit\'s placed time: ' + fmt(tally(bets, b => { const t = pkAt(b); return t ? day(typeof t === 'number' && t < 1e12 ? t * 1000 : t) : ''; })));
-  const mine = Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).concat(Object.values(nvLb().others).filter(o => !nvLb().ledger[o.id]));
+  const mine = Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).concat(nvOthersOut());
   // Kalshi's bets, one by one: Pikkit's against Bet history's, matched by dollars in and price; those left over named.
   { const pk = bets.filter(b => b.book === 'kalshi' && want.includes(day(b.at)) && b.stake > 0), us = mine.filter(b => b.book === 'kalshi' && b.stake > 0 && Math.abs(b.at - Date.now()) < 4 * 86400000), used = new Set(), left = [];
     for (const b of pk.sort((a, c) => a.at - c.at)) {
@@ -7719,9 +7743,10 @@ async function nvPikkitSync() {
     console.log('[pikkit] open bets read' + nvPkWho() + ': ' + (Object.entries(by).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + ' (' + openRows.length + ' open rows, filter ' + (open ? 'found' : 'NOT found') + (openRows.cut ? ', cut short' : '') + ')' +
       (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
       (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
-  try { nvPkDayLog(rows, read.bets); } catch (e) { console.log('[pikkit] day tally not made: ' + e.message); }
+  try { nvPkDayLog(rows, read.bets.filter(b => b.sgp)); }   // (SGPs against SGPs: no single is on Bet history, 12-23)
+  catch (e) { console.log('[pikkit] day tally not made: ' + e.message); }
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
-  // Every other Novig and ProphetX bet Pikkit has, kept outside the tool for Bet history (nvOthersKeep). Not another
+  // Every other Novig and ProphetX SGP Pikkit has (a single or a parlay across games is dropped there, 12-23), kept outside the tool for Bet history (nvOthersKeep). Not another
   // book's (Max, 12-15: "Ignore fanatics and all other books we don't focus on"); Kalshi's and Polymarket's are read
   // from the accounts.
   out.outside = nvOthersKeep(read.bets.filter(b => NV_PK_SYNC.has(b.book) && !novig.includes(b)).map(b =>

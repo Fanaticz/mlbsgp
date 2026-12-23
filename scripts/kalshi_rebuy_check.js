@@ -91,7 +91,7 @@ async function call(method, url, body) {
     const hers = by('kw:KXMVE-HERS'), single = by('kw:KXNBAPTS-26DEC16IIIJJJ-P25');
     ok(j.wife === 'Jess', 'the page is told the Wife account\'s name');
     ok(hers && hers.acct === 'wife' && hers.outside && hers.stake === 10.5 && hers.pnl === 19.5 && hers.res === 'won' && hers.lg === 'nba' && hers.at === (now - 10 * H) - ((now - 10 * H) % 1000), 'her combo kept as hers: $10.50 in, +$19.50, dated by its buy (' + JSON.stringify(hers && { a: hers.acct, s: hers.stake, p: hers.pnl, lg: hers.lg }) + ')');
-    ok(single && single.acct === 'wife' && single.pnl === -4 && single.res === 'lost', 'her single kept too, lost $4');
+    ok(!single, 'her single is not kept (Max, 12-23: just SGPs)');
     ok(!(j.bets || []).some(b => b.acct === 'wife'), 'none of hers in the ledger itself (My bets, the boards)');
     const runs = fs.readFileSync(path.join(dir, 'stub.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.args.includes('--settlements'));
     ok(runs.some(x => x.account === 'spouse' && x.kid === 'WIFEKEY-1'), 'hers read on her own key');
