@@ -3982,7 +3982,7 @@ let NV_KBET = { ok: true, off: '' }, NV_KBET_BUSY = false;
 const NV_KBET_MBUSY = new Set();
 try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs').readFileSync(NV_KBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
-// The second account's open bets, for the leg cap and the game's list of bets alone (Max, 12-21: "Bring in p2 bets"): what a
+// The second account's open bets, for the dollars by leg and the game's list of bets alone (Max, 12-21: "Bring in p2 bets"): what a
 // Bet with the Wife button on bought, kept until its game is over (p2_open.json). In no ledger, not on My bets, no
 // result: they count its dollars with the owner's own (nvLegsOn), nothing else reads it.
 const NV_P2_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'p2_open.json') : null;
@@ -4112,7 +4112,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     nvSeenClear(league, row);   // a Bet went in: the held price (nvSeenCap) is over
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     // The Open bets and Bet history pages are each account's own: a member's bet goes in their own book.
-    if (alt) nvP2Add(r.bet, league, r.row || row);   // hers: for the leg cap and the game's list of bets alone
+    if (alt) nvP2Add(r.bet, league, r.row || row);   // hers: for the dollars by leg and the game's list of bets alone
     if (!alt) nvKlogAdd(r.bet, league, r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
     if (!alt) nvLbRun(nvLbFor(acct), () => nvLedgerKalshi(r.bet, league, r.row || row));   // and for the Bet history page: kept for good
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count() && !alt) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
@@ -5345,10 +5345,10 @@ function nvNoteGone(id) {
   lb.unbet[id] = Date.now();
   if (lb.unbetFile) try { fs.writeFileSync(lb.unbetFile, JSON.stringify(lb.unbet), { mode: 0o600 }); } catch (_) { /* kept in memory */ }
 }
-// ---- The leg cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"). On 12-20 he had $625 on
+// ---- What rides on each leg. The $500 a leg this was made for went 12-23 (Max: "Remove the $500 leg cap"): no stake is held by
+// it, and the pages read only the bets by game beside it (gameOff). From 12-20 (Max: "Cap the dollars on one leg across all books", "yes. Add that"). On 12-20 he had $625 on
 // Anthony Richardson's 28+ attempts over six slips on Kalshi and Polymarket, and $498 on his 200 passing yards over
-// four; each slip was sized as if it stood alone. The pages hold a slip's stake to one unit less what already rides on
-// any one of its legs (utils/fmt.js legRoom). This is the login's open bets by leg, every book and account: a player's
+// four; each slip was sized as if it stood alone. This is the login's open bets by leg, every book and account: a player's
 // leg by his name, the stat and the side, whatever the line (28+ and 29+ attempts are one bet); a game's leg by its line
 // key, else its words. The pages make the same keys (utils/fmt.js legKeys) with the stat names sent here (canon).
 const nvLegOnText = t => String(t || '').toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim();
@@ -5364,12 +5364,6 @@ function nvLegOnKeys(player, legs) {
     return w ? w + '|' + st + '|' + (nvLegSide(L) === 'under' ? 'under' : 'over') : null;
   });
 }
-// The keys a bet's dollars are kept under. The game's own total has no team in its line key ("lk:over||227.5"), so it is
-// kept once a team of its game ("lk:over||227.5@LAC"): until 12-23 every game's Over 227.5 was one leg, and $287 on the
-// Pelicans' held a Clippers slip with no bet on it to "$200 left · leg cap" (Max: "Says $200 left but no bets"). A page
-// asks by its slip's own teams (utils/fmt.js legCapKeys, the same).
-const NV_CAP_ALIAS = { GSW: 'GS', NYK: 'NY', NOP: 'NO', NOR: 'NO', SAS: 'SA', SAN: 'SA', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN', CHO: 'CHA', JAC: 'JAX' };
-const nvLegCapKeys = (k, teams) => (/^lk:[a-z0-9]+\|\|/.test(k) ? [...new Set((teams || []).map(t => k + '@' + (NV_CAP_ALIAS[t] || t)))] : [k]);
 const nvBetOpen = (b, now) => !b.res && !b.settled && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > now;
 // The same bets by game beside it, for the list under a game's card (utils/fmt.js gameOff). The $1,000 cap on a game's
 // dollars went 12-21 (Max: "Remove game cap from everything"). A game is its sport
@@ -5461,7 +5455,7 @@ function nvLegsOn(games, fair, share) {
     const b = sh < 1 ? Object.assign({}, b0, { stake: Math.round(Number(b0.stake) * sh * 100) / 100 }) : b0;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
     const teams = nvBetTeams(b);
-    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean).flatMap(x => nvLegCapKeys(x, teams)))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
+    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
     const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = teams.slice().sort();
     if (!games || !lg || !t.length) continue;
     const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0, bets: [] };

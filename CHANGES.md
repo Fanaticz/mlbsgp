@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-23 session (no leg cap; every open bet under a card's plays)
+
+(Max, 12-23: "Remove the $500 leg cap". Then: "For plays that are on the board, can we always show the open bets I have with that group/player under it?")
+
+- **No leg cap.** The $500 on any one leg (12-20) is off every tab, Compare and the Bet buttons, the P2 button's too: `utils/fmt.js` (`capRoom`, `capLeft`, `capSub`, `legOn`, "Leg full") and its uses are gone. A slip's stake is its QK $ less what is
+  on the name, an NHL line's card still held to its line max. A typed stake ten times the QK $ is still asked once more.
+- `server.js nvLegsOn` still lists the open bets by game for the cards (`gameOff`), and the dollars by leg beside them, which no page reads now. This morning's fix for another game's total went with the cap.
+- **Every bet under the plays.** A card listed its six largest bets with no slip on the board; it lists them all (`nba_scan.html offLine`; Compare up to 30, `OFF_MAX`). An NHL line's card puts a bet on any pair of the line on its slip, or
+  on its own row (`lineBets`, in place of the morning's `lineOffs`); only its first pair's bets were put on slips.
+- A Kalshi or Polymarket row with no player id is on its own player's card (`cardOf`): two such players shared one.
+- A bet still has to be on that name, pair, line or game: a bet on one player is not listed on his pair's card, nor a player's bet on his game's card. The Newest and Grade sorts list plays alone, with no card, as before.
+
+No fair value or EV is moved. Stakes are: a slip on a leg already bet is offered its whole QK $ less what is on the name.
+
+**Checked.** `node scripts/leg_cap_check.js` (now: no cap on any page), `card_bets_listed_check.js` (eight bets on a name, a line's other pair), `kalshi_wife_header_check.js`, `kalshi_wife_check.js` (it failed now and then before this
+too, when her history's read ran in time to be counted; it leaves that read out now), `tab_line_cards_check.js`, `kalshi_tab_speed_check.js`, `compare_speed_check.js`, `kalshi_file_bet_check.js`, `novig_bet_slip_check.js`,
+`notes_sync_check.js`, `kalshi_sold_check.js`, `compare_file_bet_check.js`, `swap_bets_check.js`, `pair_card_check.js`, `game_card_check.js`, `feed_view_check.js`, `flag_carry_check.js`, `bets_first_draw_check.js`,
+`card_head_ev_check.js`, `book_all_tab_check.js`, `all_tab_floor_check.js`, `wide_view_check.js`, `compare_line_cap_check.js`, `compare_unders_check.js`, `compare_all_tab_check.js`, `compare_wide_check.js`, `search_below_check.js`,
+`stay_drop_check.js`, `bet_seen_check.js`, `bet_row_words_check.js`, `soccer_compare_e2e.js`, `kalshi_adopt_e2e.js`, `poly_adopt_e2e.js`, `kalshi_group_e2e.js`: all pass.
+**Not checked.** The live site and Max's own bets.
+
 ## 2026-12-23 session (bets on the cards: every one listed, no other game's total, read faster)
 
 (Max, 12-23, three screenshots of the Kalshi NBA tab. Scoot Henderson's card, "$299.92 / QK $382" over three plays: "Not showing what bets I

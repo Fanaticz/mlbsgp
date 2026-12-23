@@ -1,7 +1,7 @@
 // A Kalshi bet cashed out before its game is closed at what it sold for (Max, 12-21, three Keaton Wagler Unders still
 // open in the ledger after he sold one: "i cashed out on a bet. i would like those to cancel out. i really only lost
 // $10 or whatever it was"). server.js nvKalshiSold: a kept bet whose combo the account no longer holds, its game not
-// played, takes Kalshi's realized P&L less fees (scan_kalshi.py --sold) as res "sold". It is then out of the leg cap,
+// played, takes Kalshi's realized P&L less fees (scan_kalshi.py --sold) as res "sold". It is then out of the bets by leg,
 // the game's list of bets and My bets, and Bet history says "Sold". A real server.js, a stand-in for the Python scripts
 // (scripts/fixtures/kalshi_group_stub.py), no network, no key.
 // Expected final line: "ALL KALSHI SOLD CHECKS PASS"

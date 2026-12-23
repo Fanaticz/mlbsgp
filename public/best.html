@@ -691,8 +691,6 @@ try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 // a game's bet (the server's list) is a slip by its words
 const GSAME = (b, c) => !!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player);
-// the leg cap's room for a card's slips above fair (utils/fmt.js capLeft), for its header
-const capOf = (cs, on) => capLeft(cs.filter(c => sizeOf(c) > 0), UNIT, on);
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
@@ -700,8 +698,7 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   if (L) {
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
-    const cl = capOf(cs, k.on);
-    t = moneyText(k.on, L.cap, Math.min(L.cap - k.on, cl.room), { line: true, full: cl.full, label: lineMax(L.cards.length, L.line ? L.line + " tonight" : "one line (shared skaters)", L.cap) });
+    t = moneyText(k.on, L.cap, L.cap - k.on, { line: true, label: lineMax(L.cards.length, L.line ? L.line + " tonight" : "one line (shared skaters)", L.cap) });
   } else if ((every || cs).length && (rowGame((every || cs)[0]) === n || pairCard((every || cs)[0]))) {
     // (a pair's card, both ways round since 12-17, "Why 2 groups": each way its own side, as a game's teams)
     // a game's card (one card a game since 12-12): both teams' slips and the game's own, each side ("SF vs LAR") its
@@ -713,7 +710,7 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
     for (const [p, kp] of sides) {
       const g = cs.filter(c => c.player === p), first = g.find(c => sizeOf(c) - kp.on >= 1);
       k.on += kp.on; k.lines = k.lines.concat(kp.lines);
-      cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.min(Math.round(sizeOf(first) - kp.on), capOf(g, kp.on).room) : 0;
+      cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.round(sizeOf(first) - kp.on) : 0;
     }
     // and the game's bets no slip of the card is, listed under it (gameOff below): in the header's dollars too, and off its
     // room (Max, 12-21: "Header should include those dollars. It helps me keep track of my bets"). Not one a side's own
@@ -724,15 +721,13 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
       if (i >= 0) had.splice(i, 1); else more += Number(b.usd); }
     const on = k.on + more;
     flag = !(on > 0) && cardFlagged(myBets(), every || cs);
-    const cl = capOf(cs, on);
-    t = moneyText(on, cap, on > 0 ? Math.max(0, togo - Math.round(more)) : 0, { flag, full: cl.full });
+    t = moneyText(on, cap, on > 0 ? Math.max(0, togo - Math.round(more)) : 0, { flag });
     k = { on, lines: k.lines };
   } else {
     k = onName(n);
     const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
     flag = !(k.on > 0) && cardFlagged(myBets(), every || cs);
-    const cl = capOf(cs, k.on);
-    t = moneyText(k.on, cap, first && k.on > 0 ? Math.min(Math.round(sizeOf(first) - k.on), cl.room) : 0, { flag, full: cl.full });
+    t = moneyText(k.on, cap, first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, { flag });
   }
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
@@ -754,7 +749,7 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) && !flag ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
 }
 // The card's bets no slip on it is (moneyLine), by card; drawn after its slips (offLine).
-const OFFBETS = new Map(), OFF_MAX = 6;   // (the largest six a card: a name his bets' words can't be told apart by lists no more)
+const OFFBETS = new Map(), OFF_MAX = 30;   // (every one of them: Max, 12-23, "can we always show the open bets I have with that group/player under it?"; it was the largest six)
 function offLine(n) {
   const off = OFFBETS.get(n) || [];
   if (!off.length || isShut(n)) return "";
@@ -771,11 +766,11 @@ function offLine(n) {
 // a book's name on a bet line ("Novig", "ProphetX") as its key
 const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
-const roomOf = c => { const on = onName(c.player).on, r = Math.min(Math.max(0, sizeOf(c) - Math.round(on)), capRoom(c, UNIT).room), lr = lineRoom(c.player); return roomLeft(lr === null ? r : Math.min(r, Math.round(lr)), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // (and the leg cap: utils/fmt.js capRoom)
+const roomOf = c => { const on = onName(c.player).on, r = Math.max(0, sizeOf(c) - Math.round(on)), lr = lineRoom(c.player); return roomLeft(lr === null ? r : Math.min(r, Math.round(lr)), on); };   // (under $25 left: none, utils/fmt.js roomLeft)
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
 const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
-const hardOf = c => { const cr = capRoom(c, UNIT).room, lr = lineRoom(c.player); return lr === null ? cr : Math.min(cr, Math.round(lr)); };   // (the caps the $50 is never rounded past)
-const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? bet50(Math.min(sizeOf(c), capRoom(c, UNIT).room), capRoom(c, UNIT).room) : bet50(roomOf(c), hardOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
+const hardOf = c => { const lr = lineRoom(c.player); return lr === null ? Infinity : Math.round(lr); };   // (an NHL line's room: the $50 is never rounded past it)
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? bet50(sizeOf(c)) : bet50(roomOf(c), hardOf(c)));   // (an empty box: to the nearest $50, utils/fmt.js bet50)
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -887,9 +882,6 @@ const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math
 // Under the stake: the room left on the name where it is less than the stake, as on the book tabs
 function sizeSub(c, size, qk) {
   const room = roomOf(c);
-  // (held by the leg cap, not the name's room: said so, utils/fmt.js capRoom)
-  const cap = room < size ? capRoom(c, UNIT) : null;
-  if (cap && cap.room <= room) return capSub(cap, room);
   if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
   return `<small>${+qk.toFixed(2)}u</small>`;   // "1u", not "1.00u": as the book tabs write it
@@ -1397,8 +1389,8 @@ async function bet(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best || BETTING) return;
   // (no room and nothing typed: said at the first press, not after a "Confirm $0")
-  if (!(stakeOf(c, k) >= 1)) { ARM = null; const cap = capRoom(c, UNIT);
-    MSG.set(k, `${cap.room < 1 ? `This leg is full.` : `The QK $ is already on ${c.player || "this player"}.`} To add more, type a stake in the box.`); render(); return; }
+  if (!(stakeOf(c, k) >= 1)) { ARM = null;
+    MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
   // a typed stake ten times the slip's QK $: asked once more (Max, 12-21: "a cap if i clearly added another 0"; utils/fmt.js zeroAsk)
   if (STK.get(k) > 0 && !(ARM && ARM.k === k)) { const z = zeroAsk(k, Number(STK.get(k)), sizeOf(c)); if (z) { MSG.set(k, z); render(); return; } }
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }

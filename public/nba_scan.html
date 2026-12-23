@@ -1250,17 +1250,20 @@ function gameExtra(head, every) {
   const had = liveBets().filter(b => b.stake > 0 && COUNTED(b) && of(b)).map(b => Number(b.stake)).concat(FBETS.filter(of).map(b => Number(b.stake)));
   return offs.reduce((t, e) => { const i = had.findIndex(v => Math.abs(v - e[1]) < 0.02); if (i >= 0) { had.splice(i, 1); return t; } return t + e[1]; }, 0);
 }
-// An NHL line card's bets that no slip of the card is: the ones its header counts (lineOnNames), as offLine's entries.
-function lineOffs(L, every) {
+// An NHL line card's bets, the ones its header counts (lineOnNames): each on the slip it is (KMINE, as placeBets does for a
+// player), whichever pair of the line it names, and those no slip of the card is, as offLine's entries (12-23; before, a
+// bet on any pair but the card's first was on no row).
+function lineBets(L, every, card) {
   const ps = L.names.map(plain).filter(x => x.length >= 5), off = [], keys = new Set(every.map(c => c.key));
-  if (ps.length < 2) return off;
+  if (ps.length < 2 || isShut(card)) return off;
   const two = t => { const x = plain(t || ""); return ps.filter(q => x.includes(q)).length >= 2; };
-  for (const h of KPOS.concat(PPOS)) if (h.contracts > 0 && two(h.title) && !every.some(c => posOnSlip(h, c, c.player)))
-    off.push([posBet(h), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi"]);
-  for (const b of liveBets()) if (b.stake > 0 && COUNTED(b) && two(b.player) && !keys.has(b.key) && !every.some(c => noteLegs(b, c) || sameLegs(b.label, c, c.player)))
-    off.push([b, b.stake, Number(b.x), noteBook(b)]);
-  for (const b of FBETS) if (two(b.player) && !every.some(c => (b.key && b.key === c.key) || sameLegs(b.label, c, c.player)))
-    off.push([b, b.stake, Number(b.x), b.book === "prophetx" ? "ProphetX" : "Novig"]);
+  const put = (test, b, v, x, bk) => { const c = every.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[v, Number(x), bk]])); else off.push([b, v, Number(x), bk]); };
+  for (const h of KPOS.concat(PPOS)) if (h.contracts > 0 && two(h.title) && !every.some(c => held(c).includes(h)))
+    put(c => posOnSlip(h, c, c.player), posBet(h), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi");
+  for (const b of liveBets()) if (b.stake > 0 && COUNTED(b) && two(b.player) && !keys.has(b.key))
+    put(c => noteLegs(b, c) || sameLegs(b.label, c, c.player), b, b.stake, b.x, noteBook(b));
+  for (const b of FBETS) if (two(b.player))
+    put(c => (b.key && b.key === c.key) || sameLegs(b.label, c, c.player), b, b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
   return off;
 }
 function offLine(off, who) {
@@ -1270,9 +1273,10 @@ function offLine(off, who) {
   const legs = (b, w) => legShow(String(window.legTextOn(b.label || "", w || who) || b.label || ""));
   // drawn as a slip's row, as Compare draws it (Max, 12-15: "Why are these not consistent"): its legs, the fair value My bets
   // last gave it (the server's file, p; a note of this device's by its id, FILEP), the price he got on the book he bet, the
-  // EV at that price. It can't be opened or swiped.
+  // EV at that price. It can't be opened or swiped. Every one of them (Max, 12-23: "For plays that are on the board, can we
+  // always show the open bets I have with that group/player under it?"; it was the largest six).
   const BKEY = { novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" };
-  return off.sort((a, b) => b[1] - a[1]).slice(0, 6).map((e, i, all) => { const [b, v, x, bk] = e;
+  return off.sort((a, b) => b[1] - a[1]).map((e, i, all) => { const [b, v, x, bk] = e;
     const p = b.p > 0 ? b.p : FILEP.get(String(b.id)) || 0, ev = p > 0 && x > 1 ? p * x - 1 : null, key = BKEY[String(bk || "").toLowerCase()] || "";
     return `<div class="row slip grid offbet has${i === all.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
       `<div class="cbet"><span class="slab">${esc(legs(b, e.who))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)}</small></div>` +
@@ -1374,10 +1378,7 @@ function setLineCards(groups, qkOf) {
   }
 }
 // a line card's header money line, Compare's (utils/fmt.js moneyText)
-// (capOf: the leg cap's room for a card's slips above fair, utils/fmt.js capLeft)
-const capOf = (slips, on) => capLeft(slips.filter(c => c.ev > 0), UNIT, on);
-const lineP2 = (L, slips) => { const cl = capOf(slips, L.on);
-  return moneyText(L.on, L.cap, Math.min(L.cap - L.on, cl.room), { line: true, full: cl.full, label: lineMax(L.pairs, L.line + " tonight", L.cap) }); };
+const lineP2 = L => moneyText(L.on, L.cap, L.cap - L.on, { line: true, label: lineMax(L.pairs, L.line + " tonight", L.cap) });
 const lineWho = (L, head) => `<b>${esc(L.names.join(" · "))}</b><small>${esc(L.team)}${L.line ? " · " + esc(L.line.split(" ").slice(1).join(" ")) + " line" : ""}${head.starts ? " · " + tip(head.starts) : ""}</small>`;
 const nqk = c => c.qk > 0 && c.ev > 0 ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
 // A play: a slip at Min EV or better and at fair or better, priced (Max, 12-8: "Green pill only on playable slips").
@@ -1420,7 +1421,7 @@ const cardUnder = h => (gameRow(h) ? esc(cardSub(h)) : gameHtml(cardSub(h), h, L
 // SF"), each held to its own QK $, and each slip's room is its side's (Max, 12-12: "Not adding").
 function ncardMoney(head, slips, every) {
   const one = (pool, on) => { const f = pool.find(c => nqk(c) - on >= 1);
-    return { on, cap: f ? nqk(f) : Math.max(0, ...pool.map(nqk)), togo: f ? Math.min(Math.round(nqk(f) - on), capOf(pool, on).room) : 0 }; };
+    return { on, cap: f ? nqk(f) : Math.max(0, ...pool.map(nqk)), togo: f ? Math.round(nqk(f) - on) : 0 }; };
   if (!gameCard(head) && !pairCard(head)) { const on = nameOn(head).on; return Object.assign(one(slips, on), { sideOn: () => on }); }
   const sides = new Map(), ons = new Map(), t = { on: 0, cap: 0, togo: 0 };
   for (const c of every) (sides.get(c.player) || sides.set(c.player, []).get(c.player)).push(c);
@@ -1438,13 +1439,13 @@ function ncard(head, slips, card, below, grp) {
   const G = grp || { head, slips, below, card }, gEvery = G.slips.concat(G.below || []);
   const L = LINECARD.get(G.card), every = slips.concat(below), top = slips.length ? slips : below;
   if (L) {
-    placeBets(head, every, card);
+    const off = lineBets(L, every, card);
     const room = Math.max(0, L.cap - L.on);
     if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
-      (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)) + (isShut(card) ? "" : offLine(lineOffs(L, every), head.player));
+      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)) + (isShut(card) ? "" : offLine(off, head.player));
   }
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
   const more = gameExtra(G.head, gEvery);   // the game's bets no slip of the card is: in the header too
@@ -1452,8 +1453,7 @@ function ncard(head, slips, card, below, grp) {
   const over = cap > 0 && k.on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText; "not priced by the last Fetch" when nothing on the card has a price now)
   const flag = !(k.on > 0) && cardFlagged(liveBets(), gEvery);   // (flagged, no dollars yet: a small green check, utils/fmt.js moneyText)
-  const cl = capOf(G.slips, k.on);
-  const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag, full: cl.full });
+  const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag });
   // his bets go on their slips (placeBets), none listed here; one no slip is gets a line of its own under them (offLine)
   const off = placeBets(head, every, card) || [];
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
@@ -1494,12 +1494,9 @@ const agoOf = c => ago(serverNow() - c.at * 1000, "ago");
 // otherwise. The card's header still says how far in or over the name is.
 function sizeSub(c, room) {
   const qk = Math.round(c.qk * UNIT);
-  // (held by the leg cap, not the name's room: said so, utils/fmt.js capRoom)
-  const cap = Number.isFinite(room) && room < qk ? capRoom(c, UNIT) : null;
-  if (cap && cap.room <= room) return capSub(cap, room);
-  // (nothing in on the name, nor on a leg: the room is short of the QK $ only by the button's $50 step, so its units, not
+  // (nothing in on the name: the room is short of the QK $ only by the button's $50 step, so its units, not
   // "$300 left" under $323 on a card with no bets; Max, 12-23: "Says $200 left but no bets")
-  if (cap && KNBA() && cap.room >= qk && lineRoom(c) >= qk && !(kbetOn(c) + kbetOther(c) > 0)) return `<small>${+c.qk.toFixed(2)}u</small>`;
+  if (KNBA() && room >= 1 && room < qk && lineRoom(c) >= qk && !(kbetOn(c) + kbetOther(c) > 0)) return `<small>${+c.qk.toFixed(2)}u</small>`;
   if (Number.isFinite(room) && room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (Number.isFinite(room) && room < qk) return `<small title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</small>`;
   return `<small>${+c.qk.toFixed(2)}u</small>`;
@@ -1558,7 +1555,7 @@ const rowPrice = c => (DESK() || (c.book !== "kalshi" && c.book !== "polymarket"
 // dimmed the whole feed at once; each slip's age is still on the line under it)
 const rowCls = (c, last, lo, has) => `row slip grid${last ? " last" : ""}${isOld(c) && SORT !== "new" ? " old" : ""}${has ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === rk(c) ? " sel" : ""}`;
 function nslip(c, on, last, lo) {
-  const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = roomLeft(Math.min(Math.max(0, Math.round(qk - on)), capRoom(c, UNIT).room), on);   // (under $25 left: none, utils/fmt.js roomLeft)   // (and the leg cap: utils/fmt.js capRoom)   // (its dollars on other books' rows come through placeBets, KMINE; its flags from any book, flagsOn)
+  const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = roomLeft(Math.max(0, Math.round(qk - on)), on);   // (under $25 left: none, utils/fmt.js roomLeft)   // (its dollars on other books' rows come through placeBets, KMINE; its flags from any book, flagsOn)
   const typed = KSTAKE.get(rk(c)) || "", pm = c.book === "polymarket", book = c.book === "prophetx" ? "ProphetX" : pm ? "Polymarket" : "Novig";
   // A Polymarket or ProphetX slip: Novig's price for the same legs beside its own, in amber where it pays at least as much.
   // (Max, 12-3: not with the four books' panel in the opened row, which already shows Novig)
@@ -1577,7 +1574,7 @@ function nslip(c, on, last, lo) {
   // flag off, on Compare too since 12-8. The bet itself, in green on a play, opens the slip on the book with its legs.
   let primary = "", ibet = "";
   if (pm && c.ev > 0 && c.slip_x > 1) {
-    const amt = bet50(left, capRoom(c, UNIT).room);   // (to the nearest $50, as the Kalshi and Polymarket tabs' Bet: utils/fmt.js bet50)
+    const amt = bet50(left);   // (to the nearest $50, as the Kalshi and Polymarket tabs' Bet: utils/fmt.js bet50)
     primary = `<input type="number" class="stake stk" data-ks="${esc(rk(c))}" data-rec="${amt}" min="0" step="1" inputmode="decimal" placeholder="${amt > 0 ? "$" + amt : "stake $"}" value="${esc(typed)}" title="The stake. Empty: the QK $ left on this name ($${amt})." />` +
       `<button type="button" class="kbet kb go" data-kbet="${esc(rk(c))}" data-pm="1" data-x="${c.slip_x}" data-stake="${amt}"${amt > 0 ? "" : ` data-need="1"`}` +
       ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
@@ -1732,11 +1729,10 @@ const kbetOther = c => { if (!KNBA() || !S || kidOf(c) == null) return 0;
 const kbetAlt = c => KALT.on && c.book !== "polymarket";
 // (kbetOwn: the room on the owner's own account, the Wife button on or off; the card's header says that one)
 const kbetOwn = c => { const on = kbetOn(c) + kbetOther(c);
-  return roomLeft(Math.min(on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c), Math.round(lineRoom(c)), capRoom(c, UNIT).room), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // an NHL line's slips: the line's room too
-// (hers: her whole QK $, held by the leg cap, which counts both accounts: Max, 12-21, "Bring in p2 bets")
-// (to the nearest $50, never past an NHL line's room or the leg cap: utils/fmt.js bet50)
-const kbetHard = c => Math.min(Math.round(lineRoom(c)), capRoom(c, UNIT).room);
-const kbetStake = c => bet50(kbetAlt(c) ? Math.min(kbetFull(c), capRoom(c, UNIT).room) : kbetOwn(c), kbetAlt(c) ? capRoom(c, UNIT).room : kbetHard(c));
+  return roomLeft(Math.min(on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c), Math.round(lineRoom(c))), on); };   // (under $25 left: none, utils/fmt.js roomLeft)   // an NHL line's slips: the line's room too
+// (hers: her whole QK $)
+// (to the nearest $50, never past an NHL line's room: utils/fmt.js bet50)
+const kbetStake = c => (kbetAlt(c) ? bet50(kbetFull(c)) : bet50(kbetOwn(c), Math.round(lineRoom(c))));
 const kbetText = c => kbetAlt(c) ? `${KALT.name}: Bet $${kbetStake(c)}` : kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
   kbetOn(c) >= kbetFull(c) ? `QK $${kbetFull(c)} is on · bet a typed stake` : `QK $ is on ${c.player.split(" ").slice(-1)[0]} · bet a typed stake`) : `Bet $${kbetStake(c)}`;
 // What is at risk on a slip, as the page shows it: what Kalshi says is held (dollars in, and a dollar a
@@ -1896,12 +1892,12 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   const L = LINECARD.get(G.card), every = slips.concat(below), top = slips.length ? slips : below;
   if (L) {
     const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
-    placeBets(head, every, card);
+    const off = lineBets(L, every, card);
     if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
-      (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(lineOffs(L, every), head.player));
+      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(off, head.player));
   }
   const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
   const m = kcardMoney(G.head, G.slips, gEvery, first);
@@ -1911,8 +1907,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)
   const flag = !(on > 0) && cardFlagged(liveBets(), gEvery);
-  const cl = capOf(G.slips, on);
-  const p2 = moneyText(on, cap, on > 0 ? m.togo : 0, { his: HIS() + " ", flag, full: cl.full,
+  const p2 = moneyText(on, cap, on > 0 ? m.togo : 0, { his: HIS() + " ", flag,
     none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets); one no slip is gets a line under them, as on the Novig tab (offLine)
   const off = placeBets(head, every, card) || [];
@@ -2639,7 +2634,7 @@ function render() {
   const rankO = c => +(stayed(c) ? stayed(c).old : stale(c));
   const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
   const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
-  const cardOf = LASTCARD = c => lineKeyOf(c) || ((NC() || KNBA()) && (gameCard(c) || pairCard(c))) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
+  const cardOf = LASTCARD = c => lineKeyOf(c) || ((NC() || KNBA()) && (gameCard(c) || pairCard(c))) || (NC() ? "n|" + plain(c.player || "") : KNBA() ? "p|" + kidOf(c) : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   setLineCards(byId, c => (!(c.ev > 0) ? 0 : NC() ? nqk(c) : kbetFull(c)));
   const mainOf = g => g.find(c => c.main) ||

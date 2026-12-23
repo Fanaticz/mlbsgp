@@ -1,7 +1,6 @@
-// The leg cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"; "Do $500 per leg"), and no
-// cap on a game (Max, 12-21: "Remove game cap from everything"): the server's dollars on
-// each leg of the login's open bets (server.js nvLegsOn), the pages' same keys and a slip's room under the cap
-// (utils/fmt.js legKeys, legOn, legRoom). No server, no network.
+// The login's open bets by leg and by game (server.js nvLegsOn), and the pages' list of a game's bets (utils/fmt.js legKeys,
+// gameBets, gameOff). There is no cap on a leg (Max, 12-20, "Do $500 per leg"; 12-23: "Remove the $500 leg cap") nor on
+// a game (12-21: "Remove game cap from everything"). No server, no network.
 //   node scripts/leg_cap_check.js
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
@@ -49,11 +48,9 @@ const store = {};
 const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, document: { addEventListener() {}, querySelector() { return null; } },
   navigator: {}, location: {}, console, Date, Math, JSON, Map, Set, WeakMap, Number, String, Array, Object, Intl, setTimeout, clearTimeout, fetch: () => {} };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legOn, legRoom, legCapTitle, legsOnKeep, LEG_CAP_U, capRoom, capSub, capLeft, moneyText, gameBets, gameOff, extraZero, zeroAsk, bust: () => { LEGSON = null; } };', ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8') + ';this.T = { legKeys, legsOnKeep, moneyText, gameBets, gameOff, extraZero, zeroAsk, bust: () => { LEGSON = null; } };', ctx);
 const T = ctx.T;
-console.log('2. the pages: the same keys, and a slip\'s room');
-ok(T.LEG_CAP_U === 2, 'two units a leg ($500)');
-ok(T.legRoom({ player: QB, legs: [{ stat: 'att', line: 27.5, side: 'over' }] }, 250) === 500, 'no read of the ledger yet: nothing held');
+console.log('2. the pages: the same keys');
 ok(T.legsOnKeep({ legs: on, games, canon: BOX.CANON }) === true && T.legsOnKeep({ legs: on, games, canon: BOX.CANON }) === false, 'the server\'s answer kept, a redraw only when it changed');
 const rows = [
   { player: QB, legs: [{ stat: 'att', line: 29.5, side: 'over', text: '30+ pass attempts' }, { stat: 'cmp', line: 17.5, side: 'over' }] },
@@ -63,20 +60,6 @@ const rows = [
   { player: 'Kingston Flemings', legs: [{ stat: 'pts', line: 9.5, side: 'under' }, { stat: 'reb', line: 3.5, side: 'under' }] },
 ];
 for (const r of rows) ok(JSON.stringify(T.legKeys(r.player, r.legs, BOX.CANON)) === JSON.stringify(S.nvLegOnKeys(r.player, r.legs)), 'the page\'s keys are the server\'s: ' + r.player, T.legKeys(r.player, r.legs, BOX.CANON));
-ok(T.legOn(rows[0]).on === 525 && T.legOn(rows[0]).i === 0 && T.legRoom(rows[0], 250) === 0, 'another line of his attempts: $525 on the leg, past $500, no room');
-ok(/\$525 already rides on .30\+ pass attempts/.test(T.legCapTitle(rows[0], 250)) && /\$500 a leg/.test(T.legCapTitle(rows[0], 250)), 'the words name the leg and the cap', T.legCapTitle(rows[0], 250));
-ok(T.legRoom(rows[1], 250) === 102 && T.legOn(rows[1]).on === 398, 'his yards under Pikkit\'s name for the stat: $398 on, $102 left');
-ok(T.legRoom(rows[2], 250) === 420, 'the pair the other way round: $80 on each leg, $420 left', T.legRoom(rows[2], 250));
-ok(T.legRoom(rows[3], 250) === 200, 'a game line with $300 on it: $200 left');
-ok(T.legRoom(rows[4], 250) === 500 && T.legRoom(rows[4], 500) === 1000, 'a slip with nothing on its legs: the whole cap, at the viewer\'s unit');
-ok(T.legRoom(rows[2], 500) === 920, 'a $500 unit: $920 left on the pair');
-// this device's own bet, before the server has it: the larger of the two, never the sum
-store.nbaScanMyBets = JSON.stringify([{ id: 'x1', via: 'button', at: now, starts: now + 3 * H, player: 'Kingston Flemings', stake: 100, row: { player: 'Kingston Flemings', legs: rows[4].legs } },
-  { id: 'x2', via: 'button', at: now, starts: now + 3 * H, player: QB, stake: 100, row: { player: QB, legs: [{ stat: 'att', line: 27.5, side: 'over' }] } }]);
-T.bust();
-ok(T.legRoom(rows[4], 250) === 400, 'a Bet just made on this device counts at once: $400 left', T.legRoom(rows[4], 250));
-ok(T.legOn(rows[0]).on === 525, 'a bet the server already has is not counted twice', T.legOn(rows[0]).on);
-
 console.log('3. no cap on a game; its bets listed under its card');
 const gOf = (lg, t) => (games.find(g => g.lg === lg && g.t.join('|') === t) || {}).usd;
 ok(gOf('nfl', 'IND|TEN') === 298 && gOf('nfl', 'IND') === 275, 'the server: IND @ TEN by its Kalshi event and by Pikkit\'s name, $298; two bets that know only IND, $275', games);
@@ -99,33 +82,16 @@ ok(T.gameOff(gRow, 'kalshinba', [gOther]).length === 1 && T.gameOff(gRow, 'kalsh
 ok(T.gameOff(gRow, 'kalshinba', [gOther, gSame]).length === 0, 'a slip of its legs on the card: not listed twice');
 ok(T.gameOff(gRow, 'kalshinba', [gOther], (b, c) => c === gOther).length === 0 && T.gameOff({ player: 'BOS @ NYK', legs: [] }, 'nba', []).length === 0, 'the page\'s own match; another game\'s card lists nothing');
 ok(T.gameOff({ player: 'IND @ TEN', legs: [] }, 'kalshinfl', []).every(b => b.gm) , 'a player\'s bets are not on the game\'s card');
-const big = games.map(g => Object.assign({}, g, { usd: 5000 }));
-T.legsOnKeep({ legs: on, games: big, canon: BOX.CANON }); T.bust();
-const cr = T.capRoom(g1, 250), cg = T.capLeft([g1], 250, 5000);
-ok(cr.room === 500 && !cg.full && cg.room === 500, '$5,000 on the game, none on the slip\'s leg: the whole $500, and no "full" on the card', [cr, cg]);
-T.legsOnKeep({ legs: on, games, canon: BOX.CANON }); T.bust();
-const cr0 = T.capRoom(rows[0], 250), cr1 = T.capRoom(rows[1], 250);
-ok(cr0.room === 0 && /leg full/.test(T.capSub(cr0, 0)) && /\$102 left · leg cap/.test(T.capSub(cr1, cr1.room)) && /already rides on/.test(cr1.title), 'the leg cap still holds a slip, and says so', [cr0, cr1]);
-// the card's header (12-21: "$132 left" over slips that each said "full"; "Fix the top five")
 const txt = h => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-const cl0 = T.capLeft([rows[0]], 250, 0), cl1 = T.capLeft([rows[0], rows[1]], 250, 0);
-ok(cl0.full === 'Leg full' && cl0.room === 0 && !cl1.full && cl1.room === 102, 'a card is full only where no slip of it has room', [cl0, cl1]);
-ok(!T.capLeft([], 250, 0).full && T.capLeft([], 250, 0).room === Infinity, 'no slip above fair: nothing said of the caps');
-ok(txt(T.moneyText(450, 582, 132, { full: 'Leg full' })) === '$450 / QK $582 Leg full', 'short of its QK $, the leg full: "Leg full", not "$132 left"', txt(T.moneyText(450, 582, 132, { full: 'Leg full' })));
-ok(!/mdone/.test(T.moneyText(450, 582, 0, { full: 'Leg full' })) && txt(T.moneyText(0, 241, 0, { full: 'Leg full' })) === 'No bets QK $241 Leg full', 'no green check for it; said beside "No bets" too');
-ok(/In for max/.test(T.moneyText(700, 582, 0, { full: 'Leg full' })) && /\$132 left/.test(T.moneyText(450, 582, 132, {})), 'in for max and "$132 left" as before');
+ok(/In for max/.test(T.moneyText(700, 582, 0, {})) && /\$132 left/.test(T.moneyText(450, 582, 132, {})), 'in for max and "$132 left" as before');
 
-console.log('4. every page holds its stake to it; no Mate GTD tag on a page');
+console.log('4. no cap on a leg or a game on any page; no Mate GTD tag on a page');
 const scan = fs.readFileSync(path.join(root, 'public/nba_scan.html'), 'utf8'), best = fs.readFileSync(path.join(root, 'public/best.html'), 'utf8');
-ok(/const kbetOwn[\s\S]{0,300}capRoom\(c, UNIT\)\.room/.test(scan), 'the Kalshi and Polymarket tabs\' Bet (kbetOwn)');
-ok(/left = roomLeft\(Math\.min\(Math\.max\(0, Math\.round\(qk - on\)\), capRoom\(c, UNIT\)\.room\), on\)/.test(scan), 'the Novig and ProphetX cards\' room');
 const fmtSrc = fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8');
+ok(!/LEG_CAP|capRoom|capLeft|capSub|legRoom|leg cap`|Leg full|cl\.full/.test(scan + best + fmtSrc), 'no leg cap on any page (Max, 12-23: "Remove the $500 leg cap")');
 ok(!/GAME_CAP|gameCap|gameRoom|game cap"|cl\.game|Game full/.test(scan + best + fmtSrc), 'no game cap on any page');
 ok(!/gameMeter/.test(scan + best + fmtSrc), 'no game ring on any page (Max, 12-21: "Remove game total circle and that stuff. I don\'t like it")');
 ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head\.player\)/g) || []).length === 2 && /gameOff\(gh, spOf\(gh\), every \|\| cs/.test(best), 'a game\'s bets no slip is, under its card: the four book tabs and Compare');
-ok(/const roomOf = [^\n]*capRoom\(c, UNIT\)\.room/.test(best), 'Compare (roomOf)');
-ok(/capSub\(cap, room\)/.test(scan) && /capSub\(cap, room\)/.test(best), 'the cap said under the stake on both');
-ok((scan.match(/full: cl\.full/g) || []).length === 3 && (best.match(/full: cl\.full/g) || []).length === 3, 'the cap said in every card\'s header: line, game and player, the book tabs and Compare');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
 ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
 
@@ -150,23 +116,6 @@ console.log('5. a Kalshi bet sold before its game');
   ok(run().on['keatonwagler|pts|under'] === 340, 'another book\'s bet is never judged by Kalshi\'s list', run().on);
   KP.at = 0; KP.list = [];
 }
-// --- the game's own total is its game's leg, not every game's (Max, 12-23, Warriors @ Clippers, "No bets" over "$200 left ·
-// leg cap", $287 on OKC @ NOP's Over 227.5 made a minute before: "Says $200 left but no bets")
-{
-  const tot = l => ({ stat: 'tot', line: l, side: 'over', lk: 'over||' + l }), tt = (t, l) => ({ stat: 'tt', line: l, side: 'over', lk: 'tt|' + t + '|' + l });
-  LB.ledger = { n1: { via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'OKC @ NOP', stake: 287, at: now - H, starts: now + 3 * H, legs: [tt('NOP', 114.5), tot(227.5)] } };
-  const g = [], o = S.nvLegsOn(g, null, null), keep = (legs, mine) => { store.nbaScanMyBets = JSON.stringify(mine || []); T.legsOnKeep({ legs, games: g, canon: BOX.CANON }); T.bust(); };
-  keep(o);
-  const room = (player, legs, more) => T.legRoom(Object.assign({ player, legs }, more), 250);
-  ok(room('GSW @ LAC', [tt('LAC', 113.5), tot(227.5)]) === 500, 'another game\'s Over 227.5: the whole $500', o);
-  ok(room('OKC @ NOP', [tt('OKC', 116.5), tot(227.5)]) === 213 && room('OKC @ NO', [tot(227.5)]) === 213, 'the same game\'s: $213 left, whichever code the book has for New Orleans', o);
-  ok(room('Zion Williamson', [tot(227.5)], { team: 'NO' }) === 213, 'a player\'s slip that knows only his team');
-  const mine = { id: 'm1', via: 'button', at: now, starts: now + 3 * H, player: 'OKC @ NOP', stake: 287, row: { player: 'OKC @ NOP', legs: [tt('NOP', 114.5), tot(227.5)] } };
-  keep({}, [mine]);
-  ok(room('GSW @ LAC', [tot(227.5)]) === 500 && room('OKC @ NOP', [tot(227.5)]) === 213, 'this device\'s own bet of the last minutes the same');
-  store.nbaScanMyBets = '[]'; T.bust();
-}
-ok(/!\(Number\(b\.at\) > now - OWN_BET_MS\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the pages count the device\'s own note of a bet for 15 minutes, then the server\'s count alone');
 // --- a typed stake: no cap, but for an extra 0 (Max, 12-21: "a cap if i clearly added another 0. like a $100 rec and i bet $1000, $50 and i bet $500")
 console.log('6. a typed stake ten times the QK $ is asked once more');
 ok(T.extraZero(1000, 100) && T.extraZero(500, 50) && !T.extraZero(900, 100) && !T.extraZero(250, 100), '$1,000 on a $100 slip and $500 on a $50 one, not $900 or $250');

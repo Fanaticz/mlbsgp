@@ -53,9 +53,8 @@ const srv = http.createServer((req, res) => {
   await page.evaluate(() => KALT.flip());
   const on = await read();
   ok(/\$450 \/ (his )?QK \$471/.test(on.head) && /In for max/.test(on.head) && !/\$471 left/.test(on.head), `button on: the header "${on.head}", his room (was "$471 left")`);
-  // (QK $471 and $443, each Bet to the nearest $50 since 12-20: utils/fmt.js bet50. Since 12-21 her Bet is held by the leg
-  // cap too, which counts both accounts (Max: "Bring in p2 bets"): $450 rides on U9.5 PTS, so $50 is left of $500)
-  ok(on.bets.length >= 2 && on.bets.every(t => /^Wife: Bet \$50\b/.test(t)), `button on: her Bets stake what the leg cap leaves of her QK $, $50 of $500 (${on.bets.join(' | ')})`);
+  // (QK $471 and $443, each Bet to the nearest $50 since 12-20: utils/fmt.js bet50; no leg cap since 12-23)
+  ok(on.bets.length >= 2 && on.bets.every(t => /^Wife: Bet \$450\b/.test(t)), `button on: her Bets stake her whole QK $ (${on.bets.join(' | ')})`);
   ok(!errs.length, 'no page error ' + errs.slice(0, 3).join(' '));
   await browser.close(); srv.close();
   console.log(fails ? `${fails} FAILED` : 'ALL KALSHI WIFE HEADER CHECKS PASS');

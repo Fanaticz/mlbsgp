@@ -350,8 +350,7 @@ const LINE_CAP = 1.25;
 // line when nothing on the card is above fair; flag, a slip on the card is flagged "I bet" and Pikkit's sync has not
 // brought its dollars yet: a small green check in place of "No bets" (Max, 12-15: "Can we show a little green check
 // where I bet it but no sync yet", the North Texas @ Buffalo card saying "No bets" over its flagged slip; then "Don't
-// say flagged. Just a small little check"); full, "Leg full" where the leg cap leaves no slip
-// of the card any room (capLeft): said in place of a room there is not (12-21; Max: "Fix the top five").
+// say flagged. Just a small little check").
 function moneyText(on, cap, togo, o) {
   o = o || {};
   const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span>`;
@@ -360,15 +359,13 @@ function moneyText(on, cap, togo, o) {
     (tick ? `<u style="left:${Math.round(tick * 100)}%"></u>` : "") + `</span>`;
   const row = (b, txt, key) => `<span class="mrow">${b} <span class="mtx">${txt}</span>${key ? ` <b class="mkey ${key[0]}">${key[1]}</b>` : ""}</span>`;
   if (on <= 0 && o.flag) return `<span class="mrow mflag"><span class="mck" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">✓</span>${cap > 0 ? ` <span class="mtx">${max}</span>` : ""}</span>`;
-  const full = o.full ? ["pfull", o.full] : null;
-  if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span>${full ? ` <b class="mkey ${full[0]}">${full[1]}</b>` : ""}</span>` : "";
+  if (on <= 0) return cap > 0 ? `<span class="mrow mnone"><span class="mno">No bets</span> <span class="mtx">${max}</span></span>` : "";
   // Over his QK $ and full read the same: a green check in place of the bar, and "In for max" (Max, 12-15: "I don't
   // like the red bar", then "Rather just say In for Max in green vs grey bar"; 12-17: "When the bar is full, do a check
   // instead of show the bar", then "Make it [the] check mark but a like bolder and bigger": the plain
   // check, not a disc). How far over is in the title. .mdone is also what puts the green stripe on the card.
   const done = `<span class="mdone" title="In for max"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span>`;
   if ((o.line || cap > 0) && on > cap * QK_OVER) return row(done, `${pin} / ${his}${max}`, ["pgo", `<span title="${d(on - cap)} over">In for max</span>`]);
-  if (full && cap - on >= LEFT_MIN) return row(bar(on / cap), `${pin} / ${max}`, full);   // (short of its QK $, and a cap holds the rest)
   if (togo >= LEFT_MIN) return row(bar(on / (on + togo)), `${pin} / ${max}`, ["pgo", `${d(togo)} left`]);   // (under $25 left: in for max, roomLeft)
   if (o.line || cap > 0) return row(done, `${pin} / ${his}${max}`, ["pgo", "In for max"]);
   return `${pin} in · ${o.none || "no slip here is above fair now"}`;
@@ -461,7 +458,7 @@ const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as b
 // button to nearest $50? Looks better to bet $150 than $163"). Only the amount the button bets: the QK $, the room left
 // and the card's header stay exact. Under $25 (nearest $50 would be nothing) the exact dollars are bet. A typed stake
 // is bet as typed.
-// cap: a hard limit (an NHL line's room, the leg cap) that the $50 is never rounded past: down to the $50 under
+// cap: a hard limit (an NHL line's room) that the $50 is never rounded past: down to the $50 under
 // it instead. The QK $ itself is not one (nearest, so up to $25 past it).
 const bet50 = (n, cap) => { let r = Math.round(n / 50) * 50; if (cap >= 0 && r > cap) r = Math.floor(cap / 50) * 50;
   return r > 0 ? r : Math.max(0, Math.round(n)); };
@@ -506,19 +503,15 @@ function unitAsk(fn) {
       if (u !== was && fn) fn(u);
     }).catch(() => { UNIT_ASKED = ""; });
 }
-// ---- The leg cap (Max, 12-20: "Cap the dollars on one leg across all books", "yes. Add that"; then "Do $500 per
-// leg"). A game has no cap: it had one of $1,000 from 12-20 to 12-21 (Max, 12-21: "Remove game cap from everything") ----
-// On 12-20 he had $625 on one quarterback's 28+ attempts over six slips on two books; each slip was sized by itself.
-// A slip's stake, on every tab, is held to LEG_CAP_U units ($500) less what already rides on any one of its legs:
-// the login's open bets on every book and account (the server's
-// ledger, read with the notes: server.js nvLegsOn), and this device's own bets of the last minutes before the server
-// has them. A leg is a player's stat and side, whatever the line (28+ and 29+ attempts are one bet); a game's leg is its
-// line key, else its words. A typed stake is still bet as typed.
-const LEG_CAP_U = 2, LEGSON_LS = "nbaScanLegsOn", OWN_BET_MS = 15 * 60e3;
-let LEGSON = null;   // { at, m: key -> dollars, games, canon }, worked out at most every 2 seconds
+// ---- The login's open bets by game, as the server lists them with the notes (server.js nvLegsOn), kept on the device ----
+// A slip's stake was held to $500 less what already rode on any one of its legs from 12-20 to 12-23 (Max: "Remove the $500 leg
+// cap"), and a game to $1,000 from 12-20 to 12-21 ("Remove game cap from everything"). What holds a stake now: the slip's QK $
+// less what is on the name, and an NHL line's max. The bets by game stay, for the list under a game's card (gameOff).
+const LEGSON_LS = "nbaScanLegsOn";
+let LEGSON = null;   // { at, raw, games, canon }, read again at most every 2 seconds
 function legsOnKeep(j) {
-  if (!j || !j.legs || typeof j.legs !== "object") return false;
-  const v = JSON.stringify({ legs: j.legs, games: Array.isArray(j.games) ? j.games : [], canon: j.canon || {} });
+  if (!j || !Array.isArray(j.games)) return false;
+  const v = JSON.stringify({ games: Array.isArray(j.games) ? j.games : [], canon: j.canon || {} });
   try { if (localStorage.getItem(LEGSON_LS) === v) return false; localStorage.setItem(LEGSON_LS, v); } catch (_) { return false; }
   LEGSON = null;
   return true;
@@ -547,67 +540,14 @@ const capTeams = c => { const g = capGame(c && c.game) || capGame(c && c.player)
 // two books' codes for one team: "SA" and "SAS", "NO" and "NOP", "UTAH" and "UTA"
 const CAP_ALIAS = { JAC: "JAX", WSH: "WAS", PHO: "PHX", NOR: "NO", SAN: "SA" };
 const capTeamSame = (a, b) => { a = CAP_ALIAS[a] || a; b = CAP_ALIAS[b] || b; return a === b || (a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a))); };
-// The keys a leg's dollars are looked up by: the game's own total ("lk:over||227.5", no team in it) by its game's teams,
-// so another game's Over 227.5 is another leg (server.js nvLegCapKeys, the same; Max, 12-23: "Says $200 left but no bets").
-const LEG_ALIAS = { GSW: "GS", NYK: "NY", NOP: "NO", NOR: "NO", SAS: "SA", SAN: "SA", UTAH: "UTA", WSH: "WAS", PHO: "PHX", BRK: "BKN", CHO: "CHA", JAC: "JAX" };
-const legCapKeys = (k, teams) => (/^lk:[a-z0-9]+\|\|/.test(k) ? [...new Set((teams || []).map(t => k + "@" + (LEG_ALIAS[t] || t)))] : [k]);
 function legsOnMap() {
   const now = Date.now();
   if (LEGSON && now - LEGSON.at < 2000 && now >= LEGSON.at) return LEGSON;
-  let kept = {}, mine = [], raw = "";
-  try { raw = (localStorage.getItem(LEGSON_LS) || "{}") + "\u0001" + (localStorage.getItem("nbaScanMyBets") || "[]"); } catch (_) {}
-  // (nothing new on the device: the same reading, so what each slip was worked out at is kept, CAPKEPT)
-  if (LEGSON && LEGSON.raw === raw && now - LEGSON.made < 60000 && now >= LEGSON.made) { LEGSON.at = now; return LEGSON; }
-  try { const [a, b] = raw.split("\u0001"); kept = JSON.parse(a || "{}") || {}; mine = JSON.parse(b || "[]") || []; } catch (_) {}
-  const canon = kept.canon && typeof kept.canon === "object" ? kept.canon : {}, m = new Map(Object.entries(kept.legs && typeof kept.legs === "object" ? kept.legs : {}));
-  // this device's own bets: the server has them within seconds, so the larger of the two counts, never their sum.
-  // Only those of the last 15 minutes (12-21): after that the server's count is the word, which lets go of a Kalshi bet
-  // cashed out (Max: "i cashed out on one of his"; server.js nvKHeldShare). The device's note of it would hold the cap full.
-  const own = new Map();
-  for (const b of Array.isArray(mine) ? mine : []) {
-    if (!b || b.flag || !(Number(b.at) > now - OWN_BET_MS) || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
-    const teams = capTeams({ game: b.row.game, player: b.player || b.row.player, team: b.team || b.row.team });
-    for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean).flatMap(x => legCapKeys(x, teams)))) own.set(k, (own.get(k) || 0) + Number(b.stake));
-  }
-  for (const [k, v] of own) if (v > (m.get(k) || 0)) m.set(k, v);
-  return (LEGSON = { at: now, made: now, raw, m, canon, games: Array.isArray(kept.games) ? kept.games : [] });
-}
-// What rides on a slip's most-bet leg: { on: dollars, i: that leg's place in the slip (-1: none) }
-function legOn(row) {
-  const o = legsOnMap(), legs = row && Array.isArray(row.legs) ? row.legs : [];
-  let on = 0, i = -1;
-  if (!o.m.size || !legs.length) return { on, i };
-  const teams = capTeams(row);
-  legKeys(row.player, legs, o.canon).forEach((k, j) => { const v = k ? Math.max(0, ...legCapKeys(k, teams).map(x => o.m.get(x) || 0)) : 0; if (v > on) { on = v; i = j; } });
-  return { on, i };
-}
-const legCapUsd = unit => LEG_CAP_U * unit;
-const legRoom = (row, unit) => Math.max(0, Math.round(legCapUsd(unit) - legOn(row).on));
-// The room the leg cap leaves a slip, and the words for its title
-// (kept a slip while the reading is the same: a redraw of 2,400 slips asks for each one's several times)
-const CAPKEPT = new WeakMap();
-function capRoom(row, unit) {
-  const o = legsOnMap(), had = row && typeof row === "object" ? CAPKEPT.get(row) : null;
-  if (had && had.o === o && had.unit === unit) return had.v;
-  if (!o.m.size) return { room: legCapUsd(unit), title: "" };
-  const v = { room: legRoom(row, unit), get title() { return legCapTitle(row, unit); } };
-  if (row && typeof row === "object") CAPKEPT.set(row, { o, unit, v });
-  return v;
-}
-// A card's room under the leg cap, for its header (moneyText): the most it leaves any of these slips, and the words
-// where it leaves none. slips: the card's above fair; on: the dollars in on the card.
-function capLeft(slips, unit, on) {
-  if (!slips.length) return { room: Infinity, full: "" };
-  const room = Math.max(...slips.map(c => capRoom(c, unit).room));
-  return { room, full: roomLeft(room, on) >= 1 ? "" : "Leg full" };
-}
-// under a stake the cap holds: "$170 left · leg cap", "leg full"
-const capSub = (cap, room) => (room < 1 ? `<small class="full" title="${esc(cap.title)}">leg full</small>`
-  : `<small title="${esc(cap.title)}">$${Math.round(room).toLocaleString()} left · leg cap</small>`);
-function legCapTitle(row, unit) {
-  const o = legOn(row), L = o.i >= 0 ? row.legs[o.i] : null;
-  return o.on > 0 ? `Leg cap: $${Math.round(o.on).toLocaleString()} already rides on ${L && L.text ? "\u201c" + L.text + "\u201d" : "one of its legs"} in your open bets, every book. $${legCapUsd(unit).toLocaleString()} a leg.`
-    : `Leg cap: $${legCapUsd(unit).toLocaleString()} a leg, every book.`;
+  let kept = {}, raw = "";
+  try { raw = localStorage.getItem(LEGSON_LS) || "{}"; } catch (_) {}
+  if (LEGSON && LEGSON.raw === raw) { LEGSON.at = now; return LEGSON; }   // (nothing new on the device)
+  try { kept = JSON.parse(raw) || {}; } catch (_) {}
+  return (LEGSON = { at: now, raw, canon: kept.canon && typeof kept.canon === "object" ? kept.canon : {}, games: Array.isArray(kept.games) ? kept.games : [] });
 }
 
 // The login's open bets on a slip's game, every book, as the server lists them (server.js
@@ -620,8 +560,7 @@ function gameBets(row, sport) {
 }
 // A game's card lists, under its slips, the bets on the game's lines that no slip of the card is: one not built, or not
 // priced this pass (Max, 12-21: "Like if I have the nuggets -9.5 and over, show it here. Even if combo isn't priced this
-// pass", "Want to make sure bets don't contradict themselves"). A slip is the bet by its key, by its legs' keys (the leg
-// cap's, legKeys) or by the page's own test (same).
+// pass", "Want to make sure bets don't contradict themselves"). A slip is the bet by its key, by its legs' keys (legKeys) or by the page's own test (same).
 function gameOff(row, sport, slips, same) {
   const list = gameBets(row, sport).filter(b => b && b.gm && Number(b.usd) > 0);
   if (!list.length) return [];
@@ -650,7 +589,7 @@ async function pullNotes(headers, force) {
   let j = null;
   try { const r = await fetch("/api/nba/bet-ledger?notes=1", { headers }); if (!r.ok) return false; j = await r.json(); } catch (_) { return false; }
   if (!j || !Array.isArray(j.notes)) return false;
-  const legsNew = legsOnKeep(j);   // the login's open bets by leg, for the leg cap
+  const legsNew = legsOnKeep(j);   // the login's open bets by game, for the list under a game's card
   let list = [];
   try { list = JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]"); } catch (_) {}
   if (!Array.isArray(list)) list = [];
