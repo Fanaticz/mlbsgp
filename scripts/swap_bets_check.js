@@ -33,6 +33,8 @@ const KPOS = { ticker: 'KXMVE-SWAP1', contracts: 4340.6, cost: 249.89, fees: 0,
   title: 'no Jamal Murray: 6+,yes Nikola Jokić: 10+,yes Jamal Murray: 25+,no Nikola Jokić: 25+',
   legs: [{ id: id('AST', 'DENJMURRAY27', 6), side: 'no' }, { id: id('AST', 'DENNJOKIC15', 10), side: 'yes' },
     { id: id('PTS', 'DENJMURRAY27', 25), side: 'yes' }, { id: id('PTS', 'DENNJOKIC15', 25), side: 'no' }] };
+ok(ctx.nvKposWords({ title: 'yes Alperen Sengun,yes Alperen Sengun: 8+,yes Alperen Sengun: 25+', legs: [{ id: 'KXNBA2D-26DEC23HOUPHI-HOUASENGUN28', side: 'yes' }, { id: 'KXNBAAST-26DEC23HOUPHI-HOUASENGUN28-8', side: 'yes' }, { id: 'KXNBAPTS-26DEC23HOUPHI-HOUASENGUN28-25', side: 'yes' }] }) === 'Alperen Sengun double-double · Alperen Sengun 8+ assists · Alperen Sengun 25+ points', 'a double-double with his other legs: in words');
+ok(ctx.nvKposWords({ title: 'yes Victor Wembanyama: 4+,yes Victor Wembanyama: 30+', legs: [{ id: 'KXNBABLK-26DEC23SASBKN-SASVWEMBANYAMA1-4', side: 'yes' }, { id: 'KXNBAPTS-26DEC23SASBKN-SASVWEMBANYAMA1-30', side: 'yes' }] }) === 'Victor Wembanyama 4+ blocks · Victor Wembanyama 30+ points', 'blocks: in words');
 const words = ctx.nvKposWords(KPOS);
 ok(words === 'Jamal Murray under 6 assists · Nikola Jokić 10+ assists · Jamal Murray 25+ points · Nikola Jokić under 25 points', 'Kalshi\'s title in words: ' + words);
 ok(ctx.nvKposWords({ title: 'no IND Pacers over 116.5 points, no Over 232.5 points', legs: [{ id: 'KXNBATOTAL-X-1', side: 'no' }, { id: 'KXNBATOTAL-X-2', side: 'no' }] }) === '', 'a game-line combo: left as Kalshi words it');

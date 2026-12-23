@@ -7,6 +7,7 @@
 - Kalshi's title has no stat; the stat and the match to a slip both come from the combo's legs, and this one's did not read. Why is not known yet: `server.js nvKposUnread` puts such a bet in the log once, with its legs as Kalshi gave them.
 - `kalshi_api.positions`: a combo the list of markets gives with no legs is asked by itself (`/markets/{ticker}`).
 - `NV_KSTAT` has steals, blocks and steals + blocks, so those bets are worded too.
+- `nvKposWords`: a double-double in a combo is worded ("Alperen Sengun double-double · 8+ assists · 25+ points"; the log had his Sengun bet unread). A bet asked by itself is said in the log.
 - A bet's row under a card is the card's foot: the slip over it no longer keeps round corners and a line (`.row.slip.last:has(+ .offbet)`, the book tabs and Compare).
 
 **Checked.** `swap_bets_check.js`, `card_bets_listed_check.js`, `kalshi_rebuy_check.js`, `kalshi_extra_leg_check.js`, `kalshi_group_check.js`, `bet_books_e2e.js`, `kalshi_archive_check.py`, `module_attr_check.py`, `compare_file_bet_check.js`, `kalshi_sold_check.js`, `open_bets_live_check.js`: all pass.

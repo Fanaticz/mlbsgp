@@ -4713,11 +4713,18 @@ function nvOpenLegsLive(league, row, got) {
 function nvKposWords(h) {
   const legs = h && Array.isArray(h.legs) ? h.legs : [], parts = String((h && h.title) || '').split(',').map(s => s.trim());
   if (!legs.length || parts.length !== legs.length) return '';
-  const got = parts.map(s => /^(yes|no) (.+?): (\d+)\+$/.exec(s));
+  // (a double-double's part is the player's name alone, "yes Alperen Sengun", its market KXNBA2D-...-HOUASENGUN28; 12-23)
+  const got = parts.map(s => /^(yes|no) (.+?): (\d+)\+$/.exec(s) || /^(yes|no) ([^:\d]+)$/.exec(s));
   if (!got.every(Boolean)) return '';
   const used = new Set();
   const out = legs.map(L => {
     const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1], code = String(t[t.length - 2] || '');
+    if (t[0] === 'KXNBA2D') {
+      const i = got.findIndex((m, k) => !used.has(k) && !m[3] && m[1] === L.side && n.includes(nvLastCode(m[2])));
+      if (i < 0) return null;
+      used.add(i);
+      return got[i][2] + (L.side === 'no' ? ' no double-double' : ' double-double');
+    }
     if (!st || !/^\d+$/.test(n)) return null;
     // the title's part for this leg: the same side and milestone, and the player's last name in the market's code
     const i = got.findIndex((m, k) => !used.has(k) && m[1] === L.side && m[3] === n && code.includes(nvLastCode(m[2])));
@@ -4732,6 +4739,7 @@ function nvKposWords(h) {
 const NV_KUNREAD = new Set();
 function nvKposUnread(list) {
   for (const h of list) {
+    if (h && h.alone && !NV_KUNREAD.has(h.ticker)) { NV_KUNREAD.add(h.ticker); console.log('[kalshi] a bet the list gave no legs for, asked by itself: ' + h.ticker + ' ' + (nvKposWords(h) || h.title)); continue; }
     if (!h || NV_KUNREAD.has(h.ticker) || !/(yes|no) [^,]+?: \d+\+/.test(String(h.title || '')) || nvKposWords(h)) continue;
     NV_KUNREAD.add(h.ticker);
     console.log('[kalshi] a bet\'s legs not read: ' + h.ticker + ' "' + h.title + '" legs ' + JSON.stringify(h.legs || null));

@@ -536,6 +536,7 @@ def positions():
         st, d = call("GET", "/markets/" + h["ticker"], signed=False)
         if st == 200 and d.get("market"):
             info[h["ticker"]] = d["market"]
+            h["alone"] = True   # (said in the server's log)
     for h in held:
         m = info.get(h["ticker"]) or {}
         h["title"] = m.get("yes_sub_title") or h["ticker"]
