@@ -5464,11 +5464,58 @@ function nvKalshiSold() {
     console.log('[ledger] sold on Kalshi: ' + gone.length + ' kept bets off the account, ' + n + ' closed at what they sold for');
   }));
 }
-function nvLegsOn(games, fair, share) {
+// What the login's Kalshi and Polymarket accounts hold, each combo at the dollars the account says (its cost and fees).
+// (Max, 12-23, "Not Matching": Compare had $100 on Warriors @ Clippers where the Kalshi tab had $299.94. The other $199.94
+// was bet in Kalshi's own app, so the ledger never had it, and a game-line combo's title names no game: with its slip an
+// hour old and off Compare, nothing there counted it.) Only an account's list read with no error.
+function nvPosHeld() {
+  const lb = nvLb(), acct = nvLbAcct(lb), out = [];
+  if (!acct) return out;
+  for (const [book, P] of [['kalshi', nvKposOf(acct)], ['polymarket', acct.owner ? NV_PPOS : NV_PPOS_M.get(acct.id)]]) {
+    if (!P || !(P.at > 0) || P.error || !Array.isArray(P.list)) continue;
+    for (const h of P.list) {
+      const usd = h ? Math.round(((Number(h.cost) || 0) + (Number(h.fees) || 0)) * 100) / 100 : 0;
+      if (h && h.ticker && Number(h.contracts) > 0 && usd > 0) out.push({ book, tk: String(h.ticker), usd, x: Number(h.contracts) / usd, at: P.at, h: book === 'kalshi' ? nvKposOnSlip(h) : h });
+    }
+  }
+  return out;
+}
+// A held combo the ledger does not have, as nvLegsOn reads a bet: on the newest row any board has of its markets (kept
+// once found: the bet outlives the row), else a Kalshi combo of one game's own lines in Kalshi's words. null: neither.
+const NV_POSROW = new Map();   // ticker -> { board, row }
+function nvPosBets(list) {
+  const want = new Map();
+  for (const o of list) if (Array.isArray(o.h.legs) && o.h.legs.length) want.set(o.book + '|' + nvLegKey(o.h.legs), o);
+  if (want.size) for (const [k, B] of NV_BOARDS) {
+    const board = k.split(':')[0], poly = nvPoly(board);
+    if (!poly && !nvKalshi(board)) continue;
+    for (const r of B.rows.values()) {
+      const o = want.get((poly ? 'polymarket|' + nvPolyLegKey(r) : 'kalshi|' + nvRowLegKey(r))), had = o && NV_POSROW.get(o.tk);
+      if (o && !(had && (had.row.at || 0) > (r.at || 0))) NV_POSROW.set(o.tk, { board, row: r });
+    }
+  }
+  if (NV_POSROW.size > 500) for (const t of NV_POSROW.keys()) if (!list.some(o => o.tk === t)) NV_POSROW.delete(t);
+  return list.map(o => {
+    const got = NV_POSROW.get(o.tk), b = { book: o.book, ticker: o.tk, stake: o.usd, x: o.x, at: o.at };
+    if (got) return Object.assign(b, { board: got.board, lg: NV_PY_LEAGUE(got.board), row: got.row, player: got.row.player, team: got.row.team, label: got.row.label, key: got.row.key, starts: Number(got.row.starts) > 0 ? Number(got.row.starts) : null });
+    const legs = o.book === 'kalshi' && Array.isArray(o.h.legs) ? o.h.legs : [], ev = nvKevent(legs[0]);
+    // (a game's own market is series-game-side; a player's has his code in it too)
+    if (!ev || !legs.every(L => nvKevent(L) === ev && String(L.id).split('-').length === 3 && !NV_KSTAT[String(L.id).split('-')[0]] && !/^KX[A-Z]+2D/.test(String(L.id)))) return null;
+    const lg = nvKLeague(String(legs[0].id));
+    return Object.assign(b, { board: 'kalshi' + lg, lg, game: ev, player: '', gm: 1, legs: [], label: String(o.h.title || '').split(',').map(t => t.trim().replace(/^yes /, '')).filter(Boolean).join(' · ') || legs.map(nvKlegWords).join(' · ') });
+  }).filter(Boolean);
+}
+// pos: what the accounts hold (nvPosHeld): a held combo is listed under its game once, at the account's dollars, whether the
+// ledger has it or not. A bet the ledger got in the last five minutes before the account's list stays as the ledger has it.
+function nvLegsOn(games, fair, share, pos) {
   const now = Date.now(), out = {}, by = new Map();
+  const tkOf = b => String((b.book === 'polymarket' ? b.combo || b.ticker : b.ticker) || ''), held = new Map((pos || []).map(o => [o.tk, o])), told = new Set(), late = new Set();
   // (the owner's: the second account's open bets with his own)
   const p2 = nvLb().owner ? nvP2Open(now).filter(Boolean).map(b => Object.assign({ book: 'kalshi' }, b)) : [], isP2 = new Set(p2);
-  for (const b0 of Object.values(nvLb().ledger).concat(p2)) {
+  const bets = Object.values(nvLb().ledger).concat(p2);
+  for (const b of bets) if (b && held.has(tkOf(b)) && !isP2.has(b) && nvBetOpen(b, now)) { told.add(tkOf(b)); if (!(Number(b.at) < held.get(tkOf(b)).at - 5 * 60 * 1000)) late.add(tkOf(b)); }
+  const more = new Set(games && held.size > told.size ? nvPosBets([...held.values()].filter(o => !told.has(o.tk))) : []), listed = new Set();
+  for (const b0 of bets.concat([...more])) {
     if (!b0 || b0.flag || !(Number(b0.stake) > 0) || !nvBetOpen(b0, now)) continue;
     // (what is still held of a Kalshi bet: nvKHeldShare; her account's bets are not on his list, so never judged by it)
     const sh = share && !isP2.has(b0) ? share(b0) : 1;
@@ -5476,19 +5523,25 @@ function nvLegsOn(games, fair, share) {
     const b = sh < 1 ? Object.assign({}, b0, { stake: Math.round(Number(b0.stake) * sh * 100) / 100 }) : b0;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
     const teams = nvBetTeams(b);
-    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
+    if (!more.has(b0)) for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
     const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = teams.slice().sort();
     if (!games || !lg || !t.length) continue;
+    // (a combo bought twice is one holding: listed once, at the account's dollars and price)
+    const tk = isP2.has(b0) ? '' : tkOf(b), H = tk && !late.has(tk) ? held.get(tk) : null, usd = H ? H.usd : Math.round(Number(b.stake) * 100) / 100;
+    if (H && listed.has(tk)) continue;
+    if (H) listed.add(tk);
     const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0, bets: [] };
-    g.usd = Math.round((g.usd + Number(b.stake)) * 100) / 100; by.set(k, g);
+    g.usd = Math.round((g.usd + usd) * 100) / 100; by.set(k, g);
     // each bet itself, for the game's card to list under its slips where no slip there is it (Max, 12-21: "Like if I have
     // the nuggets -9.5 and over, show it here. Even if combo isn't priced this pass"; utils/fmt.js gameOff). gm: a bet on
     // the game's own lines (no leg is a player's); p: its fair chance now as My bets last priced it, else when bet.
     const keys = nvLegOnKeys(b.player || (b.row && b.row.player), legs), f = fair && fair.get(nvBetFairId(b));
     const mine = keys.some((x, i) => x && !x.startsWith('lk:') && !BOX.GAME.has(BOX.canon(legs[i].stat) || String(legs[i].stat || '').toLowerCase()));
     const p = f && f.p > 0 && f.p < 1 ? f.p : b.p0 > 0 && b.p0 < 1 ? Number(b.p0) : null;
-    if (g.bets.length < 40) g.bets.push({ l: String((b.via === 'export' && (BET_WORDS.betWords(b) || {}).label) || b.label || (legs || []).map(L => (L && L.text) || '').filter(Boolean).join(' · ') || '').slice(0, 200), usd: Math.round(Number(b.stake) * 100) / 100,
-      x: b.x > 1 ? Number(b.x) : null, bk: NV_BET_BOOK[b.book] || String(b.bookName || b.book || ''), p, key: String(b.key || ''), ks: keys.filter(Boolean).sort().join('\n'), gm: mine ? undefined : 1 });
+    if (g.bets.length < 40) g.bets.push({ l: String((b.via === 'export' && (BET_WORDS.betWords(b) || {}).label) || b.label || (legs || []).map(L => (L && L.text) || '').filter(Boolean).join(' · ') || '').slice(0, 200), usd,
+      x: H ? H.x : b.x > 1 ? Number(b.x) : null, bk: NV_BET_BOOK[b.book] || String(b.bookName || b.book || ''), p, key: String(b.key || ''), ks: keys.filter(Boolean).sort().join('\n'), gm: mine ? undefined : 1,
+      // tk: the account's combo; pl: whose slips it is ("SF vs LAR", else the game's own); p2: the second account's
+      tk: tk || undefined, pl: String(b.player || (b.row && b.row.player) || '') || undefined, p2: isP2.has(b0) ? 1 : undefined });
   }
   if (games) games.push(...by.values());
   return out;
@@ -5509,7 +5562,7 @@ function nvLedgerNotesOut() {
   for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
   const games = [];
   nvKalshiSold();   // (a bet cashed out: closed at what it sold for, for the next read)
-  return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow(), nvKHeldShare()), games, canon: BOX.CANON };
+  return { now, notes, gone: [...gone], legs: nvLegsOn(games, nvPosFairNow(), nvKHeldShare(), nvPosHeld()), games, canon: BOX.CANON };
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
 function nvLedgerNote(b) {

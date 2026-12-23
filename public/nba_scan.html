@@ -1235,22 +1235,24 @@ function placeBets(head, slips, card) {
 // prices them.
 // A game's card: the login's bets on the game's own lines, every book, that no slip of the card is (utils/fmt.js gameOff, off
 // the server's list of each game's open bets), as offLine's entries. A slip that holds the bet already says it (held, KMINE).
-const gameOffs = (head, every) => gameOff(head, head.board || LEAGUE, every, (b, c) => sameLegs(b.l, c, c.player) || (!!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player)))
-  // (not one a slip already holds by the page's own match: the same dollars on the same book)
-  .filter(b => !every.some(c => held(c).some(h => Math.abs(h.cost - b.usd) < 0.02 && String(h.bk || "Kalshi").toLowerCase() === String(b.bk).toLowerCase()) ||
-    (KMINE.get(rk(c)) || []).some(l => Math.abs(l[0] - b.usd) < 0.02 && String(l[2]).toLowerCase() === String(b.bk).toLowerCase())))
-  .map(b => [{ label: b.l, p: b.p }, Number(b.usd), Number(b.x) || 0, b.bk || ""]);
-// Their dollars, for the game card's header and its room (Max, 12-21: "Header should include those dollars. It helps me
-// keep track of my bets"): less any a side's own count already has (a note or a tracker's bet on the side's name, the
-// same dollars).
-function gameExtra(head, every) {
-  if (!gameCard(head)) return 0;
-  const offs = gameOffs(head, every);
-  if (!offs.length) return 0;
-  const names = [...new Set(every.map(c => plain(c.player || "")))].filter(x => x.length >= 5), of = b => names.some(n => plain(b.player).includes(n));
-  const had = liveBets().filter(b => b.stake > 0 && COUNTED(b) && of(b)).map(b => Number(b.stake)).concat(FBETS.filter(of).map(b => Number(b.stake)));
-  return offs.reduce((t, e) => { const i = had.findIndex(v => Math.abs(v - e[1]) < 0.02); if (i >= 0) { had.splice(i, 1); return t; } return t + e[1]; }, 0);
+const GSAME = (b, c) => sameLegs(b.l, c, c.player) || (!!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player));
+// what a slip's own row already says is in on it (held, its notes, KMINE), as utils/fmt.js offCounted reads it
+const inOn = c => held(c).filter(h => h.contracts > 0).map(h => ({ usd: h.cost, bk: h.bk || "Kalshi", tk: h.ticker }))
+  .concat(liveBets().filter(b => b.key === c.key && b.stake > 0 && !(b.via === "button" && KALSHI(b.board) && !pendingBtn(b))).map(b => ({ usd: Number(b.stake), bk: noteBook(b) })), (KMINE.get(rk(c)) || []).map(l => ({ usd: l[0], bk: l[2], tk: l[3] })));
+const gameOffs = (head, every) => { const had = every.flatMap(inOn);
+  return gameOff(head, head.board || LEAGUE, every, GSAME).filter(b => !offCounted(b, had))
+    .map(b => [{ label: b.l, p: b.p }, Number(b.usd), Number(b.x) || 0, b.bk || ""]); };
+// The game's bets that are a slip of the card, whose row does not say so yet (another book's bet on it): on that slip (KMINE)
+function gameOnSlips(head, every) {
+  for (const b of gameBets(head, head.board || LEAGUE)) if (b && b.gm && !b.p2 && Number(b.usd) > 0) {
+    const c = every.find(c => gameIs(b, c, GSAME));
+    if (c && !offCounted(b, inOn(c)) && !offCounted(b, every.flatMap(inOn))) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[Number(b.usd), Number(b.x) || 0, b.bk || "", b.tk]]));
+  }
 }
+// Their dollars, for the game card's header and its room (Max, 12-21: "Header should include those dollars. It helps me
+// keep track of my bets"): those a side's own count does not have (nameOn, kbetOther), a side with no slip on the card and
+// the second account's (utils/fmt.js gameRest).
+const gameExtra = (head, every) => (gameCard(head) ? gameRest(head, head.board || LEAGUE, every, GSAME).reduce((t, b) => t + Number(b.usd), 0) : 0);
 // An NHL line card's bets, the ones its header counts (lineOnNames): each on the slip it is (KMINE, as placeBets does for a
 // player), whichever pair of the line it names, and those no slip of the card is, as offLine's entries (12-23; before, a
 // bet on any pair but the card's first was on no row).
@@ -1334,7 +1336,11 @@ function nameOn(c) {
   const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && ((inTitle(x, c.player) && dirFits(x.title, c.player, S && S.rows)) || mine.has(x))).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
   // (a Polymarket Bet button's note is that position once the account has been read: not counted twice)
   const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => COUNTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
-  return { h, kal, nov, on: kal + nov };
+  // a game's name: also its bets on the server's list that none of these is (utils/fmt.js gameMore; Max, 12-23, "Not Matching")
+  const more = rowGame(c) ? gameMore(c, c.board || LEAGUE, h.map(x => ({ usd: x.cost, bk: x.bk || "Kalshi", tk: x.ticker }))
+    .concat(liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name)).map(b => ({ usd: Number(b.stake), bk: noteBook(b) })),
+      FBETS.filter(b => plain(b.player).includes(name)).map(b => ({ usd: Number(b.stake), bk: b.book === "prophetx" ? "ProphetX" : "Novig" })))).reduce((t, b) => t + Number(b.usd), 0) : 0;
+  return { h, kal, nov, on: kal + nov + more };
 }
 // "Over" his QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his
 // QK $173"). The bet itself moves the price a tick (4.14x to 4.11x), the QK $ follows the price down, and the
@@ -1457,6 +1463,7 @@ function ncard(head, slips, card, below, grp) {
   const p2 = moneyText(k.on, cap, k.on > 0 ? k.togo : 0, { none: "", flag });
   // his bets go on their slips (placeBets), none listed here; one no slip is gets a line of its own under them (offLine)
   const off = placeBets(head, every, card) || [];
+  if (gameCard(head) && !isShut(card)) gameOnSlips(head, every);
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)));
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
@@ -1688,7 +1695,10 @@ const KSTAKE = new Map();   // a stake typed in a Kalshi row's box, by row, unti
 // Less what is already on the slip (Max, 11-25): the larger of what Kalshi says is held (dollars in) and this
 // device's own note of it, so a bet Kalshi's list hasn't caught up with is not placed twice. 0 once the QK $ is on.
 const kbetFull = c => Math.max(1, Math.round(c.qk * UNIT) || 1);
-const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.cost : 0), 0), total(liveBets().filter(b => b.key === c.key)));
+// (what is held where the note says no more than 2% over it: a Bet asked for $300 buys whole contracts, $299.92, and the
+// header said $300 on this tab and $299.92 on Compare; Max, 12-23, "Not Matching")
+const kbetOn = c => { const h = held(c).reduce((s, x) => s + (x.contracts > 0 ? x.cost : 0), 0), n = total(liveBets().filter(b => b.key === c.key));
+  return h > 0 && n <= h * 1.02 ? h : Math.max(h, n); };
 // A Kalshi NBA slip (Max, 11-27: don't put too much on that player): also less what is on the player's
 // other slips, on any of the four boards. His slips win and lose together, so one slip's QK $ is the
 // most the button puts on him; the first press takes the best slip, the rest offer what is left of theirs.
@@ -1725,7 +1735,25 @@ const kbetOther = c => { if (!KNBA() || !S || kidOf(c) == null) return 0;
     if (o === c || seen.has(o) || rk(o) === me) continue;
     seen.add(o); sum += kbetOnT(o);
   }
-  return sum + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
+  return sum + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c) + kgameMore(c); };
+// ... and on a game's own slips its bets on the server's list that nothing above counted: made in the book's own app with
+// the slip off the board, or on another book (utils/fmt.js gameMore, as Compare and the Novig tab count them). One look a draw a side.
+function kgameMore(c) {
+  if (!rowGame(c)) return 0;
+  const t = tickIdx(), book = c.book === "polymarket" ? "polymarket" : "kalshi", k = book + "\u0001" + c.player;
+  t.more = t.more || new Map();
+  if (t.more.has(k)) return t.more.get(k);
+  const had = [], hs = new Set(koff(c)), keys = new Set(), name = plain(c.player);
+  for (const o of [c, ...(t.ids.get(book + "\u0001" + kidOf(c)) || [])]) { keys.add(o.key); for (const h of held(o)) if (h.contracts > 0) hs.add(h); }
+  for (const h of hs) had.push({ usd: h.cost, bk: h.bk || "Kalshi", tk: h.ticker });
+  // (a note on a slip that is held says the same money: only the notes past it)
+  for (const b of liveBets()) if (b.stake > 0 && (keys.has(b.key) ? pendingBtn(b) || b.via !== "button" : (pageOf(b.board) === "novig" || PX(b.board)) && name.length >= 5 && plain(b.player).includes(name)))
+    had.push({ usd: Number(b.stake), bk: noteBook(b) });
+  for (const b of FBETS) if (name.length >= 5 && plain(b.player).includes(name)) had.push({ usd: Number(b.stake), bk: b.book === "prophetx" ? "ProphetX" : "Novig" });
+  const v = gameMore(c, c.board || LEAGUE, had).reduce((s, b) => s + Number(b.usd), 0);
+  t.more.set(k, v);
+  return v;
+}
 // (the Wife button on: her account's stake is the slip's whole QK $, whatever is on it on yours)
 const kbetAlt = c => KALT.on && c.book !== "polymarket";
 // (kbetOwn: the room on the owner's own account, the Wife button on or off; the card's header says that one)
@@ -1912,6 +1940,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets); one no slip is gets a line under them, as on the Novig tab (offLine)
   const off = placeBets(head, every, card) || [];
+  if (gameCard(head) && !isShut(card)) gameOnSlips(head, every);
   if (G.feed) return feedWrap(card, cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)));
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +

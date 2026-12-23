@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-23 session (the same money in on a game on every tab)
+
+(Max, 12-23, Compare and the Kalshi tab side by side: "Not Matching". Warriors @ Clippers said $100 on Compare and $299.94 on Kalshi; Thunder @ Pelicans $749.89 and $449.97)
+
+- Compare missed $199.94 on Clippers. That bet was made in Kalshi's own app, so the ledger never had it, and a game-line combo's title does not name its game. The Kalshi tab still had its slip (84 minutes old); Compare drops a price over an hour old, and nothing else there counted it.
+  The server's list of each game's bets now has what the Kalshi and Polymarket accounts hold, ledger or not (`server.js nvPosHeld`, `nvPosBets`, `nvLegsOn`): on the newest board row of the same markets, however old, else in Kalshi's words. A held combo is listed once, at the account's dollars.
+- Compare counted the Pelicans bet twice: its position ($299.92) and the Bet button's note ($300 asked). The note is let go once its position is read, but Compare could not match a slip bet on the Kalshi tab to it (`best.html shown`, now by its markets too: `ownRow`).
+- The Kalshi tab said $300 where the account says $299.92: it took the larger of the two. Within 2% it is now the account's (`nba_scan.html kbetOn`).
+- Every tab adds the game's bets it has not counted to the name's own count, so the header, each slip's room and the Bet button agree (`utils/fmt.js offCounted`, `gameMore`, `gameRest`, `gameIs`; `best.html onName1`, `nba_scan.html nameOn`, `kgameMore`, `gameOnSlips`). Before, a bet listed under the card came off the header's room and not the slip's.
+  A bet on a slip that another book prices is on that slip's row and in the header (it was in neither). The second account's bets are in the header alone, as before.
+
+**Checked.** `node scripts/card_money_match_check.js` (new: both of Max's cards on Compare, the Kalshi and the Novig tab), `game_card_check.js` (its header is now $300: a $250 bet on the card's own slip was in no count), `leg_cap_check.js`, and `card_bets_listed`, `notes_sync`, `compare_file_bet`, `kalshi_file_bet`, `novig_bet_slip`, `swap_bets`, `pair_card`, `flag_carry`, `bets_first_draw`, `card_head_ev`, `kalshi_wife`, `kalshi_wife_header`, `kalshi_sold`, `kalshi_rebuy`, `kalshi_tab_speed`, `compare_speed`, `tab_line_cards`, `compare_line_cap`, `feed_view`, `wide_view`, `bet_seen`, `stay_drop`, `search_below`, `open_bets_live`, `game_bets`, `bet_row_words`, `compare_all_tab`, `book_all_tab`, `all_tab_floor`, `compare_wide`, `compare_unders`, `soccer_compare`, `kalshi_adopt`, `poly_adopt`, `kalshi_group` (both), `bet_books_e2e`: all pass.
+
+**Not checked.** Max's real account and phone. The Polymarket and ProphetX tabs on these two cards (the same code as the Kalshi and Novig tabs). A Polymarket game bet made in its app with no board row of it is still not listed.
+
 ## 2026-12-23 session (Kalshi links on a phone)
 
 (Max, 12-23: "Let's see if we can make Kalshi links work on phone. It opens Kalshi but doesn't put in legs. It works on desktop")

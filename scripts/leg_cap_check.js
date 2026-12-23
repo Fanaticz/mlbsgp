@@ -93,7 +93,7 @@ ok(!/GAME_CAP|gameCap|gameRoom|game cap"|cl\.game|Game full/.test(scan + best + 
 ok(!/gameMeter/.test(scan + best + fmtSrc), 'no game ring on any page (Max, 12-21: "Remove game total circle and that stuff. I don\'t like it")');
 ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head\.player\)/g) || []).length === 2 && /gameOff\(gh, spOf\(gh\), every \|\| cs/.test(best), 'a game\'s bets no slip is, under its card: the four book tabs and Compare');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
-ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
+ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\), nvPosHeld\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
 
 // --- a Kalshi bet cashed out (Max, 12-21: "i cashed out on one of his"): out of the caps once the account's list says so
 console.log('5. a Kalshi bet sold before its game');

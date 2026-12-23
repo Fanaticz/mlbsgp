@@ -76,8 +76,8 @@ const srv = http.createServer((req, res) => {
   const money = await page.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
     const p2 = c && c.querySelector('.p2'); return p2 ? p2.textContent.replace(/\s+/g, ' ').trim() : ''; });
   console.log('     Falcons @ Browns header: ' + money);
-  ok(/\$(20|50) /.test(money) && !/No bets/.test(money), 'Kalshi tab: the game card adds up the $20 on ATL\'s slip (not "No bets"; $50 once the game\'s listed bet is read)');
-  ok(/left/.test(money), 'Kalshi tab: room left on the card (CLE\'s side has none in)');
+  ok(/\$(20|300) /.test(money) && !/No bets/.test(money), 'Kalshi tab: the game card adds up the $20 on ATL\'s slip (not "No bets"; $300 once the game\'s bets are read)');
+  ok(/left|In for max/.test(money), 'Kalshi tab: room left on the card, or in for max with the $250 counted');
   // the game's bets no slip of the card is, under its slips (Max, 12-21: "Like if I have the nuggets -9.5 and over, show it
   // here. Even if combo isn't priced this pass"); no ring in a header ("Remove game total circle and that stuff")
   const offOf = pg => pg.evaluate(async () => { const find = () => [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
@@ -95,7 +95,7 @@ const srv = http.createServer((req, res) => {
     const p = c && (c.querySelector('.p2') || (c.nextElementSibling && c.nextElementSibling.classList.contains('p2') ? c.nextElementSibling : null)); return p ? p.textContent.replace(/\s+/g, ' ').trim() : ''; });
   const h1 = await hd(page);
   console.log('     Kalshi tab header, the list read: ' + h1);
-  ok(/\$50 /.test(h1), 'Kalshi tab: the header counts the listed bet with the $20 on the slip: $50 (Max, 12-21: "Header should include those dollars")');
+  ok(/\$300 /.test(h1), 'Kalshi tab: the header counts the $30 listed under the card and the $250 on the game\'s own slip with the $20: $300 (Max, 12-21: "Header should include those dollars"; until 12-23 the $250 was in no page\'s count)');
   ok(!errs.length, 'Kalshi tab: no page errors ' + errs.join(' / '));
   // Compare
   const p2 = await browser.newPage({ viewport: { width: 402, height: 874 } });
@@ -113,14 +113,14 @@ const srv = http.createServer((req, res) => {
     const m2 = await p2.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
       const x = c && c.nextElementSibling; return x && x.classList.contains('p2') ? x.textContent.replace(/\s+/g, ' ').trim() : ''; });
     console.log('     Compare Falcons @ Browns header: ' + m2);
-    ok(/\$(20|50) /.test(m2) && !/No bets/.test(m2), 'Compare: the game card adds up the $20 on ATL\'s slip ($50 with the game\'s listed bet)');
+    ok(/\$(20|300) /.test(m2) && !/No bets/.test(m2), 'Compare: the game card adds up the $20 on ATL\'s slip ($300 with the game\'s other bets)');
     const o2 = await offOf(p2);
     console.log('     Compare, under the cards: ' + JSON.stringify(o2));
     ok(o2.off.length === 1 && /CLE -3\.5/.test(o2.off[0]) && /\$30/.test(o2.off[0]), 'Compare: the same bet under the game\'s card, once');
     ok(o2.ring === 0, 'Compare: no ring');
     const h2 = await hd(p2);
     console.log('     Compare header, the list read: ' + h2);
-    ok(/\$50 /.test(h2), 'Compare: the header counts it too: $50');
+    ok(/\$300 /.test(h2), 'Compare: the header the same: $300');
   } else ok(false, 'Compare drew no card');
   ok(!e2.length, 'Compare: no page errors ' + e2.join(' / '));
   await browser.close(); srv.close();

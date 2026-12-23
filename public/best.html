@@ -457,7 +457,12 @@ const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Da
 // BKN @ CHI, "Bought: $100 at +351" with "Nothing in yet" above it): Kalshi can list a new combo a while after the
 // read that follows the bet, and that read let the note go with nothing in its place. It is let go once a read
 // after it holds a position that is its slip (posHit on the note's row) or names its player.
-const shown = b => (isPoly(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && ((b.row && b.row.books && posHit(x, b.row)) || inTitle(x, b.player)));
+// (a bet pressed on the Kalshi or Polymarket tab has that board's own row, no `books`: matched by its markets. Until 12-23 it
+// was not, and a game's name is never in a combo's title, so its note stayed beside its position: Max, "Not Matching",
+// Thunder @ Pelicans at $749.89 with $449.89 in.)
+const ownRow = (x, r) => (!!r.combo && r.combo === x.ticker) || (Array.isArray(r.legs) && r.legs.length > 0 && Array.isArray(x.legs) && x.legs.length > 0 &&
+  legKey(r.legs.map(L => ({ id: L.id, side: L.yes === false || L.sell ? "no" : "yes" }))) === legKey(x.legs));
+const shown = b => (isPoly(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && ((b.row && ((b.row.books && posHit(x, b.row)) || ownRow(x, b.row))) || inTitle(x, b.player)));
 const pending = b => b.via === "button" && isKal(b.board) && (b.at > (isPoly(b.board) ? PPOS_AT : KPOS_AT) || !shown(b));
 const STK = new Map();   // a slip's typed stake, kept across redraws
 let ONCE = null;   // what one redraw has already worked out (render): the bets on this device, each name's bets
@@ -556,8 +561,11 @@ function onName1(n, names) {
   const bkOf = noteBook;   // (utils/fmt.js: the book Pikkit found it on, else its board's)
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
   // (a position's fair chance now, the server's: server.js nvPosFair, as My bets prices it)
-  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c), x.p > 0 && x.p < 1 ? x.p : null])
+  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c), x.p > 0 && x.p < 1 ? x.p : null, x.ticker])
     .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c), FILEP.get(String(b.id)) || null]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c), b.p || null]));
+  // a game's name: also its bets on the server's list that none of the above counted, one made in the book's own app whose slip
+  // is off the board (Max, 12-23, "Not Matching"; utils/fmt.js gameMore, as the book tabs count them)
+  if (own.length) for (const b of gameMore(own[0], spOf(own[0]), lines.map(offOf))) lines.push([Number(b.usd), Number(b.x) || 0, b.bk || "", b.l, c => gameIs(b, c, GSAME), b.p || null, b.tk]);
   return { on: lines.reduce((t, l) => t + l[0], 0), lines };
 }
 // One NHL line, one stake (Max, 12-5: "yes" to capping the total per forward line, after TB's second line had three
@@ -691,6 +699,7 @@ try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 // a game's bet (the server's list) is a slip by its words
+const offOf = l => ({ usd: l[0], bk: l[2], tk: l[6] });   // (a line of onName's as utils/fmt.js offCounted reads it)
 const GSAME = (b, c) => !!legSig(b.l, c.player) && legSig(b.l, c.player) === legSig(c.label, c.player);
 function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its bets put on its slips with no card open)
   if (HIDEBETS) return "";
@@ -714,12 +723,10 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
       cap += first ? sizeOf(first) : Math.max(0, ...g.map(sizeOf)); togo += first ? Math.round(sizeOf(first) - kp.on) : 0;
     }
     // and the game's bets no slip of the card is, listed under it (gameOff below): in the header's dollars too, and off its
-    // room (Max, 12-21: "Header should include those dollars. It helps me keep track of my bets"). Not one a side's own
-    // count already has (the same dollars on the same book).
-    const gh0 = (every || cs).find(c => rowGame(c) && rowGame(c) === n), had = k.lines.filter(l => l[0] > 0).map(l => [l[0], String(l[2]).toLowerCase()]);
-    let more = 0;
-    if (gh0) for (const b of gameOff(gh0, spOf(gh0), every || cs, GSAME)) { const i = had.findIndex(h => Math.abs(h[0] - b.usd) < 0.02 && h[1] === String(b.bk).toLowerCase());
-      if (i >= 0) had.splice(i, 1); else more += Number(b.usd); }
+    // room (Max, 12-21: "Header should include those dollars. It helps me keep track of my bets").
+    // (a side's own count has them, onName1; here those of a side with no slip on the card, and the second account's)
+    const gh0 = (every || cs).find(c => rowGame(c) && rowGame(c) === n);
+    const more = gh0 ? gameRest(gh0, spOf(gh0), every || cs, GSAME).reduce((t, b) => t + Number(b.usd), 0) : 0;
     const on = k.on + more;
     flag = !(on > 0) && cardFlagged(myBets(), every || cs);
     t = moneyText(on, cap, on > 0 ? Math.max(0, togo - Math.round(more)) : 0, { flag });
@@ -736,15 +743,19 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
   // A bet no slip on the card is (not built, or no price kept for it) gets a line of its own under the card's slips, as on
   // the book tabs (Max, 12-15: "Doesn't show bets I have on this game"; nba_scan.html offLine): its legs, dollars, price.
   const off = [], hits = [];
-  if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); hits.push(l); } else if (l[0] > 0 && l[3]) off.push(l); }
+  // (an account's bet on a slip by the server's reading of its legs, where the page's own match misses: no Kalshi price on the slip now)
+  const gb = (every || cs).length ? gameBets((every || cs)[0], spOf((every || cs)[0])) : [];
+  const slipOfTk = (tk, list) => { const b = tk && gb.find(x => x.gm && x.tk === tk); return b ? list.find(c => gameIs(b, c, GSAME)) : undefined; };
+  if (force || !isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]) || slipOfTk(l[6], every || cs); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); hits.push(l); } else if (l[0] > 0 && l[3]) off.push(l); }
   // a game's card: the bets on the game's own lines that no slip of the card is, every book, off the server's list of the
   // game's open bets (utils/fmt.js gameOff; Max, 12-21: "Like if I have the nuggets -9.5 and over, show it here. Even if
   // combo isn't priced this pass"). Its sides' own lines above are those same bets, so the list takes their place.
   const gh = !L && (every || cs).find(c => rowGame(c) && rowGame(c) === n);
   if (gh && (force || !isShut(n))) { off.length = 0;
+    const had = hits.map(offOf);
     for (const b of gameOff(gh, spOf(gh), every || cs, GSAME))
-      // (not one a slip already holds by the page's own match: the same dollars on the same book)
-      if (!hits.some(l => Math.abs(l[0] - b.usd) < 0.02 && String(l[2]).toLowerCase() === String(b.bk).toLowerCase())) off.push([Number(b.usd), Number(b.x) || 0, b.bk || "", b.l, null, b.p || null]); }
+      // (not one a slip already holds by the page's own match: utils/fmt.js offCounted)
+      if (!offCounted(b, had)) off.push([Number(b.usd), Number(b.x) || 0, b.bk || "", b.l, null, b.p || null]); }
   OFFBETS.set(n, force ? [] : off.sort((a, b) => b[0] - a[0]).slice(0, OFF_MAX));
   // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) && !flag ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";

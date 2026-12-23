@@ -574,6 +574,32 @@ function gameOff(row, sport, slips, same) {
   return list.filter(b => !(slips || []).some((c, i) => (b.key && b.key === c.key) || (b.ks && b.ks === ks[i]) || (same && same(b, c))));
 }
 
+// The game's bets as dollars (Max, 12-23, "Not Matching": the same game said $100 on Compare and $299.94 on the Kalshi tab,
+// another $749.89 and $449.97). Every page counts a name's bets off the accounts and the notes, then adds the ones on the
+// server's list it has not counted. offCounted(b, had): is bet b among those counted, had [{ usd, bk, tk }]? By the account's combo (tk), else
+// the same dollars on the same book; an account's bet beside a Bet button's note within 2% ($300 asked, $299.92 bought).
+// One counted bet stands for one on the list, so it is taken out of had.
+function offCounted(b, had) {
+  if (b.p2) return false;   // (the second account's: never among this account's)
+  const bk = String(b.bk || "").toLowerCase(), usd = Number(b.usd);
+  let i = b.tk ? had.findIndex(h => h.tk === b.tk) : -1;
+  if (i < 0) i = had.findIndex(h => !(h.tk && b.tk) && String(h.bk || "").toLowerCase() === bk && Math.abs(h.usd - usd) < (b.tk && !h.tk ? Math.max(0.02, usd * 0.02) : 0.02));
+  if (i < 0) return false;
+  had.splice(i, 1);
+  return true;
+}
+// Whose slips a game's bet counts on: a side's ("SF vs LAR") on that side's, any other on the game's own ("LAR @ SF").
+const gameSide = (b, c) => (/ vs /.test(b.pl || "") ? c.player === b.pl : / @ /.test(c.player || ""));
+// The bets on a game's lines that a slip's name has not counted (had), the second account's left out: hers take no room of his.
+function gameMore(c, sport, had) {
+  if (!c || !rowGame(c)) return [];
+  return gameBets(c, sport).filter(b => b && b.gm && Number(b.usd) > 0 && !b.p2 && gameSide(b, c)).filter(b => !offCounted(b, had));
+}
+// ... and those no name on the card can count: a side with no slip on it, the second account's. In the header alone.
+const gameRest = (head, sport, slips, same) => gameOff(head, sport, slips, same).filter(b => b.p2 || !slips.some(c => gameSide(b, c)));
+// Is a slip the game's bet: by its key, its legs' keys, or the page's own test (same)
+const gameIs = (b, c, same) => !!((b.key && b.key === c.key) || (b.ks && b.ks === legKeys(c.player, c.legs, legsOnMap().canon).filter(Boolean).sort().join("\n")) || (same && same(b, c)));
+
 const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
 function notesGone() {
   try { const m = JSON.parse(localStorage.getItem(NOTES_GONE_LS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (_) { return {}; }
