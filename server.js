@@ -4198,15 +4198,20 @@ app.post('/api/nba/poly-bet', (req, res) => {
 // clears the copy so the next read is fresh.
 let NV_PPOS = { at: 0, list: [], error: null, busy: null };
 let NV_PPOS_GEN = 0;
+// How old an account's last read of its positions may be (Max, 12-23, a bet made in Kalshi's own app on the board two
+// minutes later: "Can we make it faster"): half a minute (a minute until then), and ten seconds where the page has just come
+// back on screen, as from the book's app (?fresh=1).
+const NV_POS_TTL = 30 * 1000, NV_POS_FRESH = 10 * 1000;
+const nvPosTtl = req => (String(req.query.fresh || '') === '1' ? NV_POS_FRESH : NV_POS_TTL);
 // A member of the Kalshi group: their own Polymarket account, read with their own key (one state each).
 const NV_PPOS_M = new Map();
 const nvPposStale = acct => { if (acct && !acct.owner) { const P = NV_PPOS_M.get(acct.id); if (P) { P.gen++; P.at = 0; } return; } NV_PPOS_GEN++; NV_PPOS.at = 0; };
-function nvPposReadM(acct) {
+function nvPposReadM(acct, ttl) {
   if (!NV_PPOS_M.has(acct.id)) NV_PPOS_M.set(acct.id, { at: 0, list: [], error: null, busy: null, gen: 0 });
   const P = NV_PPOS_M.get(acct.id), env = KA.hasPoly(acct) ? nvAcctEnv(acct) : null;
   if (!env) { Object.assign(P, { at: Date.now(), list: [], error: 'no Polymarket key of yours in the group', busy: null }); return Promise.resolve(P); }
-  if (Date.now() - P.at < 60 * 1000) return Promise.resolve(P);
-  if (P.busy && P.busyGen !== P.gen) return P.busy.then(() => nvPposReadM(acct));   // begun before a bet: read again (as nvKposRead)
+  if (Date.now() - P.at < (ttl || NV_POS_TTL)) return Promise.resolve(P);
+  if (P.busy && P.busyGen !== P.gen) return P.busy.then(() => nvPposReadM(acct, ttl));   // begun before a bet: read again (as nvKposRead)
   if (!P.busy) {
     const gen = P.gen;
     P.busyGen = gen;
@@ -4223,10 +4228,10 @@ function nvPposReadM(acct) {
   return P.busy;
 }
 const nvPolyKeyed = () => !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY);
-function nvPposRead() {
+function nvPposRead(ttl) {
   if (!nvPolyKeyed()) { NV_PPOS = { at: Date.now(), list: [], error: 'Polymarket key not set on the server', busy: null }; return Promise.resolve(); }
-  if (Date.now() - NV_PPOS.at < 60 * 1000) return Promise.resolve();
-  if (NV_PPOS.busy && NV_PPOS.busyGen !== NV_PPOS_GEN) return NV_PPOS.busy.then(() => nvPposRead());   // begun before a bet: read again (as nvKposRead)
+  if (Date.now() - NV_PPOS.at < (ttl || NV_POS_TTL)) return Promise.resolve();
+  if (NV_PPOS.busy && NV_PPOS.busyGen !== NV_PPOS_GEN) return NV_PPOS.busy.then(() => nvPposRead(ttl));   // begun before a bet: read again (as nvKposRead)
   if (!NV_PPOS.busy) {
     const gen = NV_PPOS_GEN;
     NV_PPOS.busyGen = gen;
@@ -4248,8 +4253,8 @@ app.get('/api/nba/poly-positions', (req, res) => {
   if (!acct) return;
   // (each with its fair chance now, as My bets prices it: nvPosFair; the bet ledger is the account's own)
   const fair = () => (nvLb() === nvLbFor(acct) ? nvPosFair(acct) : new Map());
-  if (!acct.owner) return nvPposReadM(acct).then(P => res.json({ positions: nvPosOut(P.list, 'p:', fair()), error: P.error, at: P.at, now: Date.now() }));
-  nvPposRead().then(() => res.json({ positions: nvPosOut(NV_PPOS.list, 'p:', fair()), error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
+  if (!acct.owner) return nvPposReadM(acct, nvPosTtl(req)).then(P => res.json({ positions: nvPosOut(P.list, 'p:', fair()), error: P.error, at: P.at, now: Date.now() }));
+  nvPposRead(nvPosTtl(req)).then(() => res.json({ positions: nvPosOut(NV_PPOS.list, 'p:', fair()), error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
 });
 // The markets a Polymarket row is on, and the side of each (a sell leg is "no"), as a held combo's legs are keyed.
 const nvPolyLegKey = row => (row && row.book === 'polymarket' && Array.isArray(row.legs) && row.legs.length ? nvLegKey(row.legs.map(L => ({ id: L.id, side: L.sell ? 'no' : 'yes' }))) : '');
@@ -4296,10 +4301,10 @@ function nvKposGuess(h, league, row) {
   }, () => NV_KGUESS.set(h.ticker, { miss: Date.now() }));
   return null;
 }
-function nvKposRead(acct) {
+function nvKposRead(acct, ttl) {
   const mem = !!acct && !acct.owner, P0 = nvKposOf(acct), cur = mem ? P0.gen : NV_KPOS_GEN;
-  if (Date.now() - P0.at < 60 * 1000) return Promise.resolve();
-  if (P0.busy && P0.busyGen !== cur) return P0.busy.then(() => nvKposRead(acct));
+  if (Date.now() - P0.at < (ttl || NV_POS_TTL)) return Promise.resolve();
+  if (P0.busy && P0.busyGen !== cur) return P0.busy.then(() => nvKposRead(acct, ttl));
   if (!P0.busy) {
     const gen = cur, env = nvAcctEnv(acct);
     P0.busyGen = gen;
@@ -4558,7 +4563,7 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // (and its book: a flagged slip is bet wherever Max chose, and Pikkit's record says which)
   for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null, book: b.book };
   // each position in words (nvKposWords: Kalshi's title has no stat) and with its fair chance now, as a bet in the file
-  nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: nvPosOut(P.list.map(nvKposOnSlip), 'k:', rv, h => nvKposWords(h)), error: P.error, at: P.at, now: Date.now(), file, synced }); });
+  nvKposRead(acct, nvPosTtl(req)).then(() => { const P = nvKposOf(acct); res.json({ positions: nvPosOut(P.list.map(nvKposOnSlip), 'k:', rv, h => nvKposWords(h)), error: P.error, at: P.at, now: Date.now(), file, synced }); });
 });
 
 // ---- Open bets (public/open_bets.html) --------------------------------------
@@ -5359,6 +5364,12 @@ function nvLegOnKeys(player, legs) {
     return w ? w + '|' + st + '|' + (nvLegSide(L) === 'under' ? 'under' : 'over') : null;
   });
 }
+// The keys a bet's dollars are kept under. The game's own total has no team in its line key ("lk:over||227.5"), so it is
+// kept once a team of its game ("lk:over||227.5@LAC"): until 12-23 every game's Over 227.5 was one leg, and $287 on the
+// Pelicans' held a Clippers slip with no bet on it to "$200 left · leg cap" (Max: "Says $200 left but no bets"). A page
+// asks by its slip's own teams (utils/fmt.js legCapKeys, the same).
+const NV_CAP_ALIAS = { GSW: 'GS', NYK: 'NY', NOP: 'NO', NOR: 'NO', SAS: 'SA', SAN: 'SA', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN', CHO: 'CHA', JAC: 'JAX' };
+const nvLegCapKeys = (k, teams) => (/^lk:[a-z0-9]+\|\|/.test(k) ? [...new Set((teams || []).map(t => k + '@' + (NV_CAP_ALIAS[t] || t)))] : [k]);
 const nvBetOpen = (b, now) => !b.res && !b.settled && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > now;
 // The same bets by game beside it, for the list under a game's card (utils/fmt.js gameOff). The $1,000 cap on a game's
 // dollars went 12-21 (Max: "Remove game cap from everything"). A game is its sport
@@ -5449,8 +5460,9 @@ function nvLegsOn(games, fair, share) {
     if (!(sh > 0)) continue;
     const b = sh < 1 ? Object.assign({}, b0, { stake: Math.round(Number(b0.stake) * sh * 100) / 100 }) : b0;
     const legs = b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row.legs : b.legs;
-    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
-    const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = nvBetTeams(b).sort();
+    const teams = nvBetTeams(b);
+    for (const k of new Set(nvLegOnKeys(b.player || (b.row && b.row.player), legs).filter(Boolean).flatMap(x => nvLegCapKeys(x, teams)))) out[k] = Math.round(((out[k] || 0) + Number(b.stake)) * 100) / 100;
+    const lg = nvCapSport(b.lg) || nvCapSport(b.board), t = teams.slice().sort();
     if (!games || !lg || !t.length) continue;
     const k = lg + '|' + t.join('|'), g = by.get(k) || { lg, t, usd: 0, bets: [] };
     g.usd = Math.round((g.usd + Number(b.stake)) * 100) / 100; by.set(k, g);

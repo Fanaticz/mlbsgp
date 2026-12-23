@@ -488,15 +488,16 @@ function noteBet(a) {
   const n = list[list.length - 1];
   if (n.via !== "button" && KEY && KKEY) fetch("/api/nba/bet-ledger", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ notes: [n] }) }).catch(() => {});
 }
-async function posLoad() {
+async function posLoad(fresh) {   // (fresh: the page is just back on screen, the accounts read again now)
+  const q = fresh === true ? "?fresh=1" : "";
   if (!KEY || !KKEY) return;
   try {
-    const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
+    const r = await fetch("/api/nba/kalshi-positions" + q, { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { kposSet(j, readAt(j)); if (!j.error) posKeep("k", posWho(KEY, KKEY), j, readAt(j)); }
   } catch (_) {}
   try {
-    const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: hdr() });
+    const r = await fetch("/api/nba/poly-positions" + q, { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { pposSet(j, readAt(j)); if (!j.error) posKeep("p", posWho(KEY, KKEY), j, readAt(j)); }
   } catch (_) {}
@@ -513,7 +514,12 @@ function pposSet(j, at) {
   PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 }));
   PPOS_AT = Math.max(PPOS_AT, at || 0);
 }
-setInterval(posLoad, 60 * 1000);
+setInterval(() => { if (frameShown()) posLoad(); }, 30 * 1000);
+// Back from Kalshi's or Polymarket's own app, or this tab tapped: the accounts are read again at once, and once more 12 s
+// later, as Kalshi can list a new combo a while after it is bought (Max, 12-23: "I made bet in app. Not syncing", then "Can
+// we make it faster"; it was read once a minute here and once a minute on the server, two minutes at worst).
+let BACKT = 0;
+onShown(() => { posLoad(true); clearTimeout(BACKT); BACKT = setTimeout(() => { if (frameShown()) posLoad(true); }, 12 * 1000); });
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
 // A position is on a card when every name of the card is in its title: a two-skater card's name ("Dylan Holloway +
 // names (an NHL line's skaters, setLines): the bets that name two of them, in place of the card's name

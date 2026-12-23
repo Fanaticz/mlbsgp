@@ -1198,6 +1198,11 @@ const posOnSlip = (h, c, who) => { const bk = h.bk === "Polymarket" ? "polymarke
   return (!!e.combo && e.combo === h.ticker) || (c.book === bk && !!c.combo && c.combo === h.ticker) ||
     held(c).includes(h) ||
     sameLegs(h.bk ? h.title : kposLabel(h), c, who) || (!!legSig(h.title, who) && legSig(h.title, who) === legSig(c.label, who)); };
+// An account's holding as a bet of offLine's: its words (Kalshi's own title, where the server had no better, names no
+// stat: its markets' tickers do) and its fair chance now, the server's (nvPosOut). Until 12-23 a holding no slip of the
+// card is was counted in the header and listed nowhere (Max, Scoot Henderson's Kalshi card, "$299.92 / QK $382" over
+// three plays: "Not showing what bets I currently have on him"); a note and a tracker's bet had their line.
+const posBet = h => ({ label: /^(yes|no) /i.test(String(h.title || "")) && (h.legs || []).length ? kposLabel(h) : String(h.title || ""), p: h.p > 0 && h.p < 1 ? h.p : 0 });
 function placeBets(head, slips, card) {
   if (isShut(card)) return;
   // a pair's card holds both ways round (utils/fmt.js pairCard, 12-17): each way's bets on its own slips, as on its own card before
@@ -1210,12 +1215,12 @@ function placeBets(head, slips, card) {
   }
   const name = plain(head.player || ""), who = head.player;
   if (name.length < 5) return;
-  const off = [];   // this device's notes and the tracker's bets that no slip of the card is (offLine)
+  const off = [];   // the accounts' holdings, this device's notes and the tracker's bets that no slip of the card is (offLine)
   const put = (test, v, x, bk, b) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat([[v, Number(x), bk]])); else if (b) off.push([b, v, Number(x), bk]); };
   // the accounts' holdings on him, but one a Kalshi or Polymarket slip of the card holds (its In column says it)
   for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, who) && dirFits(x.title, who, S && S.rows)))
     if (!slips.some(c => (c.book === "kalshi" || c.book === "polymarket") && held(c).includes(h)))
-      put(c => posOnSlip(h, c, who), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi");
+      put(c => posOnSlip(h, c, who), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi", posBet(h));
   // this device's notes (Novig, Polymarket, ProphetX), but one on a slip's own key (that slip's In column says it)
   const keys = new Set(slips.map(c => c.key));
   for (const b of liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && !keys.has(b.key)))
@@ -1223,7 +1228,7 @@ function placeBets(head, slips, card) {
   for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => (b.key && b.key === c.key) || sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b);
   return off;
 }
-// A Novig or ProphetX card's bets that no slip on the board is now (not built, or not priced since the bet): one short line
+// A card's bets, on any book, that no slip on the board is now (not built, or not priced since the bet): one short line
 // each under the card's slips, its legs, dollars, price and book (Max, 12-15, Wembanyama's $300 and $200 Pikkit bets in
 // his card's header and on no slip: "Missing slip from here"). The board has no price for them, so no fair or EV; My bets
 // prices them.
@@ -1244,6 +1249,19 @@ function gameExtra(head, every) {
   const names = [...new Set(every.map(c => plain(c.player || "")))].filter(x => x.length >= 5), of = b => names.some(n => plain(b.player).includes(n));
   const had = liveBets().filter(b => b.stake > 0 && COUNTED(b) && of(b)).map(b => Number(b.stake)).concat(FBETS.filter(of).map(b => Number(b.stake)));
   return offs.reduce((t, e) => { const i = had.findIndex(v => Math.abs(v - e[1]) < 0.02); if (i >= 0) { had.splice(i, 1); return t; } return t + e[1]; }, 0);
+}
+// An NHL line card's bets that no slip of the card is: the ones its header counts (lineOnNames), as offLine's entries.
+function lineOffs(L, every) {
+  const ps = L.names.map(plain).filter(x => x.length >= 5), off = [], keys = new Set(every.map(c => c.key));
+  if (ps.length < 2) return off;
+  const two = t => { const x = plain(t || ""); return ps.filter(q => x.includes(q)).length >= 2; };
+  for (const h of KPOS.concat(PPOS)) if (h.contracts > 0 && two(h.title) && !every.some(c => posOnSlip(h, c, c.player)))
+    off.push([posBet(h), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi"]);
+  for (const b of liveBets()) if (b.stake > 0 && COUNTED(b) && two(b.player) && !keys.has(b.key) && !every.some(c => noteLegs(b, c) || sameLegs(b.label, c, c.player)))
+    off.push([b, b.stake, Number(b.x), noteBook(b)]);
+  for (const b of FBETS) if (two(b.player) && !every.some(c => (b.key && b.key === c.key) || sameLegs(b.label, c, c.player)))
+    off.push([b, b.stake, Number(b.x), b.book === "prophetx" ? "ProphetX" : "Novig"]);
+  return off;
 }
 function offLine(off, who) {
   if (!off.length) return "";
@@ -1267,13 +1285,27 @@ function offLine(off, who) {
 // legs, a tracker's bet of the same legs, an account's holding. A Novig or ProphetX card lists such a slip under its
 // plays (Max, 12-15: "Don't see my bet still", North Carolina's $405 in the header and its slip nowhere: the card's
 // test was the note's key alone, so a bet that came by Pikkit or another book was counted and not listed).
+// (each slip's answer, and the bets on each name, kept while no bet or account read has changed, 30 seconds at most: a
+// Kalshi tab asks for 2,400 slips on every tap and every read of the board)
+let ONBETS = null;
 function betOnSlip(c) {
-  if (liveBets().some(b => b.key === c.key)) return true;
+  let t = ONBETS;
+  if (!t || t.bets !== BETS || t.file !== FBETS || t.sync !== SYNCED || t.kpos !== KPOS || t.ppos !== PPOS || Math.abs(Date.now() - t.at) > 30000)
+    t = ONBETS = { bets: BETS, file: FBETS, sync: SYNCED, kpos: KPOS, ppos: PPOS, at: Date.now(), hit: new Map() };
+  if (!t.keyed) { t.keyed = new Set(liveBets().map(b => b.key).concat(FBETS.map(b => b.key).filter(Boolean))); t.who = new Map(); }
+  if (t.keyed.has(c.key)) return true;
+  const k = rk(c) + "\u0001" + c.label;
+  let v = t.hit.get(k);
+  if (v === undefined) t.hit.set(k, v = betOnSlip1(c, t));
+  return v;
+}
+function betOnSlip1(c, t) {
   const who = c.player, name = plain(who || "");
   if (name.length < 5) return false;
-  return liveBets().some(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && (noteLegs(b, c) || sameLegs(b.label, c, who))) ||
-    FBETS.some(b => (b.key && b.key === c.key) || (plain(b.player).includes(name) && sameLegs(b.label, c, who))) ||
-    KPOS.concat(PPOS).some(h => h.contracts > 0 && inTitle(h, who) && dirFits(h.title, who, S && S.rows) && posOnSlip(h, c, who));
+  let B = t.who.get(who);
+  if (!B) t.who.set(who, B = { notes: liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name)), file: FBETS.filter(b => plain(b.player).includes(name)),
+    pos: KPOS.concat(PPOS).filter(h => h.contracts > 0 && inTitle(h, who) && dirFits(h.title, who, S && S.rows)) });
+  return B.notes.some(b => noteLegs(b, c) || sameLegs(b.label, c, who)) || B.file.some(b => sameLegs(b.label, c, who)) || B.pos.some(h => posOnSlip(h, c, who));
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
@@ -1412,7 +1444,7 @@ function ncard(head, slips, card, below, grp) {
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo));
+      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)) + (isShut(card) ? "" : offLine(lineOffs(L, every), head.player));
   }
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
   const more = gameExtra(G.head, gEvery);   // the game's bets no slip of the card is: in the header too
@@ -1465,6 +1497,9 @@ function sizeSub(c, room) {
   // (held by the leg cap, not the name's room: said so, utils/fmt.js capRoom)
   const cap = Number.isFinite(room) && room < qk ? capRoom(c, UNIT) : null;
   if (cap && cap.room <= room) return capSub(cap, room);
+  // (nothing in on the name, nor on a leg: the room is short of the QK $ only by the button's $50 step, so its units, not
+  // "$300 left" under $323 on a card with no bets; Max, 12-23: "Says $200 left but no bets")
+  if (cap && KNBA() && cap.room >= qk && lineRoom(c) >= qk && !(kbetOn(c) + kbetOther(c) > 0)) return `<small>${+c.qk.toFixed(2)}u</small>`;
   if (Number.isFinite(room) && room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (Number.isFinite(room) && room < qk) return `<small title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</small>`;
   return `<small>${+c.qk.toFixed(2)}u</small>`;
@@ -1566,10 +1601,11 @@ function nslip(c, on, last, lo) {
       age: ageTxt, below: lo, sub: [c.board && c.board !== LEAGUE ? esc(String(BOARD[c.board] || "").replace(/^(Polymarket|ProphetX) ((NBA|NFL) )?/, "")) : null] }) +
     more + pkLine(c) + `</div>`;
 }
-async function kposLoad() {
+async function kposLoad(fresh) {   // (fresh: the page is just back on screen, the accounts read again now)
+  const q = fresh === true ? "?fresh=1" : "";
   if (!KEY || !(KPAGE || XPAGE ? KKEY : KPKEY)) return;
   try {
-    const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
+    const r = await fetch("/api/nba/kalshi-positions" + q, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
@@ -1578,7 +1614,7 @@ async function kposLoad() {
   } catch (_) { /* the next read will do */ }
   // on every tab (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"): it was the Kalshi tab's only
   if (KKEY || KPKEY) try {
-    const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
+    const r = await fetch("/api/nba/poly-positions" + q, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     // (Polymarket's cost leaves its fee out, as Kalshi's does: added, so what is in is every dollar that left the account)
     if (r.ok) { pposSet(j, readAt(j), true); if (!j.error) posKeep("p", kposWho(), j, readAt(j)); }
@@ -1605,7 +1641,12 @@ if (KEY && (KPAGE || XPAGE ? KKEY : KPKEY)) {
   if (p) pposSet(p.j, p.at, false);
 }
 setTimeout(kposLoad, 1500);
-setInterval(kposLoad, 60 * 1000);
+setInterval(() => { if (frameShown()) kposLoad(); }, 30 * 1000);
+// Back from Kalshi's or Polymarket's own app, or this tab tapped: the accounts are read again at once, and once more 12 s
+// later, as Kalshi can list a new combo a while after it is bought (Max, 12-23: "I made bet in app. Not syncing", then "Can
+// we make it faster"; it was read once a minute here and once a minute on the server, two minutes at worst).
+let BACKT = 0;
+onShown(() => { kposLoad(true); clearTimeout(BACKT); BACKT = setTimeout(() => { if (frameShown()) kposLoad(true); }, 12 * 1000); });
 // A Bet whose answer the phone lost (Max, 12-5: "Fix everywhere"; Railway's log has the Bet request dropped 8 to 12 s
 // in). Each press is named (betTicket) and sent with soon: the server answers within 25 s, "pending" if the bet is
 // still going. A pending press, or one the phone gave up on, is never sent again: the page asks the server how that
@@ -1860,7 +1901,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L, G.slips) ? `<div class="p2">${lineP2(L, G.slips)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
+      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(lineOffs(L, every), head.player));
   }
   const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
   const m = kcardMoney(G.head, G.slips, gEvery, first);
@@ -2604,7 +2645,8 @@ function render() {
   const mainOf = g => g.find(c => c.main) ||
     g.filter(c => c.tier === 1).sort((a, b) => Math.abs(a.legs[1].p - 0.5) - Math.abs(b.legs[1].p - 0.5))[0];
   const cards = [], low = [];
-  const money = c => (KNBA() && kbetOn(c) > 0) || (NC() && betOnSlip(c));
+  // (a Kalshi or Polymarket card's too, 12-23: a Novig bet on a slip under Min EV was in its header and on no row)
+  const money = c => (KNBA() && kbetOn(c) > 0) || betOnSlip(c);
   // A slip with money on it whose price is past the age limit (OLD_H) is still listed under its card's plays, with its age
   // in amber (Max, 12-15, Wembanyama's card with his two Pikkit bets in the header and neither slip on it: "Missing slip
   // from here"). Only under a card that has a play now, as a fresh bet slip under Min EV is; an aged slip alone does not

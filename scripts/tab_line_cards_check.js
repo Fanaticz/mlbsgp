@@ -83,7 +83,7 @@ const srv = http.createServer((req, res) => {
     // and back to the list. Returns [[key, stake]] for every Bet seen.
     const openSlips = async page => {
       const out = [];
-      for (const k of await page.$$eval('.row.slip', els => els.map(e => e.dataset.k))) {
+      for (const k of await page.$$eval('.row.slip:not(.offbet)', els => els.map(e => e.dataset.k))) {   // (.offbet: a bet no slip is, 12-23)
         await page.click(`.row.slip[data-k="${k}"] .slab`);
         await page.waitForSelector('#sheet:not([hidden]) .shtop', { timeout: 5000 }).catch(() => {});
         out.push(...await page.$$eval('#sheet button[data-kbet]', els => els.map(e => [e.dataset.kbet, +e.dataset.stake])));

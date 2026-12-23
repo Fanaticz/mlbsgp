@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-23 session (bets on the cards: every one listed, no other game's total, read faster)
+
+(Max, 12-23, three screenshots of the Kalshi NBA tab. Scoot Henderson's card, "$299.92 / QK $382" over three plays: "Not showing what bets I
+currently have on him". Warriors @ Clippers, "No bets" over "$200 left · leg cap": "Says $200 left but no bets". Mavericks @ Kings, a combo just
+bought in Kalshi's app: "I made bet in app. Not syncing", then "I see it now. Can we make it faster".)
+
+- **A bet in the header and on no row.** `public/nba_scan.html placeBets` listed a flag's or Pikkit's bet that no slip of the card is, and dropped an account's holding (Kalshi, Polymarket): it
+  was counted and never drawn. It now has its row under the plays ("not on the board now", its dollars, price and fair; `posBet`), on all four book tabs. Compare did this already.
+- Two more of the same: a Novig, ProphetX or other exchange's bet on a slip under Min EV was not listed on a Kalshi or Polymarket card (`render`'s `money` read that book's own bets alone), and an NHL
+  line's card listed no bet without a slip (`lineOffs`).
+- **Another game's total.** The leg cap's key for a game's total has no team in it ("over||227.5"), so every game's Over 227.5 was one leg. $287 on the Pelicans' at 10:09 held the
+  Clippers' and the Kings' slips to $200. The dollars are now kept by the game's teams (`server.js nvLegCapKeys`, `utils/fmt.js legCapKeys`; the half's and quarter's totals too). This moves stakes: slips held by another game's bet get their whole room back.
+- "$300 left" under a $323 stake with nothing bet was only the Bet button's $50 step; it says the units there now (`sizeSub`).
+- **Faster.** The accounts were read once a minute by the page and once a minute by the server, two minutes at worst (his 10:14 bet was on the server at 10:15:53). Now both are read as soon as the page is back on screen,
+  and again 12 s later (`?fresh=1`, a read up to 10 s old will do: `server.js nvPosTtl`), and every 30 s while it is open. A tab not on screen no longer asks.
+- `betOnSlip` keeps its answers while no bet or account read changes: without that a redraw of 2,400 slips went from 41 to 310 ms on a slowed CPU; it is 43.
+- `scripts/leg_cap_check.js` had stopped with an error (`BET_WORDS` not given to it); it runs again, with the total's cases.
+
+No fair value or EV is moved.
+
+**Checked.** `node scripts/card_bets_listed_check.js` (new: all four book tabs and the NHL line cards, the read on coming back; fails on the old page), `leg_cap_check.js`, `tab_line_cards_check.js`, `kalshi_tab_speed_check.js`,
+`compare_speed_check.js`, `kalshi_file_bet_check.js`, `novig_bet_slip_check.js`, `compare_file_bet_check.js`, `swap_bets_check.js`, `pair_card_check.js`, `game_card_check.js`, `bet_row_words_check.js`, `feed_view_check.js`,
+`flag_carry_check.js`, `notes_sync_check.js`, `bets_first_draw_check.js`, `card_head_ev_check.js`, `kalshi_wife_check.js`, `kalshi_wife_header_check.js`, `kalshi_sold_check.js`, `kalshi_rebuy_check.js`, `kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `bet_books_e2e.js`, `book_all_tab_check.js`, `all_tab_floor_check.js`, `wide_view_check.js`, `compare_line_cap_check.js`, `search_below_check.js`, `stay_drop_check.js`, `bet_seen_check.js`,
+`game_bets_check.js`, `pikkit_sync_check.js`: all pass.
+**Not checked.** The live site and Max's own Henderson bets: which slips the $299.92 is on is not in the log, so the cause is read off the code and a made-up card that shows the same header. How soon Kalshi lists a
+combo after it is bought in its app.
+
 ## 2026-12-23 session (Kalshi voids: a loss kept as $0, and voids left out of Bet history's totals)
 
 (Max, 12-23, of five public prediction market repos: "Should we look into their code to see if we have any errors", then "Yes, fix all three and push to main".)

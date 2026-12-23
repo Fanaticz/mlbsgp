@@ -547,6 +547,10 @@ const capTeams = c => { const g = capGame(c && c.game) || capGame(c && c.player)
 // two books' codes for one team: "SA" and "SAS", "NO" and "NOP", "UTAH" and "UTA"
 const CAP_ALIAS = { JAC: "JAX", WSH: "WAS", PHO: "PHX", NOR: "NO", SAN: "SA" };
 const capTeamSame = (a, b) => { a = CAP_ALIAS[a] || a; b = CAP_ALIAS[b] || b; return a === b || (a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a))); };
+// The keys a leg's dollars are looked up by: the game's own total ("lk:over||227.5", no team in it) by its game's teams,
+// so another game's Over 227.5 is another leg (server.js nvLegCapKeys, the same; Max, 12-23: "Says $200 left but no bets").
+const LEG_ALIAS = { GSW: "GS", NYK: "NY", NOP: "NO", NOR: "NO", SAS: "SA", SAN: "SA", UTAH: "UTA", WSH: "WAS", PHO: "PHX", BRK: "BKN", CHO: "CHA", JAC: "JAX" };
+const legCapKeys = (k, teams) => (/^lk:[a-z0-9]+\|\|/.test(k) ? [...new Set((teams || []).map(t => k + "@" + (LEG_ALIAS[t] || t)))] : [k]);
 function legsOnMap() {
   const now = Date.now();
   if (LEGSON && now - LEGSON.at < 2000 && now >= LEGSON.at) return LEGSON;
@@ -562,7 +566,8 @@ function legsOnMap() {
   const own = new Map();
   for (const b of Array.isArray(mine) ? mine : []) {
     if (!b || b.flag || !(Number(b.at) > now - OWN_BET_MS) || !(Number(b.stake) > 0) || !b.row || !Array.isArray(b.row.legs) || !((b.starts ? b.starts + 5 * 3600e3 : b.at + 86400e3) > now)) continue;
-    for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean))) own.set(k, (own.get(k) || 0) + Number(b.stake));
+    const teams = capTeams({ game: b.row.game, player: b.player || b.row.player, team: b.team || b.row.team });
+    for (const k of new Set(legKeys(b.player || b.row.player, b.row.legs, canon).filter(Boolean).flatMap(x => legCapKeys(x, teams)))) own.set(k, (own.get(k) || 0) + Number(b.stake));
   }
   for (const [k, v] of own) if (v > (m.get(k) || 0)) m.set(k, v);
   return (LEGSON = { at: now, made: now, raw, m, canon, games: Array.isArray(kept.games) ? kept.games : [] });
@@ -572,7 +577,8 @@ function legOn(row) {
   const o = legsOnMap(), legs = row && Array.isArray(row.legs) ? row.legs : [];
   let on = 0, i = -1;
   if (!o.m.size || !legs.length) return { on, i };
-  legKeys(row.player, legs, o.canon).forEach((k, j) => { const v = (k && o.m.get(k)) || 0; if (v > on) { on = v; i = j; } });
+  const teams = capTeams(row);
+  legKeys(row.player, legs, o.canon).forEach((k, j) => { const v = k ? Math.max(0, ...legCapKeys(k, teams).map(x => o.m.get(x) || 0)) : 0; if (v > on) { on = v; i = j; } });
   return { on, i };
 }
 const legCapUsd = unit => LEG_CAP_U * unit;

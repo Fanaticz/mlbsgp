@@ -14,8 +14,8 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i <
 const BOX = require(path.join(root, 'boxScores.js'));
 const LB = { ledger: {} };
 const KP = { at: 0, list: [], error: null };   // the account's last list of Kalshi positions (server.js nvKposOf)
-const S = new Function('BOX', 'nvLb', 'nvGameName', 'nvLbAcct', 'nvKposOf', cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') +
-  cut('const nvLegOnText', 'const nvAmerOf') + '; return { nvLegOnKeys, nvLegsOn, nvNorm, nvKHeldShare };')(BOX, () => LB, (board, row) => (/ @ /.test(row.game || '') ? row.game : / @ /.test(row.player || '') ? row.player : /^\d\d[A-Z]{3}\d\d[A-Z]{6}$/.test(row.event || '') ? row.event.slice(7, 10) + ' @ ' + row.event.slice(10) : ''), () => ({ owner: true }), () => KP);
+const S = new Function('BOX', 'nvLb', 'nvGameName', 'nvLbAcct', 'nvKposOf', 'BET_WORDS', cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') +
+  cut('const nvLegOnText', 'const nvAmerOf') + '; return { nvLegOnKeys, nvLegsOn, nvNorm, nvKHeldShare };')(BOX, () => LB, (board, row) => (/ @ /.test(row.game || '') ? row.game : / @ /.test(row.player || '') ? row.player : /^\d\d[A-Z]{3}\d\d[A-Z]{6}$/.test(row.event || '') ? row.event.slice(7, 10) + ' @ ' + row.event.slice(10) : ''), () => ({ owner: true }), () => KP, require(path.join(root, 'public/utils/betwords')));
 
 const now = Date.now(), H = 3600e3;
 const QB = 'Anthony Richardson Sr.';
@@ -149,6 +149,22 @@ console.log('5. a Kalshi bet sold before its game');
   delete LB.ledger.w4; LB.ledger.n1 = { via: 'export', book: 'novig', board: 'nba', lg: 'nba', team: 'LAC', player: W, stake: 40, at: now - H, starts: now + 3 * H, legs: [P(9.5)] };
   ok(run().on['keatonwagler|pts|under'] === 340, 'another book\'s bet is never judged by Kalshi\'s list', run().on);
   KP.at = 0; KP.list = [];
+}
+// --- the game's own total is its game's leg, not every game's (Max, 12-23, Warriors @ Clippers, "No bets" over "$200 left ·
+// leg cap", $287 on OKC @ NOP's Over 227.5 made a minute before: "Says $200 left but no bets")
+{
+  const tot = l => ({ stat: 'tot', line: l, side: 'over', lk: 'over||' + l }), tt = (t, l) => ({ stat: 'tt', line: l, side: 'over', lk: 'tt|' + t + '|' + l });
+  LB.ledger = { n1: { via: 'button', book: 'kalshi', board: 'kalshinbaall', lg: 'nba', player: 'OKC @ NOP', stake: 287, at: now - H, starts: now + 3 * H, legs: [tt('NOP', 114.5), tot(227.5)] } };
+  const g = [], o = S.nvLegsOn(g, null, null), keep = (legs, mine) => { store.nbaScanMyBets = JSON.stringify(mine || []); T.legsOnKeep({ legs, games: g, canon: BOX.CANON }); T.bust(); };
+  keep(o);
+  const room = (player, legs, more) => T.legRoom(Object.assign({ player, legs }, more), 250);
+  ok(room('GSW @ LAC', [tt('LAC', 113.5), tot(227.5)]) === 500, 'another game\'s Over 227.5: the whole $500', o);
+  ok(room('OKC @ NOP', [tt('OKC', 116.5), tot(227.5)]) === 213 && room('OKC @ NO', [tot(227.5)]) === 213, 'the same game\'s: $213 left, whichever code the book has for New Orleans', o);
+  ok(room('Zion Williamson', [tot(227.5)], { team: 'NO' }) === 213, 'a player\'s slip that knows only his team');
+  const mine = { id: 'm1', via: 'button', at: now, starts: now + 3 * H, player: 'OKC @ NOP', stake: 287, row: { player: 'OKC @ NOP', legs: [tt('NOP', 114.5), tot(227.5)] } };
+  keep({}, [mine]);
+  ok(room('GSW @ LAC', [tot(227.5)]) === 500 && room('OKC @ NOP', [tot(227.5)]) === 213, 'this device\'s own bet of the last minutes the same');
+  store.nbaScanMyBets = '[]'; T.bust();
 }
 ok(/!\(Number\(b\.at\) > now - OWN_BET_MS\)/.test(fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'the pages count the device\'s own note of a bet for 15 minutes, then the server\'s count alone');
 // --- a typed stake: no cap, but for an extra 0 (Max, 12-21: "a cap if i clearly added another 0. like a $100 rec and i bet $1000, $50 and i bet $500")
