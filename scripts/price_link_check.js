@@ -18,7 +18,7 @@ const row = (key, player, books) => ({ board: 'nba', key, player, team: 'HOU', l
 const ROWS = [
   row('n', 'Ann Novig', { novig: { x: 4.0, at: now, ids: NV } }),
   row('p', 'Bob Prophet', { prophetx: { x: 4.0, at: now, ids: ['pxleg0001', 'pxleg0002'] } }),
-  row('k', 'Cal Kalshi', { kalshi: { x: 4.0, at: now, combo: 'KXMVETEST-1' } }),
+  row('k', 'Cal Kalshi', { kalshi: { x: 4.0, at: now, combo: 'KXMVETEST-S2026ABC-123DEF' } }),
   row('o', 'Dee Old', { novig: { x: 4.0, at: now - 40 * 60e3, ids: NV } }),
 ];
 const srv = http.createServer((req, res) => {
@@ -59,6 +59,15 @@ const srv = http.createServer((req, res) => {
     ok(n === 'novigapp://events/' + NV.join(','), "Novig's box, its corner: the Novig app with the legs: " + n);
     ok(/prophetx/i.test(p), "ProphetX's box, its corner: ProphetX with the legs: " + p);
     ok(kk === 'row', "Kalshi's box: part of the row: " + kk);
+    // Kalshi's combo link: the address its app shares a combo with on a phone, the other on a computer (Max, 12-23)
+    const T = 'KXMVETEST-S2026ABC-123DEF', kh = () => { const c = ROWS.find(c => c.key === 'k'); return hrefOf(c, 'kalshi', c.books.kalshi); };
+    const inPage = pg => pg.evaluate(`(() => { const ROWS = ${JSON.stringify(ROWS)}; return (${kh})(); })()`);
+    const kp = await inPage(page);
+    ok(kp === 'https://kalshi.com/s/m/KXMVETEST-S2026ABC/123DEF', "a phone's Kalshi link: the app's share address: " + kp);
+    const pc = await browser.newPage();
+    await pc.goto(base + '/best.html');
+    const kc = await inPage(pc);
+    ok(kc === 'https://kalshi.com/combos?marketTicker=' + T, "a computer's Kalshi link, as before: " + kc);
     ok(o === 'row', 'a stale Novig price: part of the row ("Rescan first"): ' + o);
   } finally {
     await browser.close();

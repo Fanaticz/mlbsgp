@@ -398,13 +398,12 @@ function embed(S, board, row, extra) {
   // without this app's address). A row with no real outcome ids (the test
   // button's stand-in) links to novig.com.
   const tail = ids.join(',');
-  // One link for a Kalshi slip (Max, 12-1: keep the combo builder, then people can build): the combo itself,
-  // a market of its own whose ticker (row.combo) is its address. A computer's browser opens it with the legs on
-  // it and a Buy Combo button; a phone hands it to the Kalshi app, which opens its combo builder, empty, for the
-  // legs to be added there. For a day (11-30) the phone's link was the game's page and a second link went by
-  // /k/<ticker> on this app to keep a phone in its browser. A row with no ticker (priced before tickers were
+  // One link for a Kalshi slip (Max, 12-23: "make Kalshi links work on phone"): the address Kalshi's app
+  // shares a combo with, /s/m/<event>/<market>, which is the ticker (row.combo) with its last dash a slash. A
+  // computer's browser is sent on from it to combos?marketTicker=<ticker>, the legs on it and a Buy Combo button.
+  // Until 12-23 the link was that second address, which a phone's app opened on an empty combo builder. A row with no ticker (priced before tickers were
   // kept) has the game's page.
-  const kcombo = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` : '';
+  const kcombo = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/s/m/${String(row.combo).replace(/-([A-Z0-9]+)$/, '/$1')}` : '';
   const kurl = kcombo || (/^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com');
   const url = kalshi ? kurl : bk === 'polymarket' ? purl : bk === 'prophetx' ? pxApp : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;

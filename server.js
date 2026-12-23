@@ -3495,7 +3495,7 @@ const nvSynthStats = sport => (sport === 'nba' ? NV_XPROPS : sport === 'nfl' ? N
 function nvSynthLink(book, e) {
   if (!e) return null;
   if (book === 'novig' && Array.isArray(e.ids) && e.ids.length && e.ids.every(i => NV_UUID.test(i || ''))) return '/n/' + e.ids.join(',');
-  if (book === 'kalshi') return e.combo ? '/k/' + e.combo : e.url || null;
+  if (book === 'kalshi') return e.combo ? 'https://kalshi.com/s/m/' + String(e.combo).replace(/-([A-Z0-9]+)$/, '/$1') : e.url || null;   // the app's own share address, a phone and a computer (utils/fmt.js kalshiCombo)
   if (book === 'polymarket') return e.url || null;
   return null;
 }
@@ -3688,8 +3688,8 @@ a{display:block;width:240px;text-align:center;padding:14px 0;border-radius:10px;
 // opens kalshi.com/combos?marketTicker=<ticker> with the legs on the slip and a Buy Combo button; its
 // phone app opens the same address on an empty combo builder, and a phone hands any kalshi.com link it
 // is tapped on to the app. This address was a Discord message's second link for a day, to keep a phone in
-// its browser. No message links here since 12-1 (the messages link to the combo's address itself); it is
-// kept for the ones already sent. Needs no passcode: it only redirects, and takes nothing but a combo's
+// its browser. Nothing links here now (kalshi.com/s/m/<event>/<market> since 12-23, utils/fmt.js kalshiCombo);
+// it is kept for the messages already sent. Needs no passcode: it only redirects, and takes nothing but a combo's
 // ticker.
 app.get('/k/:ticker', (req, res) => {
   const t = String(req.params.ticker).toUpperCase();

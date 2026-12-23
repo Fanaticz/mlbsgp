@@ -3,6 +3,11 @@
 
 // A phone: its links open the apps, not the sites.
 const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
+// A Kalshi combo's own page, off its ticker (Max, 12-23: "make Kalshi links work on phone. It opens Kalshi but doesn't put
+// in legs"). A phone gets the address Kalshi's app shares a combo with, kalshi.com/s/m/<event>/<market>: the ticker with
+// its last dash a slash. The app opened the other address, combos?marketTicker=, on an empty builder. A computer keeps
+// that one (its browser is sent there from /s/m/ too).
+const kalshiCombo = t => (PHONE && /-[A-Z0-9]+$/.test(t) ? "https://kalshi.com/s/m/" + t.replace(/-([A-Z0-9]+)$/, "/$1") : "https://kalshi.com/combos?marketTicker=" + t);
 
 // On screen: the browser's tab is visible and, inside the site's tab bar (index.html), this page's frame is the one
 // displayed. A page reads its board only while it is (Max, 12-13, a full NFL slate: "Very slow this morning"): Compare,

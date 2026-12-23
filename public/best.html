@@ -864,7 +864,7 @@ function hrefOf(c, b, e) {
     if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i || ""))) return "";
     return PHONE ? "novigapp://events/" + ids.join(",") : "/n/" + ids.join(",");
   }
-  if (b === "kalshi") return /^KXMVE[A-Z0-9-]+$/.test(e.combo || "") ? "https://kalshi.com/combos?marketTicker=" + e.combo : /^https:\/\/kalshi\.com\//.test(e.url || "") ? e.url : "";
+  if (b === "kalshi") return /^KXMVE[A-Z0-9-]+$/.test(e.combo || "") ? kalshiCombo(e.combo) : /^https:\/\/kalshi\.com\//.test(e.url || "") ? e.url : "";
   if (b === "polymarket") return /^https:\/\/polymarket\.us\//.test(e.url || "") ? e.url : "";
   if (b === "prophetx") return pxUrl(e.ids);
   return "";

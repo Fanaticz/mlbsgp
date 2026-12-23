@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-23 session (Kalshi links on a phone)
+
+(Max, 12-23: "Let's see if we can make Kalshi links work on phone. It opens Kalshi but doesn't put in legs. It works on desktop")
+
+- The address was the wrong one for the app. Kalshi's app shares a combo as `kalshi.com/s/m/<event>/<market>` (seen in public posts of shared combos); ours was `kalshi.com/combos?marketTicker=<ticker>`, which the app opens on an empty builder (11-30).
+  The share address is our combo's ticker with its last dash a slash, so nothing new is asked of Kalshi.
+- `public/utils/fmt.js kalshiCombo`: a phone gets the share address, a computer keeps the one that works. Used by the book tabs (`nba_scan.html nvLink`, `bookLink`) and Compare (`best.html hrefOf`).
+- One link serves both a phone and a computer in the Discord message (`novigAlerts.js`) and on Synth (`server.js nvSynthLink`, was `/k/`): the share address, which Kalshi's website sends on to the old one.
+- The price box on a phone is still part of the row for a Kalshi price, as before (12-9).
+
+**Checked.** Two shared links' tickers are combos on Kalshi's own API (event and market as read here); Kalshi's website sends `/s/m/...` on to `combos?marketTicker=<the ticker>`; Kalshi's list of addresses its iPhone app opens has `/s/m/*`.
+`price_link_check.js` (a phone's and a computer's Kalshi link), `novig_alerts_check.js`, `synth_check.js`: all pass.
+**Not checked.** The link on a real phone: that the app puts the legs on the slip is what the share link is for, but it was not tapped from here. Max is to try it.
+
 ## 2026-12-23 session (a Kalshi bet's legs not read)
 
 (Max, 12-23, his $299.92 on Scoot Henderson under his card on Compare as "yes Scoot Henderson: 15+,yes Scoot Henderson: 4+", no fair value, not on the 15+ PTS · 4+ REB slip above it: "These show weird")

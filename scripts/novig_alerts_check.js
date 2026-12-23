@@ -224,10 +224,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(k.description.includes('⬇️ Down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
   assert.ok(k.description.includes('🏀 **WSH** · Sat, Sep 8 · <t:') && k.description.includes('**SGP +434**') && k.description.includes('💰 5.34x · '));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 7);   // no link line: the heading is the link
-  // with the combo's own ticker on the row: the heading and the one link line are the combo's address (a computer
-  // builds it, a phone's app opens its combo builder), whether or not this app's address is known. A ticker that
+  // with the combo's own ticker on the row: the heading and the one link line are the combo's address
+  // as Kalshi's app shares it, whether or not this app's address is known. A ticker that
   // is not one is not used.
-  const KC = 'https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF';
+  const KC = 'https://kalshi.com/s/m/KXMVECROSSCATEGORY-S2026ABC/123DEF';
   for (const env of [{}, { PUBLIC_URL: 'https://app.example/' }]) {
     const kc = A.embed(A.settings(env), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
     assert.strictEqual(kc.url, KC);

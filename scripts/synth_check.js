@@ -122,7 +122,7 @@ const runEnd = async () => { for (let i = 0; i < 60; i++) { const r = await call
     const rows = r.j.rows || [];
     ok(!rows.some(x => /\+/.test(x.player) || x.player === 'George Pickens'), 'a two-player slip and a stack leg named for another player are not paired');
     let P = rows.find(x => x.player === 'CeeDee Lamb' && x.focus.stat === 'yds' && x.split.stat === 'rec');
-    ok(P && !P.x && P.missing === 'b' && P.a.best.book === 'kalshi' && near(P.a.best.x, 5) && P.a.best.link === '/k/KXMVENFLSINGLEGAME-LAMB',
+    ok(P && !P.x && P.missing === 'b' && P.a.best.book === 'kalshi' && near(P.a.best.x, 5) && P.a.best.link === 'https://kalshi.com/s/m/KXMVENFLSINGLEGAME/LAMB',
        'the half pair: 5+ REC · U99.5 YDS at Kalshi\'s 5.00x (over Novig\'s 4.60x), linked to its combo');
     ok(P && P.a.books.novig && near(P.a.books.novig.x, 4.6) && P.a.books.novig.link === `/n/${U(1)},${U(2)}`, 'Novig\'s price for the same piece is listed beside it, with its slip link');
     ok(P && near(P.p, 0.75) && near(P.b.fair, 0.55) && near(P.need, 1 / 0.55), 'U99.5 YDS at 75%; the other piece is 55% fair and needs 1.82x');
