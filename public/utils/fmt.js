@@ -248,12 +248,28 @@ const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map(x => `<span c
 // fitLegs: a leg wider than its line set smaller until it fits, down to 9.5px (Max, 12-17, "RB Leipzig U5.5 corn…":
 // "cuts off"). Run after anything is drawn (a watch on the page's own changes, once a frame): the widths are all read
 // first, then the sizes written, so a page of slips is laid out once.
+// Then measured again, and set smaller again, until it does fit (Max, 12-24, "Stroud 225+ pass yar…": "Words getting cut
+// off"): an iPhone's font spaces its letters wider the smaller it is set, so the size worked out from the first width was
+// still too big. A leg too long even at 9.5px says "yds" for "yards", and then goes down to 8.5px,
+// and last has its letters set closer. Still never broken onto two lines ("Don't ever break up a leg").
+const legWide = e => { const r = document.createRange(); r.selectNodeContents(e);   // (scrollWidth is in whole px: a leg cut by half a px read as fitting)
+  return Math.max(r.getBoundingClientRect().width, e.scrollWidth > e.clientWidth ? e.scrollWidth : 0); };
 const fitLegs = () => { const els = [...document.querySelectorAll(".leg1:not([data-fit])")].filter(e => e.clientWidth > 0);
-  const need = els.map(e => [e, e.scrollWidth, e.clientWidth, parseFloat(getComputedStyle(e).fontSize) || 12]).filter(x => x[1] > x[2] + 0.5);
-  els.forEach(e => e.setAttribute("data-fit", "1"));
   // (every leg of the slip the size of its widest, so a row's legs are one size)
-  const by = new Map(); need.forEach(x => { const f = Math.max(9.5, Math.floor(x[3] * x[2] / x[1] * 10) / 10), p = x[0].parentNode; by.set(p, Math.min(f, by.get(p) || 99)); });
-  by.forEach((f, p) => p.querySelectorAll(".leg1").forEach(e => { e.style.fontSize = f + "px"; })); };
+  let ps = [...new Set(els.map(e => e.parentNode))]; const low = new Map();
+  for (let i = 0; ps.length && i < 12; i++) {
+    const need = ps.map(p => { const ls = [...p.querySelectorAll(".leg1")].filter(e => e.clientWidth > 0);
+      const k = Math.min(1, ...ls.map(e => { const w = legWide(e), b = e.getBoundingClientRect().width; return w > b + 0.05 ? (b - 0.5) / w : 1; }));
+      return { p, ls, k, f: ls.length ? parseFloat(getComputedStyle(ls[0]).fontSize) || 12 : 12 }; }).filter(x => x.k < 1);
+    ps = [];
+    need.forEach(x => { const min = low.get(x.p) || 9.5;
+      if (x.f > min) { const f = Math.max(min, Math.floor(x.f * x.k * 10) / 10); x.ls.forEach(e => { e.style.fontSize = (f < x.f ? f : x.f - 0.1) + "px"; }); }
+      else if (min > 8.5) { low.set(x.p, 8.5); x.ls.forEach(e => { e.textContent = e.textContent.replace(/\byards\b/g, "yds"); }); }
+      else { x.ls.forEach(e => { const over = legWide(e) - e.getBoundingClientRect().width; if (over <= 0) return;   // the last of it: its letters closer, 0.7px at most
+        e.style.letterSpacing = (parseFloat(getComputedStyle(e).letterSpacing) || 0) - Math.min(0.7, (over + 1) / e.textContent.length) + "px"; }); return; }
+      ps.push(x.p); });
+  }
+  els.forEach(e => e.setAttribute("data-fit", "1")); };
 if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") { let due = 0;
   const go = () => { if (due) return; due = requestAnimationFrame(() => { due = 0; try { fitLegs(); } catch (e) {} }); };
   const start = () => { new MutationObserver(go).observe(document.body, { childList: true, subtree: true }); go(); };

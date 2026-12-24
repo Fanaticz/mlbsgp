@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-24 session (a leg's words no longer cut off on a phone)
+
+(Max, 12-24, Compare's NFL tab, two slips reading "Stroud 225+ pass yar…": "Words getting cut off")
+
+- **A leg too wide for its line is measured again after it is set smaller, until it fits** (`public/utils/fmt.js fitLegs`, `legWide`). It was
+  measured once, and the size worked out from that. An iPhone's font most likely spaces its letters wider the smaller it is set, so the leg was still a
+  little too wide and lost its end. The width is also read in parts of a pixel now, not whole ones.
+- **A very long leg**, "Croskey-Merritt 60+ rush yards": still too wide at 9.5px, it says "yds" for "yards" (that slip only), then goes down to
+  8.5px, then has its letters set a little closer. A leg is still never broken onto two lines (Max, 12-17: "Don't ever break up a leg").
+- Compare and every book tab, all sports: they share the one function. Words and sizes that fitted are as they were. No price moved.
+
+**Checked.** `leg_fit_check.js` (new; Chromium at 393 and 375px with an iPhone-like letter spacing added: the old code fails it at the same size as in
+Max's picture), `game_card_check.js`, `tab_line_cards_check.js`, `compare_speed_check.js`, `kalshi_tab_speed_check.js`, `feed_view_check.js`, `name_filter_check.js`,
+`bet_row_words_check.js`, `soccer_compare_e2e.js`, `nfl_compare_e2e.js`: all pass.
+
+**Not checked.** A real iPhone, and the live pages (this session's network does not reach them). On a 375px phone the very longest names can still end in "…".
+
 ## 2026-12-24 session (the sportsbooks' price under a 1H or 1Q winner)
 
 (Max, 12-24, on a Kalshi "DEN 1H ML" leg with no books under it: "Do other books not have 3 way ML?", then "Yes" to building it.) Kalshi's and

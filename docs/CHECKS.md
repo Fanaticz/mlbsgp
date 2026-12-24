@@ -30,6 +30,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | A team's first-half points (kind `h1tt`) on the CFB and the NBA game-line boards | `python3 scripts/cfb_h1tt_check.py`, `python3 scripts/nba_h1tt_check.py` |
 | A three-way first-half winner kept apart from Novig's two-way 1H ML on Compare (`server.js nvSigs`) | `node scripts/h1_win_compare_check.js` |
 | A card's header EV (`nba_scan.html pcBest`, `pcEv`, `pcStale`): the first slip's, with its age when priced before the pass now running | `node scripts/card_head_ev_check.js` |
+| A leg's words never cut off on a phone row, every tab (`utils/fmt.js slipHtml`, `fitLegs`; `utils/rows.css .leg1`) | `node scripts/leg_fit_check.js` |
 | One card a game and its title, "Falcons @ Browns" (`utils/fmt.js rowGame`, `gameCard`, `gameNick`; `nba_scan.html cardOf`, `cardName`; Compare's cards) | `node scripts/game_card_check.js` |
 | The Newest and Grade sorts on the book tabs and Compare (a feed, the play alone: `nba_scan.html FEEDSORT`, `nba_scan.html feedCards`, `feedTag`; `best.html feedDraw`; `server.js nvFound`, `row.found`) | `node scripts/feed_view_check.js` |
 | Wide books ticked: the tight board's slips listed with the wide board's (`server.js nvViewRows`, `nvViewServe`; `nba_scan.html wideOf`; Compare's box, the Novig tab's switch: `nvBestRows`, `best.html WIDE`) | `node scripts/wide_view_check.js`, `node scripts/compare_wide_check.js` |
