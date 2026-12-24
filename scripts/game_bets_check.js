@@ -21,11 +21,12 @@ const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const BE = require(path.join(ROOT, 'betExport.js'));
 const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in server.js: ' + a); return src.slice(i, j); };
+const BF = fs.readFileSync(path.join(ROOT, 'betFile.js'), 'utf8');   // (the matching by legs is there since 12-24)
+const cut = (a, b, t = src) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return t.slice(i, j); };
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 
-const body = cut('const NV_SOCCER_KINDS', 'const NV_EXPORT_SAME_MS') + cut('const NV_SAME_LG', '// Of the bets a note may be') + cut('function nvExportRow(b)', '// ---- Every scan');
+const body = cut('const NV_SOCCER_KINDS', 'const NV_EXPORT_SAME_MS', BF) + cut('const NV_SAME_LG', 'return { NV_STAT1', BF) + cut('const NV_GAME_LG', '// Of the bets a note may be') + cut('function nvExportRow(b)', '// ---- Every scan');
 const BOARDS = new Map();   // the boards, as NV_BOARDS: 'cfb:…' -> { rows }
 const F = new Function('NV_PY_LEAGUE', 'NV_STAT1', 'nvLastName', 'nvBetSig', 'NV_PK_SYNC', 'NV_EXPORT_SAME_MS', 'require', 'NV_BOARDS', 'nvBookOf', 'nvLegSide', 'nvLegText',
   body + '\nreturn { nvGameSlipSame, nvGameLegOrder, nvSameBet, nvExportRow, nvForcedTotal };')(

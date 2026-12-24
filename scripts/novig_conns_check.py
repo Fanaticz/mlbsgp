@@ -134,8 +134,12 @@ try:
     ok(bool(back), f"the second connection dropped: it comes back by itself with its markets ({R.status().get('live')} live)")
     ok(R.status().get("up") == up0 and R.fake.stats["connections"] == n0 + 1, "... and the first was never closed for it")
     ok("connection 2 ended" in R.log(), "... the log says it ended")
-    with R.fake.lock:
-        sizes = [len(c["subs"]) for c in R.fake.conns]
+    def held():
+        with R.fake.lock:
+            return [len(c["subs"]) for c in R.fake.conns]
+    # (the feed's status file can still be the one from before the drop: the new connection's own markets are waited for)
+    wait(lambda: sum(held()) == 240, 20)
+    sizes = held()
     ok(max(sizes) <= 120 and sum(sizes) == 240, f"... each connection still under its cap ({sizes})")
     R.end()
 

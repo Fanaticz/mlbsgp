@@ -1,0 +1,64 @@
+# Every check in scripts/, on every push (12-23, Max: "do it"). Railway waits for this before it deploys main ("Wait for
+# CI" on the service), so a change that breaks a check does not reach the app.
+# A newer push to the same branch stops an older run: Railway then deploys the newer one alone, one restart, not two.
+# Changes to words alone (*.md, docs/) run nothing and deploy nothing (the service's watch paths).
+# Everything here is public: no key is set and none is needed.
+name: Checks
+
+on:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch: {}
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: check
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # the database parts: each check makes and drops its own database. Not bet_books_e2e's (BETBOOKS_PG): it fails
+      # now and then on code that is right (CHANGES.md, 12-22), and a deploy must not hang on that.
+      CALIB_PG: postgres://postgres:check@localhost:5432/postgres
+      DEPTH_PG: postgres://postgres:check@localhost:5432/postgres
+      BOOK_PG: postgres://postgres:check@localhost:5432/postgres
+      PAPER_PG: postgres://postgres:check@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          npm ci
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          pip install -r requirements.txt
+      - name: Every script parses
+        run: |
+          python -m py_compile scripts/*.py .claude/skills/*/*.py
+          for f in *.js public/utils/*.js scripts/*.js; do node --check "$f"; done
+      - name: The checks
+        run: python scripts/checks.py --all --shard ${{ matrix.shard }}/3

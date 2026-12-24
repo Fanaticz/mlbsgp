@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write      # to start the checks on the commit below
 
 jobs:
   refresh:
@@ -59,6 +60,7 @@ jobs:
       # The script exits non-zero rather than overwrite the data file when ESPN
       # returns few or no players; that shouldn't block the commit below.
       - name: Refresh NBA correlations
+        id: nba_correlations
         continue-on-error: true
         run: python scripts/nba_fetch_correlations.py --workers 16
 
@@ -66,6 +68,7 @@ jobs:
       # season + this one, current rosters). Exits non-zero and leaves the file
       # alone if ESPN returns nothing.
       - name: Refresh NBA teammate logs
+        id: nba_teammate_logs
         continue-on-error: true
         run: python scripts/nba_teammate_logs.py --workers 16
 
@@ -73,6 +76,7 @@ jobs:
       # written (no network): every pair's r and its shrunk r. The Teammates
       # split build asks only the biggest. Leaves the file alone with no logs.
       - name: Refresh NBA teammate correlations
+        id: nba_teammate_correlations
         continue-on-error: true
         run: python scripts/nba_teammate_correlations.py
 
@@ -81,6 +85,7 @@ jobs:
       # Scan's NBA Team board rebuilt. A day ESPN doesn't answer for is asked
       # again on the next run.
       - name: Refresh NBA game-line correlations
+        id: nba_game_line_correlations
         continue-on-error: true
         run: python scripts/nba_line_correlations.py --fetch
 
@@ -88,6 +93,7 @@ jobs:
       # closing spread and total (ESPN), then the game-line correlations
       # behind the Novig Scan's CBB board rebuilt.
       - name: Refresh CBB game-line correlations
+        id: cbb_game_line_correlations
         continue-on-error: true
         run: python scripts/cbb_line_correlations.py --fetch
 
@@ -95,12 +101,14 @@ jobs:
       # their closing spread and total and halftime scores, from the 2019 season on. Only days not yet on disk are
       # asked, so after the first run this is the new games alone.
       - name: Refresh CFB game-line correlations
+        id: cfb_game_line_correlations
         continue-on-error: true
         run: python scripts/cbb_line_correlations.py --sport cfb --fetch 2019 2020 2021 2022 2023 2024 2025 2026 2027
 
       # The script exits non-zero rather than overwrite the data file when ESPN
       # returns nothing; that shouldn't block the commit below.
       - name: Refresh NFL receiving correlations
+        id: nfl_receiving_correlations
         continue-on-error: true
         run: python scripts/nfl_fetch_correlations.py --workers 16
 
@@ -108,6 +116,7 @@ jobs:
       # nflverse (halftime scores from ESPN, for the first-half lines). Leaves
       # the file alone if nflverse returns too little or ESPN nothing.
       - name: Refresh NFL stack and game-line correlations
+        id: nfl_stack_and_game_line_correlations
         continue-on-error: true
         run: python scripts/nfl_stack_correlations.py --cache .cache/nflverse
 
@@ -115,6 +124,7 @@ jobs:
       # and a receiver, two backs), league-wide by role, from the same
       # nflverse downloads plus its snap counts.
       - name: Refresh NFL teammate correlations
+        id: nfl_teammate_correlations
         continue-on-error: true
         run: python scripts/nfl_mate_correlations.py --cache .cache/nflverse
 
@@ -124,10 +134,12 @@ jobs:
       # so a rerun never counts one twice; with ESPN down the history is left
       # as it is and the correlations rebuilt from it.
       - name: Refresh NHL skater logs and correlations
+        id: nhl_skater_logs_and_correlations
         continue-on-error: true
         run: python scripts/nhl_fetch_correlations.py
 
       - name: Commit and push if data changed
+        id: push
         run: |
           git add public/data/*.json
           if git diff --cached --quiet; then
@@ -141,7 +153,29 @@ jobs:
           # meantime rejects a plain push. Rebase onto it (this run's fresh
           # data wins a conflict) and retry.
           for i in 1 2 3; do
-            git pull --rebase -X theirs origin main && git push && exit 0
+            git pull --rebase -X theirs origin main && git push && echo "pushed=yes" >> "$GITHUB_OUTPUT" && exit 0
             sleep 15
           done
           exit 1
+
+      # A push made with this job's own token starts no other workflow, so the checks (checks.yml) are asked for by
+      # name: a data file that breaks one shows the same morning (12-23, Max: "do it").
+      - name: Start the checks on the new data
+        if: steps.push.outputs.pushed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run checks.yml --ref main --repo ${{ github.repository }}
+
+      # The steps above carry on past a failure so the others' data still goes out, and the run used to end green with
+      # a file standing still. Now it goes out first, then the run ends red and names what failed.
+      - name: Say what did not refresh
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          bad = [k for k, v in json.loads(os.environ["STEPS"]).items() if v.get("outcome") == "failure"]
+          print("did not refresh: " + ", ".join(bad) if bad else "every file refreshed")
+          sys.exit(1 if bad else 0)
+          PY

@@ -72,6 +72,11 @@ async function get(p, url, keys = true) {
     const byKey = async (url, k) => { const q = await fetch(`http://127.0.0.1:${srv.port}${url}`, { headers: { 'x-paper-key': k } }); let j = null; try { j = await q.json(); } catch (_) {} return { s: q.status, j }; };
     let rk = await byKey('/api/nba/live-fv?sport=nfl', READKEY);
     ok(rk.s === 200 && Array.isArray(rk.j && rk.j.legs), `1a. the read key alone reads Live FVs (${rk.s})`);
+    // ... and the verify skill's read, each book's last pass (12-24)
+    const he = await byKey('/api/nba/health', READKEY), nv = he.j && he.j.books && he.j.books.find(b => b.book === 'novig');
+    ok(he.s === 200 && he.j.books.length === 4 && nv.boards.some(b => b.league === 'nfl' && b.finished === now && b.error === null), `1b. the read key alone reads each book's last pass (${he.s}: ${he.j && he.j.books && he.j.books.map(b => b.book).join(', ')})`);
+    const hx = await byKey('/api/nba/health', READKEY + 'x');
+    ok([401, 403, 423].includes(hx.s) && !(hx.j && hx.j.books), `1b. a wrong key does not (${hx.s})`);
     rk = await byKey('/api/nba/live-fv?sport=nfl', READKEY + 'x');
     ok([401, 403, 423].includes(rk.s), `1b. a wrong read key is turned away (${rk.s})`);
     rk = await byKey('/api/nba/pair-fv?sport=nfl&a=x&b=y', READKEY);
