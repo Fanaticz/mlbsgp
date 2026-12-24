@@ -182,6 +182,7 @@ Do not build these again without asking him.
 Things `CHANGES.md` says were never measured, and that move a price.
 
 - **Whether the 3c walk evens out Overs and Unders**, and whether it predicts better than 15c. It went in on 12-22 off the prices, not off results.
+- **Whether Overs or Unders are sharper in the morning.** The study has read it since 12-23 (`/api/side-study`, the Model check page). A verdict needs five days.
 - **Depth on props.** The depth study's result is on game lines only.
 - **The width a book is weighed by.** The weight uses the top of the book while the price is the walk's, so a 1c top with a few contracts behind it can carry 80% of a fair (the 12-20 audit).
 - **Whether the 5 to 8c prop books help.** 69 of 2,048 NFL legs moved; none was graded with and without them.

@@ -23,6 +23,7 @@ No price, fair value, r, EV or stake changes.
 - **`docs/RESEARCH.md`** (new): 80 pricing questions already studied, with the answer and where it is written; the ideas Max turned down; and what was never measured.
 - `CLAUDE.md` and `docs/PRICING.md` still said a book's price is its walk to $1,000. Since 12-22 it is off the orders within 3c of the best (`depth.py`); they say so now.
 - `paper_check.js` failed now and then on a busy machine: it gave the account 5 ms to be written. It waits until it is.
+- Rebased onto the Overs against Unders study (12-23, another session): its rows went to `docs/MAP.md`, `docs/CHECKS.md` and `docs/SETTINGS.md`, and GitHub runs its database part too (`SIDE_PG`).
 
 **Checked.** `replay_check.py` (new). `calibration_check.js`, `paper_check.js`, `book_study_check.js` and `depth_study_check.js` with a real Postgres. `live_fv_check.js` (part 1b, new), `soccer_bets_check.js`, `game_bets_check.js`, `scope_check.py`, `novig_conns_check.py` (also with six busy loops beside it, where it failed before): pass. The fourteen other bet and ledger checks passed on the moved code. The moved lines are the same text but for their indent. Every name, setting and quote in the old CLAUDE.md is in the new one or the four docs. `verify.py --morning` and `pages.js` ran against the live app, before `/api/nba/health` was on it.
 
