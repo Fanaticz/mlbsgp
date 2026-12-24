@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-24 session (one naming, step 1: the names)
+
+(Max, 12-24: "Let's match our naming to theirs. Not a shortcut/patchwork", then on starting it: "Whatever you think")
+
+- **`names.json`, `names.py`, `names.js`** (new): BestBook's names for every stat and game line, the periods, the one list of player aliases, and a line's id made and taken apart (`nba:2026-12-25-SAS-NYK/team_total/1h/NYK/52.5`). Nothing reads them yet: no page, price or record has changed.
+- What the app calls one thing two ways comes to one name: `over` and `tot`, `ml` and `win`, `q1cov` and `q1cover`. What it calls two things one way comes to two: `blk` is blocks in the NBA, blocked shots in the NHL.
+- Named in their pattern, since BestBook has none: `moneyline_3way`, `first_td_team`, `race`, `team_tds`, `team_yds`, `team_field_goals`.
+- Next: the college teams' ids, then the scanners (`docs/naming_plan.md`).
+
+**Checked.** `names_check.py` (new): Python and JavaScript agree; all 96 stat codes looked at in the scanners' tables have a name; 2,429 names are matched as today. BestBook's id pattern against its 41 upcoming games.
+
+**Not checked.** Soccer's and tennis's names: not written yet. College basketball teams: none listed.
+
 ## 2026-12-24 session (BestBook's sportsbook prices in Pikkit's place)
 
 (Max, 12-24: "Let's add FVs into app though instead of using Pikkit", then "Sorry - I meant change our pluming. Not FVs")

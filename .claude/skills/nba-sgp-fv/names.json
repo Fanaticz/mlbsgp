@@ -1,0 +1,484 @@
+{
+ "_about": [
+  "One naming for the whole app, BestBook's (Max, 12-24: \"Let's match our naming to theirs. Not a shortcut/patchwork\"; docs/naming_plan.md).",
+  "Read by names.py and names.js alone. A line is league:date-AWAY-HOME/type/period/subject/line, as BestBook writes it: the date is the game's in New York,",
+  "the subject a team's id, a player's id or -, a line with none is -. A spread is filed under the team laying the points (line below 0). ",
+  "\"old\" is the app's codes until the move, for moving what is written down; they go with it. \"ours\": a type BestBook does not have, named its way."
+ ],
+ "types": {
+  "player_points": {
+   "name": "points",
+   "leagues": [
+    "nba",
+    "cbb",
+    "nhl"
+   ],
+   "old": [
+    "pts"
+   ]
+  },
+  "player_rebounds": {
+   "name": "rebounds",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "reb"
+   ]
+  },
+  "player_assists": {
+   "name": "assists",
+   "leagues": [
+    "nba",
+    "cbb",
+    "nhl"
+   ],
+   "old": [
+    "ast"
+   ]
+  },
+  "player_threes": {
+   "name": "threes",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "tpm"
+   ]
+  },
+  "player_points_rebounds_assists": {
+   "name": "pts + reb + ast",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "pra"
+   ]
+  },
+  "player_points_rebounds": {
+   "name": "pts + reb",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "pr"
+   ]
+  },
+  "player_points_assists": {
+   "name": "pts + ast",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "pa"
+   ]
+  },
+  "player_rebounds_assists": {
+   "name": "reb + ast",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "ra"
+   ]
+  },
+  "player_steals": {
+   "name": "steals",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "stl"
+   ]
+  },
+  "player_blocks": {
+   "name": "blocks",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "blk"
+   ]
+  },
+  "player_steals_blocks": {
+   "name": "steals + blocks",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "stk"
+   ]
+  },
+  "player_double_double": {
+   "name": "double-double",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "dd"
+   ]
+  },
+  "player_triple_double": {
+   "name": "triple-double",
+   "leagues": [
+    "nba",
+    "cbb"
+   ],
+   "old": [
+    "triple-double"
+   ]
+  },
+  "player_receptions": {
+   "name": "receptions",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "rec"
+   ]
+  },
+  "player_rec_yds": {
+   "name": "receiving yards",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "yds"
+   ]
+  },
+  "player_tds": {
+   "name": "touchdowns",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "td"
+   ]
+  },
+  "player_pass_yds": {
+   "name": "passing yards",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "pyds"
+   ]
+  },
+  "player_rush_yds": {
+   "name": "rushing yards",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "ryds"
+   ]
+  },
+  "player_rush_attempts": {
+   "name": "carries",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "car"
+   ]
+  },
+  "player_pass_attempts": {
+   "name": "pass attempts",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "att"
+   ]
+  },
+  "player_pass_completions": {
+   "name": "completions",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "cmp"
+   ]
+  },
+  "player_pass_tds": {
+   "name": "passing touchdowns",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "ptd"
+   ]
+  },
+  "player_interceptions_thrown": {
+   "name": "interceptions thrown",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "int"
+   ]
+  },
+  "player_rush_rec_yds": {
+   "name": "rushing + receiving yards",
+   "leagues": [
+    "nfl",
+    "cfb"
+   ],
+   "old": [
+    "rry"
+   ]
+  },
+  "player_goals": {
+   "name": "goals",
+   "leagues": [
+    "nhl"
+   ],
+   "old": [
+    "g"
+   ]
+  },
+  "player_shots_on_goal": {
+   "name": "shots on goal",
+   "leagues": [
+    "nhl"
+   ],
+   "old": [
+    "sog"
+   ]
+  },
+  "player_saves": {
+   "name": "saves",
+   "leagues": [
+    "nhl"
+   ],
+   "old": [
+    "saves",
+    "sv"
+   ]
+  },
+  "player_blocked_shots": {
+   "name": "blocked shots",
+   "leagues": [
+    "nhl"
+   ],
+   "old": [
+    "blk"
+   ]
+  },
+  "moneyline": {
+   "name": "wins",
+   "leagues": [
+    "nba",
+    "nfl",
+    "nhl",
+    "cbb",
+    "cfb"
+   ],
+   "old": [
+    "ml",
+    "win"
+   ]
+  },
+  "spread": {
+   "name": "spread",
+   "leagues": [
+    "nba",
+    "nfl",
+    "nhl",
+    "cbb",
+    "cfb"
+   ],
+   "old": [
+    "cover",
+    "cov"
+   ]
+  },
+  "total": {
+   "name": "total",
+   "leagues": [
+    "nba",
+    "nfl",
+    "nhl",
+    "cbb",
+    "cfb"
+   ],
+   "old": [
+    "over",
+    "tot"
+   ]
+  },
+  "team_total": {
+   "name": "team total",
+   "leagues": [
+    "nba",
+    "nfl",
+    "nhl",
+    "cbb",
+    "cfb"
+   ],
+   "old": [
+    "tt"
+   ]
+  },
+  "moneyline_3way": {
+   "name": "wins, a tie loses",
+   "leagues": [
+    "nba",
+    "nfl",
+    "cbb",
+    "cfb"
+   ],
+   "old": [],
+   "ours": true
+  },
+  "first_td_team": {
+   "name": "scores the first touchdown",
+   "leagues": [
+    "nfl"
+   ],
+   "old": [
+    "ftd"
+   ],
+   "ours": true
+  },
+  "race": {
+   "name": "first to the points",
+   "leagues": [
+    "cbb"
+   ],
+   "old": [
+    "race"
+   ],
+   "ours": true
+  },
+  "team_tds": {
+   "name": "team touchdowns",
+   "leagues": [
+    "nfl"
+   ],
+   "old": [
+    "tds"
+   ],
+   "ours": true
+  },
+  "team_yds": {
+   "name": "team yards",
+   "leagues": [
+    "nfl"
+   ],
+   "old": [
+    "oyds"
+   ],
+   "ours": true
+  },
+  "team_field_goals": {
+   "name": "team field goals",
+   "leagues": [
+    "nfl"
+   ],
+   "old": [
+    "fgs"
+   ],
+   "ours": true
+  }
+ },
+ "periods": {
+  "full": "",
+  "1h": "1H",
+  "2h": "2H",
+  "1q": "1Q",
+  "2q": "2Q",
+  "3q": "3Q",
+  "4q": "4Q"
+ },
+ "old_periods": {
+  "": "full",
+  "h1": "1h",
+  "h2": "2h",
+  "q1": "1q",
+  "q2": "2q",
+  "q3": "3q",
+  "q4": "4q"
+ },
+ "players": {
+  "_about": "One man under two spellings: the letters of the one -> the letters of the one the app uses, with no spaces. By league where only one needs it.",
+  "all": {
+   "alexandresarr": "alexsarr",
+   "kevinconcepcion": "kcconcepcion",
+   "kennethgainwell": "kennygainwell",
+   "irvincharles": "irvcharles"
+  },
+  "nhl": {
+   "nicholaspaul": "nickpaul",
+   "timstuetzle": "timstutzle",
+   "yurovdanila": "danilayurov",
+   "yegorchinakhov": "egorchinakhov",
+   "nicholasrobertson": "nickrobertson",
+   "maximvshabanov": "maximshabanov"
+  }
+ },
+ "teams": {
+  "_about": "College teams BestBook has listed (read 12-24): its id -> its name. The pro leagues' ids are the app's own codes already (public/utils/teamnames.js).",
+  "cfb": {
+   "SDSU": "San Diego State",
+   "UNLV": "UNLV",
+   "WYO": "Wyoming",
+   "TULN": "Tulane",
+   "MRSH": "Marshall",
+   "CMU": "Central Michigan",
+   "ILL": "Illinois",
+   "UNC": "North Carolina",
+   "JMU": "James Madison",
+   "PITT": "Pittsburgh",
+   "MINN": "Minnesota",
+   "UCF": "UCF",
+   "UVA": "Virginia",
+   "NU": "Northwestern",
+   "DUKE": "Duke",
+   "ARIZ": "Arizona",
+   "ARMY": "Army",
+   "VT": "Virginia Tech",
+   "OKST": "Oklahoma State",
+   "CLEM": "Clemson",
+   "ECU": "East Carolina",
+   "SC": "South Carolina",
+   "HOU": "Houston",
+   "ORE": "Oregon",
+   "LOU": "Louisville",
+   "AUB": "Auburn",
+   "MIA": "Miami",
+   "UTAH": "Utah",
+   "PSU": "Penn State",
+   "UK": "Kentucky",
+   "BAY": "Baylor",
+   "MIZ": "Missouri",
+   "FLA": "Florida",
+   "NEB": "Nebraska",
+   "USC": "USC",
+   "MISS": "Ole Miss",
+   "SMU": "SMU",
+   "UCLA": "UCLA"
+  },
+  "cbb": {}
+ }
+}

@@ -2,7 +2,7 @@
 
 (Max, 12-24: "Let's match our naming to theirs. Not a shortcut/patchwork")
 
-A plan. Nothing in it is built yet.
+Step 1 is built (12-24): `names.json`, `names.py`, `names.js`, `scripts/names_check.py`. Nothing reads them yet, so nothing in the app has changed. Steps 2 to 5 are to do.
 
 ## Now
 
@@ -34,6 +34,12 @@ A name has several forms, and each reader turns one into another by itself.
 - **Neutral sites.** The id's order of the teams can differ from away and home there (8 of 84 games). The id's order is kept as the name only; away and
   home are read off the game.
 - **What they do not have**: soccer, tennis, the race to a score, the first team to score. Named in the same pattern.
+
+- **College team ids.** BestBook's come only with its games, and 38 football teams have been seen. Every other college team needs an id before step 2:
+  taken from the feed as its games are listed, never made up.
+
+Seen on every upcoming game on 12-24 (41): an id is always `event/type/period/subject/line`, the date New York's; a spread is always under the team
+laying the points, as our `cover` is. A first half's winner where a tie loses is `moneyline_3way`, beside the two-way `moneyline`: they are two bets.
 
 ## Stored records
 
