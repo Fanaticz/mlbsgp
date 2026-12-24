@@ -806,6 +806,10 @@ function nvSigs(league, row) {
   return out;
 }
 const SCAN_DB = require('./scanDb');   // Postgres (DATABASE_URL): every scan's readings, every bet. Does nothing without it.
+// Which pricing this server runs, on every reading it keeps and in the log (pricingVersion.js, 12-24).
+const NV_PRICING = require('./pricingVersion').version(__dirname);
+SCAN_DB.pricing(NV_PRICING);
+console.log('[pricing] version ' + NV_PRICING.id + (NV_PRICING.commit ? ', commit ' + NV_PRICING.commit : ''));
 const NV_XB = new Map();   // signature -> { book: { x | why, at, starts, league, key, ...what its link needs } }
 const NV_XB_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_books.json') : null;
 let NV_XB_DIRTY = false;
@@ -3885,7 +3889,7 @@ app.get('/api/bets/history', nvHistory(async (req, me) => {
   const b = await SCAN_DB.betsHistory(), mine = me && KA.count() && !me.owner ? me.id : null;
   return b && { bets: b.filter(x => !mine || x.acct === mine).map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)) };
 }));
-app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days); return s && { slips: s }; }));
+app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days, req.query.ago); return s && { slips: s }; }));
 // GET /api/nhl/line-study?days=: nhlLineStudy.js's table and every pair in it (12-18). Reads only.
 app.get('/api/nhl/line-study', nvHistory(async req => {
   const rows = await SCAN_DB.nhlLineRows(req.query.days);
@@ -3896,6 +3900,8 @@ app.get('/api/nhl/line-study', nvHistory(async req => {
 }));
 // GET /api/builds/stats?days=7&lg=nba: each build's slips, +3% and +8% counts, average EV and results on each book
 // (scanDb.buildStats; Max, 12-10: "Any other builds we should remove?"). Page: public/builds.html, from My bets.
+// Each pricing version the readings carry: when it first and last ran, its commit and its files' hashes.
+app.get('/api/pricing/versions', nvHistory(async () => { const v = await SCAN_DB.pricingVersions(); return v && { now: NV_PRICING.id, versions: v }; }));
 app.get('/api/builds/stats', nvHistory(async req => { const b = await SCAN_DB.buildStats(req.query.days, req.query.lg); return b && { builds: b }; }));
 // GET /api/calibration?days=14&lg=all: our chances against what happened (calibration.js; Max, 12-18: "What else can
 // we add", "1) yes"): every slip the box scores settled, at its last reading before the start, by chance band, sport,

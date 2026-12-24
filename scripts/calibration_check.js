@@ -128,6 +128,7 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       for (let i = 0; i < 50; i++) { try { await pg.query('SELECT 1 FROM scans LIMIT 1'); break; } catch (_) { await sleep(200); } }
       const slip = async (sig, lg, player, res, got, row, when) => (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, kind, legs, starts, res, got, row) VALUES ($1, '20261217', $2, $3, 'x', 'pair', $4, now() - $7::interval, $5, $6, $8) RETURNING id`,
         [sig, lg, player, JSON.stringify([{ stat: 'pts', line: 20.5, side: 'over', p: 0.5, text: player + ' over 20.5 pts', id: 'zz' }, { stat: 'tpm', line: 2.5, side: 'under', p: 0.5, text: player + ' under 2.5 3s' }]), res, got && JSON.stringify(got), when || '1 day', JSON.stringify(row || {})])).rows[0].id;
+      const PV = require('../pricingVersion').version(ROOT);
       const scan = (id, ago, book, p, x, r) => pg.query(`INSERT INTO scans (slip, at, board, book, p, x, r, legs_p) VALUES ($1, now() - $2::interval, $3, $4, $5, $6, $7, '{0.5,0.6}')`, [id, ago, book + 'nba', book, p, x, r]);
       const a = await slip('s1', 'nba', 'Ann Able', 'won', [{ v: 22, hit: true }, { v: 1, hit: true }], { build: 'pts3', under: true, game: 'AAA @ BBB' });
       await scan(a, '3 days', 'kalshi', 0.2, 3, 0.2); await scan(a, '30 hours', 'novig', 0.31, 3.5, 0.2); await scan(a, '1 hour', 'kalshi', 0.9, 1.1, 0.2);   // (the last: after the start)
@@ -144,6 +145,9 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       ok(near(r.j.byEv.find(l => l.k === '+8% and up').roi, 3.5 / 2 - 1), 'the EV table at the reading\'s price');
       ok(r.j.slips === 2 && r.j.byEv.reduce((t, l) => t + l.n, 0) === 3 && (r.j.byEv.find(l => l.k === 'under -5%') || {}).n === 1,
         '12-22: Ann\'s slip is in the EV table on Kalshi (20% at 3x) and on Novig, `slips` still 2: ' + JSON.stringify(r.j.byEv.map(l => [l.k, l.n])));
+      ok(r.j.byVer.length === 1 && r.j.byVer[0].k === 'before 12-24' && r.j.byVer[0].n === 2, 'readings with no pricing version stand together: ' + JSON.stringify(r.j.byVer.map(l => [l.k, l.n])));
+      r = await call('/api/pricing/versions', { 'X-Paper-Key': READKEY });
+      ok(r.s === 200 && r.j.now === PV.id && r.j.versions.length === 1 && r.j.versions[0].id === PV.id && r.j.versions[0].files['price.py'] === PV.files['price.py'], 'GET /api/pricing/versions: the one running, with its files: ' + r.j.now);
       r = await call('/api/calibration?days=14&lg=nhl', { 'X-Paper-Key': READKEY });
       ok(r.s === 200 && r.j.n === 1 && r.j.lg === 'nhl' && r.j.all.hit === 0, 'one sport, with the read key');
       // 12-22: a slip's legs listed the other way round on another board: that reading's legs_p kept in the slip's own order
@@ -153,7 +157,12 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       const l1 = [{ stat: 'pts', line: 20.5, side: 'over' }, { stat: 'ast', line: 5.5, side: 'under' }], l2 = [{ stat: 'assists', line: 5.5, side: 'under' }, { stat: 'points', line: 20.5, side: 'over' }];
       const N = (board, legs, legs_p) => ({ sig: 'order1', day: '2026-12-22', lg: 'nba', player: 'Flip Flo', legs, starts: Date.now() + 3600e3, at: Date.now(), board, book: board, p: 0.2, x: 4, r: 0.1, legs_p });
       SD.scan(N('kalshi', l1, [0.4, 0.6])); await SD.flush();
+      SD.pricing({ id: 'testpv01', commit: 'abc', files: { 'a.py': 'x' }, set: {} });   // 12-24: from here each reading carries the version
       SD.scan(N('novig', l2, [0.61, 0.41])); await SD.flush();
+      const pvs = (await pg.query(`SELECT c.board, c.pv FROM scans c JOIN slips s ON s.id = c.slip WHERE s.sig = 'order1' ORDER BY c.board`)).rows.map(x => x.board + ' ' + x.pv).join(', ');
+      ok(pvs === 'kalshi null, novig testpv01', 'a reading is kept with the pricing version that made it, none before one is given: ' + pvs);
+      const hA = await SD.slipsHistory(3), hB = await SD.slipsHistory(3, 60), hC = await SD.slipsHistory(60, 60);
+      ok(hA.length === 3 && hA.some(h => h.game === 'AAA @ BBB' && h.build === 'pts3:u' && 'pv' in h.last[0]) && hB.length === 0 && hC.length === 1, `slipsHistory: the build, the game and the version on each; a window that ends days back (${hA.length}, ${hB.length}, ${hC.length})`);
       const rd = await SD.readings(['order1'], Date.now() - 60000, Date.now() + 60000), nv = rd.find(o => o.board === 'novig');
       ok(rd.length === 2 && nv && near(nv.legs_p[0], 0.41) && near(nv.legs_p[1], 0.61) && nv.legs[0].stat === 'pts', 'two boards, the legs in either order: each chance beside its own leg (' + JSON.stringify(nv && nv.legs_p) + ')');
       ok(SD.inOrder([0.1, 0.2], l1, ['x|1|over', 'ast|5.5|under']) === null, '... legs that do not match: none kept');

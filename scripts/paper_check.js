@@ -162,7 +162,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     const ts = A.view(NOW).tickets, a = ts.find(k => k.id === 'a'), b = ts.find(k => k.id === 'b');
     ok(!a.res && !a.note && b.res === 'void', '"a leg not found" is open again; a player who did not play stays void');
     GOT = { 'SAS @ DAL': { got: [{ hit: false }, { hit: true }] } };
-    await A.grade(NOW); await sleep(5);
+    await A.grade(NOW); for (let i = 0; i < 400 && !saved; i++) await sleep(5);   // (until it is written: a busy machine took longer than one wait)
     ok(A.view(NOW).tickets.find(k => k.id === 'a').res === 'lost' && saved && JSON.parse(saved).regradedCodes, 'graded again: lost; and only once (marked in the file)');
     fs.writeFileSync(f, JSON.stringify(Object.assign(JSON.parse(saved), { tickets: [Object.assign({ id: 'c', note: 'a push, or a leg not found' }, base)] })));
     ok(P.create({ box, file: f }).view(NOW).tickets[0].res === 'void', 'a later "leg not found" is left as it is');

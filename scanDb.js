@@ -54,6 +54,10 @@ ALTER TABLE slips ADD COLUMN IF NOT EXISTS got jsonb;
 ALTER TABLE slips ADD COLUMN IF NOT EXISTS graded_v int;
 -- legs_p: each leg's fair chance at the reading, in the slip's legs' order (12-3: a leg's fair value checked by its own result)
 ALTER TABLE scans ADD COLUMN IF NOT EXISTS legs_p real[];
+-- pv: which pricing made the reading (12-24, pricingVersion.js); null before it. pricing_versions: each one's files.
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS pv text;
+CREATE TABLE IF NOT EXISTS pricing_versions (
+  id text PRIMARY KEY, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now(), commit text, files jsonb, set jsonb);
 CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
 -- quotes: every book's quote on every line a scan reads, kept when it changed (12-3: "Shouldn't we consider liquidity
 -- on that tight line as well"): the Over's (Yes's) bid and ask, the size at each, volume and open interest. What the
@@ -111,7 +115,21 @@ CREATE OR REPLACE VIEW scan_ev AS
 let ready = null;
 function init() {
   if (!on) return Promise.resolve(false);
-  return ready || (ready = pool.query(SCHEMA).then(() => { console.log('[db] ready'); return true; }).catch(e => { say('not ready', e); ready = null; return false; }));
+  return ready || (ready = pool.query(SCHEMA).then(() => { keepVersion(); console.log('[db] ready'); return true; }).catch(e => { say('not ready', e); ready = null; return false; }));
+}
+
+// ---- which pricing ----
+let PV = null;
+// v: pricingVersion.version()'s, given once at the start: every reading kept from then on carries its id
+function pricing(v) { PV = v && v.id ? v : null; if (on && PV) init(); }
+function keepVersion() {
+  if (PV) pool.query(`INSERT INTO pricing_versions (id, commit, files, set) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET last_at = now()`,
+    [PV.id, PV.commit, JSON.stringify(PV.files), JSON.stringify(PV.set)]).catch(e => say('pricing version not kept', e));
+}
+async function pricingVersions() {
+  if (!(await init())) return null;
+  try { return (await pool.query(`SELECT id, extract(epoch FROM first_at) * 1000 AS first, extract(epoch FROM last_at) * 1000 AS last, commit, files, set FROM pricing_versions ORDER BY first_at`)).rows
+    .map(v => Object.assign(v, { first: Number(v.first), last: Number(v.last) })); } catch (e) { say('pricing versions not read', e); return null; }
 }
 
 // ---- scans ----
@@ -158,10 +176,10 @@ async function flush() {
       if (SLIP_ID.size > 200000) { SLIP_ID.clear(); SLIP_LEGS.clear(); }
       for (const s of r.rows) { SLIP_ID.set(s.sig + '|' + s.day, s.id); SLIP_LEGS.set(s.sig + '|' + s.day, legsText(s.legs)); }
     }
-    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null, legs_p: inOrder(n.legs_p, n.legs, SLIP_LEGS.get(n.sig + '|' + n.day)) })).filter(c => c.slip);
-    if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x, legs_p)
-      SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x, CASE WHEN jsonb_typeof(c.legs_p) = 'array' THEN ARRAY(SELECT (jsonb_array_elements_text(c.legs_p))::real) END
-        FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real, legs_p jsonb)
+    const rows = batch.map(n => ({ pv: PV ? PV.id : null, slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null, legs_p: inOrder(n.legs_p, n.legs, SLIP_LEGS.get(n.sig + '|' + n.day)) })).filter(c => c.slip);
+    if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x, legs_p, pv)
+      SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x, CASE WHEN jsonb_typeof(c.legs_p) = 'array' THEN ARRAY(SELECT (jsonb_array_elements_text(c.legs_p))::real) END, c.pv
+        FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real, legs_p jsonb, pv text)
       ON CONFLICT (slip, board, at) DO NOTHING`, [JSON.stringify(rows)]);
   } catch (e) { say('scans not kept (' + batch.length + ')', e); }
   FLUSHING = false;
@@ -596,15 +614,18 @@ async function betsHistory() {
 }
 // Every slip the scans priced in the last `days` days that the box scores settled, with each board's last reading before
 // the start (GET /api/slips/history): what the boards said against what happened, taken or not. Reads only.
-async function slipsHistory(days) {
+// ago: the window ends this many days back (scripts/replay.py asks for a few days at a time: 60 at once is 250 MB)
+async function slipsHistory(days, ago) {
   if (!(await init())) return null;
   days = Math.max(1, Math.min(60, Math.round(Number(days) || 7)));
   try {
-    const r = await pool.query(`SELECT s.id, s.lg, s.day, s.player, s.label, s.kind, s.legs, extract(epoch FROM s.starts) * 1000 AS starts, s.res, s.got, s.note,
+    const r = await pool.query(`SELECT s.id, s.lg, s.day, s.player, s.label, s.kind, s.legs, extract(epoch FROM s.starts) * 1000 AS starts, s.res, s.got, s.note, s.row->>'game' AS game, s.team,
+        COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
         (SELECT jsonb_agg(jsonb_build_object('board', c.board, 'book', c.book, 'at', extract(epoch FROM c.at) * 1000, 'p', c.p, 'x', c.x, 'r', c.r,
-                'novig_x', c.novig_x, 'kalshi_x', c.kalshi_x, 'legs_p', c.legs_p))
+                'novig_x', c.novig_x, 'kalshi_x', c.kalshi_x, 'legs_p', c.legs_p, 'pv', c.pv))
            FROM (SELECT DISTINCT ON (board) * FROM scans WHERE slip = s.id AND at < s.starts ORDER BY board, at DESC) c) AS last
-      FROM slips s WHERE s.res IS NOT NULL AND s.starts > now() - make_interval(days => $1) ORDER BY s.starts`, [days]);
+      FROM slips s WHERE s.res IS NOT NULL AND s.starts > now() - make_interval(days => $1::int + $2::int) AND ($2::int = 0 OR s.starts <= now() - make_interval(days => $2::int)) ORDER BY s.starts`,
+      [days, Math.max(0, Math.min(365, Math.round(Number(ago) || 0)))]);
     return r.rows.map(x => Object.assign(x, { starts: Number(x.starts), last: (x.last || []).map(c => Object.assign(c, { at: Number(c.at) })) }));
   } catch (e) { say('slips not read', e); return null; }
 }
@@ -648,11 +669,11 @@ async function calibRows(days, lg) {
         COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
         (SELECT jsonb_agg(jsonb_build_object('s', l->>'stat', 'l', l->'line', 'd', l->>'side', 't', l->>'text') ORDER BY o)
            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.legs) = 'array' THEN s.legs ELSE '[]'::jsonb END) WITH ORDINALITY AS e(l, o)) AS legs,
-        c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p,
+        c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p, c.pv,
         (SELECT json_agg(json_build_object('p', b.p, 'r', b.r, 'x', b.x, 'book', b.book, 'at', extract(epoch FROM b.at) * 1000))
            FROM (SELECT DISTINCT ON (book) p, r, x, book, at FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL AND x > 1 ORDER BY book, at DESC) b
           WHERE b.book <> c.book OR c.x IS NULL OR c.x <= 1) AS more
-      FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
+      FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p, pv FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
       WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg]);
     const out = [];
     for (const o of r.rows) {
@@ -709,4 +730,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, sideStudyRows, depthAt, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, pricing, pricingVersions, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, sideStudyRows, depthAt, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

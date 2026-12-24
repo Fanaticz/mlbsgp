@@ -13,7 +13,7 @@ each group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account h
 
 Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 - A leg's fair chance comes from the exchanges' own two-way books on it (Novig, Kalshi, Polymarket), devigged worst case,
-  each side walked to $1,000 (`depth.py`), each tight book weighed by its size over its width (`book_util.depth_fair`).
+  each side priced off its orders within 3c of the best and sized to $1,000 deep (`depth.py`), each tight book weighed by its size over its width (`book_util.depth_fair`).
 - No sportsbook and no Pinnacle in a fair, except: soccer is Pinnacle's no-vig price, tennis is a score model fitted to
   Pinnacle's lines, and a college basketball or football game line counts the sportsbooks' no-vig price as one more book
   while no exchange book on it is deep (`book_fv.py`).
@@ -35,7 +35,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 | … `novig_live.py`, `kalshi_live.py`, `poly_live.py`, `px_list.py` | The live feeds; ProphetX's lists. |
 | `legFair.js` | A slip priced at its legs' newest reads (the JS side of `scan.refair`). |
 | `scanDb.js`, `betExport.js`, `betFile.js`, `boxScores.js` | Postgres; bet export; telling two bets are the same one; grading. |
-| `calibration.js`, `paperTrade.js` | The model check; the paper account. |
+| `calibration.js`, `paperTrade.js`, `scripts/replay.py` | The model check; the paper account; a pricing idea tried on settled slips. |
 | `public/nba_scan.html`, `best.html`, `open_bets.html`, `index.html` | Every scan board; Compare; My bets; the tab bar. |
 | `public/utils/` | Shared browser JS and CSS (`fmt.js`, `slipview.js`, `grade.js`). |
 | `public/data/*.json` | Generated, rewritten daily by `.github/workflows/refresh-data.yml`. Don't hand-edit. |
@@ -44,6 +44,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 ## Which doc to read when
 
 - `docs/PRICING.md`: anything that moves a fair value, an r, an EV or a stake.
+- `docs/RESEARCH.md`: pricing questions already studied. Look here before studying one; add a row after.
 - `docs/SETTINGS.md`: an environment variable, a default, a feature switch, a scan's budget. Grep it for the name.
 - `docs/MAP.md`: where something lives, when the short map doesn't say.
 - `docs/CHECKS.md`: which check covers what; adding one. `TESTING.md` has the expected last line of most.

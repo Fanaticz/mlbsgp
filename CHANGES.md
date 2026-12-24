@@ -4,7 +4,8 @@
 
 (Max, 12-23, on a five-part plan for research quality, speed and reliability: "3) do it. 4) do it 5) do it". The first, mixing our
 EV with the price Novig offers, he turned down: "I think a lot of these people are just wrong since it's people doing it by their own
-models". The second, a stamp of the pricing version on each scan, is not built: he asked what it is.)
+models". The second, a stamp of the pricing version and a replay, he asked about, then:
+"Whatever you think".)
 
 No price, fair value, r, EV or stake changes.
 
@@ -16,12 +17,18 @@ No price, fair value, r, EV or stake changes.
 - **The verify skill** (`.claude/skills/verify/`): `verify.py` reads the live app (the three feeds, how old each sport's legs are, the minute refresh, each book's last pass and its boards' errors, and with `--morning` the model against results and the data job); `pages.js` loads the main pages at phone size. It never bets, fetches or changes a thing. For it, a new read, `server.js /api/nba/health`, behind the read key (`PAPER_READ_KEY`) or both passcodes.
 - **CLAUDE.md** went from 60 KB, read at the start of every session, to about 9. The rest is moved, not cut: `docs/PRICING.md`, `docs/SETTINGS.md`, `docs/MAP.md`, `docs/CHECKS.md`. New in the house rules: small changes that can wait go out in one push, away from the hours before games.
 - **`betFile.js`** (new), the first piece out of `server.js`: telling that two bets are the same one by their legs (`nvBetSig`, `nvNflSig`, `nvSoccerSame`, `nvPairSig`, `nvNamesPlayer`). The code is the same text, moved. `soccer_bets_check.js` and `game_bets_check.js` cut it from there now.
+- **Which pricing made a number** (`pricingVersion.js`, new). Every reading the database keeps now carries an id made from the files and settings that make a fair value (`scans.pv`; the files of each id in `pricing_versions`, `/api/pricing/versions`). A comment changed does not change it. `/api/calibration` has a line for each (`byVer`). Before it, results from before and after a pricing change were one pile. Readings kept before today have none.
+- **`scripts/replay.py`** (new) prices settled two-leg slips again with another r, or other leg chances, and says whether that would have been nearer what happened, in the older and the newer half of the days. Its first answer, 252,043 slips from 12-3 to 12-23: every r cut by a fifth does worse in both halves (z -4.9 and -3.4), and on the older half r as it is beat every other step from 0 to 1.5 times. So r is not too strong. Its joint is the app's own: it gives back the kept chance to 0.0003 on the middle slip.
+- `scanDb.slipsHistory` can end its window days back (`ago`), and gives each slip's build, game and team. Sixty days in one answer is 250 MB; the replay asks for two days at a time.
+- **`docs/RESEARCH.md`** (new): 80 pricing questions already studied, with the answer and where it is written; the ideas Max turned down; and what was never measured.
+- `CLAUDE.md` and `docs/PRICING.md` still said a book's price is its walk to $1,000. Since 12-22 it is off the orders within 3c of the best (`depth.py`); they say so now.
+- `paper_check.js` failed now and then on a busy machine: it gave the account 5 ms to be written. It waits until it is.
 
-**Checked.** `live_fv_check.js` (part 1b, new), `soccer_bets_check.js`, `game_bets_check.js`, `scope_check.py`, `novig_conns_check.py` (also with six busy loops beside it, where it failed before): pass. The fourteen other bet and ledger checks passed on the moved code. The moved lines are the same text but for their indent. Every name, setting and quote in the old CLAUDE.md is in the new one or the four docs. `verify.py --morning` and `pages.js` ran against the live app, before `/api/nba/health` was on it.
+**Checked.** `replay_check.py` (new). `calibration_check.js`, `paper_check.js`, `book_study_check.js` and `depth_study_check.js` with a real Postgres. `live_fv_check.js` (part 1b, new), `soccer_bets_check.js`, `game_bets_check.js`, `scope_check.py`, `novig_conns_check.py` (also with six busy loops beside it, where it failed before): pass. The fourteen other bet and ledger checks passed on the moved code. The moved lines are the same text but for their indent. Every name, setting and quote in the old CLAUDE.md is in the new one or the four docs. `verify.py --morning` and `pages.js` ran against the live app, before `/api/nba/health` was on it.
 
 All 178 pass on GitHub's machines, in about five minutes (six failed on the first run there: two for want of a Python package, one for an older Python, three by chance, all fixed above).
 
-**Not checked.** How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
+**Not checked.** The new column on the live database, until the deploy. Three-leg slips can't be replayed: one r is kept for the three pairs. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
 
 ## 2026-12-23 session (Overs against Unders through the day)
 

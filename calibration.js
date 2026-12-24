@@ -4,10 +4,11 @@
 // the chance we gave it beside how often it hit. By chance band, sport, build, number of legs, the r, and the EV it
 // showed; and each leg by itself, so a leg's fair value and the correlation are told apart.
 //
-//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byLegs, byR, byEv, byRPlay, vs, legs: { n, all, byP, byStat } }
+//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byVer, byLegs, byR, byEv, byRPlay, vs, legs: { n, all, byP, byStat } }
 //
 // rows: scanDb.calibRows: { lg, day, player, team, game, build, legs: [{ s, l, d, t }], res: 'won' | 'lost',
-//   got: [{ hit } | null], p, r, x, book, at, legs_p, last }
+//   got: [{ hit } | null], p, r, x, book, at, legs_p, pv, last }
+//   pv: which pricing made the reading (pricingVersion.js); 'before 12-24' for the ones kept before it was written down.
 //   last: false is another book's reading of a slip already given: the EV tables read it, nothing else does.
 // Reads only, and pure: no database here (the check runs it on made-up rows).
 //
@@ -111,7 +112,7 @@ function calibrate(rows) {
     else if (!had || (o.at || 0) > (had.at || 0)) one.set(k, o);
     if (o.x > 1) { const kb = k + '~' + o.book, h2 = perBook.get(kb); if (!h2 || (o.at || 0) > (h2.at || 0)) perBook.set(kb, o); }
   }
-  const all = acc(), byP = banded(P_NAMES), byLg = new Map(), byBuild = new Map(), byLegs = new Map();
+  const all = acc(), byP = banded(P_NAMES), byLg = new Map(), byBuild = new Map(), byVer = new Map(), byLegs = new Map();
   const alt = a => ({ indep: a.altN ? r4(a.alt / a.altN) : null });
   const byR = banded(R_NAMES, alt), rAll = acc();
   const legSeen = new Map(), noR = [], priced = new Map();   // versus()'s rows: the legs multiplied; each book's price
@@ -121,6 +122,7 @@ function calibrate(rows) {
     add(byP.m.get(P_NAMES[band(o.p, P_EDGES)]), o.p, y, g);
     add(into(byLg, o.lg || '?'), o.p, y, g);
     add(into(byBuild, (o.lg || '?') + ' · ' + (o.build || '?')), o.p, y, g);
+    add(into(byVer, o.pv || 'before 12-24'), o.p, y, g);
     add(into(byLegs, legs.length + ' legs'), o.p, y, g);
     // The r: the slip's chance with the legs taken as unrelated (their chances multiplied) beside ours and the result.
     // Where the result sits nearer ours, the r is earning its place.
@@ -159,7 +161,7 @@ function calibrate(rows) {
     if (ev >= 0 && Number.isFinite(o.r)) { const b = byRPlay.m.get(R_NAMES[band(o.r, R_EDGES)]); add(b, o.p, y, gameOf(o)); b.ev += ev; b.pay += y * o.x; }
   }
   const vs = [versus('No r', noR, false), ...[...priced.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => versus(k, l, true))].filter(Boolean);
-  return { slips: rows.filter(o => o.last !== false).length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
+  return { slips: rows.filter(o => o.last !== false).length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byVer: lines(byVer), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
     byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(), vs,
     legs: { n: legSeen.size, all: line('All legs', lAll), byP: lP.out(), byStat: lines(lStat).filter(l => l.n >= 20) } };
 }

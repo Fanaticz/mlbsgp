@@ -14,7 +14,8 @@ group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account histor
 
 Fair value is the same idea everywhere:
 - each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's
-  and Polymarket's, each side walked to $1,000 and averaged by the dollars at each level (12-10, `depth.py`; which
+  and Polymarket's, each side walked to $1,000 and averaged by the dollars at each level (12-10, `depth.py`; since 12-22 the price is off the
+  levels within 3c of the best alone, `LEG_DEPTH_NEAR`, and the $1,000 sets the book's size; which
   books count, the 5c rule, is still read off the top of the book), each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
   prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
   college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
@@ -51,3 +52,12 @@ Fair value is the same idea everywhere:
 
 - No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
   If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.
+
+## Before a pricing change
+
+1. Look in `docs/RESEARCH.md`: it may have been studied.
+2. Try it on settled slips where it can be: `python3 scripts/replay.py --save <file>` once, then `--file <file> --r "..."`.
+   It has two-leg slips only. It should win in both halves of the days.
+3. Show Max the result. He decides.
+4. Write the row in `docs/RESEARCH.md`, a losing idea too.
+5. Once it is live, `/api/calibration`'s `byVer` and `replay.py --by pv` show how the new version does beside the old.
