@@ -29,7 +29,11 @@ No price, fair value, r, EV or stake changes.
 
 All 178 pass on GitHub's machines, in about five minutes (six failed on the first run there: two for want of a Python package, one for an older Python, three by chance, all fixed above).
 
-**Not checked.** The new column on the live database, until the deploy. Three-leg slips can't be replayed: one r is kept for the three pairs. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
+**Live** at 1:38 am Chicago, 12-24, after all 180 checks passed on the same commit. The pricing version (615fa8a6) is in the live database and `/api/nba/health` answers. Railway's watch paths are set: a push of `*.md` or `docs/` alone does not deploy.
+
+**Not done.** Railway's "Wait for CI". Its tools drop the setting, so this deploy did not wait. Max turns it on in the service's Settings.
+
+**Not checked.** A new slip kept with its version, until the next scan. Three-leg slips can't be replayed: one r is kept for the three pairs. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
 
 ## 2026-12-23 session (Overs against Unders through the day)
 

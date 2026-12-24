@@ -72,7 +72,9 @@ Each check is a script that prints a final "PASS" line, needs no network and no 
 (a few take a minute or so).
 - `python3 scripts/checks.py` runs the checks for the files changed since `origin/main`. Run it before pushing, and say
   in `CHANGES.md` which ran. `--list` only names them; `--all` runs every one.
-- Every push runs all of them on GitHub (`.github/workflows/checks.yml`); Railway deploys `main` only after they pass.
+- Every push runs all of them on GitHub (`.github/workflows/checks.yml`); Railway waits for them only once "Wait for CI"
+  is on in the service's Settings (off on 12-24: Max has to click it). Until then push the session's branch first, and
+  `main` when its run has passed. A push of `*.md` or `docs/` alone runs nothing and deploys nothing.
 - A new check gets a row in `docs/CHECKS.md`: `checks.py` reads that table.
 - `scripts/tennis_model_check.py` rewrites `public/data/tennis_model_check.json`. Don't commit that change unless the
   model changed.

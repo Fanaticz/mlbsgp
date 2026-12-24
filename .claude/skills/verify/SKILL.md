@@ -18,8 +18,8 @@ python3 .claude/skills/verify/verify.py --morning  # the same, plus the model ag
 Each line is `ok`, `LOOK` (something a person should look at) or `BAD` (broken). It exits 1 on any `BAD`.
 
 After a deploy, first be sure the new code is the one running: the newest deployment of the Railway service `mlbsgp` is
-SUCCESS and its commit is the one pushed (Railway's list-deployments). A push to `main` waits for the checks on GitHub
-first, so allow 15 minutes or so. The boards are read back from the volume at boot, but the feeds take a few minutes to
+SUCCESS and its commit is the one pushed (Railway's list-deployments). With Railway's "Wait for CI" on, a push to `main`
+waits for the checks on GitHub first, so allow 15 minutes or so. The boards are read back from the volume at boot, but the feeds take a few minutes to
 fill: a feed or leg line that is BAD in the first five minutes is run once more after five.
 
 ## The pages
