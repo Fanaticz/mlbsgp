@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-24 session (checks before a deploy, a verify skill, a shorter CLAUDE.md)
+
+(Max, 12-23, on a five-part plan for research quality, speed and reliability: "3) do it. 4) do it 5) do it". The first, mixing our
+EV with the price Novig offers, he turned down: "I think a lot of these people are just wrong since it's people doing it by their own
+models". The second, a stamp of the pricing version on each scan, is not built: he asked what it is.)
+
+No price, fair value, r, EV or stake changes.
+
+- **Every push runs every check** (`.github/workflows/checks.yml`, new): 178 scripts on three GitHub machines, with a Postgres for the database parts of `calibration_check.js`, `depth_study_check.js`, `book_study_check.js` and `paper_check.js`. Not the one of `bet_books_e2e.js`, which fails now and then on good code (12-22). A push of words alone (`*.md`, `docs/`) runs nothing.
+- **`scripts/checks.py`** (new) picks the checks for the files changed, off the table in `docs/CHECKS.md`, and runs them; `--all` for every one. A file no row or check names runs everything. The three that time things run by themselves at the end.
+- `novig_conns_check.py` failed one line on a busy machine: it read the new connection's markets while the feed's status file could still be the one from before the drop. It waits for them now, and still wants 120 and 120.
+- **The daily data job says what failed** (`refresh-data.yml`). Its ten refresh steps carry on past a failure, and the run ended green with a file standing still. The good files still go out first; then the run ends red and names the ones that did not. It also starts the checks on the commit it pushed, which GitHub does not do for a job's own push.
+- **The verify skill** (`.claude/skills/verify/`): `verify.py` reads the live app (the three feeds, how old each sport's legs are, the minute refresh, each book's last pass and its boards' errors, and with `--morning` the model against results and the data job); `pages.js` loads the main pages at phone size. It never bets, fetches or changes a thing. For it, a new read, `server.js /api/nba/health`, behind the read key (`PAPER_READ_KEY`) or both passcodes.
+- **CLAUDE.md** went from 60 KB, read at the start of every session, to about 9. The rest is moved, not cut: `docs/PRICING.md`, `docs/SETTINGS.md`, `docs/MAP.md`, `docs/CHECKS.md`. New in the house rules: small changes that can wait go out in one push, away from the hours before games.
+- **`betFile.js`** (new), the first piece out of `server.js`: telling that two bets are the same one by their legs (`nvBetSig`, `nvNflSig`, `nvSoccerSame`, `nvPairSig`, `nvNamesPlayer`). The code is the same text, moved. `soccer_bets_check.js` and `game_bets_check.js` cut it from there now.
+
+**Checked.** `live_fv_check.js` (part 1b, new), `soccer_bets_check.js`, `game_bets_check.js`, `scope_check.py`, `novig_conns_check.py` (also with six busy loops beside it, where it failed before): pass. The fourteen other bet and ledger checks passed on the moved code. The moved lines are the same text but for their indent. Every name, setting and quote in the old CLAUDE.md is in the new one or the four docs. `verify.py --morning` and `pages.js` ran against the live app, before `/api/nba/health` was on it.
+
+**Not checked.** The full run on GitHub was still going when this was written. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
+
 ## 2026-12-23 session (Overs against Unders through the day)
 
 (Max, 12-23: "Can you see if unders or overs are sharper early in morning??", then "Whatever helps make the tool better")
@@ -14,6 +34,7 @@
 **Checked.** `node scripts/side_study_check.js` (new, with its database part, the page at phone width), `depth_study_check.js` and `calibration_check.js`, both with their database parts: all pass.
 
 **Not checked.** How long the query takes on the real table. The record holds 14 days at most (`DEPTH_STUDY_DAYS`), and fewer now, since it began 12-19.
+
 
 ## 2026-12-23 session (the volume filling up)
 
