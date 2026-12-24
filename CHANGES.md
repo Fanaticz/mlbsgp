@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-24 session (a leg priced off its own wide book no longer says "fair moved from 8+")
+
+(Max, 12-24, on Kalshi's Dosunmu 4+ rebounds + 30+ PRA, the rebounds leg at -134: "Fair moved from 8+?")
+
+- **What was wrong: the words and the logos, not the price.** No book on 4+ was tight, so `builds.shift_leg` took the first line above with one, 8+. That
+  fair is far under 4+'s own bid, so `scan.inside` dropped it for 4+'s own books' price. The leg still said it was moved, with the 8+ line's logos.
+- `builds.shift_leg` now puts `own` on such a leg: the books whose bid or ask set the price. So do Kalshi's and Polymarket's refresh
+  (`scan_kalshi`, `scan_polymarket`) when they hold a moved leg at their own bid or ask, and `scan_kalshi.novig_leg` carries it.
+- The slip says "fair from its own wide book" with those books' logos (`public/utils/slipview.js legOwn`, `legList`, `fvBooks`), on every tab and Compare. The play
+  rating's "why" says the same (`grade.js`); its mark is as it was.
+- `from` and `fvb` stay as they were, so the leg is still treated as a moved one everywhere else. No fair, r, EV, stake or rating moved.
+- A leg already on a board keeps the old words until its next pass.
+
+**Checked.** `low_line_check.py` (new cases: a leg off its own wide book says whose, a truly moved one reads as before, on the page too).
+`builders_snapshot_check.py`: its saved slips gained `own` on 16 legs and nothing else differed, so no price moved; its file was rewritten (`--update`).
+The other 52 checks `scripts/checks.py` picks for these files pass.
+
+**Not checked.** The live books: that this leg's -134 came this way is read from the code and made-up books, not from its own row.
+
 ## 2026-12-24 session (a leg's words no longer cut off on a phone)
 
 (Max, 12-24, Compare's NFL tab, two slips reading "Stroud 225+ pass yar…": "Words getting cut off")
