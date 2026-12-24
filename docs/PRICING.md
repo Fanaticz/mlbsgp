@@ -24,7 +24,7 @@ Fair value is the same idea everywhere:
   sportsbooks' no-vig price (through BestBook since 12-24 where `BESTBOOK_KEY` is set, else Pikkit) counts as one more book while no exchange book on the line is deep (Max, 12-17:
   "for far our games, like CFB, its a good help for FV, where the liquidity might be low on PMs"; `book_fv.py`,
   `book_util.line_fair`'s "books", `server.js nvBookFvWrite`; the leg's `fvb` says "books"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
-  The sportsbooks' prices on a leg (FanDuel, DraftKings, Pinnacle ... through BestBook, or Pikkit without its key and for soccer) are SHOWN under it and never used
+  The sportsbooks' prices on a leg (FanDuel, DraftKings, Pinnacle ... through BestBook, or Pikkit without its key and for soccer; under a 1H or 1Q winner where a tie loses, their -0.5 for that half or quarter) are SHOWN under it and never used
   (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used"); since 12-18 the play rating reads them, "if FV from book matches, another indicator", and nothing else does): the server reads
   them ahead and writes them on the row it sends a page (`server.js nvLegNotes`, `L.sharp`; the line is
   `public/utils/legbooks.js`: "other books (not in fair)"). No scanner reads them and there is no route for one to

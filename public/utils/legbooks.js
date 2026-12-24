@@ -5,6 +5,7 @@
 // The server writes the note on the row it sends a page (server.js nvLegNotes, from BestBook, s.src, or Pikkit's read-ahead):
 //   L.sharp = { bk, bu: the books' average fair Over / Under, fv: { fd: [Over, Under] fair, ... },
 //               books: { fd: [Over, Under] American as posted }, nm: { fd: "FD" }, at: when read (ms) }
+//   as: the books' own name for the bet where it is not the leg's ("DEN 1H -0.5" under "DEN 1H ML", a tie losing)
 //   or, where no book posts the leg's own number, { near: { fd: { line, fv: [Over, Under] } }, nm, at }: each book's
 //   nearest line within 3.
 // legBooks(L) is the line: "other books (not in fair)", the books' equal average, then each book's logo (utils/booklogos.js; its short name
@@ -40,7 +41,7 @@
       var bks = order(s.fv).filter(function (b) { return s.fv[b] && amOf(s.fv[b][i]) != null; });
       if (!bks.length) return "";
       var each = bks.map(function (b) { return nm(b) + " " + amTxt(amOf(s.fv[b][i])) + (s.books && s.books[b] ? " (posted " + amTxt(s.books[b][i]) + ")" : ""); }).join(", ");
-      var tip = "Other books' prices on this line, each with its vig out: " + each + "." + (bks.length > 1 ? " Shown: their equal average." : "") + " " + NOT + age;
+      var tip = "Other books' prices on this line" + (s.as ? " (they post it as " + s.as + ": a tie loses, the same bet)" : "") + ", each with its vig out: " + each + "." + (bks.length > 1 ? " Shown: their equal average." : "") + " " + NOT + age;
       // one number, the books' equal average (each book's no-vig chance, averaged), then every book's logo (Max, 12-9:
       // "Just show the average of the other books. Equal is fine. And all logos"); each book's own price in the hover
       var q = bks.reduce(function (a, b) { return a + s.fv[b][i]; }, 0) / bks.length;

@@ -1583,12 +1583,14 @@ function nvLegNote(league, L, row, i) {
   const now = Date.now();
   // a game line, any sport (nvPkLineKey): its game's books (NV_PKG, the line round's; an NBA game's under its old key
   // too), the page reading an Under's second, so a No that is not an Under is turned round
-  if ((typeof L.lk === 'string' && L.lk) || NV_PK_LINE_STATS.has(String(L.stat || ''))) {
-    const G = nvPkGameOf(league, row), k = G && nvPkLineKey(G, L);
+  const hw = nvHalfWin(league, L);
+  if (hw || (typeof L.lk === 'string' && L.lk) || NV_PK_LINE_STATS.has(String(L.stat || ''))) {
+    const G = nvPkGameOf(league, row), k = G && (hw ? nvHalfWinKey(G, L, hw) : nvPkLineKey(G, L));
     if (!k) return null;
     const ok = e => e && e.lines && now - e.at <= NV_PKL_OLD && e.lines[k.key];
     const e = (nvBbHas(G.lg) ? [NV_BB.game(G, Number(row.starts) || 0)] : [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null]).find(ok);
-    return e ? nvNoteFrom(nvNoteNear(nvNoteOf(e.lines[k.key], e.names, (e.lat && e.lat[k.key]) || e.at, k.no !== (nvLegSide(L) === 'under')), L), e) : null;   // the line's own read (lat): a game's newest read is not this line's
+    const note = e ? nvNoteFrom(nvNoteNear(nvNoteOf(e.lines[k.key], e.names, (e.lat && e.lat[k.key]) || e.at, k.no !== (nvLegSide(L) === 'under')), L), e) : null;   // the line's own read (lat): a game's newest read is not this line's
+    return note && k.as ? Object.assign({}, note, { as: k.as }) : note;
   }
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
   if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
@@ -8660,6 +8662,33 @@ const nvPkGameKey = G => G.lg + ':' + G.away + '@' + G.home;
 // A leg's line key in its game, and whether the leg is the key's No side; or null (not a game line, or not one read).
 const NV_PK_TOT = { tot: '', over: '', h1over: 'h1', h1tot: 'h1' }, NV_PK_COV = { cover: '', p15: '', m15: '', spr: '', h1cover: 'h1', h1cov: 'h1' };
 const NV_PK_LINE_STATS = new Set(Object.keys(NV_PK_TOT).concat(Object.keys(NV_PK_COV), ['tt', 'win', 'ml', 'h1']));
+// The leg's team in its game: its own, else the code its words start with, else its words. Null where it is neither.
+function nvPkLegTeam(G, L) {
+  const text = String(L.text || ''), two = [G.away, G.home], first = text.trim().split(/\s+/)[0];
+  let team = L.team != null && two.includes(L.team) ? L.team : null;
+  if (!team && L.team != null) team = NV_PK_PRO[G.lg] ? nvPkCode(G.lg, L.team) : LINE_KEY.teamIn(L.team, two, G.tbl);
+  if (!team && NV_PK_PRO[G.lg]) team = nvPkCode(G.lg, first);
+  if (!team) team = LINE_KEY.teamIn(text, two, G.tbl);
+  return team && two.includes(team) ? team : null;
+}
+// A first half's or first quarter's winner where a tie LOSES (Kalshi's and Polymarket's): 'h1' or 'q1', else ''. The
+// sportsbooks post that bet as the team's -0.5 (Max, 12-24: "Do other books not have 3 way ML?"). Novig's and
+// ProphetX's first-half moneyline gives the stake back on a tie: another bet, never this one, though Novig's NFL leg
+// has the same stat (h1win).
+function nvHalfWin(league, L) {
+  const lk = typeof L.lk === 'string' && L.lk.match(/^(h1|q1)win\|/);
+  if (lk) return lk[1];
+  if (L.tie_loses) return L.half && L.stat === 'ml' ? 'h1' : '';
+  const d = NV_BOARD_DEFS[String(league).split(':')[0]], m = String(L.stat || '').match(/^(h1|q1)win$/);
+  return m && d && (d.book === 'kalshi' || d.book === 'polymarket') ? m[1] : '';
+}
+// Its key among BestBook's lines, for the note under the leg alone. It is not in nvPkLineKey on purpose: a college leg
+// here can carry the id of Novig's two-way moneyline, and nvBookFvLegs would write this price as that bet's fair.
+function nvHalfWinKey(G, L, h) {
+  if (!nvBbHas(G.lg)) return null;
+  const p = String(L.lk || '').replace(/~n$/, '').split('|'), team = L.lk ? (p[1] === G.away || p[1] === G.home ? p[1] : null) : nvPkLegTeam(G, L);
+  return team ? { key: h + 'cover|' + team + '|0.5', no: L.lk ? /~n$/.test(L.lk) : nvLegSide(L) === 'under', as: team + (h === 'h1' ? ' 1H' : ' 1Q') + ' -0.5' } : null;
+}
 function nvPkLineKey(G, L) {
   if (!L || typeof L !== 'object') return null;
   if (typeof L.lk === 'string' && L.lk) {   // an NBA line by its key ("cover|SAS|8.5~n"): a moneyline is kept as the home team's
@@ -8674,13 +8703,8 @@ function nvPkLineKey(G, L) {
   const under = /\bunder\b|(^|\s)u\d/i.test(text) ? true : /\bover\b|(^|\s)o\d/i.test(text) ? false : L.side === 'under';
   const ln = Math.abs(Number(L.line));
   if (st in NV_PK_TOT || (G.soccer && st === 'h1')) return Number.isFinite(ln) ? { key: ((NV_PK_TOT[st] || '') || h1) + 'over||' + ln, no: under } : null;
-  // the leg's team: its own, else the code its words start with, else its words
-  const two = [G.away, G.home], first = text.trim().split(/\s+/)[0];
-  let team = L.team != null && two.includes(L.team) ? L.team : null;
-  if (!team && L.team != null) team = NV_PK_PRO[G.lg] ? nvPkCode(G.lg, L.team) : LINE_KEY.teamIn(L.team, two, G.tbl);
-  if (!team && NV_PK_PRO[G.lg]) team = nvPkCode(G.lg, first);
-  if (!team) team = LINE_KEY.teamIn(text, two, G.tbl);
-  if (!team || !two.includes(team)) return null;
+  const team = nvPkLegTeam(G, L);
+  if (!team) return null;
   if (st === 'tt') return h1 || !Number.isFinite(ln) ? null : { key: 'tt|' + team + '|' + ln, no: under };
   if (st in NV_PK_COV) {   // "X -7.5": X wins by over 7.5; "X +7.5": the other team not doing so. The sign as the words have it.
     if (G.soccer) return null;

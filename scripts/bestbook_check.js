@@ -9,6 +9,8 @@
 //   3. The server with BESTBOOK_KEY: the note under a prop, a game line, the away moneyline and a college line is
 //      BestBook's and says so; the old Pikkit read of the same player is not used; soccer's is still Pikkit's; Pikkit is
 //      asked for no NBA player. No p, fair, EV or stake moves. The college line goes to book_lines.json.
+//      A half's or quarter's winner where a tie loses (Kalshi's, Polymarket's) reads the team's -0.5; Novig's, where a tie
+//      is no bet, reads nothing, and a college one never goes to book_lines.json.
 //   4. A stale feed, a refused key and a book gone quiet: nothing shown from them. The key is in no log line.
 // Expected final line: "BESTBOOK CHECKS PASS"
 'use strict';
@@ -29,7 +31,9 @@ const EVENTS = [
   { id: 'nba:2026-12-24-DAL-SAS', league: 'nba', start: iso(starts), away: { id: 'SAS', name: 'San Antonio Spurs' }, home: { id: 'DAL', name: 'Dallas Mavericks' } },
   { id: 'cbb:2026-12-24-USU-BYU', league: 'cbb', start: iso(starts), away: { id: 'USU', name: 'Utah State' }, home: { id: 'BYU', name: 'BYU' } },
   { id: 'cbb:2026-12-24-UTAH-BYU', league: 'cbb', start: iso(starts), away: { id: 'UTAH', name: 'Utah' }, home: { id: 'BYU', name: 'BYU' } },
-  { id: 'nba:2026-12-29-OKC-MIN', league: 'nba', start: iso(starts + 5 * 86400e3), away: { id: 'OKC', name: 'Oklahoma City Thunder' }, home: { id: 'MIN', name: 'Minnesota Timberwolves' } }];
+  { id: 'nba:2026-12-29-OKC-MIN', league: 'nba', start: iso(starts + 5 * 86400e3), away: { id: 'OKC', name: 'Oklahoma City Thunder' }, home: { id: 'MIN', name: 'Minnesota Timberwolves' } },
+  { id: 'nfl:2026-12-25-BUF-DEN', league: 'nfl', start: iso(starts), away: { id: 'BUF', name: 'Buffalo Bills' }, home: { id: 'DEN', name: 'Denver Broncos' } }];
+const sp = (period, team, line, them, prices) => ({ type: 'spread', period, team, line, outcomes: oc(`${team} ${line}`, `${them} +${-line}`), prices });
 const old = now - 5 * 3600e3;
 const LINES = {
   [EVENTS[0].id]: [
@@ -40,7 +44,10 @@ const LINES = {
     { type: 'total', period: '1q', line: 55.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.5, 0.55) },
     { type: 'total', period: 'full', line: 224.5, outcomes: oc('Over', 'Under'), prices: two('pin', 0.5, 0.525) }],
   [EVENTS[1].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('USU', 'BYU'), prices: two('pin', 0.3, 0.74) },
-    { type: 'team_total', period: 'full', team: 'USU', line: 79.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.55, 0.5) }],
+    { type: 'team_total', period: 'full', team: 'USU', line: 79.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.55, 0.5) },
+    sp('1h', 'USU', -0.5, 'BYU', two('pin', 0.35, 0.69))],
+  [EVENTS[4].id]: [sp('1h', 'DEN', -0.5, 'BUF', two('fd', 0.4, 0.65).concat(two('bov', 0.38, 0.66))), sp('1h', 'BUF', -0.5, 'DEN', two('fd', 0.55, 0.5)),
+    sp('1q', 'DEN', -0.5, 'BUF', two('dk', 0.33, 0.71)), sp('1q', 'DEN', -3.5, 'BUF', two('dk', 0.2, 0.85))],
   [EVENTS[2].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('UTAH', 'BYU'), prices: two('pin', 0.6, 0.45) }] };
 
 // ---- 1. a game made small
@@ -77,6 +84,9 @@ const BOARDS = {
   'nba:0': board([row('Victor Wembanyama', 'SAS', [leg(1, 'pts', 24.5, 'over', 0.53, 'o24.5 PTS'), leg(2, 'reb', 10.5, 'over', 0.5, 'o10.5 REB')])]),
   'nbateam:0': board([row('SAS @ DAL', 'SAS @ DAL', [leg(3, 'ml', 0, 'over', 0.74, 'SAS wins', { lk: 'win|SAS|0' }), leg(4, 'cover', 8.5, 'over', 0.57, 'DAL +8.5', { lk: 'cover|SAS|8.5~n' })], { kind: 'game' })]),
   'cbb:0': board([row('Utah State @ BYU', 'NCAAB', [leg(5, 'tt', 79.5, 'over', 0.52, 'Utah State team total Over 79.5', { team: 'Utah State', half: false }), leg(6, 'ml', 0, 'over', 0.29, 'Utah State ML', { team: 'Utah State', half: false })])]),
+  'kalshicbb:0': board([row('Utah State @ BYU', 'NCAAB', [leg(11, 'ml', 0, 'over', 0.33, 'Utah State 1H winner', { team: 'Utah State', half: true, tie_loses: true, nv: U(12) }), leg(13, 'ml', 0, 'over', 0.35, 'Utah State 1H ML', { team: 'Utah State', half: true, nv: U(14) })])]),
+  'kalshinfl:0': board([row('Josh Allen', 'BUF', [leg(15, 'h1win', 0, 'over', 0.37, 'DEN wins 1H'), leg(16, 'q1win', 0, 'over', 0.31, 'DEN wins 1Q')], { game: 'BUF @ DEN' })]),
+  'nfl:0': board([row('Josh Allen', 'BUF', [leg(17, 'h1win', 0, 'over', 0.42, 'DEN 1H moneyline'), leg(18, 'h1ml', 0, 'over', 0.42, 'DEN 1H ML')], { game: 'BUF @ DEN' })]),
   'soccer:0': board([row('Arsenal @ Lens', 'Arsenal @ Lens', [leg(7, 'win', 0, 'over', 0.6, 'Arsenal win', { sharp: true, src: 'pinnacle' }), leg(8, 'tot', 2.5, 'over', 0.49, 'Over 2.5', { sharp: false })], { kind: 'goals' })]) };
 const PK = { 'victorwembanyama': { at: now - 60e3, lg: 'nba', names: { fd: 'FD' }, lines: { pts: { 24.5: { fd: [0.45, 0.6] } }, reb: { 10.5: { fd: [0.5, 0.55] } } } } };
 let PORT = 21000 + Math.floor(Math.random() * 11000);
@@ -112,12 +122,18 @@ async function boot(extra) {
     ok(c && c.fv.fd[0] > 0.5 && c.fv.fd[1] < 0.5, `"DAL +8.5" by the No of "SAS -8.5" (${c && c.fv.fd})`);
     const u = await sharp('cbb', 1), t = await sharp('cbb', 0);
     ok(u && u.fv.pin[0] < 0.35 && t && t.fv.fd[0] > 0.5, `Utah State at BYU, not Utah at BYU (${u && u.fv.pin})`);
+    const h = await sharp('kalshinfl', 0), q = await sharp('kalshinfl', 1), ch = await sharp('kalshicbb', 0);
+    ok(h && Object.keys(h.fv).sort().join() === 'bov,fd' && Math.abs(h.fv.fd[0] - 0.375) < 0.03 && h.as === 'DEN 1H -0.5', `Kalshi's "DEN wins 1H", a tie losing: DEN 1H -0.5 (${JSON.stringify(h)})`);
+    ok(q && Object.keys(q.fv).join() === 'dk' && q.fv.dk[0] < 0.33 && q.as === 'DEN 1Q -0.5', `and the first quarter's, not its -3.5 (${JSON.stringify(q && q.fv)})`);
+    ok(ch && ch.fv.pin[0] < 0.36 && ch.as === 'Utah State 1H -0.5' && !await sharp('kalshicbb', 1), 'a college one too; its two-way moneyline, a tie no bet, has none');
+    ok(!await sharp('nfl', 0) && !await sharp('nfl', 1), "Novig's 1H moneyline, a tie no bet, has none");
     const r0 = (await A.rows('nba'))[0], w0 = BOARDS['nba:0'].rows[0];
     ok(['j', 'fair', 'fair_x', 'slip_x', 'ev', 'qk', 'wager', 'r'].every(f => r0[f] === w0[f]) && r0.legs.every((L, i) => L.p === w0.legs[i].p && L.fair === w0.legs[i].fair), 'no p, fair, EV or stake moved');
     ok(!bb.paths.some(p => p.includes('12-29')), 'a game no board has a slip on is not asked');
     ok([...bb.auth].join() === 'Bearer ' + KEY, 'the key goes in the header, and nowhere else');
     let bl = null; await until(() => { try { bl = JSON.parse(fs.readFileSync(path.join(A.dir, 'book_lines.json'), 'utf8')); } catch (_) { /* once a minute */ } return bl && JSON.stringify(bl).includes(U(6)); }, 90);
     ok(bl && JSON.stringify(bl).includes(U(6)), 'the college line is written for the scanners (book_lines.json)');
+    ok(bl && !JSON.stringify(bl).includes(U(12)) && !JSON.stringify(bl).includes(U(14)), 'the college half winner is not: its Novig id is a bet where a tie is no bet');
     ok(!pkAsks.some(q => /search|player|betslip/.test(q) && /embanyama|Utah|Spurs|SAS/i.test(q)), `Pikkit is asked for no NBA or college price (${pkAsks.length} asks)`);
     ok((A.out.match(/\[bestbook\] on:/g) || []).length === 1, 'one line in the log, not one a round');
     // ---- 4

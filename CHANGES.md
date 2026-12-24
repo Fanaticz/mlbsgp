@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-24 session (the sportsbooks' price under a 1H or 1Q winner)
+
+(Max, 12-24, on a Kalshi "DEN 1H ML" leg with no books under it: "Do other books not have 3 way ML?", then "Yes" to building it.) Kalshi's and
+Polymarket's first-half and first-quarter winners lose on a tie. BestBook lists no such moneyline, but a team's -0.5 for the half is the same bet.
+
+- **`server.js nvHalfWin`, `nvHalfWinKey`** (new), read by `nvLegNote`: a 1H or 1Q winner where a tie loses shows the books' price on the team's 1H or 1Q
+  -0.5. Novig's and ProphetX's 1H moneyline gives the stake back on a tie, so it is another bet and shows nothing, as before.
+- **Shown only, and in the play rating** as every other note is. No fair, r, EV or stake moves. It is kept out of `nvPkLineKey`, because a college leg can carry
+  the id of Novig's two-way moneyline and `nvBookFvLegs` would have written this price as that bet's fair. Only with `BESTBOOK_KEY`: Pikkit is not asked for it.
+- `bestBook.js shrink` keeps a first quarter's -0.5 (`q1cover`), and no other quarter line.
+- The hover says how the books post it ("DEN 1H -0.5"): `utils/legbooks.js`, the note's `as`.
+- `nvPkLegTeam` is split out of `nvPkLineKey`, unchanged.
+
+**Checked.** `bestbook_check.js` (new parts: the half's and quarter's price on an NFL board, a college one, none on Novig's, none in `book_lines.json`, no fair moved) and the ten
+other checks these files pick (`book_fv`, `book_prices`, `book_study`, `fv_books`, `leg_refresh_log`, `line_key`, `nba_q1`, `pikkit_sync`, `pk_game_lines`, `scope`): all pass. On three real games saved this
+morning (HOU at PHI, TULN at WYO, SAS at NYK) each team's 1H and 1Q -0.5 was read from 2 to 9 books.
+
+**Not checked**: BUF at DEN itself (this session's BestBook key has stopped working), NHL (it has no such leg), and the line on a phone.
+
 ## 2026-12-24 session (Bovada's, BetOnline's and Circa's logos)
 
 (Max, 12-24, with pictures of slips whose "other books" line read "CircaBetOnline" and "BetOnlineBovada": "Can we get more logos added")
