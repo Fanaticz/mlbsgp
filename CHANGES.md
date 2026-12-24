@@ -2,7 +2,7 @@
 
 ## 2026-12-24 session (a Usage swap's fair moves every minute)
 
-(Found on Max's 12-24 question "Why no other books", the entry below. On a branch until Max says yes: it moves fair values.)
+(Found on Max's 12-24 question "Why no other books", the entry below. It moves fair values; Max said yes to putting it live, 12-24.)
 
 - `legFair.js legPlayer` names each leg's player of a Usage swap off the slip's label, so its four legs have keys: the minute refresh prices them by
   the rule of every other NBA leg, on every book with the build, and the slip's joint moves with them (the four-leg rule a Rescan already uses). No r and no
