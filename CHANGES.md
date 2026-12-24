@@ -23,9 +23,9 @@ EV", then to the two changes below: "Yes. Do both")
   1,116 at +8% at some reading (`docs/RESEARCH.md`).
 - No fair, r, EV or stake moved.
 
-**Checked.** `python3 scripts/checks.py` (it picked all 182): 181 pass, among them `rescan_game_check.js` (the -6% slip left out and the -4% one in, on a
+**Checked.** `python3 scripts/checks.py` (it picked all 183): 182 pass, among them `rescan_game_check.js` (the -6% slip left out and the -4% one in, on a
 book tab and Compare) and `nba_builds.py --check`'s new cases. `compare_speed_check.js` fails on this session's slow machine with and without the change
-(four runs each by turns: 151 to 239 ms before, 133 to 169 ms after, its limit 150).
+(four runs each by turns: 151 to 239 ms before, 133 to 169 ms after, its limit 150); GitHub's run of all of them passed.
 `builders_snapshot_check.py`: Kalshi's `nba` 168 slips to 167, `nbagame` 57 to 56, `nbaall` 282 to 280, only slips of the groups above gone, nothing
 new, no other book moved (`--update` run).
 
