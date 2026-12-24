@@ -1073,7 +1073,7 @@ function nvBookStudyRows(now) {
   return rows;
 }
 function nvBookStudy() {
-  if (!BOOK_STUDY_ON || !NV_BOOK_PRICES || !SCAN_DB.on || (!NV_PKL.size && !NV_PKG.size)) return 0;
+  if (!BOOK_STUDY_ON || !NV_BOOK_PRICES || !SCAN_DB.on || (!NV_PKL.size && !NV_PKG.size && !(NV_BB && NV_BB.size()))) return 0;
   if (process.env.LEG_REFRESH !== '0' && !NV_LEGLIVE.reads) return 0;   // (after a restart: not before the minute's refresh has read the legs once)
   const now = Date.now(), n = SCAN_DB.bookStudy(nvBookStudyRows(now));
   if (n && now - NV_BOOKSTUDY.said > 3600 * 1000) { NV_BOOKSTUDY.said = now; console.log(`[book-study] ${n} legs kept this run (each with a sportsbook's price on its own line)`); }
@@ -1519,7 +1519,8 @@ function nvLegBooks(league, row) {
 }
 // ---- The sportsbooks' prices under a leg (L.sharp), for the page only (Max, 12-9: "i liked showing the FVs from the
 // other books. i just dont know if i want them used"). Written here, on the copy of a row that goes to a page, from
-// what the read-ahead has of Pikkit's books (NV_PKL a player's lines, NV_PKG a game's; further down). Nothing else of
+// what is held of the sportsbooks' prices: BestBook's (NV_BB, with BESTBOOK_KEY; Max, 12-24: "Let's add FVs into app
+// though instead of using Pikkit"), else Pikkit's read-ahead (NV_PKL a player's lines, NV_PKG a game's; further down). Nothing else of
 // the row is read or changed: its p, fair, j, ev, stake and fvb are what they were, and a stored row, the row a Bet is
 // sent and every scanner never see a note. The note, as utils/legbooks.js reads it (Over first, then Under; for a
 // game line the leg's own side first unless the leg is an Under or a No, as the page picks the side):
@@ -1573,6 +1574,8 @@ function nvNoteNear(note, L) {
   const avg = j => Math.round(keep.reduce((a, b) => a + note.fv[b][j], 0) / keep.length * 1e4) / 1e4;
   return Object.assign({}, note, { bk: avg(0), bu: avg(1), fv: pick(note.fv), books: pick(note.books), nm: pick(note.nm) });
 }
+// where the note's prices were read, for the page's words (utils/legbooks.js): BestBook's say so, Pikkit's have no src
+const nvNoteFrom = (note, e) => (note && e && e.src ? Object.assign({}, note, { src: e.src }) : note);
 function nvLegNote(league, L, row, i) {
   const now = Date.now();
   // a game line, any sport (nvPkLineKey): its game's books (NV_PKG, the line round's; an NBA game's under its old key
@@ -1581,18 +1584,18 @@ function nvLegNote(league, L, row, i) {
     const G = nvPkGameOf(league, row), k = G && nvPkLineKey(G, L);
     if (!k) return null;
     const ok = e => e && e.lines && now - e.at <= NV_PKL_OLD && e.lines[k.key];
-    const e = [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null].find(ok);
-    return e ? nvNoteNear(nvNoteOf(e.lines[k.key], e.names, (e.lat && e.lat[k.key]) || e.at, k.no !== (nvLegSide(L) === 'under')), L) : null;   // the line's own read (lat): a game's newest read is not this line's
+    const e = (nvBbHas(G.lg) ? [NV_BB.game(G, Number(row.starts) || 0)] : [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null]).find(ok);
+    return e ? nvNoteFrom(nvNoteNear(nvNoteOf(e.lines[k.key], e.names, (e.lat && e.lat[k.key]) || e.at, k.no !== (nvLegSide(L) === 'under')), L), e) : null;   // the line's own read (lat): a game's newest read is not this line's
   }
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
   if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
   let who = null; try { who = LEG_FAIR.legPlayer(L, row, i); } catch (_) { /* a leg with no player */ }
   if (!who) { const last = nvPkMateLast(L, row); who = last ? nvPkMateName(lg, last, Number(row.starts) || 0) : null; }
-  const e0 = who ? NV_PKL.get(nvNorm(who)) : null, e = e0 && (lg === 'nhl' ? e0.lg === 'nhl' : e0.lg !== 'nhl') ? e0 : null;   // a read of the leg's own league (one before 12-9 is the NBA's or NFL's)
+  const bb = nvBbHas(lg), e0 = !who ? null : bb ? NV_BB.player(lg, who, Number(row.starts) || 0) : NV_PKL.get(nvNorm(who)), e = e0 && (lg === 'nhl' ? e0.lg === 'nhl' : e0.lg !== 'nhl') ? e0 : null;   // a read of the leg's own league (one before 12-9 is the NBA's or NFL's)
   const ls = e && e.lines && now - e.at <= NV_PKL_OLD ? e.lines[st] : null;
   if (!ls) return null;
   const own0 = nvNoteOf(ls[ln], e.names, e.at, false), own = nvNoteNear(own0, L);
-  if (own) return own;
+  if (own) return nvNoteFrom(own, e);
   if (own0) return null;   // every book on the leg's own line was far off: no nearer line in its place
   const near = {}, nm = {};
   for (const [l2, bk] of Object.entries(ls)) {
@@ -1600,7 +1603,7 @@ function nvLegNote(league, L, row, i) {
     if (!(d > 0 && d <= NV_NOTE_NEAR)) continue;
     for (const [b, q] of Object.entries(bk)) if (nvNoteOk(q) && (!near[b] || d < Math.abs(near[b].line - ln))) { near[b] = { line: Number(l2), fv: nvNote4(nvDevigWorst(q[0], q[1])) }; nm[b] = (e.names || {})[b] || b; }
   }
-  return Object.keys(near).length ? { near, nm, at: e.at } : null;
+  return Object.keys(near).length ? nvNoteFrom({ near, nm, at: e.at }, e) : null;
 }
 function nvLegNotes(league, row) {
   if (!row || !Array.isArray(row.legs)) return row;
@@ -1608,7 +1611,7 @@ function nvLegNotes(league, row) {
   const legs = row.legs.map((L, i) => {
     if (!L || typeof L !== 'object') return L;
     let note = null;
-    if (NV_BOOK_PRICES) try { if (NV_PKL.size || NV_PKG.size) note = nvLegNote(league, L, row, i); } catch (_) { /* never between a row and its page */ }
+    if (NV_BOOK_PRICES) try { if (NV_PKL.size || NV_PKG.size || (NV_BB && NV_BB.size())) note = nvLegNote(league, L, row, i); } catch (_) { /* never between a row and its page */ }
     // soccer's sharp true / false is Pinnacle's mark, kept: its books' note goes beside it, in obk (utils/legbooks.js reads either)
     if (typeof L.sharp === 'boolean') { if (!note && L.obk === undefined) return L; any = true; const out = Object.assign({}, L); if (note) out.obk = note; else delete out.obk; return out; }
     if (!note && L.sharp === undefined) return L;
@@ -9074,7 +9077,7 @@ function nvBookFvLegs(now) {
       for (const L of r.legs) {
         const id = L && typeof L === 'object' ? (typeof L.nv === 'string' && NV_UUID_RE.test(L.nv) ? L.nv : typeof L.id === 'string' && NV_UUID_RE.test(L.id) ? L.id : '') : '';
         if (!id || legs[id]) continue;
-        if (!G) { G = nvPkGameOf(bk, r); E = G && NV_PKG.get(nvPkGameKey(G)); }
+        if (!G) { G = nvPkGameOf(bk, r); E = G && (nvBbHas(G.lg) ? NV_BB.game(G, Number(r.starts) || 0) : NV_PKG.get(nvPkGameKey(G))); }
         if (!G || !E || !E.lines) break;
         const k = nvPkLineKey(G, L), at = k && E.lines[k.key] ? (E.lat && E.lat[k.key]) || E.at : 0;
         const st = Number(r.starts) || 0, most = st && st - now < 3 * 3600e3 ? NV_BOOK_FV_NEAR : NV_BOOK_FV_AGE;
@@ -9104,13 +9107,40 @@ if (NV_BOOK_PRICES) setTimeout(() => { nvBookFvWrite(); setInterval(nvBookFvWrit
 // Read ahead: every 10 minutes, every player a board's prop leg is on (NBA and NFL), where the game hasn't started
 // and is in the league's window (pkWindow.js: tonight's games, else the next day's; the NFL's week), is put in line in the round's order (nvPkIndex's plan: every game's most-used player, then
 // every game's second, ...); those read in the last 20 minutes are passed over. Then each NBA game the boards have a game-line slip on. A game row's "SAS @ DAL" is not a player and is not asked.
+// ---- BestBook (bestBook.js): the sportsbooks' prices for the NBA, NFL, NHL and college, in Pikkit's place (Max, 12-24).
+// The games read: those a board has a slip on. A pro league's by their start (a player's slip often names no game);
+// a college game by its two schools. BESTBOOK_KEY (Railway) turns it on; its value is in no log and no answer.
+function nvBbWant() {
+  const now = Date.now(), out = new Map();
+  for (const [bk, B] of NV_BOARDS) {
+    const lg = nvPkSport(bk);
+    if (!lg || !nvBbHas(lg) || !B || !B.rows) continue;
+    for (const r of B.rows.values()) {
+      const at = Number(r && r.starts) || 0;
+      if (!(at > now)) continue;
+      const pro = !!NV_PK_PRO[lg], k = lg + '|' + at + (pro ? '' : '|' + r.player);
+      if (out.has(k)) continue;
+      const G = pro ? null : nvPkGameOf(bk, r);
+      if (pro || G) out.set(k, { lg, at, G });
+    }
+  }
+  return [...out.values()];
+}
+const BEST_BOOK = require('./bestBook');
+const NV_BB = NV_BOOK_PRICES && String(process.env.BESTBOOK_KEY || '').trim() ? BEST_BOOK.client({
+  url: String(process.env.BESTBOOK_URL || 'https://api.bestbook.app/v2').replace(/\/+$/, ''), key: String(process.env.BESTBOOK_KEY).trim(), log: m => console.log(m),
+  norm: nvNorm, code: nvPkCode, cnorm: x => LINE_KEY.cnorm(x), want: nvBbWant, every: Math.max(1, Number(process.env.BESTBOOK_POLL_S) || 60),
+  quietMin: Math.max(1, Number(process.env.BESTBOOK_QUIET_MIN) || 120), showMin: Math.max(1, Number(process.env.BESTBOOK_SHOW_MIN) || 30) }) : null;
+function nvBbHas(lg) { return !!NV_BB && BEST_BOOK.LEAGUES.has(lg); }   // (a function: the boards are served from the start, before this line is reached in the file)
+if (NV_BB) NV_BB.start(Math.min(8000, Math.max(1, Number(process.env.BESTBOOK_POLL_S) || 60) * 1000));
 const PK_WINDOW = require('./pkWindow');   // which games are read, a league: tonight's, else the next day's; the NFL's week
 function nvPkLinesWarm() {
   if (!NV_BOOK_PRICES) return;
   if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesWarm());   // the boards' Pikkit prices: the owner's session
   if (!nvLb().pikkit) return;
   if (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid) return;   // refused: nothing asked until the session answers again
-  const now = Date.now(), all = nvPkIndex().plan, ends = new Map();
+  // with BestBook on, Pikkit is asked for what BestBook does not have alone: soccer's goals lines
+  const now = Date.now(), all = nvPkIndex().plan.filter(q => !nvBbHas(q.lg)), ends = new Map();
   const end = lg => { if (!ends.has(lg)) ends.set(lg, PK_WINDOW.until(lg, all.filter(q => q.lg === lg).map(q => q.at).concat(lg === 'nba' ? nbaStarts : []), now)); return ends.get(lg); };
   const nbaStarts = [];
   for (const [bk, B] of NV_BOARDS) if (nvPkLeague(bk) === 'nba') for (const r of (B.rows || new Map()).values()) if (r && Number(r.starts) > now) nbaStarts.push(Number(r.starts));
@@ -9131,7 +9161,7 @@ function nvPkLinesWarm() {
   // window, the best slip's EV first, PIKKIT_LINE_GAMES (16) a round; a game read within NV_PKL_TTL is not counted.
   // Priced together, one pick a game a slip (nvPkLineRound).
   const lgames = new Map(), lstarts = new Map();
-  for (const [bk, B] of NV_BOARDS) if (nvPkSport(bk)) for (const r of (B.rows || new Map()).values()) {
+  for (const [bk, B] of NV_BOARDS) if (nvPkSport(bk) && !nvBbHas(nvPkSport(bk))) for (const r of (B.rows || new Map()).values()) {
     if (!r || !Array.isArray(r.legs) || !(Number(r.ev) >= NV_PK_LINE_EV)) continue;
     const G = nvPkGameOf(bk, r), keys = G ? r.legs.map(L => nvPkLineKey(G, L)).filter(Boolean) : [];
     if (!keys.length) continue;

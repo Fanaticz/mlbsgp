@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+// BestBook's sportsbook prices in Pikkit's place (bestBook.js, bestBookWorker.js, server.js NV_BB; Max, 12-24: "Let's add
+// FVs into app though instead of using Pikkit"). Made-up prices, a stand-in BestBook and Pikkit on this machine, a real
+// server.js. No network, no real key. Under half a minute.
+//   1. A game made small (shrink): two-way prices alone, the exchanges and the repeated books out, a "+" spread turned
+//      round, a moneyline by the team its outcome names, no other period's line.
+//   2. Schools: "Ohio State" is not "Ohio", "Miami (OH)" is not "Miami"; one man under two names in the feed is joined, and
+//      a book that prices the two names differently is on neither.
+//   3. The server with BESTBOOK_KEY: the note under a prop, a game line, the away moneyline and a college line is
+//      BestBook's and says so; the old Pikkit read of the same player is not used; soccer's is still Pikkit's; Pikkit is
+//      asked for no NBA player. No p, fair, EV or stake moves. The college line goes to book_lines.json.
+//   4. A stale feed, a refused key and a book gone quiet: nothing shown from them. The key is in no log line.
+// Expected final line: "BESTBOOK CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
+const ROOT = path.join(__dirname, '..'), BB = require('../bestBook.js'), LK = require('../lineKey.js');
+const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py'), KEY = 'made-up-bestbook-key-1234567890', SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const until = async (f, s) => { for (let i = 0; i < s * 5; i++) { if (await f()) return true; await sleep(200); } return false; };
+
+const now = Date.now(), starts = Math.floor(now / 1000) * 1000 + 3 * 3600e3, iso = t => new Date(t).toISOString();
+const two = (book, y, n, since) => [{ book, side: 'yes', prob: y, since: since || now - 60e3 }, { book, side: 'no', prob: n, since: since || now - 60e3 }];
+const oc = (y, n) => [{ side: 'yes', name: y }, { side: 'no', name: n }];
+const prop = (name, type, line, prices, period) => ({ type, period: period || 'full', line, player: { id: 'x', name }, outcomes: oc('Over', 'Under'), prices });
+const EVENTS = [
+  // (a neutral site: the id has the teams the other way round)
+  { id: 'nba:2026-12-24-DAL-SAS', league: 'nba', start: iso(starts), away: { id: 'SAS', name: 'San Antonio Spurs' }, home: { id: 'DAL', name: 'Dallas Mavericks' } },
+  { id: 'cbb:2026-12-24-USU-BYU', league: 'cbb', start: iso(starts), away: { id: 'USU', name: 'Utah State' }, home: { id: 'BYU', name: 'BYU' } },
+  { id: 'cbb:2026-12-24-UTAH-BYU', league: 'cbb', start: iso(starts), away: { id: 'UTAH', name: 'Utah' }, home: { id: 'BYU', name: 'BYU' } },
+  { id: 'nba:2026-12-29-OKC-MIN', league: 'nba', start: iso(starts + 5 * 86400e3), away: { id: 'OKC', name: 'Oklahoma City Thunder' }, home: { id: 'MIN', name: 'Minnesota Timberwolves' } }];
+const old = now - 5 * 3600e3;
+const LINES = {
+  [EVENTS[0].id]: [
+    prop('Victor Wembanyama', 'player_points', 24.5, two('fd', 0.56, 0.49).concat(two('dk', 0.55, 0.5), two('kalshi', 0.6, 0.42), two('bally', 0.5, 0.55), two('bov', 0.52, 0.52, old), [{ book: 'mgm', side: 'yes', prob: 0.5, since: now }])),
+    prop('Victor Wembanyama', 'player_points', 12.5, two('fd', 0.5, 0.55), '1h'),
+    { type: 'moneyline', period: 'full', outcomes: oc('SAS', 'DAL'), prices: two('fd', 0.76, 0.27) },
+    { type: 'spread', period: 'full', team: 'DAL', line: 8.5, outcomes: oc('DAL +8.5', 'SAS -8.5'), prices: two('fd', 0.6, 0.45) },
+    { type: 'total', period: '1q', line: 55.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.5, 0.55) },
+    { type: 'total', period: 'full', line: 224.5, outcomes: oc('Over', 'Under'), prices: two('pin', 0.5, 0.525) }],
+  [EVENTS[1].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('USU', 'BYU'), prices: two('pin', 0.3, 0.74) },
+    { type: 'team_total', period: 'full', team: 'USU', line: 79.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.55, 0.5) }],
+  [EVENTS[2].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('UTAH', 'BYU'), prices: two('pin', 0.6, 0.45) }] };
+
+// ---- 1. a game made small
+const s = BB.shrink({ lines: LINES[EVENTS[0].id] }), W = s.players['Victor Wembanyama'], G = k => s.games.find(g => g[0] === k);
+ok(Object.keys(W.pts).join() === '24.5' && Object.keys(W.pts[24.5]).sort().join() === 'bov,dk,fd', `a prop: the books with both sides, no exchange, no Bally (${Object.keys(W.pts[24.5])}), no first-half line`);
+ok(G('cover')[1] === 'SAS' && G('cover')[2] === 8.5 && G('cover')[3].fd.join() === '0.45,0.6', `"DAL +8.5" is kept as SAS by over 8.5, turned round (${G('cover')[3].fd})`);
+ok(G('win')[1] === 'SAS' && G('win')[3].fd[0] === 0.76, 'a moneyline is its named team\'s');
+ok(s.games.filter(g => /^(h1)?over/.test(g[0])).length === 1 && G('over')[2] === 224.5, 'a first quarter\'s total is left out');
+
+// ---- 2. schools
+const same = (a, b) => BB.sameSchool(a, [LK.cnorm(b)], LK.cnorm) > 0;
+ok(same('Ohio State', 'Ohio State') && same('Miami', 'Miami Hurricanes') && same("St. John's", 'St Johns'.replace('Johns', "John's")), 'a school by its name, with or without its nickname');
+ok(!same('Ohio State', 'Ohio') && !same('Miami (OH)', 'Miami') && !same('Utah', 'Utah State') && !same('Texas A&M', 'Texas') && !same('North Carolina', 'North Carolina Central') && !same('Virginia Tech', 'Virginia'), 'not a longer school\'s name for a shorter one');
+
+const J = BB.byName({ 'KC Concepcion Jr.': { rec: { 4.5: { fd: [0.5, 0.55], dk: [0.4, 0.65] } } }, 'Kevin Concepcion': { rec: { 4.5: { br: [0.51, 0.54], dk: [0.6, 0.45] }, 5.5: { br: [0.4, 0.65] } } } }, x => (/Concepcion/.test(x) ? 'kc' : x));
+ok(J.size === 1 && Object.keys(J.get('kc').rec[4.5]).sort().join() === 'br,fd' && J.get('kc').rec[5.5].br, `one man under two names: joined, the book that prices him two ways left out (${Object.keys(J.get('kc').rec[4.5])})`);
+
+// ---- the stand-ins
+const bb = { mode: '', asks: 0, auth: new Set(), paths: [] };
+const bbSrv = http.createServer((q, r) => {
+  bb.asks++; bb.auth.add(q.headers.authorization); const u = new URL(q.url, 'http://x'), send = (c, j) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(j)); };
+  if (bb.mode === '401') return send(401, { error: 'no' });
+  if (u.pathname === '/events') return send(200, { events: EVENTS, live: bb.mode !== 'stale' });
+  bb.paths.push(decodeURIComponent(u.pathname));
+  send(200, { lines: LINES[decodeURIComponent(u.pathname.split('/')[2])] || [], live: true });
+});
+const pkAsks = [];
+const pk = http.createServer((q, r) => { pkAsks.push(q.url); r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(q.url === '/login/validate' ? '{"region_code":"KS"}' : '[]'); });
+const U = n => `0000000${n % 10}-aaaa-4bbb-8ccc-${String(n).padStart(12, '0')}`;
+const leg = (n, stat, line, side, p, text, more) => Object.assign({ id: U(n), stat, line, side, p, fair: 100, width: 0.02, text }, more || {});
+const row = (player, team, legs, more) => Object.assign({ key: legs.map(l => l.id).join(','), type: 'row', player, team, label: legs.map(l => l.text).join(' · '), r: 0.3, j: 0.3, fair: 233, fair_x: 3.33, slip_x: 3.6, ev: 0.08, qk: 0.42, wager: 105, at: now / 1000 - 300, starts, legs }, more || {});
+const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: rows.length, done: rows.length, rows });
+const BOARDS = {
+  'nba:0': board([row('Victor Wembanyama', 'SAS', [leg(1, 'pts', 24.5, 'over', 0.53, 'o24.5 PTS'), leg(2, 'reb', 10.5, 'over', 0.5, 'o10.5 REB')])]),
+  'nbateam:0': board([row('SAS @ DAL', 'SAS @ DAL', [leg(3, 'ml', 0, 'over', 0.74, 'SAS wins', { lk: 'win|SAS|0' }), leg(4, 'cover', 8.5, 'over', 0.57, 'DAL +8.5', { lk: 'cover|SAS|8.5~n' })], { kind: 'game' })]),
+  'cbb:0': board([row('Utah State @ BYU', 'NCAAB', [leg(5, 'tt', 79.5, 'over', 0.52, 'Utah State team total Over 79.5', { team: 'Utah State', half: false }), leg(6, 'ml', 0, 'over', 0.29, 'Utah State ML', { team: 'Utah State', half: false })])]),
+  'soccer:0': board([row('Arsenal @ Lens', 'Arsenal @ Lens', [leg(7, 'win', 0, 'over', 0.6, 'Arsenal win', { sharp: true, src: 'pinnacle' }), leg(8, 'tot', 2.5, 'over', 0.49, 'Over 2.5', { sharp: false })], { kind: 'goals' })]) };
+const PK = { 'victorwembanyama': { at: now - 60e3, lg: 'nba', names: { fd: 'FD' }, lines: { pts: { 24.5: { fd: [0.45, 0.6] } }, reb: { 10.5: { fd: [0.5, 0.55] } } } } };
+let PORT = 21000 + Math.floor(Math.random() * 11000);
+async function boot(extra) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestbook-'));
+  for (const [f, v] of Object.entries({ 'novig_scan_boards.json': BOARDS, 'pikkit_lines.json': PK, 'pikkit_session.json': { sid: 'sid-1', at: now, backfilled: now, lgv: 5, books: {}, leagues: {} } })) fs.writeFileSync(path.join(dir, f), JSON.stringify(v));
+  fs.chmodSync(STUB, 0o755);
+  const env = Object.assign({}, process.env, { PORT: String(++PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER,
+    KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', LEG_REFRESH: '0',
+    PIKKIT_API: 'http://127.0.0.1:' + pk.address().port, PIKKIT_GAP_MS: '50', PIKKIT_BG_GAP_MS: '50', PIKKIT_SYNC_MIN: '600', PIKKIT_AHEAD_MIN: '0.05',
+    BESTBOOK_KEY: KEY, BESTBOOK_URL: 'http://127.0.0.1:' + bbSrv.address().port, BESTBOOK_POLL_S: '1' }, extra || {});
+  for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'BOOK_PRICES', 'BOOK_FV']) delete env[k];
+  const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.out = ''; p.dir = dir; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+  p.rows = async lg => { const r = await fetch(`http://127.0.0.1:${env.PORT}/api/nba/novig-scan?league=${lg}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } }); return ((await r.json()).rows || []); };
+  p.end = () => { p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); };
+  if (!await until(async () => { try { await fetch(`http://127.0.0.1:${env.PORT}/`); return true; } catch (_) { return false; } }, 25)) throw new Error('server did not start:\n' + p.out.slice(-2000));
+  return p;
+}
+(async () => {
+  await new Promise(r => bbSrv.listen(0, '127.0.0.1', r)); await new Promise(r => pk.listen(0, '127.0.0.1', r));
+  const servers = [];
+  try {
+    // ---- 3
+    const A = await boot(); servers.push(A);
+    const sharp = async (lg, i) => { const r = (await A.rows(lg))[0]; return r && r.legs[i].sharp; };
+    ok(await until(async () => await sharp('nba', 0), 20), 'a note comes under a prop');
+    const n = await sharp('nba', 0) || { fv: {} };
+    ok(n.src === 'BestBook' && Object.keys(n.fv).sort().join() === 'dk,fd' && Math.abs(n.fv.fd[0] - 0.5333) < 1e-4, `it is BestBook's, FD and DK, vig out; a book with nothing changed in 5 hours left out (${JSON.stringify(n.fv)})`);
+    ok(!await sharp('nba', 1), 'the Pikkit read of the same player (his rebounds) is not used');
+    const m = await sharp('nbateam', 0), c = await sharp('nbateam', 1);
+    ok(m && m.fv.fd[0] > 0.7 && m.fv.fd[1] < 0.3, `the away team's moneyline, though the event's id is turned round (${m && m.fv.fd})`);
+    ok(c && c.fv.fd[0] > 0.5 && c.fv.fd[1] < 0.5, `"DAL +8.5" by the No of "SAS -8.5" (${c && c.fv.fd})`);
+    const u = await sharp('cbb', 1), t = await sharp('cbb', 0);
+    ok(u && u.fv.pin[0] < 0.35 && t && t.fv.fd[0] > 0.5, `Utah State at BYU, not Utah at BYU (${u && u.fv.pin})`);
+    const r0 = (await A.rows('nba'))[0], w0 = BOARDS['nba:0'].rows[0];
+    ok(['j', 'fair', 'fair_x', 'slip_x', 'ev', 'qk', 'wager', 'r'].every(f => r0[f] === w0[f]) && r0.legs.every((L, i) => L.p === w0.legs[i].p && L.fair === w0.legs[i].fair), 'no p, fair, EV or stake moved');
+    ok(!bb.paths.some(p => p.includes('12-29')), 'a game no board has a slip on is not asked');
+    ok([...bb.auth].join() === 'Bearer ' + KEY, 'the key goes in the header, and nowhere else');
+    let bl = null; await until(() => { try { bl = JSON.parse(fs.readFileSync(path.join(A.dir, 'book_lines.json'), 'utf8')); } catch (_) { /* once a minute */ } return bl && JSON.stringify(bl).includes(U(6)); }, 90);
+    ok(bl && JSON.stringify(bl).includes(U(6)), 'the college line is written for the scanners (book_lines.json)');
+    ok(!pkAsks.some(q => /search|player|betslip/.test(q) && /embanyama|Utah|Spurs|SAS/i.test(q)), `Pikkit is asked for no NBA or college price (${pkAsks.length} asks)`);
+    ok((A.out.match(/\[bestbook\] on:/g) || []).length === 1, 'one line in the log, not one a round');
+    // ---- 4
+    bb.mode = 'stale'; const B = await boot({ BESTBOOK_SHOW_MIN: '30' }); servers.push(B);
+    ok(await until(() => /\[bestbook\] the feed says it is stale/.test(B.out), 15) && !(await B.rows('nba'))[0].legs[0].sharp, 'a feed that says it is stale: said, and nothing shown');
+    bb.mode = '401'; const C = await boot(); servers.push(C);
+    ok(await until(() => /\[bestbook\] not read: it answered 401/.test(C.out), 15) && !(await C.rows('nba'))[0].legs[0].sharp, 'a refused key: said, and nothing shown');
+    B.end(); A.end(); const k = bb.asks; await sleep(3000);
+    ok(bb.asks === k, 'and it is not asked again straight away');
+    const D = await boot({ BESTBOOK_KEY: '' }); servers.push(D);
+    const d = (await D.rows('nba'))[0].legs;
+    ok(d[0].sharp && d[0].sharp.fv.fd[0] < 0.48 && !d[0].sharp.src && d[1].sharp && !/\[bestbook\]/.test(D.out), 'no BESTBOOK_KEY: Pikkit\'s reads, as before');
+    ok(servers.every(p => !p.out.includes(KEY)), 'the key is in no log line');
+  } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); }
+  finally { for (const p of servers) p.end(); bbSrv.close(); pk.close(); }
+  console.log(fails ? fails + ' FAILED' : 'BESTBOOK CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();

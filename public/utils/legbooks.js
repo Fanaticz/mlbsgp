@@ -2,7 +2,7 @@
 // from books to the compare tab"; 12-9: "i liked showing the FVs from the other books. i just dont know if i want them
 // used"). For reference only: they are NOT in the leg's fair value, which is the exchanges' alone (the logos after
 // "fair": utils/slipview.js fvBooks). Until 12-9 they were blended into it; that is gone, and this line says so.
-// The server writes the note on the row it sends a page (server.js nvLegNotes, from Pikkit's read-ahead):
+// The server writes the note on the row it sends a page (server.js nvLegNotes, from BestBook, s.src, or Pikkit's read-ahead):
 //   L.sharp = { bk, bu: the books' average fair Over / Under, fv: { fd: [Over, Under] fair, ... },
 //               books: { fd: [Over, Under] American as posted }, nm: { fd: "FD" }, at: when read (ms) }
 //   or, where no book posts the leg's own number, { near: { fd: { line, fv: [Over, Under] } }, nm, at }: each book's
@@ -29,7 +29,7 @@
     var order = function (x) { return Object.keys(x || {}).sort(function (a, b) { return rank(a) - rank(b); }); };
     var mark = function (b) { return (window.bookLogo && window.bookLogo(b, "lgbki")) || esc(nm(b)); };
     var mins = s.at > 0 ? Math.max(0, Math.round((Date.now() - s.at) / 60000)) : null;
-    var age = mins == null ? "" : " Read from Pikkit " + (mins < 1 ? "under a minute" : mins + " min") + " ago.";
+    var age = mins == null ? "" : " Read from " + (s.src === "BestBook" ? "BestBook " : "Pikkit ") + (mins < 1 ? "under a minute" : mins + " min") + " ago.";
     // a read an hour old or more says so on the line itself (server.js keeps one shown up to PIKKIT_LINES_SHOW_H, 6 hours)
     var old = mins != null && mins >= 60 ? ' <span class="lgold">' + (mins < 120 ? "1h" : Math.floor(mins / 60) + "h") + " old</span>" : "";
     var NOT = "For reference only: these are not part of the leg's fair value, which is the exchanges' alone.";

@@ -96,7 +96,7 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
   main line moved along a normal curve (`novig.curve_mark`, `book_util.curve_book`; Max, 12-15: "Curve from the main line").
 - `BOOK_FV=0` takes the sportsbooks' price out of a college game line's fair value (on unless 0; `BOOK_PRICES=0` does too).
   The server writes `book_lines.json` once a minute: a college line a slip is on, by its Novig outcome, Pinnacle's and FanDuel's
-  no-vig price where either has it, else three books' average. `BOOK_FV_MAX_AGE_MIN` (90): how old the Pikkit read may be,
+  no-vig price where either has it, else three books' average. `BOOK_FV_MAX_AGE_MIN` (90): how old the books' read may be,
   `BOOK_FV_NEAR_MIN` (30) inside 3 hours of the start. Not counted beside a deep exchange book, or 0.15 from the exchanges' fair.
 - `FV_TREND=0` turns off the fair value's trend on a slip's page (on unless 0). `FV_TREND_STEP_S` (300): how often every leg's fair is kept;
   `FV_TREND_LEG_PTS` (1.5): the points of chance a leg must move in 30 minutes to say so; `FV_TREND_SLIP_PCT` (2): how far, in percent, a slip's chance must be off an hour ago's.
@@ -118,6 +118,12 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 ## Pikkit and the other books' prices
 
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
+- `BESTBOOK_KEY` (12-24): the sportsbooks' prices come from BestBook's API in Pikkit's place, for the NBA, NFL, NHL, college basketball
+  and football (`bestBook.js`, `bestBookWorker.js`, `server.js NV_BB`): the line under a leg, the play rating, the book study and a
+  college game line's fair. Pikkit is then asked for soccer's goals alone, and still brings the bets. Unset: Pikkit's reads, as before.
+  `BESTBOOK_POLL_S` (60): how often the games are read (one more than 8 hours off, every 5 minutes); `BESTBOOK_SHOW_MIN` (30): how old a
+  read is still shown; `BESTBOOK_QUIET_MIN` (120): a book that has changed no price on any game read of a league for this long is left out;
+  `BESTBOOK_URL`: another address (the check's stand-in).
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
   pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under two thirds of the budget (40 of
   `PIKKIT_MAX_5MIN`'s 60; `PIKKIT_AHEAD_SHARE`, 0.67; a third until 12-17) has gone in 5 minutes, never while a bets' sync runs.

@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-24 session (BestBook's sportsbook prices in Pikkit's place)
+
+(Max, 12-24: "Let's add FVs into app though instead of using Pikkit", then "Sorry - I meant change our pluming. Not FVs")
+
+- **The sportsbooks' prices come from BestBook's API** once `BESTBOOK_KEY` is set in Railway (`bestBook.js`, `bestBookWorker.js`, new; `server.js NV_BB`, `nvBbWant`, `nvBbHas`). NBA, NFL, NHL, college basketball and football. They go where Pikkit's went: "other books (not in fair)" under a leg, the play rating, the book study, and the sportsbooks' price in a college game line's fair. The hover says which of the two it was read from (`nvNoteFrom`, `utils/legbooks.js`).
+- Every game a board has a slip on is read once a minute (one more than 8 hours off, every 5 minutes), every line at once. Pikkit gave a few players a slip, on a budget.
+- **Pikkit** still brings the bets, and soccer's goals prices: BestBook has no soccer. With no `BESTBOOK_KEY` everything is as it was.
+- **One fair value can move:** a college game line's, where no exchange book is deep. The rule is the same (Pinnacle's and FanDuel's price first, else three books); the numbers are BestBook's. Its Pinnacle is the signed-out page's, which its maker says runs behind.
+- Left out: the exchanges, DK Predictions and FD Predicts; Bally, betPARX and Unibet, which show BetRivers' own prices again (four of one in an equal average); Bet105, whose lines are Pinnacle's; the pick'em and sweepstakes apps.
+- A sportsbook's price has no "last heard from", only when it last changed. A book that has changed nothing on any game read of a league for two hours is left out and named in the log. On the first live read that was Circa on the NBA.
+- A moneyline's side is read off the team its outcome names: at a neutral site the event's id can have the teams the other way round from its away and home (8 of 84 games on 12-24).
+- A game is 1 to 9 MB of JSON, so it is asked and made small on a worker thread.
+- The feed can hold one man under two names, some books under each (KC and Kevin Concepcion, J Michael and JMichael Sturdivant): joined (`bestBook.byName`).
+- **Our matching against theirs:** BestBook lists the exchanges too, matched its own way. On 321 live NBA and NFL prop legs, 882 exchange books were on the line in both; none was in one alone.
+- `docs/naming_plan.md` (new; Max, 12-24: "Let's match our naming to theirs. Not a shortcut/patchwork"): the plan for one naming through the whole app. Not built.
+- **The exchanges' feeds were not changed.** Set beside BestBook's docs, Novig's, Kalshi's and Polymarket's already work its way: a socket, the whole book first and changes after, a missed message asked again whole, a stale feed marked and not used. The sportsbooks are polled, not on BestBook's socket: they are shown and rated, and a minute is soon enough.
+
+**Checked.** `bestbook_check.js` (new). The 37 checks `checks.py` picks for these files: pass. Against the real feed and the live app's own legs (12-24, 16:20 UTC): 20 games in 2.3 seconds, the server's thread never held over 5 ms; all but 3 NFL players found (Chris Brooks, Ollie Gordon II, Chig Okonkwo); 488 prop legs compared, 1.1 points of chance from our fair on average, none over 15.
+
+**Not checked.** On Railway, with its key: none is set there yet. NHL and college basketball lines on the real feed (no such game was up to read); a college game matched on it. The matching count is props only, no game lines. A full college Saturday.
+
 ## 2026-12-24 session (checks before a deploy, a verify skill, a shorter CLAUDE.md)
 
 (Max, 12-23, on a five-part plan for research quality, speed and reliability: "3) do it. 4) do it 5) do it". The first, mixing our
