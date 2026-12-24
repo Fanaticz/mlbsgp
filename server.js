@@ -5898,7 +5898,8 @@ function nvExportOnto(note, e) {
   if (!note.xid) { note.noted = { stake: note.stake, x: note.x, book: note.book }; note.xid = e.xid; changed = 'xid'; }
   // (a Novig parlay: the note's own, the slip's
   // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
-  let x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
+  // (several bets Pikkit has as one, nvPkGrew: its price is their average, not the one the note was made at)
+  let x = e.rawX && note.x > 1 && note.book === e.book && !note.merged ? note.x : e.x;
   // A dummy leg (betExport.js readPikkit; Max, 12-9, Over 130.5 + Robert Morris O 60.5 with GTWN to win beside
   // them, 3.66x: "Do bets with dummy legs map to main SGP?"): Pikkit's price is the whole parlay's, the dummy in it,
   // and the note's fair value is the same-game parlay's alone. The note keeps the price its board showed for that
@@ -6208,7 +6209,9 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     let had = byXid.get(e.xid);
     // A note joined to this bet by a rule since found too loose (nvSameBet; Max, 12-15: his Clingan flag held his North
     // Texas bet): let go of it, put back as it was noted, and the bet read again as new (the note finds its own below).
-    if (had && had.via === 'note' && had.noted && !nvSameBet(Object.assign({}, had, had.noted), nvWithStart(e, had))) {
+    // (bets on one slip Pikkit now has as one: at their average price, so the note's own price is no test of it)
+    if (had) nvPkGrew(had, e);
+    if (had && had.via === 'note' && had.noted && !nvSameBet(Object.assign({}, had, had.noted), nvWithStart(had.merged ? Object.assign({}, e, { x: had.noted.x, rawX: undefined }) : e, had))) {
       nvNoteUnjoin(had); byXid.delete(e.xid); notes.add(had); had = null; out.unjoined = (out.unjoined || 0) + 1;
     }
     if (had) {
@@ -6233,7 +6236,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     const note = nearest(e);
     if (note) {
       notes.delete(note); byXid.set(e.xid, note);
-      if (note.via === 'note' || nvPolyBtn(note)) { const was = [note.stake, note.x]; nvExportOnto(note, e); out.notes++; if (was[0] !== note.stake || was[1] !== note.x) out.changed++; }
+      if (note.via === 'note' || nvPolyBtn(note)) { const was = [note.stake, note.x]; nvPkGrew(note, e); nvExportOnto(note, e); out.notes++; if (was[0] !== note.stake || was[1] !== note.x) out.changed++; }
       else { note.xid = e.xid; out.kalshiHad++; if (e.got && nvGotFits(note, e)) { note.got = e.got; note.gotSrc = 'pikkit'; } }
       continue;
     }
@@ -6243,6 +6246,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     const id = 'px:' + e.xid;
     const b = nvLb().ledger[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
       key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, src: e.src || undefined, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, closeX: e.closeX || undefined, rawX: e.rawX || undefined };
+    if (pre) { b.pkAdd = e.stake; b.pkAddAt = Date.now(); }   // (nvPkGrew: it may be bets kept before, under an ID of its own)
     if (e.dummy) nvDummyOn(b, e.dummy, e.x);
     if (e.got) { b.got = e.got; b.gotSrc = 'pikkit'; }
     if (e.res) { b.res = e.res; b.pnl = e.pnl; b.settled = e.settled || Date.now(); b.graded = 'export'; }
@@ -7727,8 +7731,10 @@ async function nvPikkitSync() {
   out.matched = nvPikkitNotes();
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
+  { const at = r => parseInt(String((r && r._id) || '').slice(0, 8), 16) * 1000, span = (l, whole) => { const t = l.map(at).filter(Number.isFinite); return t.length ? [[whole ? 0 : Math.min(...t), Math.max(...t)]] : []; };
+    out.merged = nvPkMerged(new Set(byId.keys()), [...span(recent, recent.next === null && !recent.cut).map(([u]) => [u, now + 60000]), ...span(back)], now); }
   out.unbet = nvPikkitUnbet(read.bets, rows, recent, cut, now);
-  if (out.folded || out.dropped || out.unbet) nvLedgerSave();
+  nvLedgerSave();   // (pkGone and pkAdd with it)
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
   out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full; out.cut = cut; out.history = pk.backfilled ? null : pk.backOff || 0;
   delete out.kalshi; delete out.kalshiIn;
@@ -7736,6 +7742,67 @@ async function nvPikkitSync() {
   nvPikkitSave();
   if (!cut) NV_PK_ALS.run('bg', () => nvPikkitRejoin(sid, recent.length)).catch(e => console.log('[pikkit] old "I bet" notes not read again' + nvPkWho() + ': ' + e.message));
   return out;
+}
+// ---- Bets on one slip Pikkit has as one (Max, 12-24: "Pikkit changed the way they display bets. For PMs, it combines all
+// the bets into one", and of a $568 WYO @ TULN parlay at +316: "This was 4-5 bets. Not just 1") ----
+// Pikkit keeps one of the bets, at all their dollars and their average price, and the others' IDs are gone from its list.
+// The sync gave the one kept its new dollars and left the others in the ledger with no result: counted twice.
+// nvPkGrew: a kept bet whose dollars went up at Pikkit. pkAdd is what was added (all of it, for a bet noted at $0), pkAddAt
+// when it was seen, merged that its price is an average.
+function nvPkGrew(b, e) {
+  if (!(e.stake > 0) || !NV_PK_SYNC.has(e.book)) return;
+  const first = !b.xid, up = Math.round((e.stake - (Number(b.stake) || 0)) * 100) / 100;
+  if (!(up > Math.max(0.5, 0.02 * e.stake))) return;
+  b.pkAdd = Math.round(((b.pkAdd || 0) + up) * 100) / 100; b.pkAddAt = Date.now();
+  // (a note's first dollars from Pikkit: only well past what was typed is it more than a rounded stake)
+  if (b.stake > 0 && (!first || e.stake >= 1.25 * b.stake)) b.merged = true;
+}
+// Whether a kept bet is on the very slip of another: the same book, dummy leg, game and legs. Never by game and price
+// alone, as nvSameBet may: legs that can't be read are not the same.
+function nvPkSlipSame(a, b) {
+  if (a.book !== b.book || (a.dummy || '') !== (b.dummy || '') || (NV_SAME_LG.has(a.lg) && NV_SAME_LG.has(b.lg) && a.lg !== b.lg)) return false;
+  if (a.starts > 0 && b.starts > 0 ? Math.abs(a.starts - b.starts) > NV_EXPORT_SAME_MS : Math.abs(a.at - b.at) > 36 * 3600000) return false;
+  const words = o => String(o.player || '').toLowerCase() + '|' + (o.legs || []).map(L => String((L && L.text) || '').toLowerCase()).sort().join('|') + '|' + (o.legs || []).map(L => ((L && L.codes) || []).join('-')).sort().join('|');
+  if ((a.legs || []).length && a.via === b.via && (a.legs || []).every(L => L && L.text) && words(a) === words(b)) return true;
+  if (a.key && b.key && a.key === b.key && a.board === b.board && a.via === 'note' && b.via === 'note') return true;
+  if (nvIsSoccer(a) && nvIsSoccer(b)) return nvSoccerSame(a, b) === true;
+  const gs = nvGameSame(a, b);
+  if (gs !== null) return gs === true;
+  const sa = nvBetSig(a) || nvPairSig(a), sb = nvBetSig(b) || nvPairSig(b);
+  return !!sa && sa === sb;
+}
+// The others let go, each into the bet Pikkit kept. ids: every ID this sync read; spans: the times it read whole, so an ID
+// of one of them that is not in ids is gone from Pikkit. Gone alone is not enough: the slip's kept bet must have taken in
+// the dollars (pkAdd) since the other was read, or, for one combined before this was here, be the larger with the other gone
+// at two syncs. (Two bets of the same dollars are never one of them, and a bet skipped by one reading is there at the next.) An "I bet"
+// note Pikkit gave no bet of its own goes the same way, if made before the dollars were seen. What can't be placed stays,
+// and the log says so.
+function nvPkMerged(ids, spans, now) {
+  const lb = nvLb(), pk = lb.pikkit, all = Object.values(lb.ledger).filter(b => b && NV_PK_SYNC.has(b.book) && (b.via === 'export' || b.via === 'note'));
+  const raw = b => String(b.xid || '').split('-').pop(), idAt = b => (/^[0-9a-f]{24}$/.test(raw(b)) ? parseInt(raw(b).slice(0, 8), 16) * 1000 : 0);
+  const here = all.filter(b => b.xid && ids.has(raw(b))), out = [], lost = [];
+  for (const b of here) delete b.pkGone;
+  const gone = all.filter(b => b.xid && !ids.has(raw(b)) && idAt(b) && spans.some(([u, v]) => idAt(b) > u && idAt(b) < v));
+  const loose = all.filter(b => b.via === 'note' && !b.xid && b.graded !== 'hand');
+  for (const b of [...gone, ...loose].sort((p, q) => q.stake - p.stake)) {
+    const seen = b.pkGone || 0;
+    if (b.xid && !seen) b.pkGone = now;
+    const k = here.filter(o => nvPkSlipSame(b, o)).sort((p, q) => (q.pkAdd || 0) - (p.pkAdd || 0) || q.stake - p.stake)[0];
+    const fits = k && (b.xid ? k.stake > b.stake * 1.02 && ((b.stake <= (k.pkAdd || 0) * 1.02 && k.pkAddAt > (b.pkAddAt || 0)) || (seen && seen < now))
+      : k.merged && b.at < k.pkAddAt && b.stake <= (k.pkAdd || 0) * 1.02);
+    if (!fits) { if (b.xid) lost.push(b); continue; }
+    k.pkAdd = Math.max(0, Math.round(((k.pkAdd || 0) - b.stake) * 100) / 100);
+    k.merged = true;
+    if (b.stake > 0) k.parts = (k.parts || 1) + (b.parts || 1);
+    for (const f of ['row', 'board', 'key', 'team', 'p0', 'p0at', 'p0src', 'fair', 'built', 'r', 'rough', 'legkey', 'starts']) if ((k[f] === undefined || k[f] === null || k[f] === '') && b[f] !== undefined && b[f] !== null && b[f] !== '') k[f] = b[f];
+    if (b.via === 'note') (pk.unbet || (pk.unbet = {}))[b.id] = now;   // (the device sending it again does not bring it back)
+    delete lb.ledger[b.id];
+    out.push(b.id);
+    console.log('[pikkit] one of several bets Pikkit now has as one' + nvPkWho() + ': ' + b.book + ' ' + [b.player, b.label].filter(Boolean).join(' · ').slice(0, 120) + ' · $' + b.stake + ' in the $' + k.stake + ' at ' + (k.xAll || k.x) + 'x');
+  }
+  if (lost.length) console.log('[pikkit] bets kept that Pikkit no longer lists' + nvPkWho() + ', left as they are: ' + lost.slice(0, 15).map(b => b.book + ' ' + [b.player, b.label].filter(Boolean).join(' · ').slice(0, 80) + ' $' + b.stake + ' ' + (b.res || 'open')).join(' | ') + (lost.length > 15 ? ' and ' + (lost.length - 15) + ' more' : ''));
+  if (out.length) { nvDbDrop(out); lb.review.at = 0; }
+  return out.length;
 }
 function nvPikkitNotes() {
   const gone = [];

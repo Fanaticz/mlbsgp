@@ -21,6 +21,7 @@
 //      joined by game and price to a bet that is not its own lets go of it; the bet is kept under its own legs
 //   12. that reading cut short (an error of Pikkit's, then a restart): it goes on by itself from where it was (12-22)
 //   13. receiving yards worded "Rec. Yards" (12-22), and the bets kept without them
+//   15. bets on one slip Pikkit now has as one (12-24): one bet at all the dollars, the others let go, none counted twice
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -419,6 +420,65 @@ const port0 = 20000 + Math.floor(Math.random() * 12000);
     let b14 = null;
     for (let i = 0; i < 40 && !(b14 && b14.res); i++) { await sleep(300); b14 = await pxBet(p); }
     ok(b14 && b14.res === 'won' && b14.p0 === 0.35 && String(b14.legs.map(L => L.p)) === '0.51,0.47', '14. settled by a sync, its legs keep their fair values when bet: ' + JSON.stringify(b14 && [b14.res, b14.legs.map(L => L.p)]));
+    // 15. bets on one slip Pikkit has as one (Max, 12-24, WYO @ TULN, $568 at +316: "This was 4-5 bets. Not just 1"): four
+    //     Novig bets and a second note kept, then Pikkit has the first at all their dollars and the average price. A bet on
+    //     another slip of the game, still listed, and one gone with no bet to be in, stay.
+    const CFB15 = '5fc19b4e542917b3cedce7cf', now15 = Date.now(), t15 = i => now15 - 5 * H + i * 600000, game15 = new Date(now15 + 3 * H).toISOString();
+    const pk15 = name => ({ pick_name: name, pick_context: [{ type: 'string', value: 'WYO' }, { type: 'string', value: 'TULN' }, { type: 'time', value: game15 }], linking_context: { league: CFB15, event: 'ev15' } });
+    const three = ['Over 47.5 · Total', 'Over 23.5 · Team Total - WYO', 'Over 23.5 · Team Total - TULN'];
+    const bet15 = (n, i, amount, odds, legs, o) => Object.assign({ _id: hex24(t15(i), n), type: 'parlay', institution_id: 'inst-nv', odds, is_sgp: true, status: 'PLACED', amount, profit: null, picks: legs.map(pk15) }, o);
+    const one = [bet15('a', 0, 100, 4.3, three), bet15('b', 1, 100, 4.2, three), bet15('c', 2, 168, 4.1, three), bet15('d', 3, 200, 4.1, three)];
+    const other = bet15('e', 4, 50, 3.1, ['Over 47.5 · Total', 'Over 23.5 · Team Total - WYO']), lone = bet15('f', 5, 60, 3.4, ['Over 50.5 · Total', 'Over 24.5 · Team Total - WYO']);
+    const top15 = bet15('g', 6, 25, 2.9, ['Over 49.5 · Total', 'Over 26.5 · Team Total - WYO']);
+    const nv15 = async () => ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.book === 'novig');
+    const sync15 = async () => { const r = await fetch(`http://127.0.0.1:${p.port}/api/nba/pikkit-sync`, { method: 'POST', headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' }, body: '{"force":true}' }); return r.json(); };
+    const sess15 = { session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [CFB15]: 'NCAAF' } } };
+    const sum = l => l.reduce((s, b) => s + b.stake, 0), slip15 = l => l.filter(b => b.legs.length === 3);
+    FRONT = [top15, lone, other, ...one.slice().reverse()];
+    p = boot(port0 + 16, [], {}, Object.assign({ ledger: {} }, sess15));
+    await up(p); await sync15();
+    let l15 = await nv15();
+    ok(slip15(l15).length === 4 && sum(slip15(l15)) === 568, '15. four bets on one slip, four on Pikkit: four kept, $' + sum(slip15(l15)));
+    FRONT = [top15, other, bet15('a', 0, 568, 4.16, three)];
+    const m15 = await sync15(); l15 = await nv15();
+    ok(m15.merged === 3 && slip15(l15).length === 1 && slip15(l15)[0].stake === 568 && slip15(l15)[0].x === 4.16 && slip15(l15)[0].parts === 4, '... then one on Pikkit: one bet, $' + sum(slip15(l15)) + ' at the average price (' + JSON.stringify(slip15(l15).map(b => [b.stake, b.x, b.parts])) + ', ' + m15.merged + ')');
+    ok(l15.some(b => b.stake === 50) && l15.some(b => b.stake === 60) && /no longer lists.*\$60 open/.test(p.out), "... the game's other slip stays, and so does the one gone with no bet to be in, said in the log");
+    FRONT = [top15, other, bet15('a', 0, 568, 4.16, three, { status: 'SETTLED_WIN', profit: 1794.88 })];
+    await sync15(); l15 = await nv15();
+    ok(slip15(l15).length === 1 && slip15(l15)[0].res === 'won' && slip15(l15)[0].pnl === 1794.88 && l15.length === 4, '... won once, for all of it (' + JSON.stringify(slip15(l15).map(b => [b.res, b.pnl])) + ', ' + l15.length + ' bets)');
+    stop(p); p = null;
+    // 15b. combined before this was here (the kept one already at $568): the other goes at the second sync that has not got it;
+    //      two $100 bets, one of them gone and the other still $100, are both left
+    const kept15 = Object.fromEntries(BX.readPikkit([bet15('a', 0, 568, 4.16, three), one[1], bet15('h', 1, 100, 3.1, ['Over 47.5 · Total', 'Over 23.5 · Team Total - WYO']), bet15('i', 2, 100, 3.1, ['Over 47.5 · Total', 'Over 23.5 · Team Total - WYO'])],
+      { books: { 'inst-nv': 'Novig' }, leagues: { [CFB15]: 'NCAAF' } }).bets.map(b => ['px:' + b.xid, Object.assign({}, b, { id: 'px:' + b.xid, via: 'export', acct: 'owner', res: null })]));
+    FRONT = [top15, bet15('i', 2, 100, 3.1, ['Over 47.5 · Total', 'Over 23.5 · Team Total - WYO']), bet15('a', 0, 568, 4.16, three)];
+    p = boot(port0 + 17, [], {}, Object.assign({ ledger: kept15 }, sess15));
+    await up(p); await sync15();
+    const n1 = slip15(await nv15()).length; await sleep(20); await sync15(); l15 = await nv15();
+    ok(n1 === 2 && slip15(l15).length === 1 && slip15(l15)[0].stake === 568, '15b. combined before: gone at the second sync, not the first (' + n1 + ', then ' + slip15(l15).length + ')');
+    ok(l15.filter(b => b.stake === 100).length === 2, '... two like bets, one gone and the other no larger: both left');
+    stop(p); p = null;
+    // 15d. two like bets read together, then one skipped by a reading: kept, whatever their dollars
+    const like = [bet15('j', 1, 100, 3.1, three), bet15('k', 2, 100, 3.1, three), bet15('l', 3, 40, 3.1, three)];
+    FRONT = [top15, like[2], like[1], like[0]];
+    p = boot(port0 + 19, [], {}, Object.assign({ ledger: {} }, sess15));
+    await up(p); await sync15();
+    FRONT = [top15, like[1]]; await sync15();
+    l15 = slip15(await nv15());
+    ok(l15.length === 3 && sum(l15) === 240, '15d. like bets missing from one reading, no dollars added to the other: all kept (' + l15.length + ', $' + sum(l15) + ')');
+    stop(p); p = null;
+    // 15c. "I bet" notes: two on one slip, at $100 and $150; Pikkit's one bet of $250 is the first's, the second goes for good
+    const booker = ['Over 22.5 · Devin Booker Points', 'Over 2.5 · Devin Booker Threes'];
+    const bk = (amount, odds) => ({ _id: hex24(now15 - 2 * H, 'bk'), type: 'parlay', institution_id: 'inst-nv', odds, is_sgp: true, status: 'PLACED', amount, profit: null, picks: booker.map(pick7) });
+    const nt = (id, m, stake, x) => ({ id, book: 'novig', via: 'note', board: 'nba', lg: 'nba', at: now15 - 2 * H + m * 60000, stake, x, player: 'Devin Booker', label: id, starts: now7 + 3 * H, legs: [{ stat: 'pts', line: 22.5, side: 'over' }, { stat: 'tpm', line: 2.5, side: 'over' }] });
+    FRONT = [bk(100, 4.2)];
+    p = boot(port0 + 18, [], {}, Object.assign({ ledger: { 'n:one15': nt('n:one15', 0, 100, 4.2), 'n:two15': nt('n:two15', 30, 150, 3.9) } }, sess15));
+    await up(p); await sync15();
+    const had15c = (await nv15()).length;
+    FRONT = [bk(250, 4.02)];
+    await sync15(); l15 = await nv15();
+    ok(had15c === 2 && l15.length === 1 && l15[0].id === 'n:one15' && l15[0].stake === 250 && l15[0].x === 4.02, '15c. two notes, one bet on Pikkit: ' + had15c + ', then ' + JSON.stringify(l15.map(b => [b.id, b.stake, b.x])));
+    ok((session(p).unbet || {})['n:two15'] > 0, '... and the second does not come back from the phone');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

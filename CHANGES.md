@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-24 session (Pikkit has several bets on one slip as one)
+
+(Max, 12-24: "Pikkit changed the way they display bets. For PMs, it combines all the bets into one", and of a $568 WYO @ TULN parlay at +316 in
+its app: "This was 4-5 bets. Not just 1")
+
+- **What it did here.** Novig's and ProphetX's bets come from Pikkit. It now keeps one of the bets on a slip, at all their dollars and their average price,
+  and drops the others. The sync gave the one kept its new dollars, but the others stayed in the ledger with no result, so their dollars could count twice.
+  (The 12-24 13:27 sync had four kept bets change stake, one of them already settled. Kalshi's and Polymarket's bets are read from the accounts and are not touched.)
+- `server.js nvPkMerged`, after every sync: a kept bet Pikkit no longer lists is let go into the bet on the very same slip that took in its dollars.
+  One combined before today goes at the second sync that has not got it. A bet with no such bet to be in stays, and the log names it. A second "I bet"
+  note on the slip goes the same way (`nvPkSlipSame`: the legs must read the same, never the game and price alone).
+- `nvPkGrew` marks a bet whose dollars went up: a note then takes Pikkit's average price, not the price it was made at, and is not let go of for that price.
+- The slip shows as one bet from here on, as Pikkit has it: the dollars, price and result are the whole, the count of bets is lower. Its fair value when bet
+  is the kept bet's own, not an average over the times it was bet.
+- The refresh on My bets says how many were put together (`open_bets.html pkSaid`).
+
+**Checked.** `pikkit_sync_check.js` (new part 15: four bets then one, a win counted once, bets combined before today, like bets left alone, two notes) and the
+other checks `checks.py` picks: all pass.
+
+**Not checked.** A real sync: which of the bets Pikkit keeps was read from the sync logs, not from its raw answer. Whether it also combined bets older than the
+week a sync reads.
+
 ## 2026-12-24 session (a Usage swap's fair moves every minute)
 
 (Found on Max's 12-24 question "Why no other books", the entry below. It moves fair values; Max said yes to putting it live, 12-24.)
