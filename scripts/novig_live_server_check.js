@@ -35,7 +35,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
   const servers = [];
   try {
     // ---- with a key
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nvlive-srv-')), port = 21000 + Math.floor(Math.random() * 15000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nvlive-srv-')), port = 21000 + Math.floor(Math.random() * 11000);
     const s = boot(port, dir, { NOVIG_HOST: `http://127.0.0.1:${fport}`, NOVIG_READ_KEY_ID: KID, NOVIG_READ_KEY: Buffer.from(PEM).toString('base64'),
       NOVIG_STREAM_LEAGUES: 'NBA', NOVIG_STREAM_REFRESH_S: '5' });
     servers.push(s);
