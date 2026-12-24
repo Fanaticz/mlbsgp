@@ -19,7 +19,9 @@ No price, fair value, r, EV or stake changes.
 
 **Checked.** `live_fv_check.js` (part 1b, new), `soccer_bets_check.js`, `game_bets_check.js`, `scope_check.py`, `novig_conns_check.py` (also with six busy loops beside it, where it failed before): pass. The fourteen other bet and ledger checks passed on the moved code. The moved lines are the same text but for their indent. Every name, setting and quote in the old CLAUDE.md is in the new one or the four docs. `verify.py --morning` and `pages.js` ran against the live app, before `/api/nba/health` was on it.
 
-**Not checked.** The full run on GitHub was still going when this was written. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
+All 178 pass on GitHub's machines, in about five minutes (six failed on the first run there: two for want of a Python package, one for an older Python, three by chance, all fixed above).
+
+**Not checked.** How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
 
 ## 2026-12-23 session (Overs against Unders through the day)
 
