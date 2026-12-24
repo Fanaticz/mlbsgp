@@ -1570,9 +1570,12 @@ def novig_leg(c, i, L, m, a, memo):
     p = n["p"] if L.get("yes", True) else no_p(n)
     L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"], read_at=time.time())
     L.pop("from", None)
+    L.pop("own", None)
     L.pop("sharp", None)
     if n.get("from") is not None:
         L["from"] = n["from"]
+        if n.get("own"):
+            L["own"] = n["own"]   # its price is its own wide book's, not the moved one (builds.shift_leg)
         c["model"] = True
     return None
 
@@ -1864,7 +1867,10 @@ def reprice(c, a, read=None, memo=None):
             # 1 − bid. Held inside the Yes side's, a No at 0.38 under a 0.55 / 0.70 book became 0.55 and the slip
             # read half again as likely as it was (found 12-9).
             yes = L.get("yes", True)
-            p = min(max(L["p"] if yes else 1 - L["p"], bid), offer)
+            was = L["p"] if yes else 1 - L["p"]
+            p = min(max(was, bid), offer)
+            if p != was:
+                L["own"] = ["kalshi"]   # Kalshi's own bid or ask on the line set it (builds.shift_leg's "own": the page's words)
             p = p if yes else 1 - p
             L.update(p=p, fair=sgp.american(p))
             continue

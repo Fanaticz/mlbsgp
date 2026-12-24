@@ -1181,6 +1181,8 @@ def reprice(c, a):
             # The fair value stands, held inside Polymarket's bid and ask as they are now. A leg read off a higher
             # Novig line (from) has no tight book of its own and is held as before, with no time limit (as on Kalshi).
             q = min(max(L["p"], lo), hi)
+            if L.get("from") is not None and q != L["p"]:
+                L["own"] = ["polymarket"]   # Polymarket's own bid or ask set it (builds.shift_leg's "own": the page's words)
             L.update(p=q, fair=sgp.american(q))
             if L.get("from") is None:   # marked as Kalshi marks a held leg: the row is rough (~)
                 L.update(width=hi - lo, src="held")

@@ -234,11 +234,14 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         # raised Stirtz's 4+ assists from the model's 0.254).
         ok = lambda x: x is not None and 0 < x < 1   # noqa: E731
         books = [(nv[k["line"]].get("bid"), nv[k["line"]].get("ask"))] if k["line"] in nv else []
+        whose = ["novig"] * len(books)
         if (k.get("size") or 0) >= scan.KALSHI["size"] or not any(ok(x) for b in books for x in b):
             books.append((k["bid"], k["ask"]))
+            whose.append(k.get("book") or getattr(BOOK, "book_of_ev", None) or "kalshi")
         asks = [x for _, x in books if x is not None and 0 < x < 1]
         bids = [x for x, _ in books if x is not None and 0 < x < 1]
         # The lowest ask is a ceiling and the highest bid a floor; outside both, the book's own fair value (scan.inside).
+        moved = po
         po = scan.inside(po, max(bids) if bids else None, min(asks) if asks else None)
         if not a.lo <= po <= a.hi:
             continue
@@ -247,6 +250,12 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
              "fvb": by or ["novig"]}   # the books that priced the line it was moved off, for the page's logos
         if k["line"] in nv and nv[k["line"]]["ids"].get("over"):
             L["nv"] = nv[k["line"]]["ids"]["over"]
+        if po != moved:
+            # The line above's fair fell outside the milestone's own books, so the price is those books', not the moved
+            # one (12-24: Dosunmu 4+ rebounds, -134 off its own wide book, said "fair moved from 8+"). "own": the books
+            # whose bid or ask set it, for the page's words and logos (utils/slipview.js legList). Nothing is priced by it.
+            edge = {max(bids) if bids else None, min(asks) if asks else None} - {None}
+            L["own"] = [n for n, b in zip(whose, books) if edge & set(b)]
         return L
     return None
 

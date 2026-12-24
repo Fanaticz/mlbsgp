@@ -73,6 +73,23 @@ ok(builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5}) i
 scan.feed_books = lambda sport, who, skip=None, starts=None: [("kalshi", 0.52, 0.56, 900)]
 L = builds.shift_leg("pts", [kal(24.5)], pts, A, {"name": "X"}, pts[0], {24.5})
 ok(L is not None and L.get("from") == 29.5, "a deep Kalshi book on 29.5 still moves its fair, as before")
+
+# 12-24 (Max on Dosunmu 4+ rebounds at -134: "Fair moved from 8+?"): a moved fair outside the milestone's own bid and ask
+# is dropped for those books' own price. The leg says whose ("own"); its price, "from" and "fvb" are as they were.
+def own_leg(bid, ask, size=0, nv=None):
+    rows = ([nv] if nv else []) + [dict(pts[0], fo=0.08)]
+    return builds.shift_leg("pts", [dict(kal(24.5), bid=bid, ask=ask, size=size)], rows, A, {"name": "X"}, pts[0], {24.5})
+
+
+L = own_leg(0.54, 0.61)
+ok(L and 0.54 < L["p"] < 0.61 and L.get("own") == ["kalshi"] and L["from"] == 29.5, "a moved fair under Kalshi's own bid: the leg is Kalshi's own book's, and says so")
+wide = {"line": 24.5, "fo": None, "bid": 0.53, "ask": 0.62, "spread": 0.09, "volume": 1, "ids": {"over": "nvw"}}
+L = own_leg(0.50, 0.66, 40, wide)
+ok(L and L.get("own") == ["novig"], "a thin Kalshi book beside Novig's wide one: Novig's own")
+L = own_leg(0.54, 0.64, 900, wide)
+ok(L and L.get("own") == ["novig", "kalshi"], "the best bid Kalshi's and the best ask Novig's: both")
+L = own_leg(0.05, 0.60)
+ok(L and L["p"] == 0.08 and "own" not in L, "a moved fair inside the line's own bid and ask: moved, as before")
 scan.two_books, scan.feed_books = _two, _feed
 
 moved = {"stat": "tpm", "side": "over", "line": 1.5, "p": 0.40, "fair": 150, "width": 0.04, "id": "KX3PT-1.5",
@@ -119,6 +136,25 @@ except (ValueError, IndexError):
     print(out.stderr)
 ok(got.get("n") == 2 and got.get("left") == "k,c", f"server: the Under 0.5 and the Over 0.5 moved rows off the board, 2+ off 2.5 and a curve leg kept ({got})")
 ok(got.get("po") is True, "server: no price-only ↻ on such a row (nvPriceOnly)")
+
+# the page's words and logos (utils/slipview.js)
+js = r"""
+const fs = require('fs'), R = process.argv[1], window = { bookLogo: b => '[' + b + ']', legRank: () => 0, legText: t => t };
+const src = fs.readFileSync(R + '/public/utils/slipview.js', 'utf8');
+const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+const list = new Function('window', 'esc', 'am', 'legTrend', cut('const FVB_NAME', '// A leg\'s words where') + cut('function legOwn', '// Pinnacle\'s own price on the whole slip') + '; return legList;')(window, String, String, () => '');
+const leg = { text: '4+ REB', fair: -134, from: 7.5, fvb: ['novig', 'kalshi', 'polymarket'] };
+console.log(JSON.stringify({ moved: list([leg]), own: list([Object.assign({}, leg, { own: ['kalshi'] })]), plain: list([{ text: 'x', fvb: ['novig'], own: ['kalshi'] }]) }));
+"""
+out = subprocess.run(["node", "-e", js, ROOT], capture_output=True, text=True)
+try:
+    got = json.loads(out.stdout)
+except ValueError:
+    got = {}
+    print(out.stderr)
+ok("fair moved from 8+" in got.get("moved", "") and "[novig][kalshi][polymarket]" in got.get("moved", ""), "page: a moved leg reads as before")
+ok("fair from its own wide book" in got.get("own", "") and "moved from" not in got.get("own", "") and "[kalshi]" in got.get("own", "") and "[novig]" not in got.get("own", ""), "page: a leg off its own wide book says so, with that book's logo alone")
+ok("own wide book" not in got.get("plain", "") and "[novig]" in got.get("plain", ""), "page: a leg that was never moved is untouched")
 
 print(("ALL LOW LINE CHECKS PASS" if not bad else f"{bad} LOW LINE CHECK(S) FAILED"))
 sys.exit(1 if bad else 0)

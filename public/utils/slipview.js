@@ -112,12 +112,14 @@ function hitsFirst(cards, lows, hits, slipsOf) {
 // "books": the sportsbooks' no-vig price counted in a college game line's fair where the exchanges are thin (Max, 12-17:
 // "for far our games, like CFB, its a good help for FV"; server.js nvBookFvWrite). No logo: the word "+books".
 const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX", pinnacle: "Pinnacle", books: "the sportsbooks (through Pikkit)" };
+// A leg with L.own (builds.shift_leg): the books whose own bid or ask on the line set its fair, in L.fvb's place.
 function fvBooks(L) {
+  const own = legOwn(L);
   const order = Object.keys(FVB_NAME);   // Novig first, as the venues are listed
-  const b = Array.isArray(L.fvb) ? L.fvb.filter(x => FVB_NAME[x]).sort((x, y) => order.indexOf(x) - order.indexOf(y)) : [];
+  const b = Array.isArray(own || L.fvb) ? (own || L.fvb).filter(x => FVB_NAME[x]).sort((x, y) => order.indexOf(x) - order.indexOf(y)) : [];
   if (!b.length || !window.bookLogo) return "";
   const names = b.map(x => FVB_NAME[x]);
-  const tip = b.length > 1 ? `Fair value from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}: each book's own, vig out, weighed by its size over its width`
+  const tip = own ? `Fair value from ${names.join(" and ")}'s own bid and ask on this line, a wide book: no exchange has a tight one` : b.length > 1 ? `Fair value from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}: each book's own, vig out, weighed by its size over its width`
     : `Fair value from ${names[0]}'s ${b[0] === "pinnacle" ? "no-vig price" : "book alone: no other exchange has a tight book on this line"}`;
   // L.fvtop (server.js nvLegBooks, 12-19): Novig's book is in this fair off the top of its book, not walked to $1,000
   // (its live feed does not hold the market). A small "top" after the logos, as the Live FVs page marks it.
@@ -158,6 +160,9 @@ function slipTrend(c, p, x, ev) {
   return { sub: `<span class="trs ${cls}">${ar} ${was} ${t.m >= 60 ? Math.round(t.m / 60) + "h" : t.m + "m"}</span>`,
     box: `<div class="tktr ${cls}"><b>${ar} ${up ? "More" : "Less"} likely than ${ago} ago</b><span>Fair ${was} ${ago} ago, ${amx(1 / p)} now.${evs}${up ? "" : " Rescan before betting."}</span></div>` };
 }
+// The books a moved leg's fair really came from: its own line's (L.own), where the moved fair fell outside their bid and
+// ask and was not used. null: none.
+function legOwn(L) { return L && L.from != null && Array.isArray(L.own) && L.own.length ? L.own : null; }
 function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
@@ -166,7 +171,8 @@ function legList(legs, o) {
     // Just put FV and pinny logo". The logos after the fair value say where it came from.)
     // A leg moved off another line (builds.shift_leg): the milestone it was read off, "30+". The logos after the fair
     // are that line's books (Max, 12-19: "from Novig 29.5" beside a Kalshi logo read as Novig's price; it was Kalshi's).
-    const how = L.from != null ? `fair moved from ${Number.isFinite(Number(L.from)) ? Math.round(Number(L.from) + 0.5) + "+" : esc(String(L.from))}` : "";
+    // Where that fair was thrown out for the line's own wide book, it says so (12-24: Dosunmu 4+ rebounds, "Fair moved from 8+?").
+    const how = legOwn(L) ? "fair from its own wide book" : L.from != null ? `fair moved from ${Number.isFinite(Number(L.from)) ? Math.round(Number(L.from) + 0.5) + "+" : esc(String(L.from))}` : "";
     const bk = window.legBooks ? window.legBooks(L, { bare: true }) : "";
     return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span>${legTrend(L)}</div>`;
   }).join("");

@@ -67,7 +67,7 @@
       else if (m === 2) add("fair", 0, "Every leg's fair off two books or more");
       else add("fair", -1, "A leg's fair is off one book alone");
     }
-    if (c.model || legs.some(function (L) { return L.from != null; })) add("fair", -1, "A leg's fair is moved off another line");
+    if (c.model || legs.some(function (L) { return L.from != null; })) add("fair", -1, legs.some(function (L) { return L.from != null; }) && legs.every(function (L) { return L.from == null || (Array.isArray(L.own) && L.own.length); }) ? "A leg's fair is off its own wide book" : "A leg's fair is moved off another line");
     else if (c.rough) add("fair", -0.5, "A leg's book is wide");
 
     // liquidity: the dollars behind the thinnest leg's fair (L.liq: server.js nvLegLiq, the counted books' thinner sides)
