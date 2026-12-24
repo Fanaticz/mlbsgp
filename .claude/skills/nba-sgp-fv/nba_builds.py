@@ -100,6 +100,29 @@ def under_ok(c, book):
             and all(L.get("side", "over") == "over" and L.get("yes", True) and L.get("from") is None for L in c.get("legs") or []))
 
 
+# The part of a build a book does not ask, the rest of it staying (Max, 12-24, a Heat @ Celtics Rescan at 4/289: "I feel
+# like 300 slips is to many. Can you look at the ones that don't ever end up EV", then "Yes. Do both" to the list). Each:
+# none at +3% at its last price before the start, the 14 days to 12-23 on Kalshi (slips, best EV). (Two game-line shapes
+# went with them: builds.NBA_SHAPE_DROP.)
+def never(c, book):
+    """Why this book never asks this slip, or None. Kalshi's only."""
+    if book != "kalshi" or c.get("under"):
+        return None
+    b, legs, j = tag(dict(c)), c.get("legs") or [], c.get("j") or 0   # (a copy: tag marks the row)
+    if b == "star_spread" and (c.get("spread") or 0) < 0 and len(legs) == 2:
+        # his team lays the points and the slip goes with it: his Over + them covering, his Under + them not (both legs
+        # Yes, or both No). His Over with the other team's points stays, and his Under with his own team's: 21 of 153 at +3%.
+        if legs[0].get("yes", True) == legs[1].get("yes", True):
+            return "best player with his favored team: 0 of 239, best -0.5%"
+    if b == "mates" and j > 1 / 3:
+        return "teammates' points Overs, fair under 3x: 0 of 111, best -1.5%"
+    if b == "three" and j > 1 / 4:
+        return "three of his own, fair under 4x: 0 of 68, best +1.1%"
+    if b == "dd" and sorted(L.get("stat") or "" for L in legs) == ["ast", "dd", "tpm"]:
+        return "assists + threes + double-double: 0 of 78, best -1.5%"
+    return None
+
+
 def track(c):
     """The build a slip's EV is kept under for the queue (rank): its build, with ":u" for an Under + Under slip, so the
     Unders earn their own place and an Over build's record doesn't decide when its Unders are asked."""
@@ -603,6 +626,19 @@ def _check():
     ok(tag({"legs": [O("reb"), N("reb")], "player": "A + B", "kind": "split"}) == "split", "a teammate's Over with the other's Under: Teammates split")
     ok(tag({"legs": [O("ast"), N("ast")], "player": "A + B", "kind": "split", "build": "split"}) == "split", "and with its build set")
     ok(not under_ok({"legs": [O("reb"), N("reb")], "build": "split"}, "kalshi"), "a split is not flipped as Unders")
+    # 12-24: the parts of a build Kalshi never paid on
+    star = lambda y1, y2, sp: {"legs": [dict(O("pts"), yes=y1), dict(O("cover"), yes=y2)], "spread": sp, "j": 0.25, "build": "star_spread"}   # noqa: E731
+    ok(all(never(star(y, y, -4.5), "kalshi") for y in (True, False)) and not never(star(True, False, -4.5), "kalshi")
+       and not never(star(False, True, -4.5), "kalshi") and not never(star(True, False, 4.5), "kalshi"),
+       "best player with his favored team is off on Kalshi; against it, or on an underdog, stays")
+    two, tri = [O("pts"), O("pts")], [O("pts"), O("reb"), O("ast")]
+    ok(never({"legs": two, "build": "mates", "j": 0.35}, "kalshi") and not never({"legs": two, "build": "mates", "j": 0.33}, "kalshi")
+       and not never({"legs": two, "build": "mates", "j": 0.35, "under": True}, "kalshi"), "teammates' Overs under 3x fair off, their Unders stay")
+    ok(never({"legs": tri, "build": "three", "j": 0.26}, "kalshi") and not never({"legs": tri, "build": "three", "j": 0.24}, "kalshi"), "three of his own under 4x fair off")
+    ok(never({"legs": [O("ast"), O("tpm"), O("dd")], "build": "dd", "j": 0.1}, "kalshi")
+       and not never({"legs": [O("pts"), O("tpm"), O("dd")], "build": "dd", "j": 0.1}, "kalshi"), "assists + threes + double-double off, the others stay")
+    ok(not any(never(c, b) for b in ("novig", "polymarket", "prophetx", None) for c in (star(True, True, -4.5), {"legs": two, "build": "mates", "j": 0.5})),
+       "every other book as it was")
     ok("split" not in CANT["novig"] and all("split" in CANT[b] for b in ("kalshi", "prophetx", "polymarket")),
        "Teammates split on Novig only (Max, 12-15: \"Just Novig\")")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")

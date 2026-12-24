@@ -1,6 +1,6 @@
 // A card's Rescan with a name in the search box prices the whole game (Max, 12-12: "make rescan rescan the whole game
-// when i search a team/player and hit rescan"): every slip of the tab on that game, those the search hides too, at −1%
-// EV or better (utils/slipview.js gameSlips, rescanWorth). Without a search, a card's Rescan is its own slips, as before.
+// when i search a team/player and hit rescan"): every slip of the tab on that game, those the search hides too, but not
+// those at −5% EV or worse (12-24; utils/slipview.js gameSlips, gameWorth). Without a search, a card's Rescan is its own slips, as before.
 // The Novig tab (public/nba_scan.html pcRe, gameKeys) and Compare (public/best.html rsBtn, gameOf) in Chromium, served
 // from public/, every /api/ call answered here: no server.js, no network, no key.
 // Expected final line: "ALL RESCAN GAME CHECKS PASS"
@@ -15,7 +15,7 @@ const now = Date.now(), tonight = now + 3 * 3600e3, tomorrow = now + 27 * 3600e3
 
 // Tonight NYK @ BOS and DEN @ LAL at the same time; tomorrow NYK again. Searching "Tatum" (BOS) takes in the game's
 // line, Tatum, and Brunson and Hart (NYK, through the game's line): not Jokic (another game at the same time), not
-// tomorrow's Brunson, not Hart's −6% slip.
+// tomorrow's Brunson, not Hart's −6% slip; his −4% one is in.
 let n = 0;
 const row = (player, team, ev, starts, extra) => Object.assign({ board: 'nba', book: 'novig', key: 'k' + (++n), id: player.replace(/[^A-Za-z]/g, '').toLowerCase(),
   player, team, label: player + ' ' + (20 + n) + '+ PTS · 3+ 3PM', tier: 1, kind: 'pts3',
@@ -25,12 +25,13 @@ const ROWS = [
   row('Jayson Tatum', 'BOS', 0.06, tonight),                                  // k1
   row('Jalen Brunson', 'NYK', 0.04, tonight),                                 // k2
   row('Josh Hart', 'NYK', -0.005, tonight),                                   // k3
-  row('Josh Hart', 'NYK', -0.06, tonight),                                    // k4 (under −1%: in the game's Rescan all the same)
+  row('Josh Hart', 'NYK', -0.06, tonight),                                    // k4 (−5% or worse: not in the game's Rescan)
   row('NYK @ BOS', 'NBA', 0.02, tonight, { kind: 'game' }),                   // k5 (the game's line)
   row('Nikola Jokic', 'DEN', 0.09, tonight),                                  // k6 (another game)
   row('Jalen Brunson', 'NYK', 0.05, tomorrow),                                // k7 (tomorrow's game)
+  row('Josh Hart', 'NYK', -0.04, tonight),                                    // k8 (under −1%, over −5%: in the game's Rescan)
 ];
-const want = ['k1', 'k2', 'k3', 'k4', 'k5'];   // (the −6% slip too since 12-12, "Didn't work": the whole game, no −1% rule)
+const want = ['k1', 'k2', 'k3', 'k5', 'k8'];   // (the −4% slip since 12-12, "Didn't work": no −1% rule; not the −6% one since 12-24)
 const requoted = [], rescans = [];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -75,7 +76,9 @@ const srv = http.createServer((req, res) => {
     ok(!errs.length, 'no page error ' + errs.join(' '));
     // gameSlips alone
     const G = await page.evaluate(() => gameSlips([S.rows.find(c => c.key === 'k1')], S.rows).map(c => c.key).sort());
-    ok(JSON.stringify(G) === JSON.stringify(['k1', 'k2', 'k3', 'k4', 'k5']), "gameSlips: Tatum's game, the Knicks through the game's line, not Jokic or tomorrow: " + JSON.stringify(G));
+    ok(JSON.stringify(G) === JSON.stringify(['k1', 'k2', 'k3', 'k4', 'k5', 'k8']), "gameSlips: Tatum's game, the Knicks through the game's line, not Jokic or tomorrow: " + JSON.stringify(G));
+    const W = await page.evaluate(() => [[{ k: 'a', ev: 0.02 }, { k: 'b', ev: -0.049 }, { k: 'c', ev: -0.05 }, { k: 'd', ev: null }], [{ k: 'e', ev: -0.2 }]].map(a => gameWorth(a).map(c => c.k).join()));
+    ok(W[0] === 'a,b,d' && W[1] === 'e', 'gameWorth: −5% or worse left out, no EV yet kept; a game all under it priced whole: ' + W.join(' | '));
     // no search: a card's Rescan is its own slips
     await page.click('button[data-rp="n|jalen brunson"]');
     await page.waitForTimeout(1500);
@@ -86,7 +89,7 @@ const srv = http.createServer((req, res) => {
     const cards = await page.$$eval('button[data-rp]', els => els.map(e => e.dataset.rp));
     ok(cards.includes('n|jayson tatum') && !cards.includes('n|nikola jokic'), 'the search shows Tatum\'s game, not Jokic\'s (12-12: "Always show game"): ' + JSON.stringify(cards));
     const title = await page.$eval('button[data-rp="n|jayson tatum"]', e => e.title);
-    ok(/every slip of this game/.test(title), 'its title says the whole game: ' + title);
+    ok(/this game’s slips again/.test(title), 'its title says the game: ' + title);
     await page.click('button[data-rp="n|jayson tatum"]');
     await page.waitForTimeout(2500);
     ok(JSON.stringify(requoted.slice().sort()) === JSON.stringify(want), "searching, Tatum's Rescan prices his whole game: " + JSON.stringify(requoted));

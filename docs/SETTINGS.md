@@ -69,7 +69,7 @@ Its keys are with Polymarket's, its lists (`PX_LIST`, `PX_LIST_REFRESH_S`) with 
   has a count of slips; every slip is ranked one way (`book_util.rank_slips`) and asked until the book's budget is spent.
   `NOVIG_NFL_PASS_MIN` (25), `NOVIG_NHL_PASS_MIN` (15): Novig's NFL and NHL pass time boxes (its other boards ask everything). `NOVIG_REST_EV` (5) / `NOVIG_REST_EVERY` (3) / `NOVIG_REST_MOVE` (0.5): on a Novig Auto-scan pass a slip last priced
   at -5% EV or worse is asked one pass in three, and at once when a leg's fair value has moved half a point of chance since it was last asked
-  (`book_util.novig_rests`, 12-22; `NOVIG_REST_EVERY=0` turns it off; its row stays on the board; a Fetch and a Rescan ask everything). `KALSHI_NEW_A_DAY` (700) and
+  (`book_util.novig_rests`, 12-22; `NOVIG_REST_EVERY=0` turns it off; its row stays on the board; a Fetch asks everything, a searched game's Rescan all but the slips at -5% or worse: `utils/slipview.js gameWorth`, 12-24). `KALSHI_NEW_A_DAY` (700) and
   `KALSHI_NEW_A_PASS` (1,000): Kalshi's new combos a key in any 24 hours and in one pass (known combos are re-asked
   free; `KALSHI_WEEK_CAP` 5,000 in 7 days, less 300 on an Auto-scan pass). `KALSHI_REST_EV` (5) / `KALSHI_REST_EVERY` (3): on an Auto-scan pass of
   Kalshi's NBA boards a slip last priced at -5% EV or worse is asked one pass in three (`book_util.rested`, 12-16; 0 turns it off). `POLY_PASS_MIN` (15): a Polymarket pass's

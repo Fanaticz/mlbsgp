@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-24 session (a searched Rescan leaves the losers out; six Kalshi NBA groups that never paid go off)
+
+(Max, 12-24, on Kalshi's Heat @ Celtics card at "4/289…": "I feel like 300 slips is to many. Can you look at the ones that don't ever end up
+EV", then to the two changes below: "Yes. Do both")
+
+- **Why 289.** With a name in the search box, a card's Rescan priced every slip of the game (12-12), the losers too. In the 14 days to 12-23
+  Kalshi's NBA boards had 49,282 slips on 110 games in the builds still on, each at its last price before the start: 72% were at -5% or worse.
+- **A searched game's Rescan leaves out the slips at -5% EV or worse** (`public/utils/slipview.js gameWorth`, `GAME_FLOOR`), on every book tab
+  (`nba_scan.html gameKeys`), every sport, and on Compare (`best.html gameOf`, by a slip's best price). A slip's EV moves with its legs' fairs each
+  minute, so one that climbs over -5% is priced again. One with no EV yet is priced, and a game with every slip that far under is priced whole.
+  A Rescan with no search, a slip's own, Rescan top 10 and Fetch are as they were.
+- **Off on Kalshi's NBA boards**, none at +3% in those 14 days (slips, best EV); no build is taken out whole:
+  - `nba_builds.never` (new, read by `builds.candidates` and `nbaline_candidates`): the best player with his favored team, the slip going with
+    it (his Over + them covering, his Under + them not: 239, -0.5%); teammates' points Overs under 3x fair (111, -1.5%); assists + threes +
+    double-double (78, -1.5%); three of his own under 4x fair (68, +1.1%).
+  - `builds.NBA_SHAPE_DROP["kalshi"]`: fav wins 1Q + dog team total Under (237, -1.2%) and dog wins 1H + dog moneyline (100, +0.3%). At any
+    reading in the 30 days they had 4 of 272 and 3 of 115 at +3%, so these two did pay a few times earlier in a day.
+  - The best player *against* his favored team stays (his Over with the other side's points, his Under with his own team's): 21 of 153 at +3%.
+  - Teammates' Unders stay. That is about 8 slips a game; the Rescan rule is what brings the count down.
+- **Left on**: four game shapes that almost never paid at the last price (13 of 2,097), among them fav cover + dog team total Under, which had 15 of
+  1,116 at +8% at some reading (`docs/RESEARCH.md`).
+- No fair, r, EV or stake moved.
+
+**Checked.** `python3 scripts/checks.py` (it picked all 182): 181 pass, among them `rescan_game_check.js` (the -6% slip left out and the -4% one in, on a
+book tab and Compare) and `nba_builds.py --check`'s new cases. `compare_speed_check.js` fails on this session's slow machine with and without the change
+(four runs each by turns: 151 to 239 ms before, 133 to 169 ms after, its limit 150).
+`builders_snapshot_check.py`: Kalshi's `nba` 168 slips to 167, `nbagame` 57 to 56, `nbaall` 282 to 280, only slips of the groups above gone, nothing
+new, no other book moved (`--update` run).
+
+**Not checked.** A live pass or Rescan: 289 to about 80 is worked out from the 72%. How often a slip left out turns good on the book's price alone, with no leg
+moving: only a slip's last price a day was read. With Auto-scan off (it was, on every book, at the push) such a slip waits for a Fetch. The player groups were judged on that last price, not on earlier ones in the day.
+
 ## 2026-12-24 session (Pikkit has several bets on one slip as one)
 
 (Max, 12-24: "Pikkit changed the way they display bets. For PMs, it combines all the bets into one", and of a $568 WYO @ TULN parlay at +316 in

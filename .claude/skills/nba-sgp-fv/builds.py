@@ -1198,7 +1198,11 @@ NBA_SHAPE_DROP = {
                "dog_cover+fav_tt_under": 705, "1h_under+fav_tt_under": 497, "fav_1h_cover+dog_tt_under": 409,
                "1h_under+dog_cover": 331, "1q_under+dog_cover": 308, "dog_1h_cover+dog_cover": 535,
                "1h_under+dog_tt_under": 484, "dog_cover+dog_tt_over": 722, "fav_1q_cover+dog_tt_under": 254,
-               "1q_under+1h_under": 361, "dog_tt_under+under": 696, "fav_ml+dog_tt_under": 216, "1q_under+dog_ml": 101},
+               "1q_under+1h_under": 361, "dog_tt_under+under": 696, "fav_ml+dog_tt_under": 216, "1q_under+dog_ml": 101,
+               # 12-24 (Max: "Can you look at the ones that don't ever end up EV", then "Yes. Do both"): none at +3% at
+               # the last price before the start in the 14 days to 12-23 (0 of 237, best -1.2%; 0 of 100, best +0.3%).
+               # At any reading in the 30 days to 12-24 they had 4 of 272 and 3 of 115.
+               "fav_1q_win+dog_tt_under": 272, "dog_1h_win+dog_ml": 115},
     "polymarket": {"1h_over+over": 60, "dog_tt_over+over": 87, "dog_tt_under+under": 94},
     "prophetx": {"1h_under+under": 335, "dog_1h_ml+dog_cover": 54, "dog_cover+under": 102, "fav_cover+over": 105},
 }
@@ -2243,6 +2247,9 @@ def candidates(a):
         off = nba_builds.OVER_OFF.get(BOOK.name, {})
         if off:
             out = [c for c in out if c.get("under") or nba_builds.tag(c) not in off]
+        # the parts of a build that never paid on this book (nba_builds.never; after the Unders made from them)
+        out = [c for c in out if not nba_builds.never(c, BOOK.name)]
+        dds = [c for c in dds if not nba_builds.never(c, BOOK.name)]
     out = [c for c in out if all(L["p"] >= a.leg_min - 1e-9 for L in c["legs"])]
     if a.max_fair:
         out = book_util.cut_long(out, a.max_fair)   # (a Usage swap kept: book_util.LONG_OK)
@@ -3297,6 +3304,7 @@ def nbaline_candidates(a):
                         "rough": any(L["width"] > a.max_spread + 1e-9 for L in (lp, lb)), "legs_x": 1 / (lp["p"] * lb["p"])}
             out += nba_star_lines(BOOK.name if BOOK else None, p, {s_: v[2] for s_, v in legs.items()},
                                   lambda s_, over, legs=legs: legs[s_][0 if over > 0 else 1], evs, T, my_spread, lleg, row)
+    out = [c for c in out if not nba_builds.never(c, BOOK.name if BOOK else None)]   # a best player with his favored team, off on Kalshi (12-24)
     out.sort(key=lambda c: (c["starts"], -c["r"]))
     return (out[:a.max] if a.max else out), d
 
