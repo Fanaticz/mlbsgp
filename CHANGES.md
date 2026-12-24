@@ -31,7 +31,7 @@ All 178 pass on GitHub's machines, in about five minutes (six failed on the firs
 
 **Live** at 1:38 am Chicago, 12-24, after all 180 checks passed on the same commit. The pricing version (615fa8a6) is in the live database and `/api/nba/health` answers. Railway's watch paths are set: a push of `*.md` or `docs/` alone does not deploy.
 
-**Not done.** Railway's "Wait for CI". Its tools drop the setting, so this deploy did not wait. Max turns it on in the service's Settings.
+Railway's "Wait for CI" was not on for that deploy: its tools drop the setting. Max turned it on in the service's Settings the same morning, and the service's config reads it as on. No deploy has gone through it yet.
 
 **Not checked.** A new slip kept with its version, until the next scan. Three-leg slips can't be replayed: one r is kept for the three pairs. How Railway treats the data job's own push once it waits for the checks. The data job's new last steps, until its next run.
 
