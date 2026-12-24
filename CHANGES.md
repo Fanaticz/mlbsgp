@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-24 session (a Usage swap's fair moves every minute)
+
+(Found on Max's 12-24 question "Why no other books", the entry below. On a branch until Max says yes: it moves fair values.)
+
+- `legFair.js legPlayer` names each leg's player of a Usage swap off the slip's label, so its four legs have keys: the minute refresh prices them by
+  the rule of every other NBA leg, on every book with the build, and the slip's joint moves with them (the four-leg rule a Rescan already uses). No r and no
+  build changed. The label read `server.js nvLegNote` had for the sportsbooks' line is gone: it asks `legPlayer`.
+- With keys, the rule for other NBA props holds here too: a swap with a leg nobody has read for 20 minutes is hidden until it is read (`nvStaleLeg`).
+
+**Checked.** `leg_fair_check.js` (new part: the four keys, an Under moving the joint, a short label not guessed) and every check `checks.py` picks: all pass.
+
+**Not checked.** The live app: how far a real swap's fair moves.
 ## 2026-12-24 session (a leg priced off its own wide book no longer says "fair moved from 8+")
 
 (Max, 12-24, on Kalshi's Dosunmu 4+ rebounds + 30+ PRA, the rebounds leg at -134: "Fair moved from 8+?")
