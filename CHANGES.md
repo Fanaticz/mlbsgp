@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-24 session (Bovada's, BetOnline's and Circa's logos)
+
+(Max, 12-24, with pictures of slips whose "other books" line read "CircaBetOnline" and "BetOnlineBovada": "Can we get more logos added")
+
+- **Three logos** (`public/logos/bovada.png`, `betonline.png`, `circa.png`; `public/utils/booklogos.js`), so every sportsbook BestBook sends has one, on every tab.
+- Bovada's and BetOnline's are the B cut from the wordmark on each one's own site. **Circa's is not its logo**: it is a plain C in its site's colours. The sites could not be
+  reached from the session to take their icons; put a 64px icon at the same name to change one.
+- **A book with no logo** (Sporttrade, off Pikkit) still shows its name, now with a space each side (`utils/legbooks.js mark`).
+
+**Checked.** `fv_books_check.js` (new: each of `bestBook.js BOOKS` has a logo and its file; two names stand apart), `book_prices_check.js`, `leg_refresh_log_check.js`,
+`game_card_check.js`, `compare_file_bet_check.js`, `search_below_check.js`, `calibration_check.js`, `novig_alerts_check.js`. The leg list looked at on a phone size with made-up legs.
+
+**Not checked.** The live pages. The full set of checks was left to GitHub's run.
+
 ## 2026-12-24 session (ProphetX in every fair)
 
 (Max, 12-24, with a picture of ProphetX's API docs: "Let's add prophetX to FVs".) Read as: ProphetX's own two-way book on a leg counts in

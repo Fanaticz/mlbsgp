@@ -27,7 +27,7 @@
     var rank = function (b) { return b === "pin" ? -2 : b === "fd" ? -1 : 0; };
     // Pinny and FD first, then the rest as they came
     var order = function (x) { return Object.keys(x || {}).sort(function (a, b) { return rank(a) - rank(b); }); };
-    var mark = function (b) { return (window.bookLogo && window.bookLogo(b, "lgbki")) || esc(nm(b)); };
+    var mark = function (b) { return (window.bookLogo && window.bookLogo(b, "lgbki")) || " " + esc(nm(b)) + " "; };   // a name has a space each side: two ran together as "CircaBetOnline" (12-24)
     var mins = s.at > 0 ? Math.max(0, Math.round((Date.now() - s.at) / 60000)) : null;
     var age = mins == null ? "" : " Read from " + (s.src === "BestBook" ? "BestBook " : "Pikkit ") + (mins < 1 ? "under a minute" : mins + " min") + " ago.";
     // a read an hour old or more says so on the line itself (server.js keeps one shown up to PIKKIT_LINES_SHOW_H, 6 hours)

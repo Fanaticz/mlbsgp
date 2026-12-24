@@ -314,7 +314,7 @@ wide at its top and 15c at $1,000 still counted, at the walk's price.
 `python3 scripts/feed_lines_check.py` ends `feed_lines_check: 54 checks · PASS`: a game line priced off Novig, Kalshi and
 Polymarket, the other exchanges' books taken off their live feeds (made up here), and nothing changed with no feed.
 
-`node scripts/fv_books_check.js` ends `fv_books_check: 7 checks · PASS`: the logos of the books a leg's fair value came from.
+`node scripts/fv_books_check.js` ends `fv_books_check: 18 checks · PASS`: the logos of the books a leg's fair value came from, and of the sportsbooks under it.
 
 `node scripts/book_prices_check.js` ends `BOOK PRICES CHECKS PASS`; `node scripts/pk_game_lines_check.js`: `PK GAME LINES CHECKS PASS` (about a minute; a real server, a stand-in Pikkit):
 the other books' prices under a leg are shown and never used. With made-up book prices for a prop, a teammate's

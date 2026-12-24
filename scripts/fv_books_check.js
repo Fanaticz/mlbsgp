@@ -50,4 +50,15 @@ ok(!/book says|\+144/.test(h) && logos(h).join() === 'pinnacle', 'a soccer leg: 
   sv.NV_LEGLIVE.books = { k: { novig: [0.5, 0.52, 0.5, 0.53, null, 1] } };
   ok(liq() === undefined, 'a book with no size: no dollars');
 }
+// the line under it: every sportsbook the feed sends has a logo (Max, 12-24: "Can we get more logos added"), and names
+// with none stand apart ("CircaBetOnline")
+{
+  vm.runInContext(U('legbooks.js'), ctx);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bestBook.js'), 'utf8'), at = src.indexOf('const BOOKS = {');
+  const keys = [...src.slice(at, src.indexOf('};', at)).matchAll(/: \['(\w+)', '/g)].map(m => m[1]);
+  const none = keys.filter(k => { const m = /logos\/(\w+\.png)/.exec(win.bookLogo(k)); return !m || !fs.existsSync(path.join(__dirname, '..', 'public', 'logos', m[1])); });
+  ok(keys.length >= 12 && !none.length, `each of the ${keys.length} sportsbooks has a logo and its file (without: ${none.join() || 'none'})`);
+  const t = win.legBooks({ side: 'over', sharp: { fv: { aa: [0.5, 0.5], bb: [0.5, 0.5] }, nm: { aa: 'Aaa', bb: 'Bbb' } } }).replace(/<[^>]+>/g, '');
+  ok(/Aaa\s+Bbb/.test(t), 'two books with no logo: their names apart (' + t.trim() + ')');
+}
 console.log(`fv_books_check: ${n} checks · PASS`);
