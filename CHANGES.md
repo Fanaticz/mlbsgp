@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-24 session (the sportsbooks' prices under a Usage swap)
+
+(Max, 12-24, on Kalshi's Murray + Jokic slip with no "other books" line under any of its four legs: "Why no other books")
+
+- A Usage swap is two players on four legs, and a leg's own words don't say whose it is ("25+ points"). `server.js nvLegNote` could not name the
+  player, so it looked up no price. It now reads the name off the slip's label, which has a piece for each leg in order. Every book with the build.
+- The play rating reads these prices too, so a swap's grade can move. No fair, r, EV or stake does.
+- **Found, not changed:** `legFair.js legPlayer` has the same gap, so a swap's legs have no key and the minute refresh never moves them: its fair is as old
+  as the book's last pass or a Rescan. Giving them a key moves fair values, so it waits for Max.
+
+**Checked.** `book_prices_check.js` (new part: each of the four legs shows its own player's books; the old code fails it), `bestbook_check.js`, `book_study_check.js`, `swap_bets_check.js`, `leg_fair_check.js`, `alert_fresh_check.js`,
+`pair_fv_check.js`: all pass.
+
+**Not checked.** The live page, and which books post these four lines (this session's network does not reach the app).
+
 ## 2026-12-24 session (a leg's words no longer cut off on a phone)
 
 (Max, 12-24, Compare's NFL tab, two slips reading "Stroud 225+ pass yar…": "Words getting cut off")

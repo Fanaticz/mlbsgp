@@ -1595,6 +1595,10 @@ function nvLegNote(league, L, row, i) {
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
   if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
   let who = null; try { who = LEG_FAIR.legPlayer(L, row, i); } catch (_) { /* a leg with no player */ }
+  // two players on four legs (a Usage swap), where the leg's own words have no name: the slip's label has it, a piece a
+  // leg in the legs' order ("Murray under 6 assists · Murray 25+ points · ..."; Max, 12-24, on one: "Why no other books").
+  // For this line only: legFair.js still has no key for such a leg, so its fair moves as it did.
+  if (!who && row.build === 'swap') { const said = String(row.label || '').split(' \u00b7 '); if (said.length === row.legs.length) who = LEG_FAIR.legPlayer({ text: said[i] }, row, i); }
   if (!who) { const last = nvPkMateLast(L, row); who = last ? nvPkMateName(lg, last, Number(row.starts) || 0) : null; }
   const bb = nvBbHas(lg), e0 = !who ? null : bb ? NV_BB.player(lg, who, Number(row.starts) || 0) : NV_PKL.get(nvNorm(who)), e = e0 && (lg === 'nhl' ? e0.lg === 'nhl' : e0.lg !== 'nhl') ? e0 : null;   // a read of the leg's own league (one before 12-9 is the NBA's or NFL's)
   const ls = e && e.lines && now - e.at <= NV_PKL_OLD ? e.lines[st] : null;

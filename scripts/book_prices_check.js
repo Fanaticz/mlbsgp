@@ -64,6 +64,10 @@ const stale = row(`${U(3)},${U(4)}`, 'Cade Cunningham', 'DET', [leg(3, 'pts', 24
 const mates = row('KXA,KXB', 'Jalen Johnson + CJ McCollum', 'ATL', [
   { id: 'KXNBAPTS-A-25', event: 'E1', stat: 'pts', line: 24.5, side: 'over', yes: true, p: 0.5, fair: 100, width: 0.02, src: 'both', text: '25+ points' },
   { id: 'KXNBAPTS-B-20', event: 'E1', stat: 'pts', line: 19.5, yes: false, p: 0.47, fair: 113, width: 0.02, src: 'kalshi', text: '20+ points' }], { book: 'kalshi', kind: 'mates' });
+// a Usage swap: two players on four legs, no name in a leg's own words, the label's pieces say whose each is (Max, 12-24: "Why no other books")
+const swap = row('KXC,KXD,KXE,KXF', 'Jamal Murray + Nikola Jokic', 'DEN', [['ast', 5.5, false, 0.435, 'under 6 assists'], ['pts', 24.5, true, 0.431, '25+ points'], ['ast', 9.5, true, 0.448, '10+ assists'], ['pts', 24.5, false, 0.535, 'under 25 points']]
+  .map(([stat, line, yes, p, text], i) => ({ id: 'KXNBA-SW' + i, event: 'E2', stat, line, side: yes ? 'over' : 'under', yes, p, fair: 130, width: 0.02, src: 'both', text })),
+  { book: 'kalshi', kind: 'swap', build: 'swap', label: 'Murray under 6 assists · Murray 25+ points · Jokic 10+ assists · Jokic under 25 points' });
 const kelce = row(`${U(5)},${U(6)}`, 'Travis Kelce', 'KC', [leg(5, 'cmp', 21.5, 'over', -110, 'Mahomes 22+ CMP'), leg(6, 'rec', 3.5, 'over', -130, '4+ REC')]);
 const mahomes = row(`${U(7)},${U(8)}`, 'Patrick Mahomes', 'KC', [leg(7, 'pyds', 249.5, 'over', -110, 'o249.5 PASS YDS'), leg(8, 'ptd', 1.5, 'over', -140, 'o1.5 PASS TD')]);
 const game = row(`${U(9)},${U(10)},${U(11)},${U(12)}`, 'SAS @ DAL', 'SAS @ DAL', [
@@ -86,13 +90,15 @@ const cbbFar = row(`${U(23)},${U(24)}`, 'Utah State @ BYU', 'NCAAB', [
   leg(23, 'tt', 70.5, 'over', 106, 'BYU team total Over 70.5', { team: 'BYU', half: false }),
   leg(24, 'cover', 12.5, 'over', -105, 'BYU -12.5', { team: 'BYU', half: false })]);
 const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: rows.length, done: rows.length, rows });
-const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey, mcdavid]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb, cbbFar]) };
+const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates, swap]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey, mcdavid]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb, cbbFar]) };
 // the books' prices, as the read-ahead keeps them: [q Over, q Under] with the vig in (a game line: [q Yes, q No])
 const NM = { fd: 'FD', dk: 'DK', pin: 'Pinny', kalshi: 'Kalshi' };
 const LINES = {
   'jalenduren': { at: now - 4 * 60000, names: NM, lines: { pts: { 19.5: { fd: [0.56, 0.49], dk: [0.55, 0.5], one: [0.6, 0.38] } }, reb: { 10.5: { fd: [0.45, 0.6] }, 8.5: { pin: [0.66, 0.37] }, 14.5: { dk: [0.2, 0.84] } } } },
   'jalenjohnson': { at: now - 60000, names: NM, lines: { pts: { 24.5: { fd: [0.51, 0.54] } } } },
   'cjmccollum': { at: now - 60000, names: NM, lines: { pts: { 19.5: { pin: [0.52, 0.51] } } } },
+  'jamalmurray': { at: now - 60000, names: NM, lines: { ast: { 5.5: { fd: [0.6, 0.45] } }, pts: { 24.5: { fd: [0.45, 0.6] } } } },
+  'nikolajokic': { at: now - 60000, names: NM, lines: { ast: { 9.5: { dk: [0.47, 0.58] } }, pts: { 24.5: { dk: [0.5, 0.55] } } } },
   'patrickmahomes': { at: now - 60000, names: NM, lines: { cmp: { 21.5: { dk: [0.55, 0.5] } } } },
   'connormcdavid': { at: now - 60000, lg: 'nhl', names: NM, lines: { g: { 0.5: { fd: [0.47, 0.57] } }, sog: { 3.5: { dk: [0.52, 0.52] } } } },   // an NHL read (12-9)
   'cadecunningham': { at: now - 7 * 3600e3, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 7 hours ago: past PIKKIT_LINES_SHOW_H (6), too old to show
@@ -240,6 +246,8 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     ok(n2 && !n2.fv && n2.near && n2.near.fd.line === 10.5 && n2.near.pin.line === 8.5 && !n2.near.dk, `no book on 9.5 rebounds: each book's nearest line within 3 (${n2 && JSON.stringify(n2.near)})`);
     const m = a['kalshinba|' + mates.key];
     ok(m && m.legs[0].sharp && m.legs[0].sharp.fv.fd && m.legs[1].sharp && m.legs[1].sharp.fv.pin && !m.legs[0].sharp.fv.pin, 'two players on a slip: each leg its own player\'s books');
+    const sw = a['kalshinba|' + swap.key], sb = sw ? sw.legs.map(L => L.sharp && L.sharp.books && Object.entries(L.sharp.books).map(([b, o]) => b + ' ' + o.join()).join()) : [];
+    ok(JSON.stringify(sb) === JSON.stringify(['fd -150,122', 'fd 122,-150', 'dk 113,-138', 'dk -100,-122']), 'a Usage swap (two players, four legs): each leg its own player\'s books, off the label (' + sb.join(' | ') + ')');
     const kc = a['nfl|' + kelce.key];
     ok(kc && kc.legs[0].sharp && kc.legs[0].sharp.fv.dk && !kc.legs[1].sharp, '"Mahomes 22+ CMP" on Kelce\'s slip: Mahomes\'s books; Kelce\'s leg with no read has none');
     const g = a['nbateam|' + game.key], gl = g ? g.legs.map(L => L.sharp) : [];
