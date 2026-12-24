@@ -238,6 +238,18 @@ for (const [r, rs, was, j, now, want] of [   // r of his other two, the row's rs
 // two teammates with one last name (Max, 12-9, Jack Hughes 2+ PTS + Luke Hughes 1+ PTS: Luke's leg priced as Jack's):
 // each leg is its own skater's, by its place; where that can't be told, nobody's
 const hh = { player: 'Jack Hughes + Luke Hughes', kind: 'mate', legs: [{ stat: 'pts', line: 1.5, text: 'Hughes 2+ PTS' }, { stat: 'pts', line: 0.5, text: 'Hughes 1+ PTS' }] };
+// a Usage swap: two players on four legs, whose each is only in the label (Max, 12-24)
+{
+  const t0 = 1798130000, sw = { key: 'sw', build: 'swap', kind: 'swap', player: 'Jamal Murray + Nikola Jokic', starts: 1798252500000, at: t0, j: 0.0573, fair: 1645, fair_x: 17.45, slip_x: 19.95, ev: 0.143, qk: 0.19, wager: 47, r: -0.01,
+    label: 'Murray under 6 assists · Murray 25+ points · Jokic 10+ assists · Jokic under 25 points',
+    legs: [['ast', 5.5, false, 0.435, 'under 6 assists'], ['pts', 24.5, true, 0.431, '25+ points'], ['ast', 9.5, true, 0.448, '10+ assists'], ['pts', 24.5, false, 0.535, 'under 25 points']]
+      .map(([stat, line, yes, p, text], n) => ({ id: 'KX' + n, stat, line, yes, p, fair: 100, text })) };
+  const ks = sw.legs.map((L, n) => F.legKey('nba', L, sw, n));
+  ok(ks.join() === ['nba|jamal murray|ast|5.5', 'nba|jamal murray|pts|24.5', 'nba|nikola jokic|ast|9.5', 'nba|nikola jokic|pts|24.5'].map(k => k + '|2026-12-25').join(), 'a Usage swap: each leg keyed to its own player (' + ks.join(' ') + ')');
+  const idx = F.addReads(new Map(), { [ks[0]]: { over: 0.6, under: 0.4 }, [ks[3]]: { over: 0.465, under: 0.535 } }, t0 + 60), m = F.reprice('nba', sw, idx);
+  ok(m.moved.length === 1 && m.row.legs[0].p === 0.4 && m.row.legs[1].p === 0.431 && Math.abs(m.row.j - sw.j * 0.4 / 0.435) < 1e-9 && m.row.r === sw.r, 'its Under moves on the refresh\'s Under and the joint with it, its r as it was');
+  ok(F.legPlayer(sw.legs[0], Object.assign({}, sw, { label: 'Murray under 6 assists' }), 0) === null, '... a label with a piece missing: not guessed');
+}
 ok(F.legPlayer(hh.legs[0], hh, 0) === 'Jack Hughes' && F.legPlayer(hh.legs[1], hh, 1) === 'Luke Hughes', 'two Hughes on one slip: each leg its own skater');
 ok(F.legKey('nhl', hh.legs[1], hh, 1) === 'nhl|luke hughes|pts|0.5', '... Luke\'s leg is kept under Luke');
 ok(F.legPlayer(hh.legs[1], Object.assign({}, hh, { legs: hh.legs.concat([{ stat: 'g', line: 0.5, text: 'Hughes 1+ G' }]) }), 1) === null, '... three legs on the two: not told, so not priced again');

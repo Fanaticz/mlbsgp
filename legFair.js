@@ -55,6 +55,13 @@ function legPlayer(L, row, i) {
   if (typeof L.who === 'string' && L.who && names.some(n => norm(n) === norm(L.who))) return L.who;
   if (names.length === 1) return names[0];
   if (names.length === (row.legs || []).length) return names[i];
+  // Two players on four legs (a Usage swap), no name in a leg's own words: the slip's label has it, a piece a leg in the
+  // legs' order ("Murray under 6 assists · Murray 25+ points · ..."). Until 12-24 these legs had no key, so no refresh
+  // ever moved the slip's fair, and no sportsbook price was found for them (Max: "Why no other books").
+  if (row.build === 'swap') {
+    const said = String(row.label || '').split(' · ');
+    if (said.length === (row.legs || []).length) return legPlayer({ text: said[i] }, { player: row.player }, 0);
+  }
   return null;
 }
 
