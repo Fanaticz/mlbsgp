@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-23 session (Overs against Unders through the day)
+
+(Max, 12-23: "Can you see if unders or overs are sharper early in morning??", then "Whatever helps make the tool better")
+
+- His own bets could not settle it: 49 same-day NBA prop slips of Unders before 11 AM since 12-1. The depth study keeps every prop line's fair for the 24 hours before its start, bet or not, but its read gave only the close and the last row 3 hours out.
+- `GET /api/side-study?days=14&lg=nba` (new; the read key too): every prop line's fair at 8 AM, 10 AM, noon and 3 PM (Chicago) of its game's day against its close. What every Over and every Under at that hour's fair was worth at the close, the share whose Over fell, and the 8 AM lines by stat and by the Over's chance (`sideStudy.js`, `scanDb.sideStudyRows`).
+- A verdict needs five days and 2.5 standard errors, counted by day: one night's news moves a whole slate one way.
+- On the Model check page, under its tables ("Overs against Unders through the day", `calibration.html loadSides`), by the page's own sport and days. A failed read leaves the rest of the page as it was.
+- Left out: game lines (kept by outcome, no Over or Under), lines first kept after the hour, a game starting within an hour of it, lines with no row in their last 90 minutes, and an Over's chance outside 15 to 85%.
+- No price, stake or rating reads it.
+
+**Checked.** `node scripts/side_study_check.js` (new, with its database part, the page at phone width), `depth_study_check.js` and `calibration_check.js`, both with their database parts: all pass.
+
+**Not checked.** How long the query takes on the real table. The record holds 14 days at most (`DEPTH_STUDY_DAYS`), and fewer now, since it began 12-19.
+
 ## 2026-12-23 session (the volume filling up)
 
 (Max, 12-23, Railway's mail "Volume of mlbsgp is 81% full in production": "how can we fix this?")

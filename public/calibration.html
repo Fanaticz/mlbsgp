@@ -53,6 +53,7 @@
   <div id="lockmsg"></div>
 </form>
 <div class="wrap" id="wrap" style="display:none"></div>
+<div class="wrap" id="sides" style="display:none"></div>
 <script>
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
@@ -120,6 +121,32 @@ function render(j) {
     <h2>Legs by stat</h2>${table("Stat", L.byStat, k => esc(String(k).replace(/^[a-z]+/, m => m.toUpperCase())))}
     <p class="note">Stats with 20 legs or more. A void, a push and a slip the box scores can't settle (soccer, tennis) are left out of every table.</p>`;
 }
+// Overs against Unders through the day (sideStudy.js, GET /api/side-study; Max, 12-23: "Can you see if unders or overs
+// are sharper early in morning??"). Its own read: a slow or failed one leaves the tables above as they are.
+const hourName = h => (h === 12 ? "Noon" : h < 12 ? h + " AM" : h - 12 + " PM");
+function sideTable(first, ls, name) {
+  const v = x => `<td class="n ${x > 0 ? "pos" : "neg"}">${sg(x)}%</td>`;
+  const who = l => (l.z == null ? `<span class="mut">too few days</span>` : l.z <= -2.5 ? `<span class="pos">Unders held up</span>` : l.z >= 2.5 ? `<span class="pos">Overs held up</span>` : `<span class="mut">no clear side</span>`);
+  return `<div class="box"><table><tr><th>${first}</th><th class="n">Lines</th><th class="n">Days</th><th class="n" title="A bet on every Over at that hour's fair: its EV at the close">Overs at the close</th>
+    <th class="n" title="The same for every Under">Unders at the close</th><th class="n" title="The share of lines whose Over fell by the close">Over fell</th><th class="n" title="How many standard errors off, counted by day">z</th><th></th></tr>
+    ${ls.map(l => `<tr class="${l.z == null ? "dead" : ""}"><td>${esc(name ? name(l.k) : l.k)}</td><td class="n">${l.n.toLocaleString()}</td><td class="n">${l.days}</td>${v(l.over)}${v(l.under)}<td class="n">${pc(l.down)}</td>
+      <td class="n">${l.z == null ? "–" : l.z.toFixed(1)}</td><td>${who(l)}</td></tr>`).join("")}</table></div>`;
+}
+let SIDEN = 0;
+async function loadSides() {
+  const n = ++SIDEN, el = $("sides");
+  el.style.display = "none";
+  try {
+    const r = await fetch(`/api/side-study?days=${Math.min(30, $("days").value)}&lg=${$("lg").value}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    if (n !== SIDEN || !r.ok || !j.byHour || !j.byHour.length) return;
+    el.innerHTML = `<h2>Overs against Unders through the day</h2>${sideTable("Our fair at", j.byHour, hourName)}
+      <p class="note">Every prop line's fair at that hour (Chicago) against its close, bet or not. Above zero: that side was worth more by the close. The record goes back 14 days at most; game lines are not in it.</p>
+      <h2>The ${hourName(j.first)} lines by stat</h2>${sideTable("Stat", j.byStat, k => String(k).toUpperCase())}
+      <h2>The ${hourName(j.first)} lines by the Over's chance</h2>${sideTable("The Over's fair", j.byP)}`;
+    el.style.display = "";
+  } catch (_) { /* no connection: the tables above say so */ }
+}
 async function load() {
   if (!KEY || !KKEY) return lock("");
   $("upd").textContent = "Reading…";
@@ -131,9 +158,10 @@ async function load() {
     $("lock").style.display = "none"; $("wrap").style.display = "";
     $("upd").textContent = `Read ${new Date(j.now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     render(j);
+    loadSides();
   } catch (_) { $("upd").textContent = "No connection."; }
 }
-function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("lockmsg").textContent = msg || ""; }
+function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("sides").style.display = "none"; $("lockmsg").textContent = msg || ""; }
 $("lock").onsubmit = e => {
   e.preventDefault();
   KEY = $("k1").value.trim(); KKEY = $("k2").value.trim();

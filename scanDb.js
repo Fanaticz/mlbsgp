@@ -213,6 +213,33 @@ async function depthStudyRows(days) {
     return { days, cols: ['key', 'starts', 'hours', 'fair', 'f0', 'f250', 'f500', 'f1000', 'near'], close: out(a), early: out(b) };
   } catch (e) { say('depth study not read', e); return null; }
 }
+// Each prop line's fair at an hour of its game's day (America/Chicago) against its close, summed by hour, day, stat and
+// the Over's chance then (12-23; sideStudy.js, GET /api/side-study). An hour's fair is the last row kept by then: a row is
+// kept only when a number moved. A line first kept after the hour, one whose game starts within an hour of it, one with no
+// row in its last 90 minutes (taken down, or its books too wide), and game lines (keyed by outcome, no Over) are left out.
+const SIDE_HOURS = [8, 10, 12, 15];
+async function sideStudyRows(days, lg) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(30, Math.round(Number(days) || 14)));
+  try {
+    const r = await pool.query(`WITH d AS (
+        SELECT key, starts, at, fair, split_part(key, '|', 3) AS stat, date_trunc('day', starts AT TIME ZONE 'America/Chicago') AS day
+          FROM depth_study WHERE starts < now() AND starts > now() - make_interval(days => $1) AND at < starts AND fair > 0 AND fair < 1
+           AND key NOT LIKE '%|o|%' AND ($2 = 'all' OR sport = $2)),
+      c AS (SELECT DISTINCT ON (key, starts) key, starts, at, fair FROM d ORDER BY key, starts, at DESC),
+      e AS (SELECT DISTINCT ON (d.key, d.starts, h.h) h.h, d.key, d.starts, d.stat, d.day, d.fair
+              FROM d JOIN unnest($3::int[]) AS h(h) ON d.at <= (d.day + make_interval(hours => h.h)) AT TIME ZONE 'America/Chicago'
+             WHERE d.starts > (d.day + make_interval(hours => h.h + 1)) AT TIME ZONE 'America/Chicago'
+             ORDER BY d.key, d.starts, h.h, d.at DESC)
+      SELECT e.h, to_char(e.day, 'YYYY-MM-DD') AS day, e.stat, (CASE WHEN e.fair < .35 THEN 0 WHEN e.fair < .5 THEN 1 WHEN e.fair < .65 THEN 2 ELSE 3 END) AS band,
+          count(*)::int AS n, sum(c.fair / e.fair - 1)::float8 AS over, sum((1 - c.fair) / (1 - e.fair) - 1)::float8 AS under, sum(c.fair - e.fair)::float8 AS mv,
+          count(*) FILTER (WHERE c.fair > e.fair)::int AS up, count(*) FILTER (WHERE c.fair < e.fair)::int AS down
+        FROM e JOIN c ON c.key = e.key AND c.starts = e.starts
+       WHERE c.at > c.starts - interval '90 minutes' AND e.fair BETWEEN .15 AND .85
+       GROUP BY 1, 2, 3, 4`, [days, lg || 'all', SIDE_HOURS]);
+    return r.rows;
+  } catch (e) { say('side study not read', e); return null; }
+}
 // Each prop's kept fair value nearest before a time (12-22: a bet the app first sees after its game began, priced at its legs
 // as they were when bet: server.js nvExportPrice). keys with no day. { key: { p (the Over's), starts (ms), at (ms) } }.
 async function depthAt(keys, at) {
@@ -682,4 +709,4 @@ async function shapeStats(days, lg) {
     return r.rows;
   } catch (e) { say('shapes not read', e); return null; }
 }
-module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, depthAt, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, inOrder, legsText, legWords, scan, flush, quotes, quotesPrune, depthStudy, flushDepthStudy, depthStudyRows, sideStudyRows, depthAt, depthStudyPrune, bookStudy, flushBookStudy, bookStudyPrune, bookStudyStats, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, shapeStats, calibRows, nhlLineRows, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

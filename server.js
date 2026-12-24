@@ -3899,6 +3899,20 @@ app.get('/api/book-study', nvHistory(async req => SCAN_DB.bookStudyStats(req.que
 // GET /api/depth-study?days=14: the depth study's record, each started leg's last fairs before its start and 3 hours
 // before (scanDb.depthStudyRows; 12-22, Max: "Fix and then do study"). Reads only, as the routes above.
 app.get('/api/depth-study', nvHistory(async req => SCAN_DB.depthStudyRows(req.query.days)));
+// GET /api/side-study?days=14&lg=nba: Overs against Unders, every prop line's fair at 8, 10, noon and 3 (Chicago) against its
+// close (sideStudy.js, scanDb.sideStudyRows; 12-23, Max: "Can you see if unders or overs are sharper early in morning??").
+// Kept 10 minutes a window. Reads only, as the routes above. Page: the end of public/calibration.html.
+const NV_SIDES = new Map();   // days|lg -> { at, out }
+app.get('/api/side-study', nvHistory(async req => {
+  const days = Math.max(1, Math.min(30, Math.round(Number(req.query.days) || 14))), lg = String(req.query.lg || 'all').toLowerCase().replace(/[^a-z]/g, '') || 'all';
+  const k = days + '|' + lg, had = NV_SIDES.get(k);
+  if (had && Date.now() - had.at < 600000) return had.out;
+  const rows = await SCAN_DB.sideStudyRows(days, lg);
+  if (!rows) return null;
+  const out = Object.assign({ days, lg }, require('./sideStudy').sideStudy(rows));
+  NV_SIDES.set(k, { at: Date.now(), out });
+  return out;
+}));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {
