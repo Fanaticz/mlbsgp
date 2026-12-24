@@ -56,7 +56,7 @@ const ran = () => { try { return fs.readFileSync(path.join(dir, 'ran'), 'utf8').
   } catch (e) { fails++; console.log('FAIL ' + e.stack); }
   if (fails) console.log(out.slice(-1500));
   if (srv.exitCode === null) srv.kill();
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   console.log(fails ? `${fails} FAILED` : 'ALL NOVIG REST SERVER CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

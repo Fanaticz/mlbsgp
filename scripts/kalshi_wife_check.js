@@ -52,7 +52,7 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
   try {
     // ---- with her key on the server ----
     let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwife-')); dirs.push(dir);
-    let port = 20000 + Math.floor(Math.random() * 20000), { call, up } = mk(port);
+    let port = 20000 + Math.floor(Math.random() * 12000), { call, up } = mk(port);
     srv = boot(dir, port, { KALSHI_WIFE_KEY_ID: 'WIFEKEY-5678', KALSHI_WIFE_PRIVATE_KEY: 'wife pem' });
     await up();
     ok(/second account for the Bet button: P2/.test(srv.out) && !srv.out.includes('wife pem') && !srv.out.includes('WIFEKEY-5678'), 'the server says at boot that there is one, and not its key');
@@ -109,7 +109,7 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
 
     // ---- with none: as before ----
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwife-')); dirs.push(dir);
-    port = 20000 + Math.floor(Math.random() * 20000); ({ call, up } = mk(port));
+    port = 20000 + Math.floor(Math.random() * 12000); ({ call, up } = mk(port));
     srv = boot(dir, port, {});
     await up();
     r = await call('GET', '/api/nba/kalshi-alt', OWNER);
@@ -124,7 +124,7 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
   } catch (e) { fails++; console.log('FAIL threw: ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-1500)); }
   finally {
     if (srv) srv.kill();
-    for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* left */ }
+    for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* left */ }
   }
   console.log(fails ? fails + ' FAILED' : 'ALL KALSHI WIFE CHECKS PASS');
   process.exit(fails ? 1 : 0);

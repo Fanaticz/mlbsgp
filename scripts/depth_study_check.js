@@ -50,7 +50,7 @@ async function boot(db) {
   const ctl = o => { const t = path.join(dir, 'ctl.tmp'); fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, path.join(dir, 'ctl.json')); };
   ctl({ fv: fv(S1), done });
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nfl:0': { started: now, finished: now, total: 2, done: 2, rows } }));
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: stub,
     LEG_REFRESH_S: '1', LEG_FAST: '0', BOOK_PRICES: '0', PUSH: '0', DEPTH_STUDY_STEP_S: '60', FV_TREND: '0',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
@@ -62,7 +62,7 @@ async function boot(db) {
   srv.stdout.on('data', c => { srv.out += c; }); srv.stderr.on('data', c => { srv.out += c; });
   for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${port}/`); break; } catch (_) { await sleep(200); } }
   const get = async url => { const r = await fetch(`http://127.0.0.1:${port}${url}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
-  return { srv, dir, ctl, get, stop: async () => { srv.kill(); await sleep(300); fs.rmSync(dir, { recursive: true, force: true }); } };
+  return { srv, dir, ctl, get, stop: async () => { srv.kill(); await sleep(300); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
 }
 const nr = (a, b) => Math.abs(Number(a) - b) < 1e-4;
 const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (await f()) return true; await sleep(200); } return false; };

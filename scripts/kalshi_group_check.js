@@ -113,6 +113,6 @@ ok(byP[sid] === 2 && !byP.owner, 'Polymarket counts per account: ' + JSON.string
 ok(g.remove(kid) && g.identify('kshock-new-1') === null && g.count() === 1, 'a member removed can\'t sign in');
 ok(!g.remove(kid), 'removing again does nothing');
 
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 console.log(fails ? `${fails} KALSHI GROUP CHECK(S) FAILED` : 'ALL KALSHI GROUP CHECKS PASS');
 process.exit(fails ? 1 : 0);

@@ -37,7 +37,7 @@ const get = async q => (await (await fetch(`http://127.0.0.1:${PORT}/api/nba/bet
   ok(B['pb:caoc-G:1'] && !B['pb:caoc-G:1'].res && !B['pb:caoc-G:1'].graded, 'a Void with no result from the account any more is taken off: ' + s('pb:caoc-G:1'));
   ok(B['pb:caoc-E:1'] && B['pb:caoc-E:1'].res === 'lost' && B['pb:caoc-E:1'].graded === 'polymarket', 'waiting bet graded: ' + s('pb:caoc-E:1'));
   console.log((out.match(/\[ledger\] Polymarket history read.*/g) || []).join('\n'));
-  p.kill(); fs.rmSync(dir, { recursive: true, force: true });
+  p.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   console.log(fail ? `FAIL (${fail})` : 'PASS');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.message + '\n' + out.slice(-2000)); p.kill(); process.exit(1); });

@@ -142,7 +142,7 @@ const ROSTER = ['Adam One', 'Brad One', 'Carl Two', 'Dean Two', 'Evan Three', 'F
 const pidOf = name => 'pl-' + name.toLowerCase().replace(/ /g, '');
 const session = (sid, mode) => { ASKS[sid] = { ahead: 0, sync: 0, paths: [], log: [], mode, ver: {} }; return sid; };
 
-let PORT = 20000 + Math.floor(Math.random() * 20000);
+let PORT = 20000 + Math.floor(Math.random() * 12000);
 function boot(files, extra, dir) {
   dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'book-prices-'));
   for (const [f, v] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), JSON.stringify(v));
@@ -163,7 +163,7 @@ async function call(p, method, url) {
   let j = null; try { j = JSON.parse(t); } catch (_) { j = { text: t }; }
   return { s: r.status, j };
 }
-const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true }); } };
+const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
 // every row a board tab and Compare serve, by where it was served
 async function served(p) {
   const out = {};

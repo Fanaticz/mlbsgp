@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kopool-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', MEM = 'kshock-pass';
 const PEM = '-----BEGIN RSA PRIVATE KEY-----\n' + crypto.randomBytes(300).toString('base64') + '\n-----END RSA PRIVATE KEY-----';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -104,7 +104,7 @@ async function fetchTab() {
   } catch (e) { fails++; console.log('FAIL threw: ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-1500)); }
   finally {
     if (srv) srv.kill();
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* left */ }
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* left */ }
   }
   console.log(fails ? fails + ' FAILED' : 'ALL KALSHI OWNER POOL CHECKS PASS');
   process.exit(fails ? 1 : 0);

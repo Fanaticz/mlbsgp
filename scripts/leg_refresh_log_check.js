@@ -58,7 +58,7 @@ print(json.dumps(c["done"]))
   const ctl = o => { const t = path.join(dir, 'ctl.tmp'); fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, path.join(dir, 'ctl.json')); };
   ctl({ fv: fv(true), done: done({ top: 1 }) });
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [row] } }));
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: stub,
     LEG_REFRESH_S: '1', LEG_LIVE_MAX_S: '3', LEG_FAST: '0', BOOK_PRICES: '0', PUSH: '0',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
@@ -153,7 +153,7 @@ print(json.dumps(c["done"]))
     ok(await until(() => lines(/running again/).length, 30), '... and when a run is in again');
     ok(lines(/no run in/).length === 1 && lines(/running again/).length === 1, '... each said once');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); console.log(srv.out.slice(-2000)); }
-  finally { srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+  finally { srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
   console.log(fails ? `${fails} LEG REFRESH LOG CHECK(S) FAILED` : 'ALL LEG REFRESH LOG CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

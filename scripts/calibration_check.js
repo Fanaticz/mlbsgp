@@ -100,7 +100,7 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
 
   // ---- 3. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-check-')), PORT = 20000 + Math.floor(Math.random() * 12000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
   let PG = '', pgAdmin = null, pgName = '';
   if (process.env.CALIB_PG) {
     const { Pool } = require('pg');

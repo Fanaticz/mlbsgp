@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-refused-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -105,7 +105,7 @@ const slip = rs => (rs || []).find(x => x.player === 'Jayden Daniels');
     fails++; console.log('FAIL ' + e.stack);
   } finally {
     if (srv) { if (fails) console.log(srv.out.slice(-3000)); srv.kill(); }
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   console.log(fails ? `${fails} BET REFUSED CHECK(S) FAILED` : 'ALL BET REFUSED CHECKS PASS');
   process.exit(fails ? 1 : 0);

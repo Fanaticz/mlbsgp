@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poly-adopt-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -96,7 +96,7 @@ const line = (b, who) => b.j.rows.find(r => r.player === who);
   } finally {
     if (srv) srv.kill();
     await sleep(300);
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {}
   }
   console.log(fails ? `\n${fails} POLY ADOPT CHECK(S) FAILED` : '\nALL POLY ADOPT CHECKS PASS');
   process.exit(fails ? 1 : 0);

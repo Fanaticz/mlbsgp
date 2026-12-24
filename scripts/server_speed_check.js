@@ -144,7 +144,7 @@ async function server() {
   fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(moves));
   const row0 = boards['kalshinfl:0'].rows[0], k0 = F.legKey('nfl', row0.legs[0], row0, 0), p0 = moves[k0][F.keySide(k0, row0.legs[0])];
   const tri = items.filter(it => it.row.legs.length === 3 && Array.isArray(it.row.rs)).length;
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   let srv = boot(dir, port), plain = null;
   try {
     await up(port);
@@ -183,7 +183,7 @@ async function server() {
     ok(Object.keys(withW).length >= 4500 && diff(withW, noW) === 0, `with TRI_WORKERS=0 the Kalshi NFL tab's ${Object.keys(noW).length} slips have the same joint, fair value, EV, stake and legs (${diff(withW, noW)} differ)`);
     ok(Object.keys(cmpW).length > 1000 && diff(cmpW, cmpN) === 0, `and Compare NFL's ${Object.keys(cmpN).length} (${diff(cmpW, cmpN)} differ)`);
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack ? e.stack : e)); if (srv) console.log(srv.out.slice(-1500)); }
-  finally { for (const p of [srv, plain]) if (p) p.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+  finally { for (const p of [srv, plain]) if (p) p.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
 }
 
 // ---- 3. the pages ------------------------------------------------------------------------------------------------

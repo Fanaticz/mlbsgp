@@ -184,7 +184,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
 
   // ---- 4. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 12000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
   fs.chmodSync(STUB, 0o755);
   let PG = '', pgAdmin = null, pgName = '';
   if (process.env.PAPER_PG) {

@@ -142,7 +142,7 @@ const pk = http.createServer((req, res) => {
   send(200, []);
 });
 
-let PORT = 20000 + Math.floor(Math.random() * 20000);
+let PORT = 20000 + Math.floor(Math.random() * 12000);
 function boot(sid, extra) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-game-lines-'));
   const files = { 'novig_scan_boards.json': BOARDS, 'pikkit_session.json': { sid, at: now, backfilled: now, lgv: 5, books: {}, leagues: {} }, 'pikkit_limits.json': { hold: 0, cap: 900, capAt: now, n429: 0, at429: 0, sent: [] } };
@@ -171,7 +171,7 @@ async function rowsOf(p, lg) {
   const r = await fetch(`http://127.0.0.1:${p.port}/api/nba/novig-scan?league=${lg || 'cbb'}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } });
   return ((await r.json()).rows || []);
 }
-const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true }); } };
+const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
 const rounds = p => (p.out.match(/pikkit-game\] \d+ of \d+ games priced/g) || []).length;
 async function until(p, k, ms) { const t = Date.now(); while (rounds(p) < k && Date.now() - t < ms) await sleep(200); }
 

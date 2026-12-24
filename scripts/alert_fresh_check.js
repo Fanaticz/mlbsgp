@@ -54,7 +54,7 @@ function row(who, p, key, more) {
 }
 const BOARDS = [['kalshinbaall', 'kalshi'], ['kalshipolynbaall', 'polymarket'], ['pxnba', 'prophetx'], ['nba', 'novig']];
 async function server() {
-  const dir = tmp('alert-fresh-'), PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${PORT}`, SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+  const dir = tmp('alert-fresh-'), PORT = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${PORT}`, SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
   // a slip of each player on a board already, so the refresh watches their legs
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nba:0': { started: now - 700e3, finished: now - 600e3, total: 2, done: 2,
     rows: [row(SAM, HI, 'seed-sam', { at: now / 1000 - 900 }), row(ROB, LO, 'seed-rob', { at: now / 1000 - 900 })] } }));
@@ -135,7 +135,7 @@ M._load = function (id) {
     ok(d && d.legs[0].p === HI && !d.legfair && d.at - d.legs[0].read_at > 599, 'the stored row is the pass\'s own: its legs as read, "at" the quote\'s');
     ok(!/pass not decided|a reading not kept|\[legfair\]/.test(p.out), 'nothing failed on the way');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-2500)); }
-  finally { p.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+  finally { p.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
 }
 
 (async () => {

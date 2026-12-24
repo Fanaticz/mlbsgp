@@ -89,9 +89,9 @@ async function call(p, method, url) {
 }
 const pxBets = async p => ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.book === 'prophetx' && b.src === 'pikkit');
 const pxBet = async p => (await pxBets(p)).find(b => b.pnl === 299.3);
-const stop = (p, keep) => { if (p) { p.kill('SIGKILL'); if (!keep) fs.rmSync(p.dir, { recursive: true, force: true }); } };
+const stop = (p, keep) => { if (p) { p.kill('SIGKILL'); if (!keep) fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
 const session = p => JSON.parse(fs.readFileSync(path.join(p.dir, 'pikkit_session.json'), 'utf8'));
-const port0 = 20000 + Math.floor(Math.random() * 20000);
+const port0 = 20000 + Math.floor(Math.random() * 12000);
 
 (async () => {
   await new Promise(r => pk.listen(0, '127.0.0.1', r));

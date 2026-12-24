@@ -58,7 +58,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
   } finally {
     if (srv) srv.kill();
     await sleep(300);
-    for (const d of [dir, dir2]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [dir, dir2]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   console.log(fails ? `${fails} FAILED` : 'ALL PX PASS LOG CHECKS PASS');
   process.exit(fails ? 1 : 0);

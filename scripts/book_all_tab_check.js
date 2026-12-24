@@ -34,7 +34,7 @@ const saved = {
 function boot(dir) {
   fs.chmodSync(STUB, 0o755);
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify(saved));
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
     STUB_SECS: '1', LEG_REFRESH: '0', LEG_FAST: '0', BOOK_PRICES: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234',
     KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
@@ -102,7 +102,7 @@ const keys = j => (j.rows || []).map(r => `${r.board}|${r.key}`).sort().join(' '
   ok(Object.keys(ALLS).length === 3 && !missing.length, `every board of a book's All has a tab on its page${missing.length ? ': not ' + missing.join(', ') : ''}`);
   const names = fs.readFileSync(path.join(ROOT, 'public', 'utils', 'boardnames.js'), 'utf8');
   ok(['kalshiall', 'kalshipolyall', 'pxall'].every(t => names.includes(t + ':')), 'each is named in utils/boardnames.js');
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   console.log(fails ? `FAIL (${fails})` : 'PASS book_all_tab_check');
   process.exit(fails ? 1 : 0);
 })();

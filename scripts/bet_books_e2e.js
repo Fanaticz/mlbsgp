@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'betbooks-e2e-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const PEM = '-----BEGIN RSA PRIVATE KEY-----\n' + crypto.randomBytes(300).toString('base64') + '\n-----END RSA PRIVATE KEY-----';
 const PG = process.env.BETBOOKS_PG || '';

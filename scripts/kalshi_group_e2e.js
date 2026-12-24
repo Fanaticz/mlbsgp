@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kgroup-e2e-'));
 const LOG = path.join(dir, 'stub.log'), MISS = path.join(dir, 'stub.miss'), BETS = path.join(dir, 'stub.bets');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const PEM = '-----BEGIN RSA PRIVATE KEY-----\n' + crypto.randomBytes(300).toString('base64') + '\n-----END RSA PRIVATE KEY-----';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -336,7 +336,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
   } finally {
     if (srv) srv.kill();
     if (fails && srv) console.log('--- server log (tail) ---\n' + srv.out.split('\n').slice(-30).join('\n'));
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   console.log(fails ? `${fails} KALSHI GROUP E2E CHECK(S) FAILED` : 'ALL KALSHI GROUP E2E CHECKS PASS');
   process.exit(fails ? 1 : 0);

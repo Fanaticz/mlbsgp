@@ -52,7 +52,7 @@ const row = (key, legs, at) => ({ key, legs, at, book: 'kalshi' });
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-twins-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = Date.now(), starts = now + 3 * 3600e3;
@@ -115,7 +115,7 @@ async function call(method, url, body) {
   } finally {
     if (srv) srv.kill();
     await sleep(300);
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   console.log(fails ? `${fails} BOARD TWINS CHECK(S) FAILED` : 'ALL BOARD TWINS CHECKS PASS');
   process.exit(fails ? 1 : 0);

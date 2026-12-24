@@ -15,7 +15,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-fresh-'));
-  const port = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${port}`;
+  const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`;
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', NOVIG_SCAN_KEY: '', KALSHI_TAB_KEY: '',
     KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', PROPHETX_ACCESS_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', PUSH: '0', BOOK_PRICES: '0' });
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
@@ -92,7 +92,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
       await page.close();
     }
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); }
-  finally { if (browser) await browser.close(); srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+  finally { if (browser) await browser.close(); srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
   console.log(fails ? fails + ' FAILED' : 'ALL APP FRESH CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

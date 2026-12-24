@@ -17,7 +17,7 @@ const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-seen-'));
 const LOG = path.join(dir, 'stub.log');
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = 20000 + Math.floor(Math.random() * 12000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -175,7 +175,7 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
     fails++; console.log('FAIL ' + e.stack);
   } finally {
     if (srv) { if (fails) console.log(srv.out.slice(-3000)); srv.kill(); }
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   console.log(fails ? `${fails} BET SEEN CHECK(S) FAILED` : 'ALL BET SEEN CHECKS PASS');
   process.exit(fails ? 1 : 0);

@@ -19,7 +19,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalshi-rebuy-'));
-const PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const PORT = 20000 + Math.floor(Math.random() * 12000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
@@ -118,7 +118,7 @@ async function call(method, url, body) {
     ok(runs.some(x => x.account === 'spouse' && x.kid === 'WIFEKEY-1'), 'hers read on her own key');
     ok(/Kalshi combos bought again, the rest kept: .*THRICE \$10 won 10/.test(p.out), 'the log names the second buy');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-3000)); }
-  p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true });
+  p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   console.log(fails ? fails + ' FAILED' : 'KALSHI REBUY CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

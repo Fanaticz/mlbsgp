@@ -17,7 +17,7 @@ const KEEP = ['kalshi_combos.json', 'kalshi_created.abc123def.json', 'poly_settl
 (async () => {
   LEFT.forEach(n => put(n, 'x'.repeat(200000))); KEEP.forEach(n => put(n));
   fs.mkdirSync(path.join(dir, 'nhl_lines')); put('nhl_lines/history.jsonl', '{}\n');
-  const env = Object.assign({}, process.env, { PORT: String(20000 + Math.floor(Math.random() * 20000)), NBA_DATA_DIR: dir, INJURY_REPORT: '0', DATABASE_URL: '',
+  const env = Object.assign({}, process.env, { PORT: String(20000 + Math.floor(Math.random() * 12000)), NBA_DATA_DIR: dir, INJURY_REPORT: '0', DATABASE_URL: '',
     BOOK_PRICES: '0', NOVIG_LIVE: '0', LEG_REFRESH: '0' });
   for (const k of ['NOVIG_SCAN_KEY', 'KALSHI_TAB_KEY', 'KALSHI_KEY_ID', 'POLYMARKET_KEY_ID', 'PROPHETX_ACCESS_KEY']) delete env[k];
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });

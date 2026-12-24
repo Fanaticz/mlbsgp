@@ -90,7 +90,7 @@ async function e2e() {
     legs: SLIP.legs.map(L => Object.assign({ text: L.yes === false ? 'MIA Heat +1.5 1H' : 'o118.5 1H' }, L)) });
   fs.chmodSync(STUB, 0o755);
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'kalshinbagame:0': { started: now, finished: now, total: 1, done: 1, rows: [row] } }));
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
     STUB_SECS: '1', STUB_REVIEW: '1', STUB_LEGFAIR: '0.9', STUB_POS: JSON.stringify([POS]), LEG_REFRESH: '0',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
@@ -117,5 +117,5 @@ async function e2e() {
     ok(b && b.legs.length === 3 && b.legs[2].other && b.legs[2].p === 0.9 && /HOU to win \(another game\)/.test(b.legs[2].text), 'the Rockets listed as a third leg, from another game, at its own fair');
     ok(b && /\+ HOU to win/.test(b.label) && /priced on its own at -900/.test(b.why || ''), 'its label and why: ' + (b && b.label) + ' | ' + (b && b.why));
     ok(b && Math.abs(b.p * b.pays / b.in - 1 - 0.0925) < 0.005, `EV ${b && ((b.p * b.pays / b.in - 1) * 100).toFixed(1)}%`);
-  } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
 }

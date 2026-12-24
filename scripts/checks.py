@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "docs", "CHECKS.md")
 # not checks to run: one rewrites its data file, one prints a research table
 SKIP = {"tennis_model_check.py", "nba_nested_check.py"}
-ALONE = {"server_speed_check.js", "compare_speed_check.js", "kalshi_tab_speed_check.js"}
+ALONE = {"server_speed_check.js", "compare_speed_check.js", "kalshi_tab_speed_check.js", "novig_gate_check.py"}
 LIMIT_S = 400
 # too big for "this file changed" to say anything: known by the functions that changed in them
 BIG = {"server.js", "scan.py", "scan_kalshi.py", "scan_polymarket.py", "scan_prophetx.py", "builds.py", "nba_scan.html",
