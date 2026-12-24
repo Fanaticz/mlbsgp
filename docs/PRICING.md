@@ -13,8 +13,9 @@ group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account histor
 ## Fair value
 
 Fair value is the same idea everywhere:
-- each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's
-  and Polymarket's, each side walked to $1,000 and averaged by the dollars at each level (12-10, `depth.py`; since 12-22 the price is off the
+- each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's,
+  Polymarket's and, since 12-24, ProphetX's (Max: "Let's add prophetX to FVs"; its live feed's book alone, `px_live.py`: a price
+  off its minute-old list has no size and prices nothing, and a line that can tie at half pay is left out), each side walked to $1,000 and averaged by the dollars at each level (12-10, `depth.py`; since 12-22 the price is off the
   levels within 3c of the best alone, `LEG_DEPTH_NEAR`, and the $1,000 sets the book's size; which
   books count, the 5c rule, is still read off the top of the book), each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
   prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and

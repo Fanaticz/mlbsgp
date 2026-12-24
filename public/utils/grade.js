@@ -28,7 +28,7 @@
 (function (root) {
   var LADDER = ["F", "D", "C−", "C", "C+", "B−", "B", "B+", "A−", "A", "A+"];
   var B_BP = 3.5, STEP = 1.45;          // a B's growth (1/100 % of the bankroll), and a step's ratio
-  var EXCH = { novig: 1, kalshi: 1, polymarket: 1 };
+  var EXCH = { novig: 1, kalshi: 1, polymarket: 1, prophetx: 1 };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) { return "&#" + ch.charCodeAt(0) + ";"; }); };
   var num = function (v) { return typeof v === "number" && isFinite(v); };
 
@@ -63,7 +63,7 @@
     var known = legs.length && legs.some(function (L) { return Array.isArray(L.fvb); });
     if (known) {
       var m = Math.min.apply(null, cnt);
-      if (m >= 3) add("fair", 0.5, "Every leg's fair off three books");
+      if (m >= 3) add("fair", 0.5, "Every leg's fair off three books or more");
       else if (m === 2) add("fair", 0, "Every leg's fair off two books or more");
       else add("fair", -1, "A leg's fair is off one book alone");
     }

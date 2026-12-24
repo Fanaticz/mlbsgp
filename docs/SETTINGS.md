@@ -51,8 +51,9 @@ Its quote budget and Auto-scan's passes are in the `NOVIG_READ_KEY_ID` bullet ab
 
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those
-  in place of REST while under `BOOK_LIST_MAX_AGE_S` (300) old. `BOOK_LIST=0` turns that off. `px_list.py` does the same for ProphetX (no websocket: its lists every `PX_LIST_REFRESH_S`, 60) with
-  the ProphetX keys; `PX_LIST=0` turns it off. `LEG_REFRESH_S` (60) is how often every leg is priced again;
+  in place of REST while under `BOOK_LIST_MAX_AGE_S` (300) old. `BOOK_LIST=0` turns that off. `px_list.py` does the same for ProphetX (its lists every `PX_LIST_REFRESH_S`, 60) with
+  the ProphetX keys; `PX_LIST=0` turns it off. It also keeps ProphetX's live books for the fairs (`px_live.py`, 12-24): `PX_LIVE=0` turns those alone off;
+  `PX_LIVE_CHANNELS` (300) is the channels a socket, `PX_LIVE_UNREAD_S` (300) how long a book no list has named still counts, `PX_WS_URL` a check's stand-in. `LEG_REFRESH_S` (60) is how often every leg is priced again;
   `LEG_REFRESH=0` turns that off. `LEG_STALE_S` (1200): a ↻ reads a slip's legs again, not price only, where a leg
   has had no live read (no tight book) for this long. While the Novig feed is live, legs are also priced again as soon as a run is
   done, at most every `LEG_FAST_S` (5) seconds; `LEG_FAST=0` turns that off.

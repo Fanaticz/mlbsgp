@@ -81,6 +81,7 @@ function exMarket(L) {
   if (ex.kalshi && typeof ex.kalshi.id === 'string' && ex.kalshi.id) return `k:${ex.kalshi.id}:${exYN(ex.kalshi.yes)}`;
   if (id && typeof L.sell === 'boolean' && !UUID.test(id)) return `p:${id}:${L.sell ? 'n' : 'y'}`;
   if (ex.polymarket && typeof ex.polymarket.id === 'string' && ex.polymarket.id) return `p:${ex.polymarket.id}:${exYN(ex.polymarket.yes)}`;
+  if (ex.prophetx && typeof ex.prophetx.id === 'string' && ex.prophetx.id) return `x:${ex.prophetx.id}:${exYN(ex.prophetx.yes)}`;   // (a line only ProphetX's live feed prices: 12-24)
   return '';
 }
 // A prop's key ends with its game's day (ET; no game starts between midnight and 5 AM): sport|player|stat|line|2026-12-24.
@@ -175,9 +176,9 @@ function watch(items) {
       if (sd === 'x' && (book === 'kalshi' || book === 'polymarket') && typeof L.id === 'string' && L.id && !UUID.test(L.id) && !e[book])
         e[book] = { id: L.id, yes: book === 'kalshi' ? L.yes !== false : !L.sell };
       // the other exchanges' markets the leg was priced off on the pass, off their feeds (L.ex: builds.ex_side,
-      // scan.ex_leg), so the refresh reads the same three books whichever board the leg is on (12-9)
+      // scan.ex_leg), so the refresh reads the same books whichever board the leg is on (12-9)
       if (sd === 'x' && L.ex && typeof L.ex === 'object')
-        for (const b of ['kalshi', 'polymarket']) {
+        for (const b of ['kalshi', 'polymarket', 'prophetx']) {   // (ProphetX's since 12-24; a ProphetX board's leg has its own here too)
           const x = L.ex[b];
           if (!x || typeof x.id !== 'string' || !x.id) continue;
           if (!e[b]) e[b] = { id: x.id, yes: x.yes !== false };

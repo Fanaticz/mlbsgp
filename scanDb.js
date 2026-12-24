@@ -331,7 +331,7 @@ async function bookStudyStats(days) {
       SELECT s.sport,
         CASE WHEN s.starts - s.at < interval '1 hour' THEN '0-1h' WHEN s.starts - s.at < interval '3 hours' THEN '1-3h'
              WHEN s.starts - s.at < interval '8 hours' THEN '3-8h' ELSE '8h+' END AS ahead,
-        ((s.ex LIKE '%novig%')::int + (s.ex LIKE '%kalshi%')::int + (s.ex LIKE '%polymarket%')::int) AS exch,
+        ((s.ex LIKE '%novig%')::int + (s.ex LIKE '%kalshi%')::int + (s.ex LIKE '%polymarket%')::int + (s.ex LIKE '%prophetx%')::int) AS exch,
         count(*)::int AS n, count(DISTINCT (s.key, s.side, s.starts))::int AS legs,
         avg(abs(s.fair - c.close))::float8 AS ex, avg(abs(s.bk - c.close))::float8 AS bk, avg(abs((s.fair + s.bk) / 2 - c.close))::float8 AS mix,
         regr_slope(c.close - s.fair, s.bk - s.fair)::float8 AS slope, avg(c.close - s.fair)::float8 AS move, avg(abs(s.bk - s.fair))::float8 AS gap

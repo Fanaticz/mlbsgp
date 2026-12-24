@@ -12,9 +12,9 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const ENGINE = '.claude/skills/nba-sgp-fv/';
 const FILES = ['price.py', 'depth.py', 'book_util.py', 'book_fv.py', 'dd.py', 'game_lines.py', 'race.py', 'rules.py', 'builds.py', 'nba_builds.py', 'scan.py',
-  'scan_kalshi.py', 'scan_polymarket.py', 'scan_prophetx.py', 'leg_refresh.py'].map(f => ENGINE + f)
+  'scan_kalshi.py', 'scan_polymarket.py', 'scan_prophetx.py', 'px_live.py', 'leg_refresh.py'].map(f => ENGINE + f)
   .concat(['.claude/skills/nba-ast-pts-sgp/sgp.py', '.claude/skills/novig-tennis-scan/tennis.py', 'legFair.js']);
-const SETTINGS = ['LEG_DEPTH_USD', 'LEG_DEPTH_RANGE', 'LEG_DEPTH_NEAR', 'PROP_NEAR_SPREAD', 'LINE_CURVE', 'NHL_LINE', 'NBA_GAME_PM', 'BOOK_FV', 'BOOK_FV_MAX_AGE_MIN', 'BOOK_FV_NEAR_MIN'];
+const SETTINGS = ['PX_LIVE', 'LEG_DEPTH_USD', 'LEG_DEPTH_RANGE', 'LEG_DEPTH_NEAR', 'PROP_NEAR_SPREAD', 'LINE_CURVE', 'NHL_LINE', 'NBA_GAME_PM', 'BOOK_FV', 'BOOK_FV_MAX_AGE_MIN', 'BOOK_FV_NEAR_MIN'];
 const hash = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 8);
 // (whole-line comments only: a # or // later in a line can be inside a string)
 const bare = (text, js) => text.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l && !(js ? /^\s*\/\// : /^\s*#/).test(l)).join('\n');

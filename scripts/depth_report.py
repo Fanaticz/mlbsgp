@@ -55,7 +55,7 @@ def main():
                 out.setdefault("novig", []).append((f[1] - f[0], f, it.get("description") or mid))
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"novig: not read ({e})")
-    for src in ("kalshi", "polymarket"):
+    for src in ("kalshi", "polymarket", "prophetx"):
         try:
             with open(os.path.join(d, f"{src}_live.json")) as f:
                 m = json.load(f).get("m") or {}

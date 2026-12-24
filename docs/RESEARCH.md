@@ -17,6 +17,7 @@ one is here, so grep `CHANGES.md` too.
 | Question | Answer | Evidence | In use? | Where |
 | --- | --- | --- | --- | --- |
 | Should Pinnacle or the sportsbooks be in a leg's fair? | No, by Max's choice, not by a test: exchanges alone, but for soccer, tennis and thin college lines. A 60 / 40 blend was in before. | No results test either way. | Yes | 12-9 "NBA game lines: the exchanges alone", "one fair-value rule", "cleanup 6" |
+| Should ProphetX's own book be in a leg's fair? | Yes, by Max's choice (12-24), off its live book by the same rule. Out from 12-5 to 12-24, when it was read off a minute-old list with no size. | Not tested against results. The book study (`/api/book-study`) keeps each leg's counted books. | Yes | 12-24 "ProphetX in every fair"; `px_live.py` |
 | College game lines: the sportsbooks' no-vig price where the exchanges are thin? | It counts as one more book while no exchange book is deep. | Not fitted: no result has been graded with and without it. | Yes | 12-17 "college game lines: the sportsbooks' price"; `book_fv.py` |
 | The top of the book or $1,000 of it? | $1,000 of each side, within 15c of the best. Orders far out had made one leg +37.7% EV. | Two legs by hand: Joe 3+ went 63.3% to 61.0%; Embiid's Under 0.519 to 0.858 once the far orders were left out. | Yes, then narrowed 12-22 | 12-10 "a leg priced off $1,000", "far orders left out"; `depth.py` |
 | How far down the book should the price come from? | Only levels within 3c of the best (`LEG_DEPTH_NEAR`). The 15c walk pulled NBA Overs down about 1.4c, so most +EV plays were Unders. | Seen in the prices. Not checked against results. | Yes | 12-22 "the 3c walk" |
@@ -188,7 +189,7 @@ Things `CHANGES.md` says were never measured, and that move a price.
 - **Whether the 5 to 8c prop books help.** 69 of 2,048 NFL legs moved; none was graded with and without them.
 - **The sportsbooks' price against ours at the close.** The book study has kept it since 12-21 (`/api/book-study`, 30 days).
 - **The sportsbooks' weight on thin college lines.** Never fitted.
-- **What a voided first-half leg settles at on Novig.** Our own fair is used; no settled slip with a tied half has been seen. ProphetX's rule on a tie is not known.
+- **What a voided first-half leg settles at on Novig.** Our own fair is used; no settled slip with a tied half has been seen. ProphetX pays $0.50 a contract on a tie since 12-16 (its rules page, read 12-24); how a ProphetX slip with such a leg should be priced for it was not looked at.
 - **A push on a whole-number spread or total.** Not counted.
 - **Prop + spread leads.** They had hit 6 of 45 on 12-22; why is not known.
 - **NFL three legs.** Only quarterback + receiver + line has a measured cut, and it was not measured again after the r's fell.

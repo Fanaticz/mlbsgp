@@ -14,9 +14,9 @@ NFL (Max, 12-3: add nfl to prophetX): the Kalshi NFL boards' slips (scan_kalshi.
 nflline_candidates, nfltri_candidates) built on ProphetX's markets in place of Kalshi's, as
 scan_polymarket.py does for Polymarket: px_nfl_props and px_nfl_games put prophetx.co's public
 market data (no key) in the shape those read. A prop leg's fair value is Novig's book on its line
-and Kalshi's and Polymarket's off their live feeds (scan.two_books); ProphetX's
-own offers no longer price it (12-5), and a prop no other book prices is left out. A game line is
-priced off Novig's book by the one rule (book_util.line_fair; scan_kalshi.nfl_games): ProphetX's own never counts. --league nflline or
+and Kalshi's, Polymarket's and, since 12-24, ProphetX's own off their live feeds (scan.two_books; px_live.py). The
+offers on the public list are up to a minute old and never price a leg. A game line is priced off the same books by
+the one rule (book_util.line_fair; scan_kalshi.nfl_games). --league nflline or
 nfltri asks one kind.
 
 NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's slips (scan_kalshi.nhl_candidates: two
@@ -264,10 +264,29 @@ def _http(url, body=None, headers=None, timeout=30):
             return e.code, None
 
 
-def get(path, _empty=(), **query):
+class Refused(SystemExit):
+    """The Trading API answered with an error: its status and what it said (px_live reads both)."""
+
+    def __init__(self, text, status=0, body=None):
+        super().__init__(text)
+        self.status, self.body = status, body
+
+
+_KEYLOCK = threading.RLock()   # one keyed call at a time in a process (px_list's reads and px_live's registrations share the login)
+
+
+def get(path, _empty=(), _body=None, _headers=None, _whole=False, **query):
     """A read of the Trading API, logged in once a run with the access and secret key. A status in _empty is an
-    answer with nothing in it (None), not a failure."""
-    if "token" not in _SESSION:
+    answer with nothing in it (None), not a failure. _body: sent as a POST (px_live.py's websocket registration, the
+    one call here that isn't a plain read; it places nothing). The answer's "data", or with _whole the answer as it came."""
+    with _KEYLOCK:
+        j = _get(path, _empty, _body, _headers, query)
+    return j if _whole or j is None else j.get("data")
+
+
+def _get(path, _empty, _body, _headers, query):
+    tok = _SESSION.get("token")
+    if not tok:
         ak, sk = os.environ.get("PROPHETX_ACCESS_KEY"), os.environ.get("PROPHETX_SECRET_KEY")
         if not ak or not sk:
             raise SystemExit("ProphetX keys are not set (PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY).")
@@ -276,6 +295,7 @@ def get(path, _empty=(), **query):
         if not tok:
             raise SystemExit(f"ProphetX refused the key ({st}).")
         _SESSION["token"] = tok
+        _SESSION["at"] = time.time()
     # Spaced KEY_GAP_S apart, and a 429 asked again after 3 s, then 8 s (12-8: px_list's six keyed calls a minute, back to
     # back, had all but the first refused 429)
     for wait in (3, 8, None):
@@ -283,20 +303,37 @@ def get(path, _empty=(), **query):
         if gap > 0:
             time.sleep(gap)
         _SESSION["last"] = time.time()
-        st, j = _http(API + path + ("?" + urllib.parse.urlencode(query) if query else ""), headers={"Authorization": "Bearer " + _SESSION["token"]}, timeout=60)
+        st, j = _http(API + path + ("?" + urllib.parse.urlencode(query) if query else ""), body=_body,
+                      headers=dict({"Authorization": "Bearer " + tok}, **(_headers or {})), timeout=60)
         if st != 429 or wait is None:
             break
         time.sleep(wait)
     if st in _empty:
         return None
     if st != 200 or not isinstance(j, dict):
-        raise SystemExit(f"ProphetX's {path} answered {st}.")
-    return j.get("data")
+        raise Refused(f"ProphetX's {path} answered {st}.", st, j)
+    return j
+
+
+def odds_of(price):
+    """A price of the Trading API as American odds. It is American odds until ProphetX's Core 2.0 (6 January 2027), and
+    from then a chance, 0.525 for $0.525 a contract (docs.prophetx.co, "Core 2.0 Migration Guide"). No American price is
+    between 0 and 1, so the number says which it is: both are read, and nothing changes here that morning."""
+    if price is None or isinstance(price, bool):
+        return None
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        return None
+    if 0 < p < 1:
+        return -100 * p / (1 - p) if p >= 0.5 else 100 * (1 - p) / p
+    return price if abs(p) >= 100 else None
 
 
 def _best(side):
     """The best price a buyer can take on one side of a line (American), or None."""
-    ps = [s["price"] for s in side if s.get("price") is not None and s["price"] > DUST and (s.get("quantity") or 0) > 0]
+    ps = [odds_of(s.get("price")) for s in side if (s.get("quantity") or 0) > 0]
+    ps = [am for am in ps if am is not None and am > DUST]
     return max(ps, key=lambda am: 1 / sgp.prob(am)) if ps else None
 
 
@@ -341,8 +378,8 @@ def px_lines(before=None):
 # The lists as px_list.py last read them (book_lists; Max, 12-8: "not best practice to keep asking for full market list
 # every time", then "Do the same for ProphetX"): px_list.py reads ProphetX's NBA props and its public games once a
 # minute and saves the reads; px_lines and px_nfl take them from there while fresh, else read them here as before.
-# Prices on a saved list are up to a minute old: no board prices a leg off ProphetX's own book (12-5), and a slip's
-# price is ProphetX's quote, asked fresh.
+# Prices on a saved list are up to a minute old and price no leg: ProphetX's book in a fair value is its live feed's
+# (px_live.py, 12-24), and a slip's price is ProphetX's quote, asked fresh.
 def _saved(part):
     try:
         import book_lists
@@ -446,7 +483,8 @@ def _from_partner(m, comps):
     """One Trading API market (get_multiple_markets, v4) in the public data's shape: {"id", "name", "status",
     "subType", "outcomes", "selections"} for a market of one line (a moneyline, a yes / no) and "marketLines":
     [{"outcomes", "selections"}] a line (spreads, totals, props). An outcome is {"id" (its outcome_id), "competitorId",
-    "line", "lineID" (its strike_id: what a parlay quote names)}, an offer {"id", "odds" (price), "stake" (quantity)}.
+    "line", "lineID" (its strike_id: what a parlay quote names)}, an offer {"id", "odds" (price), "stake" (quantity: the
+    makers' own dollars), "value" (the dollars a taker can put on it now: what px_live.py sizes the book by)}.
     v4 groups a market's selections a side ([[offer, ...], [offer, ...]]); the lines of a ladder are under
     market_strikes (as the NBA props'), market_lines or strikes, each with its "strike". comps: {name or code: team id},
     for a side that names its team but carries no competitor_id. None where the market can't be read."""
@@ -479,7 +517,8 @@ def _from_partner(m, comps):
                 cid = next((t for k, t in comps.items() if k and (nm == k or nm.startswith(k + " "))), None)
             oc.append({"id": x["outcome_id"], "competitorId": cid, "line": float(ln) if ln is not None else 0,
                        "lineID": x["strike_id"], "name": x.get("name")})
-            sel.append([{"id": y.get("outcome_id"), "odds": y.get("price"), "stake": y.get("quantity")} for y in side])
+            sel.append([dict({"id": y.get("outcome_id"), "odds": odds_of(y.get("price")), "stake": y.get("quantity")},
+                             **({"value": y["value"]} if y.get("value") is not None else {})) for y in side])
         if oc and len(oc) == 2:
             lines.append({"outcomes": oc, "selections": sel, "strike": G.get("strike")})
     if not lines:
@@ -723,7 +762,7 @@ def px_nba_props(before=None, series=None):
     TICK has the Under's. A player's team is the data's, kept only where it is one of the game's two.
     A row's bid and ask are Kalshi's book on the same line (book "kalshi"), as ProphetX's own pick_leg reads them, so
     scan.two_books prices the line off Novig's, Kalshi's and Polymarket's (its feed) books; where Kalshi has no book on
-    it, bid 0 / ask 1 and book "prophetx", which never prices a leg (12-5)."""
+    it, bid 0 / ask 1 and book "prophetx" with no size, which prices nothing (its own book is its live feed's: 12-24)."""
     stats = set((series or {}).values()) or {v[0] for v in NBA_PUB_SUB.values()}
     memo = (before, tuple(sorted(stats)))
     if memo in _NBAP:
@@ -834,17 +873,19 @@ PX_Q1_SUB = {**{f"{w}_quarter_moneyline_3_way": f"q{k}win" for k, w in ((1, "1st
              "moneyline": "ml", "first_half_moneyline": "h1ml"}
 
 
-def px_q1_rows(a):
+def px_q1_rows(a, books=True):
     """ProphetX's NFL quarter and half markets (PX_Q1_SUB) in the shape of scan_kalshi.kalshi_q1_rows: {game code:
     {"starts", kind: {key: row}}}, row {"ticker", "event", "bid", "ask"}. The code is "<event id>-<away>-<home>" (the
-    builder reads the away and home teams off it; ProphetX lists the home team first). ProphetX's own book never prices
-    a leg (book_util.LINE_BOOKS): a row's bid and ask are Polymarket's on the same market, where it lists it (its public
+    builder reads the away and home teams off it; ProphetX lists the home team first). ProphetX's offers on the
+    list price nothing: a row's bid and ask are Polymarket's on the same market, where it lists it (its public
     data, as Kalshi's NFL 1Q / 1H board reads it), and the builder's second book is Kalshi's (px_book's nfl_q1_other), so
-    each leg is priced as on those two boards (q1_price: the two by the one rule, book_util.line_fair). None where Polymarket has no book."""
+    each leg is priced as on those two boards (q1_price: the two by the one rule, book_util.line_fair), with ProphetX's
+    own off its live feed beside them since 12-24 (builds.q1_px). None where Polymarket has no book. books False: the
+    markets alone, no bid or ask (q1_px)."""
+    pm = {}
     try:
         import scan_polymarket
-        pm = {}
-        for g in scan_polymarket.poly_q1_rows(a).values():
+        for g in scan_polymarket.poly_q1_rows(a).values() if books else ():
             k = kal.q1_teams(g)
             if k:
                 pm[k] = g
@@ -902,7 +943,7 @@ def px_q1_rows(a):
             prow = {kal.q1_norm(kind, k): v for k, v in (p.get(kind) or {}).items()}
             for key, r in rows.items():
                 o = prow.get(kal.q1_norm(kind, key))
-                r.update(bid=o["bid"], ask=o["ask"], size=o.get("size")) if o else r.update(bid=None, ask=None)
+                r.update(bid=o["bid"], ask=o["ask"], size=o.get("size"), pm=o.get("ticker")) if o else r.update(bid=None, ask=None)   # pm: Polymarket's market, for the leg's "ex"
         games[code] = g
     return games
 
@@ -910,7 +951,7 @@ def px_q1_rows(a):
 def nhl_candidates(a):
     """The Kalshi NHL board's slips (scan_kalshi.nhl_candidates) read off ProphetX's NHL markets in place of
     Kalshi's: each leg priced off Novig's book on the same line and Kalshi's and Polymarket's off their live feeds
-    (scan.two_books; ProphetX's own never prices a leg since 12-5). ([slip], the data)."""
+    (scan.two_books; ProphetX's own too since 12-24). ([slip], the data)."""
     import argparse as ap_
     kal.use(px_book("nhl"))
     # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
@@ -929,11 +970,23 @@ def nhl_candidates(a):
 # nhl"). Until then the game-line and saves boards were the Novig NHL board's slips, each leg looked up on ProphetX:
 # a game or a line Novig didn't list, or was wide on, made nothing here. Now every moneyline, puck line (1.5), total
 # and team total ProphetX lists is a row, priced by the one rule off Novig's, Kalshi's and Polymarket's books on that
-# line (builds.line_price: any one tight book is enough; ProphetX's own never counts), and the slips are built from
+# line, and ProphetX's own off its live feed (12-24; builds.line_price: any one tight book is enough), and the slips are built from
 # those rows by the builder the other boards run (builds.nhl_game_pairs).
 NHL_GAME_SUB = {"moneyline": "win", "spread": "cover", "total": "over", "team_total_goals": "tt"}
 NHL_GAME_NOVIG = {"MONEY": "win", "SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt"}
 _NHL_LINES = {}   # one read a run
+
+
+def px_nhl_games(a):
+    """ProphetX's NHL game lines as px_nfl_games reads the NFL's, its team codes the data's (scan.NHL_TEAM)."""
+    code = lambda v: scan.NHL_TEAM.get(v, v)   # noqa: E731
+    read = lambda before: [(s_, e, {k: code(v) for k, v in t.items()}, {n: code(v) for n, v in nm.items()}, ms)   # noqa: E731
+                           for s_, e, t, nm, ms in px_nhl(before)]
+    unkeyed = dict(UNKEYED)
+    games = px_nfl_games(a, read, NHL_GAME_SUB)
+    UNKEYED.clear()
+    UNKEYED.update(unkeyed)   # (its period markets are not asked: not the NFL key's to count)
+    return games
 
 
 def px_nhl_lines(a):
@@ -950,12 +1003,7 @@ def px_nhl_lines(a):
     T = json.load(open(scan.NHL_LINES))
     full = {novig.norm(v): k for k, v in T["teams"].items()}
     code = lambda v: scan.NHL_TEAM.get(v, v)   # noqa: E731
-    read = lambda before: [(s_, e, {k: code(v) for k, v in t.items()}, {n: code(v) for n, v in nm.items()}, ms)   # noqa: E731
-                           for s_, e, t, nm, ms in px_nhl(before)]
-    unkeyed = dict(UNKEYED)
-    games = px_nfl_games(a, read, NHL_GAME_SUB)
-    UNKEYED.clear()
-    UNKEYED.update(unkeyed)   # (its period markets are not asked: not the NFL key's to count)
+    games = px_nhl_games(a)
     b = argparse.Namespace(before=a.before, max_spread=a.max_spread, kalshi_spread=ks)
     more = builds.feed_more("nhl", b)
     nv = {}
@@ -1316,7 +1364,7 @@ def px_leg(L, own=True):
 def nfl_candidates(a):
     """The Kalshi NFL boards' slips (scan_kalshi.nfl_candidates, nflline_candidates, nfltri_candidates) read off
     ProphetX's markets in place of Kalshi's: each prop leg priced off Novig's book on the same line and Kalshi's and
-    Polymarket's off their live feeds (scan.two_books; ProphetX's own never prices one since 12-5), on the line
+    Polymarket's off their live feeds (scan.two_books; ProphetX's own too since 12-24), on the line
     beside Novig's main line. And the quarters and halves (nflq1: scan_kalshi.nflq1_candidates on ProphetX's markets,
     px_q1_rows; Max, 12-8). ([slip], the NFL data)."""
     import argparse as ap_
@@ -1385,9 +1433,8 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.
     L = kal.pick_leg(stat, mile, nv_rows, ap_.Namespace(max_spread=max_spread, kalshi_spread=None, lo=lo, hi=hi),
                      down=stat in kal.SERIES.values())
     if not L:
-        # ProphetX's own book no longer prices a leg: a line no other book prices is left out. It used to fall back
-        # to ProphetX's best Over and Under offers here (Max, 12-5: "I think we could just do Kalshi and Novig.
-        # Those are the 2 largest PMs", then "I guess add poly websocket": Novig, Kalshi and Polymarket).
+        # No live book prices the line. Until 12-5 it fell back to ProphetX's best Over and Under offers off the list
+        # here; since 12-24 ProphetX's own live book is one of the books above (Max: "Let's add prophetX to FVs").
         return None
     row = next(r for r in rows if r["line"] == L["line"])
     no, nv_u = L.pop("no", None), L.pop("nv_u", None)

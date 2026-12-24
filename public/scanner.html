@@ -160,7 +160,7 @@ function liveLine() {
     `${L.why ? ` <span class="muted" title="${esc(L.why)}">· ${esc(String(L.why).slice(0, 80))}</span>` : ""}<span class="muted"> · reading Novig’s catalog</span></div>`;
 }
 
-// Kalshi's and Polymarket's live feeds (kalshi_live.py, poly_live.py), when the book's keys are set: their books
+// Kalshi's, Polymarket's and ProphetX's live feeds (kalshi_live.py, poly_live.py, px_live.py), when the book's keys are set: their books
 // weighed beside Novig's on every board's legs.
 function feedLine(book) {
   const L = (S.feeds || {})[book];
@@ -169,7 +169,7 @@ function feedLine(book) {
   if (L.state === "live") return `<div class="cap" title="${tip}">Live prices <b style="color:var(--pos)">on</b> · ${(L.n || 0).toLocaleString()} markets</div>`;
   const word = { starting: "starting", connecting: "connecting", stale: "not updating", down: "down" }[L.state] || L.state;
   return `<div class="cap" title="${tip}">Live prices <span class="${L.state === "down" || L.state === "stale" ? "err" : "muted"}">${esc(word)}</span>` +
-    `${L.why ? ` <span class="muted" title="${esc(L.why)}">· ${esc(String(L.why).slice(0, 80))}</span>` : ""}<span class="muted"> · reading ${BK[book]} by request</span></div>`;
+    `${L.why ? ` <span class="muted" title="${esc(L.why)}">· ${esc(String(L.why).slice(0, 80))}</span>` : ""}<span class="muted"> · ${book === "prophetx" ? "not in the fair values" : `reading ${BK[book]} by request`}</span></div>`;
 }
 
 // Every leg priced again each minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?").
@@ -177,7 +177,7 @@ function legsLine() {
   const L = S.legs;
   if (!L || !L.on || !L.last) return "";
   const t = L.last, ago = Math.max(0, Math.round((Date.now() - t.ran) / 1000));
-  const tip = "Every leg on the boards is priced again off Novig’s, Kalshi’s and Polymarket’s books each minute; served slips, Compare and the Bet button use the new fair values.";
+  const tip = "Every leg on the boards is priced again off Novig’s, Kalshi’s, Polymarket’s and ProphetX’s books each minute; served slips, Compare and the Bet button use the new fair values.";
   const bad = t.code !== 0 || (t.errors && t.errors.length);
   return `<div class="cap" title="${tip}">Leg prices · ${t.priced.toLocaleString()} of ${t.legs.toLocaleString()} legs, ${ago} s ago` +
     `${t.timed_out ? ' <span class="muted">· ran out of time</span>' : ""}${bad ? ` <span class="err" title="${esc((t.errors || []).join("; "))}">· ${esc(String((t.errors || [])[0] || "failed").slice(0, 60))}</span>` : ""}</div>`;

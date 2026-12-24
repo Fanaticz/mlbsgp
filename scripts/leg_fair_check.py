@@ -22,7 +22,7 @@ Novig's ladder stood in for. Prints PASS.
      live, get one fair value; the Novig board's refresh reads Kalshi off its feed with no REST call.
   6. A game line's fair value, one function (book_util.line_fair; 12-8, "One app. One rule"): Novig's book alone
      where only Novig lists the line; the tightest of two or three books, averaged with any within a cent; ProphetX's
-     never; a No its own devig. builds.line_price, q1_price, game_lines.price, scan_kalshi.line_books and scan.two_way
+     off its live feed alone (12-24); a No its own devig. builds.line_price, q1_price, game_lines.price, scan_kalshi.line_books and scan.two_way
      give its number for the same books.
 """
 import argparse
@@ -306,8 +306,9 @@ for _ in range(20000):
     must(got == (want if not want else want[:3] + (want[3].replace("kalshi", "polymarket"),)),
        "Polymarket's book handed in: the same numbers, src naming Polymarket")
     got = scan.two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who, kname="prophetx", sport="nba")
-    must(got == old_two_books(None if nv0 is None else dict(nv0), None, None, ms, ksp, None, who),
-       "ProphetX's book handed in: as if there were none")
+    want = want if kz is not None else old_two_books(None if nv0 is None else dict(nv0), None, None, ms, ksp, None, who)
+    must(got == (want if not want else want[:3] + (want[3].replace("kalshi", "prophetx"),)),
+       "ProphetX's book handed in: the same numbers, src naming ProphetX (12-24); with no size (a list's price): as if there were none")
     same += 1
 ok(same == 20000 and srcs == {None, "novig", "kalshi", "both"},
    "20,000 random lines (none priced, Novig's, Kalshi's and both): two_books as before with no feed, to the digit and the note")
@@ -351,12 +352,17 @@ wide = {"spread": 0.12, "fo": 0.30, "fu": 0.60, "bid": 0.25, "ask": 0.37, "qty":
 got = scan.two_books(dict(wide), 0.38, 0.41, 0.04, 0.05, 7, kname="kalshi", more=[("polymarket", 0.38, 0.42, 30)])
 ok(got[3] == "kalshi" and abs(got[0] - 0.37) < 1e-12, f"thin books alone: the tightest, held inside Novig's ask ({got[0]:.3f})")
 
-# 5d. a ProphetX book never prices a leg
-ok(scan.two_books(None, 0.50, 0.51, 0.04, 0.05, 5000, kname="prophetx", more=[]) is None, "ProphetX's book alone: no fair value")
-ok(scan.two_books(dict(nv3), 0.40, 0.41, 0.04, 0.05, 5000, kname="prophetx", more=[]) == scan.two_books(dict(nv3), None, None, 0.04, more=[]),
-   "ProphetX's book beside Novig's: Novig's alone")
-ok(scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[("prophetx", 0.2, 0.21, 9000)])
-   == scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[]), "ProphetX's book in `more`: left out")
+# 5d. a ProphetX book counts as the others do since 12-24 (Max: "Let's add prophetX to FVs"), but only with its size: its
+# live feed's (px_live.py). A price off a list, up to a minute old, has none and never prices a leg.
+ok(scan.two_books(None, 0.50, 0.51, 0.04, 0.05, None, kname="prophetx", more=[]) is None, "ProphetX's list price alone: no fair value")
+ok(scan.two_books(dict(nv3), 0.40, 0.41, 0.04, 0.05, None, kname="prophetx", more=[]) == scan.two_books(dict(nv3), None, None, 0.04, more=[]),
+   "ProphetX's list price beside Novig's: Novig's alone")
+got = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket",) + p3, ("prophetx", 0.55, 0.56, 250)])
+fx = sgp.devig_worst(0.56, 1 - 0.55)
+wx = 250 / 500 / 0.01
+ok(abs(got[0] - (wn * 0.55 + wk * fk[0] + wp * fp[0] + wx * fx[0]) / (wn + wk + wp + wx)) < 1e-12, f"ProphetX's live book: a fourth one, by the same rule ({got[0]:.4f})")
+ok(scan.two_books(dict(nv3), None, None, 0.04, 0.05, None, kname="prophetx", more=[("prophetx", 0.55, 0.56, 250)])[3] == "both",
+   "a ProphetX board: its row's price out, its live book in")
 import scan_prophetx  # noqa: E402
 pxrows = [{"line": 4.5, "over": "ov", "market": "m", "po": 0.55, "pu": 0.50}]
 ok(scan_prophetx.pick_leg("ast", pxrows, [], [], 0.04, "Payton Pritchard") is None,
@@ -386,10 +392,10 @@ ok(scan_kalshi.pick_leg("ast", [{"line": 3.5, "bid": None, "ask": None, "ticker"
 scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}
 ok(scan_prophetx.px_leg({"stat": "rec", "line": 4.5, "src": "kalshi", "id": "T"})["src"] == "kalshi"
    and scan_prophetx.px_leg({"stat": "cover", "line": -3.5, "src": "kalshi", "id": "T"})["src"] == "kalshi",
-   "ProphetX NFL: a leg's src is the book that priced it (\"kalshi\" is Kalshi's book, on a prop and a game line: ProphetX's prices neither)")
-pxk = [{"line": 4.5, "bid": 0.50, "ask": 0.51, "size": 9000, "ticker": "T", "event": "E", "who": ("Isaiah Likely", "rec", 4.5),
+   "ProphetX NFL: a leg's src is the book that priced it (\"kalshi\" is Kalshi's book, on a prop and a game line: ProphetX's row prices neither: its live book is named itself)")
+pxk = [{"line": 4.5, "bid": 0.50, "ask": 0.51, "size": None, "ticker": "T", "event": "E", "who": ("Isaiah Likely", "rec", 4.5),
         "book": "prophetx", "sport": "nfl"}]
-ok(scan_kalshi.pick_leg("rec", pxk, [], a) is None, "ProphetX NFL through scan_kalshi.pick_leg: its own book prices nothing")
+ok(scan_kalshi.pick_leg("rec", pxk, [], a) is None, "ProphetX NFL through scan_kalshi.pick_leg: its row's list price prices nothing")
 
 # 5e. `more` off the live feeds' files: Kalshi's beside a Polymarket board's book
 MT = [time.time_ns()]
@@ -519,7 +525,7 @@ os.rmdir(LIVE)
 # 6. A game line's fair value: one function every scanner calls (book_util.line_fair; Max, 12-8: "make one. yes",
 #    "One app. One rule"). Each book devigged worst case, each side its own; Novig's inside --max-spread (4c), an
 #    exchange's inside --kalshi-spread (5c); weighed by size over width as a prop is (12-9, below);
-#    ProphetX's book never counts. Then each scanner's own way in gives the same number for the same books.
+#    ProphetX's counts off its live feed (a size known; 12-24). Then each scanner's own way in gives the same number for the same books.
 import book  # noqa: E402
 import book_util  # noqa: E402
 import builds  # noqa: E402
@@ -573,7 +579,10 @@ tb = scan.two_books(row, 0.47, 0.50, 0.04, 0.05, 500, more=[("polymarket", 0.49,
 got = LF([NV + (100,), KA + (500,), PM + (1000,)], 0.04, 0.05)
 ok(tb[3] == got[3] and all(abs(x - y) < 1e-12 for x, y in zip(tb[:3], got[:3])), f"a prop (scan.two_books) and a game line (line_fair) on the same three books: one number ({got[0]:.6f})")
 ok(LF([("prophetx", 0.49, 0.50)], 0.04, 0.05) is None and LF([("prophetx", 0.49, 0.50), NV], 0.04, 0.05)[3] == "novig",
-   "ProphetX's book never prices a game line, as on a prop")
+   "ProphetX's price off a list (no size) prices no game line, as on a prop")
+got = []
+f = LF([NV + (100,), KA + (500,), PM + (1000,), ("prophetx", 0.49, 0.50, 1000)], 0.04, 0.05, got)
+ok(got == ["novig", "kalshi", "polymarket", "prophetx"] and f[0] != LF([NV + (100,), KA + (500,), PM + (1000,)], 0.04, 0.05)[0], "ProphetX's live book counts beside the three (12-24)")
 ok(LF([("novig", 0.40, 0.45), ("kalshi", 0.40, 0.46), None], 0.04, 0.05) is None, "no book tight (5c Novig, 6c Kalshi): no fair value")
 y, nn = LF([KA], 0.04, 0.05), LF([("kalshi",) + book_util.line_no(0.47, 0.50)], 0.04, 0.05)
 ok(nn[0] == y[1] and nn[1] == y[0], "a No leg (line_no): the No's own worst-case fair value, not 1 - the Yes")
@@ -590,7 +599,10 @@ try:
     builds.BOOK = book.Book("prophetx").at(scan_kalshi)
     r = {"bid": 0.49, "ask": 0.50}
     builds.line_price(r, (NV, "nv-y", "nv-n"), None, a)
-    ok(r["src"] == "novig" and r["p"] == LF([NV], 0.04, 0.05)[0], "a ProphetX board's own book on the line: not a source (Novig's alone)")
+    ok(r["src"] == "novig" and r["p"] == LF([NV], 0.04, 0.05)[0], "a ProphetX board's own row (a list's price): not a source (Novig's alone)")
+    r = {"bid": 0.49, "ask": 0.50}
+    builds.line_price(r, (NV, "nv-y", "nv-n"), None, a, ([("prophetx", 0.49, 0.50, 800)], {"prophetx": {"id": "x", "yes": True}}))
+    ok(r["p"] == LF([NV, ("prophetx", 0.49, 0.50, 800)], 0.04, 0.05)[0] and r["ex"]["prophetx"]["id"] == "x", "and its live book is one, its market on the row")
 finally:
     builds.BOOK = was
 q = builds.q1_price(a, ("kalshi", "polymarket"), {"bid": 0.47, "ask": 0.50, "size": 500}, {"bid": 0.49, "ask": 0.51, "size": 500}, True)
@@ -599,7 +611,7 @@ nv = {"p": dw(0.50, 0.52), "spread": 0.02, "bid": 0.48, "ask": 0.50}
 cs = game_lines.cands("tt", "DAL", "SAS", 108.5, "over")
 f = game_lines.price(cs, nv, {"kalshi": {("tt", "DAL", 108.5): {"bid": 0.47, "ask": 0.50, "size": 500}},
                               "prophetx": {("tt", "DAL", 108.5): {"bid": 0.495, "ask": 0.50}}}, 0.04)
-ok(f["p"] == want[0] and f["src"] == "novig+kalshi", f"game_lines.price (every book's NBA game lines): the same function, ProphetX's not in it ({f['src']})")
+ok(f["p"] == want[0] and f["src"] == "novig+kalshi", f"game_lines.price (every book's NBA game lines): the same function, ProphetX's not in it with its feed down ({f['src']})")
 memo = {("outcomes", "NFL"): {"y": (mk, 0)}}
 lb = scan_kalshi.line_books({"nv": "y"}, 0.47, 0.50, a, memo, size=500)
 ok(lb == (want[0], want[2], want[3]), f"scan_kalshi.line_books (Kalshi's and Polymarket's ↻ and Bet): the same function ({lb})")

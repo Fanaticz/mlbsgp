@@ -42,10 +42,11 @@ ROWS = {
                ("win", "PHI", 0.0): {"ticker": "K-PHI", "line": 0.0, "team": "PHI"}},
     "polymarket": {("cover", "PHI", 3.5): {"ticker": "pm-dal-plus" + P.INV, "line": 3.5, "team": "PHI"},
                    ("over", None, 44.5): {"ticker": "pm-o44", "line": 44.5}},
+    "prophetx": {("over", None, 47.5): {"ticker": "px-o47", "line": 47.5}},   # (12-24; a line the others don't list, so their cases stand)
 }
 FEED = {("kalshi", "K-PHI3"): (0.50, 0.52, 4000), ("kalshi", "K-O44"): (0.47, 0.49, 3000), ("kalshi", "K-PHI"): (0.61, 0.63, 5000),
         ("polymarket", "pm-dal-plus"): (0.47, 0.49, 2500),   # DAL +3.5: PHI -3.5 is 0.51 / 0.53
-        ("polymarket", "pm-o44"): (0.46, 0.50, 2000)}
+        ("polymarket", "pm-o44"): (0.46, 0.50, 2000), ("prophetx", "px-o47"): (0.38, 0.40, 900)}
 LIVE = {"on": True}
 asked = []
 
@@ -61,7 +62,10 @@ live_books.book = lambda src, mid: FEED.get((src, mid)) if LIVE["on"] else None
 
 # 1. feed_lines: each exchange's Yes book on the line, and the market it is
 more = game_lines.feed_lines("nfl")
-ok(more.books == ("kalshi", "polymarket") and asked[-1] == (("kalshi", "polymarket"), "nfl", False), "both exchanges read, no REST order books")
+X3 = ("kalshi", "polymarket", "prophetx")
+ok(more.books == X3 and asked[-1] == (X3, "nfl", False), "the three exchanges read, no REST order books")
+ok(more({"DAL", "PHI"}, 1000, "over", None, 47.5) == ([("prophetx", 0.38, 0.40, 900)], {"prophetx": {"id": "px-o47", "yes": True}}), "ProphetX's off its live feed (12-24)")
+ok(game_lines.feed_lines("nfl", skip="prophetx").books == X3, "a ProphetX board's too: its own row is a list's price")
 bk, ids = more({"DAL", "PHI"}, 1000, "cover", "PHI", 3.5)
 ok(("kalshi", 0.50, 0.52, 4000) in bk, "Kalshi's Yes book off its feed")
 pm = next(b for b in bk if b[0] == "polymarket")
@@ -70,8 +74,8 @@ ok(ids == {"kalshi": {"id": "K-PHI3", "yes": True}, "polymarket": {"id": "pm-dal
 bk, ids = more.leg({"DAL", "PHI"}, 1000, [(("cover", "PHI", 3.5), False)])   # DAL +3.5: the No
 ok(any(b[0] == "kalshi" and near(b[1], 0.48) and near(b[2], 0.50) for b in bk), "a No leg: 1 - the Yes ask, 1 - the Yes bid")
 ok(ids["kalshi"] == {"id": "K-PHI3", "yes": False} and ids["polymarket"] == {"id": "pm-dal-plus", "yes": True}, "a No leg's markets")
-ok(game_lines.feed_lines("nfl", skip="kalshi").books == ("polymarket",), "the board's own exchange is not read twice")
-ok(game_lines.feed_lines("nhl").books == ("kalshi", "polymarket"), "NHL lines on both exchanges")
+ok(game_lines.feed_lines("nfl", skip="kalshi").books == ("polymarket", "prophetx"), "the board's own exchange is not read twice")
+ok(game_lines.feed_lines("nhl").books == X3, "NHL lines on the three")
 ok(more({"DAL", "NYG"}, 1000, "cover", "PHI", 3.5) == ([], {}), "another game: no book")
 ok(more({"DAL", "PHI"}, 1000 + 2 * game_lines.SAME_MS, "cover", "PHI", 3.5) == ([], {}), "the same teams a day later: no book")
 
@@ -169,6 +173,14 @@ ok(poly_live.line_near("cbb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAsk
 import scan_kalshi as K  # noqa: E402
 LIVE["on"] = True
 DAY = "26DEC09"
+import scan_prophetx as X  # noqa: E402
+
+
+def px_down(a):
+    raise SystemExit("prophetx.co refused (this check's)")
+
+
+X.px_cbb_games = X.px_cfb_games = px_down   # (ProphetX not read: Kalshi's and Polymarket's still count)
 K.cfb_games = lambda a, sm=None: {DAY + "DUKEUNC": {"day": DAY, "teams": {"DUKE": "Duke", "UNC": "North Carolina"}, "mk": {
     ("ml", "DUKE", 0.0): {"ticker": "KC-DUKE", "event": "E"}, ("cover", "DUKE", 4.5): {"ticker": "KC-DUKE4", "event": "E"},
     ("tot", None, 150.5): {"ticker": "KC-T150", "event": "E"}, ("tt", "DUKE", 77.5): {"ticker": "KC-TT", "event": "E"}}}}

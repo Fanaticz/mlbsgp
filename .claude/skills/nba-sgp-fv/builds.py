@@ -117,7 +117,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     for k in kal:
         # The exchange whose book k is: the milestone's own "book" (kalshi_props, poly_props, ProphetX's NFL and NHL
         # props), else this pass's (BOOK.book_of_ev: "polymarket" on scan_polymarket.py's pass). two_books takes the other
-        # exchanges' books on the line off their live feeds, by its sport, and never prices off ProphetX's.
+        # exchanges' books on the line off their live feeds, by its sport (ProphetX's off its own alone: its rows have a list's price and no size).
         b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
                            kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport"), starts=k.get("starts"))   # the Novig boards' rule too
         if b:
@@ -593,7 +593,7 @@ def nfl_candidates(a):
 def line_price(r, n, ids, a, more=None):
     """One of this book's game-line rows priced by the one rule (book_util.line_fair): Novig's book on the same line
     (n: (Novig's book on the Yes, Yes id, No id), or None) and this book's own, the row's bid and ask (a ProphetX
-    board's own never counts). The row is given p (the Yes), q (the No: its own worst-case fair value, not 1 - the
+    board's row has a list's price and no size, so it never counts: ProphetX's book is in `more`, off its feed). The row is given p (the Yes), q (the No: its own worst-case fair value, not 1 - the
     Yes; 12-5: "I want everything to be the same"), width and src, where a book is tight; and nv, Novig's (Yes id, No
     id) on the line, kept even where its book is too wide to price the leg off (the slip's Novig quote needs every
     leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id).
@@ -830,14 +830,15 @@ def q1_norm(kind, key):
     return q1_code(key) if kind in NFL_Q1_THREE else (q1_code(key[0]), key[1]) if isinstance(key, tuple) else key
 
 
-def q1_price(a, books, mine, other, yes, nv=None, names=None, kind=None):
+def q1_price(a, books, mine, other, yes, nv=None, names=None, kind=None, px=None):
     """(chance, width, src) of a Yes (or, yes False, a No) on a market, by the one rule for a game line
     (book_util.line_fair): this exchange's book and the other's, each inside --kalshi-spread and devigged worst case,
     each weighed by its size over its width (Max, 12-7: "can you use the FV of the 2 books
     combined at least?"; 12-8, "One app. One rule"; 12-9, the rule a prop is priced by). nv: Novig's book on the
     market's Yes (q1_novig: a first half's spread, total or team total; it lists no quarter), inside --max-spread.
+    px: ProphetX's book on it off its live feed (q1_px; 12-24), ("prophetx", bid, ask, size) or None.
     None where no book is tight. names, a list, is given the books counted (the leg's fvb)."""
-    f = line_fair([nv] + [(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))],
+    f = line_fair([nv] + [(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))] + [px],
                   getattr(a, "max_spread", 0.0) if nv else 0.0, book_util.ftd_spread(kind, a.kalshi_spread), names)
     if not f:
         return None
@@ -888,6 +889,22 @@ def q1_novig(a):
     return out
 
 
+def q1_px(a):
+    """ProphetX's NFL quarter and half markets for q1_options' third book (Max, 12-24: "Let's add prophetX to FVs"):
+    {the game's two team codes: its rows (scan_prophetx.px_q1_rows' shape)}. {} while its live feed is down: a row's
+    book is the feed's or nothing."""
+    try:
+        import live_books
+        import scan_prophetx as X
+        if live_books._live("prophetx") is None:
+            return {}
+        got = X.px_q1_rows(a, books=False)
+        return {k: g for k, g in ((q1_teams(g), g) for g in got.values()) if k}
+    except (SystemExit, Exception) as e:  # noqa: BLE001  the other two books alone, as before
+        print(f"ProphetX's quarter and half markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        return {}
+
+
 def q1_two_way(g):
     """g with a first-half two-way moneyline ("h1ml": a tied half no bet) worked out of its three-way winner (h1win:
     Kalshi's and Polymarket's) where it has none: a team's chance over one less the tie's, its bid and ask each
@@ -915,14 +932,16 @@ def q1_two_way(g):
     return {**g, "h1ml": out} if out else g
 
 
-def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
+def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None, px=None):
     """The legs of one kind on this book's markets, each priced (q1_price), for `team` (a total: the game's, Over or
     Under by `over`; a team's first-half points: Over or Under by `over`). A winner or first touchdown is one leg; a
     spread or a points line is the one line nearest even money inside NFL_Q1_BAND (a whole number is left out: it
     can push). nv: Novig's books on this game's first-half lines (q1_novig's, for the game). A leg priced with
     Novig's book carries its outcome id (nv), and on Kalshi's and Polymarket's boards the other exchange's market
-    (ex), so the one-minute refresh reads the same books."""
+    (ex), so the one-minute refresh reads the same books. px: ProphetX's rows of this game (q1_px)."""
+    import game_lines
     rows, orows = g.get(kind, {}), {q1_norm(kind, k): v for k, v in o.get(kind, {}).items()}
+    prows = {q1_norm(kind, k): v for k, v in (px or {}).get(kind, {}).items()}
     half = NFL_Q1_PERIODS.get(kind[:2], "")
     opts = []
 
@@ -932,7 +951,9 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
             return
         n, orow = (nv or {}).get((kind, q1_norm(kind, key))), orows.get(q1_norm(kind, key))
         names = []
-        f = q1_price(a, books, r, orow, yes, n and n[0], names, kind)   # (the first TD: a book up to 10c, book_util.FTD_SPREAD)
+        prow = prows.get(q1_norm(kind, key))
+        pb = game_lines.feed_book("prophetx", prow) if prow else None
+        f = q1_price(a, books, r, orow, yes, n and n[0], names, kind, pb and ("prophetx",) + pb)   # (the first TD: a book up to 10c, book_util.FTD_SPREAD)
         if not f or not 0 < f[0] < 1:
             return
         L = {"stat": kind, "side": side, "yes": yes, "line": line, "p": f[0], "fair": sgp.american(f[0]), "width": f[1],
@@ -943,8 +964,13 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
         # one-minute refresh reads both books off their feeds (legFair keys such a leg by its Kalshi ticker; 12-12)
         ob = (books or BOOK.nfl_q1_books)[1]
         if orow and orow.get("ticker") and BOOK.name in ("kalshi", "polymarket") and ob in ("kalshi", "polymarket"):
-            import game_lines
             L["ex"] = {ob: game_lines.feed_id(ob, orow, yes)}
+        if BOOK.name == "prophetx":   # ProphetX's board: both the books its row was priced off (12-24), or the refresh read one alone
+            for b, t in (("kalshi", (orow or {}).get("ticker")), ("polymarket", r.get("pm"))):
+                if t:
+                    L.setdefault("ex", {})[b] = game_lines.feed_id(b, {"ticker": t}, yes)
+        if pb:
+            L.setdefault("ex", {})["prophetx"] = game_lines.feed_id("prophetx", prow, yes)
         opts.append(L)
     if kind == "ftd":
         add(team, True, f"{team} scores first TD", 0.0)
@@ -1009,7 +1035,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
                 other[k] = g
     except (SystemExit, Exception) as e:  # noqa: BLE001  this book's own markets alone
         print(f"The other exchange's quarter and half markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
-    nvall = q1_novig(a)
+    nvall, pxall = q1_novig(a), q1_px(a)
     out = []
 
     def slip(code, g, ls, r, shape, player, who):
@@ -1023,7 +1049,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
         k = q1_teams(g)
         if not k:
             continue
-        o, nv = q1_two_way(other.get(k, {})), nvall.get(k)
+        o, nv, px = q1_two_way(other.get(k, {})), nvall.get(k), pxall.get(k)
         teams = sorted({key if kd in NFL_Q1_THREE else key[0] for kd in g if kd != "starts" for key in g[kd]
                         if (kd in NFL_Q1_THREE and key not in ("TIE", "NONE")) or isinstance(key, tuple)})
         if len(teams) != 2:
@@ -1041,15 +1067,15 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
                         continue
                     for kd in (x, y):
                         if kd not in legs:
-                            legs[kd] = q1_options(a, kd, t, them, g, o, books, over, nv)
+                            legs[kd] = q1_options(a, kd, t, them, g, o, books, over, nv, px)
                     if legs[x] and legs[y]:
                         mine.append(slip(code, g, [legs[x][0], legs[y][0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}", t))
         for over in (True, False):
             for x, y in tot_pairs:
                 for t in (teams if x in NFL_Q1_POINTS or y in NFL_Q1_POINTS else (None,)):
                     them = (home if t == away else away) if t else None
-                    lx = q1_options(a, x, t, them, g, o, books, over, nv)
-                    ly = q1_options(a, y, t, them, g, o, books, over, nv)
+                    lx = q1_options(a, x, t, them, g, o, books, over, nv, px)
+                    ly = q1_options(a, y, t, them, g, o, books, over, nv, px)
                     if lx and ly:
                         mine.append(slip(code, g, [lx[0], ly[0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
         mine.sort(key=lambda c: -c["j"] * c["legs_x"])
@@ -2419,6 +2445,9 @@ def college_exchanges(sport, a):
                 if b == "kalshi":
                     import scan_kalshi as K
                     got[b] = K.cfb_games(aa, K.CBB_SERIES if sport == "cbb" else K.CFB_SERIES)
+                elif b == "prophetx":
+                    import scan_prophetx as X
+                    got[b] = X.px_cbb_games(aa) if sport == "cbb" else X.px_cfb_games(aa)
                 else:
                     import scan_polymarket as P
                     got[b] = P.cfb_rows(aa, sport)
@@ -2521,15 +2550,14 @@ def cfb_candidates(a, sport="cfb"):
         # The book's own rungs Novig doesn't list, priced along the curve: Kalshi's (Max asked for Kalshi's, 12-9) and
         # ProphetX's (Max, 12-14, on 3 slips priced on the ProphetX CBB tab: "Lines don't need to be tight on PX, we just
         # have to have a good FV"). ProphetX lists one line a game, seldom the one Novig is tight on, so a slip was made
-        # only where the two met. ProphetX's own book never weighs in on a leg (no feed, and its book never prices a
-        # leg, 12-5): its rung is Novig's nearest tight line (with Kalshi's and Polymarket's books on it) moved along
-        # the curve. On every book's board a leg is as wide as the books that priced it, not Novig's book alone
+        # only where the two met. Its rung is Novig's nearest tight line (with the exchanges' books on it) moved along
+        # the curve, with the exchanges' own books on the rung itself (ex_books; ProphetX's too since 12-24). On every book's board a leg is as wide as the books that priced it, not Novig's book alone
         # (scan.cfb_candidates; Polymarket's too since 12-14: a line Kalshi is tight on where Novig is wide is a leg).
         kal = BOOK is not None and BOOK.name == "kalshi"
         px = BOOK is not None and BOOK.name == "prophetx"
 
         def ex_books(stat, team, side, line):
-            """ProphetX's rung: Kalshi's and Polymarket's own books on that very line, off their live feeds (the fair
+            """ProphetX's rung: Kalshi's, Polymarket's and ProphetX's own books on that very line, off their live feeds (the fair
             value list's books; Max, 12-14: "It shouldn't just use 'if Novig is tight'. We have a fair value list for
             this very reason"), weighed with the curve by the one rule (scan.curve_blend): a tight exchange book on the
             rung carries it."""

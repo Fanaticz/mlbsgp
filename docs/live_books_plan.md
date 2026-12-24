@@ -10,9 +10,9 @@ Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket
 FV every 1 minute?".
 
 So a leg's fair value, on every board, sport and phase, is:
-**Novig's book + Kalshi's book + Polymarket's book, each one that is tight weighted by depth over width (the rule
-`scan.two_books` has today for two books), then the sportsbooks (`sharp.blend`)**. ProphetX's own book no longer
-prices a leg (it is only what a ProphetX slip pays). Every leg on every board is priced again every minute.
+**Novig's book + Kalshi's book + Polymarket's book + ProphetX's (since 12-24), each one that is tight weighted by depth over width (the rule
+`scan.two_books` has today for two books), then the sportsbooks (`sharp.blend`)**. From 12-5 to 12-24 ProphetX's own
+book priced no leg; now it does, off its live feed (`px_live.py`; Max, 12-24: "Let's add prophetX to FVs"). Every leg on every board is priced again every minute.
 
 Novig's book is already live (`novig_live.py`, read by `novig.catalog`). This adds Kalshi's and Polymarket's.
 
@@ -73,8 +73,8 @@ or two (Polymarket, `POLY_LIVE_REFRESH_S` 120: its listing is one call a game), 
 
 `scan.two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None, kname="kalshi", sport=None, more=None)`:
 - Unchanged for the old callers' arguments when no feed is up: same answer as today, to the digit.
-- `kname`: which exchange (kbid, kask, ksize) is: "kalshi", "polymarket" or "prophetx". A "prophetx" book does not
-  price a leg (Max, 12-5: Novig, Kalshi, Polymarket).
+- `kname`: which exchange (kbid, kask, ksize) is: "kalshi", "polymarket" or "prophetx". A "prophetx" book with
+  no size is a list's price and prices nothing; its live feed's comes in through `more` (12-24), on ProphetX's own boards too.
 - `more`: extra exchange books `[(name, bid, ask, size)]`. When None, and `sport` and `who` are given, they are
   looked up in the live feeds (`live_books.find`) for every one of "kalshi", "polymarket" that isn't `kname`.
 - Every exchange book is taken as Kalshi's is today: inside `kalshi_spread` (default KALSHI["spread"] 0.05), a
@@ -97,7 +97,7 @@ or two (Polymarket, `POLY_LIVE_REFRESH_S` 120: its listing is one call a game), 
     Max, 12-8: "make one"): each book's bid and ask on the leg's own side, devigged worst case. Novig's book counts
     inside --max-spread, Kalshi's and Polymarket's inside the exchange spread. Each that counts is weighed by its
     size over its width (`depth_fair`, 12-9). A book that does not list the line is not
-    counted; one left is that book's price. ProphetX's own book never prices a leg.
+    counted; one left is that book's price. ProphetX's counts off its live feed alone (12-24).
     - NBA and NFL lines: Novig's book on the outcome and the exchanges' books on it (by ticker / slug from the feeds).
     - a college line (cbb, cfb): Novig's book alone (the exchanges' college readers carry no prices).
   - a leg it can't price is left out (the boards' own read stands).
@@ -130,10 +130,16 @@ book's market lists, so the scanners and Fetch PM read the feeds' copy in place 
 - Fetch PM (`scan_books.kept`) reads a fresh saved list and keeps no file of its own. The 5-minute cache
   (`BOOKS_CACHE_S`) is used only when a feed is down. A leg not found is still read once on REST (`BYPASS`), so a line
   listed in the last minute is never turned down.
-- ProphetX has no websocket. `px_list.py`, started by the server beside the feeds (`PX_LIST=0` turns it off), reads
+- ProphetX's lists: `px_list.py`, started by the server beside the feeds (`PX_LIST=0` turns it off), reads
   its lists every `PX_LIST_REFRESH_S` (60) and saves them through `book_lists` (parts `nba_props` and
   `pub<tournament id>`). It logs in once every `TOKEN_S` (540 s; a token lasts 10 minutes), and waits while a Fetch PM
   runs (`NV_HOLD_FILE`), as the scans do. `scan_prophetx` reads the saved copy while fresh (`px_lines`, `px_nfl`).
-  Nothing prices a leg off ProphetX's own book, so a list up to a minute old costs nothing.
+  The list's prices are up to a minute old and price nothing.
+- ProphetX's live books (12-24, `px_live.py`) run inside the same process, on its login. ProphetX sends nothing when a
+  channel is subscribed: the books start from the next list, then each message replaces one strike's book, and each
+  minute's list corrects a missed one. A book counts only while its channel is up, it was read since the channel was
+  subscribed, a list has named it within `PX_LIVE_UNREAD_S` and its market is trading. With the websocket down ProphetX is
+  in no fair (`PX_LIVE=0` turns it off). Each strike is written under both sides' ids. Left out: whole-number spreads and
+  totals and the first half's two-way moneyline, which ProphetX settles at $0.50 on a tie since 12-16 (Novig: no bet).
 - With a feed off (`KALSHI_LIVE=0`, `POLY_LIVE=0`) or down, everything reads REST as before.
 - Checks: `scripts/book_lists_check.py`, `scripts/px_list_check.py`.

@@ -822,7 +822,7 @@ NHL_SAVES_R = 0.0
 
 
 def saves_feed(items):
-    """Kalshi's book on a goalie's saves line, off its live feed (KXNHLSAVE, "Connor Hellebuyck: 24+"; Max, 12-17: "we
+    """Kalshi's and ProphetX's (12-24) books on a goalie's saves line, off their live feeds (KXNHLSAVE, "Connor Hellebuyck: 24+"; Max, 12-17: "we
     dont use saves for anything but might as well add them"), put on Novig's SAVES market as feed_blend puts the
     exchanges' books on a game line (m["_feed"]): two_way then prices each side off Novig's and Kalshi's books by the
     one rule, and the leg carries Kalshi's market ("ex"), so the minute refresh reads it again. Only where Kalshi lists
@@ -833,21 +833,25 @@ def saves_feed(items):
         if m.get("marketType") != "SAVES" or len(m.get("outcomes") or []) != 2:
             continue
         m.pop("_feed", None)   # (a catalog kept between reads: an earlier read's book is not this one's)
-        try:
-            got = live_books.find("kalshi", "nhl", novig.player_name(m), "sv", float(m["strike"]))
-            if got and not live_books.same_game("kalshi", got[0], m.get("startsTs")):
-                got = None   # (Kalshi's line on his other game: 12-22)
-        except Exception:  # noqa: BLE001  a feed that can't be read adds no book
-            got = None
-        if not got:
-            continue
-        mid, bid, ask, size = got[0], got[1], got[2], got[3] if len(got) > 3 else None
-        nb, na = line_no(bid, ask)
-        over = 0 if over_first(m) else 1   # (the side that is the Over: Kalshi's Yes)
-        fd = [None, None]
-        fd[over] = ([("kalshi", bid, ask, size)], {"kalshi": {"id": mid, "yes": True}})
-        fd[1 - over] = ([("kalshi", nb, na, size)], {"kalshi": {"id": mid, "yes": False}})
-        m["_feed"] = fd
+        over = 0 if over_first(m) else 1   # (the side that is the Over: the exchanges' Yes)
+        fd = [([], {}), ([], {})]
+        for b in ("kalshi", "prophetx"):
+            try:
+                got = live_books.find(b, "nhl", novig.player_name(m), "sv", float(m["strike"]))
+                if got and not live_books.same_game(b, got[0], m.get("startsTs")):
+                    got = None   # (its line on his other game: 12-22)
+            except Exception:  # noqa: BLE001  a feed that can't be read adds no book
+                got = None
+            if not got:
+                continue
+            mid, bid, ask, size = got[0], got[1], got[2], got[3] if len(got) > 3 else None
+            nb, na = line_no(bid, ask)
+            fd[over][0].append((b, bid, ask, size))
+            fd[over][1][b] = {"id": mid, "yes": True}
+            fd[1 - over][0].append((b, nb, na, size))
+            fd[1 - over][1][b] = {"id": mid, "yes": False}
+        if fd[0][0]:
+            m["_feed"] = fd
 
 
 def nhl_saves_candidates(markets, d, a):
@@ -1287,7 +1291,7 @@ def feed_books(sport, who, skip=None, starts=None):
         return []
     out = []
     for name in EXCHANGES:
-        if name == skip:
+        if name == skip and name != "prophetx":   # (a ProphetX board's rows carry a list's price: its book is the feed's)
             continue
         got = live_books.find(name, sport, who[0], who[1], who[2], starts=starts)
         if got:
@@ -1316,7 +1320,7 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
 
     The books: Novig's, inside max_spread (nv may be a row of any width), and Novig's, Kalshi's and Polymarket's
     only (Max, 12-5: "I think we could just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add
-    poly websocket"). A ProphetX book never prices a leg: it is only what a ProphetX slip pays. Each exchange's
+    poly websocket"), and ProphetX's since 12-24 (Max: "Let's add prophetX to FVs"), off its live feed. Each exchange's
     book counts inside kalshi_spread (KALSHI["spread"], 0.05).
     A thin exchange book (size under KALSHI["size"], 500, or not known) is left out where Novig's or a deep
     exchange's book prices the line: Kalshi's cent-wide books are mostly a few contracts (11-22: Klay 15+ points
@@ -1345,7 +1349,8 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
     ex, near, seen = [], [], set()   # (width, fo, fu, name, size), each exchange once
     for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
-        if name == "prophetx" or name in seen or bid is None or ask is None:
+        # (a ProphetX book with no size is a list's price, up to a minute old: only its live feed's counts, 12-24)
+        if name in seen or bid is None or ask is None or (name == "prophetx" and size is None):
             continue
         seen.add(name)
         # tight by the top of its book (the 5c rule), priced off each side walked to $1,000 (depth.py; Max, 12-10)
@@ -1848,6 +1853,12 @@ def college_feed(a, sport="cbb"):
                 import scan_kalshi as K
                 series = K.CBB_SERIES if sport == "cbb" else K.CFB_SERIES
                 books[b] = K.cfb_games(aa, series)
+            elif b == "prophetx":
+                try:   # (on its own: ProphetX not read leaves the other two)
+                    import scan_prophetx as X
+                    books[b] = X.px_cbb_games(aa) if sport == "cbb" else X.px_cfb_games(aa)
+                except (Exception, SystemExit) as e:  # noqa: BLE001
+                    print(f"ProphetX's {sport} lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
             else:
                 import scan_polymarket as P
                 books[b] = P.cfb_rows(aa, sport)

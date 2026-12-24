@@ -12,9 +12,9 @@ Team board priced a game-line leg off Novig's book, else Pinnacle's no-vig price
 total books run about 13c wide, so most team totals were Pinnacle's alone.
 
 The exchanges' side of a leg: the one rule every game line on every board is priced by (book_util.line_fair; Max,
-12-8: "One app. One rule"): Novig's book within --max-spread (4c), Kalshi's and Polymarket's on the same line within
-PM_SPREAD, each devigged worst case; each tight one weighed by its size over its width, as a prop. ProphetX's book is read
-(its board pays it) but never prices a leg, as on a prop.
+12-8: "One app. One rule"): Novig's book within --max-spread (4c), Kalshi's, Polymarket's and (since 12-24)
+ProphetX's on the same line within PM_SPREAD, each devigged worst case; each tight one weighed by its size over its
+width, as a prop. ProphetX's is its live feed's book (px_live.py), never the price on its list.
 
 A leg no exchange prices has no fair value (until 12-9 it was the sportsbooks' average alone).
 
@@ -49,8 +49,8 @@ KEY = json.load(open(os.path.join(HERE, "line_key.json")))
 PM_SPREAD = rules.get(None, None, "book_spread")   # 0.05: widest prediction-market book a leg is read from (rules.py; scan.KALSHI["spread"])
 SAME_MS = 12 * 3600 * 1000
 PM = ("kalshi", "polymarket", "prophetx")
-PRICED = ("kalshi", "polymarket")   # the exchanges whose book prices a line (book_util.LINE_BOOKS, less Novig): a pass reads these alone.
-#                                    ProphetX's was read on every NBA game-line pass of every book and counted for nothing since 12-9; --cover still lists it (PM)
+PRICED = ("kalshi", "polymarket", "prophetx")   # the exchanges whose book prices a line (book_util.LINE_BOOKS, less Novig).
+#                                    ProphetX's since 12-24, off its live feed alone (px_live.py): with the feed down its lines are not read
 ERRORS = {}          # book -> why it was not read this run (shown in the board's log)
 
 
@@ -75,7 +75,17 @@ def key_str(key):
 
 # The sports an exchange's game lines are read for beside NBA's (feed_lines). Polymarket's NHL game lines have no
 # reader here (scan_polymarket.nfl_line_rows knows the NBA's and NFL's markets).
-LEAGUES = {"kalshi": ("nba", "nfl", "nhl"), "polymarket": ("nba", "nfl", "nhl")}
+LEAGUES = {b: ("nba", "nfl", "nhl") for b in PRICED}
+
+
+def _coded(games, codes):
+    """games with each row's team code read through codes ({"WAS": "WSH"}): Novig's own, which the games are matched on."""
+    for g in games.values():
+        for rows in g.values():
+            for r in rows if isinstance(rows, list) else ():
+                if r.get("team"):
+                    r["team"] = codes.get(r["team"], r["team"])
+    return games
 
 
 def _read(book, before, league="nba"):
@@ -95,7 +105,10 @@ def _read(book, before, league="nba"):
             import scan_polymarket as P
             return P.nfl_line_rows(a, ids_only=True, league=league)
         import scan_prophetx as X
-        return X.px_nba_games(a)
+        if league == "nfl":
+            import builds
+            return _coded(X.px_nfl_games(a), builds.NFL_Q1_CODE)
+        return X.px_nhl_games(a) if league == "nhl" else X.px_nba_games(a)
     except (Exception, SystemExit) as e:  # noqa: BLE001  one exchange down is that exchange's lines missing, not the board's
         ERRORS[book] = f"{type(e).__name__}: {e}"[:160]
         print(f"game_lines: {book} not read ({ERRORS[book]})", file=sys.stderr)
@@ -111,6 +124,9 @@ def exchanges(before=None, books=PM, league="nba", firm=True):
     """[{"book", "teams": {codes}, "starts", "rows": {(kind, team or None, line): row}}]: every game each exchange
     lists, read at once (each on a thread). league: another sport's (feed_lines). firm False: Polymarket's order
     books are not read (a caller that takes each book off the live feed)."""
+    if "prophetx" in books and firm:   # (its rows are the feed's or nothing: not read while it is down)
+        import live_books
+        books = [b for b in books if b != "prophetx" or books is PM or live_books._live(b) is not None]
     if not books:
         return []
     with concurrent.futures.ThreadPoolExecutor(len(books)) as pool:
@@ -133,7 +149,7 @@ def exchanges(before=None, books=PM, league="nba", firm=True):
 
 
 def feed_book(book, r):
-    """(bid, ask, size) of a row's Yes off the exchange's live feed (kalshi_live.py, poly_live.py: live_books), or
+    """(bid, ask, size) of a row's Yes off the exchange's live feed (kalshi_live.py, poly_live.py, px_live.py: live_books), or
     None where the feed is not fresh or does not hold the market. A Polymarket row whose Yes is its market's short
     side (its id ends INV) is the market's book turned round."""
     import live_books
@@ -175,7 +191,8 @@ def feed_lines(league, before=None, skip=None):
     teams: the game's two team codes as the board's rows name them; starts: ms; kind: "cover", "over", "tt", "win",
     "h1cover", "h1over", "h1win", "h1tt" ("tot" and "h1tot" are read as the totals); team: None on a total."""
     import live_books
-    books = [b for b in PRICED if b != skip and league in LEAGUES.get(b, ()) and live_books._live(b) is not None]
+    # ProphetX's own boards read their book here too: its rows carry a list's price, not the feed's (12-24)
+    books = [b for b in PRICED if (b != skip or b == "prophetx") and league in LEAGUES.get(b, ()) and live_books._live(b) is not None]
     ex = exchanges(before, books, league, firm=False)
 
     def leg(teams, starts, cs):
@@ -229,7 +246,9 @@ def for_game(ex, teams, starts):
 
 def _firm(book, r):
     """(bid, ask, size on the thinner side) of the row's Yes, off Polymarket's order book without the dust where the listing was read (its
-    best bid and ask count orders of a hundredth of a share); the row's own on Kalshi and ProphetX."""
+    best bid and ask count orders of a hundredth of a share); ProphetX's off its live feed, or nothing (12-24); Kalshi's the row's own."""
+    if book == "prophetx":
+        return feed_book(book, r) or (None, None, None)
     if book != "polymarket":
         return r.get("bid"), r.get("ask"), r.get("size")
     if "firm" not in r:
@@ -274,7 +293,7 @@ def _side(b, r, yes):
         return None
     lb, la = r.get("bid"), r.get("ask")   # (the listing's: a Polymarket book is only read where it is near)
     # (by the top of the book: a Kalshi row's bid and ask are walked, depth.width)
-    if not (lb is not None and la is not None and 0 < lb < la < 1 and depth.width(lb, la) <= PM_SPREAD + 0.02):
+    if b != "prophetx" and not (lb is not None and la is not None and 0 < lb < la < 1 and depth.width(lb, la) <= PM_SPREAD + 0.02):
         return None
     bid, ask, size = _firm(b, r)
     if bid is None or ask is None:
@@ -304,7 +323,7 @@ def ex_ids(ex_rows, cs, skip=None):
     Polymarket feed keeps the market when its connections are full (poly_live.board_slugs)."""
     out = {}
     for b, rows in (ex_rows or {}).items():
-        if b == skip or b not in PRICED:
+        if (b == skip and b != "prophetx") or b not in PRICED:   # (a ProphetX leg names its own side's id: kept here too)
             continue
         for key, yes in cs or []:
             r = rows.get(key)
@@ -319,8 +338,8 @@ def price(cs, nv, ex_rows, max_spread, skip=None):
     where nothing prices it. cs: cands' list for the leg; nv: Novig's book on the leg's line ({"p", "spread", "bid",
     "ask"}: novig_nv), or None; ex_rows: for_game's.
 
-    The exchanges' side: the one rule for a game line (book_util.line_fair), on Novig's book and Kalshi's and
-    Polymarket's on the same line (exch_books; ProphetX's is read but never prices a leg, as on a prop), each devigged
+    The exchanges' side: the one rule for a game line (book_util.line_fair), on Novig's book and Kalshi's,
+    Polymarket's and ProphetX's (12-24) on the same line (exch_books), each devigged
     worst case: each tight one weighed by its size over its width. Novig's counts inside max_spread, the others
     inside PM_SPREAD. Until 12-8 it was Novig's book alone where it was tight, else the others averaged by 1 / width
     and held inside Novig's bid and ask (Max, 12-8: "One app. One rule").

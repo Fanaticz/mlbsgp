@@ -12,7 +12,7 @@ each group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account h
 ## Pricing, in short
 
 Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
-- A leg's fair chance comes from the exchanges' own two-way books on it (Novig, Kalshi, Polymarket), devigged worst case,
+- A leg's fair chance comes from the exchanges' own two-way books on it (Novig, Kalshi, Polymarket, ProphetX), devigged worst case,
   each side priced off its orders within 3c of the best and sized to $1,000 deep (`depth.py`), each tight book weighed by its size over its width (`book_util.depth_fair`).
 - No sportsbook and no Pinnacle in a fair, except: soccer is Pinnacle's no-vig price, tennis is a score model fitted to
   Pinnacle's lines, and a college basketball or football game line counts the sportsbooks' no-vig price as one more book
@@ -32,7 +32,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 | … `scan.py`, `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py` | One scanner a book (`scan.py` is Novig's). |
 | … `builds.py`, `rules.py`, `book_util.py` | The slip builders every book runs; the rules' values and each book's budget; shared helpers. |
 | … `price.py`, `depth.py`, `leg_refresh.py` | The copula and shrinkage; a book walked to $1,000; every leg priced again each minute. |
-| … `novig_live.py`, `kalshi_live.py`, `poly_live.py`, `px_list.py` | The live feeds; ProphetX's lists. |
+| … `novig_live.py`, `kalshi_live.py`, `poly_live.py`, `px_live.py`, `px_list.py` | The live feeds; ProphetX's lists (its feed runs inside them). |
 | `legFair.js` | A slip priced at its legs' newest reads (the JS side of `scan.refair`). |
 | `scanDb.js`, `betExport.js`, `betFile.js`, `boxScores.js` | Postgres; bet export; telling two bets are the same one; grading. |
 | `calibration.js`, `paperTrade.js`, `scripts/replay.py` | The model check; the paper account; a pricing idea tried on settled slips. |
@@ -48,7 +48,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 - `docs/SETTINGS.md`: an environment variable, a default, a feature switch, a scan's budget. Grep it for the name.
 - `docs/MAP.md`: where something lives, when the short map doesn't say.
 - `docs/CHECKS.md`: which check covers what; adding one. `TESTING.md` has the expected last line of most.
-- `docs/kalshi_group_plan.md` (the group), `docs/novig_live_feed.md`, `docs/live_books_plan.md` (one fair a leg off three
+- `docs/kalshi_group_plan.md` (the group), `docs/novig_live_feed.md`, `docs/live_books_plan.md` (one fair a leg off four
   exchanges), `docs/nba_builds_plan.md`, `docs/naming_plan.md` (one naming, BestBook's): the design notes.
 - `PROJECT_OVERVIEW.md`: the longer tour and the pricing math. `LOCAL_RUN.md`: running at home.
 - `CHANGES.md`: why a thing is the way it is. Grep the board's key or the function.

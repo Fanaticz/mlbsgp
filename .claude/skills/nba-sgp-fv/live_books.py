@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kalshi's and Polymarket's order books as the live feeds keep them (kalshi_live.py, poly_live.py), for
+"""Kalshi's, Polymarket's and ProphetX's order books as the live feeds keep them (kalshi_live.py, poly_live.py, px_live.py), for
 scan.two_books and the refreshes.
 
   python3 live_books.py                  # each feed's status
@@ -11,8 +11,8 @@ Novig's book, Kalshi's and Polymarket's, each that is tight weighted by its dept
 A board that reads one exchange gets the other's book here, as of a second ago, with no
 request. docs/live_books_plan.md has the files' format.
 
-Files, in novig.live_dir() (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir), <src> "kalshi"
-or "polymarket":
+Files, in novig.live_dir() (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir), <src> "kalshi",
+"polymarket" or "prophetx" (since 12-24; each of its strikes is there under both sides' ids: px_live.py):
   <src>_live.json            {"book", "gen", "index", "at" (seconds), "state", "why", "n",
                               "m": {market id: [bid, ask, size, changed ms, top bid, top ask]}}   every second
                              (bid and ask each side walked to LEG_DEPTH_USD, $1,000, and averaged; size the contracts
@@ -35,7 +35,7 @@ import novig  # noqa: E402  live_dir, norm (novig imports neither scan nor this)
 import depth  # noqa: E402  Px: a side walked to $1,000 and its top
 
 BOOK_LIVE_MAX_AGE_S = 10.0
-SOURCES = ("kalshi", "polymarket")
+SOURCES = ("kalshi", "polymarket", "prophetx")
 # per source: the live file as last read (stamp: mtime and size), the index it names (by file name), and the NHL
 # names of that index through scan.NHL_ALIAS (made once a gen)
 _C = {s: {"stamp": None, "live": None, "iname": None, "index": None, "nhl": None, "sstamp": None, "status": None}

@@ -75,7 +75,7 @@ ok(BL.fresh("prophetx") and nfl and nfl[0][1] == 5001 and nfl[0][2] == [[11, "KC
 before = dict(N)
 px_list.read_once()
 ok(N["login"] == 1 and N["events"] == before["events"] + 1, "a second read within TOKEN_S keeps the login")
-px_list._TOK["at"] = time.time() - px_list.TOKEN_S - 1
+X._SESSION["at"] = time.time() - px_list.TOKEN_S - 1
 px_list.read_once()
 ok(N["login"] == 2, "after TOKEN_S: a new login")
 

@@ -92,7 +92,7 @@ def live(app):
         say("BAD" if mid is None else "LOOK" if mid > OLD_LEG_S or none > len(up) / 5 else "ok", text)
     if feeds is None:
         return
-    for b in ("novig", "kalshi", "polymarket"):
+    for b in ("novig", "kalshi", "polymarket", "prophetx"):
         f = feeds.get(b) or {}
         n = f.get("live", f.get("n"))
         say("ok" if f.get("state") == "live" else "BAD" if f.get("on") else "LOOK",

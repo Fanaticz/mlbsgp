@@ -11,9 +11,10 @@ NHL, NBA game-line and college games off prophetx.co's public data (a call a gam
 minute and saves the reads; scan_prophetx.px_lines and px_nfl take them while fresh (book_lists.LIST_MAX_AGE_S),
 else read as before.
 
-No websocket (ProphetX has one: docs.prophetx.co, "Integrate with WebSockets"). It would mostly bring ProphetX's own
-book live, and no board prices a leg off that book since 12-5; a slip's price is ProphetX's quote, asked fresh. A
-new line shows here within a minute, and Fetch PM reads REST once more where a leg is not found (scan_books).
+Since 12-24 this process also runs ProphetX's live books (px_live.py; Max: "Let's add prophetX to FVs"): its websocket
+keeps each market's book, starting from these lists and corrected by them each minute, and the book counts in every
+leg's fair value. A slip's price is still ProphetX's quote, asked fresh. A new line shows here within a minute, and
+Fetch PM reads REST once more where a leg is not found (scan_books).
 
 Saved, as book_lists parts of "prophetx":
   nba_props    [{"evs": {event id: [name, starts ms]}, "markets": get_multiple_markets' answer}]   (the key)
@@ -34,13 +35,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import book_lists  # noqa: E402
 import scan_prophetx as X  # noqa: E402
+import px_live  # noqa: E402  the live books of these markets, on this process's login
 
 TOKEN_S = 540
 # (part, tournament id, how far ahead its readers look): every px_nfl reader's own
 PUB = (("pub%d" % X.NFL, X.NFL, X.NFL_AHEAD_S), ("pub%d" % X.NHL, X.NHL, X.NHL_AHEAD_S),
        ("pub%d" % X.NBA, X.NBA, X.NBA_GAME_AHEAD_S), ("pub%d" % X.CFB, X.CFB, X.CFB_AHEAD_S),
        ("pub%d" % X.CBB, X.CBB, X.CBB_AHEAD_S))
-_TOK = {"at": 0.0}
+_TOK = {}   # "shape": said once
 NOTE = {}   # this read's notes for the log line: games without lines a list, how the lines were read
 
 
@@ -52,19 +54,16 @@ def _num(name, d):
         return d
 
 
-def read_once():
-    """Every list read and saved; {part: count or the error}."""
+def read_once(feed=None):
+    """Every list read and saved; {part: count or the error}. feed: px_live.py's, handed each tournament's games."""
     said, parts = {}, {}
     NOTE.clear()
     X._PUB.update(partner=0, public=0, refused=0)   # (this read's counts)
-    if time.time() - _TOK["at"] > TOKEN_S:
+    if time.time() - X._SESSION.get("at", 0.0) > TOKEN_S:   # (when this process last logged in, px_live.py's calls too)
         X._SESSION.clear()
     if os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY"):
         try:
-            had = "token" in X._SESSION
             raw = X.nba_props_raw()
-            if not had:
-                _TOK["at"] = time.time()
             parts["nba_props"] = [raw]
             said["nba_props"] = len(raw.get("evs") or {})
         except (SystemExit, Exception) as e:  # noqa: BLE001  the part goes stale; a new login next time
@@ -72,7 +71,10 @@ def read_once():
             said["nba_props"] = str(e)[:160]
     for part, tid, ahead in PUB:
         try:
+            began = time.time()
             games = X.pub_games(tid, ahead)
+            if feed is not None and (not games or X.unread(games) < len(games)):   # (every game without lines: a read that failed)
+                feed.take(tid, began, games)
             parts[part] = [[g[0], g[1], [[k, v] for k, v in g[2].items()], [[k, v] for k, v in g[3].items()], g[4]] for g in games]
             said[part] = len(games)
             if X.unread(games):
@@ -88,6 +90,8 @@ def read_once():
         print(f"px_list: the key's markets answer: market fields {P['shape']['market']}; a selection's {P['shape']['selection']}", file=sys.stderr, flush=True)
     if parts:
         book_lists.save("prophetx", parts)
+    if feed is not None:
+        feed.share()   # the channels these games need
     return said
 
 
@@ -100,10 +104,24 @@ def main():
     if not a.stream:
         print(read_once(), flush=True)
         return
-    every, last = _num("PX_LIST_REFRESH_S", 60), None
+    every, last, feed = _num("PX_LIST_REFRESH_S", 60), None, None
+    if px_live.on():
+        import signal
+        import threading
+        import novig
+        feed = px_live.Feed(novig.live_dir())
+        feed.write_live()   # ("connecting": a pass that starts now waits for it)
+        threading.Thread(target=feed.run, daemon=True).start()
+
+        def bye(*_):
+            feed.close()
+            os._exit(0)
+        signal.signal(signal.SIGTERM, bye)
+        signal.signal(signal.SIGINT, bye)
+    ppid = os.getppid()
     while True:
         t0 = time.time()
-        said = read_once()
+        said = read_once(feed)
         bad = {k: v for k, v in said.items() if isinstance(v, str)}
         line = "read in %.1f s: %s" % (time.time() - t0, ", ".join(f"{k} {v}" + (f" ({NOTE[k]} without lines)" if k in NOTE else "")
                                                                 for k, v in said.items() if not isinstance(v, str)))
@@ -113,7 +131,16 @@ def main():
         if line.split(":", 1)[1] != (last or "").split(":", 1)[-1] or bad:   # (quiet while nothing changes)
             print("px_list: " + line, file=sys.stderr, flush=True)
         last = line
-        time.sleep(max(1.0, every - (time.time() - t0)))
+        end = t0 + max(every, time.time() - t0 + 1.0)
+        while time.time() < end:
+            if os.getppid() != ppid:   # the server gone: nobody left to stop this (as the other feeds)
+                if feed is not None:
+                    feed.close()
+                return
+            if feed is not None and feed.again.is_set() and time.time() - t0 >= 10:
+                feed.again.clear()   # the channels just came up: the list the books start from
+                break
+            time.sleep(0.5)
 
 
 if __name__ == "__main__":

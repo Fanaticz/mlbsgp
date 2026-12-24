@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-24 session (ProphetX in every fair)
+
+(Max, 12-24, with a picture of ProphetX's API docs: "Let's add prophetX to FVs".) Read as: ProphetX's own two-way book on a leg counts in
+the leg's fair value, beside Novig's, Kalshi's and Polymarket's, on every board. This takes back the rule of 12-5 ("ProphetX's own book never
+prices a leg"): then it was read off a list up to a minute old, with no size a taker could trust. Soccer and tennis stay on Pinnacle.
+
+**Fair values move** wherever ProphetX has a tight book on the line. The rule is the one the others have (`book_util.depth_fair`): inside 5c, devigged
+worst case, weighed by its size over its width. No r, stake rule, payout or fee changed.
+
+- **`px_live.py`** (new): ProphetX's websocket, inside `px_list.py`'s process so the two share one login. It subscribes to each game's lines and
+  each game's props, takes a strike's whole book from each message, and starts from and is corrected by the lists `px_list.py` reads each minute. A
+  book counts only while its channel is up, it was read since that channel was subscribed, a list has named it in the last 5 minutes and its market is
+  trading. With the websocket down ProphetX is in no fair: a price off the list alone has no size and never counts (`scan.two_books`,
+  `book_util.line_fair`). A feed still starting after 3 minutes says "down", so a pass does not wait for it.
+- **Its size** is the dollars a taker can put on ("value"), or worked out of the makers' dollars where ProphetX does not send that.
+- **Left out: a line that can tie** (a spread of 3, a total of 220, the first half's two-way moneyline). ProphetX has paid a tie at $0.50 a contract
+  since 12-16, where Novig gives the stake back, so its price there is another bet's. A game's own moneyline is kept, and props, which still push.
+- **Every way a leg is priced**: `scan.two_books`, `feed_blend`, `saves_feed`, `college_feed`; `game_lines.py` (`PRICED`, `LEAGUES`, `exchanges`, `feed_lines`,
+  `ex_ids`); `builds.py` (`q1_px`, new, `q1_price`, `q1_options`, `college_exchanges`); `leg_refresh.py`; `live_books.py`; `legFair.js` (`exMarket`'s `x:` key,
+  `watch`). ProphetX's own boards read their book off the feed too, not off their rows.
+- A leg on ProphetX's NFL 1Q / 1H board now carries all the markets it was priced off (`ex`). It carried none, so the minute's refresh read fewer books than the pass.
+- `scan_prophetx.px_nhl_games` is split out of `px_nhl_lines`, so the other boards can match its NHL lines.
+- **Pages**: a ProphetX column and feed on Live FVs (narrower columns on a phone), its logo on a leg (`server.js NV_FVB`), "Live prices" on the Scanner page,
+  and it counts as a book in the play rating (`utils/grade.js`). The verify skill reads four feeds.
+- **`PX_LIVE=0` turns it off** and leaves the lists. The other settings are in `docs/SETTINGS.md`.
+- **ProphetX changes its prices on 6 January 2027** (its Core 2.0; the exchange is down 2 to 10 AM ET that day): prices come as a chance (0.55), not American odds.
+  `scan_prophetx.odds_of` reads both, so the lists and this feed carry on. Its docs move the affiliate parlay quote to a chance too; ours is the website's public quote (`ask`, which reads "odds"), so it has to be looked at that day.
+
+**Checked.** `px_live_check.py` (new), against a fake ProphetX: channels, books, messages, a stopped market, a dropped and a refused socket, and the fairs with it
+in. `leg_fair_check.py`, `feed_lines_check.py` and `px_list_check.py` updated for the new rule. `builders_snapshot_check.py`: with the feed off, 4,152 slips
+over 45 passes have the same legs, fairs and r's as before; the golden file changed only by ProphetX's market id on 1,060 legs. `checks.py`: all 181 pass. Live FVs looked at on a phone size.
+
+**Not checked before the push**: ProphetX's real websocket (it can't be reached from here): the address, the channel names and the message's shape are as its docs
+give them, and the socket's path is Pusher's usual one. How far real fairs move is not known. No result has been graded with and without ProphetX.
+
 ## 2026-12-24 session (BestBook's sportsbook prices in Pikkit's place)
 
 (Max, 12-24: "Let's add FVs into app though instead of using Pikkit", then "Sorry - I meant change our pluming. Not FVs")
@@ -20,6 +55,7 @@
 **Checked.** `bestbook_check.js` (new). The 37 checks `checks.py` picks for these files: pass. Against the real feed and the live app's own legs (12-24, 16:20 UTC): 20 games in 2.3 seconds, the server's thread never held over 5 ms; all but 3 NFL players found (Chris Brooks, Ollie Gordon II, Chig Okonkwo); 488 prop legs compared, 1.1 points of chance from our fair on average, none over 15.
 
 **Not checked.** On Railway, with its key: none is set there yet. NHL and college basketball lines on the real feed (no such game was up to read); a college game matched on it. The matching count is props only, no game lines. A full college Saturday.
+
 
 ## 2026-12-24 session (checks before a deploy, a verify skill, a shorter CLAUDE.md)
 

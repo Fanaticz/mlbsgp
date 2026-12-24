@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Checks the live +EV parlay app after a deploy or on a schedule, reading only. The three live feeds, how old the legs' fair values are, each book's last pass, the model against results, the daily data files, and the main pages at phone size. Triggers on "verify", "is the app ok", "check the deploy", "health check", or after a push to main that deployed.
+description: Checks the live +EV parlay app after a deploy or on a schedule, reading only. The four live feeds, how old the legs' fair values are, each book's last pass, the model against results, the daily data files, and the main pages at phone size. Triggers on "verify", "is the app ok", "check the deploy", "health check", or after a push to main that deployed.
 ---
 
 # Verify the live app

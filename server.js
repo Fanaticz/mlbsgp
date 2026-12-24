@@ -177,7 +177,8 @@ const NV_BOOKS = {
     feed: { py: 'poly_live.py', tag: 'poly-live', off: 'POLY_LIVE', hold: true },
     scanArgs: board => ['--league', board.slice(6)], betS: 75, positions: { timeout: 60 * 1000, maxBuffer: 8 << 20 },
     comboCap: Math.max(1, Number(process.env.POLY_COMBO_CAP) || 3000), cycleRoom: 200 },
-  // (not a websocket: ProphetX's lists of markets read once a minute, px_list.py; ProphetX NBA's script takes no --league)
+  // (ProphetX's lists of markets read once a minute, and its live books off its websocket in the same process since
+  // 12-24: px_list.py, px_live.py. ProphetX NBA's script takes no --league)
   prophetx: { name: 'ProphetX', script: path.join(NV_PY_DIR, 'scan_prophetx.py'), keys: ['PROPHETX_ACCESS_KEY', 'PROPHETX_SECRET_KEY'],
     feed: { py: 'px_list.py', tag: 'px-list', off: 'PX_LIST', hold: true },
     scanArgs: board => (board !== 'pxnba' ? ['--league', board.slice(2)] : []) },
@@ -298,6 +299,8 @@ setInterval(nvRebateRead, 24 * 3600 * 1000).unref();
 // every board. Started as novig_live.py is: 3 s after boot, again with backoff when it stops, killed on exit.
 //   Kalshi: KALSHI_KEY_ID and KALSHI_PRIVATE_KEY set; KALSHI_LIVE=0 turns it off.
 //   Polymarket: POLYMARKET_KEY_ID and POLYMARKET_SECRET_KEY set; POLY_LIVE=0 turns it off.
+//   ProphetX (Max, 12-24: "Let's add prophetX to FVs"): inside px_list.py; PX_LIVE=0 turns its books off and leaves its
+//   lists, PX_LIST=0 both.
 // With the keys unset nothing starts, and every board reads each book as it did before (REST).
 // Each book's feed state, read off NV_BOOKS (its script, tag, keys and off switch).
 const BOOK_LIVE = Object.fromEntries(['kalshi', 'polymarket', 'prophetx'].map(book => {
@@ -317,7 +320,7 @@ process.on('exit', () => { for (const F of Object.values(BOOK_LIVE)) if (F.proc)
 // A book's feed as the Scanner page shows it, beside Novig's (its status file: <book>_live_status.json).
 function bookLiveStatus(book) {
   const F = BOOK_LIVE[book];
-  if (!F.on()) return { on: false };
+  if (!F.on() || (book === 'prophetx' && process.env.PX_LIVE === '0')) return { on: false };
   let j = null;
   try { j = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, `${book}_live_status.json`), 'utf8')); } catch (_) {}
   if (!j) return { on: true, state: F.proc ? 'starting' : 'down' };
@@ -1229,7 +1232,7 @@ function nvLiveFv(sport) {
   }
   out.sort((a, b) => (a.starts - b.starts) || a.game.localeCompare(b.game) || (b.slips - a.slips) || a.text.localeCompare(b.text));
   const res = { now: now / 1000, sport, legs: out, top, stale: NV_LEG_STALE_S, refresh: nvLegRefreshState(),
-                feeds: { novig: nvLiveStatus(), kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket') } };
+                feeds: { novig: nvLiveStatus(), kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket'), prophetx: bookLiveStatus('prophetx') } };
   NV_LIVEFV.set(sport, { made: now, legAt: NV_LEGLIVE.at, out: res });
   return res;
 }
@@ -1465,7 +1468,7 @@ function nvPriceOnly(league, wide, row, opt) {
 // one book's name, or game_lines.price's "kalshi+polymarket"; "both" names none, and then L.fvb, the books a pass or a
 // ↻ counted, is read: line_books, line_price, q1_price and game_lines.price write it since 12-10). Only on the copy
 // that goes to a page: a stored row, and the row a Bet is sent, are not changed.
-const NV_FVB = new Set(['novig', 'kalshi', 'polymarket', 'pinnacle', 'books']);   // 'books': the sportsbooks' price on a college line (nvBookFvWrite, 12-17)
+const NV_FVB = new Set(['novig', 'kalshi', 'polymarket', 'prophetx', 'pinnacle', 'books']);   // 'books': the sportsbooks' price on a college line (nvBookFvWrite, 12-17)
 function nvLegBooks(league, row) {
   if (!row || !Array.isArray(row.legs)) return row;
   // The dollars behind a leg's fair value, for the play rating only (Max, 12-18: "Can we add liquidity $$ as adjustment";
@@ -3779,7 +3782,7 @@ function nvScannerState(acct) {
   });
   // me: a Kalshi group's caller (only the owner switches Auto-scan: it runs on everyone's keys)
   return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books, live: nvLiveStatus(),
-    feeds: { kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket') }, legs: nvLegRefreshState() },
+    feeds: { kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket'), prophetx: bookLiveStatus('prophetx') }, legs: nvLegRefreshState() },
     KA.count() && acct ? { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } } : {});
 }
 // The verify skill's read (.claude/skills/verify): each book's boards, when each last finished and its error, whether

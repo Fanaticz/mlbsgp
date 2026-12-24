@@ -111,7 +111,7 @@ function hitsFirst(cards, lows, hits, slipsOf) {
 // now) }.
 // "books": the sportsbooks' no-vig price counted in a college game line's fair where the exchanges are thin (Max, 12-17:
 // "for far our games, like CFB, its a good help for FV"; server.js nvBookFvWrite). No logo: the word "+books".
-const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle", books: "the sportsbooks (through Pikkit)" };
+const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX", pinnacle: "Pinnacle", books: "the sportsbooks (through Pikkit)" };
 function fvBooks(L) {
   const order = Object.keys(FVB_NAME);   // Novig first, as the venues are listed
   const b = Array.isArray(L.fvb) ? L.fvb.filter(x => FVB_NAME[x]).sort((x, y) => order.indexOf(x) - order.indexOf(y)) : [];

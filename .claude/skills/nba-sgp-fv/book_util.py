@@ -217,8 +217,10 @@ def is_line(L):
 # quarters (builds.q1_price). The one kept on 12-8 was the tightest book, averaged with any within a cent of it. Since
 # 12-9 it is the rule a prop is priced by (depth_fair, below: each tight book weighed by its size over its width).
 # The one-minute refresh prices by it too (leg_refresh.price_line), so a leg reads the same on the pass as a minute later.
-LINE_BOOKS = ("novig", "kalshi", "polymarket")   # the books whose own book on a line prices it; ProphetX's never does (as on a prop)
-EXCHANGES = ("kalshi", "polymarket")   # the exchanges beside Novig, in the order their books are summed (the same sum on every board)
+# ProphetX's since 12-24 (Max: "Let's add prophetX to FVs"), off its live feed alone (px_live.py): a ProphetX book whose size
+# is not known is a price off a list, up to a minute old, and never counts (line_fair, scan.two_books).
+LINE_BOOKS = ("novig", "kalshi", "polymarket", "prophetx")   # the books whose own book on a line prices it
+EXCHANGES = ("kalshi", "polymarket", "prophetx")   # the exchanges beside Novig, in the order their books are summed (the same sum on every board)
 THIN = 500     # an exchange book with under this on its thinner side (or not known) is thin
 DEPTH = 500.0  # what is bid on a book's thinner side for it to count in full; under it, in proportion
 
@@ -309,7 +311,7 @@ def line_fair(books, max_spread, ex_spread, names=None):
     the leg's own bid, and 1 - the other side's; an exchange's No: 1 - the Yes ask, 1 - the Yes bid) and what is on
     the thinner side of the two (None or left out: not known), in any order; None entries are skipped. Each is
     devigged worst case (sgp.devig_worst), each side its own. Novig's counts inside max_spread, an exchange's inside
-    ex_spread; a book not in LINE_BOOKS (ProphetX) or a second entry of one book doesn't count. A book that doesn't
+    ex_spread; a book not in LINE_BOOKS, a ProphetX book with no size (a list's: px_live.py) or a second entry of one book doesn't count. A book that doesn't
     list the line is simply not in `books`: one book left is that book's price (Novig's alone on the Novig boards).
     src: the book's name, or "both" where two or more share the weight. names, a list, is given the names of the
     books counted.
@@ -336,7 +338,7 @@ def line_fair(books, max_spread, ex_spread, names=None):
             continue
         name, bid, ask = b[:3]
         size = b[3] if len(b) > 3 else None
-        if name not in LINE_BOOKS or name in seen or bid is None or ask is None:
+        if name not in LINE_BOOKS or name in seen or bid is None or ask is None or (name == "prophetx" and size is None):
             continue
         seen.add(name)
         if name == "novig":

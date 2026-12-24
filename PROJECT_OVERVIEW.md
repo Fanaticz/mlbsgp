@@ -142,7 +142,7 @@ The four scanners share one set of slip builders and one table of rules:
 - Where Kalshi and Polymarket list the same line, their books are pooled with Novig's, each tight one weighted by depth
   over width (`scan.two_books`, `live_books.py`). Kalshi's and Polymarket's books come off their live feeds, and every
   leg on every board is priced again each minute (`leg_refresh.py`), so a leg reads the same on a pass as a minute
-  later. ProphetX's own book does not price a leg. Details: `docs/live_books_plan.md`.
+  later. ProphetX's book counts too since 12-24, off its live feed (`px_live.py`). Details: `docs/live_books_plan.md`.
 - A game line's fair value is the same rule as a prop's since 12-9 (`book_util.depth_fair`, through `line_fair`):
   Novig's, Kalshi's and Polymarket's bid and ask on the leg's own side, each devigged worst case, each tight book
   weighed by its size over its width; a thin book is held inside the others; a book that does not list the line is
@@ -150,7 +150,6 @@ The four scanners share one set of slip builders and one table of rules:
 - No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). The blend
   of sportsbooks' prices from Pikkit and Pinnacle (`sharp.py`, `SHARP_BLEND`) was taken out 12-9. The books' prices are still shown under a leg, for reference (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used"): the server reads them through Pikkit, last in its budget, and writes them on the row a page gets (`server.js nvLegNotes`; `BOOK_PRICES=0` turns it off); no scanner reads them. FanDuel's one-way price still caps
   a shifted leg on Novig's 10+ / 10+ double-doubles (`scan.shifted`; the Ladder boards were taken out 12-9).
-- ProphetX legs also use ProphetX's own best offers both ways.
 - Soccer legs are priced off Pinnacle.
 
 **Correlation.**
