@@ -467,6 +467,15 @@ const port0 = 20000 + Math.floor(Math.random() * 12000);
     l15 = slip15(await nv15());
     ok(l15.length === 3 && sum(l15) === 240, '15d. like bets missing from one reading, no dollars added to the other: all kept (' + l15.length + ', $' + sum(l15) + ')');
     stop(p); p = null;
+    // 15e. the same as 15b, with 230 newer bets on Pikkit by the second sync, past the ten pages a sync reads (12-25)
+    const old15 = [bet15('a', 0, 568, 4.16, three), one[1]], kept15e = Object.fromEntries(Object.entries(kept15).filter(([, b]) => b.legs.length === 3));
+    FRONT = [top15, old15[0]];
+    p = boot(port0 + 20, [], {}, Object.assign({ ledger: kept15e }, sess15));
+    await up(p); await sync15();
+    FRONT = Array.from({ length: 230 }, (_, i) => Object.assign({}, BET, { _id: hex24(now15 - i * 1000, 'new' + i) })).concat([top15, old15[0]]);
+    const n15e = slip15(await nv15()).length; await sleep(20); await sync15(); l15 = slip15(await nv15());
+    ok(n15e === 2 && l15.length === 1 && l15[0].stake === 568, '15e. ... and with 230 newer bets by then, still found (' + n15e + ', then ' + l15.length + ')');
+    stop(p); p = null;
     // 15c. "I bet" notes: two on one slip, at $100 and $150; Pikkit's one bet of $250 is the first's, the second goes for good
     const booker = ['Over 22.5 · Devin Booker Points', 'Over 2.5 · Devin Booker Threes'];
     const bk = (amount, odds) => ({ _id: hex24(now15 - 2 * H, 'bk'), type: 'parlay', institution_id: 'inst-nv', odds, is_sgp: true, status: 'PLACED', amount, profit: null, picks: booker.map(pick7) });

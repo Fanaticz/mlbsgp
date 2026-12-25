@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-25 session (a combined Pikkit bet is found at the second sync however many came after)
+
+(After the 12-24 entry "Pikkit has several bets on one slip as one"; Max's 12-24 ask.)
+
+- A bet gone from Pikkit at one sync is let go into the slip's kept bet at the next. But a sync reads 200 bets of every book, about a day and a half, and by Max's
+  second sync (12-25, 3:46 AM) the two gone on 12-24 (a $200 NHL three, $37 on VGK) were further back than that, so they were not looked at again.
+- `server.js nvPikkitSync` now reads on, up to 20 pages more, as far as the oldest bet still to be looked for a second time (`pkGone`, a week at most). One looked for
+  twice and in no bet stays, is not looked for again (`pkSeen2`), and the log says so.
+
+**Checked.** `pikkit_sync_check.js` (new part 15e: 230 newer bets between the two syncs), the one check `checks.py` picks: passes.
+
+**Not checked.** A real sync.
+
 ## 2026-12-26 session (Model check: the plays scored by themselves)
 
 Two hundred agents each looked over the app and voted on what to do next: 114 picked this. Asked if it should be built, Max, 12-26:
