@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-25 session (a searched Rescan prices every slip of the game again)
+
+(Max, 12-25, on a Kalshi Dosunmu slip priced 18 minutes ago: "I think a rescan for Kalshi should look at every combo, it does them fast and doesn't use
+new combos", then "Also, turn that off for Novig as well. I don't like it")
+
+- **The 12-24 cutoff is gone.** With a name searched, a card's Rescan left out the game's slips at -5% EV or worse (`public/utils/slipview.js gameWorth`,
+  `GAME_FLOOR`, both removed). It takes every slip of the game again, best EV first, as from 12-12 to 12-24. Every book tab (`nba_scan.html gameKeys`) and
+  Compare (`best.html gameOf`), Polymarket and ProphetX's Compare slips too, so all tabs stay the same.
+- As before: a Rescan with no search is the slips shown at -1% or better (Max, 12-12: "Don't always rescan everything. Just when game is searched");
+  Compare's run stops at `RESCAN_MAX` (100) slips; the Kalshi NBA groups turned off on 12-24 stay off.
+- A Rescan asks one slip at a time, about 3.4 seconds each on Kalshi (the server's log, 12-25), so a 300-slip game is about 17 minutes. A Fetch asks 20 at
+  once: the same game's 399 priced slips took 139 seconds.
+- No fair, r, EV or stake moved.
+
+**Checked.** `rescan_game_check.js` (the -6% slip is in the game's Rescan, on a book tab and Compare), `rescan_floor_check.js`, `rescan_stop_check.js`: all pass.
+Pushed at Max's word ("Push to main") before the other checks had finished here; GitHub runs all of them before the deploy.
+
+**Not checked.** A live Rescan of a whole game after the deploy.
+
 ## 2026-12-24 session (a searched Rescan leaves the losers out; six Kalshi NBA groups that never paid go off)
 
 (Max, 12-24, on Kalshi's Heat @ Celtics card at "4/289…": "I feel like 300 slips is to many. Can you look at the ones that don't ever end up

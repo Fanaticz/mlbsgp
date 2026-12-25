@@ -799,12 +799,12 @@ function rsLine() {
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = Math.max(cs.filter(c => rsWhere(rk(c))).length, rsRunning() && (S.rescan.cards || {})[n] || 0);   // (a searched game's slips too, under the card pressed)
-  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="${left ? "Press to stop" : GAME_ALL ? `Prices ${esc(n)}'s game again, those the search hides too, but not slips at −5% EV or worse, ` : `Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is), `}${left ? "" : `each as its Fetch PM does. Queued on the server after any rescan running.`}">${left ? `${left} left…` : "Rescan"}</button>`;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="${left ? "Press to stop" : GAME_ALL ? `Prices ${esc(n)}'s whole game again, those the search hides too, ` : `Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is), `}${left ? "" : `each as its Fetch PM does. Queued on the server after any rescan running.`}">${left ? `${left} left…` : "Rescan"}</button>`;
 }
 // Searching, a card's Rescan prices its whole game (Max, 12-12: "make rescan rescan the whole game when i search a
 // team/player and hit rescan"): every slip of the sport on that game, best first, under −1% too (12-12, "Didn't work":
-// the −1% rule left 2 of the PSG game's slips), but not those at −5% or worse (gameWorth, 12-24); the server takes the first NV_RESCAN_MAX of them.
-const gameOf = cs => gameWorth(gameSlips(cs, GAME_ALL), c => c._best.ev).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
+// the −1% rule left 2 of the PSG game's slips), the losers too (12-24 left out those at −5% or worse; Max, 12-25: "look at every combo"); the server takes the first NV_RESCAN_MAX of them.
+const gameOf = cs => gameSlips(cs, GAME_ALL).sort((a, b) => (Number.isFinite(b._best.ev) ? b._best.ev : 1) - (Number.isFinite(a._best.ev) ? a._best.ev : 1));
 // A press on a Rescan that is running or queued turns it off (Max, 12-21: "when i hit rescan, and then hit it again, turn
 // the rescan off"): a card's takes its slips out of the run, a slip's its own, Stop rescan the whole run. The page shows
 // each press at once (S.rescan as it will be) and sends them in the order pressed, so a second tap before the first one's

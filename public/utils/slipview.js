@@ -55,22 +55,13 @@ function rescanWorth(slips, ev) {
   const near = slips.filter(c => { const v = ev(c); return !Number.isFinite(v) || v >= RESCAN_FLOOR; });
   return near.length ? near : slips;
 }
-// A searched game's Rescan leaves out the slips at GAME_FLOOR (−5%) or worse (Max, 12-24, a game's Rescan at 4/289: "I
-// feel like 300 slips is to many", then "Yes. Do both"): 72% of Kalshi's NBA slips are there. A slip's EV moves with its
-// legs' fairs each minute, so one that climbs back is priced again. One with no EV yet is priced; a game with every slip
-// that far under is priced whole. ev(c): as rescanWorth's.
-const GAME_FLOOR = -0.05;
-function gameWorth(slips, ev) {
-  ev = ev || (c => c.ev);
-  const near = slips.filter(c => { const v = ev(c); return !Number.isFinite(v) || v > GAME_FLOOR; });
-  return near.length ? near : slips;
-}
 // A name search's Rescan prices the whole game (Max, 12-12: "make rescan rescan the whole game when i search a
 // team/player and hit rescan"). gameSlips(found, all): every slip in all on the same game as any slip in found. A slip's
 // teams are its game's ("LAL @ BOS", "PSG v Lyon", row.teams), else its player's team; two slips are on one game when they
 // share a team and start within GAME_SAME_MS. A player's slips find his opponent's through the game's own rows (a game
 // line, a pair across the two teams), so "Jokic" takes the Nuggets' and the other team's slips both. all is the tab's
-// rows before the search, so the slips the search hides are in it; the caller leaves the known losers out (gameWorth).
+// rows before the search, so the slips the search hides are in it, the losers too (12-24 left out those
+// at −5% or worse; Max, 12-25: "I think a rescan for Kalshi should look at every combo", "turn that off for Novig as well").
 const GAME_SAME_MS = 6 * 3600e3;
 const GAME_SPLIT = / @ | v | vs\.? /;
 const TEAMS_OF = typeof WeakMap !== "undefined" ? new WeakMap() : null;

@@ -248,7 +248,7 @@ node scripts/notes_sync_check.js
 #     (one player's props, and since 12-10 a slip of one game's lines).
 #   kalshi_game_lookup_check: an NBA game-line slip's Kalshi markets found by each leg's line key (scan_books.kalshi_nba_lines).
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
-#   rescan_game_check: with a name in the search box, a card's Rescan carries its whole game, but for slips at −5% EV or worse.
+#   rescan_game_check: with a name in the search box, a card's Rescan carries its whole game, the losers too.
 #   rescan_stop_check: a Rescan pressed again while it runs is off at once ("ALL RESCAN STOP CHECKS PASS").
 #   open_tab_check: a bookmark opens on Compare ("ALL OPEN TAB CHECKS PASS").
 #   stay_drop_check: a slip's ↻ that brings it under Min EV takes it (and a card left with nothing) off the board; kept only while its page is open.
