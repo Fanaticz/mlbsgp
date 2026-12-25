@@ -1170,15 +1170,29 @@ def game_keys():
     try:
         with open(_game_key_file()) as h:
             for g, v in json.load(h).items():
-                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and time.time() - float(v[1]) < 8 * 86400:
+                if isinstance(v, list) and len(v) >= 2 and isinstance(v[0], str) and time.time() - float(v[1]) < 8 * 86400:
                     out[g] = v[0]
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return out
 
 
-def game_keys_note(owners):
-    """Keep which account each game went to. Every part of a pass writes the same answer."""
+def last_turns(sport):
+    """{account: the number of the last game of this sport it was given} (game_keys_note), for the rolling share."""
+    out = {}
+    try:
+        with open(_game_key_file()) as h:
+            for v in json.load(h).values():
+                if isinstance(v, list) and len(v) == 4 and v[2] == sport and isinstance(v[3], int) and time.time() - float(v[1]) < 8 * 86400:
+                    out[v[0]] = max(out.get(v[0], 0), v[3])
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return out
+
+
+def game_keys_note(owners, sport="", turns=None):
+    """Keep which account each game went to: {game: [account, when, sport, turn]} (sport and turn since 12-25; turn: the
+    game's number in its sport's rolling share, 0 for one given before that). Every part of a pass writes the same answer."""
     if not GAME_LOCK or not owners:
         return
     f = _game_key_file()
@@ -1186,13 +1200,15 @@ def game_keys_note(owners):
         try:
             with open(f) as h:
                 old = json.load(h)
-            old = {g: v for g, v in old.items() if isinstance(v, list) and len(v) == 2 and time.time() - float(v[1]) < 8 * 86400}
+            old = {g: v for g, v in old.items() if isinstance(v, list) and len(v) >= 2 and time.time() - float(v[1]) < 8 * 86400}
         except (OSError, ValueError, TypeError, AttributeError):
             old = {}
         now = time.time()
         for g, acct in owners.items():
-            if isinstance(acct, str) and (g not in old or old[g][0] != acct):
-                old[g] = [acct, now]
+            if isinstance(acct, str):
+                same = g in old and old[g][0] == acct
+                if not same or len(old[g]) < 4 or g in (turns or {}):
+                    old[g] = [acct, old[g][1] if same else now, sport, (turns or {}).get(g, 0)]
         tmp = f + f".{os.getpid()}"
         with open(tmp, "w") as h:
             json.dump(old, h)
@@ -1215,11 +1231,18 @@ def shard_take(a, cands, boards):
     mine = collections.Counter(shard_game(c) for c in cands)
     d = os.path.dirname(_combo_file())
     path_of = lambda k: os.path.join(d, f"shard_{a.shard_id}_{k}.json")   # noqa: E731
+    # which key holds each game, and whose turn is next: read before any part has written its split, and part 1's read is
+    # the one every part splits by (a part reading the notes after another wrote them would split differently)
+    lg = str(getattr(a, "league", "") or "")
+    if unlocked(lg):
+        print("split: unlocked (KALSHI_UNLOCK_UNTIL): every game shared out in turn", file=sys.stderr, flush=True)
+    keys = {} if unlocked(lg) else game_keys()
     try:
         tmp = path_of(i) + f".{os.getpid()}"
         with open(tmp, "w") as h:
             # its games, how fast its key asks, whose key; room: the new combos it may make this pass (Kalshi's)
             json.dump({"games": mine, "speed": shard_speed(), "acct": ACCOUNT, "shared": SLATE["shared"],
+                       "held": keys, "last": last_turns(sport_of(lg)),
                        "room": new_allowed(a) if BOOK.book_of_ev == "kalshi" else None}, h)
         os.replace(tmp, path_of(i))
     except OSError:
@@ -1246,12 +1269,15 @@ def shard_take(a, cands, boards):
         said = {k: float(v["speed"]) for k, v in lists.items() if isinstance(v.get("speed"), (int, float)) and v["speed"] > 0}
         mid = sorted(said.values())[len(said) // 2] if said else 1.0
         speed = [min(5 * mid, max(mid / 5, said.get(k, mid))) for k in range(1, n + 1)]
-        # Each game, the biggest first, to the part that would be done with it soonest at its speed, among the parts
-        # that listed it (a game one part's slate read late is not given to a part that has no slips for it, which
-        # would leave it unasked). All at one speed: the part with the fewest slips so far, as before.
+        # Each game, the biggest first, to a part that listed it (a game one part's slate read late is not given to a
+        # part that has no slips for it, which would leave it unasked): the one that has waited longest for a game of this
+        # sport (Max, 12-25: "Share by games. Just a rolling share by sport"), a tie to the one done soonest at its speed.
+        # Before, the speeds and the slips decided alone. A game is listed days ahead with 4 to 12 slips: on 12-22 Ninja's,
+        # Gordon's and Kshock's keys each had a 550-slip game that night, so all five Christmas games went to the two keys
+        # left, and the lock kept them there when each had grown to about 500 slips.
         load, owner = [0] * n, {}
         # A game stays on the key that asked it before (game_keys), while that key has a part in this pass and
-        # listed the game. Only the games no key holds yet are shared out by speed.
+        # listed the game. Only the games no key holds yet are shared out.
         acct_of = {k: v.get("acct") for k, v in lists.items()}
         part_of = {v: k for k, v in acct_of.items() if isinstance(v, str)}
         # A key out of new combos for the week (room 0) still asks the combos already made (12-17): it takes no game of
@@ -1264,27 +1290,27 @@ def shard_take(a, cands, boards):
         if len(full) == n:
             full = set()
         spread = bool(full) and all(v.get("shared") for v in lists.values())
-        held = game_keys() if len(part_of) == n and not unlocked(str(getattr(a, "league", "") or "")) else {}
-        if not held and len(part_of) == n and unlocked(str(getattr(a, "league", "") or "")):
-            print("split: unlocked (KALSHI_UNLOCK_UNTIL): every game shared out by speed", file=sys.stderr, flush=True)
+        held = (lists[1].get("held") or {}) if len(part_of) == n else {}
+        last = (lists[1].get("last") or {}) if len(part_of) == n else {}
+        turn = [last.get(acct_of.get(k), -1) for k in range(1, n + 1)]   # each part's last turn, -1: never one
+        turns = {}
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             k = part_of.get(held.get(g.split("|", 1)[-1]))
             if k and k not in full and g in of[k]:
                 owner[g] = k
                 load[k - 1] += cnt
+                turn[k - 1] = max(turn[k - 1], 0)
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
             if g in owner:
                 continue
             have = [k - 1 for k in range(1, n + 1) if g in of[k] and k not in full] or [k - 1 for k in range(1, n + 1) if k not in full]
-            # A key with no game yet goes first, whatever its speed (Max, 12-25: "Shouldn't this nba slat be split up?",
-            # "the app does a really bad job splitting keys up"): the lock keeps the first split, so one that left a
-            # key with nothing left it with nothing all day. With every key holding a game, the speeds decide, as before.
-            idle = [x for x in have if not load[x]]
-            j = min(idle or have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
+            j = min(have, key=lambda x: (turn[x], (load[x] + cnt) / speed[x], load[x], x))
+            turn[j] = max(0, *turn) + 1
+            turns[g.split("|", 1)[-1]] = turn[j]
             owner[g] = j + 1
             load[j] += cnt
         if len(part_of) == n:
-            game_keys_note({g.split("|", 1)[-1]: acct_of[k] for g, k in owner.items()})
+            game_keys_note({g.split("|", 1)[-1]: acct_of[k] for g, k in owner.items()}, sport_of(lg), turns)
         if spread:
             # The known slips, a player's at once (his slips stay seconds apart, on one key), the biggest first: each
             # stays on its game's key unless a key out of new combos would be done with it sooner at its own speed.

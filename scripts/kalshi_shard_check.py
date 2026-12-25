@@ -3,7 +3,7 @@
 N processes, each with the slate it read itself, agree on who asks which game. Every game is asked by exactly
 one, a game's slips on every board stay together, the shares are near even by slips, and a part whose partners
 never write their lists still takes a share (sha1 of the game) rather than all of it or none. With each key's speed
-noted (shard_speed_note, 12-6), a faster key takes the biggest game and a bigger share.
+noted (shard_speed_note, 12-6), a faster key takes the biggest games; new games go to the keys in turn (12-25).
 No network, no key. Expected final line: "ALL SHARD CHECKS PASS"
 """
 import argparse, multiprocessing as mp, os, sys, tempfile
@@ -89,6 +89,31 @@ def full_part(i, n, token, d, full, shared, q, env=None):
     q.put((i, [(c["player"], bool(c[K.KNOWN])) for c in keep], sum(len(cs) for _, cs in bds)))
 
 
+def listed_part(i, n, token, d, games, league, q):
+    os.environ["NBA_DATA_DIR"] = d
+    import scan_kalshi as K
+    K.ACCOUNT = f"acct{i:02d}"
+    ap = argparse.ArgumentParser()
+    K.shard_args(ap)
+    a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
+    a.league, a.new_max = league, 300
+    cands = [{"starts": (1_798_000_000 + (int(g[:2]) - 22) * 86400) * 1000, "event": f"KXNBAPTS-26DEC{g}", "player": f"{g}-{s}"} for g, k in games.items() for s in range(k)]
+    keep, _ = K.shard_take(a, cands, [(None, cands)])
+    q.put((i, sorted({c["event"][-8:] for c in keep})))
+
+
+def listed_pass(n, d, games, league="nbaall"):
+    """One pass on the data directory d with these games ({day and teams: slips}): {game: the part that asked it}."""
+    q, ps, token = mp.Queue(), [], os.urandom(6).hex()
+    for i in range(1, n + 1):
+        p = mp.Process(target=listed_part, args=(i, n, token, d, games, league, q))
+        p.start(); ps.append(p)
+    out = [q.get(timeout=60) for _ in ps]
+    for p in ps:
+        p.join()
+    return {g: i for i, gs in out for g in gs}
+
+
 def run_full(n, full, shared=True, speeds=None, lock=None, env=None):
     # lock: {game code: part}, each game held by that part's key from an earlier pass (kalshi_game_key.json)
     d = tempfile.mkdtemp(prefix="kfull-")
@@ -172,11 +197,9 @@ if __name__ == "__main__":
     ok(sorted(games) == sorted(every) and len(games) == len(set(games)), "speeds noted: every game still asked once")
     big = K.shard_game(biggest())
     ok(big in r[3][0], "the biggest game goes to the fastest key (part 3), not part 1")
-    secs = {i: v[1] / s for (i, v), s in zip(sorted(r.items()), (0.4, 0.4, 1.0))}
-    ok(r[3][1] > 1.8 * max(r[1][1], r[2][1]), f"the fast key takes the bigger share: {[r[i][1] for i in (1, 2, 3)]} slips")
-    ok(max(secs.values()) <= 1.25 * min(secs.values()), f"the parts finish near together: {[round(secs[i]) for i in (1, 2, 3)]} s")
-    # the slowest part now: before, the slips split evenly, the slow keys took 26 each at 0.4 a second
-    ok(max(secs.values()) < 26 / 0.4, f"the pass is shorter than an even split's {26 / 0.4:.0f} s: {max(secs.values()):.0f} s")
+    # since 12-25 the keys take games in turn (Max: "Share by games. Just a rolling share by sport"); the speed breaks a tie
+    ok([len(r[i][0]) for i in (1, 2, 3)] == [4, 4, 4], "four games each, whatever the speeds")
+    ok(r[3][1] > max(r[1][1], r[2][1]), f"the fast key takes the bigger games: {[r[i][1] for i in (1, 2, 3)]} slips")
 
     # the lock (Max, 12-12: "lock that scan to that key"): the same keys the next pass, each game on the key it was on
     r1 = run(3, speeds={1: 0.4, 2: 0.4, 3: 1.0}, keep="lock")
@@ -257,15 +280,31 @@ if __name__ == "__main__":
     got = sorted(p for v in r.values() for p, _ in v[0])
     ok(got == every_slip and all(v[0] for v in r.values()), "no key out: as before")
 
-    # new games go to a key with none first (12-25: five NBA games on two keys of five), however slow that key is
-    crawl = {1: 5.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0}
-    r = run_full(5, set(), speeds=crawl)
-    got = sorted(p for v in r.values() for p, _ in v[0])
-    ok(got == every_slip and all(v[0] for v in r.values()), "a fast key and four slow ones: every key has a game, every slip once")
-    held8 = {f"26DEC04G{g:02d}": 1 for g in range(8)}
-    r = run_full(5, set(), speeds=crawl, lock=held8)
-    ok(all(v[0] for v in r.values()) and all(int(p.split("-")[0][1:]) >= 8 for i in (2, 3, 4, 5) for p, _ in r[i][0]),
-       "eight games held by one key, four new: the four new ones go one to each idle key, the eight stay")
+    # 12-22's Kalshi NBA passes, as logged: three keys on a 550-slip game each that night while the five Christmas games
+    # were listed one or two at a time with 4 to 12 slips. All five went to the other two keys (Max, 12-25: "Why did they
+    # get assigned unevenly to begin with? That's the problem"). Now each key has one of the five.
+    d = tempfile.mkdtemp(prefix="kxmas-")
+    with open(os.path.join(d, "kalshi_game_key.json"), "w") as h:
+        json.dump({"26DEC22DETOKC": ["acct01", time.time()], "26DEC22DALGSW": ["acct04", time.time()], "26DEC22TORWAS": ["acct05", time.time()]}, h)
+    for i, rate in {1: 4.2, 2: 4.5, 3: 0.7, 4: 4.2, 5: 4.2}.items():
+        with open(os.path.join(d, f"kalshi_speed.acct{i:02d}.json"), "w") as h:
+            json.dump({"rate": rate, "at": time.time()}, h)
+    tonight = {"22DETOKC": 586, "22DALGSW": 527, "22TORWAS": 552}
+    passes = [{**tonight, "25OKCMIN": 6, "25MIABOS": 4}, {**tonight, "25SASNYK": 8}, {**tonight, "25OKCMIN": 6, "25MIABOS": 4, "25PHILAL": 12},
+              {**tonight, "25DENGSW": 4, "25MIABOS": 4}, {"25OKCMIN": 548, "25SASNYK": 475, "25DENGSW": 309, "25MIABOS": 493, "25PHILAL": 303}]
+    seen, moved = {}, []
+    for games in passes:
+        got = listed_pass(5, d, games)
+        moved += [g for g, k in got.items() if seen.get(g, k) != k]
+        seen.update(got)
+    xmas = {g: k for g, k in seen.items() if g.startswith("25")}
+    ok(sorted(xmas.values()) == [1, 2, 3, 4, 5], f"five games listed a few at a time, three keys busy that night: one on each key ({xmas})")
+    ok(not moved and [seen[g] for g in tonight] == [1, 4, 5], "and no game left the key that had it")
+    more = {f"26G{x:04d}": 5 + x for x in range(7)}
+    got = listed_pass(5, d, more)
+    ok(sorted(list(got.values()).count(k) for k in range(1, 6)) == [1, 1, 1, 2, 2], f"seven games the next day, on from there: {got}")
+    nfl = listed_pass(5, d, {"27NFLAAA": 9}, "nflall")
+    ok(nfl["27NFLAAA"] == 2, "another sport has its own turns (no key has had an NFL game: the fastest key)")
 
     # every game locked on two slow keys (12-19: the NFL weekend on Jimmy's and Johnny's keys). KALSHI_UNLOCK_UNTIL
     # ahead, on an NFL pass: the games shared out by speed over every key, every slip once; an NBA pass stays locked
