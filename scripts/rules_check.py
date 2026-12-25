@@ -453,7 +453,7 @@ def main():
             ok(const == {"TOO_GOOD": 1.0, "INT_MIN_R": 0.15, "NFL_Q1_MIN_R": 0.0, "too_good_is_scan": True, "NFL_Q1_MAX_R": 0.9,
                          "NFL_Q1_PER_GAME": 0, "NFL_Q1_BAND": [0.3, 0.7], "DD_OTHER_MIN": 0.1, "NEAR_EVEN": 0.13}, f"kalshi constants {const}")
         if book == "novig":
-            ok(const == {"VERSUS_MIN_R": 0.15, "NHL_GAME_BAND": [0.15, 0.85], "STOCK_HI": 0.85, "NBA_SHAPE_R": 0.0,
+            ok(const == {"VERSUS_MIN_R": 0.10, "NHL_GAME_BAND": [0.15, 0.85], "STOCK_HI": 0.85, "NBA_SHAPE_R": 0.0,
                          "TOO_GOOD": 1.0, "NHL_GAME_PER": 0, "CFB_MAX_FAIR": 500, "CFB_MIN_DOG": 0.1, "ALT_P": [0.25, 0.75],
                          "SOCCER_DOG_MIN": 0.26, "NBA_MATE_MIN": 14.5, "NBA_MIN_MINUTES": 20.0, "KALSHI_SPREAD": 0.05,
                          "MAX_SPREAD": 0.05, "PM_SPREAD": 0.05, "SOCCER_SPREAD": 0.08, "GAME_NEAR": 0.13}, f"novig constants {const}")

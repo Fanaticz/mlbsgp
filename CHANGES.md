@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-25 session (the NFL QB against QB build kept when its r slipped under the floor)
+
+The checks failed on the morning's data refresh (e1106287, `nfl_versus_check.py`) and held up the deploy of the key split.
+
+- Why: the refit moved the r of a QB's 2+ passing TDs with the other QB's attempts from 0.151 to 0.141 (se 0.028, two more
+  team-games), under `versus_r` 0.15 (`rules.py`), so the whole build made no slip on any book.
+- `versus_r` is 0.10 (Max, 12-8: "no floor should ever take out a full build"). The slips are priced at the data's r, 0.141;
+  no fair rule changed. His passing yards with the other QB's attempts (r -0.019) stay out.
+
+**Checked:** `nfl_versus_check.py`, `rules_check.py` (its pinned constant moved with it), and the others `scripts/checks.py` picked (`pikkit_sync_check.js` failed once in that run and passed on its own; not looked into).
+**Not checked:** a live NFL pass.
+
 ## 2026-12-25 session (new games go to the Kalshi keys in turn, by sport)
 
 Max, 12-25: "Shouldn't this nba slat be split up?", "I feel like the app does a really bad job splitting keys up", "Why did

@@ -1512,7 +1512,7 @@ STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
 # other QB's attempts goes at 0.16 (nflverse, 4,348 QB-games; his passing yards with them about 0). Asked Over + Over
 # and Under + Under, from VERSUS_MIN_R, under the boards' usual floor, as the interceptions are.
 STACK_VERSUS = (("ptd", "att"), ("pyds", "att"))
-VERSUS_MIN_R = rules.get(None, "nfl", "versus_r")   # 0.15
+VERSUS_MIN_R = rules.get(None, "nfl", "versus_r")   # 0.10
 
 
 def versus_r(S, qs, os_, at=None):

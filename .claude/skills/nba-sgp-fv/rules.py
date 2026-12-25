@@ -61,7 +61,7 @@ RULES = {
         "tri_r": -1.0,       # NBA three legs: each of the three pair r's is at least this (-1: any r, a negative one too).
                              # Novig's since 11-12; every book's since 12-8 (Max: "add that everywhere (3s)"; the
                              # exchanges' 3-Leg board asked 0.03)
-        "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
+        "versus_r": 0.10,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
         "tri_line_r": 0.30,  # NFL three legs with a game line: the better of the two props' r with it (line_r until 12-22)
         "q1_prop_r": 0.30,   # NFL 1Q / 1H board: a team's touchdowns, yards or field goals with a line (line_r until 12-22)
         "stack_low_r": 0.25, # NFL: a QB's passing yards with his WR's TD, or passing TDs with his WR's yards (scan.STACK_LOW);
