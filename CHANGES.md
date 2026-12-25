@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-25 session (a new game goes to a Kalshi key that has none first)
+
+Max, 12-25: "Shouldn't this nba slat be split up?", "I feel like the app does a really bad job splitting keys up".
+
+- Found: every logged Kalshi NBA pass from 12-24 noon CT to 12-25 11:20 AM CT had all five games on two keys (Jimmy's three,
+  Johnny's two); Ninja's, Gordon's and Kshock's asked nothing. The game lock (12-12) keeps a game on the key that first asked
+  it, so an uneven first split stayed uneven. Why the first split went that way is not known: the logs read do not reach it.
+- `scan_kalshi.shard_take`: a game no key holds yet goes to a key with no game in this pass first, however slow that key is;
+  once every key has one, the speeds decide, as before. Every sport and book that splits its games this way. A game a key already
+  holds stays there, so the games already split are not moved by this.
+
+**Checked:** `python3 scripts/kalshi_shard_check.py` (new: eight games held by one key and four new, one new to each idle key;
+fails without the change), and `python3 scripts/checks.py`: all 6 it picked pass.
+**Not checked:** a live pass on a new slate.
+
 ## 2026-12-25 session (a searched Rescan prices every slip of the game again)
 
 (Max, 12-25, on a Kalshi Dosunmu slip priced 18 minutes ago: "I think a rescan for Kalshi should look at every combo, it does them fast and doesn't use
