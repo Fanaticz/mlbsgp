@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T17:30:13.094868Z",
+  "generated_at": "2026-12-25T17:27:39.011087Z",
   "source": "ESPN NBA public API",
   "seasons": [
     2025,
@@ -28,9 +28,66 @@
     "note": "games under this fraction of the player's median minutes that season are flagged short in recent_games; they count in the r values and box means (props are action in them)"
   },
   "schedule_today": {
-    "date": "20261224",
-    "team_ids": [],
-    "games": []
+    "date": "20261225",
+    "team_ids": [
+      "13",
+      "14",
+      "16",
+      "18",
+      "2",
+      "20",
+      "24",
+      "25",
+      "7",
+      "9"
+    ],
+    "games": [
+      {
+        "start": "2026-12-25T17:00Z",
+        "state": "in",
+        "matchup": "SA @ NY",
+        "team_abbrs": [
+          "NY",
+          "SA"
+        ]
+      },
+      {
+        "start": "2026-12-25T19:30Z",
+        "state": "pre",
+        "matchup": "MIA @ BOS",
+        "team_abbrs": [
+          "BOS",
+          "MIA"
+        ]
+      },
+      {
+        "start": "2026-12-25T22:00Z",
+        "state": "pre",
+        "matchup": "PHI @ LAL",
+        "team_abbrs": [
+          "LAL",
+          "PHI"
+        ]
+      },
+      {
+        "start": "2026-12-26T01:00Z",
+        "state": "pre",
+        "matchup": "OKC @ MIN",
+        "team_abbrs": [
+          "MIN",
+          "OKC"
+        ]
+      },
+      {
+        "start": "2026-12-26T03:30Z",
+        "state": "pre",
+        "matchup": "DEN @ GS",
+        "team_abbrs": [
+          "GS",
+          "DEN"
+        ]
+      }
+    ]
   },
   "n_players": 634,
   "n_players_reportable": 539,
@@ -17167,7 +17224,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 27.27,
@@ -20257,7 +20314,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.73,
@@ -21353,7 +21410,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.0,
@@ -30198,7 +30255,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 30.07,
@@ -32943,7 +33000,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.8,
@@ -36107,7 +36164,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.2,
@@ -47134,7 +47191,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 11,
         "min_mean": 6.82,
@@ -47920,7 +47977,7 @@
           "op": 105
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 6.8,
@@ -56542,7 +56599,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 12.73,
@@ -65079,7 +65136,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.4,
@@ -68199,7 +68256,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.8,
@@ -76664,7 +76721,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.87,
@@ -82706,7 +82763,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.07,
@@ -90196,7 +90253,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.87,
@@ -93158,7 +93215,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 34.8,
@@ -97592,7 +97649,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 34.2,
@@ -100429,7 +100486,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 19.93,
@@ -109311,7 +109368,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 23.27,
@@ -119948,7 +120005,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.8,
@@ -125183,7 +125240,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.0,
@@ -132861,7 +132918,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 34.4,
@@ -141455,7 +141512,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.93,
@@ -147687,7 +147744,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.13,
@@ -152779,7 +152836,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 5.2,
@@ -156509,7 +156566,7 @@
           "op": 112
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 9,
         "min_mean": 13.44,
@@ -171752,7 +171809,7 @@
           "op": 133
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 10.4,
@@ -183079,7 +183136,7 @@
           "op": 112
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.93,
@@ -184341,7 +184398,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 10,
         "min_mean": 6.7,
@@ -187134,7 +187191,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 27.0,
@@ -190373,7 +190430,7 @@
           "op": 120
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 4,
         "min_mean": 9.0,
@@ -192568,7 +192625,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.6,
@@ -195569,7 +195626,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.4,
@@ -200387,7 +200444,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.47,
@@ -203896,7 +203953,7 @@
           "op": 101
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 27.73,
@@ -204474,7 +204531,7 @@
           "op": 126
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 10,
         "min_mean": 8.0,
@@ -205859,7 +205916,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 11,
         "min_mean": 4.91,
@@ -210959,7 +211016,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 30.53,
@@ -224535,7 +224592,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 7.47,
@@ -234119,7 +234176,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.87,
@@ -254309,7 +254366,7 @@
           "op": 107
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 8.6,
@@ -268917,7 +268974,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 3.0,
@@ -270589,7 +270646,7 @@
           "op": 103
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 3.6,
@@ -275147,7 +275204,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 34.8,
@@ -281159,7 +281216,7 @@
           "op": 91
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.27,
@@ -285806,7 +285863,7 @@
           "op": 135
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 23.8,
@@ -288601,7 +288658,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 25.73,
@@ -298257,7 +298314,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 19.2,
@@ -311511,7 +311568,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 25.6,
@@ -315070,7 +315127,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.8,
@@ -323893,7 +323950,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.67,
@@ -327091,7 +327148,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.67,
@@ -336815,7 +336872,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 17.93,
@@ -346556,7 +346613,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 28.27,
@@ -355387,7 +355444,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 26.0,
@@ -361811,7 +361868,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 10.73,
@@ -373345,7 +373402,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.73,
@@ -403309,7 +403366,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.8,
@@ -408737,7 +408794,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.6,
@@ -413589,7 +413646,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.53,
@@ -420639,7 +420696,7 @@
           "op": 128
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 8.47,
@@ -431859,7 +431916,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.6,
@@ -436065,7 +436122,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 13.13,
@@ -443069,7 +443126,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.87,
@@ -455454,7 +455511,7 @@
           "op": 119
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 9,
         "min_mean": 3.11,
@@ -458179,7 +458236,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 28.87,
@@ -477543,7 +477600,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 12,
         "min_mean": 9.17,
@@ -483850,7 +483907,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.27,
@@ -487021,7 +487078,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.73,
@@ -490648,7 +490705,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.0,
@@ -502459,7 +502516,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 27.93,
@@ -508913,7 +508970,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 36.33,
@@ -528660,7 +528717,7 @@
           "op": 101
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 26.33,
@@ -536979,7 +537036,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.13,
@@ -547226,7 +547283,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 11.47,
@@ -557461,7 +557518,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 30.53,
@@ -563314,7 +563371,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.8,
@@ -582885,7 +582942,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.47,
@@ -585499,7 +585556,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.6,
@@ -592854,7 +592911,7 @@
           "op": 121
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.47,
@@ -598856,7 +598913,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 36.47,
@@ -619262,7 +619319,7 @@
           "op": 112
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.07,
@@ -620796,7 +620853,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 18.27,
@@ -626312,7 +626369,7 @@
           "op": 108
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.2,
@@ -633413,7 +633470,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 5.93,
@@ -643281,7 +643338,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.53,
@@ -648168,7 +648225,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 10.6,
@@ -655870,7 +655927,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 11.93,
@@ -663756,7 +663813,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.47,
@@ -666747,7 +666804,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.0,
@@ -667394,7 +667451,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 14,
         "min_mean": 15.5,
@@ -676816,7 +676873,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.27,
@@ -689706,7 +689763,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.2,
@@ -695897,7 +695954,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 19.87,
@@ -704753,7 +704810,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 7.6,
@@ -712434,7 +712491,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.53,
@@ -731329,7 +731386,7 @@
           "op": 91
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 23.2,
@@ -739811,7 +739868,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 26.13,
@@ -743000,7 +743057,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 25.0,
@@ -749717,7 +749774,7 @@
           "op": 89
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 8.87,
@@ -764701,7 +764758,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 12.47,
@@ -779817,7 +779874,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 25.53,
@@ -791833,7 +791890,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 20.07,
@@ -796719,7 +796776,7 @@
           "op": 111
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 24.0,
@@ -813052,7 +813109,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 8.53,
@@ -817028,7 +817085,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 31.2,
@@ -819698,7 +819755,7 @@
           "op": 113
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 30.8,
@@ -828620,7 +828677,7 @@
           "op": 107
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.87,
@@ -835316,7 +835373,7 @@
           "op": 128
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 11.13,
@@ -842757,7 +842814,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.67,
@@ -845539,7 +845596,7 @@
           "op": 115
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.13,
@@ -852226,7 +852283,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.33,
@@ -857537,7 +857594,7 @@
           "op": 128
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 7.13,
@@ -860960,7 +861017,7 @@
           "op": 93
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 3,
         "min_mean": 1.33,
@@ -872763,7 +872820,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 13.8,
@@ -880286,7 +880343,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.07,
@@ -892614,7 +892671,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.47,
@@ -901829,7 +901886,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 34.47,
@@ -904645,7 +904702,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 13.93,
@@ -912174,7 +912231,7 @@
           "op": 103
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 17.73,
@@ -914332,7 +914389,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 19.47,
@@ -917661,7 +917718,7 @@
           "op": 107
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 11.8,
@@ -923279,7 +923336,7 @@
           "op": 131
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.27,
@@ -935237,7 +935294,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 14.0,
@@ -950125,7 +950182,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 24.4,
@@ -956242,7 +956299,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 7.6,
@@ -968226,7 +968283,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.27,
@@ -970647,7 +970704,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.2,
@@ -971402,7 +971459,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.73,
@@ -976879,7 +976936,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.0,
@@ -995912,7 +995969,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.67,
@@ -1015977,7 +1016034,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.67,
@@ -1032635,7 +1032692,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 30.8,
@@ -1039063,7 +1039120,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.6,
@@ -1042566,7 +1042623,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 26.8,
@@ -1055603,7 +1055660,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.73,
@@ -1064667,7 +1064724,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 24.87,
@@ -1078661,7 +1078718,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 7,
         "min_mean": 6.0,
@@ -1079915,7 +1079972,7 @@
           "op": 129
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.93,
@@ -1090459,7 +1090516,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.6,
@@ -1093524,7 +1093581,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 29.87,
@@ -1097219,7 +1097276,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.73,
@@ -1104511,7 +1104568,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 13.4,
@@ -1113459,7 +1113516,7 @@
           "op": 104
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 21.8,
@@ -1119847,7 +1119904,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.87,
@@ -1139321,7 +1139378,7 @@
           "op": 98
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.73,
@@ -1146338,7 +1146395,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 8.87,
@@ -1151335,7 +1151392,7 @@
           "op": 110
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 15.73,
@@ -1154075,7 +1154132,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 28.73,
@@ -1157621,7 +1157678,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.67,
@@ -1165783,7 +1165840,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 11,
         "min_mean": 6.64,
@@ -1171835,7 +1171892,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.6,
@@ -1181315,7 +1181372,7 @@
           "op": 119
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 26.4,
@@ -1191649,7 +1191706,7 @@
           "op": 143
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 13.8,
@@ -1195496,7 +1195553,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 24.4,
@@ -1208993,7 +1209050,7 @@
           "op": 106
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 4,
         "min_mean": 1.75,
@@ -1218933,7 +1218990,7 @@
           "op": 122
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 16.93,
@@ -1224399,7 +1224456,7 @@
           "op": 96
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 22.53,
@@ -1242699,7 +1242756,7 @@
           "op": 127
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 12.27,
@@ -1243065,7 +1243122,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 4,
         "min_mean": 4.25,
@@ -1251255,7 +1251312,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.8,
@@ -1258343,7 +1258400,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 9.13,
@@ -1261186,7 +1261243,7 @@
           "op": 90
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 33.73,
@@ -1266140,7 +1266197,7 @@
           "op": 124
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 35.0,
@@ -1266657,7 +1266714,7 @@
           "op": 117
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 9,
         "min_mean": 2.56,
@@ -1268700,7 +1268757,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.73,
@@ -1277570,7 +1277627,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 17.8,
@@ -1284846,7 +1284903,7 @@
           "op": 114
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 32.47,
@@ -1305567,7 +1305624,7 @@
           "op": 132
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 20.87,
@@ -1309781,7 +1309838,7 @@
           "short": 1
         }
       ],
-      "playing_today": false,
+      "playing_today": true,
       "role": {
         "games": 15,
         "min_mean": 11.47,
