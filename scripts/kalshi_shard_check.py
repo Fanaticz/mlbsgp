@@ -89,10 +89,15 @@ def full_part(i, n, token, d, full, shared, q, env=None):
     q.put((i, [(c["player"], bool(c[K.KNOWN])) for c in keep], sum(len(cs) for _, cs in bds)))
 
 
-def listed_part(i, n, token, d, games, league, q):
+def _iso(t):
+    import datetime
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat()
+
+
+def listed_part(i, n, token, d, games, league, reshare, q):
     os.environ["NBA_DATA_DIR"] = d
     import scan_kalshi as K
-    K.ACCOUNT = f"acct{i:02d}"
+    K.ACCOUNT, K.KALSHI_RESHARE = f"acct{i:02d}", reshare
     ap = argparse.ArgumentParser()
     K.shard_args(ap)
     a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
@@ -102,11 +107,11 @@ def listed_part(i, n, token, d, games, league, q):
     q.put((i, sorted({c["event"][-8:] for c in keep})))
 
 
-def listed_pass(n, d, games, league="nbaall"):
+def listed_pass(n, d, games, league="nbaall", reshare=""):
     """One pass on the data directory d with these games ({day and teams: slips}): {game: the part that asked it}."""
     q, ps, token = mp.Queue(), [], os.urandom(6).hex()
     for i in range(1, n + 1):
-        p = mp.Process(target=listed_part, args=(i, n, token, d, games, league, q))
+        p = mp.Process(target=listed_part, args=(i, n, token, d, games, league, reshare, q))
         p.start(); ps.append(p)
     out = [q.get(timeout=60) for _ in ps]
     for p in ps:
@@ -303,6 +308,19 @@ if __name__ == "__main__":
     more = {f"26G{x:04d}": 5 + x for x in range(7)}
     got = listed_pass(5, d, more)
     ok(sorted(list(got.values()).count(k) for k in range(1, 6)) == [1, 1, 1, 2, 2], f"seven games the next day, on from there: {got}")
+    # KALSHI_RESHARE (12-25): games given to a key before its time are shared out in turn once, then stay; another sport's stay
+    d2, five = tempfile.mkdtemp(prefix="kreshare-"), {"25OKCMIN": 548, "25SASNYK": 475, "25DENGSW": 495, "25MIABOS": 493, "25PHILAL": 489}
+    now = time.time()
+    two = {"25OKCMIN": 1, "25SASNYK": 1, "25DENGSW": 2, "25MIABOS": 2, "25PHILAL": 2}
+    with open(os.path.join(d2, "kalshi_game_key.json"), "w") as h:
+        json.dump({"26DEC" + g: [f"acct{k:02d}", now - 86400] for g, k in two.items()}, h)
+    with open(os.path.join(d2, "kalshi_combos.json"), "w") as h:
+        json.dump({f"KXNBAPTS-26DEC{g}-A:yes|KXNBAREB-26DEC{g}-B:yes": ["T", now - 80000, f"acct{k:02d}"] for g, k in two.items()}, h)
+    at = _iso(now - 60)
+    ok(listed_pass(5, d2, five, reshare="nfl:" + at) == two, "a re-share of the NFL: the NBA games stay on their two keys")
+    one = listed_pass(5, d2, five, reshare="nba:" + at)
+    ok(sorted(one.values()) == [1, 2, 3, 4, 5], f"a re-share of the NBA: one game a key {one}")
+    ok(listed_pass(5, d2, five, reshare="nba:" + at) == one == listed_pass(5, d2, five, reshare=""), "once: the next passes keep them there")
     nfl = listed_pass(5, d, {"27NFLAAA": 9}, "nflall")
     ok(nfl["27NFLAAA"] == 2, "another sport has its own turns (no key has had an NFL game: the fastest key)")
 

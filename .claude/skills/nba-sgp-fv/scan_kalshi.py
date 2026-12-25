@@ -1151,6 +1151,31 @@ def unlocked(league):
     return time.time() < t and sport_of(league) in sports
 
 
+# KALSHI_RESHARE (sport:time, ISO): the games of that sport given to a key before that time are shared out in turn once
+# more, on their next pass; each is then noted again and stays on its new key. Unlike the unlock above there is no window
+# to miss or to run twice in. The one set here is Max's, 12-25 (he picked "Re-share them once" for the NBA games already
+# listed: all five of Christmas's sat on two keys). It lasts the 8 days a note does.
+KALSHI_RESHARE = os.environ.get("KALSHI_RESHARE", "nba:2026-12-25T18:22:36Z")
+
+
+def reshare(keys, league):
+    """keys (game_keys()) less the games KALSHI_RESHARE shares out again."""
+    import datetime
+    sport, _, at = KALSHI_RESHARE.partition(":")
+    try:
+        t = datetime.datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return keys
+    if BOOK.book_of_ev != "kalshi" or sport != sport_of(league) or not 0 <= time.time() - t < 8 * 86400:
+        return keys
+    try:
+        with open(_game_key_file()) as h:
+            since = {g for g, v in json.load(h).items() if isinstance(v, list) and len(v) >= 2 and float(v[1]) >= t}
+    except (OSError, ValueError, TypeError, AttributeError):
+        since = set()
+    return {g: v for g, v in keys.items() if g in since}
+
+
 def _game_key_file():
     return os.path.join(os.path.dirname(_combo_file()), f"{BOOK.book_of_ev}_game_key.json")
 
@@ -1208,7 +1233,7 @@ def game_keys_note(owners, sport="", turns=None):
             if isinstance(acct, str):
                 same = g in old and old[g][0] == acct
                 if not same or len(old[g]) < 4 or g in (turns or {}):
-                    old[g] = [acct, old[g][1] if same else now, sport, (turns or {}).get(g, 0)]
+                    old[g] = [acct, old[g][1] if same and g not in (turns or {}) else now, sport, (turns or {}).get(g, 0)]
         tmp = f + f".{os.getpid()}"
         with open(tmp, "w") as h:
             json.dump(old, h)
@@ -1236,7 +1261,7 @@ def shard_take(a, cands, boards):
     lg = str(getattr(a, "league", "") or "")
     if unlocked(lg):
         print("split: unlocked (KALSHI_UNLOCK_UNTIL): every game shared out in turn", file=sys.stderr, flush=True)
-    keys = {} if unlocked(lg) else game_keys()
+    keys = {} if unlocked(lg) else reshare(game_keys(), lg)
     try:
         tmp = path_of(i) + f".{os.getpid()}"
         with open(tmp, "w") as h:

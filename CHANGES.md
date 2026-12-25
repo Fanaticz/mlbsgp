@@ -25,6 +25,10 @@ they get assigned unevenly to begin with? That's the problem", "Share by games. 
   goes to the one done soonest at its speed. So a slow key has as many games as a fast one, and a pass can wait longer on it
   than under the 12-6 split. A game a key already holds stays there (12-12, 12-19). Kalshi and Polymarket, every sport.
 - `last_turns` (new) and `game_keys_note`: a game's note now also has its sport and its turn. Old notes are read as before.
+- `KALSHI_RESHARE` (`sport:time`; `scan_kalshi.reshare`, new): the NBA games given to a key before 12-25 18:22 UTC are shared out
+  in turn once, on the next pass, then stay on their new key (Max, 12-25, picked "Re-share them once"; it goes against "a combo
+  already made is asked on the key that made it" for those games alone). Combos already made are asked by their ticker, so none
+  is made again. No other sport.
 - Every part of a pass now splits by part 1's read of the notes. Two parts could read them before and after another had
   written its split, and so split differently (the check caught it).
 

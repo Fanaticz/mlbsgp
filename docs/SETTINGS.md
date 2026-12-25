@@ -75,6 +75,8 @@ Its keys are with Polymarket's, its lists (`PX_LIST`, `PX_LIST_REFRESH_S`) with 
   Kalshi's NBA boards a slip last priced at -5% EV or worse is asked one pass in three (`book_util.rested`, 12-16; 0 turns it off). `POLY_PASS_MIN` (15): a Polymarket pass's
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `PX_QUOTE_GAP_S` (0.25): the least time between two ProphetX quote asks, all workers; a 429 doubles it (to 6 s) and answers ease it back; it and a 429's hold carry to the next pass (`px_quote_pace.json`). `PX_GIVE_UP_S` (240): a ProphetX pass stops after this long with nothing but 429s. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
+- `KALSHI_RESHARE` (`sport:time`, ISO; `nba:2026-12-25T18:22:36Z`): that sport's games given to a Kalshi key before the time are shared out
+  in turn once more, then stay (`scan_kalshi.reshare`). Set it to nothing to turn it off.
 
 ## Fair values
 
