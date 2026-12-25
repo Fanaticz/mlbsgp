@@ -257,6 +257,16 @@ if __name__ == "__main__":
     got = sorted(p for v in r.values() for p, _ in v[0])
     ok(got == every_slip and all(v[0] for v in r.values()), "no key out: as before")
 
+    # new games go to a key with none first (12-25: five NBA games on two keys of five), however slow that key is
+    crawl = {1: 5.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0}
+    r = run_full(5, set(), speeds=crawl)
+    got = sorted(p for v in r.values() for p, _ in v[0])
+    ok(got == every_slip and all(v[0] for v in r.values()), "a fast key and four slow ones: every key has a game, every slip once")
+    held8 = {f"26DEC04G{g:02d}": 1 for g in range(8)}
+    r = run_full(5, set(), speeds=crawl, lock=held8)
+    ok(all(v[0] for v in r.values()) and all(int(p.split("-")[0][1:]) >= 8 for i in (2, 3, 4, 5) for p, _ in r[i][0]),
+       "eight games held by one key, four new: the four new ones go one to each idle key, the eight stay")
+
     # every game locked on two slow keys (12-19: the NFL weekend on Jimmy's and Johnny's keys). KALSHI_UNLOCK_UNTIL
     # ahead, on an NFL pass: the games shared out by speed over every key, every slip once; an NBA pass stays locked
     import datetime as _dt

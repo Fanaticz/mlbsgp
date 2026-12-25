@@ -1276,7 +1276,11 @@ def shard_take(a, cands, boards):
             if g in owner:
                 continue
             have = [k - 1 for k in range(1, n + 1) if g in of[k] and k not in full] or [k - 1 for k in range(1, n + 1) if k not in full]
-            j = min(have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
+            # A key with no game yet goes first, whatever its speed (Max, 12-25: "Shouldn't this nba slat be split up?",
+            # "the app does a really bad job splitting keys up"): the lock keeps the first split, so one that left a
+            # key with nothing left it with nothing all day. With every key holding a game, the speeds decide, as before.
+            idle = [x for x in have if not load[x]]
+            j = min(idle or have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
             owner[g] = j + 1
             load[j] += cnt
         if len(part_of) == n:
