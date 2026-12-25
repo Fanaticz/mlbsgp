@@ -7674,6 +7674,14 @@ async function nvPikkitSync() {
   const pk = nvLb().pikkit, cutOk = e => { if (e.code === 429) { const a = []; a.cut = true; a.next = null; return a; } throw e; };
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
   const recent = openRows.cut ? [] : await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25).catch(cutOk);
+  // (a bet gone from Pikkit's list at one sync is looked for again at the next, nvPkMerged: ten pages may no longer reach back to
+  // it, 12-25: 200 bets of every book were a day and a half, so up to twenty more are read, as far as the oldest such bet)
+  const wait = Math.min(...Object.values(nvLb().ledger).filter(b => b && b.pkGone && !b.pkSeen2).map(nvPkIdAt).filter(t => t > now - NV_PIKKIT_WEEK));
+  if (Number.isFinite(wait) && !recent.cut && recent.next && recent.length && nvPkIdAt({ xid: recent[recent.length - 1]._id }) >= wait) {
+    const more = await nvPikkitPages(sid, null, wait, 20, recent.next).catch(cutOk);
+    recent.push(...more); recent.cut = more.cut;
+    if (more.length || !more.cut) recent.next = more.next;
+  }
   let cut = !!(openRows.cut || recent.cut);
   // Every bet Pikkit has, once (the Novig history the imports held, now Pikkit's; once more when the leagues were
   // named better, and when ProphetX's NHL came back, 12-4): NV_PIKKIT_BACK_PAGES pages a sync from where the last
@@ -7777,11 +7785,13 @@ function nvPkSlipSame(a, b) {
 // at two syncs. (Two bets of the same dollars are never one of them, and a bet skipped by one reading is there at the next.) An "I bet"
 // note Pikkit gave no bet of its own goes the same way, if made before the dollars were seen. What can't be placed stays,
 // and the log says so.
+// When Pikkit saw a kept bet, off its ID (0: no ID of Pikkit's).
+const nvPkIdAt = b => { const id = String((b && b.xid) || '').split('-').pop(); return /^[0-9a-f]{24}$/.test(id) ? parseInt(id.slice(0, 8), 16) * 1000 : 0; };
 function nvPkMerged(ids, spans, now) {
   const lb = nvLb(), pk = lb.pikkit, all = Object.values(lb.ledger).filter(b => b && NV_PK_SYNC.has(b.book) && (b.via === 'export' || b.via === 'note'));
-  const raw = b => String(b.xid || '').split('-').pop(), idAt = b => (/^[0-9a-f]{24}$/.test(raw(b)) ? parseInt(raw(b).slice(0, 8), 16) * 1000 : 0);
+  const raw = b => String(b.xid || '').split('-').pop(), idAt = nvPkIdAt;
   const here = all.filter(b => b.xid && ids.has(raw(b))), out = [], lost = [];
-  for (const b of here) delete b.pkGone;
+  for (const b of here) { delete b.pkGone; delete b.pkSeen2; }
   const gone = all.filter(b => b.xid && !ids.has(raw(b)) && idAt(b) && spans.some(([u, v]) => idAt(b) > u && idAt(b) < v));
   const loose = all.filter(b => b.via === 'note' && !b.xid && b.graded !== 'hand');
   for (const b of [...gone, ...loose].sort((p, q) => q.stake - p.stake)) {
@@ -7790,7 +7800,7 @@ function nvPkMerged(ids, spans, now) {
     const k = here.filter(o => nvPkSlipSame(b, o)).sort((p, q) => (q.pkAdd || 0) - (p.pkAdd || 0) || q.stake - p.stake)[0];
     const fits = k && (b.xid ? k.stake > b.stake * 1.02 && ((b.stake <= (k.pkAdd || 0) * 1.02 && k.pkAddAt > (b.pkAddAt || 0)) || (seen && seen < now))
       : k.merged && b.at < k.pkAddAt && b.stake <= (k.pkAdd || 0) * 1.02);
-    if (!fits) { if (b.xid) lost.push(b); continue; }
+    if (!fits) { if (b.xid) { if (seen) b.pkSeen2 = 1; lost.push(b); } continue; }   // (pkSeen2: looked for twice, and in no bet)
     k.pkAdd = Math.max(0, Math.round(((k.pkAdd || 0) - b.stake) * 100) / 100);
     k.merged = true;
     if (b.stake > 0) k.parts = (k.parts || 1) + (b.parts || 1);
@@ -7800,7 +7810,7 @@ function nvPkMerged(ids, spans, now) {
     out.push(b.id);
     console.log('[pikkit] one of several bets Pikkit now has as one' + nvPkWho() + ': ' + b.book + ' ' + [b.player, b.label].filter(Boolean).join(' · ').slice(0, 120) + ' · $' + b.stake + ' in the $' + k.stake + ' at ' + (k.xAll || k.x) + 'x');
   }
-  if (lost.length) console.log('[pikkit] bets kept that Pikkit no longer lists' + nvPkWho() + ', left as they are: ' + lost.slice(0, 15).map(b => b.book + ' ' + [b.player, b.label].filter(Boolean).join(' · ').slice(0, 80) + ' $' + b.stake + ' ' + (b.res || 'open')).join(' | ') + (lost.length > 15 ? ' and ' + (lost.length - 15) + ' more' : ''));
+  if (lost.length) console.log('[pikkit] bets kept that Pikkit no longer lists' + nvPkWho() + ', left as they are: ' + lost.slice(0, 15).map(b => b.book + ' ' + [b.player, b.label].filter(Boolean).join(' · ').slice(0, 80) + ' $' + b.stake + ' ' + (b.res || 'open') + (b.pkSeen2 ? ' (looked for twice)' : '')).join(' | ') + (lost.length > 15 ? ' and ' + (lost.length - 15) + ' more' : ''));
   if (out.length) { nvDbDrop(out); lb.review.at = 0; }
   return out.length;
 }
