@@ -1,24 +1,5 @@
 # Changes
 
-## 2026-12-26 session (My bets: a fresh look)
-
-(Max, 12-26, a screenshot of My bets sorted by EV moves, a few hours after it was redrawn: "Give this a fresh look".)
-
-What he asked for that morning stays: fair when bet → now, EV% when bet → now, no expected profit in dollars. Every bet was four lines of like
-weight, with the EV% in the bottom corner.
-
-- `public/open_bets.html card`: three lines a bet, the bet on the left and how it stands on the right: who | EV% when bet → now, the biggest thing on
-  the row; the legs | the game and start; the stake and price | fair when bet → now. A long legs line puts the game on a fourth.
-- A name wraps where it was cut off. Two players go by their last names ("Williamson + Porter Jr."), their legs under.
-- By game time, the game's name, start and EV% are the head of its own panel.
-- `trio`: at risk, open bets and the payout side by side under the EV%; the same in an opened bet for its payout, the price now and CLV. An opened
-  bet's legs are plain lines, not a box in a box.
-- Tried and left out: the EV drawn as a line under each bet. It said the numbers again and made the row as tall as before (Max, 12-26: "I don't like the bar things").
-- Only the look: no number is worked out another way, and `server.js` is not touched.
-
-**Checked.** `node scripts/open_bets_rows_check.js` (changed for the new rows; made-up bets at 320 to 393 px, looked at by eye), and what `scripts/checks.py` picks: all 36 pass.
-**Not checked.** Max's own bets on the live page, and on an iPhone.
-
 ## 2026-12-26 session (My bets redrawn: short rows under each game)
 
 (Max, 12-26, a screenshot of My bets: "Let's redesign this". Of three drawings he picked "Short rows under each game", then: "Show fair when bet with
