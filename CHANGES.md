@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-26 session (CLV taken out)
+
+(Max, 12-26: "Delete CLV tracking. It doesn't matter for this. CLV normally is a proxy for FV. We know that already".)
+
+- `public/open_bets.html more`: an opened bet has no CLV. The book's price now and how old it is stay (`priceNow`); `clvOf` is gone, and CLV is out of the page's note.
+- `server.js nvLedgerClose`, `nvLedgerFill`: a bet's close keeps no book's price (`close.x`, `close.xAt`, `closeScan.x`); nothing read it. `closeX`,
+  always empty since the export file's reader went, is gone from `betExport.js` and the ledger's import.
+- Kept: the FAIR value at the close (`close.p`). A bet on a game under way is held at it, and Bet history's "Edge at close" and "beat the close" are off it.
+- Prices at the close already saved on old bets were left where they are.
+
+**Checked.** The 19 checks `scripts/checks.py` picks all pass; `open_bets_rows_check.js` now says an opened bet has the price now and no CLV.
+**Not checked.** The live page.
+
 ## 2026-12-26 session (My bets redrawn: short rows under each game)
 
 (Max, 12-26, a screenshot of My bets: "Let's redesign this". Of three drawings he picked "Short rows under each game", then: "Show fair when bet with

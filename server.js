@@ -5156,7 +5156,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       // (Max, 12-3: "A lot are settled"): 'won' or 'lost' as the box score has it, and the legs' numbers.
       // (every leg in with a dummy leg beside them is not won: the dummy may have lost)
       done: it.begun && Array.isArray(it.got) && !(dm && BOX.resOf(it.got) === 'won') ? BOX.resOf(it.got) || undefined : undefined, dummy: dm, all: dm && kb.xAll > 1 ? it.in * kb.xAll : undefined, got: it.begun && Array.isArray(it.got) ? it.got : undefined,
-      // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
+      // The slip's price now (x_now), shown on an opened bet: what
       // the book last answered for these legs, on a board's own row (a pass asks it; the row a bet carries holds the
       // price it was bought at), with when. No quote is asked here.
       // The fair chance when bet as today's correlation has it (Max, 12-1: we changed the correlation on this, not
@@ -5201,7 +5201,7 @@ app.post('/api/nba/open-bets', async (req, res) => {
 // Every bet is kept for good in bet_ledger.json beside the boards (on the volume), each with the slip as it
 // was priced when bought: legs, fair value, correlation, price taken, dollars in. Three things are added later:
 //   close: the slip's fair value in the last quarter hour before its game (nvLedgerClose), the measure of
-//          whether the price taken beat the closing line;
+//          whether the bet was worth its price when the game started;
 //   res:   won / lost / void — a Kalshi bet's from the account's settlements (nvLedgerSettle), any other
 //          by hand on the page (Novig has no account to read);
 //   pnl:   dollars won or lost.
@@ -5878,7 +5878,7 @@ function nvExportOnto(note, e) {
   // A dummy leg (betExport.js readPikkit; Max, 12-9, Over 130.5 + Robert Morris O 60.5 with GTWN to win beside
   // them, 3.66x: "Do bets with dummy legs map to main SGP?"): Pikkit's price is the whole parlay's, the dummy in it,
   // and the note's fair value is the same-game parlay's alone. The note keeps the price its board showed for that
-  // parlay, so its EV, CLV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
+  // parlay, so its EV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
   // (dummyX: Pikkit's price over the note's, up to 2x for a heavy favourite; from 0.97x). Only a price the same book showed: a flag pressed on another book's board
   // showed that board's. Pikkit's whole price is xAll, and the dollars won or lost are Pikkit's. With no price on
   // the note, or a ratio outside that, Pikkit's price stands.
@@ -5889,7 +5889,7 @@ function nvExportOnto(note, e) {
   }
   // A flag pressed on another book's board takes the book it was really bet on (nvSameBet): the ledger says where.
   if (note.flag && e.book) set('book', e.book);
-  set('stake', e.stake); set('x', x); set('closeX', e.closeX);
+  set('stake', e.stake); set('x', x);
   if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = (changed ? changed + '+' : '') + 'got'; }
   if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && (note.xAll || x) > 1 ? Math.round(e.stake * ((note.xAll || x) - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
   return changed;
@@ -6196,7 +6196,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
       if (had.via === 'export') {
         // (a bet given a board's row, nvExportAttach or nvExportPrice, takes that row's start and game: Pikkit's are not
         // put back over them, 12-8: the two wrote over each other and every sync said "13 brought up to date")
-        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && !(k === 'x' && e.dummy) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
+        for (const k of ['stake', 'x', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && !(k === 'x' && e.dummy) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
         if (e.dummy && nvDummyOn(had, e.dummy, e.x)) { changed = true; (out.why || (out.why = {})).dummy = ((out.why || {}).dummy || 0) + 1; }
         // (Pikkit's legs have no fair value: the ones the bet has are kept on them, nvLegsKept)
         const legs = nvLegsKept(had.legs, e.legs);
@@ -6220,7 +6220,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     if (e.book === 'kalshi') { out.kalshi++; out.kalshiIn += e.stake; continue; }
     const id = 'px:' + e.xid;
     const b = nvLb().ledger[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
-      key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, src: e.src || undefined, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, closeX: e.closeX || undefined, rawX: e.rawX || undefined };
+      key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, src: e.src || undefined, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, rawX: e.rawX || undefined };
     if (pre) { b.pkAdd = e.stake; b.pkAddAt = Date.now(); }   // (nvPkGrew: it may be bets kept before, under an ID of its own)
     if (e.dummy) nvDummyOn(b, e.dummy, e.x);
     if (e.got) { b.got = e.got; b.gotSrc = 'pikkit'; }
@@ -6274,7 +6274,7 @@ async function nvLedgerClose() {
     const rv = nvReviewer(board, row);
     if (!rv) continue;
     const k = rv.py + '|' + rv.lg, g = groups.get(k) || groups.set(k, { py: rv.py, lg: rv.lg, its: [], rows: [], at: [] }).get(k);
-    if (g.its.length < 200) { g.its.push(b); g.rows.push(row); g.at.push({ board, key: b.row ? b.key : hit.row.key, own: !!b.row }); }
+    if (g.its.length < 200) { g.its.push(b); g.rows.push(row); g.at.push({ own: !!b.row }); }
   }
   if (!groups.size) return;
   nvLb().closing = true;
@@ -6296,9 +6296,6 @@ async function nvLedgerClose() {
         // (a row found for the bet: its legs' fair values in the bet's own legs' order, or left out where they can't be told apart)
         const ord = w.own ? null : nvLegOrder(b.legs, g.rows[i].legs);
         b.close = { p: v.j, at: Date.now(), legs: w.own ? lp : ord ? ord.map(j => lp[j]) : undefined, src: 'review' };
-        // the book's price for the slip at the close, where its board has the slip now (the last price a pass or a refresh asked)
-        const on = NV_BOARDS.get(`${w.board}:0`) || NV_BOARDS.get(`${w.board}:1`), now = on && w.key ? on.rows.get(String(w.key)) : null;
-        if (now && now.slip_x > 1) { b.close.x = now.slip_x; b.close.xAt = now.at ? Math.round(now.at * 1000) : null; }
         delete b.closeMiss;
       });
     }
@@ -6714,8 +6711,8 @@ async function nvLedgerGrade() {
 // The scans' readings put on the bets (12-3: 1,800 of 2,300 bets had no fair value when bet, and 110 a close). Once
 // a bet's game has started, its slip's readings in the database (by the legs, nvBetSig, or by its board's key, as
 // nvDbNote keeps them) give it:
-//   closeScan  the last reading before the start, its own book's where there is one: the fair value and the book's
-//              price then. The same measure on every board; and the close (src 'scan') where the review gave none.
+//   closeScan  the last reading before the start, its own book's where there is one: the fair value
+//              then. The same measure on every board; and the close (src 'scan') where the review gave none.
 //   p0         where none was kept (an export's bet, Kalshi's history): the reading nearest before the bet, on its
 //              own book where there is one, within six hours (p0src 'scan').
 //   legs       each leg's fair value at the bet (L.p, psrc 'scan') and at the close (closeScan.legs), where a leg had none.
@@ -6861,8 +6858,8 @@ async function nvLedgerFill() {
       const done = isDone(b);
       const pre = done && mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
       if (pre) {
-        b.closeScan = { p: pre.p, x: pre.x || null, at: pre.at, board: pre.board, legs: legsP(pre) || undefined };
-        if (!b.close || b.close.src === 'scan') b.close = { p: pre.p, at: pre.at, x: pre.x || null, src: 'scan', legs: legsP(pre) || undefined };
+        b.closeScan = { p: pre.p, at: pre.at, board: pre.board, legs: legsP(pre) || undefined };
+        if (!b.close || b.close.src === 'scan') b.close = { p: pre.p, at: pre.at, src: 'scan', legs: legsP(pre) || undefined };
       }
       // when bet: the reading nearest before it (a Pikkit bet's time is when Pikkit saw it, seconds to minutes after: close enough).
       // With none there, a guess at when it was bet (Max, 12-15: "Combo of bet time and odds"): of the slip's readings
