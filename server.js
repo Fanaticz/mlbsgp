@@ -7597,8 +7597,8 @@ async function nvPikkitSync() {
   const recent = openRows.cut ? [] : await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25).catch(cutOk);
   // (a bet gone from Pikkit's list at one sync is looked for again at the next, nvPkMerged: ten pages may no longer reach back to
   // it, 12-25: 200 bets of every book were a day and a half, so up to twenty more are read, as far as the oldest such bet)
-  const wait = Math.min(...Object.values(nvLb().ledger).filter(b => b && b.pkGone && !b.pkSeen2).map(nvPkIdAt).filter(t => t > now - NV_PIKKIT_WEEK));
-  if (Number.isFinite(wait) && !recent.cut && recent.next && recent.length && nvPkIdAt({ xid: recent[recent.length - 1]._id }) >= wait) {
+  const wait = Math.min(...Object.values(nvLb().ledger).filter(b => b && b.pkMiss && !b.pkSeen2).map(nvPkIdAt).filter(t => t > now - NV_PIKKIT_WEEK));
+  if (Number.isFinite(wait) && !recent.cut && recent.next && recent.length && nvPkReach(recent) >= wait) {
     const more = await nvPikkitPages(sid, null, wait, 20, recent.next).catch(cutOk);
     recent.push(...more); recent.cut = more.cut;
     if (more.length || !more.cut) recent.next = more.next;
@@ -7660,10 +7660,10 @@ async function nvPikkitSync() {
   out.matched = nvPikkitNotes();
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
-  { const at = r => parseInt(String((r && r._id) || '').slice(0, 8), 16) * 1000, span = (l, whole) => { const t = l.map(at).filter(Number.isFinite); return t.length ? [[whole ? 0 : Math.min(...t), Math.max(...t)]] : []; };
-    out.merged = nvPkMerged(new Set(byId.keys()), [...span(recent, recent.next === null && !recent.cut).map(([u]) => [u, now + 60000]), ...span(back)], now); }
+  // (the week's read alone: the history's pages, read from an offset, say less surely what is not in them)
+  out.merged = nvPkMerged(new Set(byId.keys()), recent.length ? [[recent.next === null && !recent.cut ? 0 : nvPkReach(recent), now + 60000]] : [], now);
   out.unbet = nvPikkitUnbet(read.bets, rows, recent, cut, now);
-  nvLedgerSave();   // (pkGone and pkAdd with it)
+  nvLedgerSave();   // (pkMiss and pkAdd with it)
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
   out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full; out.cut = cut; out.history = pk.backfilled ? null : pk.backOff || 0;
   delete out.kalshi; delete out.kalshiIn;
@@ -7707,17 +7707,24 @@ function nvPkSlipSame(a, b) {
 // note Pikkit gave no bet of its own goes the same way, if made before the dollars were seen. What can't be placed stays,
 // and the log says so.
 // When Pikkit saw a kept bet, off its ID (0: no ID of Pikkit's).
+// How far back a read of Pikkit's list went: the newest of its last five bets, not the oldest it has. The list is not in order of
+// ID alone: on 12-26 an old bet came up among the new ones, and 734 bets that were only not read were taken for gone.
+const nvPkReach = rows => Math.max(0, ...rows.slice(-5).map(r => nvPkIdAt({ xid: r && r._id })));
 const nvPkIdAt = b => { const id = String((b && b.xid) || '').split('-').pop(); return /^[0-9a-f]{24}$/.test(id) ? parseInt(id.slice(0, 8), 16) * 1000 : 0; };
 function nvPkMerged(ids, spans, now) {
   const lb = nvLb(), pk = lb.pikkit, all = Object.values(lb.ledger).filter(b => b && NV_PK_SYNC.has(b.book) && (b.via === 'export' || b.via === 'note'));
   const raw = b => String(b.xid || '').split('-').pop(), idAt = nvPkIdAt;
   const here = all.filter(b => b.xid && ids.has(raw(b))), out = [], lost = [];
-  for (const b of here) { delete b.pkGone; delete b.pkSeen2; }
-  const gone = all.filter(b => b.xid && !ids.has(raw(b)) && idAt(b) && spans.some(([u, v]) => idAt(b) > u && idAt(b) < v));
+  // (pkMiss: when it was first missing. pkGone was its name until 12-26, whose first sync marked 734 for nothing: those are dropped)
+  for (const b of all) if (b.pkGone) { if (b.pkGone < Date.UTC(2026, 11, 26)) b.pkMiss = b.pkGone; delete b.pkGone; delete b.pkSeen2; }
+  for (const b of here) { delete b.pkMiss; delete b.pkSeen2; }
+  let gone = all.filter(b => b.xid && !ids.has(raw(b)) && idAt(b) && spans.some(([u, v]) => idAt(b) > u && idAt(b) < v));
+  // (more than a handful at once is a reading gone wrong, not bets put together: none is touched)
+  if (gone.length > 30) { console.log('[pikkit] ' + gone.length + ' kept bets not in what was read' + nvPkWho() + ': too many to be combined ones, none looked at'); gone = []; }
   const loose = all.filter(b => b.via === 'note' && !b.xid && b.graded !== 'hand');
   for (const b of [...gone, ...loose].sort((p, q) => q.stake - p.stake)) {
-    const seen = b.pkGone || 0;
-    if (b.xid && !seen) b.pkGone = now;
+    const seen = b.pkMiss || 0;
+    if (b.xid && !seen) b.pkMiss = now;
     const k = here.filter(o => nvPkSlipSame(b, o)).sort((p, q) => (q.pkAdd || 0) - (p.pkAdd || 0) || q.stake - p.stake)[0];
     const fits = k && (b.xid ? k.stake > b.stake * 1.02 && ((b.stake <= (k.pkAdd || 0) * 1.02 && k.pkAddAt > (b.pkAddAt || 0)) || (seen && seen < now))
       : k.merged && b.at < k.pkAddAt && b.stake <= (k.pkAdd || 0) * 1.02);
@@ -7816,8 +7823,8 @@ function nvPikkitUnbet(bets, rows, recent, cut, now) {
   if (cut || rows.some(r => r && r.institution_id && !books[r.institution_id])) return 0;
   // how far back the week's read went: to the account's first bet, or to its oldest bet read (Pikkit's time for a
   // bet is when it saw it, at or after the note's)
-  const idAt = r => (/^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : Infinity);
-  const from = recent.next === null ? 0 : Math.min(...recent.map(idAt));
+  // (nvPkReach: not the oldest bet read, which may be an old one come up among the new, 12-26)
+  const from = recent.next === null ? 0 : recent.length ? nvPkReach(recent) : Infinity;
   if (!Number.isFinite(from)) return 0;
   const ids = [];
   for (const n of Object.values(nvLb().ledger)) {

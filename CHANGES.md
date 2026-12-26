@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-26 session (old Pikkit bets only not read are not taken for gone)
+
+(Found in the log of Max's 12-26 1:22 AM sync, on the 12-24 change below, "Pikkit has several bets on one slip as one".)
+
+- **What went wrong.** That sync said 734 kept bets were "no longer listed". They were older than what it read: an old bet had come up among the new ones on
+  Pikkit's list, and the read was taken to go back as far as that one. None was let go, but each was marked as missing once, and a second sync could have let go
+  of one wrongly.
+- `server.js nvPkReach`: a read goes back as far as the newest of its last five bets, so one old bet moves nothing. `nvPikkitUnbet` ("I bet" notes let go after 24
+  hours) had the same rule and takes it too.
+- `nvPkMerged` drops the marks that sync made (those of 12-24 and 12-25 stay), looks at the week's read alone, and touches nothing if over 30 bets are missing at once.
+
+**Checked.** `pikkit_sync_check.js` (new part 15f, which fails on the code before), the one check `checks.py` picks: passes.
+
+**Not checked.** A real sync.
+
 ## 2026-12-26 session (Paper bets taken out)
 
 Max, 12-26: "Delete out paper bets thing. Not using".

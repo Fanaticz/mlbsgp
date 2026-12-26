@@ -476,6 +476,17 @@ const port0 = 20000 + Math.floor(Math.random() * 12000);
     const n15e = slip15(await nv15()).length; await sleep(20); await sync15(); l15 = slip15(await nv15());
     ok(n15e === 2 && l15.length === 1 && l15[0].stake === 568, '15e. ... and with 230 newer bets by then, still found (' + n15e + ', then ' + l15.length + ')');
     stop(p); p = null;
+    // 15f. an old bet come up among the new ones (12-26: 734 bets only not read were taken for gone): 40 older bets kept, on
+    //      Pikkit past what is read, one of them $30 on the slip of a new $568 bet; two syncs, and every one stays
+    const oldies = Array.from({ length: 40 }, (_, i) => Object.assign({}, one[1], { _id: hex24(now15 - (30 + i) * H, 'oldie' + i), amount: 30, picks: i ? BET.picks : one[1].picks }));
+    const kept15f = Object.fromEntries(BX.readPikkit(oldies, { books: { 'inst-nv': 'Novig' }, leagues: { [CFB15]: 'NCAAF', [NBA]: 'NBA' } }).bets.map(b => ['px:' + b.xid, Object.assign({}, b, { id: 'px:' + b.xid, via: 'export', acct: 'owner', res: null })]));
+    const news15 = Array.from({ length: 230 }, (_, i) => Object.assign({}, BET, { _id: hex24(now15 - i * 1000, 'nf' + i) }));
+    FRONT = [bet15('a', 0, 568, 4.16, three), news15[0], Object.assign({}, BET, { _id: hex24(now15 - 40 * 24 * H, 'risen') }), ...news15.slice(1), ...oldies];
+    p = boot(port0 + 21, [], {}, Object.assign({ ledger: kept15f }, sess15));
+    await up(p); await sync15(); await sleep(20); await sync15(); l15 = await nv15();
+    ok(l15.length === 41 && l15.filter(b => b.stake === 30).length === 40, '15f. an old bet among the new: the ones not read all stay (' + l15.length + ')');
+    ok(!/no longer lists/.test(p.out), '... and none is said to be gone');
+    stop(p); p = null;
     // 15c. "I bet" notes: two on one slip, at $100 and $150; Pikkit's one bet of $250 is the first's, the second goes for good
     const booker = ['Over 22.5 · Devin Booker Points', 'Over 2.5 · Devin Booker Threes'];
     const bk = (amount, odds) => ({ _id: hex24(now15 - 2 * H, 'bk'), type: 'parlay', institution_id: 'inst-nv', odds, is_sgp: true, status: 'PLACED', amount, profit: null, picks: booker.map(pick7) });
