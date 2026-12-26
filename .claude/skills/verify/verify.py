@@ -120,6 +120,17 @@ def morning(app):
             if k == "all" or off:
                 say("LOOK" if off else "ok", f"the model, {days} days, {k}: said {100 * x['pred']:.1f}%, hit {100 * x['real']:.1f}% "
                     f"({x['n']:,} slips, {x['games']} games, z {x['z']})")
+        # The plays by themselves (12-26): nearly every slip above is one nobody would bet.
+        p = (d.get("plays") or {}).get("first")
+        if p is None:
+            print(f"     the plays, {days} days: this server does not give them yet")
+        elif not p.get("n"):
+            print(f"     the plays, {days} days: no slip showed +3% EV")
+        else:
+            off = max(abs(p.get("gz") or 0), abs(p.get("z") or 0)) > Z_LOOK
+            pm = "" if p.get("pm") is None else f" +- {100 * p['pm']:.1f}"
+            say("LOOK" if off else "ok", f"the plays, {days} days: showed {100 * p['ev']:+.1f}%, returned {100 * p['roi']:+.1f}%{pm} "
+                f"({p['n']:,} at +3% when first shown, {p['games']} games, " + ("too few games to say)" if p.get("gz") is None else "past noise)" if off else "within noise)"))
     try:      # the repository is public: no key
         u = "https://api.github.com/repos/Fanaticz/mlbsgp/actions/workflows/refresh-data.yml/runs?per_page=1"
         h = {"User-Agent": "verify", "Accept": "application/vnd.github+json"}

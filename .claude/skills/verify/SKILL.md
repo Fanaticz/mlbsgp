@@ -47,5 +47,8 @@ pictures. Without the passcode a board shows its lock, not its slips: say so, an
   good reason. An error on a board stays until that board's next good pass.
 - **The model against results**: `z` is how far the slips' hits are from what was said, counting slips of one game as
   tied together. Over 2.5 either way is a LOOK. One day over is noise; the same league over for a week is a finding.
+- **The plays**: only the slips a book showed at +3% EV or better, each at its first such price, one unit each. "Showed" is
+  the average EV, "returned" what they made, with about 95% either way. `ok` means within noise, not that the edge is
+  proven: always give Max both numbers. A LOOK is a finding to report, never a reason to change a price or a stake.
 - **The data files** are rewritten by `.github/workflows/refresh-data.yml` at 11:00 UTC. A file that did not change may
   just have had no games; the workflow's own last run says whether a step failed.
