@@ -41,11 +41,16 @@
 
   /* Where I stand: the EV% when bet → now, the dollars in under it. No expected profit in dollars anywhere on the page
      (Max, 12-26: "Expected profit is blah. Never really look at it or think that way"). */
-  .sum { margin:14px 0 12px; font-variant-numeric:tabular-nums; }
+  .sum { margin:16px 0 14px; font-variant-numeric:tabular-nums; }
   .sum .k { color:var(--muted); font-size:13px; }
-  .sum .big { font-size:32px; font-weight:700; letter-spacing:-.5px; line-height:1.2; }
-  .sum .big small { font-size:19px; font-weight:600; letter-spacing:0; color:var(--muted); } .sum .big i { font-style:normal; font-size:19px; }
-  .sum .foot { color:var(--muted); font-size:13px; margin-top:2px; }
+  .sum .big { font-size:40px; font-weight:700; letter-spacing:-1px; line-height:1.15; }
+  .sum .big small { font-size:19px; font-weight:500; letter-spacing:0; color:var(--muted); } .sum .big i { font-style:normal; font-size:19px; letter-spacing:0; }
+  .sum .foot { color:var(--muted); font-size:13px; margin-top:8px; }
+  /* three numbers side by side: here what is in, the bets and the payout; in an opened bet its payout, price now and CLV */
+  .trio { display:grid; grid-template-columns:repeat(3,auto); justify-content:space-between; gap:0 14px; font-variant-numeric:tabular-nums; }
+  .trio span { display:block; color:var(--muted); font-size:12.5px; white-space:nowrap; } .trio b { display:block; color:var(--txt); font-size:16px; font-weight:650; }
+  .trio b.pos { color:var(--pos); } .trio b.neg { color:var(--neg); }
+  .sum .trio { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); } .sum .trio b { font-size:18px; }
   .msg { font-size:12.5px; color:var(--muted); margin:0 0 10px; }
   .msg div { margin-bottom:4px; }
   .msg b { color:var(--txt); font-weight:600; }
@@ -62,45 +67,45 @@
   .sec .v { font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; }
   .sec .v small { color:var(--muted); font-weight:400; font-size:12.5px; }
 
-  /* The bets of one game: its name, start and EV%, then a short row a bet in one panel (Max, 12-26: "Let's
-     redesign this", then picked "Short rows under each game"). */
-  .gh { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:14px 2px 6px; font-size:14px; font-variant-numeric:tabular-nums; }
+  /* The bets of one game in one panel: its name, start and EV% at the panel's head, then a short row a bet (Max, 12-26:
+     "Let's redesign this", then picked "Short rows under each game"; later that day, "Give this a fresh look"). */
+  .pan { background:var(--panel); border-radius:14px; overflow:hidden; margin-bottom:12px; }
+  .gh { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; padding:11px 14px 10px; background:color-mix(in srgb, var(--line) 55%, var(--panel)); font-size:14px; font-variant-numeric:tabular-nums; }
   .gh .g { font-weight:650; flex:1; min-width:0; } .gh .m { flex-basis:100%; color:var(--muted); font-size:12.5px; }
   .gh .v { margin-left:auto; white-space:nowrap; font-size:13px; } .gh .v b { font-size:14px; font-weight:650; } .gh .v i { font-style:normal; }
-  .pan { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:10px; }
-  .bet { padding:10px 12px; cursor:pointer; }
+  /* A bet: who and its EV%; the legs and the game; the stake and its fair. The bet on the left, how it stands on the right. */
+  .bet { padding:11px 14px; cursor:pointer; }
   .bet + .bet { border-top:1px solid var(--line); }
   .bet.warn { box-shadow:inset 3px 0 0 var(--neg); }
-  .bet .h { display:flex; align-items:baseline; gap:7px; min-width:0; }
-  .bet .who { font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-  .bet .who.wrap2 { white-space:normal; overflow-wrap:anywhere; }
-  .bet .at { margin-left:auto; padding-left:8px; color:var(--muted); font-size:13.5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .bet .at b { color:var(--txt); font-weight:650; }
+  .bet .h { display:flex; align-items:baseline; gap:8px; min-width:0; }
+  .bet .who { font-size:16px; font-weight:650; line-height:1.3; min-width:0; flex:1; overflow-wrap:anywhere; }
+  .bet .ev { padding-left:4px; color:var(--muted); font-size:13px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .bet .ev b { font-size:18px; font-weight:700; letter-spacing:-.2px; }
+  @media (max-width:350px) { .bet .who { font-size:15px; } .bet .ev { font-size:12px; } .bet .ev b { font-size:16px; } }
   .bet .lab { color:var(--muted); font-size:12.5px; margin-top:1px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
-  .bet .lab.legs { color:var(--txt); font-size:14px; }
   /* Fair and EV%, each when bet → now (Max, 12-26: "Show fair when bet with arrow to fair now. Show ev% when bet with
      arrow to ev% now"). The arrow is green where it moved his way, red where it moved against him. */
-  .two { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 12px; margin-top:4px; color:var(--muted); font-size:13.5px; font-variant-numeric:tabular-nums; }
-  .two > span { white-space:nowrap; }
-  .two b { font-size:16px; font-weight:700; } .two b.x { color:var(--txt); }
-  .two i, .more i { font-style:normal; }
+  .ln { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 12px; margin-top:2px; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .ln .legs { color:var(--txt); font-size:14px; min-width:0; overflow-wrap:anywhere; }
+  .ln .at, .ln .fair, .ln .meta { white-space:nowrap; }
+  .ln b { color:var(--txt); font-weight:600; }
+  .ev i, .fair i { font-style:normal; }
   .sortbar { display:flex; background:var(--panel); border-radius:10px; padding:3px; margin:0 0 4px; }
   .sortbar button { flex:1; border:0; color:var(--muted); font-weight:500; font-size:13px; padding:7px; border-radius:8px; }
   .sortbar button.on { background:var(--line); color:var(--txt); font-weight:600; }
   .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
   .badge.bad { background:#5b1f1f; color:#ffc9c4; }
-  .bet .more { margin-top:9px; padding-top:9px; border-top:1px solid var(--line); cursor:default; }
-  .kv { display:flex; justify-content:space-between; gap:12px; padding:4px 0; color:var(--muted); font-size:13.5px; font-variant-numeric:tabular-nums; }
-  .kv b { color:var(--txt); font-weight:650; } .kv b.pos { color:var(--pos); } .kv b.neg { color:var(--neg); }
-  /* the legs: utils/slipview.css .tlegs, each leg's fair when bet → now */
-  .more .tlegs { margin-bottom:6px; }
+  .bet .more { margin-top:12px; cursor:default; }
+  /* the legs: utils/slipview.css .tlegs, each leg's fair when bet → now; plain lines here, not a box in a box (as on the slip's own page) */
+  .more .tlegs { border:0; border-radius:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin-bottom:10px; }
+  .more .tleg { background:none; padding:8px 0; }
   .more .tlegs b.pos { color:var(--pos); } .more .tlegs b.neg { color:var(--neg); }
   .more .kept { color:var(--muted); font-size:12px; margin:0 0 6px; }
-  .more .nums { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .more .nums { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-top:10px; text-wrap:pretty; }
   .more .why { color:var(--muted); font-size:12px; margin-top:4px; }
   .more .why.warn { color:var(--neg); }
   /* a book: its logo (utils/booklogos.js), its name where it has none */
-  .bet .h .logo { width:16px; height:16px; border-radius:4px; flex:none; align-self:center; }
+  .bet .h .logo { width:18px; height:18px; border-radius:5px; flex:none; align-self:flex-start; margin-top:3px; }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; background:#4a5566; color:#e3e8ee; flex:none; position:relative; top:-1px; }
   .tag.prophetx { background:#5a3f78; color:#e6d5fb; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
@@ -349,7 +354,7 @@ function render() {
 
   $("sum").innerHTML = bets.length ?
     `<div class="k">EV</div><div class="big">${evMove(ok, "small") || "—"}</div>` +
-    `<div class="foot">${d(risk)} at risk on ${bets.length} bet${bets.length === 1 ? "" : "s"} · pays ${d(pays)} if all hit</div>` +
+    trio([["At risk", d(risk)], ["Open bets", bets.length], ["Pays if all hit", d(pays)]]) +
     (off.length && ok.length ? `<div class="foot">EV is on the ${ok.length} priced bets (${d(okRisk)}); ${off.length} can't be priced.</div>` : "")
     : `<div class="foot">No open bets.</div>`;
   if (fin.length) $("sum").innerHTML += `<div class="foot">${fin.length} finished bet${fin.length === 1 ? "" : "s"} not in these totals: ${(() => { const w = fin.filter(b => b.done === "won").length; return `${w}–${fin.length - w}, ${sd(sum(fin, pnlOf))} by the box scores`; })()}, waiting on the book to settle.</div>`;
@@ -371,8 +376,8 @@ function render() {
     return `<div class="sec${shut ? " shut" : ""}" data-sec="${id}"><span class="t"><i>▾</i> ${title} (${list.length})</span>` +
       `<span class="v">${id === "fin" ? `<span class="${cls(total)}">${sd(total)}</span>` : `<small>${d(sum(list, b => b.in))} in</small>`}</span></div>` +
       (shut ? "" : id === "off" || id === "fin" || SORT === "move" ? `<div class="pan">${list.sort(id === "off" || id === "fin" ? byStart : byMove).map(b => card(b)).join("")}</div>`
-        : byGame(list.sort(byStart)).map(g => `<div class="gh"><span class="g">${g.html}</span>` +
-          `<span class="v">${evMove(g.bets)}</span><span class="m">${esc([g.live ? "live" : when(g.starts), g.bets.length + (g.bets.length === 1 ? " bet" : " bets")].filter(Boolean).join(" · "))}</span></div><div class="pan">${g.bets.map(b => card(b, g)).join("")}</div>`).join(""));
+        : byGame(list.sort(byStart)).map(g => `<div class="pan"><div class="gh"><span class="g">${g.html}</span>` +
+          `<span class="v">${evMove(g.bets)}</span><span class="m">${esc([g.live ? "live" : when(g.starts), g.bets.length + (g.bets.length === 1 ? " bet" : " bets")].filter(Boolean).join(" · "))}</span></div><div class="bets">${g.bets.map(b => card(b, g)).join("")}</div></div>`).join(""));
   };
   $("rows").innerHTML = (ok.some(b => b.ev0 !== null) ? `<div class="sortbar"><button type="button" data-sort="time" class="${SORT === "time" ? "on" : ""}">Game time</button><button type="button" data-sort="move" class="${SORT === "move" ? "on" : ""}">EV moves</button></div>` : "") +
     group("up", "Upcoming", up, null) + group("live", "Live", live, null) + group("off", "Can't price", off, null) +
@@ -402,7 +407,9 @@ function byGame(list) {
   }
   return out.sort((a, b) => (a.starts || Infinity) - (b.starts || Infinity));
 }
-// A bet's row: book, who, the stake and the price bet; the legs; fair and EV%, each when bet → now. g: the game it is
+// Three numbers side by side: [word, number, colour, tip].
+const trio = l => `<div class="trio">${l.map(([k, v, c, tip]) => `<div title="${esc(tip || "")}"><span>${k}</span><b class="${c || ""}">${v}</b></div>`).join("")}</div>`;
+// A bet's row: book, who and EV% when bet → now; the legs; the stake and price beside fair when bet → now. g: the game it is
 // listed under; without one (sorted by EV moves, can't price, finished) the row says its game and start itself.
 // Opened: the legs, payout, CLV, notes.
 function card(b, g) {
@@ -411,30 +418,31 @@ function card(b, g) {
   let sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? window.legShow(window.legText(b.label)) : "";
   // (a game's own bet under its game: its legs are the title, the game is said above)
   const own = !!(g && g.name && sub && !b.called && GAME.test(name));
+  // (two players by their last names: both full names were cut off beside the EV%, "Zion Williamson +…")
+  if (/ \+ /.test(name) && !b.called) name = name.split(" + ").map(n => n.trim().replace(/^\S+\s+(?=\S)/, "").replace(/ /g, "\u00a0")).join(" + ");
   if (own) { name = sub; sub = ""; }
   const meta = g ? "" : [b.called ? "" : gameOf(b) && gameOf(b) !== name ? gameOf(b) : gameOf(b) ? "" : b.team, b.done ? "final" : b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   // (the reason in words, not a ⚠: Max, 12-8, on the book tabs' legs, "Replace the warning triangle ... with its reason in text")
   const badge = b.warn ? `<span class="badge bad" title="${esc(b.why || "")}">FV off</span>` : "";
   const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
   const fairWord = b.fresh || b.done ? "Fair" : b.closed ? "Fair at close" : "Fair, last";
-  const fair = b.p > 0 ? `<span>${fairWord} ${b.p0 > 0 ? `${amp(b.p0)} ${to(100 * (b.p - b.p0))} ` : ""}<b class="x">${amp(b.p)}</b></span>` : b.p0 > 0 ? `<span>Fair when bet ${amp(b.p0)}</span>` : "";
-  const ev = b.done ? `<span>${b.done === "won" ? "Won" : "Lost"} <b class="${b.done === "won" ? "pos" : "neg"}">${sd(pnlOf(b))}</b></span>`
-    : b.ok && b.in > 0 ? `<span>EV ${b.ev0 !== null ? `${pct1(b.ev0 / b.in)} ${to(mvOf(b))} ` : ""}<b class="${cls(b.ev)}">${pct1(b.ev / b.in)}</b></span>` : "";
+  const fair = b.p > 0 ? `<span class="fair">${fairWord} ${b.p0 > 0 ? `${amp(b.p0)} ${to(100 * (b.p - b.p0))} ` : ""}<b>${amp(b.p)}</b></span>` : b.p0 > 0 ? `<span class="fair">Fair when bet ${amp(b.p0)}</span>` : "";
+  const ev = b.done ? `<span class="ev">${b.done === "won" ? "Won" : "Lost"} <b class="${b.done === "won" ? "pos" : "neg"}">${sd(pnlOf(b))}</b></span>`
+    : b.ok && b.in > 0 ? `<span class="ev" title="EV% when bet → now">${b.ev0 !== null ? `${pct1(b.ev0 / b.in)} ${to(mvOf(b))} ` : ""}<b class="${cls(b.ev)}">${pct1(b.ev / b.in)}</b></span>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
-    `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who${own ? " wrap2" : ""}">${esc(name)}</span><span class="at"><b>${d(b.in)}</b>${x ? ` at <b>${amp(1 / x)}</b>` : ""}</span></div>` +
-    (sub ? `<div class="lab legs">${esc(sub)}</div>` : "") + (meta ? `<div class="lab">${esc(meta)}</div>` : "") +
+    `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who">${esc(name)}</span>${ev}</div>` +
+    (sub || meta ? `<div class="ln">${sub ? `<span class="legs">${esc(sub)}</span>` : ""}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</div>` : "") +
+    `<div class="ln"><span class="at"><b>${d(b.in)}</b>${x ? ` at <b>${amp(1 / x)}</b>` : ""}</span>${fair}</div>` +
     (b.dummy ? `<div class="lab" title="A leg of another game bet beside this parlay. The EV is the parlay's own, at its own price; the dummy is taken as fair. The payout is the whole bet's.">+ dummy leg: ${esc(b.dummy.replace(/ · (Moneyline|Winner)$/i, " ML").replace(/ · (Spread|Puck Line|Total)$/i, ""))}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
-    (fair || ev ? `<div class="two">${fair}${ev}</div>` : "") +
     (b.done ? `<div class="lab">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : badge ? `<div style="margin-top:4px">${badge}</div>` : "") +
     (open ? `<div class="more">${more(b)}</div>` : "") + `</div>`;
 }
 function more(b) {
-  const clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000, kv = (k, v, tip) => `<div class="kv" title="${esc(tip || "")}"><span>${k}</span><span>${v}</span></div>`;
-  const stats =
-    (b.all > 0 || b.pays > 0 ? kv("Pays", `<b>${d(b.all || b.pays)}</b>`) : "") +
-    (b.done ? "" : kv("Book's price now" + (old ? `, ${short(clv.at)} ago` : ""), clv === null ? "none" : `<b>${amp(1 / clv.now)}</b> · CLV <b class="${cls(clv.v)}">${pct1(clv.v)}</b>`,
-      clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${amp(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${amp(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`));
+  const clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000, pay = b.all || b.pays;
+  const tip = clv ? `What $1 paid when bet (${amp(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${amp(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1` : "No price for this slip now: it is on no board.";
+  const cells = [pay > 0 ? ["Pays", d(pay)] : null, b.done ? null : ["Price now" + (old ? `, ${short(clv.at)} ago` : ""), clv ? amp(1 / clv.now) : "none", "", tip], b.done || !clv ? null : ["CLV", pct1(clv.v), cls(clv.v), tip]].filter(Boolean);
+  const stats = cells.length ? trio(cells) : "";
   // Each leg at its fair price when bet → now, coloured where it has moved half a point or more; listed as every tab
   // lists a slip's legs (utils/slipview.js legList).
   const legFair = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;
