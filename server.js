@@ -4039,7 +4039,7 @@ function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
 // a Kalshi row: scan_kalshi.py --bet re-prices the legs, asks Kalshi for
 // `stake` dollars and accepts the best answer if the slip still pays within
 // 1% of x (the price on the row) and is not under today's fair value. Needs
-// both passcodes. One bet at a time. There is no cap on a stake unless
+// both passcodes. Any number at once (nvBetTurn). There is no cap on a stake unless
 // KALSHI_BET_MAX is set; it is $2 until one bet has been seen to land on the Yes side of
 // the combo (the account's position is read after every bet); a bet seen on
 // the No side turns the button off until the server is told otherwise.
@@ -4048,10 +4048,24 @@ const NV_KBET_MAX = parseFloat(process.env.KALSHI_BET_MAX) >= 1 ? parseFloat(pro
 const NV_KBET_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'kalshi_bet_state.json') : null;
 // ok: the button's side was seen right on the real exchange 11-16 (a $2 bet, $1.88 in, on the Yes side),
 // so no $2 test is asked for any more. The position is still read after every bet.
-let NV_KBET = { ok: true, off: '' }, NV_KBET_BUSY = false;
-// A Kalshi group: a member's bet is on their own key, one at a time each (the owner's is NV_KBET_BUSY), and their
-// Bet button's off switch is kept with them (kalshiAccounts setBetOff).
-const NV_KBET_MBUSY = new Set();
+let NV_KBET = { ok: true, off: '' };
+// A Kalshi group: a member's bet is on their own key, and their Bet button's off switch is kept with them
+// (kalshiAccounts setBetOff).
+// Bets go at the same time, any number of them, on one player or game too (Max, 12-26: "Is there something preventing
+// Kalshi from 2 bets at one time?", then "No. Open it all up"; until then one an account, the next turned away). Only a
+// second bet of an account on the very same combo takes its turn: it goes in as soon as the first has ended, and is not
+// turned away. Kalshi takes no second request on a combo that has one open, and a bet is told by its combo's position
+// having grown, so two at once on one combo could each take the other's for its own.
+const NV_BET_TURNS = new Map();   // account | book | the combo's legs -> the last bet's end (a promise)
+function nvBetTurn(acct, book, row, run) {
+  const legs = (row.legs || []).map(L => `${L.id}:${L.yes === false || L.sell ? 'n' : 'y'}`).sort().join('|');
+  const k = `${acct.id}|${book}|${legs}`, before = NV_BET_TURNS.get(k);
+  let end;
+  const mine = new Promise(ok => { end = () => { if (NV_BET_TURNS.get(k) === mine) NV_BET_TURNS.delete(k); ok(); }; });
+  NV_BET_TURNS.set(k, mine);
+  const go = () => { try { run(end); } catch (e) { end(); throw e; } };   // (a bet that breaks lets the next one through)
+  if (before) before.then(go); else go();
+}
 try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs').readFileSync(NV_KBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 // The second account's open bets, for the dollars by leg and the game's list of bets alone (Max, 12-21: "Bring in p2 bets"): what a
@@ -4142,18 +4156,20 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   // (a row since taken off by someone else's Fetch: its kept copy, for a list still being read; the price is asked again anyway)
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
-  // the slip at its legs' newest reads (nvBetRow): the bet process reads each leg again off the books; one it holds
-  // where no book is tight now keeps the newest fair value any board has for it, not this row's older one
-  const betRow = nvBetRow(league, row);
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
   // Until one bet has been seen on the Yes side, a press stakes $2 whatever was asked for.
   const first = !mem && !NV_KBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_KBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_KBET_MAX}` });
-  if (mem ? NV_KBET_MBUSY.has(acct.id) : NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
-  if (mem) NV_KBET_MBUSY.add(acct.id); else NV_KBET_BUSY = true;
+  nvBetTurn(acct, 'kalshi', row, end => {
   let done = false;
-  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; res.status(code).json(body); };
+  const finish = (code, body) => { if (done) return; done = true; end(); res.status(code).json(body); };
+  // (it may have waited for a bet on the same combo, and that one may have turned the button off)
+  const offNow = mem ? KA.betOff(acct) : NV_KBET.off;
+  if (offNow) return finish(409, { error: 'Betting is off: ' + offNow });
+  // the slip at its legs' newest reads (nvBetRow): the bet process reads each leg again off the books; one it holds
+  // where no book is tight now keeps the newest fair value any board has for it, not this row's older one
+  const betRow = nvBetRow(league, row);
   const BK = NV_BOOKS.kalshi, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
   nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: betRow, stake, min_x: nvBetMinX(x), want_x: x * 0.99, min_ev: 0 },
     spawn: () => nvBetSpawn(BK.script, bargs, benv, !mem || alt) }, A => {   // the Wife button's key is the owner's too
@@ -4190,18 +4206,19 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count() && !alt) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
   });
+  });
 });
 // POST /api/nba/poly-bet { league, wide, key, stake, x } — the Bet button on a Polymarket row (Max, 12-2:
 // "go for polymarket", the Kalshi button's twin). scan_polymarket.py --bet re-prices the legs, asks
 // Polymarket for `stake` dollars and accepts the lowest answer if the slip still pays within BET_SLIP_PCT (3%) of x (the
 // price on the row) and is not under today's fair value; what was bought is read off the account's position
-// in the combo. Both passcodes (the Polymarket boards sit behind the Kalshi one). One bet at a time.
+// in the combo. Both passcodes (the Polymarket boards sit behind the Kalshi one). Any number at once (nvBetTurn).
 // Until one bet has been seen to land on the bought side of the combo a press stakes $2 whatever was asked
 // (NV_PBET.ok, kept in poly_bet_state.json); a bet seen on the other side turns the button off.
 // POLY_BET_MAX on the server, if set, caps one bet.
 const NV_PBET_MAX = parseFloat(process.env.POLY_BET_MAX) >= 1 ? parseFloat(process.env.POLY_BET_MAX) : Infinity;
 const NV_PBET_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'poly_bet_state.json') : null;
-let NV_PBET = { ok: false, off: '' }, NV_PBET_BUSY = false;
+let NV_PBET = { ok: false, off: '' };
 try { if (NV_PBET_FILE) NV_PBET = Object.assign(NV_PBET, JSON.parse(require('fs').readFileSync(NV_PBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
 const nvPbetSave = () => { if (NV_PBET_FILE) nvWriteWhole(NV_PBET_FILE, JSON.stringify(NV_PBET)); };
 app.post('/api/nba/poly-bet', (req, res) => {
@@ -4227,11 +4244,11 @@ app.post('/api/nba/poly-bet', (req, res) => {
   const first = !mem && !NV_PBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_PBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_PBET_MAX}` });
-  const busyKey = 'p:' + acct.id;
-  if (mem ? NV_KBET_MBUSY.has(busyKey) : NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
-  if (mem) NV_KBET_MBUSY.add(busyKey); else NV_PBET_BUSY = true;
+  nvBetTurn(acct, 'polymarket', row, end => {
   let done = false;
-  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; res.status(code).json(body); };
+  const finish = (code, body) => { if (done) return; done = true; end(); res.status(code).json(body); };
+  const offNow = mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off;   // (as the Kalshi route's)
+  if (offNow) return finish(409, { error: 'Polymarket betting is off: ' + offNow });
   const BK = NV_BOOKS.polymarket, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
   nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: nvBetRow(league, row), stake, min_x: nvBetMinX(x), want_x: x * 0.99, min_ev: 0 },   // at its legs' newest reads
     spawn: () => nvBetSpawn(BK.script, bargs, penv, !mem) }, A => {
@@ -4262,6 +4279,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
     nvLbRun(nvLbFor(acct), () => nvLedgerPoly(r.bet, league, r.row || row));   // for the Bet history page (the caller's own): kept for good
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off, now: Date.now() });
+  });
   });
 });
 // GET /api/nba/poly-positions — the Polymarket account's open combo positions (scan_polymarket.py --positions),

@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-26 session (any number of Bets at the same time)
+
+Max, 12-26: "Is there something preventing Kalshi from 2 bets at one time?" There was, and it was ours: a page dropped a Bet
+press, with nothing said, while any other bet was being placed, and the server took one an account at a time ("another bet is
+being placed"). A bet takes 5 to 14 s. Told that, and offered to keep it for two slips on one player: "No. Open it all up".
+
+- `server.js`: the one-at-a-time locks are gone from `/api/nba/kalshi-bet` and `/api/nba/poly-bet` (`NV_KBET_BUSY`,
+  `NV_KBET_MBUSY`, `NV_PBET_BUSY`). Any slips go together, on one player or game too, on every account.
+- A second bet of one account on the very same combo is not turned away: it goes in as soon as the first has ended
+  (`nvBetTurn`). Kalshi refuses a second open request on one combo, and a bet is told by its combo's position having grown,
+  so two at once could each take the other's for its own. It looks at the off switch again when its turn comes.
+- `public/nba_scan.html` (`KPLACING`) and `public/best.html` (`PLACING`): a press is never dropped. A slip pressed again while
+  its first bet is going says "placing another…" until both have ended. On Compare a stake typed meanwhile is not wiped.
+- What this leaves to the presser: a bet still going is not yet counted on the player, so a second slip of his pressed in
+  those seconds offers its whole QK $. The two-press confirm and the ten-times question stand.
+
+**Checked:** `node scripts/bets_at_once_check.js` (new: a real server and both pages, stand-in books that take 3 s a bet) and
+all 184 checks `scripts/checks.py` picked.
+**Not checked:** two real bets at once. Polymarket's own limit is about one call a second, and each bet paces only its own
+calls, so two there at once may be slower or be turned away.
+
 ## 2026-12-25 session (the NFL QB against QB build kept when its r slipped under the floor)
 
 The checks failed on the morning's data refresh (e1106287, `nfl_versus_check.py`) and held up the deploy of the key split.

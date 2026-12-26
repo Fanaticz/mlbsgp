@@ -1994,7 +1994,9 @@ function kslip(c, first, last, lo) {
 }
 // over 100% EV (Max, 12-4: "Don't drop any over 100%"): shown, with the scanner's reason to check it first
 const tooGood = c => c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : "";
-let KBETTING = false;
+// Bets go at the same time (Max, 12-26: "Open it all up"; until then a press was dropped, with nothing said, while any
+// other bet was being placed). Counted by slip: a slip pressed twice says so until its last one has ended.
+const KPLACING = new Map();   // rk -> bets of it still being placed
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
 // button. Don't move it up or down yet. So it doesn't jump and I can't find my spot"). STAY keeps, by slip,
 // what the row and its card were ranked by before the press; the board sorts it by that, and where the Bet button
@@ -2043,7 +2045,7 @@ document.addEventListener("touchmove", e => { const t = e.touches && e.touches[0
 document.addEventListener("input", e => { if (e.target && e.target.classList && e.target.classList.contains("stake")) karmOff(); }, true);
 async function kalshiBet(b) {
   const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".betform");   // the stake box sits beside its button
-  if (!c || KBETTING) return;
+  if (!c) return;
   const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
   if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }
@@ -2067,7 +2069,7 @@ async function kalshiBet(b) {
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
   stay(c);
-  KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
+  KPLACING.set(id, (KPLACING.get(id) || 0) + 1); KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
     const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }),
@@ -2091,7 +2093,9 @@ async function kalshiBet(b) {
       ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
     }
   } catch (e) { msg = e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BKN} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
-  KBETTING = false; KMSG.set(id, msg); KMSGAT.set(id, serverNow()); render();
+  const more = KPLACING.get(id) - 1;
+  if (more > 0) { KPLACING.set(id, more); msg += " · placing another…"; } else KPLACING.delete(id);
+  KMSG.set(id, msg); KMSGAT.set(id, serverNow()); render();
   setTimeout(kposLoad, 2500);
 }
 const bookHead = () => { document.getElementById("bookhead").textContent = POLY(LEAGUE) ? "Polymarket" : KALSHI(LEAGUE) ? "Kalshi" : ALL() ? "Price" : "Novig"; };
