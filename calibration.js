@@ -4,12 +4,14 @@
 // the chance we gave it beside how often it hit. By chance band, sport, build, number of legs, the r, and the EV it
 // showed; and each leg by itself, so a leg's fair value and the correlation are told apart.
 //
-//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byVer, byLegs, byR, byEv, byRPlay, vs, legs: { n, all, byP, byStat } }
+//   calibrate(rows) -> { slips, n, all, byP, byLg, byBuild, byVer, byLegs, byR, byEv, byRPlay, plays, vs, legs: { n, all, byP, byStat } }
 //
 // rows: scanDb.calibRows: { lg, day, player, team, game, build, legs: [{ s, l, d, t }], res: 'won' | 'lost',
 //   got: [{ hit } | null], p, r, x, book, at, legs_p, pv, last }
 //   pv: which pricing made the reading (pricingVersion.js); 'before 12-24' for the ones kept before it was written down.
 //   last: false is another book's reading of a slip already given: the EV tables read it, nothing else does.
+//   firsts: [{ book, p, x, at }], on the newest reading: each book's first reading of the slip at +3% EV or better. Only
+//   `plays` reads it.
 // Reads only, and pure: no database here (the check runs it on made-up rows).
 //
 // A line: { k, n, exp, hit, pred, real, z }. pred: the average chance we gave; real: the share that hit; z: how many
@@ -27,6 +29,9 @@ const R_EDGES = [-0.1, 0, 0.1, 0.2, 0.35, 0.5, 0.7];
 const R_NAMES = ['r under -0.10', '-0.10 to 0', '0 to 0.10', '0.10 to 0.20', '0.20 to 0.35', '0.35 to 0.50', '0.50 to 0.70', '0.70 and up'];
 const EV_EDGES = [-0.05, 0, 0.03, 0.08];
 const EV_NAMES = ['under -5%', '-5 to 0%', '0 to +3%', '+3 to +8%', '+8% and up'];
+// A play: a slip a book showed at +3% EV or better, what Builds counts as one (scanDb.buildStats). scanDb.calibRows reads
+// this number too.
+const PLAY_EV = 0.03;
 const band = (v, edges) => { let i = 0; while (i < edges.length && v >= edges[i]) i++; return i; };
 
 const acc = () => ({ n: 0, exp: 0, hit: 0, cl: new Map(), alt: 0, altN: 0, ev: 0, pay: 0 });
@@ -160,9 +165,37 @@ function calibrate(rows) {
     add(a, o.p, y, gameOf(o)); a.ev += ev; a.pay += y * o.x;
     if (ev >= 0 && Number.isFinite(o.r)) { const b = byRPlay.m.get(R_NAMES[band(o.r, R_EDGES)]); add(b, o.p, y, gameOf(o)); b.ev += ev; b.pay += y * o.x; }
   }
+  // The plays by themselves (12-26, Max: "Sure. If it'll help"): most slips priced are far under 0% EV and nobody bets
+  // them, so the check over all of them says little about the ones that get bet. first: each play once a book, at the
+  // price and chance it had when that book first showed it at +3%. last: the ones still at +3% at the last reading.
+  // pm: about 95% either way on the return, a game's plays taken together; gz: how many standard errors the return is
+  // from the EV shown. Both null on under five games.
+  const pMoney = a => {
+    let v = 0;
+    for (const d of a.mcl.values()) v += d * d;
+    const m = money(a), se = a.mcl.size >= 5 && v > 0 ? Math.sqrt(v) / a.n : null;
+    return Object.assign(m, { pm: se ? r4(1.96 * se) : null, gz: se ? Math.round((a.pay - a.n - a.ev) / a.n / se * 100) / 100 : null });
+  };
+  const pAcc = () => Object.assign(acc(), { mcl: new Map() });
+  const pInto = (m, k) => { let a = m.get(k); if (!a) m.set(k, a = pAcc()); return a; };
+  const pAdd = (a, o, y, g) => { add(a, o.p, y, g); a.ev += o.p * o.x - 1; a.pay += y * o.x; a.mcl.set(g, (a.mcl.get(g) || 0) + (y - o.p) * o.x); };
+  const firsts = new Map();   // slip and book -> its first reading as a play (a slip can be kept under two keys: the earlier)
+  for (const o of rows) for (const f of (o.last === false ? null : o.firsts) || []) {
+    if (!(f.p > 0 && f.p < 1 && f.x > 1)) continue;
+    const k = slipKey(o) + '~' + f.book, had = firsts.get(k);
+    if (!had || f.at < had.f.at) firsts.set(k, { f, o });
+  }
+  const pf = pAcc(), pl = pAcc(), pEv = new Map(EV_NAMES.slice(-2).map(k => [k, pAcc()])), pBook = new Map(), pLg = new Map(), pBuild = new Map();
+  for (const { f, o } of firsts.values()) {
+    const y = o.res === 'won' ? 1 : 0, g = gameOf(o);
+    for (const a of [pf, pInto(pEv, EV_NAMES[f.p * f.x - 1 >= 0.08 ? 4 : 3]), pInto(pBook, f.book), pInto(pLg, o.lg || '?'), pInto(pBuild, (o.lg || '?') + ' · ' + (o.build || '?'))]) pAdd(a, f, y, g);
+  }
+  for (const o of perBook.values()) if (o.p * o.x - 1 >= PLAY_EV) pAdd(pl, o, o.res === 'won' ? 1 : 0, gameOf(o));
+  const plays = { at: PLAY_EV, first: line('When first shown', pf, pMoney), last: line('At the last reading', pl, pMoney),
+    byEv: lines(pEv, () => 0, pMoney).filter(l => l.n), byBook: lines(pBook, null, pMoney), byLg: lines(pLg, null, pMoney), byBuild: lines(pBuild, null, pMoney) };
   const vs = [versus('No r', noR, false), ...[...priced.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => versus(k, l, true))].filter(Boolean);
   return { slips: rows.filter(o => o.last !== false).length, n: one.size, all: line('All slips', all), byP: byP.out(), byLg: lines(byLg), byBuild: lines(byBuild), byVer: lines(byVer), byLegs: lines(byLegs, (x, y) => (x[0] < y[0] ? -1 : 1)),
-    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(), vs,
+    byR: byR.out().concat(rAll.n ? [line('All with an r', rAll, alt)] : []), byEv: byEv.out(), byRPlay: byRPlay.out(), plays, vs,
     legs: { n: legSeen.size, all: line('All legs', lAll), byP: lP.out(), byStat: lines(lStat).filter(l => l.n >= 20) } };
 }
-module.exports = { calibrate, slipKey };
+module.exports = { calibrate, slipKey, PLAY_EV };

@@ -6,7 +6,7 @@
 <title>Model check</title>
 <!-- Our fair chances against what happened (Max, 12-18: "What else can we add", then "1) yes"): every slip the scans
      priced and the box scores settled, at its last reading before the start. The chance we gave beside how often it hit:
-     by chance band, by the EV shown, with and without the r, by sport, build and legs; then each leg by itself.
+     the plays (+3% EV or better) by themselves first (12-26), then every slip by chance band, by the EV shown, with and without the r, by sport, build and legs; then each leg by itself.
      Data: GET /api/calibration (server.js, scanDb.calibRows, calibration.js). Behind both passcodes, as Builds. -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
@@ -101,7 +101,22 @@ function render(j) {
   const ev = [["EV shown", l => `<span class="${l.ev >= 0 ? "pos" : "neg"}">${sg(l.ev)}%</span>`, "The average EV these slips showed at the last reading before the start"],
     ["Returned", l => `<span class="${l.roi >= 0 ? "pos" : "neg"}">${sg(l.roi)}%</span>`, "One unit on every one of them at the price shown: what it made"]];
   const rr = [["No r", l => pc(l.indep), "The slip's chance with its legs taken as unrelated: their chances multiplied"]];
-  $("wrap").innerHTML = `
+  // the plays by themselves (12-26); a server from before it gives none
+  const P = j.plays, pr = [ev[0], ["Returned", l => `<span class="${l.roi >= 0 ? "pos" : "neg"}">${sg(l.roi)}%</span>${l.pm == null ? "" : ` <span class="mut">± ${Math.round(l.pm * 100)}</span>`}`,
+    "One unit on every one of them at the price shown: what it made, and about 95% either way, counted by game"]];
+  const off = l => (l.gz == null ? "Too few games to say." : l.gz <= -2 ? `<span class="neg">Less than shown, by more than noise.</span>` : l.gz >= 2 ? `<span class="pos">More than shown, by more than noise.</span>` : "The gap is within noise.");
+  const plays = !P ? "" : !P.first.n ? `<h2>The plays</h2><p class="mut">No slip showed +3% or better in this window.</p>` : `
+    <div class="tile"><b>${P.first.n.toLocaleString()}</b> plays, ${P.first.games.toLocaleString()} games. They showed <b>${sg(P.first.ev)}%</b> and returned <b>${sg(P.first.roi)}%</b>${P.first.pm == null ? "" : ` ± ${Math.round(P.first.pm * 100)}`}. ${off(P.first)}
+      <p class="note">A play is a slip a book showed at +3% EV or better, bet or not. It counts once a book, at the price and fair it had when it first showed there, one unit each.</p></div>
+    <h2>The plays</h2>${table("Read", [P.first, P.last].filter(l => l.n), null, pr)}
+    <p class="note">"At the last reading" is the slips still at +3% in the last pass before the start. A price can be gone before anyone bets it, so neither line is what your bets made.</p>
+    <h2>The plays by EV when first shown</h2>${table("EV shown", P.byEv, null, pr)}
+    <h2>The plays by book</h2>${table("Book", P.byBook, k => esc({ novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" }[k] || k), pr)}
+    <h2>The plays by sport</h2>${table("Sport", P.byLg, k => esc(String(k).toUpperCase()), pr)}
+    <h2>The plays by build</h2>${table("Build", P.byBuild, buildName, pr)}
+    <p class="note">With this many lines, one or two will look off by luck. Read a line only when it has many games and stays off for weeks.</p>
+    <h2>Every slip priced</h2>`;
+  $("wrap").innerHTML = `${plays}
     <div class="tile"><b>${a.n.toLocaleString()}</b> slips settled, ${a.games.toLocaleString()} games. We said <b>${pc(a.pred)}</b>, <b>${pc(a.real)}</b> hit: ${say(a)}${a.z == null ? "" : ` (z ${a.z.toFixed(1)})`}.
       <p class="note">Every slip a scan priced that the box scores settled won or lost, bet or not, at its last reading before the start. A slip two books list counts once.
       Slips of one game stand or fall together, so z counts by game. Under 2 either way is noise; "we're too high" means the slips hit less often than our fair chance said.</p></div>

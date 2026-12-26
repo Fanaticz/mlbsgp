@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-26 session (Model check: the plays scored by themselves)
+
+Two hundred agents each looked over the app and voted on what to do next: 114 picked this. Asked if it should be built, Max, 12-26:
+"Sure. If it'll help".
+
+**Why.** The check graded every slip priced, and nearly all of those are under 0% EV, so nobody bets them. Over the 14
+days to 12-26 it said 29.8%, 29.9% hit, and the morning check said all fine. The slips at +3% or better at the last
+reading (5,980 of about 252,800) showed +7.0% and returned +0.5%. That sat in a table's last two lines.
+
+- `calibration.js calibrate`: `plays`, new. A play is a slip a book showed at +3% EV or better (`PLAY_EV`, what Builds
+  counts). `first`: once a book, at the price and fair it had when that book first showed it as one. `last`: the ones
+  still at +3% at the last reading. Then by EV, book, sport and build, off `first`. Each has the EV shown, the return on
+  one unit each, and about 95% either way (`pm`), with a game's plays taken together.
+- `scanDb.calibRows`: `firsts`, each book's first reading at +3% before the start, on the slip's newest row.
+- `public/calibration.html`: the plays lead the page; every slip priced is under them, as it was.
+- `.claude/skills/verify/verify.py --morning`: a line for the plays at 3 and 14 days, with both numbers. LOOK past z 2.5
+  on the return or on the hits. "ok" there means within noise, not that the edge is proven (`SKILL.md` says so).
+- No fair value, r, EV, stake or alert changes. The other tables are the same to the digit.
+
+A first price can be gone before anyone bets it, so this is not what the bets made. My bets has that.
+
+**Checked**: `scripts/calibration_check.js` with its database part (a Postgres of its own): the plays by hand, seasons
+with a known truth (priced right: within the range; too high: past it), ten copies of a slip in a game give the same
+range, the first reading a book off the database, no other table moved. One old line of it now leaves `plays` out too:
+another book's reading counts there, as in the EV tables. `scripts/checks.py`: all 22 for these files. The page at 390 and
+1,100 wide on made-up plays, on none, and on a server that gives none. The morning lines against a stand-in server, six
+cases. The read on 240,000 slips and 2.9 million readings: 6.8 s, 5.1 s before; it is kept 10 minutes.
+**Not checked**: the live numbers when first shown. The live app gives them only once this is deployed.
+
 ## 2026-12-25 session (the NFL QB against QB build kept when its r slipped under the floor)
 
 The checks failed on the morning's data refresh (e1106287, `nfl_versus_check.py`) and held up the deploy of the key split.

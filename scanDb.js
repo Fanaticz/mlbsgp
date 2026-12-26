@@ -660,6 +660,8 @@ async function buildStats(days, lg) {
 // A slip's newest reading is one row (last: true). Each other book that priced it is a row more, at that book's last
 // reading with a price (last: false): only the EV tables read those (12-22: one book's reading alone was given, so a
 // slip counted on the book priced last and on no other). The newest book's own is given too where its newest had no price.
+// firsts (12-26), on the slip's newest row: each book's first reading of it at +3% EV or better before the start
+// ([{ book, p, x, at }], null for none), the price a play could be bet at when it showed.
 async function calibRows(days, lg) {
   if (!(await init())) return null;
   days = Math.max(1, Math.min(60, Math.round(Number(days) || 14)));
@@ -672,15 +674,17 @@ async function calibRows(days, lg) {
         c.p, c.r, c.x, c.book, extract(epoch FROM c.at) * 1000 AS at, c.legs_p, c.pv,
         (SELECT json_agg(json_build_object('p', b.p, 'r', b.r, 'x', b.x, 'book', b.book, 'at', extract(epoch FROM b.at) * 1000))
            FROM (SELECT DISTINCT ON (book) p, r, x, book, at FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL AND x > 1 ORDER BY book, at DESC) b
-          WHERE b.book <> c.book OR c.x IS NULL OR c.x <= 1) AS more
+          WHERE b.book <> c.book OR c.x IS NULL OR c.x <= 1) AS more,
+        (SELECT json_agg(json_build_object('book', f.book, 'p', f.p, 'x', f.x, 'at', extract(epoch FROM f.at) * 1000))
+           FROM (SELECT DISTINCT ON (book) book, p, x, at FROM scans WHERE slip = s.id AND at < s.starts AND x > 1 AND p::float8 * x - 1 >= $3 ORDER BY book, at) f) AS firsts
       FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p, pv FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
-      WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg]);
+      WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg, require('./calibration').PLAY_EV - 1e-7]);   // (p and x are kept as reals: a hair under)
     const out = [];
     for (const o of r.rows) {
       const more = o.more || [];
       o.more = null;   // (not deleted: that makes each row a slow object, twice the memory over 225,000)
       out.push(Object.assign(o, { at: Number(o.at), legs: o.legs || [], got: Array.isArray(o.got) ? o.got : [], last: true }));
-      for (const b of more) out.push(Object.assign({}, o, b, { at: Number(b.at), legs_p: null, last: false }));   // (the legs shared, not copied)
+      for (const b of more) out.push(Object.assign({}, o, b, { at: Number(b.at), legs_p: null, firsts: null, last: false }));   // (the legs shared, not copied)
     }
     return out;
   } catch (e) { say('calibration not read', e); return null; }

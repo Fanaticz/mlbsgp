@@ -48,11 +48,26 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
     ok(k.n === 1 && k.all.hit === 1, 'a lost slip with a leg not found, or pushed, is left out (12-22: the same slip with its other leg won has no result, so only the losses were counted)'); }
   // 12-22: another book's reading of a slip (last: false) is in the EV tables alone
   { const a = row({ book: 'novig', x: 3.2, at: 2000, p: 0.32, last: true }), b = row({ book: 'kalshi', x: 4, at: 1000, p: 0.3, last: false, legs_p: null }), one = calibrate([a]), two = calibrate([a, b]);
-    const rest = o => JSON.stringify(Object.assign({}, o, { byEv: 0, byRPlay: 0 })), n = l => l.reduce((t, x) => t + x.n, 0);
-    ok(rest(one) === rest(two) && two.slips === 1, 'another book\'s reading of a slip changes no other table, and `slips` counts slips (' + two.slips + ')');
+    const rest = o => JSON.stringify(Object.assign({}, o, { byEv: 0, byRPlay: 0, plays: 0 })), n = l => l.reduce((t, x) => t + x.n, 0);
+    ok(rest(one) === rest(two) && two.slips === 1, 'another book\'s reading of a slip changes no table but the EV ones and the plays, and `slips` counts slips (' + two.slips + ')');
     ok(n(one.byEv) === 1 && n(two.byEv) === 2 && n(two.byRPlay) === 2, 'the EV tables count the slip once a book (' + JSON.stringify(two.byEv.map(l => [l.k, l.n])) + ')');
     ok(calibrate([Object.assign({}, a, { p: 0 }), b]).n === 0, 'a slip whose newest reading has no chance is not stood for by another book\'s'); }
-  ok(calibrate([]).n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
+  // 12-26: the plays by themselves, at the price each book first showed at +3%
+  { const F = (book, p, x, at) => ({ book, p, x, at });
+    const a = row({ p: 0.3, x: 3.0, last: true, firsts: [F('kalshi', 0.3, 4, 100), F('novig', 0.3, 3.5, 200)] });                        // won: +20% on Kalshi, +5% on Novig; -10% by the end
+    const twin = row({ at: 900, p: 0.3, x: 3.0, last: true, firsts: [F('kalshi', 0.3, 5, 300)] });                                      // the same slip under another key, later: not counted
+    const b = row({ player: 'Bob Baker', legs: legs2('Bob Baker'), game: 'CCC @ DDD', res: 'lost', got: [{ hit: true }, { hit: false }], p: 0.25, x: 4.4, last: true, firsts: [F('kalshi', 0.25, 4.4, 100)] });   // lost, +10% then and at the end
+    const n = row({ player: 'Cy Cole', legs: legs2('Cy Cole'), p: 0.3, x: 3, last: true, firsts: null });                               // never a play
+    const v = row({ player: 'Di Dunn', legs: legs2('Di Dunn'), res: 'lost', got: [null, { hit: false }], last: true, firsts: [F('kalshi', 0.3, 4, 100)] });   // a leg with no result: out
+    const more = row({ book: 'novig', p: 0.3, x: 3.0, last: false, firsts: null });
+    const q = calibrate([a, twin, b, n, v, more]), P = q.plays, by = l => l.map(o => [o.k, o.n]).join(' ');
+    ok(P.first.n === 3 && P.first.hit === 2 && near(P.first.ev, (0.2 + 0.05 + 0.1) / 3) && near(P.first.roi, (4 + 3.5) / 3 - 1) && P.first.games === 2 && P.first.pm === null && P.first.gz === null,
+      'the plays: once a book at the first +3% price, the earlier of two keys; no play, no result: out; two games are too few for a +-: ' + JSON.stringify(P.first));
+    ok(P.last.n === 1 && near(P.last.ev, 0.1) && P.last.roi === -1, '... still a play at the last reading: Bob\'s alone: ' + JSON.stringify(P.last));
+    ok(by(P.byBook) === 'kalshi,2 novig,1' && by(P.byEv) === '+3 to +8%,1 +8% and up,2' && by(P.byLg) === 'nba,3' && by(P.byBuild) === 'nba · pts3,3', '... by book, EV, sport and build: ' + by(P.byBook) + '; ' + by(P.byEv));
+    const bare = calibrate([a, twin, b, n, v, more].map(o => Object.assign({}, o, { firsts: null })));
+    ok(JSON.stringify(Object.assign({}, q, { plays: 0 })) === JSON.stringify(Object.assign({}, bare, { plays: 0 })) && bare.plays.first.n === 0, '... and no other table moves with them'); }
+  ok(calibrate([]).n === 0 && calibrate([]).plays.first.n === 0 && calibrate(null).all.n === 0, 'no rows: empty tables, no throw');
 
   // ---- 2. made-up seasons ----
   // Two legs at 50% each. With the two tied at r, both hit 1/4 + asin(r) / (2 pi) of the time (exact).
@@ -76,6 +91,15 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
   c = calibrate(season(3000, 0, 0.5));
   ok(c.all.z <= -2 && Math.abs(c.legs.all.z) < 2, 'an r too strong (0.5 said, none true): the slips read "too high" (z ' + c.all.z + ') while the legs stay in line (z ' + c.legs.all.z + ')');
   ok(c.byEv.length === 1 && c.byEv[0].k === '+3 to +8%' && near(c.byEv[0].ev, 0.05) && c.byEv[0].roi < -0.1, 'and its slips shown at +5% returned ' + Math.round(c.byEv[0].roi * 1000) / 10 + '%');
+  // 12-26: the plays' return against the EV shown, on a season with a known truth
+  { const S = (n, t, s) => season(n, t, s).map(o => Object.assign(o, { last: true, firsts: [{ book: 'kalshi', p: o.p, x: o.x, at: 1 }] }));
+    const right = calibrate(S(3000, 0.3, 0.3)).plays.first, wrong = calibrate(S(3000, 0, 0.5)).plays.first;
+    ok(Math.abs(right.gz) < 2 && near(right.ev, 0.05) && Math.abs(right.roi - right.ev) < right.pm, 'plays priced right, shown at +5%: the return is within its +- (' + [right.roi, right.pm, right.gz] + ')');
+    ok(wrong.gz <= -2 && wrong.roi < wrong.ev - wrong.pm, 'plays priced too high: the return is past it (' + [wrong.roi, wrong.pm, wrong.gz] + ')');
+    const one = S(400, 0.3, 0.3), ten = [];
+    for (const o of one) for (let i = 0; i < 10; i++) ten.push(Object.assign({}, o, { legs: o.legs.map(L => Object.assign({}, L, { t: L.t + ' #' + i })) }));
+    const a = calibrate(one).plays.first, b = calibrate(ten).plays.first;
+    ok(b.n === 4000 && near(a.pm, b.pm, 2e-4) && near(a.gz, b.gz, 0.011), '... ten copies of each in its game: the same +- (' + [a.pm, b.pm] + ')'); }
   // 12-22: ours against no r and against a book's price (calibration.js versus)
   { const V = (l, k) => l.vs.find(o => o.k === k), lo = p => Math.log(p / (1 - p)), un = t => 1 / (1 + Math.exp(-t));
     const h = calibrate([row(), row({ player: 'Bob Baker', legs: legs2('Bob Baker'), game: 'CCC @ DDD', res: 'lost', got: [{ hit: true }, { hit: false }], p: 0.1, legs_p: [0.4, 0.3], x: 8 })]), v = V(h, 'No r');
@@ -118,7 +142,7 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
     for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
     ok((await call('/api/calibration')).s === 403 && (await call('/api/calibration', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/calibration: refused with no passcode, and with the scanner\'s alone');
     let r = await call('/calibration.html');
-    ok(r.s === 200 && r.t.includes('/api/calibration') && r.t.includes('By the EV a slip showed') && r.t.includes('Ours against the price'), 'the page is served');
+    ok(r.s === 200 && r.t.includes('/api/calibration') && r.t.includes('By the EV a slip showed') && r.t.includes('Ours against the price') && r.t.includes('The plays by book'), 'the page is served');
     ok((await call('/open_bets.html')).t.includes('href="calibration.html"'), 'My bets links to it');
     if (!PG) {
       ok((await call('/api/calibration', keys)).s === 503, 'with no database: 503, as Builds');
@@ -173,6 +197,11 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       const cr = await SD.calibRows(14, 'cbb'), show = o => [o.book, o.p, o.x, o.last].join(' ');
       ok(cr.map(show).sort().join() === 'kalshi 0.21 5 false,novig 0.23 4 false,novig 0.24  true' && cr.every(o => o.build === 'zz' && o.legs.length === 2 && o.got.length === 2 && Number.isFinite(o.at)),
         'calibRows: the newest reading (no price on it), and each book\'s last with one; not a book never priced, nor one after the start: ' + cr.map(show).join(', '));
+      // 12-26: each book's first reading at +3%, on the slip's newest row alone
+      await scan(e, '49 hours', 'kalshi', 0.3, 6, 0.3); await scan(e, '48 hours', 'novig', 0.25, 4.12, 0.3); await scan(e, '47 hours', 'prophetx', 0.25, 4.1, 0.3); await scan(e, '2 hours', 'polymarket', 0.5, 9, 0.3);
+      const fr = (await SD.calibRows(14, 'cbb')), fx = fr.filter(o => o.firsts);
+      ok(fx.length === 1 && fx[0].last === true && fx[0].firsts.map(f => [f.book, f.p, f.x].join(' ')).sort().join() === 'kalshi 0.2 6,novig 0.25 4.12' && fx[0].firsts.every(f => Number.isFinite(f.at)),
+        'calibRows: each book\'s first reading at +3% (Kalshi\'s first, not its best; Novig at +3.0% just in; ProphetX at +2.5% and one after the start not): ' + JSON.stringify(fx.map(o => o.firsts)));
       const cc = calibrate(cr);
       ok(cc.slips === 1 && cc.n === 1 && near(cc.all.pred, 0.24) && cc.legs.n === 2 && cc.byEv.reduce((t, l) => t + l.n, 0) === 2 && cc.byEv.map(l => l.k).join() === 'under -5%,+3 to +8%', 'the slip at 24%, its EV at Kalshi\'s 5x (+5%) and Novig\'s 4x (-8%): ' + JSON.stringify(cc.byEv.map(l => [l.k, l.n])));
       // 12-22: the Builds page counts won and lost only where every leg has a result
