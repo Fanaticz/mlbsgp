@@ -65,7 +65,7 @@ elif "--check" in args:
     if os.environ.get("POLYMARKET_KEY_ID", "").startswith("BAD"):
         raise SystemExit("Polymarket refused the key: 401")
     print("key accepted")
-elif "--requote" in args and (os.environ.get("STUB_REQUOTE") or (log and os.path.exists(log + ".requote"))):   # (scripts/paper_check.js) the slip priced again at STUB_REQUOTE x (or the x in STUB_LOG + ".requote": scripts/bet_refused_check.js)
+elif "--requote" in args and (os.environ.get("STUB_REQUOTE") or (log and os.path.exists(log + ".requote"))):   # the slip priced again at STUB_REQUOTE x (or the x in STUB_LOG + ".requote": scripts/bet_refused_check.js)
     row = json.load(sys.stdin)
     # the row as it was sent, as the --bet note has it (scripts/leg_refresh_e2e.js: a ↻ with --price-only gets the
     # row at the live refresh's reads, read_at stamped; without it, the stored row)

@@ -29,6 +29,6 @@ const cbb = { board: 'cbb', player: 'RMU @ DUQ', label: 'RMU +4.5 · o140.5', te
 ok(hit(cbb, 'robert', 'cbb') && hit(cbb, 'duquesne', 'cbb'), 'a college game found by its teams\' own names');
 // soccer, and a ledger ticket's game name
 ok(hit({ board: 'soccer', player: 'Arsenal @ Chelsea', label: 'Arsenal ML · o2.5' }, 'chel', 'soccer'), 'a soccer match by part of a club');
-ok(hit({ sport: 'nhl', player: 'Kempe', label: '1+ G', gameName: 'SJ Sharks @ LA Kings' }, 'kings', 'nhl'), 'a paper ticket by its game name');
+ok(hit({ sport: 'nhl', player: 'Kempe', label: '1+ G', gameName: 'SJ Sharks @ LA Kings' }, 'kings', 'nhl'), 'a row by its game name');
 console.log(fails ? `${fails} NAME FILTER CHECK(S) FAILED` : 'ALL NAME FILTER CHECKS PASS');
 process.exit(fails ? 1 : 0);

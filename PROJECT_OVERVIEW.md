@@ -53,7 +53,6 @@ member, everything behaves as before the group.
 | `scanner.html` — "Scanner" | Auto-scan: which books and sports run on a cycle, and their status. Novig's live feed status. |
 | `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, CFB, NHL, soccer. Drawn with the book tabs' pieces (12-8): the same split view, ticket and rules. |
 | `synth.html` — "Synth" | Two slips that split a leg Over and Under, bet together as the leg they share (`synth.js`). |
-| `paper.html` — "Paper bets" | The paper account: tickets it keeps, decided by its rules (`paperTrade.js`). Reached from My bets. |
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
 | `kalshi_group.html` | Members, invites, each key's weekly budget. |
 | `index.html` — "Big4Bot" | The tab bar. Each tab is one of the pages here, in a frame. The scan tabs read Compare, Novig, Kalshi, Polymarket, ProphetX, Synth, Scanner. |
@@ -64,7 +63,7 @@ The scanner answers only to the passcode in `NOVIG_SCAN_KEY`. The Kalshi boards 
 
 **Shared front end** (`public/utils/`, plain scripts and CSS, no build step). Max, 12-8: "ALWAYS do everything to all
 tabs. consistency is key." The four book tabs and Compare draw a slip with the same pieces, and so do Synth, My bets,
-Bet history, Paper and the Kalshi group page where they show the same thing:
+Bet history and the Kalshi group page where they show the same thing:
 - `slipview.js` / `slipview.css`: a slip's row, its ticket, its legs and the other venues. `rows.css`: the row and the
   opened slip's buttons.
 - `fmt.js`: the small formatters and rules both pages used to copy (`pct`, `usd`, `ago`, `legKey`, `fairP`, `STALE_MS`,

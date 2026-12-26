@@ -40,7 +40,7 @@ jobs:
       CALIB_PG: postgres://postgres:check@localhost:5432/postgres
       DEPTH_PG: postgres://postgres:check@localhost:5432/postgres
       BOOK_PG: postgres://postgres:check@localhost:5432/postgres
-      PAPER_PG: postgres://postgres:check@localhost:5432/postgres
+      HIST_PG: postgres://postgres:check@localhost:5432/postgres
       SIDE_PG: postgres://postgres:check@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4

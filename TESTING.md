@@ -150,10 +150,10 @@ node scripts/nfl_compare_e2e.js
 # Expected final line: "ALL NFL SLATE CHECKS PASS"
 node scripts/nfl_slate_check.js
 
-# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
-# adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
-# Expected final line: "ALL PAPER CHECKS PASS"
-node scripts/paper_check.js
+# The bets and slips read back from the database, and who may (/api/bets/history, /api/slips/history, the read key).
+# HIST_PG=postgres://... adds the database part: it makes and drops a database of its own there.
+# Expected final line: "ALL HISTORY CHECKS PASS"
+node scripts/history_check.js
 
 # The model check (calibration.js, scanDb.calibRows, /api/calibration, public/calibration.html): our chances against
 # the box scores' results. CALIB_PG=postgres://... adds the query: it makes and drops a database of its own there.
@@ -193,7 +193,7 @@ node scripts/kalshi_tab_speed_check.js
 # Python stand-in, no network. About a minute and a half. Expected final line: "ALL SERVER SPEED CHECKS PASS"
 node scripts/server_speed_check.js
 
-# The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth, Paper bets): a team by its code,
+# The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.
 # Expected final line: "ALL NAME FILTER CHECKS PASS"
 node scripts/name_filter_check.js

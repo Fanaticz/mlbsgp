@@ -37,7 +37,7 @@ A name has several forms, and each reader turns one into another by itself.
 
 ## Stored records
 
-Bets (`sig`), slips (`sig`, `legs`), `depth_study`, `book_study`, `quotes`, the paper account and the kept boards have the old names in them. They are
+Bets (`sig`), slips (`sig`, `legs`), `depth_study`, `book_study`, `quotes` and the kept boards have the old names in them. They are
 rewritten once to the new ones, or two namings stay for good. Before that: a copy of the database, a dry run that counts what each row becomes, and
 no row left without a new name or two rows made one unless they were one bet. A slip's and a bet's id is rewritten with everything that points at it.
 

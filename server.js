@@ -1248,8 +1248,8 @@ function nvLegFresh(league, row, opt) {
   if (!sport || !row) return row;
   try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
-// A row just priced, at its legs' newest reads, for what is decided or written down once off it: the alerts, the paper
-// account, the database's reading, the fair value a bet is matched to. A pass reads its legs at its start and asks for
+// A row just priced, at its legs' newest reads, for what is decided or written down once off it: the alerts,
+// the database's reading, the fair value a bet is matched to. A pass reads its legs at its start and asks for
 // prices for minutes after, so the row as it came has the start's fair value: the page showed the new one within a
 // minute, the alert had gone out on the old (12-22; Max: "Fix"). The row itself where nothing newer is read. The price
 // is the one asked, and its time (at); the stored row is not changed.
@@ -1957,7 +1957,6 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
         ...(B.window && events.length ? { window: new Date(B.window).toISOString(), games: events.length } : {}),
         ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
     }
-    if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced
     if (onKalshi) nvKNext();
     setImmediate(nvResume);   // a pass Compare's Fetch stopped on this slot starts again
     // Auto-scan's next board at once (after the gap), not at the next 15-second tick.
@@ -2082,7 +2081,6 @@ function startKalshiGroup(name, wide, auto, who) {
     }
     if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); fsx.unlink(path.join(dir, `shard_${token}_slate.pkl`), () => {}); }
     nvSaveBoards();
-    if (okSome || stopped) for (const [l, B] of Bs) nvPaperPass(l, wide, B);   // the paper account's decision on each board's rows
     nvKNext();
     setImmediate(nvResume);
   };
@@ -3841,9 +3839,8 @@ app.post('/api/nba/scanner', (req, res) => {
   res.json(nvScannerState(acct));
 });
 
-// The Paper tab (public/paper.html): the paper account, its tickets, its last passes' decisions and its rules. Behind
-// both passcodes, as the Scanner tab. POST { on?, reset? }: only the owner (with a Kalshi group) switches or resets it.
-function nvPaperAuth(req, res) {
+// Both passcodes, as the Scanner tab: the caller's account, or false with the refusal sent.
+function nvBothAuth(req, res) {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) { res.status(503).json({ error: 'scanner off' }); return false; }
   const sc = nvCheck(req, 'scan');
@@ -3851,29 +3848,11 @@ function nvPaperAuth(req, res) {
   const kc = nvCheck(req, 'kalshi');
   return kc.ok ? kc.acct : nvDeny(res, kc);
 }
-// kept: where the account is saved, for the page: the database (DATABASE_URL), and whether its file is on a volume
-const nvPaperKept = () => ({ db: SCAN_DB.on, volume: NV_STATE_KEPT });
-app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP, kept: nvPaperKept() })); });
-// GET /api/paper.csv: every ticket of this run, one line each, to keep or look at elsewhere (the database has every run)
-app.get('/api/paper.csv', (req, res) => {
-  const a = nvPaperAuth(req, res);
-  if (!a) return;
-  const q = v => (v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
-  const iso = ms => (ms ? new Date(ms).toISOString() : '');
-  const head = ['taken', 'book', 'board', 'sport', 'game', 'starts', 'player', 'slip', 'stake', 'payout_x', 'fair_x', 'ev_taken', 'ev_floor', 'prices_after', 'ev_last', 'payout_last', 'clv', 'result', 'profit', 'settled'];
-  const lines = PAPER.all().map(k => { const pr = (k.marks || []).filter(m => m.x > 1);
-    return [iso(k.at), k.book, k.board, k.sport, k.gameName || k.game, iso(k.starts), k.player, k.label, k.stake, k.x, k.p > 0 ? +(1 / k.p).toFixed(4) : '', +k.ev.toFixed(4), +k.need.toFixed(4),
-      pr.length, k.last ? +k.last.ev.toFixed(4) : '', k.last ? k.last.x : '', k.last && k.last.x > 1 ? +(k.x / k.last.x - 1).toFixed(4) : '', k.res || 'open', k.res ? k.pnl : '', iso(k.settledAt)].map(q).join(','); });
-  res.set('Content-Type', 'text/csv; charset=utf-8');
-  res.set('Content-Disposition', `attachment; filename="paper_${new Date().toISOString().slice(0, 10)}.csv"`);
-  res.send([head.join(',')].concat(lines).join('\n') + '\n');
-});
-// GET /api/paper/history, /api/bets/history, /api/slips/history?days=: the database read back, to look at what was taken
-// and how it went (Max, 12-7: "Review paper trader and see why it's getting crushed"; "Can you get every trade? Not
-// just paper"). Reads only. Behind both passcodes, as the Paper tab, or PAPER_READ_KEY (16+ chars) in an x-paper-key
-// header: a key that reads these three and nothing else, for a look from outside the browser ("You may do it. Always.")
-// (12-17: it also reads /api/nba/live-fv, for the wide scan.)
-//   paper: every run (tickets with legs and box-score numbers, every later price, every decision) and the rules.
+// GET /api/bets/history, /api/slips/history?days=: the database read back, to look at what was taken and how it went
+// (Max, 12-7: "Can you get every trade?"). Reads only. Behind both passcodes, or PAPER_READ_KEY (16+ chars) in an
+// x-paper-key header: a key that reads these and nothing else, for a look from outside the browser ("You may do it.
+// Always.") (12-17: it also reads /api/nba/live-fv, for the wide scan.) The key and its header keep the name of the
+// paper account, taken out 12-26: it is set on Railway and in the sessions that read the app.
 //   bets: every real bet in the ledgers, every account's for the owner and the read key, a member's own for him
 //   ({ acct, name, ... }; name: the group's name for the account).
 //   slips: every slip the scans priced and the box scores settled in the last days (7; at most 60), each board's last
@@ -3883,14 +3862,13 @@ const nvHistory = read => async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const k = req.get('x-paper-key');
   const byKey = PAPER_READ_KEY.length >= 16 && k && nvSame(k, PAPER_READ_KEY);
-  const me = byKey ? null : nvPaperAuth(req, res);
+  const me = byKey ? null : nvBothAuth(req, res);
   if (!byKey && !me) return;
   if (!SCAN_DB.on) return res.status(503).json({ error: 'no database' });
   const h = await read(req, me);
   if (!h) return res.status(503).json({ error: 'the database did not answer' });
   res.json(Object.assign({ now: Date.now() }, h));
 };
-app.get('/api/paper/history', nvHistory(async () => { const h = await SCAN_DB.paperHistory(); return h && Object.assign({ rules: PAPER.RULES }, h); }));
 // bets: a group member is given his own account's alone. Every account's went to any member with both passcodes,
 // where every other ledger route is the caller's own or the owner's (found 12-9). The owner and the read key: all.
 app.get('/api/bets/history', nvHistory(async (req, me) => {
@@ -3944,27 +3922,6 @@ app.get('/api/side-study', nvHistory(async req => {
   NV_SIDES.set(k, { at: Date.now(), out });
   return out;
 }));
-// POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
-// polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
-app.post('/api/paper/reprice', async (req, res) => {
-  const a = nvPaperAuth(req, res);
-  if (!a) return;
-  const id = req.body && req.body.id ? String(req.body.id) : null;
-  if (NV_PAPER_RP) return res.status(429).json({ error: `A reprice is running (${NV_PAPER_RP.done} of ${NV_PAPER_RP.total}).` });
-  if (id && !PAPER.toReprice({ ids: [id] }).length) return res.status(409).json({ error: 'That ticket is settled or its game has started.' });
-  const run = nvPaperReprice(id ? { ids: [id] } : {});
-  if (id) await run;
-  res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP, kept: nvPaperKept() }));
-});
-app.post('/api/paper', (req, res) => {
-  const a = nvPaperAuth(req, res);
-  if (!a) return;
-  if (KA.count() && !a.owner) return res.status(403).json({ error: 'Only the owner switches or resets the paper account.' });
-  const b = req.body || {};
-  PAPER.set({ on: typeof b.on === 'boolean' ? b.on : undefined, reset: b.reset === true });
-  res.json(Object.assign(PAPER.view(), { owner: true, reprice: NV_PAPER_RP, kept: nvPaperKept() }));
-});
-
 // My bets on the scanner page are kept in each browser only (Max, 11-16:
 // other people look at the scanner too). They used to be saved here and
 // shown to every device with the passcode; that file is set aside at start.
@@ -3985,10 +3942,9 @@ function nvBetsAuth(req, res) {
 let NV_REQUOTE = false;
 // cb(error text or null, the new row, http status for the error)
 // acct: the caller (a Kalshi group): a Kalshi or Polymarket row is asked on their key.
-// rowIn: the row to price, where it is not the board's (a paper ticket's own copy of the row it was taken off).
 // opt: { reread } reads the legs again whatever the live refresh (nvPriceOnly; the Pikkit button).
-function nvRequote(league, wide, key, cb, acct, rowIn, opt) {
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = rowIn || nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
+function nvRequote(league, wide, key, cb, acct, opt) {
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
   if (!row) return cb('that slip is no longer on the board', null, 404);
   const onKalshi = nvKalshi(league), onPx = nvPx(league);   // ProphetX too since 12-3 (Max: "dont treat any board different than the other")
   if (NV_OWN_SCRIPT[league] && !onKalshi && !onPx) return cb('one slip can\'t be re-priced on this board: press Fetch', null, 400);
@@ -6736,59 +6692,6 @@ function nvPolySync(full) {
 const BOX = require('./boxScores');
 const nvEtDay = BOX.etDay;
 
-// The paper account (paperTrade.js; Max, 12-4: "add a paper trading account to see if you auto bet poly and Kalshi ...
-// every new scan, it'll make a decision"). After every Kalshi or Polymarket pass (Fetch, Auto-scan, Compare; a pass
-// stopped part-way too), the rows it priced are put to the account's rules; what clears them is a paper ticket at
-// the quoted price. Nothing is bought. Graded off the box scores every ten minutes. Kept beside the boards.
-const PAPER = require('./paperTrade').create({ file: NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'paper.json') : null, write: nvWriteWhole,
-  box: BOX, stats: NV_STAT1, log: m => console.log(m), db: SCAN_DB });
-// Saved (Max, 12-4: "save this data so we can track it"): every ticket, price and decision goes to the database too
-// (scanDb.js paper_*). Where the file is gone (a redeploy with no volume), the latest run is read back from it.
-if (SCAN_DB.on && !PAPER.hadFile()) SCAN_DB.loadPaper().then(d => { if (d && PAPER.restore(d)) console.log(`[paper] read back from the database: ${d.tickets.length} tickets`); });
-function nvPaperPass(league, wide, B) {
-  if (!nvKalshi(league) || !B || !B.seen || !B.seen.size) return;
-  try {
-    const rows = [...B.rows.values()].filter(r => B.seen.has(r.key)).map(r => ({ row: r, hidden: !!(nvLong(league, r) || nvOut(league, r)),
-      gtd: nvFlag(league, r).gtd || null, game: nvGameName(league, r) || null, sigs: nvSigs(league, r), others: nvBooksOf(league, r, true) }));
-    // Decided at the legs' newest reads (nvFreshRow). The rows are taken now (the next pass may empty the board), the
-    // decision once the three-leg joints they need are worked out off this thread (nvTriWarm), so a big pass's end
-    // does not hold the server.
-    const said = e => console.log('[paper] pass not decided: ' + e.message);
-    nvTriWarm().then(() => {
-      for (const c of rows) c.row = nvFreshRow(league, c.row);
-      PAPER.onPass({ board: league, book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide: !!wide, rows });
-    }).catch(said);
-  } catch (e) { console.log('[paper] pass not decided: ' + e.message); }
-}
-setTimeout(() => PAPER.grade().catch(() => {}), 60000).unref();
-// Reprice (Max, 12-4: "add reprice so I can see if EV is moving with you"): the open tickets' slips asked again, one at a
-// time, as a board row's ↻ (nvRequote, on the pooled keys; a combo already made costs nothing of the week's allowance).
-// Each answer goes on the ticket's EV trail. From the page (one ticket, or all), and by itself every 30 minutes for the
-// tickets no pass or reprice has priced in the last 20. At most 25 tickets a round.
-let NV_PAPER_RP = null;   // the round running: { started, total, done }
-const nvPaperOne = t => new Promise(done => {
-  const row = t.row || nvRowOf(t.board, false, t.key);
-  if (!row) return done({ why: 'the slip is no longer on the board, and the ticket kept no copy of it' });
-  nvRequote(t.board, false, t.key, (why, r, code) => done({ why, r, code }), null, row);
-});
-async function nvPaperReprice(o) {
-  if (NV_PAPER_RP) return false;
-  const list = PAPER.toReprice(o).slice(0, 25);
-  if (!list.length) return true;
-  NV_PAPER_RP = { started: Date.now(), total: list.length, done: 0 };
-  try {
-    for (const t of list) {
-      let a = null;
-      for (let i = 0; i < 30; i++) { a = await nvPaperOne(t); if (a.code !== 429) break; await new Promise(r => setTimeout(r, 2000)); }   // a board's ↻ is running: wait for it
-      PAPER.mark(t.id, a.r, a.why);
-      NV_PAPER_RP.done++;
-    }
-  } catch (e) { console.log('[paper] reprice stopped: ' + e.message); }
-  NV_PAPER_RP = null;
-  return true;
-}
-setInterval(() => { if (!NV_PAPER_RP) nvPaperReprice({ fresh: 20 }); }, 30 * 60000).unref();
-setInterval(() => PAPER.grade().catch(e => console.log('[paper] grading stopped: ' + e.message)), 10 * 60000).unref();
 async function nvLedgerGrade() {
   if (nvLb().grading) return;
   const now = Date.now();
@@ -8589,7 +8492,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);
   const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
-    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), kc.acct || KA.owner, null, { reread: true }));
+    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), kc.acct || KA.owner, { reread: true }));
   let r, legsWhy;
   try { [r, legsWhy] = await Promise.all([nvPkPrice(league, row).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })), legs]); }
   finally { NV_PK_BUSY = false; }

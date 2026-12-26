@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-26 session (Paper bets taken out)
+
+Max, 12-26: "Delete out paper bets thing. Not using".
+
+- Gone: `paperTrade.js`, `public/paper.html`, its link on My bets, `/api/paper`, `/api/paper.csv`, `/api/paper/history`, `/api/paper/reprice`, and in
+  `server.js` the decision after each Kalshi and Polymarket pass, the grading every 10 minutes and the reprice every 30 (up to 25 slips asked
+  again on the pooled keys, which the scans now have to themselves). `nvRequote` lost `rowIn`, which only the reprice used.
+- `scanDb.js`: nothing makes, reads or writes `paper_tickets`, `paper_marks`, `paper_passes` or `paper_ev`. The tables and what they hold are still
+  in the database, and `paper.json` is still beside the boards: neither is deleted here.
+- Kept: `PAPER_READ_KEY` and its `x-paper-key` header, by that name. The wide scan, the promo finder, `replay.py` and `verify` read the app with it.
+  `nvPaperAuth`, the two-passcode test the history routes share, is now `nvBothAuth`.
+- Real bets, Bet history, the box scores, alerts and every price are as they were.
+- `scripts/paper_check.js` went with it. Its part on `/api/bets/history`, `/api/slips/history` and the read key is `scripts/history_check.js` (`HIST_PG`,
+  in `checks.yml` where `PAPER_PG` was). `alert_fresh_check.js` no longer looks at the paper account.
+
+**Checked.** `scripts/checks.py`: the 90 for these files pass, with the database parts on a Postgres of their own (`history_check.js` there too: no
+paper table is made in a new database).
+
+**Not checked.** The live database's old tables were not looked at.
+
 ## 2026-12-25 session (a combined Pikkit bet is found at the second sync however many came after)
 
 (After the 12-24 entry "Pikkit has several bets on one slip as one"; Max's 12-24 ask.)

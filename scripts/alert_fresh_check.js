@@ -1,13 +1,13 @@
 // What goes out off a pass's row is its fair value now, not the pass's start (12-22; Max: "Fix and then do study").
 // A Kalshi, Polymarket or ProphetX pass reads its legs at its start and asks for prices for many minutes after. Each
 // row was stamped with the time of its quote alone, so its legs looked as new as the quote: the minute refresh's newer
-// read of a leg was passed over, and a phone alert, a Discord alert, the paper account and the database's reading all
+// read of a leg was passed over, and a phone alert, a Discord alert and the database's reading all
 // used the old fair value (one row said +3.4% where the page said -5.6% a minute later).
 //   1. The scanners' real main() (scanner_main_check.py's stand-ins, a made-up clock): every leg of a Kalshi,
 //      Polymarket and ProphetX pass carries read_at, from the pass's start, while the rows' "at" run on.
 //   2. A real server.js, a phone with alerts on (PUSH_DRY_RUN), a stand-in pass on each of the four books: a slip above
-//      fair at the pass's legs and under it at the refresh's is not pushed, not taken by the paper account and kept in
-//      the database at the refresh's fair value; one the other way round is pushed and taken. The board's stored row is
+//      fair at the pass's legs and under it at the refresh's is not pushed, and is kept in
+//      the database at the refresh's fair value; one the other way round is pushed. The board's stored row is
 //      not changed, and its "at" stays the quote's.
 // No network, no real key. Expected final line: "ALL ALERT FRESH CHECKS PASS". About half a minute.
 'use strict';
@@ -81,13 +81,12 @@ else:
     os.execv(sys.executable, [sys.executable, ${JSON.stringify(STUB)}] + sys.argv[1:])
 `);
   fs.chmodSync(path.join(dir, 'py.py'), 0o755);
-  // what the database and the paper account are handed, noted (the real modules otherwise)
+  // what the database is handed, noted (the real module otherwise)
   fs.writeFileSync(path.join(dir, 'spy.js'), `'use strict';
 const M = require('module'), fs = require('fs'), load = M._load, put = (k, o) => fs.appendFileSync(${JSON.stringify(path.join(dir, 'spy.log'))}, JSON.stringify(Object.assign({ k }, o)) + '\\n');
 M._load = function (id) {
   const m = load.apply(this, arguments);
   if (/^\\.\\/scanDb(\\.js)?$/.test(id)) return Object.assign({}, m, { on: true, scan: n => put('db', { board: n.board, player: n.player, p: n.p, legs_p: n.legs_p, at: n.at, x: n.x }) });
-  if (/^\\.\\/paperTrade(\\.js)?$/.test(id)) return Object.assign({}, m, { create: o => { const P = m.create(o), on = P.onPass; P.onPass = (p, t) => { const rec = on.call(P, p, t); put('paper', { board: p.board, evs: p.rows.map(c => [c.row.player, c.row.ev]), took: rec && rec.took.map(k => k.player) }); return rec; }; return P; } });
   return m;
 };`);
   const env = Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: path.join(dir, 'py.py'), STUB_LOG: path.join(dir, 'stub.log'), STUB_LEGFV: path.join(dir, 'moves.json'),
@@ -124,16 +123,11 @@ M._load = function (id) {
       const a = db(SAM), b = db(ROB);
       ok(a && b && near(a.p, F.joint(R, LO, 0.5)) && near(b.p, F.joint(R, HI, 0.5)) && a.legs_p[0] === LO && a.legs_p[1] === 0.5 && a.x === X && Math.abs(a.at - Date.now()) < 30000,
         `${book}: the database's reading is the fair now, its legs in the slip's order, at the quote's time (${a && a.p}, ${a && a.legs_p})`);
-      if (book === 'kalshi' || book === 'polymarket') {
-        const t = notes.filter(n => n.k === 'paper' && n.board === bd).pop(), ev = who => t && (t.evs.find(e => e[0] === who) || [])[1];
-        ok(t && near(ev(SAM), evOf(LO)) && near(ev(ROB), evOf(HI)) && !t.took.includes(SAM), `${book}: the paper account decides on the EV now and does not take Sam's (took ${t && t.took.join(', ')})`);
-        if (book === 'kalshi') ok(t && t.took.includes(ROB), 'kalshi: it takes Rob\'s');
-      }
     }
     await sleep(6500);   // the boards' save
     const disk = JSON.parse(fs.readFileSync(path.join(dir, 'novig_scan_boards.json'), 'utf8'))['kalshinbaall:0'], d = disk && (disk.rows || []).find(x => x.key === 'sam');
     ok(d && d.legs[0].p === HI && !d.legfair && d.at - d.legs[0].read_at > 599, 'the stored row is the pass\'s own: its legs as read, "at" the quote\'s');
-    ok(!/pass not decided|a reading not kept|\[legfair\]/.test(p.out), 'nothing failed on the way');
+    ok(!/a reading not kept|\[legfair\]/.test(p.out), 'nothing failed on the way');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-2500)); }
   finally { p.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
 }

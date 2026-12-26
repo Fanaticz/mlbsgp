@@ -170,7 +170,7 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 
 ## Server, database and connections
 
-- `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history`,
+- `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/bets/history`,
   `/api/slips/history`, `/api/builds/stats`, `/api/calibration`, `/api/book-study`, `/api/depth-study`, `/api/side-study`, `/api/nba/live-fv` (12-17, for the wide scan) and `/api/nba/novig-slips` (12-17, for the promo finder) with no passcode, and nothing else.
 - `TRI_WORKERS` (2; 1 to 4): the worker threads that work out the three-leg slips' joints before a board is read
   (`legFairWorker.js`). 0: none, a read works them out itself (the numbers are the same, the server waits on them).

@@ -330,7 +330,7 @@ const amx = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
 const ax = x => { x = Number(x); return x > 1 ? amx(x) + " · " + x.toFixed(2) + "x" : (x || 0).toFixed(2) + "x"; };
 const axc = x => { x = Number(x); return x > 1 ? `${amx(x)}<small class="axx"><span class="pp"> (</span>${x.toFixed(2)}x<span class="pp">)</span></small>` : (x || 0).toFixed(2) + "x"; };
 
-// The ledgers' numbers (My bets, Bet history, Paper bets: they were each page's own copies, 12-8). A fair chance as
+// The ledgers' numbers (My bets, Bet history: they were each page's own copies, 12-8). A fair chance as
 // American odds ("—" outside 0 to 1); a percent or "—" where there is none; dollars to the cent with a minus sign
 // ("−$1,234.56") and the same with its sign ("+$12.00"); dollars as the eye reads them, whole from $100 up, cents
 // under ("$1,283", "$62.50"), and the same with its sign.

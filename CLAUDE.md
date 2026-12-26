@@ -35,7 +35,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 | … `novig_live.py`, `kalshi_live.py`, `poly_live.py`, `px_live.py`, `px_list.py` | The live feeds; ProphetX's lists (its feed runs inside them). |
 | `legFair.js` | A slip priced at its legs' newest reads (the JS side of `scan.refair`). |
 | `scanDb.js`, `betExport.js`, `betFile.js`, `boxScores.js` | Postgres; bet export; telling two bets are the same one; grading. |
-| `calibration.js`, `paperTrade.js`, `scripts/replay.py` | The model check; the paper account; a pricing idea tried on settled slips. |
+| `calibration.js`, `scripts/replay.py` | The model check; a pricing idea tried on settled slips. |
 | `public/nba_scan.html`, `best.html`, `open_bets.html`, `index.html` | Every scan board; Compare; My bets; the tab bar. |
 | `public/utils/` | Shared browser JS and CSS (`fmt.js`, `slipview.js`, `grade.js`). |
 | `public/data/*.json` | Generated, rewritten daily by `.github/workflows/refresh-data.yml`. Don't hand-edit. |
