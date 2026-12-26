@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-26 session (My bets redrawn: short rows under each game)
+
+(Max, 12-26, a screenshot of My bets: "Let's redesign this". Of three drawings he picked "Short rows under each game", then: "Show fair when bet with
+arrow to fair now. Show ev% when bet with arrow to ev% now", and "Expected profit is blah. Never really look at it or think that way".)
+
+- `public/open_bets.html byGame`: Upcoming and Live list the bets by game, soonest first: the game with its logos, start, how many bets, and their EV%
+  when bet → now by the dollars in (`evMove`). Two books' codes for one team, and a bet that comes with his team alone, go under the one game.
+- `card`: a row has the stake and price, the legs, "Fair +425 → +486" and "EV +12.4% → +0.7%". The arrow is green where it moved his way, red where
+  it moved against him; it takes the place of the ▲▼ chip. No fair kept when bet: now alone, no arrow. A game's own bet is titled by its legs.
+- `more` (opened): legs, payout, the book's price now with CLV, the notes. EV was on an opened card three times.
+- No expected profit in dollars on the page: the top is the EV% when bet → now, with the dollars at risk and the payout under it.
+- Sorted by EV moves the bets are one list, each row saying its game. Can't price and Finished are lists too.
+- `server.js nvOpenBets`: each bet says its game (`nvGameName`). The fair values and the EV are worked out as before.
+
+**Checked.** The new `node scripts/open_bets_rows_check.js` (made-up bets at phone sizes, 320 to 393 px, looked at by eye) and the 40 checks `scripts/checks.py` picks.
+**Not checked.** Max's own bets on the live page, and on an iPhone.
+
 ## 2026-12-26 session (a board stuck too high on the phone)
 
 (Max, 12-26, three iPhone screenshots of the Kalshi tab: "Weird glitch": a white block between the last card and the tabs,

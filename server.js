@@ -5149,6 +5149,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
     const bw = it.file ? BET_WORDS.betWords({ player: it.player, row: it.row, legs: it.legsPk, game: it.game }) : null;
     if (bw && !row) bw.label.split(' · ').forEach((t, i, all) => { if (all.length === legs.length) legs[i].text = t; });
     const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: (bw && bw.title) || it.player, team: it.team, label: bw ? bw.label : it.label, title: it.title || '',
+      game: (it.row && nvGameName(it.board, it.row)) || it.game || undefined,   // the game it is on, "DEN @ LAC": My bets lists the bets by game
       starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, guess: it.guess, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why1 ? why1 + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : dmWhy || why1, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       // A game that is over, its legs' numbers read off the box score while the book has not settled the bet yet
