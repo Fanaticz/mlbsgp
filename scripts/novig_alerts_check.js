@@ -250,6 +250,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(G({ event: '26DEC14PITJAC', team: 'JAX' }), 'PIT @ JAX');   // the data's JAX is Kalshi's JAC
   assert.strictEqual(G({ event: '26DEC14PITJAC', team: 'PIT' }), 'PIT @ JAX');
   assert.strictEqual(G({ event: '26DEC14WASDAL', team: 'WSH' }), 'WSH @ DAL');
+  for (const [ev, tm, g] of [['NOPBKN', 'NO', 'NOP @ BKN'], ['NOPBKN', 'BKN', 'NOP @ BKN'], ['GSWLAL', 'GS', 'GSW @ LAL'], ['LALGSW', 'GS', 'LAL @ GSW'], ['SASDAL', 'SA', 'SAS @ DAL'], ['NYKSAS', 'NY', 'NYK @ SAS'],
+    ['JACNO', 'JAX', 'JAX @ NO'], ['LACKC', 'LAC', 'LAC @ KC'], ['NJOTT', 'NJ', 'NJ @ OTT'], ['MIADUKE', 'MIA', 'MIA @ DUKE'], ['DUKEUNC', 'DUKE', 'DUKE @ UNC']])   // a code short of Kalshi's (Max, 12-26: "NO @ PBKN")
+    assert.strictEqual(G({ event: '26DEC26' + ev, team: tm }), g);
   assert.strictEqual(G({ event: '26DEC02INDATL', team: '' }), 'IND @ ATL');      // no team on the row: six letters are 3 and 3
   assert.strictEqual(G({ event: '26DEC02CALUTAH', team: 'CBB' }), '');           // a college code can't be cut without a team
   assert.strictEqual(G({ event: '26DEC02CALUTAH', team: 'CBB', player: 'CAL @ UTAH' }), 'CAL @ UTAH');   // a slip on a game's lines: its "player" is the game

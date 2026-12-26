@@ -320,8 +320,9 @@ function sheetClose() {
   SHEET.k = null; SHEET.redraw();
 }
 function sheetDraw(html, wire) {
-  const el = sheetEl();
+  const el = sheetEl(), moved = !!html === el.hidden;   // opening or closing now
   document.documentElement.classList.toggle("sheeton", !!html);
+  if (moved && window.scrollSync) setTimeout(window.scrollSync, 0);   // the pop-up is put by the page's own scroll place (scrollsync.js)
   if (!html) { el.hidden = true; if (SHEET.html) { el.innerHTML = ""; SHEET.html = ""; } return; }
   el.hidden = false;
   // a stake being typed, or a press on its way: drawn again once it is left

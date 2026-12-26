@@ -306,6 +306,8 @@ const slipLegs = (row, board) => slipPairs(row, board).map(([n, t]) => (n ? `**$
 // '' when none of them reads: the message then has the team, as before.
 const isGame = s => / v | @ /.test(String(s || ''));
 const KALSHI_CODE = { JAX: 'JAC', WSH: 'WAS' };   // the data's NFL code -> Kalshi's (scan_kalshi.NFL_TEAM, turned round)
+const TEAM_CODES = Object.fromEntries(Object.entries(require('./public/utils/teamnames.js')).map(([lg, t]) =>   // lg -> { a code: its team }
+  [lg, Object.fromEntries(Object.entries(t).flatMap(([codes, name]) => codes.split(' ').map(c => [c, name])))]));
 function gameName(row, games) {
   row = row || {};
   if (isGame(row.game)) return String(row.game).trim();
@@ -317,10 +319,23 @@ function gameName(row, games) {
   const k = /^\d{2}[A-Z]{3}\d{2}([A-Z0-9&]{4,})$/.exec(ev);
   if (k) {
     const tail = k[1], other = c => (c === 'JAC' ? 'JAX' : c);
+    // the rest a team of his league, else a cut that makes both halves one: "NO" off the front of NOPBKN left "NO @ PBKN",
+    // no Nets logo (Max, 12-26; "GS", "NY" and "SA" the same: the data's code is short of Kalshi's). A college's stays as cut.
+    const his = Object.values(TEAM_CODES).filter(T => T[team]);
+    let rough = '';
     for (const code of [team, KALSHI_CODE[team]].filter(Boolean)) {
-      if (tail.length > code.length && tail.startsWith(code)) return `${team} @ ${other(tail.slice(code.length))}`;
-      if (tail.length > code.length && tail.endsWith(code)) return `${other(tail.slice(0, -code.length))} @ ${team}`;
+      if (tail.length <= code.length) continue;
+      for (const [on, rest, name] of [[tail.startsWith(code), tail.slice(code.length), r => `${team} @ ${r}`], [tail.endsWith(code), tail.slice(0, -code.length), r => `${r} @ ${team}`]]) {
+        if (!on) continue;
+        if (!his.length || his.some(T => T[rest])) return name(other(rest));
+        rough = rough || name(other(rest));
+      }
     }
+    for (const T of his) for (let i = 2; i <= tail.length - 2; i++) {
+      const a = tail.slice(0, i), h = tail.slice(i);
+      if (T[a] && T[h] && T[a] !== T[h] && (T[team] === T[a] || T[team] === T[h])) return `${other(a)} @ ${other(h)}`;
+    }
+    if (rough) return rough;
     if (tail.length === 6) return `${tail.slice(0, 3)} @ ${tail.slice(3)}`;
   }
   const p = /^[a-z0-9]+-([a-z0-9]+)-([a-z0-9]+)-\d{4}-\d{2}-\d{2}$/.exec(ev);

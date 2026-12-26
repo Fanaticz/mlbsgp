@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-26 session (a board stuck too high on the phone)
+
+(Max, 12-26, three iPhone screenshots of the Kalshi tab: "Weird glitch": a white block between the last card and the tabs,
+then an opened slip standing too high, its top and ✕ off the screen, the list showing under it. Four minutes later, on the
+Novig tab: "Can't scroll", five folded cards held too high with the toolbar cut off.)
+
+Measured off the screenshots, one cause: the page in the tab's frame got shorter while its foot was on the screen, and the
+iPhone went on showing it at the old scroll place. On the Kalshi tab everything sat 115px too high, the height of the one
+slip row opened in that list; on the Novig tab 131px, on a page that fits the screen, which no swipe can move back. A
+slip's pop-up is placed by the page's own scroll place, so it was off by the same.
+
+- `public/utils/scrollsync.js`, new, in every tab's page: when the page gets shorter while at its end, it moves one px and
+  back, which makes the iPhone take the page's own place. Also when a box is left (the keyboard going), when a slip opens
+  or closes (`utils/slipview.js sheetDraw`), when the app comes back to the front, and after a swipe on a page with nothing
+  to scroll. Not while a finger is down or a box is typed in. Phones only.
+- `novigAlerts.js gameName`: Michael Porter Jr.'s card said "NO @ PBKN" with no Nets logo: "NO" (the data's code) cut off the
+  front of Kalshi's NOPBKN. Where the rest is no team of his league, the cut that makes two teams is used: "NOP @ BKN". The
+  Warriors, Knicks and Spurs away had the same.
+
+**Checked.** The new `node scripts/scroll_sync_check.js` (Chromium at iPhone 13 size, the Kalshi tab and Compare: the move is
+made when it should be and ends where it began), `novig_alerts_check.js` with the new team cuts, and the checks
+`scripts/checks.py` picks for the files.
+**Not checked.** On an iPhone. Chromium doesn't have the glitch, so that the move cures it is the expected effect, not seen.
+Why the iPhone keeps the old place is not known, and the 12-26 change to the Bets doesn't touch the scrolling.
+
 ## 2026-12-26 session (old Pikkit bets only not read are not taken for gone)
 
 (Found in the log of Max's 12-26 1:22 AM sync, on the 12-24 change below, "Pikkit has several bets on one slip as one".)

@@ -277,6 +277,7 @@ node scripts/search_below_check.js   # ALL SEARCH BELOW CHECKS PASS
 node scripts/game_card_check.js      # ALL GAME CARD CHECKS PASS
 node scripts/card_head_ev_check.js   # ALL CARD HEAD EV CHECKS PASS
 node scripts/page_top_check.js
+node scripts/scroll_sync_check.js        # ALL SCROLL SYNC CHECKS PASS
 node scripts/leg_fit_check.js       # ALL LEG FIT CHECKS PASS (a leg's words whole on a phone row)
 node scripts/frame_blank_check.js   # ALL FRAME BLANK CHECKS PASS
 node scripts/app_fresh_check.js     # ALL APP FRESH CHECKS PASS (the tab bar page no-store and stamped; an old copy loaded again)
