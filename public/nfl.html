@@ -1079,6 +1079,31 @@ function blendBox() {
   });
 }
 
+// A back's catches with his TD go by his role, as on the boards (scan.back_td_r; Max, 12-27): the share of his targets
+// and carries that are targets, this season's here (the boards read today's lines). No file: the position's average stays.
+async function backRoles() {
+  let rows;
+  try { rows = (await (await fetch("./data/nfl_stack_correlations.json")).json()).own_role || []; } catch (e) { return; }
+  for (const p of DATA.players) {
+    if (p.group !== "RB") continue;
+    const now = (p.by_season || {})[BOX_SEASON], v = now && now.games >= 3 ? now : p;
+    if (!(v.tgt_mean + v.car_mean > 0)) continue;
+    const share = v.tgt_mean / (v.tgt_mean + v.car_mean);
+    for (const key of ["rec_td", "yds_td"]) {
+      const s = p[key]?.shrunk, R = rows.filter(b => b.stat === key.slice(0, 3)).sort((a, b) => a.min - b.min);
+      if (!s || !R.length) continue;
+      const pts = R.map((b, i) => [b.max !== null ? (b.min + b.max) / 2 : b.min + (i ? (b.min - R[i - 1].min) / 2 : 0), b.r]);
+      let r = share <= pts[0][0] ? pts[0][1] : pts[pts.length - 1][1];
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        if (share > x0 && share <= x1) r = y0 + (y1 - y0) * (share - x0) / (x1 - x0);
+      }
+      s.r += r - s.prior;
+      s.prior = r;
+    }
+  }
+}
+
 async function init() {
   try {
     const r = await fetch("./data/nfl_correlations.json");
@@ -1094,6 +1119,7 @@ async function init() {
   SW = DATA.weighting?.per_game_season_weights || {};
   BLEND = DATA.seasons || [];
   BOX_SEASON = BLEND[BLEND.length - 1];  // current season
+  await backRoles();
   blendBox();
 
   document.getElementById("meta").textContent = `Box stats: ${BOX_SEASON} season`;

@@ -167,6 +167,13 @@ VERSUS = (("ptd", "att"), ("pyds", "att"))
 OWN_TD = (("rec", "WR", "tgt", 3.0), ("yds", "WR", "tgt", 3.0), ("rec", "TE", "tgt", 3.0), ("yds", "TE", "tgt", 3.0),
           ("rec", "RB", "tgt", 3.0), ("yds", "RB", "tgt", 3.0),
           ("ryds", "RB", "car", 8.0), ("rry", "RB", "car", 8.0), ("car", "RB", "car", 8.0), ("ryds", "QB", None, 0.0))
+# A back's catches with his own TD, by role (Max, 12-27, on Sean Tucker's 10+ receiving yards + TD: "FV looks to low").
+# OWN_TD's one r is off backs with 3+ targets a game; one who runs and is seldom thrown to scores on the ground, and his
+# catches say little about it. What decides it is the share of his targets and carries that are targets: how many he
+# gets of both adds little at one share. Backs of ROLE_MIN = (targets, targets + carries) a game or more.
+OWN_ROLE = ("rec", "yds")
+ROLE_EDGES = (0.0, 0.15, 0.25)
+ROLE_MIN = (0.7, 6.0)
 LINES = ("over", "cover", "tt", "win", "h1over", "h1cover", "h1win")
 BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands of the closing spread
 # Lines whose r depends on whether his team is the underdog: one more fit per
@@ -252,7 +259,7 @@ def ols(xs: list[float], ys: list[float]) -> tuple[float, float]:
     return my - b * mx, b
 
 
-def load(seasons: list[int], cache: str | None):
+def load(seasons: list[int], cache: str | None, first_halves: bool = True):
     """(team-games, lines): team-games[(game_id, team)] = that team's players,
     each {id, name, pos, season, stats...}; lines[(game_id, team)] = how the
     game landed against the closing numbers, from that team's side."""
@@ -274,7 +281,7 @@ def load(seasons: list[int], cache: str | None):
         if int(g["season"]) in seasons:
             games.append((g, sp, tl))
     # First halves, cut at stand-ins for the closing first-half lines.
-    half = halves(seasons, cache)
+    half = halves(seasons, cache) if first_halves else {}
     have = [(g, sp, tl, half[g["espn"]]) for g, sp, tl in games if g.get("espn") in half]
     if len(have) >= 500:
         t0, t1 = ols([tl for _, _, tl, _ in have], [h + a for _, _, _, (h, a) in have])
@@ -594,6 +601,20 @@ def own_td(ps: dict, vol: dict) -> list[dict]:
     return out
 
 
+def own_role(ps: dict, vol: dict) -> list[dict]:
+    """A back's receptions and receiving yards with his own anytime TD, by his targets' share of his targets + carries
+    (`by` "share"), one row a bucket of ROLE_EDGES: scan.nfl_r reads it at today's share."""
+    out = []
+    for stat in OWN_ROLE:
+        rows = []
+        for key, games in ps.items():
+            tgt, both = vol[key]["tgt"], vol[key]["tgt"] + vol[key]["car"]
+            if games[0]["p"]["pos"] == "RB" and len(games) >= MIN_GROUP and tgt >= ROLE_MIN[0] and both >= ROLE_MIN[1]:
+                rows.append((tgt / both, [(g["p"][stat], g["p"]["td"]) for g in games]))
+        out += [{"stat": stat, "with": "td", "pos": "RB", "by": "share", **b} for b in buckets(rows, ROLE_EDGES, stat, "td")]
+    return out
+
+
 def line_pairs(lines: dict) -> list[dict]:
     """Two game lines of one game, for the promo finder (.claude/skills/novig-promo/promo.py; Max, 12-17, on slips of
     SF -10.5 with Over 50.5 and SF's moneyline with Over 50.5: "i was just giving you an example of plays"): a team's
@@ -636,18 +657,27 @@ def main() -> None:
     ap.add_argument("--seasons", type=int, nargs="+", default=None, help="default: the last 10, through this one")
     ap.add_argument("--out", default=os.path.join("public", "data", "nfl_stack_correlations.json"))
     ap.add_argument("--cache", default=None, help="directory to keep the nflverse downloads in")
+    ap.add_argument("--role-only", action="store_true", help="fit own_role alone and put it in the file there is (no ESPN halftime scores)")
     args = ap.parse_args()
     today = dt.date.today()
     cur = today.year if today.month >= 9 else today.year - 1
     seasons = sorted(args.seasons or range(cur - 9, cur + 1))
     print(f"Loading nflverse weekly stats {seasons[0]}-{seasons[-1]} ...", file=sys.stderr)
-    teams, lines = load(seasons, args.cache)
+    teams, lines = load(seasons, args.cache, not args.role_only)
     if len(teams) < 500:
         sys.exit("Too few games from nflverse; refusing to overwrite the data file.")
-    if not HALF and os.path.exists(args.out) and json.load(open(args.out, encoding="utf-8")).get("halves"):
+    if not args.role_only and not HALF and os.path.exists(args.out) and json.load(open(args.out, encoding="utf-8")).get("halves"):
         sys.exit("No halftime scores from ESPN; refusing to drop the first-half lines from the data file.")
     ps = groups_of(teams, lines)
     vol = {k: {v: sum(g["p"][v] for g in rows) / len(rows) for v in EDGES} for k, rows in ps.items()}
+    role = own_role(ps, vol)
+    if args.role_only:
+        payload = json.load(open(args.out, encoding="utf-8"))
+        payload["own_role"] = role
+        write_json(args.out, payload, separators=(",", ":"))
+        for b in role:
+            print(b)
+        return
 
     stack = []
     for sx, sy, positions, by in STACKS:
@@ -743,6 +773,7 @@ def main() -> None:
         "game": game,
         "versus": versus,
         "own": own_td(ps, vol),
+        "own_role": role,
         "line_pairs": line_pairs(lines),
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -764,7 +795,7 @@ def main() -> None:
     for b in versus:
         show(b, f"{b['qb']}{'@%g' % b['at'] if 'at' in b else ''}·other QB {b['opp']}")
     print("A player's prop with his own TD (nfl_fetch_correlations.py's averages)")
-    for b in payload["own"]:
+    for b in payload["own"] + role:
         show(b, f"{b['stat']}·td {b['pos']}" + (f" {rng(b)} {b['by']}/g" if b["by"] else ""))
     print("Prop with a game line")
     for b in game:

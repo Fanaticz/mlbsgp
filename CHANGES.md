@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-27 session (NFL: a back's catches with his TD go by his role)
+
+(Max, 12-27, on Sean Tucker 10+ rec yards + 1+ TD, fair +336 with DraftKings at +360: "FV looks to low". Told the r was off pass-catching
+backs: "Can we update the app to adjust for that?")
+
+- **What was wrong.** Every back's receiving yards + TD had r 0.26, fitted on backs with 3+ targets a game. Tucker has 3 targets all season and runs
+  the ball; for a back like that the games say about 0.14. His slip showed +14% and was about +6%.
+- `scripts/nfl_stack_correlations.py own_role`: the r of a back's receptions and of his receiving yards with his own TD, by the share of his targets
+  and carries that are targets (under 15%, 15 to 25%, over). Written to the data file as `own_role`; `--role-only` fits these alone.
+- `scan.py nfl_r`, `back_td_r`: every book reads it, two legs and three. The share is today's: carries as before (`with_carries`), targets off his
+  receptions line, else his receiving-yards line (`targets_today`), else this season's. Novig's own pairs now read today's lines too.
+- What he sees: a runner's receptions or receiving yards + TD falls under the r 0.25 a pair is asked at, so most such pairs leave the
+  boards. A pass-catching back's yards + TD goes up to about 0.30.
+- `public/nfl.html backRoles`: the correlation tab shows the same r's, at this season's share.
+
+**Checked.** `nfl_td_r_check.py` (new part 6), and all 186 checks (`scripts/checks.py`). The correlation tab opened in Chromium: four backs' r's as the boards'. The fits' own check at upper-third lines: within 0.008 on all six.
+**Not checked.** The live boards. Whether the new r's beat the old on settled slips. The own_role rows were fitted alone from here (ESPN is not reachable);
+the daily job writes the whole file.
+
 ## 2026-12-26 session (My bets redrawn: short rows under each game)
 
 (Max, 12-26, a screenshot of My bets: "Let's redesign this". Of three drawings he picked "Short rows under each game", then: "Show fair when bet with

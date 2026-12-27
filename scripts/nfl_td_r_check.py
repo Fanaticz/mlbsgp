@@ -132,4 +132,39 @@ for line in ("tt", "over"):
     one, two = (scan.role_r(T["game"], None, a, line=line, stat="ptd", pos="QB", side=None) for a in (0.5, 1.5))
     at = {e["at"]: e["r"] for e in T["game"] if (e["line"], e["stat"], e["side"]) == (line, "ptd", None)}
     ok(one == at.get(0.5) and two == at.get(1.5) and one != two, f"the data's r with {line}: 1+ {one}, 2+ {two}")
+
+print("6. a back's catches with his own TD go by his role today (12-27)")
+rows = T.get("own_role") or []
+ok({(b["stat"], b["min"]) for b in rows} == {(s, e) for s in S.OWN_ROLE for e in S.ROLE_EDGES} and all(b["games"] >= S.MIN_GAMES for b in rows),
+   f"the file has a fit for each stat and share: {len(rows)}")
+
+
+def back(tgt, car, r=0.26, group="RB", **more):
+    pair = {"shrunk": {"r": r, "prior": 0.257, "w": 0.01}}
+    return dict({"group": group, "tgt_mean": tgt, "car_mean": car, "rec_td": pair, "yds_td": pair, "rec_yds": pair}, **more)
+
+
+def book(*pts):
+    return [{"line": x, "fo": q, "spread": 0.02, "volume": 5} for x, q in pts]
+
+
+first = {b["stat"]: b["r"] for b in rows if b["min"] == 0}
+last = {b["stat"]: b["r"] for b in rows if b["max"] is None}
+for s in S.OWN_ROLE:
+    run, catch = scan.nfl_r(back(0.6, 15), s, "td"), scan.nfl_r(back(5, 5), s, "td")
+    ok(abs(run - first[s] - 0.003) < 1e-9 and abs(catch - last[s] - 0.003) < 1e-9 and run < catch,
+       f"{s} + TD: a runner {run:.3f}, a pass-catching back {catch:.3f}, each with his own part (+0.003) kept")
+ok(scan.nfl_r(back(5, 5), "td", "yds") == scan.nfl_r(back(5, 5), "yds", "td"), "the same whichever leg is named first")
+ok(scan.nfl_r(back(5, 5), "rec", "yds") == 0.26 and scan.nfl_r(back(5, 5, group="WR"), "yds", "td") == 0.26, "his catches with his yards, and a receiver's pairs: as before")
+old = back(5, 5, by_season={"2025": {"games": 17, "tgt_mean": 5, "car_mean": 5}, "2026": {"games": 9, "tgt_mean": 0.6, "car_mean": 15}})
+ok(abs(scan.nfl_r(old, "yds", "td") - first["yds"] - 0.003) < 1e-9, "this season's role, not his career's")
+now = scan.with_carries(back(5, 5), {"rec": book((0.5, 0.68), (1.5, 0.33)), "car": book((15.5, 0.5))})
+ok(now["tgt_game"] < 2 and now["car_game"] == 15.5 and abs(scan.nfl_r(now, "yds", "td") - first["yds"] - 0.003) < 0.01, f"today's lines go before both: {now['tgt_game']} targets")
+yards = scan.with_carries(back(5, 5), {"yds": book((9.5, 0.5))})
+ok(abs(yards["tgt_game"] - 9.5 / scan.YPT) < 0.01, f"no book on his receptions: off his yards line, {yards['tgt_game']} targets")
+ok("tgt_game" not in scan.with_carries(back(5, 5, group="WR"), {"rec": book((4.5, 0.5))}), "a receiver's targets are left alone")
+keep = dict(scan._ROLE)
+scan._ROLE.update(rows=[], at=os.path.getmtime(scan.STACK_DATA))
+ok(scan.nfl_r(back(5, 5), "yds", "td") == 0.26, "a file without the fits: the r it was")
+scan._ROLE.update(keep)
 done()

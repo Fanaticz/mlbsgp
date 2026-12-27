@@ -362,9 +362,38 @@ NFL_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_correlati
 
 
 def nfl_r(p, x, y):
-    """The player's shrunk copula r for the pair, or None when he has too few games."""
+    """The player's shrunk copula r for the pair, or None when he has too few games. A back's receptions or receiving
+    yards with his TD: the r of his role today (back_td_r), moved by his own part of the file's r as before."""
     k = NFL_PAIRS.get((x, y)) or NFL_PAIRS.get((y, x))
-    return ((p.get(k) or {}).get("shrunk") or {}).get("r")
+    s = (p.get(k) or {}).get("shrunk") or {}
+    r = s.get("r")
+    if r is not None and k in ("rec_td", "yds_td") and p.get("group") == "RB":
+        role = back_td_r(p, k[:3])
+        if role is not None:
+            return role + r - s.get("prior", r)
+    return r
+
+
+_ROLE = {"at": None, "rows": []}   # nfl_stack_correlations.json's own_role, read again when the file is
+
+
+def back_td_r(p, stat):
+    """The r of a back's receptions ("rec") or receiving yards ("yds") with his own TD, by the share of his targets and
+    carries that are targets: today's where his lines give them (with_carries), else this season's with 3+ games, else
+    all his games'. Max, 12-27, on Sean Tucker 10+ receiving yards + TD ("FV looks to low"): every back had the r of
+    backs thrown to 3+ times a game, 0.26; one who mostly runs is about 0.13. None with no role or an older file."""
+    at = os.path.getmtime(STACK_DATA)
+    if _ROLE["at"] != at:
+        with open(STACK_DATA, encoding="utf-8") as f:
+            _ROLE.update(rows=json.load(f).get("own_role") or [], at=at)
+    seasons = p.get("by_season") or {}
+    now = seasons[max(seasons)] if seasons else {}
+    v = now if (now.get("games") or 0) >= 3 else p
+    tgt = p["tgt_game"] if p.get("tgt_game") is not None else v.get("tgt_mean")
+    car = p["car_game"] if p.get("car_game") is not None else v.get("car_mean")
+    if tgt is None or car is None or tgt + car <= 0:
+        return None
+    return role_r(_ROLE["rows"], tgt / (tgt + car), stat=stat, pos="RB", by="share")
 
 
 NHL_STATS = ("g", "ast", "pts", "sog", "blk")
@@ -1477,6 +1506,7 @@ def nfl_candidates(markets, by, a):
     candidates()."""
     import builds
     key = {novig.norm(n): n for n in by}
+    cur = max((s for p in by.values() for s in p.get("by_season") or {}), default=None)
     out, ctx = [], {}
     for nm in sorted({novig.player_name(m) for m in markets}):
         p = by.get(key.get(novig.norm(nm), ""))
@@ -1484,6 +1514,7 @@ def nfl_candidates(markets, by, a):
             continue
         _, rows = novig.ladder(markets, nm)
         kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
+        p = with_carries(p, rows, cur)   # a back's r with his TD goes by today's targets and carries (nfl_r), as on every book
         # Anytime TD is the 0.5 line only: 2+ TDs is a longshot the r wasn't fit for.
         main = {s: main_line(v) for s in NFL_STATS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
@@ -1606,9 +1637,26 @@ def carries_today(rows, p=None, cur=None):
     return None
 
 
+CATCH, YPT = 0.77, 5.9   # a back's catches and receiving yards a target (nflverse 2017-2026)
+
+
+def targets_today(rows):
+    """The targets a back's ladders say he gets in this game, or None: his receptions line over a back's catch rate,
+    or with no tight book on it his receiving-yards line over a back's yards a target (as carries_today)."""
+    c = ladder_median((rows or {}).get("rec"), lambda x: 1 + 0.2 * x)
+    if c is not None:
+        return c / CATCH
+    y = ladder_median((rows or {}).get("yds"), lambda x: 6 + 0.6 * x)
+    return None if y is None else y / YPT
+
+
 def with_carries(p, rows, cur=None):
     """The player with today's carries (car_game, and car_from: "car" or "ryds")
-    when his ladders have them: vol() reads them in place of his season's."""
+    when his ladders have them: vol() reads them in place of his season's. A
+    back's targets too (tgt_game), which only back_td_r reads."""
+    t = targets_today(rows) if p.get("group") == "RB" else None
+    if t is not None:
+        p = dict(p, tgt_game=round(t, 2))
     c = carries_today(rows, p, cur)
     return p if c is None else dict(p, car_game=round(c[0], 2), car_from=c[1])
 
