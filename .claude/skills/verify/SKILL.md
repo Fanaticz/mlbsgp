@@ -39,6 +39,7 @@ pictures. Without the passcode a board shows its lock, not its slips: say so, an
 - Then only the LOOK and BAD lines, each with what it means for Max (which tab or book is stale) and the likely cause.
   Check a cause before giving it: the deployment's log, `CHANGES.md`, the last commits.
 - What was not checked: the Bet buttons, always.
+- To go back to an older version or an older data file: `docs/ROLLBACK.md`.
 - Fix nothing on a scheduled run. Report it. A change to a price, a fair value, an r or a stake is always Max's call.
 
 ## Reading the lines
@@ -48,7 +49,15 @@ pictures. Without the passcode a board shows its lock, not its slips: say so, an
 - **The model against results**: `z` is how far the slips' hits are from what was said, counting slips of one game as
   tied together. Over 2.5 either way is a LOOK. One day over is noise; the same league over for a week is a finding.
 - **The plays**: only the slips a book showed at +3% EV or better, each at its first such price, one unit each. "Showed" is
-  the average EV, "returned" what they made, with about 95% either way. `ok` means within noise, not that the edge is
-  proven: always give Max both numbers. A LOOK is a finding to report, never a reason to change a price or a stake.
-- **The data files** are rewritten by `.github/workflows/refresh-data.yml` at 11:00 UTC. A file that did not change may
-  just have had no games; the workflow's own last run says whether a step failed.
+  the average EV, "returned" what they made, with about 95% either way. `ok` means the EV shown is
+  inside that range, not that the edge is proven: always give Max both numbers. LOOK: it is outside (since 12-28; only past
+  2.5 errors before). A LOOK is a finding to report, never a reason to change a price or a stake. One in twenty comes by
+  chance.
+- **The guards** (12-28), what goes wrong with every feed "live": a feed with no market data for five minutes (up, but
+  its books may be frozen); an injury list not read for 45 minutes or empty in season (ruled-out players show); a state
+  file that did not save (a full volume: bets and the off switches are lost at the next restart); many legs with one book
+  5c or more from the rest. A server from before them says it does not give them yet.
+- **The data files** are rewritten by `.github/workflows/refresh-data.yml`, asked for at 06:47 UTC and often started
+  hours later. A file that did not change may just have had no games; the workflow's own last run says whether a step
+  failed. A red run may be `too_late_to_push` (past 15:00 UTC, so as not to restart the app before the games) or a file
+  that shrank and was left alone (`scripts/_write.py`).

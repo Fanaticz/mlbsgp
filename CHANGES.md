@@ -1,5 +1,56 @@
 # Changes
 
+## 2026-12-28 session (the audit's fixes)
+
+(Max, 12-28, five audit prompts off X, run as a read-only audit of the data, the chances, the results and the live app. Then, to the list of what it found and
+the three changes that move a fair value: "Fix all".)
+
+**What moves a fair value**
+
+- **Novig not read at a Bet or a ↻.** The leg was priced off the other exchange alone: 28.9% came back 39.4% off seven Kalshi contracts, and a -10.2%
+  slip passed the Bet's check as +19.6%. Now its last fair stands while under 20 minutes old, else the slip is refused with the reason
+  (`scan_kalshi.py novig_hold`, `nv_once`; the same in `scan_polymarket.py` and `scan_prophetx.py`). Novig read, with no such line: as before. A pass takes
+  the minute refresh's last read of a prop (`scan.last_fair`), and goes on as before where there is none, so no build is lost.
+- **Novig answering with an error, or with nothing.** A 200 with no list in it, or an empty one where 50 markets or more were there in the last 20 minutes
+  on games still to start, is "not read", not "none listed" (`novig.py Unread`, `_believe`).
+- **A feed that is up and silent.** Novig's and Polymarket's are opened again after 300 s with no market data, their books out of the file meanwhile
+  (`novig_live.py quiet`, `poly_live.py quiet`), as Kalshi's has been since 12-13. Novig's asks for 30 books first, since a reconnect takes minutes.
+
+**The server (`server.js`)**
+
+- A ruled-out player can't be bet (`nvHurt`, both Bet buttons). The lists are kept over a restart, an odd ESPN answer no longer empties them, and the
+  NHL has one (`nvOutRefresh`). A questionable player can still be bet.
+- One press delivered twice is one bet (`nvBetAgain`). Two presses are two, as Max wants (12-26).
+- A state file that can't be saved is logged, and the Bet buttons refuse until it can (`nvSaveNote`, `nvCantSave`).
+- `/api/nba/health` gives `guard`: how long each feed has been silent, the injury lists, a failed save, the commit, and the legs with one book 5c from the rest
+  (`leg_refresh.py apart`: said only, no price moves by it).
+
+**Results and stats**
+
+- `boxScores.js`: a leg is graded in its slip's own game, both teams matched. UTA @ ARK (12-13) had been graded on Utah's game; four games, 113 wrong
+  results. Also graded now: totals filed as `over`, the NHL puck line and saves, NFL interceptions and first touchdown, the FCS playoffs. Not yet: NFL
+  second-half and later-quarter legs.
+- `scanDb.js`: `GRADE_V` 3, so the last 30 days' college slips and the ones with no result are read again. It writes to the slips, never a bet's result.
+  Builds' stats count only prices from before the start. The Model check page says the day its slips start.
+
+**The daily data job**
+
+- `scripts/_write.py guard`: a build that lost over 5% of what the file holds, or a team, is not written, and the run ends red. (NFL had written 32 players
+  over 644 when 95% of the logs were made to fail.)
+- Asked for at 06:47 UTC, not 11:00: GitHub starts it hours late, and on 12-27 its push restarted the app eleven minutes before the 1 PM kickoffs. A
+  scheduled run past 15:00 UTC does not push unless the data is over two days old.
+- `nhl_fetch_correlations.py days_since`: days counted as dates, not as numbers. From 1-1 late December's missing shift charts would have been given up.
+
+**Verify and docs.** The plays are LOOK when the return's range leaves out the EV shown (it had said "within noise" at +6.9% shown, -0.2% ± 6.2 returned).
+`docs/ROLLBACK.md` is new. `docs/RESEARCH.md`: three rows added; "60 days" was three weeks; the double-double test was not fully held out.
+
+**Checked.** All 192 checks (`scripts/checks.py --all`), six of them new: `novig_unread_check.py`, `feed_silent_check.py`, `injury_check.js`,
+`bet_safe_check.js`, `data_guard_check.py`, `verify_check.py`. The main faults were shown to fail on the old code first.
+**Not checked.** Anything live: the books, ESPN (not reachable from here: the NHL list's shape, FCS group 81 and first touchdowns are read as its other
+pages are), a really full disk, the regrade on the real database, when GitHub starts the job, every step of the rollback page.
+**Left as is, for Max.** A pass with Novig not read still prices game lines off the exchanges alone (`builds.py` keeps no Novig id for them). A book crossed at its
+top still gets the most weight. A leg graded before a stat correction is not graded again (28 slips).
+
 ## 2026-12-27 session (NFL: a back's catches with his TD go by his role)
 
 (Max, 12-27, on Sean Tucker 10+ rec yards + 1+ TD, fair +336 with DraftKings at +360: "FV looks to low". Told the r was off pass-catching

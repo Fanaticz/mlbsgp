@@ -1127,7 +1127,11 @@ def reprice(c, a):
     more = tuple(s for s in ("pra",) + K.price.STOCKS if any(L["stat"] == s for L in c["legs"]))
     held = holdable(c)
     more += ("dd",) if held and not c.get("dd_ref") else ()   # Novig's double-double book, for dd_hold_ref
-    markets = novig.fetch("NBA", scan.STATS + more) if more else novig.fetch()
+    try:
+        markets, unread = novig.fetch("NBA", scan.STATS + more) if more else novig.fetch(), False
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: its legs keep their last fair 20 minutes (K.novig_hold, 12-28)
+        print(f"Novig was not read for the refresh ({type(e).__name__}: {e})", file=sys.stderr)
+        markets, unread = [], True
     for L, name in zip(c["legs"], _names(c)):
         # Polymarket's book off its live feed (poly_live.py) while it is fresh: the feed drops a market that closed
         # or started, and counts no order under DUST shares, as book() reads it. Else the market and its book by REST.
@@ -1147,11 +1151,22 @@ def reprice(c, a):
             # Polymarket's book alone: a leg the pass had at 0.50 off Novig came back 0.445 off 12 shares (found 12-9).
             memo = c.setdefault("_line_memo", {})
             fvb = []
-            got = K.line_books(L, bid, ask_, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb)
+            try:
+                got = K.line_books(L, bid, ask_, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb)
+            except K.NovigUnread:
+                why = K.novig_hold(c, L)
+                if why:
+                    return why
+                continue
             if got:
                 L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time(), fvb=fvb)
                 continue
             nv = b = None
+        elif L.get("from") is None and (unread or novig.unread("NBA", L["stat"])):
+            why = K.novig_hold(c, L)
+            if why:
+                return why
+            continue   # its last fair stands, not Polymarket's book alone
         else:
             p = key.get(novig.norm(name))
             rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
@@ -1198,6 +1213,8 @@ def reprice(c, a):
     # with no hold (one put on this board off another board's slip) is held here for the first time.
     try:
         if not c.get("dd_ref"):
+            if unread:
+                return None   # (his 10+ lines were not read: held here once Novig is)
             p = key.get(novig.norm(c["player"]))
             ref = dd_hold_ref(c, d, by, p, novig.ladder(markets, p["name"])[1], a) if p else None
             if not ref:
@@ -1273,7 +1290,13 @@ def reprice_nfl(c, a):
         # QB's line, read off Novig under his name, as Kalshi's refresh reads it (yes_sub_title). It was left at
         # Polymarket's book alone (12-5: "Make it all tight under the hood").
         name = ((m.get("metadata") or {}).get("playerName") or name) if isinstance(m, dict) else name
-        b = nfl_two_books(c, L, name, bid, offer, size, a, memo)
+        try:
+            b = nfl_two_books(c, L, name, bid, offer, size, a, memo)
+        except K.NovigUnread:   # Novig not read: the last fair stands 20 minutes, then no (12-28)
+            why = K.novig_hold(c, L)
+            if why:
+                return why
+            continue
         if b:
             # Novig's book on the line, Polymarket's and Kalshi's: the pass's rule (scan.two_books), so the
             # refresh reads a leg as every other board does (Max, 12-5: "We should be pretty tight on how we are
@@ -1284,7 +1307,13 @@ def reprice_nfl(c, a):
             scan.put_books(L, b[3])   # the books counted, for the page's logos
             continue
         fvb = []
-        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb) if book_util.is_line(L) else None
+        try:
+            got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size, names=fvb) if book_util.is_line(L) else None
+        except K.NovigUnread:
+            why = K.novig_hold(c, L)
+            if why:
+                return why
+            continue
         if got:
             # A game line: Novig's book on the leg's own outcome and Polymarket's, by the one rule for a game line, as
             # the pass reads it (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read
@@ -1318,20 +1347,18 @@ def nfl_two_books(c, L, name, bid, offer, size, a, memo):
     """An NFL prop leg's (Over, Under, width, src) off scan.two_books: Novig's book on its line (read once a stat,
     kept in memo), Polymarket's own Yes book on the market as it is now (the Over's, a sold leg's too), and
     Kalshi's off its feed. None where it isn't a player prop Novig lists, the leg names a teammate (his line is not
-    this player's), or no book is tight."""
+    this player's), or no book is tight. Novig not read: K.NovigUnread (12-28; it was Polymarket's book alone)."""
     stat = L.get("stat")
     if L.get("line") is None or book_util.prop_league(stat) != "nfl" or stat not in novig.ALL_TYPES:
         return None
     hit = MATE_LEG.match(L.get("text") or "")
     if hit and hit.group(1).lower() not in ("under", "over", "anytime", "no") and novig.norm(hit.group(1)) not in novig.norm(name):
         return None
+    ms = K.nv_once(memo, stat, lambda: novig.fetch("NFL", (stat,)))
     try:
-        if stat not in memo:
-            memo[stat] = novig.fetch("NFL", (stat,))
-        nv = next((r for r in novig.ladder(memo[stat], name)[1].get(stat, []) if r["line"] == L["line"]), None)
-    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Polymarket's book
-        print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
-        nv = None
+        nv = next((r for r in novig.ladder(ms, name)[1].get(stat, []) if r["line"] == L["line"]), None)
+    except (SystemExit, Exception) as e:  # noqa: BLE001  a market not in its shape: not "no such line"
+        raise K.NovigUnread(f"{type(e).__name__}: {e}") from e
     # the market's own Yes book: the Over's (a sold leg is that same market sold, so its book is the Over's too),
     # off the live feed while it is fresh. Kalshi's book on the line off its own feed, where it is up (two_books).
     got = scan.live_books.book("polymarket", L.get("id")) if L.get("id") else None

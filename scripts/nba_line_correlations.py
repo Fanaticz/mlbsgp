@@ -60,7 +60,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  joint
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _write import write_json  # noqa: E402  keeps the old file when only the date it was built changed
+from _write import guard, write_json  # noqa: E402  keeps the old file when only the date it was built changed
 
 GAMES = os.path.join(ROOT, "public", "data", "nba_game_lines.json")
 BOXES = os.path.join(ROOT, "public", "data", "nba_game_boxes.json")
@@ -440,6 +440,7 @@ def build():
     out["tie_1h"] = dict(ties(G), by_spread=[ties([g for g in G if lo <= g["s"] < hi]) for lo, hi in BUCKETS])
     print(f"a tied first half: {out['tie_1h']['p']:.1%} of {len(G)} games; by spread "
           + "  ".join(f"{b['p']:.1%} ({b['ties']})" for b in out["tie_1h"]["by_spread"]))
+    guard(OUT, out)
     write_json(OUT, out, indent=1)
     print(f"{len(G)} games with a closing spread and total; 1H spread = {slope:.3f} x spread, 1H total = {slope_t:.3f} x total; "
           f"1Q spread = {slope_q:.3f} x spread, 1Q total = {slope_qt:.3f} x total")

@@ -12,6 +12,7 @@ work out and write are the page's own now (public/nba_teammates.html), off nba_t
 from __future__ import annotations
 
 import concurrent.futures as cf
+import datetime as dt
 import json
 import os
 import sys
@@ -31,7 +32,13 @@ def season_event_ids(sess, season: int) -> list[str]:
     """Final regular-season game ids. Season Y runs Oct (Y-1) to Jun Y."""
     ids: list[str] = []
     for y, m in [(season - 1, mm) for mm in (10, 11, 12)] + [(season, mm) for mm in range(1, 7)]:
-        data = get_json(sess, SCOREBOARD.format(f"{y}{m:02d}")) or {}
+        data = get_json(sess, SCOREBOARD.format(f"{y}{m:02d}"))
+        if data is None:
+            # A month not answered used to pass for one with no games: they dropped out of the logs, and out of the
+            # cache, which is written again from this list. (A month still to come has none to lose.)
+            if (y, m) <= (dt.date.today().year, dt.date.today().month):
+                sys.exit(f"ESPN did not answer for {y}-{m:02d}; leaving the data file and the game cache alone.")
+            data = {}
         for e in data.get("events", []):
             s = e.get("season") or {}
             st = ((e.get("status") or {}).get("type") or {})

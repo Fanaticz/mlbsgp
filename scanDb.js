@@ -395,23 +395,29 @@ if (on) { setTimeout(() => { quotesPrune(); }, 60000).unref(); setInterval(() =>
 
 // The slips with no result yet whose game is over: [{ id, player, legs, starts }]
 // (two players' slips too, 12-3: each leg is put to its player by the label)
+// And, after them, the college slips an older grader settled, once each (12-28, Max: "Fix all": 113 results came off
+// another school's game, and nothing on the row says which). Each keeps its result until the new one is written, so the
+// Model check never goes without them. 30 days back (21 before), so the games of early December are in it.
 async function ungraded(lg) {
   if (!(await init())) return [];
   const r = await pool.query(`SELECT id, player, label, kind, legs, extract(epoch FROM starts) * 1000 AS starts FROM slips
-    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '21 days' LIMIT 20000`, [lg]);
+    WHERE lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '30 days'
+      AND (res IS NULL OR (lg IN ('cbb', 'cfb') AND res <> 'n/a' AND COALESCE(graded_v, 1) < $2))
+    ORDER BY res IS NOT NULL, starts DESC LIMIT 20000`, [lg, GRADE_V]);
   return r.rows.map(s => ({ id: s.id, player: s.player, label: s.label || '', kind: s.kind || '', legs: s.legs || [], starts: Number(s.starts) }));
 }
 // Once (12-7): the slips put down as a push before boxScores.js read a stack's QB leg ("Rattler 22+ completions" on
 // the receiver's row) and a "1H" spread filed as a full game's. 988 NFL stacks, 263 three-leg stacks and 422 college
 // halves sat as pushes, most of them wins, so the scans' history read those slips as never winning. Graded again by
 // nvDbGrade: one graded after the cutoff is the new code's and is left alone.
-const GRADE_V = 2;   // the grader's version, kept on each slip it grades: raise it when boxScores.js reads a leg another way
+const GRADE_V = 3;   // the grader's version, kept on each slip it grades: raise it when boxScores.js reads a leg another way
 async function reopenPushes() {
   if (!(await init())) return 0;
   // (12-22: every slip graded before GRADE_V with a leg that has no result, a first half's or quarter's leg, or no game
   // found, whatever its result: a leg not read could only make its slip lose. Once each: grade() writes GRADE_V.)
-  const r = await pool.query(`UPDATE slips SET res = NULL WHERE res IS NOT NULL AND COALESCE(graded_v, 1) < $1 AND starts > now() - interval '21 days'
-    AND (got::text ~ '"hit": null|\\[null|, null' OR legs::text ~* '\\m1[HQ]\\M' OR note = 'no leg found in a final game')`, [GRADE_V]);
+  // (12-28: and the ones put down as not a leg ESPN gives, which boxScores.js reads now. The halves were done on 12-22.)
+  const r = await pool.query(`UPDATE slips SET res = NULL WHERE res IS NOT NULL AND COALESCE(graded_v, 1) < $1 AND starts > now() - interval '30 days'
+    AND (got::text ~ '"hit": null|\\[null|, null' OR (COALESCE(graded_v, 1) < 2 AND legs::text ~* '\\m1[HQ]\\M') OR note IN ('no leg found in a final game', 'not a leg ESPN gives'))`, [GRADE_V]);
   return r.rowCount || 0;
 }
 async function grade(list) {   // [{ id, res, note, got }]
@@ -537,6 +543,8 @@ async function slipsHistory(days, ago) {
 // and of the slips that showed +3%, how many the box scores settled won and lost. A slip with a leg that has no result
 // (a push, a leg not found) is in neither count: with its other legs won it has no result, so only its losses were
 // counted and its build looked worse than it is (12-22; the model check's rule, calibration.js `whole`). Reads only.
+// (12-28, Max: "Fix all": only readings before the start, as the model check has it. One priced off a game under way put
+// its slip among the +3% ones. A slip with no start time kept is in neither.)
 async function buildStats(days, lg) {
   if (!(await init())) return null;
   days = Math.max(1, Math.min(30, Math.round(Number(days) || 7)));
@@ -551,7 +559,7 @@ async function buildStats(days, lg) {
               NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.got) = 'array' THEN s.got ELSE '[]'::jsonb END) g
                            WHERE jsonb_typeof(g->'hit') IS DISTINCT FROM 'boolean') AS whole
             FROM scans c JOIN slips s ON s.id = c.slip
-            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.x IS NOT NULL AND c.p IS NOT NULL
+            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.at < s.starts AND c.x IS NOT NULL AND c.p IS NOT NULL
             GROUP BY c.book, s.id, s.res, build) t
       GROUP BY book, build ORDER BY book, slips DESC`, [days, String(lg || 'nba')]);
     return r.rows;
@@ -583,6 +591,7 @@ async function calibRows(days, lg) {
       FROM slips s JOIN LATERAL (SELECT p, r, x, book, at, legs_p, pv FROM scans WHERE slip = s.id AND at < s.starts AND p IS NOT NULL ORDER BY at DESC LIMIT 1) c ON true
       WHERE s.res IN ('won', 'lost') AND s.starts > now() - make_interval(days => $1) AND ($2 = 'all' OR s.lg = $2)`, [days, lg, require('./calibration').PLAY_EV - 1e-7]);   // (p and x are kept as reals: a hair under)
     const out = [];
+    out.first = r.rows.reduce((d, o) => (!d || o.day < d ? o.day : d), null);   // the first game day there is: 60 days asked can be 26 kept (12-28)
     for (const o of r.rows) {
       const more = o.more || [];
       o.more = null;   // (not deleted: that makes each row a slow object, twice the memory over 225,000)
@@ -629,7 +638,7 @@ async function shapeStats(days, lg) {
             FROM scans c JOIN slips s ON s.id = c.slip
             CROSS JOIN LATERAL (SELECT max(abs((l->>'p')::float - 0.5)) AS far FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.legs) = 'array' THEN s.legs ELSE '[]'::jsonb END) l
                                  WHERE jsonb_typeof(l) = 'object' AND l->>'p' ~ '^[0-9.eE+-]+$') m
-            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.x IS NOT NULL AND c.p IS NOT NULL
+            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.at < s.starts AND c.x IS NOT NULL AND c.p IS NOT NULL
               AND COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') = 'game'
             GROUP BY c.book, s.id, shape, far) t
       GROUP BY book, shape, far ORDER BY book, shape, far`, [days, String(lg || 'nba')]);

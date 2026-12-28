@@ -6,6 +6,7 @@
 The app's read key goes in the x-paper-key header where PAPER_READ_KEY is set; a cloud session's proxy adds it itself.
 """
 import argparse
+import calendar
 import json
 import os
 import re
@@ -19,6 +20,12 @@ SPORTS = ["nba", "nhl", "nfl", "cbb", "cfb"]
 OLD_LEG_S = 300      # half a sport's legs older than this: the minute refresh is not keeping up
 OLD_PASS_H = 3       # a book on Auto-scan with no pass finished in this long
 Z_LOOK = 2.5
+Z_PLAYS = 1.96       # the plays' return past its own 95% range from the EV shown
+QUIET_S = 300        # a feed with no market data for this long: its books may be standing still
+INJ_OLD_S = 2700     # an injury list not read for this long (ESPN's is read every 10 minutes)
+APART = 10           # legs with one book 5c or more from the rest: more than this and a book may be frozen (leg_refresh.py names 20 at most)
+LATE_JOB_H = 15      # UTC: a data job done after this restarts the app near the games (scripts/_write.py late)
+SEASON = {"nfl": (9, 10, 11, 12, 1), "nba": (10, 11, 12, 1, 2, 3, 4, 5), "nhl": (10, 11, 12, 1, 2, 3, 4, 5)}
 N = {"ok": 0, "LOOK": 0, "BAD": 0}
 
 
@@ -57,6 +64,7 @@ def passes(app):
         return
     now = secs(d["now"])
     print(f"     the server has been up {d['up'] / 3600:.1f} hours")
+    guards(d)
     for b in d.get("books") or []:
         name, boards = b["book"].capitalize(), b.get("boards") or []
         last = max([secs(x["finished"]) for x in boards if x.get("finished")] or [0])
@@ -69,6 +77,70 @@ def passes(app):
         errs = [f"{x['league']}: {str(x['error'])[:160]}" for x in boards if x.get("error") and x.get("picked")]
         if errs:
             say("LOOK", f"{name}: {len(errs)} board(s) with an error on the last pass: " + "; ".join(errs[:4]))
+
+
+def guards(d, month=None):
+    """What the feeds, the injury lists and the saves say of themselves (/api/nba/health's guard, 12-28): each of these
+    can go wrong with every feed "live" and every leg "read now"."""
+    g = d.get("guard")
+    if not g:
+        print("     the feeds' silence, the injury lists and the saves: this server does not give them yet")
+        return
+    now, month = secs(d["now"]), month or time.gmtime(secs(d["now"])).tm_mon
+    if g.get("commit"):
+        print(f"     running commit {str(g['commit'])[:12]}")
+    for b, f in (g.get("feeds") or {}).items():
+        q = (f or {}).get("quiet")
+        if q is None:
+            print(f"     {b} feed: how long since any market data is not known")
+        else:
+            say("LOOK" if q > QUIET_S else "ok", f"{b} feed: last market data {q:.0f} s ago" + (": it may be up and frozen, and its prices still counted" if q > QUIET_S else ""))
+    for lg, i in (g.get("injuries") or {}).items():
+        i = i or {}
+        up, at = month in SEASON.get(lg, ()), secs(i["at"]) if i.get("at") else None
+        err = f" ({str(i['err'])[:160]})" if i.get("err") else ""
+        if at is None or i.get("ok") is False and not i.get("n"):
+            say("BAD" if up else "ok", f"{lg.upper()} injury list: none read" + ("; ruled-out players are not hidden" if up else ", out of season") + err)
+        elif now - at > INJ_OLD_S or (up and not i.get("n")):
+            say("LOOK" if up else "ok", f"{lg.upper()} injury list: {i.get('n')} names, read {(now - at) / 60:.0f} minutes ago" + err)
+        else:
+            say("ok", f"{lg.upper()} injury list: {i.get('n')} names, read {(now - at) / 60:.0f} minutes ago" + err)
+    if g.get("saveFail"):
+        s = g["saveFail"]
+        say("BAD", f"a state file was not saved: {s.get('file')}: {str(s.get('why'))[:160]}" + (f", {(now - secs(s['at'])) / 60:.0f} minutes ago" if s.get("at") else "") + "; bets and switches may be lost at the next restart")
+    else:
+        say("ok", "the state files save")
+    n = g.get("apart")
+    if n is not None:
+        say("LOOK" if n > APART else "ok", f"{n} legs with one book 5c or more from the rest" + (": see if they are all one book's" if n > APART else ""))
+
+
+def plays_line(p, days):
+    """(how, text) for the slips shown at +3% EV or better. Off when what they returned is further from the EV shown than its
+    own 95% range: until 12-28 only past 2.5 errors, and +6.9% shown, -0.2% +- 6.2 returned was "within noise"."""
+    ev, roi, pm, gz = p["ev"], p["roi"], p.get("pm"), p.get("gz")
+    off = abs(gz or 0) >= Z_PLAYS or (pm is not None and abs(roi - ev) > pm) or abs(p.get("z") or 0) > Z_LOOK
+    far = "" if pm is None else f" +- {100 * pm:.1f}"
+    if gz is None and not off:
+        end = "too few games to say"
+    elif not off:
+        end = "the EV shown is inside that range, which is not proof of an edge"
+    elif roi < ev:
+        end = "less than shown by more than chance usually gives: a finding to watch, not a reason to change a price"
+    else:
+        end = "not what was shown by more than chance usually gives: a finding to watch, not a reason to change a price"
+    return "LOOK" if off else "ok", (f"the plays, {days} days: showed {100 * ev:+.1f}%, returned {100 * roi:+.1f}%{far} "
+                                      f"({p['n']:,} at +3% when first shown, {p['games']} games; {end})")
+
+
+def job_line(run, now):
+    """(how, text) for the daily data job's last run."""
+    at = lambda k: calendar.timegm(time.strptime(run[k], "%Y-%m-%dT%H:%M:%SZ"))   # noqa: E731
+    h, done = (now - at("run_started_at")) / 3600, run["status"] == "completed"
+    late = done and run.get("event") == "schedule" and run["conclusion"] == "success" and time.gmtime(at("updated_at")).tm_hour >= LATE_JOB_H
+    good = (run["conclusion"] == "success" and h < 26 and not late) or not done
+    return "ok" if good else "LOOK", (f"the daily data job: {run['conclusion'] or run['status']}, {h:.0f} hours ago"
+                                       + (f", done at {run['updated_at'][11:16]} UTC: its push restarts the app near the games" if late else "") + f" ({run['html_url']})")
 
 
 def live(app):
@@ -127,18 +199,13 @@ def morning(app):
         elif not p.get("n"):
             print(f"     the plays, {days} days: no slip showed +3% EV")
         else:
-            off = max(abs(p.get("gz") or 0), abs(p.get("z") or 0)) > Z_LOOK
-            pm = "" if p.get("pm") is None else f" +- {100 * p['pm']:.1f}"
-            say("LOOK" if off else "ok", f"the plays, {days} days: showed {100 * p['ev']:+.1f}%, returned {100 * p['roi']:+.1f}%{pm} "
-                f"({p['n']:,} at +3% when first shown, {p['games']} games, " + ("too few games to say)" if p.get("gz") is None else "past noise)" if off else "within noise)"))
+            say(*plays_line(p, days))
     try:      # the repository is public: no key
         u = "https://api.github.com/repos/Fanaticz/mlbsgp/actions/workflows/refresh-data.yml/runs?per_page=1"
         h = {"User-Agent": "verify", "Accept": "application/vnd.github+json"}
         with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=20) as r:
             run = json.load(r)["workflow_runs"][0]
-        h = (time.time() - time.mktime(time.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ")) + time.timezone) / 3600
-        good = run["conclusion"] == "success" and h < 26
-        say("ok" if good or run["status"] != "completed" else "LOOK", f"the daily data job: {run['conclusion'] or run['status']}, {h:.0f} hours ago ({run['html_url']})")
+        say(*job_line(run, time.time()))
     except Exception as e:
         say("LOOK", f"the daily data job: not read ({type(e).__name__}); look with gh api repos/fanaticz/mlbsgp/actions/workflows/refresh-data.yml/runs")
 

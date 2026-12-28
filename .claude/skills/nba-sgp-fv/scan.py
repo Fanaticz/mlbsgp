@@ -1371,6 +1371,10 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     (kalshi_blend does). A start not known on either side: as before."""
     LAST["names"] = None
     who = (nv or {}).get("who") or who
+    if nv is None and novig.UNREAD:
+        held = last_fair(sport, who, starts)   # Novig not read on this pass: the leg at its last read, not off the rest
+        if held:
+            return held
     if nv is not None and not live_books.same_start(nv.get("starts"), starts):
         nv = None
     if more is None:
@@ -1406,6 +1410,50 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
             got = (more_[0], more_[1], got[2], more_[3], more_[4])
     LAST["names"] = list(got[4])   # the books counted, by name: the refresh hands them to the pages (leg_refresh.price_prop)
     return got[0], got[1], got[2], got[3]
+
+
+LEAGUE_OF = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL"}   # a sport's props on Novig
+HELD_FAIR = {}     # (stat, line, chance) -> when it was read (s): the legs last_fair answered for (scan_kalshi.stamp_read)
+_FV = {"stamp": None, "legs": {}}
+
+
+def last_fair(sport, who, starts=None):
+    """A prop's (Over, Under, width, src) as the one-minute refresh last read it (leg_fv.json), for a pass that could not
+    read Novig: where the read is under 20 minutes old (as long as a Bet may hold one). None where there is none, and the
+    pass goes on off the exchanges' books as before, so no build is left without its slips. Why (12-28, Max: "Fix all"): with
+    Novig unread a leg at 28.9% came back 39.4% off seven Kalshi contracts. Only where Novig's read of the stat failed
+    (novig.UNREAD): a line Novig does not list is the exchanges' alone, as ever."""
+    why = novig.unread(LEAGUE_OF.get(sport), who[1]) if who and sport in LEAGUE_OF else None
+    if not why:
+        return None
+    path = os.path.join(novig.live_dir(), "leg_fv.json")
+    try:
+        st = os.stat(path)
+        if _FV["stamp"] != (path, st.st_mtime_ns, st.st_size):
+            with open(path) as f:
+                j = json.load(f)
+            by = {}
+            for k, v in (j.get("legs") or {}).items():
+                p = k.split("|")
+                if len(p) == 5 and isinstance(v, dict) and v.get("over") is not None:
+                    by[(p[0], novig.norm(p[1]), p[2], float(p[3]), p[4])] = (v, (j.get("read") or {}).get(k) or j.get("at") or 0,
+                                                                            (j.get("src") or {}).get(k), (j.get("books") or {}).get(k) or {})
+            _FV.update(stamp=(path, st.st_mtime_ns, st.st_size), legs=by)
+        if not starts:   # (the game not known: one player's line in two games is two legs)
+            return None
+        day = time.strftime("%Y-%m-%d", time.gmtime(float(starts) / 1000 - 5 * 3600))   # (legFair.js gameDay)
+        v, at, src, books = _FV["legs"][(sport, novig.norm(who[0]), who[1], float(who[2]), day)]
+        if time.time() - at > 20 * 60:
+            return None
+        names = str(src or "").split("+")
+        width = max([b[1] - b[0] for b in books.values() if b[5] is not None] or [0.0])
+        fu = v["under"] if v.get("under") is not None else 1 - v["over"]
+        LAST["names"] = [x for x in names if x in book_util.LINE_BOOKS]
+        for p in (v["over"], fu):
+            HELD_FAIR[(who[1], float(who[2]), round(p, 6))] = at
+        return v["over"], fu, width, names[0] if len(names) == 1 else "both"
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return None
 
 
 def books_of(src=None, names=None):

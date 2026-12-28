@@ -1614,6 +1614,23 @@ def requote(a):
     out = lambda e: print(json.dumps(e))   # noqa: E731
     before = (c.get("starts") or 0) + 60000 or None
     only = getattr(a, "price_only", False)
+    was = dict(c, legs=[dict(L) for L in c["legs"]])
+
+    def unread():
+        """Whether Novig could not be read for this row's league (novig.UNREAD; soccer's fair is Pinnacle's). What is built
+        then is off the other exchanges alone, on other lines too (a leg sits by Novig's main line), so the row is taken
+        as it came instead: its legs at their last fair, on the ProphetX lines its pass found, as --price-only has it,
+        and refused where one is over 20 minutes old (kal.novig_hold; 12-28, Max: "Fix all")."""
+        return a.league != "soccer" and any(lg in scan.catalog_leagues("nfl" if a.league.startswith("nfl") else a.league) for lg, _ in novig.UNREAD)
+
+    def built(make):
+        """The row's slips as a pass would list them now; [] where Novig's not being read stopped it."""
+        try:
+            return make()
+        except (SystemExit, Exception):
+            if unread():
+                return []
+            raise
     if only:
         # --price-only (server.js nvPriceOnly): the row came at the live refresh's reads, on the ProphetX lines its
         # pass found; nothing is read or built again, only ProphetX's price asked (scan.price_only)
@@ -1622,38 +1639,43 @@ def requote(a):
         # A game-line slip (game_candidates): the slip as a pass would list it now, found by its legs' line ids,
         # then ProphetX's price, as an NFL row is priced again. Its legs carry no player to look up one at a time.
         a.before = before
-        n = next((x for x in game_candidates(a, cap=100000) if x["key"] == c["key"]), None)
-        if not n:
+        n = next((x for x in built(lambda: game_candidates(a, cap=100000)) if x["key"] == c["key"]), None)
+        if not n and not unread():
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
-        c = dict(n, key=c["key"])
+        c = dict(n or was, key=c["key"])
     elif a.league == "nba" and nba_builds.tag(dict(c)) in PX_BUILDS:
         # A slip of the shared builders (px_build_candidates: double-doubles, three legs, steals + blocks, the best
         # players with a line, passer + scorer): the slip as a pass would list it now, found by its key, as a game-line one
         a.before = before
-        n = next((x for x in px_build_candidates(a) if x["key"] == c["key"]), None)
-        if not n:
+        n = next((x for x in built(lambda: px_build_candidates(a)) if x["key"] == c["key"]), None)
+        if not n and not unread():
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
-        c = dict(n, key=c["key"])
+        c = dict(n or was, key=c["key"])
     elif a.league != "nba":
         a.before = before
         a.q1_all = True   # a 1Q / 1H slip: every one of its game's, not the pass's 40 (nflq1_candidates)
         if a.league == "nhl" and c.get("kind") == "game":   # a game-line slip (px_nhl_game_candidates)
-            cands = px_nhl_game_candidates(a)
+            cands = built(lambda: px_nhl_game_candidates(a))
         elif a.league == "nhl" and c.get("kind") == "saves":   # a goalie's saves slip (px_nhl_saves_candidates)
-            cands = px_nhl_saves_candidates(a)
+            cands = built(lambda: px_nhl_saves_candidates(a))
         else:
-            cands, _ = (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
-                        else soccer_candidates(a) if a.league == "soccer" else nfl_candidates(a))
+            cands = built(lambda: (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
+                                   else soccer_candidates(a) if a.league == "soccer" else nfl_candidates(a))[0])
         n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
-        if not n:
+        if not n and not unread():
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
-        c = dict(n, key=c["key"])
+        c = dict(n or was, key=c["key"])
     else:
         names = [L.get("pl") or (c["player"] if " + " not in str(c.get("player", "")) else None) for L in c["legs"]]
         if not all(names):
             return out({"error": "this slip was priced before its legs named their players: Fetch the board once"})
         board = px_lines(before)
-        markets = novig.fetch("NBA", scan.STATS + tuple(kal.NEST_SERIES.values()))
+        try:
+            markets = novig.fetch("NBA", scan.STATS + tuple(kal.NEST_SERIES.values()))
+        except (SystemExit, Exception) as e:  # noqa: BLE001  not read: the legs are held below
+            print(f"Novig was not read ({type(e).__name__}: {e})", file=sys.stderr)
+            markets = []
+            novig.UNREAD.setdefault(("NBA", "*"), str(e))
         try:
             kprops = kal.kalshi_props(before, dict(kal.SERIES, **kal.NEST_SERIES))
         except (SystemExit, Exception):  # noqa: BLE001  Kalshi's books are a second book, not needed
@@ -1664,6 +1686,9 @@ def requote(a):
             rows = [r for r in ((board.get(nm) or {}).get("lines") or {}).get(L["stat"], []) if r["line"] == L["line"]]
             if not rows:
                 return out({"error": f"ProphetX no longer lists {name} {leg_text(L)}"})
+            if unread():
+                legs.append(dict(L))   # (held below, at its last fair)
+                continue
             _, nv = novig.ladder(markets, name)
             n = pick_leg(L["stat"], rows, nv.get(L["stat"], []), ((kprops.get(nm) or {}).get("stats") or {}).get(L["stat"], []), a.max_spread, name)
             if n and L.get("side") == "under":
@@ -1678,7 +1703,13 @@ def requote(a):
             return out({"error": "the slip's chance is no longer above zero at its r"})
         c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),
                  rough=any(L["width"] > a.max_spread + 1e-9 for L in legs))
-    if not only:   # (every leg is a fresh one, read just now)
+    held = not only and unread()
+    if held:
+        c = was
+        why = next((w for w in (kal.novig_hold(c, L) for L in c["legs"]) if w), None)
+        if why:
+            return out({"error": why})
+    if not only and not held:   # (every leg is a fresh one, read just now)
         kal.stamp_read([c], t_read)
     got, why = ask(c, a.stake)
     if not got:

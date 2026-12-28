@@ -328,7 +328,7 @@ QK=1.38u
 ## Data freshness
 
 `price.py` prints the data date. The daily GitHub workflow
-(`refresh-data.yml`, 11:00 UTC) rebuilds it and rebases before pushing. This
+(`refresh-data.yml`, 06:47 UTC) rebuilds it and rebases before pushing. This
 session's GitHub access can't trigger workflows (403), so to refresh by hand:
 `python3 scripts/nba_fetch_correlations.py --workers 16` (about 25 minutes,
 ESPN is reachable from the container), check `generated_at` and the player

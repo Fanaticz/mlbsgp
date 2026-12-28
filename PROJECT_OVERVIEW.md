@@ -180,7 +180,7 @@ on every book (Novig's own NBA pairs have none).
 
 ## 5. Data refresh
 
-`.github/workflows/refresh-data.yml` runs daily at 11:00 UTC and pushes to `main` with `[skip ci]`. It:
+`.github/workflows/refresh-data.yml` runs daily, asked for at 06:47 UTC (GitHub starts it hours late), and pushes to `main` with `[skip ci]`. It:
 - refreshes NBA correlations, teammate logs, and game-line correlations;
 - refreshes CBB game-line correlations;
 - refreshes NFL receiving, stack, game-line and teammate correlations (nflverse);

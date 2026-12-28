@@ -406,7 +406,19 @@ const NV_SCAN_FILE = (() => {
 // A state file is written beside itself and renamed into place: a redeploy in the middle of a write leaves the
 // last good copy, not half a file (the Bet button's off switch is one of these files).
 let NV_TMP_N = 0;   // two saves of one file in the same millisecond each get a tmp of their own
-const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.' + (NV_TMP_N++) + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, () => {}); else fsx.rename(tmp, file, () => {}); }); };
+const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.' + (NV_TMP_N++) + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) { nvSaveNote(file, e); fsx.unlink(tmp, () => {}); } else fsx.rename(tmp, file, e2 => nvSaveNote(file, e2)); }); };
+// A save that failed was dropped without a word: with the volume full a Bet was bought, answered 200, and its ledger was
+// gone at the next restart (the 12-28 audit; Max: "Fix all"). A file's failed save is said in the log once, kept here
+// until a save of it goes through (said too), and given by /api/nba/health. e: the save's error, or null when it went in.
+const NV_SAVE_FAIL = new Map();   // file -> { why, at }, at: when this spell of failures began
+function nvSaveNote(file, e) {
+  const had = NV_SAVE_FAIL.get(file);
+  if (e) {
+    if (had) return;
+    NV_SAVE_FAIL.set(file, { why: String(e.code || e.message || e).slice(0, 120), at: Date.now() });
+    console.error(`[state] NOT SAVED: ${path.basename(file)} (${e.message || e})`);
+  } else if (had) { NV_SAVE_FAIL.delete(file); console.log(`[state] saved again: ${path.basename(file)}`); }
+}
 // What a redeploy in the middle of something left behind goes at start, and once an hour what a killed scan left
 // (12-23, Railway: "Volume of mlbsgp is 81% full"): half-written files (.tmp, and the scripts' own <file>.<pid>), and a
 // split pass's lists and slate (shard_<token>_*, startKalshiGroup), which only the end of the pass removed: a redeploy
@@ -590,7 +602,7 @@ function nvSaveBoardsNow(sync) {
   const ms = Date.now() - t0;
   NV_SAVE_TOOK = ms;
   if (ms > 250) console.log(`[boards] saved: ${(text.length / 1e6).toFixed(1)} MB in ${ms} ms`);
-  if (sync) { try { const fsx = require('fs'); fsx.writeFileSync(NV_SCAN_FILE + '.tmp', text); fsx.renameSync(NV_SCAN_FILE + '.tmp', NV_SCAN_FILE); } catch (_) {} }
+  if (sync) { try { const fsx = require('fs'); fsx.writeFileSync(NV_SCAN_FILE + '.tmp', text); fsx.renameSync(NV_SCAN_FILE + '.tmp', NV_SCAN_FILE); nvSaveNote(NV_SCAN_FILE, null); } catch (e) { nvSaveNote(NV_SCAN_FILE, e); } }
   else nvWriteWhole(NV_SCAN_FILE, text);
 }
 function nvSaveBoards() {
@@ -981,6 +993,7 @@ function nvLegRefresh(fast) {
     let sum = null;
     try { sum = line ? JSON.parse(line) : null; } catch (_) {}
     NV_LEGLIVE.last = sum ? Object.assign({ code, ran: NV_LEGLIVE.ran }, sum) : { code, ran: NV_LEGLIVE.ran, errors: [err.trim().split('\n').pop() || 'no answer'] };
+    if (sum && fast !== true) NV_LEGLIVE.apart = sum.apart;   // (a quick run reads a few legs: the count is the full one's, nvGuard)
     if (code !== 0) console.log(`[leg-refresh] exited ${code}: ${err.trim().split('\n').pop() || ''}`.slice(0, 300));
     if (sum && Array.isArray(sum.hot)) {
       NV_LEGLIVE.hot = { at: NV_LEGLIVE.ran, seconds: sum.seconds, rows: sum.hot };
@@ -2102,17 +2115,48 @@ function startKalshiGroup(name, wide, auto, who) {
 // so his rows are left off the page. They
 // stay in the saved board and come back if the report changes.
 // Out = ESPN's Out, Injured Reserve, Suspension or Doubtful.
-const NV_OUT = { nfl: { at: 0, names: new Map(), last: new Map(), maybe: new Map() }, nba: { at: 0, names: new Map(), last: new Map(), maybe: new Map() } };
+// The NHL too since 12-28 (the audit: a scratched skater's slips stayed up; Max: "Fix all"), off the same ESPN page for
+// hockey. Its answer could not be read where this was written, so its shape is taken to be the other two's; one it
+// can't read leaves the NHL's boards as they were before.
+// at: the last try; good: when a list was last taken; err: what was wrong with the last read; short: reads in a row whose list had shrunk
+const nvOutNew = () => ({ at: 0, good: 0, err: null, short: 0, names: new Map(), last: new Map(), maybe: new Map() });
+const NV_OUT = { nfl: nvOutNew(), nba: nvOutNew(), nhl: nvOutNew() };
 const NV_OUT_EVERY_MS = 10 * 60 * 1000;
 const nvName = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').replace(/\s+/g, ' ').trim();
 let NV_OUT_BUSY = false;
 // INJURY_REPORT=0: neither report is read (ESPN's here, the NBA's own below). For the checks, which must need no
 // network: on 12-17 two of them failed because their made-up board's Jalen Johnson was really out that day.
 const NV_OUT_READ = process.env.INJURY_REPORT !== '0';
+// The lists are kept beside the boards and read back at start: until 12-28 a restart began with none, and every
+// ruled-out player was back on the boards until ESPN was read (for good, with ESPN down). A list kept for over 12 hours
+// is not used: it is from another day's games, and a player out last night may play tonight. The NBA's own report
+// keeps its own six hours (nvNbaRefresh).
+const NV_OUT_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'injuries.json') : null, NV_OUT_KEEP_MS = 12 * 3600000, NV_NBA_KEEP_MS = 6 * 3600000;
+function nvOutSave() {
+  if (!NV_OUT_FILE) return;
+  const o = {};
+  for (const [lg, O] of Object.entries(NV_OUT)) {
+    o[lg] = { good: O.good, names: [...O.names], last: [...O.last], maybe: [...O.maybe] };
+    if (O.league) o[lg].league = { out: [...O.league.out], maybe: [...O.league.maybe], stamp: O.league.stamp, slot: O.league.slot, at: O.leagueAt };
+  }
+  nvWriteWhole(NV_OUT_FILE, JSON.stringify(o));
+}
+if (NV_OUT_READ && NV_OUT_FILE) try {
+  const o = JSON.parse(fs.readFileSync(NV_OUT_FILE, 'utf8')), now = Date.now();
+  for (const [lg, O] of Object.entries(NV_OUT)) {
+    const k = o[lg];
+    if (!k) continue;
+    if (now - k.good < NV_OUT_KEEP_MS) Object.assign(O, { good: k.good, names: new Map(k.names), last: new Map(k.last), maybe: new Map(k.maybe) });
+    if (k.league && now - k.league.at < NV_NBA_KEEP_MS) { O.league = { out: new Map(k.league.out), maybe: new Map(k.league.maybe), stamp: k.league.stamp, slot: k.league.slot }; O.leagueAt = k.league.at; }
+  }
+} catch (_) { /* none kept yet */ }
+// A list that falls under half of the last one is ESPN's trouble, not thirty players healed at once: the old one is
+// kept (with any new name added) until three reads in a row, 20 minutes, say the same. Only where the last list was a real one.
+const NV_OUT_REAL = 20, NV_OUT_SHORT_READS = 3;
 async function nvOutRefresh() {
   if (NV_OUT_BUSY || !NV_OUT_READ) return;
   NV_OUT_BUSY = true;
-  for (const [lg, sport] of [['nfl', 'football/nfl'], ['nba', 'basketball/nba']]) {
+  for (const [lg, sport] of [['nfl', 'football/nfl'], ['nba', 'basketball/nba'], ['nhl', 'hockey/nhl']]) {
     if (Date.now() - NV_OUT[lg].at < NV_OUT_EVERY_MS) continue;
     NV_OUT[lg].at = Date.now();   // a failed read waits its ten minutes too; the last good list stays
     try {
@@ -2125,7 +2169,9 @@ async function nvOutRefresh() {
       // at +22% an hour after that). So a Day-To-Day note about today's game
       // is read: doubtful or out hides the player.
       const today = new Intl.DateTimeFormat('en-US', { timeZone: NV_TZ, weekday: 'long' }).format(Date.now());
-      for (const t of (await r.json()).injuries || []) {
+      const list = (await r.json() || {}).injuries;
+      if (!Array.isArray(list)) throw new Error('its answer has no list of injuries');   // (an error sent as a 200: it had emptied the list)
+      for (const t of list) {
         for (const i of t.injuries || []) {
           let status = i.status || '';
           const note = String(i.shortComment || '');
@@ -2146,11 +2192,21 @@ async function nvOutRefresh() {
           if (l) last.set(l, (last.get(l) || []).concat(team));
         }
       }
-      NV_OUT[lg].names = names; NV_OUT[lg].last = last; NV_OUT[lg].maybe = maybe;
-    } catch (e) { console.warn(`Novig scan: could not read ESPN's ${lg.toUpperCase()} injury report: ${e.message}`); }
+      const O = NV_OUT[lg];
+      if (O.names.size >= NV_OUT_REAL && names.size < O.names.size / 2 && ++O.short < NV_OUT_SHORT_READS) {
+        for (const [n, v] of names) O.names.set(n, v);
+        for (const [n, v] of last) O.last.set(n, [...new Set((O.last.get(n) || []).concat(v))]);
+        throw new Error(`only ${names.size} players out where ${O.names.size} were: the last list is kept`);
+      }
+      Object.assign(O, { names, last, maybe, good: Date.now(), err: null, short: 0 });
+      nvOutSave();
+    } catch (e) { NV_OUT[lg].err = String(e.message).slice(0, 160); console.warn(`Novig scan: could not read ESPN's ${lg.toUpperCase()} injury report: ${e.message}`); }
   }
   NV_OUT_BUSY = false;
 }
+// Kept current by itself since 12-28: it was read only when a page or Auto-scan asked, and the Bet buttons look at it now.
+setInterval(nvOutRefresh, 60000).unref();
+setImmediate(nvOutRefresh);
 // The NBA's own injury report (Max, 11-27: Dean Wade, downgraded to questionable at noon, headed the
 // board at +31% ninety minutes later with no tag; ESPN's report and Rotowire's page still had no line
 // on him). The league posts it as a PDF (ak-static.cms.nba.com/referee/injury/
@@ -2210,13 +2266,13 @@ async function nvNbaRefresh() {
   NV_NBA_BUSY = true; NV_NBA_TRIED = now; NV_NBA_WAIT_MS = 60000;
   try {
     const got = await nvNbaReport(held ? held.slot : 0);
-    if (got) { NV_OUT.nba.league = got; NV_OUT.nba.leagueAt = Date.now(); }
+    if (got) { NV_OUT.nba.league = got; NV_OUT.nba.leagueAt = Date.now(); nvOutSave(); }
   } catch (e) {
     console.warn(`Novig scan: could not read the NBA's injury report: ${e.message}`);
     if (!held) NV_NBA_WAIT_MS = NV_NBA_SLOT_MS;   // none in three hours (the off-season): asked again next quarter hour
   }
   // A report that can't be read again is yesterday's after six hours: its Outs were for a game that has been played.
-  if (NV_OUT.nba.league && Date.now() - (NV_OUT.nba.leagueAt || 0) > 6 * 3600000) NV_OUT.nba.league = null;
+  if (NV_OUT.nba.league && Date.now() - (NV_OUT.nba.leagueAt || 0) > NV_NBA_KEEP_MS) NV_OUT.nba.league = null;
   NV_NBA_BUSY = false;
 }
 setInterval(nvNbaRefresh, 15000).unref();
@@ -2263,15 +2319,23 @@ function nvStaleLeg(league, row, wide) {
 }
 function nvOut(league, row) {
   if (nvStaleLeg(league, row)) return true;   // (not an injury: a leg with no read for 20 minutes, nvStaleLeg)
-  const O = NV_OUT[NV_PY_LEAGUE(league)];
-  if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report
-  if (!O || !O.names.size) return false;
-  if (String(row.player || '').split(' + ').some(n => O.names.has(nvName(n)))) return true;
+  return !!nvHurt(league, row);
+}
+// Who is out on this row and by which report ("Jayden Daniels is out (ESPN: Out)"), or null.
+function nvHurt(league, row) {
+  const O = NV_OUT[NV_PY_LEAGUE(league)], who = String(row.player || '').split(' + ');
+  if (!O) return null;
+  const own = O.league && who.find(n => O.league.out.has(nvKeyX(n)));   // the NBA's own report
+  if (own) return `${own} is out (NBA injury report: ${O.league.out.get(nvKeyX(own))})`;
+  if (!O.names.size) return null;
+  const n = who.find(x => O.names.has(nvName(x)));
+  if (n) return `${n} is out (ESPN: ${O.names.get(nvName(n))})`;
   const team = String(row.team || '').toUpperCase();
-  return (row.legs || []).some(L => {
+  const leg = (row.legs || []).find(L => {
     const teams = L.text && O.last.get(nvName(String(L.text).split(' ')[0]));
     return !!teams && teams.includes(team) && /^[A-Z][a-z'.-]+ \d/.test(L.text);
   });
+  return leg ? `${String(leg.text).split(' ')[0]} is out (ESPN)` : null;
 }
 
 // A row whose player is questionable goes out with the report's note on it
@@ -3785,6 +3849,23 @@ function nvScannerState(acct) {
     feeds: { kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket'), prophetx: bookLiveStatus('prophetx') }, legs: nvLegRefreshState() },
     KA.count() && acct ? { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } } : {});
 }
+// What a page can't show of the server's own trouble (12-28, Max: "Fix all"), for the verify skill:
+//   feeds: seconds since a book's feed last got anything about a market (its status file's moved), null where it doesn't say
+//   injuries: at, when ESPN's list was last taken; ok, whether the last read was good; n, the players out; err, its error
+//   apart: legs where one book is 5c or more from the others (the minute refresh's count), null where it doesn't say
+//   saveFail: the state file whose save has failed the longest; commit: the code running
+function nvGuard() {
+  const feeds = {}, injuries = {}, now = Date.now(), ap = NV_LEGLIVE.apart;
+  for (const b of ['novig', 'kalshi', 'polymarket', 'prophetx']) {
+    let m = 0;
+    try { m = Number(JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, `${b}_live_status.json`), 'utf8')).moved) || 0; } catch (_) { /* no feed */ }
+    feeds[b] = { quiet: m > 0 ? Math.max(0, Math.round((now - m) / 1000)) : null };
+  }
+  for (const [lg, O] of Object.entries(NV_OUT)) injuries[lg] = { at: O.good || null, ok: O.good > 0 && !O.err, n: O.names.size, err: O.err };
+  const bad = [...NV_SAVE_FAIL].sort((a, b) => a[1].at - b[1].at)[0];
+  return { feeds, injuries, apart: Array.isArray(ap) ? ap.length : Number.isFinite(ap) ? ap : null,
+           saveFail: bad ? { file: path.basename(bad[0]), why: bad[1].why, at: bad[1].at } : null, commit: NV_PRICING.commit };
+}
 // The verify skill's read (.claude/skills/verify): each book's boards, when each last finished and its error, whether
 // Auto-scan has the book on, holds it or is pausing it. Behind the read key as Live FVs is, or both passcodes. A read:
 // nothing is started.
@@ -3800,7 +3881,7 @@ app.get('/api/nba/health', (req, res) => {
   }
   const s = nvScannerState(null);
   res.json({ now: s.now, up: Math.round(process.uptime()), books: s.books.map(b => ({ book: b.book, on: b.on, running: !!b.running, held: b.held || null, paused: b.paused || null,
-    boards: b.sports.flatMap(x => x.boards.map(o => ({ sport: x.sport, picked: x.picked, league: o.league, finished: o.finished, rest: o.rest, error: o.error }))) })) });
+    boards: b.sports.flatMap(x => x.boards.map(o => ({ sport: x.sport, picked: x.picked, league: o.league, finished: o.finished, rest: o.rest, error: o.error }))) })), guard: nvGuard() });
 });
 app.get('/api/nba/scanner', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -3899,7 +3980,7 @@ app.get('/api/calibration', nvHistory(async req => {
   if (had && Date.now() - had.at < 600000) return had.out;
   const rows = await SCAN_DB.calibRows(days, lg);
   if (!rows) return null;
-  const out = Object.assign({ days, lg }, require('./calibration').calibrate(rows));
+  const out = Object.assign({ days, lg, first: rows.first || null }, require('./calibration').calibrate(rows));
   NV_CALIB.set(k, { at: Date.now(), out });
   return out;
 }));
@@ -4087,6 +4168,7 @@ const NV_BET_SLIP = (() => { const v = Number(process.env.BET_SLIP_PCT); return 
 function nvBetMinX(x) { return Math.max(1, x * (1 - NV_BET_SLIP)); }
 app.post('/api/nba/kalshi-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  if (nvBetAgain(res, nvBetTicket((req.body || {}).ticket))) return;   // this very press, delivered twice
   nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
@@ -4113,6 +4195,12 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
+  // A ruled-out player is hidden on the boards, but a page opened before the news could still buy him (the 12-28 audit;
+  // Max: "Fix all"). A questionable one is not turned away.
+  const hurt = nvHurt(league, row);
+  if (hurt) return res.status(409).json({ error: `Not bet: ${hurt}. Nothing was bought.` });
+  const cant = nvCantSave(nvLbFor(acct.alt ? null : acct));
+  if (cant) return res.status(409).json({ error: nvNoSaveSay(cant) });
   // Until one bet has been seen on the Yes side, a press stakes $2 whatever was asked for.
   const first = !mem && !NV_KBET.ok;
   if (first) stake = Math.min(stake, 2);
@@ -4179,6 +4267,7 @@ try { if (NV_PBET_FILE) NV_PBET = Object.assign(NV_PBET, JSON.parse(require('fs'
 const nvPbetSave = () => { if (NV_PBET_FILE) nvWriteWhole(NV_PBET_FILE, JSON.stringify(NV_PBET)); };
 app.post('/api/nba/poly-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  if (nvBetAgain(res, nvBetTicket((req.body || {}).ticket))) return;   // this very press, delivered twice
   nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
@@ -4197,6 +4286,10 @@ app.post('/api/nba/poly-bet', (req, res) => {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
+  const hurt = nvHurt(league, row);
+  if (hurt) return res.status(409).json({ error: `Not bet: ${hurt}. Nothing was bought.` });
+  const cant = nvCantSave(nvLbFor(acct));
+  if (cant) return res.status(409).json({ error: nvNoSaveSay(cant) });
   const first = !mem && !NV_PBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_PBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_PBET_MAX}` });
@@ -5289,10 +5382,35 @@ function nvLedgerSave() {
   lb.write = lb.write.then(() => new Promise(done => {
     lb.dirty = false;
     const fsx = require('fs'), tmp = lb.file + '.tmp';
-    fsx.writeFile(tmp, JSON.stringify(lb.ledger), { mode: 0o600 }, e => (e ? done() : fsx.rename(tmp, lb.file, () => done())));
+    fsx.writeFile(tmp, JSON.stringify(lb.ledger), { mode: 0o600 }, e => { if (e) { nvSaveNote(lb.file, e); fsx.unlink(tmp, () => done()); } else fsx.rename(tmp, lb.file, e2 => { nvSaveNote(lb.file, e2); done(); }); });
   }));
   SCAN_DB.syncBets(lb.ledger, nvBetSig, lb.id);   // and to the database, a few seconds on: the changed bets only, under whose they are
 }
+// Why a bet made now could not be kept, or null: asked by the Bet buttons before any money moves (12-28, Max: "Fix all").
+// The state's disk is tried itself, so it needs no failed save first and opens again by itself: a small file is
+// written and taken away, and there must be room for the book's ledger once more (a save writes it whole beside the old
+// one). A ledger or a Bet switch whose last save failed is saved again here, and the press is turned away until it is in.
+const NV_SAVE_ROOM = 256 * 1024;   // and this much over, for the small files beside it
+function nvCantSave(lb) {
+  if (!NV_LB_DIR) return null;   // nowhere to keep anything, said at start: as before
+  const probe = path.join(NV_LB_DIR, `bet_probe.${process.pid}.tmp`);
+  try { fs.writeFileSync(probe, 'x'.repeat(4096)); fs.unlinkSync(probe); }
+  catch (e) { nvSaveNote(probe, e); try { fs.unlinkSync(probe); } catch (_) { /* never made */ } return e.code === 'ENOSPC' ? 'its disk is full' : String(e.code || e.message); }
+  nvSaveNote(probe, null);
+  try {
+    let size = 0;
+    try { size = fs.statSync(lb.file).size; } catch (_) { /* no bet kept yet */ }
+    const d = fs.statfsSync(NV_LB_DIR);
+    if (d.bavail * d.bsize < size + NV_SAVE_ROOM) return 'its disk is full';
+  } catch (_) { /* an older Node, or a disk that does not say: the small file went in */ }
+  let bad = null;
+  for (const [f, again] of [[lb.file, () => nvLbRun(lb, nvLedgerSave)], [NV_KBET_FILE, nvKbetSave], [NV_PBET_FILE, nvPbetSave]]) {
+    const e = f && NV_SAVE_FAIL.get(f);
+    if (e) { bad = `${path.basename(f)}: ${e.why}`; again(); }
+  }
+  return bad;
+}
+const nvNoSaveSay = why => `Not bet: the server can't save its bets right now (${why}), so this one would not be kept. Nothing was bought. Try again in a minute.`;
 // The bets outside the tool (Max, 12-15, Bet history 126 bets +$8,279 against Pikkit's 138 +$11,403: "Let's match
 // them all"): a single, a parlay across games, a league the tool does not bet (tennis), a book Pikkit reads that the
 // tool does not (Fanatics, FanDuel ...), and a Kalshi combo that is not one game (the singles and the parlays across
@@ -8453,12 +8571,13 @@ function nvReplySoon(req, res, tag) {
 // the answer itself is kept (a bet's, read once by its maker at /api/nba/bet-late; nvLateNow never sends it).
 // Call it after the route's passcode check.
 function nvSoonRes(req, res, id, keep) {
-  if (!(req.body && req.body.soon) || !id) return;
+  const soon = !!(req.body && req.body.soon);
+  if (!id || !(soon || keep)) return;   // (a Bet's is kept with or without soon: nvBetAgain reads it)
   NV_LATE.set(id, { at: Date.now(), busy: true, why: null });
   for (const [k, v] of NV_LATE) if (Date.now() - v.at > 15 * 60000) NV_LATE.delete(k);
   const status = res.status.bind(res), json = res.json.bind(res);
   let sent = false, code = 200;
-  const t = setTimeout(() => { if (!sent) { sent = true; status(202); json({ pending: true }); } }, NV_PK_ROUTE_MS);
+  const t = soon ? setTimeout(() => { if (!sent) { sent = true; status(202); json({ pending: true }); } }, NV_PK_ROUTE_MS) : null;
   res.status = c => { code = c; return res; };
   res.json = body => {
     clearTimeout(t);
@@ -8477,6 +8596,23 @@ function nvLateNow() {
 // A Bet the phone lost the answer to (Max, 12-5): the page names each press (ticket, made on the phone) and asks here
 // how it ended. Never bought again from here: what the server did is read back. GET /api/nba/bet-late?t=<ticket>.
 const nvBetTicket = t => (/^[A-Za-z0-9-]{12,48}$/.test(String(t || '')) ? 'bet|' + t : null);
+// One press is one bet (12-28, Max: "Fix all"): the same request delivered twice, by the network or a proxy in between,
+// bought twice. A press has a ticket of its own (betTicket on the pages), so one the server has had already is not bought
+// again: it is answered as the first was, once that has ended, or { pending: true } after 25 s (the page then asks
+// bet-late). Two presses on one combo are two tickets, and both go in, as Max wants (12-26: "Open it all up").
+// True: this request is answered here. For as long as NV_LATE keeps the first (15 minutes), and not past a restart.
+function nvBetAgain(res, id) {
+  if (!id || !NV_LATE.has(id)) return false;
+  console.log('[bet] the same press delivered twice: not bought again');
+  const t0 = Date.now(), look = () => {
+    const e = NV_LATE.get(id);
+    if (e && !e.busy) return res.status(e.code || 200).json(e.body || {});
+    if (!e || Date.now() - t0 >= NV_PK_ROUTE_MS) return res.status(202).json({ pending: true });
+    setTimeout(look, 200);
+  };
+  look();
+  return true;
+}
 app.get('/api/nba/bet-late', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const id = nvBetTicket(req.query.t), e = id && NV_LATE.get(id);

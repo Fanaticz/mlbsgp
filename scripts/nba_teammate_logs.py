@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from nba_fetch_correlations import current_season, make_session, team_roster_map  # noqa: E402
-from _write import write_json  # noqa: E402
+from _write import guard, write_json  # noqa: E402
 from nba_fetch_teammates import fetch_games  # noqa: E402
 
 
@@ -89,6 +89,7 @@ def main() -> None:
         "logs": logs,
         "assists": {k: v for k, v in assists.items() if v[0] or v[1]},
     }
+    guard(args.out, out, keep=0.85)      # (only games for his team now are kept: a trade drops all of a player's)
     write_json(args.out, out, separators=(",", ":"))
     print(f"Wrote {args.out}: {len(players)} players, {len(games)} games, {len(out['assists'])} assist links")
 

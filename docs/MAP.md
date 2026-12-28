@@ -37,5 +37,6 @@ Where things live, in full. `CLAUDE.md` has the short list; `PROJECT_OVERVIEW.md
 | `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
 | `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi, Polymarket and ProphetX, every minute), `nba_builds_plan.md`. `SETTINGS.md`, `PRICING.md`, `MAP.md`, `CHECKS.md`: what `CLAUDE.md` held until 12-24, read when needed. |
 | `CHANGES.md` | The changelog (~19,000 lines, 2 MB). **Grep it; don't read it whole.** Newest session first. |
+| `docs/ROLLBACK.md` | Going back after a bad deploy or data file; stopping bets and alerts. |
 | `TESTING.md`, `LOCAL_RUN.md` | Check list, running at home. |
 | `novig_3s_combos.xlsx`, `share/` | Old artifacts. Leave them alone. |

@@ -96,10 +96,16 @@ def catalog(query):
     line (curve_mark). The markets served walked and off the top are counted
     (READS), and a call that served any off the top says so once (_served)."""
     got = live_catalog(query)
-    if got is None:
-        got = live_split(query)
-    if got is None:
-        got = live_over(http_catalog(query))
+    if got is not None:
+        _mark(query, None)   # (off the feed: these types are read)
+    else:
+        try:
+            got = live_split(query)
+            if got is None:
+                got = live_over(http_catalog(query))
+        except (SystemExit, Exception) as e:
+            _mark(query, f"{type(e).__name__}: {e}")
+            raise
     if str(query.get("league") or "").upper() in CURVE_LEAGUES:
         curve_mark(got)
     _served(query, got)
@@ -226,10 +232,104 @@ def curve_mark(items, league="NBA"):
     return items
 
 
+class Unread(Exception):
+    """Novig answered, and the answer is not its list of markets."""
+
+
+# A read that says nothing is there is not always so (12-28, Max: "Fix all"). A 200 with {"error": ...} in it, or an
+# empty list with the slate on, was taken for "Novig lists none of these", and a leg went from 47% to 61% on seven
+# Kalshi contracts with no error said. So the markets of each league and type, by the time their games start, are kept
+# beside the feeds (SEEN_FILE) at every read that has some, and a type with none now is "unread" where it had
+# EMPTY_MIN or more on games still to start, seen inside EMPTY_S.
+#   A real empty slate still reads as one: a market leaves the catalog when its game starts, and one starting within
+#   EMPTY_SOON_S (or started) is not counted, so on an ordinary night nothing is left to miss.
+#   50 (NOVIG_EMPTY_MIN; 0: off): one game's points alone are more than that, a few leftover markets are fewer.
+#   20 minutes (EMPTY_S): how long a leg's last fair may be held (scan_kalshi.HELD_S). Past it nothing is held on it,
+#   so a type Novig really did take down is believed then.
+EMPTY_S = 20 * 60
+EMPTY_SOON_S = 15 * 60
+SEEN_FILE = "novig_seen.json"
+UNREAD = {}   # (league, market type) -> why: the last read of it in this process failed, or came back empty as above
+
+
+def _empty_min():
+    try:
+        return max(0, int(float(os.environ.get("NOVIG_EMPTY_MIN") or 50)))
+    except ValueError:
+        return 50
+
+
+def _asked(query):
+    return str(query.get("league") or ""), [t for t in str(query.get("marketType") or "").split(",") if t]
+
+
+def _mark(query, why):
+    lg, types = _asked(query)
+    for t in types:
+        if why:
+            UNREAD[(lg, t)] = why
+        else:
+            UNREAD.pop((lg, t), None)
+
+
+def unread(league, stat):
+    """Why Novig's markets of this stat could not be read when last asked in this process, or None."""
+    return UNREAD.get((league, ALL_TYPES.get(stat, stat)))
+
+
+def _believe(query, items):
+    """items as http_catalog read them, held to what was there minutes ago: Unread where every type asked for is empty
+    and should not be; a type that is empty beside others that are not is put in UNREAD, and the others stand."""
+    lg, types = _asked(query)
+    if not lg or query.get("eventStatus") != "OPEN_PREGAME" or not _empty_min():
+        return items
+    path, now = os.path.join(live_dir(), SEEN_FILE), time.time()
+    try:
+        with open(path) as f:
+            seen = json.load(f)
+        if seen.get("host") != HOST or not isinstance(seen.get("leagues"), dict):
+            raise ValueError
+    except (OSError, ValueError, AttributeError):
+        seen = {"host": HOST, "leagues": {}}
+    mine, by = seen["leagues"].setdefault(lg, {}), {}
+    for m in items:
+        k = str(int(m.get("startsTs") or 0))
+        d = by.setdefault(m.get("marketType"), {})
+        d[k] = d.get(k, 0) + 1
+    left = {}
+    for t in types or list(mine):
+        was = mine.get(t)
+        if t in by or not was:
+            continue
+        n = sum(c for s, c in was["starts"].items() if float(s) / 1000 > now + EMPTY_SOON_S)
+        left[t] = n if now - was["at"] <= EMPTY_S else 0
+    if not items and sum(left.values()) >= _empty_min():
+        raise Unread(f"Novig answered with no {lg} markets, and had {sum(left.values()):,} on games still to start minutes ago")
+    for t in types:
+        UNREAD.pop((lg, t), None)
+    for t, n in left.items():
+        if n >= _empty_min():
+            UNREAD[(lg, t)] = f"Novig answered with no {t} markets, and had {n:,} on games still to start minutes ago"
+            print(f"Novig's {lg}: {UNREAD[(lg, t)]}: taken as not read", file=sys.stderr)
+        else:
+            mine.pop(t, None)
+    mine.update({t: {"at": round(now), "starts": d} for t, d in by.items() if t})
+    try:
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(seen, f, separators=(",", ":"))
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return items
+
+
 def http_catalog(query):
     """Every market matching `query` in Novig's public catalog, all pages. The
     catalog is throttled per IP: a 429, a 5xx or a dropped connection is
-    retried (waiting what Retry-After says) before it is given up on."""
+    retried (waiting what Retry-After says) before it is given up on. An answer
+    with no list of markets in it, or an empty one that can't be so (_believe),
+    raises Unread: it was read as "nothing listed" (12-28)."""
     q, out, after = dict(query, limit=5000), [], None
     for _ in range(20):
         if after:
@@ -255,15 +355,18 @@ def http_catalog(query):
                 if attempt == 5:
                     raise
                 time.sleep(2 + 2 * attempt)
-        for m in page.get("items", []):   # (qty in cents of payout -> contracts: depth.novig_qty)
+        if not isinstance(page, dict) or "items" not in page or not isinstance(page["items"] or [], list):
+            raise Unread(f"Novig answered with no list of markets: {json.dumps(page)[:160]}")
+        items = page["items"] or []
+        for m in items:   # (qty in cents of payout -> contracts: depth.novig_qty)
             for o in m.get("outcomes") or []:
                 if isinstance(o.get("bid"), dict) and o["bid"].get("qty") is not None:
                     o["bid"]["qty"] = depth.novig_qty(o["bid"]["qty"])
-        out += page.get("items", [])
+        out += items
         after = page.get("next")
         if not after:
             break
-    return out
+    return _believe(query, out)
 
 
 def fetch(league="NBA", stats=tuple(TYPES)):

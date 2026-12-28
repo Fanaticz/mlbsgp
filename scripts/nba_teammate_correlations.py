@@ -25,7 +25,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from _write import write_json  # noqa: E402
+from _write import guard, write_json  # noqa: E402
 
 STATS = ("pts", "reb", "ast", "tpm")
 COL = {"pts": 3, "reb": 4, "ast": 5, "tpm": 6}
@@ -102,6 +102,7 @@ def main() -> None:
     out = build(d)
     if not out["pairs"]:
         sys.exit("No pair with enough games together; leaving the data file alone.")
+    guard(a.out, out, keep=0.8)      # (a trade takes every pair of two teams' new and old mates with it)
     write_json(a.out, out, separators=(",", ":"))
     print(f"Wrote {a.out}: {len(out['pairs'])} rows, season {out['season_label']}, priors {out['prior']}")
     for st in STATS if a.top else ():

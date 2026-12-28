@@ -66,7 +66,7 @@ from typing import Any
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
+from _write import guard, write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba"
 SITE = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
@@ -988,6 +988,7 @@ def main() -> None:
             had = 0
         if len(players) < max(100, had // 2):
             sys.exit(f"Only {len(players)} players came back (the file has {had}): {args.out} left as it is.")
+        guard(args.out, payload)      # and half answered: a season, a roster or the teams missing (12-28)
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     write_json(args.out, payload, indent=2)

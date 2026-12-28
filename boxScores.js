@@ -15,7 +15,9 @@
 // ESPN's site.api.espn.com refuses Railway's addresses (403); site.web.api.espn.com serves the same paths.
 const BASE = 'https://site.web.api.espn.com/apis/site/v2/sports/';
 const SPORT = { nba: 'basketball/nba', wnba: 'basketball/wnba', cbb: 'basketball/mens-college-basketball', nfl: 'football/nfl', cfb: 'football/college-football', nhl: 'hockey/nhl' };
-const MORE = { cbb: '&groups=50&limit=500', cfb: '&groups=80&limit=500' };
+// The scoreboards asked, one after another. College football is two (12-28, Max: "Fix all"): group 80 is the FBS alone, so
+// the FCS playoffs' 744 slips had "no leg found in a final game"; 81 is the FCS. A game on both is read once.
+const MORE = { cbb: ['&groups=50&limit=500'], cfb: ['&groups=80&limit=500', '&groups=81&limit=500'] };
 const nm = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ')
   .filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join('');
 
@@ -30,7 +32,13 @@ const CANON = {
   tt: 'tt', 'team total': 'tt', tot: 'tot', total: 'tot', cover: 'cover', spread: 'cover', ml: 'ml', win: 'ml', moneyline: 'ml',
   h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt',
   q1win: 'q1win', q1cover: 'q1cover', q1over: 'q1tot', q1tot: 'q1tot' };
+// Names only the grader reads (12-28, Max: "Fix all": 26,981 slips were "not a leg ESPN gives", most of them the final
+// score's). Kept out of CANON, which the server also matches bets to slips by.
+//   over: a total (side says which), m15 / p15: the puck line (the text has the team and its line), sv: a goalie's saves,
+//   int: a quarterback's interceptions, ftd: the team with the game's first touchdown, q1: a first-quarter winner.
+const MINE = { over: 'tot', m15: 'cover', p15: 'cover', h1cov: 'h1cover', q1cov: 'q1cover', sv: 'sv', int: 'int', ftd: 'ftd', q1: 'q1win' };
 const canon = s => CANON[s] || CANON[String(s || '').toLowerCase()] || null;
+const statOf = L => canon(L.stat) || MINE[String(L.stat || '').toLowerCase()] || null;
 const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h1tt', 'q1win', 'q1cover', 'q1tot']);
 // A first-half winner that is three-way: a tied half loses (12-8 review: it was read as the two-way moneyline, where a
 // tie is no result, so the slip was void and not lost). "h1win" is both books' name: Novig's two-way first-half
@@ -41,13 +49,13 @@ const tieLoses = L => ['h1win', 'ml', 'win'].includes(String(L.stat || '').toLow
 // a player's number for a stat (s: the line normalized by readGame)
 const SUMS = { pts: ['pts'], reb: ['reb'], ast: ['ast'], tpm: ['tpm'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
   stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'],
-  yds: ['yds'], rry: ['ryds', 'yds'], td: ['rtd', 'rectd'], g: ['g'], sog: ['sog'] };
-const gradable = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && canon(L.stat) && (GAME.has(canon(L.stat)) || canon(L.stat) === 'dd' || Number.isFinite(Number(L.line))));
+  yds: ['yds'], rry: ['ryds', 'yds'], td: ['rtd', 'rectd'], g: ['g'], sog: ['sog'], sv: ['sv'], int: ['int'] };
+const gradable = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && statOf(L) && (GAME.has(statOf(L)) || statOf(L) === 'ftd' || statOf(L) === 'dd' || Number.isFinite(Number(L.line))));
 
 // ESPN's box-score keys to the names above
 const KEY = { minutes: 'min', points: 'pts', rebounds: 'reb', assists: 'ast', steals: 'stl', blocks: 'blk', 'threePointFieldGoalsMade-threePointFieldGoalsAttempted': 'tpm',
   'completions/passingAttempts': 'cmp/att', passingYards: 'pyds', passingTouchdowns: 'ptd', rushingAttempts: 'car', rushingYards: 'ryds', rushingTouchdowns: 'rtd',
-  receptions: 'rec', receivingYards: 'yds', receivingTouchdowns: 'rectd', goals: 'g', shotsTotal: 'sog', timeOnIce: 'toi' };
+  receptions: 'rec', receivingYards: 'yds', receivingTouchdowns: 'rectd', goals: 'g', shotsTotal: 'sog', timeOnIce: 'toi', saves: 'sv' };
 const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
 const GAMES = new Map();   // event id -> a finished game, read once
 // A finished game whose players ESPN did not give (the request failed, or its answer had none) is not kept in GAMES
@@ -81,7 +89,8 @@ async function readGame(lg, ev, ask) {
       const st = a.stats || [];
       if (!a.didNotPlay && st.length) s.played = true;
       keys.forEach((key, i) => {
-        const to = KEY[key], v = String(st[i] ?? '');
+        // (a defender's interceptions come under the same key: only a passer's are thrown ones)
+        const to = key === 'interceptions' ? (keys.includes('passingYards') ? 'int' : null) : KEY[key], v = String(st[i] ?? '');
         if (!to || v === '' || v === '--') return;
         if (to === 'cmp/att') { const [c, t] = v.split('/').map(Number); s.cmp = c; s.att = t; }
         else if (to === 'tpm') s.tpm = parseInt(v.split('-')[0], 10);
@@ -94,7 +103,11 @@ async function readGame(lg, ev, ask) {
   }
   const short = ![...players.values()].some(s => s.played);
   if (short) players.clear();   // (names with no numbers yet: they would read as players who did not play)
-  return { id: ev.id, teams, players, short, failed };
+  // the team with the first touchdown, of either kind: '' where none was scored, null where ESPN gave no list of the scores
+  const plays = sm && Array.isArray(sm.scoringPlays) ? sm.scoringPlays : null, isTd = p => /^TD$/i.test(((p.scoringType || {}).abbreviation) || '') || /touchdown/i.test(((p.scoringType || {}).name) || '');
+  const td = plays && plays.find(p => p && isTd(p)), points = teams.reduce((a, t) => a + (t.score || 0), 0);
+  const ftd = td ? nm((td.team || {}).abbreviation) || null : plays && (plays.length || !points) && plays.every(p => p && p.scoringType) ? '' : null;
+  return { id: ev.id, teams, players, short, failed, ftd };
 }
 // The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished, short: a
 // finished one's players are still to be read }
@@ -111,10 +124,15 @@ function day(lg, ymd) {
 }
 async function readDay(lg, ymd) {
   if (!SPORT[lg]) return { games: [], done: true };
-  const sb = await get(`${BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${MORE[lg] || ''}`);
+  const events = new Map();
+  let lost = null, read = 0;
+  for (const more of MORE[lg] || ['']) {
+    try { for (const ev of (await get(`${BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${more}`)).events || []) if (!events.has(ev.id)) events.set(ev.id, ev); read++; } catch (e) { lost = e; }
+  }
+  if (!read) throw lost;
   const games = [], old = Date.now() - Date.UTC(ymd.slice(0, 4), ymd.slice(4, 6) - 1, ymd.slice(6, 8)) > SHORT_DAYS;
-  let done = true, short = false, failed = 0;
-  for (const ev of sb.events || []) {
+  let done = !lost, short = false, failed = 0;   // (one scoreboard not read: its games may be the slip's, so the slip waits)
+  for (const ev of events.values()) {
     const fin = ev.status && ev.status.type && ev.status.type.completed;
     if (!fin) { done = false; continue; }
     let g = GAMES.get(ev.id);
@@ -147,44 +165,58 @@ function legTeam(L) {
   if (m) return { team: m[1], line: Number(m[2]), fromText: true };
   // ("DAL 1H team total Under 55.5", "NE 1H Over 7.5", "MICH 1H winner", 12-22: the team was read as "DAL 1H", or not at all)
   m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|winner|wins?|ML)\b/i) || t.match(/^(.+?)\s+(?:1[HQ]\s+)?team total\b/i) || t.match(/^([^@]+?)\s+1[HQ]\s+(?:Over|Under)\s+\d/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
+  // ("IND Under 23.5 pts", 12-28: Polymarket's team total)
+  m = m || t.match(/^([^@]+?)\s+(?:Over|Under)\s+\d+(?:\.\d+)?\s+pts$/i);
   if (m) return { team: m[1], line: Number(L.line), fromText: false };
   return { team: L.team || L.who || null, line: Number(L.line), fromText: false };
 }
 // The books' team codes that ESPN spells otherwise (Max, 12-5: four Kalshi "SAS @ DAL" tickets void, "a leg not
-// found": ESPN's Spurs are "SA"). Only codes no team of any of these leagues uses as its own.
+// found": ESPN's Spurs are "SA"). The professional leagues' alone: in college "UTA" is UT Arlington, and its slips of
+// 12-13 were graded on Utah's game (12-28).
 const ESPN_CODE = { sas: 'sa', nyk: 'ny', gsw: 'gs', nop: 'no', uta: 'utah', was: 'wsh', pho: 'phx',
   tbl: 'tb', njd: 'nj', sjs: 'sj', lak: 'la', jac: 'jax' };
-const findTeam = (games, name, exact) => {
-  const k = nm(name), alt = ESPN_CODE[k];
-  if (!k) return null;
-  for (const g of games) for (const [i, t] of g.teams.entries()) if (t.abbr === k || t.names.includes(k) || (alt && t.abbr === alt)) return { g, t, o: g.teams[1 - i] };
-  if (!exact) for (const g of games) for (const [i, t] of g.teams.entries()) if (k.length >= 4 && t.names.some(n => n.startsWith(k) || k.startsWith(n) && n.length >= 4)) return { g, t, o: g.teams[1 - i] };
-  return null;
-};
-// The same, or, for a team ESPN spells some other way (a college code: "IUPUI", "QUOC"), the other team of the slip's own
-// game "RMU @ IUPUI" where that one is found by its exact code or name (12-22: over 3,000 college legs had no number).
-const findSide = (games, name, player) => {
-  const hit = findTeam(games, name);
-  if (hit) return hit;
-  const m = String(player || '').match(/^(.+?)\s+(?:@|vs\.?)\s+(.+)$/i), k = nm(name);
-  const o = m && k && (nm(m[1]) === k ? m[2] : nm(m[2]) === k ? m[1] : null), x = o && findTeam(games, o, true);
-  return x ? { g: x.g, t: x.o, o: x.t } : null;
-};
-// "MEM @ DET Under 215.5", or the slip's own "VAN @ ND": a total's game
-const gameOfTotal = (games, text, player) => {
-  for (const s of [text, player]) {
-    const m = String(s || '').match(/^(.+?)\s+@\s+(.+?)(?:\s+(?:1H\s+)?(?:Over|Under)\b.*)?$/i);
-    if (m) { const a = findTeam(games, m[1], true) || findTeam(games, m[2], true) || findTeam(games, m[1]); if (a) return a.g; }
+const COLLEGE = new Set(['cbb', 'cfb']);
+// How well a name is a team: 4 its own code, 3 its name, 2 its code as the books write it, 1 the start of a name, 0 not it.
+const rank = (t, k, lg) => (!k ? 0 : t.abbr === k ? 4 : t.names.includes(k) ? 3 : !COLLEGE.has(lg) && ESPN_CODE[k] && t.abbr === ESPN_CODE[k] ? 2
+  : k.length >= 4 && t.names.some(n => n.startsWith(k) || (n.length >= 4 && k.startsWith(n))) ? 1 : 0);
+// The one with the most points, or null where two are level: never a guess.
+const best = list => { let b = null, tie = false; for (const x of list) { if (!x.n) continue; if (!b || x.n > b.n) { b = x; tie = false; } else if (x.n === b.n) tie = true; } return tie ? null : b; };
+// A slip's own game off its two teams ("UTA @ ARK", "IND vs TEN"): { g, a, b }, a the first team named, b the second.
+// Both teams have to be in it (12-28, Max: "Fix all": the first team that fit was taken, one leg at a time, so "BUFF @ URI"
+// was Colorado's Buffaloes for one leg and Rhode Island's game for the next). One team alone stands where ESPN has the
+// other nowhere that day ("RMU @ IUPUI", 12-22), and then only by its code or name, or in a professional league.
+const PAIR = /^(.+?)\s+(?:@|vs\.?)\s+(.+?)(?:\s+(?:1[HQ]\s+)?(?:Over|Under)\b.*)?$/i;
+const pairKey = s => { const m = String(s || '').match(PAIR); return m && nm(m[1]) && nm(m[2]) ? [nm(m[1]), nm(m[2])] : null; };
+function pairGame(games, lg, pair) {
+  if (!pair) return null;
+  const [A, B] = pair, both = [], one = [], other = [];
+  for (const g of games) {
+    const [x, y] = g.teams;
+    if (!x || !y) continue;
+    const xa = rank(x, A, lg), yb = rank(y, B, lg), xb = rank(x, B, lg), ya = rank(y, A, lg);
+    if (xa && yb) both.push({ n: xa + yb, g, a: x, b: y });
+    if (ya && xb) both.push({ n: ya + xb, g, a: y, b: x });
+    one.push({ n: xa, g, a: x, b: y }, { n: ya, g, a: y, b: x });
+    other.push({ n: xb, g, a: y, b: x }, { n: yb, g, a: x, b: y });
   }
-  return null;
-};
+  if (both.length) return best(both);
+  const top = l => l.reduce((m, o) => Math.max(m, o.n), 0), a = top(one), b = top(other), need = COLLEGE.has(lg) ? 3 : 1;
+  if (a >= 2 && b >= 2) return null;   // each in a game of its own: not one game
+  return a > b ? (a >= need ? best(one) : null) : b > a ? (b >= need ? best(other) : null) : null;
+}
+// One team by itself, with no game named: a player's slip ("KC -3.5" on his row). His own game first, then the day's.
+function teamGame(games, lg, name, own) {
+  const k = nm(name), of = (l, need) => { const b = best(l.flatMap(g => g.teams.length === 2 ? g.teams.map((t, i) => ({ n: rank(t, k, lg), g, t, o: g.teams[1 - i] })) : [])); return b && b.n >= need ? b : null; };
+  return (own && of([own], 1)) || of(games, COLLEGE.has(lg) ? 3 : 1);
+}
 const ou = (v, L) => { if (!Number.isFinite(v)) return { v: null, hit: null }; const line = Number(L.line), push = v === line; return { v, hit: push ? null : L.side === 'under' ? v < line : v > line, push: push || undefined }; };
 
 async function got(lg, slip) {
   const legs = slip && slip.legs;
   if (!SPORT[lg] || !gradable(legs) || !slip.starts) return { wait: true, why: 'not a leg ESPN gives' };
   const { games, done, short } = await day(lg, etDay(slip.starts));
-  const names = String(slip.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
+  const pair = pairKey(slip.player), mine = pairGame(games, lg, pair);   // the slip's own game, where it names one
+  const names = pair ? [] : String(slip.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
   const parts = String(slip.label || '').split(' · ');
   const last = n => nm(String(n).split(' ').filter(w => !/^(jr|sr|ii|iii|iv)\.?$/i.test(w)).pop());
   const who = (L, i) => {
@@ -202,17 +234,36 @@ async function got(lg, slip) {
     if (!m || nm(m[1]) === last(names[0]) || nm(m[1]) === nm(names[0])) return null;
     const g = games.find(g => g.players.get(nm(names[0])));
     if (!g) return null;
-    const ln = nm(m[1]), keys = SUMS[canon(L.stat)] || [];
+    const ln = nm(m[1]), keys = SUMS[statOf(L)] || [];
+    if (!ln) return null;   // ("Sr. U1.5 PASS TD", 12-28: no name, and every player's ends in it)
     const hits = [...g.players.entries()].filter(([k]) => k.endsWith(ln)).map(([, s]) => s);
     return hits.find(s => keys.some(k => Number.isFinite(s[k]))) || (hits.length === 1 ? hits[0] : null);
   };
-  let gameOf = null;   // the slip's game, for a total that does not name its teams
+  // the slip's game, for a total that does not name its teams
+  let gameOf = mine ? mine.g : (names.length === 1 && games.find(g => g.players.get(nm(names[0])))) || null;
+  // a leg's team, in the slip's own game and no other where the slip names one
+  const sideOf = name => {
+    if (!pair) return teamGame(games, lg, name, gameOf);
+    if (!mine) return null;
+    const k = nm(name);
+    if (k === pair[0]) return { g: mine.g, t: mine.a, o: mine.b };
+    if (k === pair[1]) return { g: mine.g, t: mine.b, o: mine.a };
+    return teamGame([mine.g], lg, name, mine.g);
+  };
+  const perOf = L => { const st = statOf(L), t = String(L.text || ''); return st.startsWith('q1') ? 'q1' : st.startsWith('h1') || /\b1H\b/i.test(t) ? 'h1' : /\b1Q\b/i.test(t) ? 'q1' : null; };
   const out = legs.map((L, i) => {
-    const st = canon(L.stat);
+    const st = statOf(L);
+    if (st === 'ftd') {   // "CIN scores first TD"; its No wins with the other team's, and with none
+      const m = String(L.text || '').match(/^(.+?)\s+scores?\s+(?:the\s+)?first\s+TD/i), h = m && sideOf(m[1]);
+      if (!h || (h.g.short && h.g.ftd == null)) return undefined;
+      if (h.g.ftd == null || (h.g.ftd && !h.g.teams.some(t => t.abbr === h.g.ftd))) return { v: null, hit: null };
+      const his = h.g.ftd === h.t.abbr;
+      return { v: his ? 1 : 0, hit: L.yes === false || L.side === 'under' ? !his : his };
+    }
     if (!GAME.has(st)) {
       const p = who(L, i), s = other(L, i) || (p && games.map(g => g.players.get(nm(p))).find(Boolean));
       if (!s) return undefined;
-      if (!s.played) return { v: null, hit: null, dnp: true };
+      if (!s.played || (st === 'sv' && s.sv != null && !(s.min > 0))) return { v: null, hit: null, dnp: true };
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
       const min = Number.isFinite(s.min) ? Math.round(s.min * 10) / 10 : null;
       if (st === 'dd') { const tens = ['pts', 'reb', 'ast', 'stl', 'blk'].filter(k => s[k] >= 10).length; return { v: tens, hit: L.side === 'under' ? tens < 2 : tens >= 2, min }; }
@@ -222,16 +273,15 @@ async function got(lg, slip) {
     // a first half's leg filed under the full game's stat, its text saying so ("1H PFW -6.5" as a spread): the half
     // per: the leg's period ('h1', 'q1') or none; pts: a team's points in it (NaN where ESPN gave no line score for it)
     // (the words anywhere in it, 12-22: "MICH 1H ML" and "BYU 1H team total Over 10.5" were graded on the final score)
-    const per = st.startsWith('q1') ? 'q1' : st.startsWith('h1') || /\b1H\b/i.test(String(L.text || '')) ? 'h1' : /\b1Q\b/i.test(String(L.text || '')) ? 'q1' : null;
+    const per = perOf(L);
     const h1 = !!per, base = /^(h1|q1)/.test(st) ? st.slice(2) : st;
     const pts = t => (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score);
     if (base === 'tot') {
-      const g = gameOfTotal(games, L.text, slip.player) || null;
-      if (!g) return g === null && gameOf ? total(gameOf) : undefined;
-      return total(g);
+      const q = pair ? null : pairKey(L.text), g = q ? (pairGame(games, lg, q) || {}).g : gameOf;
+      return g ? total(g) : undefined;
       function total(gm) { const v = gm.teams.reduce((a, t) => a + pts(t), 0); return ou(v, L); }
     }
-    const lt = legTeam(L), hit = lt.team && findSide(games, lt.team, slip.player);
+    const lt = legTeam(L), hit = lt.team && sideOf(lt.team);
     if (!hit) return undefined;
     gameOf = gameOf || hit.g;
     const me = pts(hit.t), them = pts(hit.o);
@@ -246,9 +296,9 @@ async function got(lg, slip) {
     return { v: margin, hit: m === 0 ? null : lt.fromText || L.side !== 'under' ? m > 0 : m < 0, push: m === 0 || undefined };
   });
   // a total read before the slip's game was known: once more
-  out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot', 'q1tot'].includes(canon(legs[i].stat))) { const per = { h1tot: 'h1', q1tot: 'q1' }[canon(legs[i].stat)]; out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
+  out.forEach((g, i) => { if (g === undefined && gameOf && !pairKey(legs[i].text) && ['tot', 'h1tot', 'q1tot'].includes(statOf(legs[i]))) { const per = perOf(legs[i]); out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
   // (a finished game's players not read yet: a player's leg not found may be in it, so the slip waits; a game leg does not)
-  if (out.some((g, i) => g === undefined && (!done || (short && !GAME.has(canon(legs[i].stat)))))) return { wait: true };
+  if (out.some((g, i) => g === undefined && (!done || (short && !GAME.has(statOf(legs[i])))))) return { wait: true };
   if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
   if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };
   return { got: out.map(g => g || null) };

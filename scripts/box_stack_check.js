@@ -141,6 +141,66 @@ const box = require('../boxScores');
   g = await pts('Ann Able', tip4); ok(g.wait === true && asked.length === 3, 'ESPN down, 12 games: three asked in one read, the rest left for the next (' + asked.length + ')');
   sum = Object.fromEntries(events.map((e, i) => [e.id, box1(i === 11 ? 'Ann Able' : 'P' + i, 22)])); now += 6 * 60000;
   g = await pts('Ann Able', tip4); ok(g.got && g.got[0].v === 22, '... back up: all read, graded');
+  // (12-28, Max: "Fix all") a leg is graded in its slip's own game or not at all. The four college games below were
+  // graded on another school's; the scoreboard lists that school first, as ESPN's did.
+  now = Date.parse('2026-12-29T05:00:00Z');
+  const T = (abbr, loc, name, score, ls) => ({ score: String(score), linescores: (ls || [score - 30, 30]).map(v => ({ value: v })), team: { abbreviation: abbr, displayName: loc + ' ' + name, shortDisplayName: loc, location: loc, name } });
+  const G = (id, a, b) => ({ id, status: { type: { completed: true } }, competitions: [{ competitors: [Object.assign(a, { homeAway: 'away' }), Object.assign(b, { homeAway: 'home' })] }] });
+  const L = (stat, line, side, text, more) => Object.assign({ stat, line, side, text }, more);
+  let boards = {}, sums = {}, seenUrl = [];
+  global.fetch = async u => {
+    seenUrl.push(u);
+    if (u.includes('summary')) return { ok: true, json: async () => sums[u.split('event=')[1]] || NONE };
+    const k = Object.keys(boards).find(x => u.includes(x)), v = k && boards[k];
+    return v === 'down' ? { ok: false, status: 503 } : { ok: true, json: async () => ({ events: v || [] }) };
+  };
+  const vals = g => (g.got ? g.got.map(x => (x ? x.v : null)).join() : g.wait ? 'wait' : 'none');
+  const ask = (lg, player, day, legs) => box.got(lg, { player, label: legs.map(l => l.text).join(' · '), starts: Date.parse(day + 'T23:00:00Z'), legs });
+  boards = { 'dates=20261213': [G('c1', T('ACU', 'Abilene Christian', 'Wildcats', 96), T('UTAH', 'Utah', 'Utes', 100)), G('c2', T('UTA', 'UT Arlington', 'Mavericks', 71), T('ARK', 'Arkansas', 'Razorbacks', 101))],
+    'dates=20261222': [G('c3', T('NAU', 'Northern Arizona', 'Lumberjacks', 58), T('COLO', 'Colorado', 'Buffaloes', 106)), G('c4', T('BUF', 'Buffalo', 'Bulls', 59), T('URI', 'Rhode Island', 'Rams', 67)),
+      G('c5', T('WHIT', 'Whittier', 'Poets', 44), T('CSUF', 'Cal State Fullerton', 'Titans', 108)), G('c6', T('CSUB', 'Cal State Bakersfield', 'Roadrunners', 72), T('USD', 'San Diego', 'Toreros', 76))],
+    'dates=20261205': [G('c7', T('SOU', 'Southern', 'Jaguars', 69), T('FRES', 'Fresno State', 'Bulldogs', 87)), G('c8', T('USM', 'Southern Miss', 'Golden Eagles', 85), T('ORST', 'Oregon State', 'Beavers', 99))] };
+  const four = (a, b) => [L('cover', 9.5, 'over', a + ' +9.5'), L('tt', 70.5, 'over', a + ' team total Over 70.5'), L('tt', 70.5, 'over', b + ' team total Over 70.5'), L('tot', 150.5, 'over', 'Over 150.5')];
+  g = await ask('cbb', 'UTA @ ARK', '2026-12-13', four('UTA', 'ARK')); ok(vals(g) === '-30,71,101,172', 'UTA @ ARK: UT Arlington, not Utah: ' + vals(g));
+  g = await ask('cbb', 'BUFF @ URI', '2026-12-22', four('BUFF', 'URI')); ok(vals(g) === '-8,59,67,126', "BUFF @ URI: Buffalo, not Colorado's Buffaloes: " + vals(g));
+  g = await ask('cbb', 'Cal State @ USD', '2026-12-22', four('Cal State', 'USD')); ok(vals(g) === '-4,72,76,148', 'Cal State @ USD: the Cal State that played there: ' + vals(g));
+  g = await ask('cbb', 'Southern Mississippi @ ORST', '2026-12-05', four('Southern Mississippi', 'ORST')); ok(vals(g) === '-14,85,99,184', 'Southern Mississippi @ ORST: not Southern: ' + vals(g));
+  g = await ask('cbb', 'Cal State @ ZZZ', '2026-12-22', [L('ml', 0, 'over', 'Cal State moneyline')]); ok(vals(g) === 'none', 'two Cal States and an opponent nobody has: none, not a guess: ' + vals(g));
+  g = await ask('cbb', 'URI @ USD', '2026-12-22', [L('ml', 0, 'over', 'USD moneyline')]); ok(vals(g) === 'none', 'two teams each in a game of its own: none: ' + vals(g));
+  // the final score's legs that were "not a leg ESPN gives"
+  const score = (type, team) => ({ scoringType: { name: type === 'TD' ? 'touchdown' : 'field-goal', abbreviation: type }, team: { abbreviation: team } });
+  const passer = (n, i) => ({ keys: ['completions/passingAttempts', 'passingYards', 'passingTouchdowns', 'interceptions'], athletes: [{ athlete: { displayName: n }, stats: ['20/30', '210', '1', String(i)] }] });
+  boards = { 'football/nfl': [G('n1', T('IND', 'Indianapolis', 'Colts', 20, [3, 7, 3, 7]), T('TEN', 'Tennessee', 'Titans', 24, [7, 7, 3, 7])), G('n2', T('NYJ', 'New York', 'Jets', 6, [3, 0, 3, 0]), T('NE', 'New England', 'Patriots', 9, [3, 3, 0, 3]))],
+    'hockey/nhl': [G('k1', T('TB', 'Tampa Bay', 'Lightning', 2, [1, 0, 1]), T('FLA', 'Florida', 'Panthers', 4, [1, 1, 2]))] };
+  sums = { n1: { scoringPlays: [score('FG', 'IND'), score('TD', 'TEN'), score('TD', 'IND')], boxscore: { players: [{ statistics: [passer('Al Arm', 2), { keys: ['interceptions', 'interceptionYards'], athletes: [{ athlete: { displayName: 'Dee Back' }, stats: ['1', '9'] }] }] }] } },
+    n2: { scoringPlays: [score('FG', 'NYJ'), score('FG', 'NE')], boxscore: { players: [{ statistics: [passer('Bo Arm', 0)] }] } },
+    k1: { boxscore: { players: [{ statistics: [{ keys: ['goalsAgainst', 'shotsAgainst', 'saves', 'timeOnIce'], athletes: [{ athlete: { displayName: 'Gil Net' }, stats: ['4', '30', '26', '58:30'] }, { athlete: { displayName: 'Ben Bench' }, stats: ['0', '0', '0', '00:00'] }] },
+      { keys: ['goals', 'assists', 'shotsTotal', 'timeOnIce'], athletes: [{ athlete: { displayName: 'Sam Skate' }, stats: ['1', '0', '3', '18:00'] }] }] }] } } };
+  g = await ask('nfl', 'Al Arm', '2026-12-20', [L('int', 0.5, 'over', '1+ interceptions'), L('over', 43.5, 'over', 'Over 43.5'), L('over', 43.5, 'under', 'IND @ TEN Under 43.5')]);
+  ok(vals(g) === '2,44,44' && g.got[1].hit === true && g.got[2].hit === false, "a quarterback's interceptions; his game's total, named or not: " + JSON.stringify(g.got));
+  g = await ask('nfl', 'Dee Back', '2026-12-20', [L('int', 0.5, 'over', '1+ interceptions')]); ok(!g.got || g.got[0].hit === null, "a defender's interception is not a thrown one: " + vals(g));
+  g = await ask('nfl', 'IND vs TEN', '2026-12-20', [L('h1cov', 3.5, 'over', 'IND +3.5 1H'), L('q1cov', -2.5, 'over', 'TEN -2.5 1Q'), L('h1tot', 25.5, 'under', '1H Under 25.5'), L('tt', 21.5, 'under', 'IND Under 21.5 pts')]);
+  ok(vals(g) === '-4,4,24,20' && g.got.map(x => x.hit).join() === 'false,true,true,true', 'NFL half and quarter spreads, "IND vs TEN" 1H total, "IND Under 21.5 pts": ' + JSON.stringify(g.got));
+  g = await ask('nfl', 'TEN vs IND', '2026-12-20', [L('ftd', 0, 'over', 'TEN scores first TD'), L('ftd', 0, 'over', 'IND scores first TD')]);
+  ok(g.got && g.got.map(x => x.hit).join() === 'true,false', 'the first touchdown (after a field goal): ' + JSON.stringify(g.got));
+  g = await ask('nfl', 'NYJ vs NE', '2026-12-20', [L('ftd', 0, 'over', 'NE scores first TD')]); ok(g.got && g.got[0].hit === false, 'no touchdown in the game: lost');
+  sums.n3 = { boxscore: sums.n1.boxscore }; boards['football/nfl'] = [G('n3', T('IND', 'Indianapolis', 'Colts', 20), T('TEN', 'Tennessee', 'Titans', 24))]; now += 2 * 60000;
+  g = await ask('nfl', 'TEN vs IND', '2026-12-20', [L('ftd', 0, 'over', 'TEN scores first TD')]); ok(g.got && g.got[0].hit === null, 'ESPN gave no list of the scores: no result, not a loss: ' + vals(g));
+  g = await ask('nfl', 'Al Arm', '2026-12-20', [L('ptd', 0.5, 'over', 'Sr. O0.5 PASS TD')]); ok(g.got && g.got[0].v === 1 || !g.got, 'a leg that names only "Sr.": never the first player in the box');
+  g = await ask('nhl', 'Sam Skate', '2026-12-20', [L('pts', 0.5, 'over', '1+ PTS'), L('m15', 1.5, 'under', 'FLA -1.5'), L('p15', -1.5, 'under', 'TB +1.5')]);
+  ok(vals(g) === '1,2,-2' && g.got.map(x => x.hit).join() === 'true,true,false', 'the NHL puck line, the team and line its text gives: ' + JSON.stringify(g.got));
+  g = await ask('nhl', 'Gil Net', '2026-12-20', [L('sv', 24.5, 'over', '25+ SV'), L('over', 6.5, 'under', 'TB @ FLA Under 6.5'), L('win', 0, 'over', 'FLA ML')]);
+  ok(vals(g) === '26,6,2' && box.resOf(g.got) === 'won', "a goalie's saves with the total and the winner: " + JSON.stringify(g.got));
+  g = await ask('nhl', 'Ben Bench', '2026-12-20', [L('sv', 24.5, 'over', '25+ SV')]); ok(g.dnp === true, 'a goalie who never went on: did not play, not 0 saves');
+  ok(!box.canon('over') && !box.canon('m15') && !box.GAME.has('ftd'), "the server's own names for a leg (which match a bet to a slip) are as they were");
+  // the FCS playoffs: a scoreboard of their own
+  const sf = [L('cover', -6.5, 'over', 'MTST -6.5')], fcs = G('f2', T('SFA', 'Stephen F. Austin', 'Lumberjacks', 20), T('MTST', 'Montana State', 'Bobcats', 41)), fbs = G('f1', T('IND', 'Indiana', 'Hoosiers', 30), T('BYU', 'BYU', 'Cougars', 10));
+  boards = { 'groups=80': [fbs], 'groups=81': [fcs, fbs] }; seenUrl = [];
+  g = await ask('cfb', 'SFA @ MTST', '2026-12-19', sf); ok(vals(g) === '21', 'an FCS playoff game is found: ' + vals(g));
+  ok(seenUrl.filter(u => u.includes('summary?event=f1')).length === 1, 'a game on both scoreboards is read once');
+  boards = { 'groups=80': [fbs], 'groups=81': 'down' };
+  g = await ask('cfb', 'SFA @ MTST', '2026-12-18', sf); ok(g.wait === true, 'the FCS scoreboard not read: its slip waits, not n/a: ' + JSON.stringify(g));
+  g = await ask('cfb', 'IND @ BYU', '2026-12-18', [L('ml', 0, 'over', 'IND moneyline')]); ok(vals(g) === '20', '... and an FBS slip is graded all the same');
   Date.now = realNow;
   console.log(fails ? `${fails} FAILED` : 'ALL BOX STACK CHECKS PASS');
   process.exit(fails ? 1 : 0);

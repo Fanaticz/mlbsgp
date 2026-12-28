@@ -211,6 +211,24 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       const bs = await SD.buildStats(7, 'cfb'), cw = calibrate(await SD.calibRows(7, 'cfb'));
       ok(bs && bs.length === 1 && bs[0].slips === 11 && bs[0].at3 === 11 && bs[0].won === 1 && bs[0].lost === 6, 'buildStats: a lost slip with a leg of no result is in neither count (1 won, 6 lost of 11); no legs\' results kept (null, empty, not a list) as the model check has it: ' + JSON.stringify(bs));
       ok(cw.n === 7 && cw.all.hit === 1, 'the model check counts the same seven');
+      // 12-28 (Max: "Fix all"): a reading taken after the start is in no build's count, nor a shape's; the first day kept is said
+      const lt = await slip('late1', 'nhl', 'Lee Late', 'won', [T, T], { build: 'game', shape: 'zz' });
+      await scan(lt, '30 hours', 'novig', 0.25, 3.8, 0.1); await scan(lt, '20 hours', 'novig', 0.5, 2.4, 0.1); await scan(lt, '20 hours', 'kalshi', 0.5, 2.4, 0.1);
+      const ls = (await SD.buildStats(7, 'nhl')).filter(o => o.build === 'game'), sh = (await SD.shapeStats(7, 'nhl')).filter(o => o.shape === 'zz');
+      ok(ls.length === 1 && ls[0].book === 'novig' && ls[0].slips === 1 && ls[0].at3 === 0 && ls[0].best_ev === -5, 'buildStats: -5% before the start and +20% after it is no +3% slip, and a book that priced it only after is not there: ' + JSON.stringify(ls));
+      ok(sh.length === 1 && sh[0].at3 === 0 && sh[0].best_ev === -5, 'shapeStats: the same: ' + JSON.stringify(sh));
+      const cd = await SD.calibRows(60, 'cbb');
+      ok(cd.first === '20261217' && (await SD.calibRows(60, 'zzz')).first === null, 'calibRows: the first game day it holds, whatever days were asked: ' + cd.first);
+      // the grader raised a version: which slips it reads again
+      const G = async (sig, lg, res, v, note, got) => { const id = await slip(sig, lg, 'P ' + sig, res, got || null, {}); await pg.query('UPDATE slips SET graded_v = $2, note = $3 WHERE id = $1', [id, v, note || null]); return id; };
+      const wn = await G('g1', 'cbb', 'won', 2, null, [T, T]), nba = await G('g2', 'nba', 'won', 2, null, [T, T]), na = await G('g3', 'nhl', 'n/a', 2, 'not a leg ESPN gives'), fresh = await G('g4', 'cbb', 'won', 99, null, [T, T]), nf = await G('g5', 'cfb', 'n/a', 2, 'no leg found in a final game');
+      await SD.reopenPushes();
+      const res = async id => (await pg.query('SELECT res, graded_v FROM slips WHERE id = $1', [id])).rows[0], ids = async lg => (await SD.ungraded(lg)).map(x => x.id);
+      ok((await res(wn)).res === 'won' && (await res(nba)).res === 'won' && (await res(na)).res === null && (await res(nf)).res === null, 'a new grader: the slips with no result are opened again, the settled ones keep theirs');
+      const cb = await ids('cbb');
+      ok(cb.includes(wn) && !cb.includes(fresh) && !(await ids('nba')).includes(nba) && (await ids('nhl')).includes(na) && (await ids('cfb')).includes(nf), 'ungraded: those, and a college slip an older grader settled; not another league\'s, nor one this grader did');
+      await SD.grade([{ id: wn, res: 'lost', note: null, got: [T, F] }]);
+      ok((await res(wn)).res === 'lost' && !(await ids('cbb')).includes(wn), '... graded again once, and then left alone');
       await SD.end();
       await pg.end();
     }

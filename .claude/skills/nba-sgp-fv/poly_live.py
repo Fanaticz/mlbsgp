@@ -86,6 +86,12 @@ MAX_SUB = 100   # markets a subscription may take
 LEFT_SAY = 100  # the left-out count is logged again when it has moved by this many (assign)
 BAD_S = 600     # a market whose subscribe was refused: not asked for again for this long
 OPEN = "MARKET_STATE_OPEN"
+# A connection whose heartbeats go on and whose markets don't (12-28, Max: "Fix all", on "I'd reconnect a silent feed and
+# drop its books until it's back"). POLY_LIVE_SILENT_S counts any frame, a Pong of ours too, so its books were served
+# as live, frozen. Kalshi's feed has had this guard since 12-13 (KALSHI_LIVE_QUIET_S).
+QUIET_S = 300.0   # no market's book on a connection this long: opened again (POLY_LIVE_QUIET_S; 0: never; Conn.quiet)
+QUIET_MIN = 50    # with fewer markets than this on it, five minutes with no change can be a quiet night: left alone
+FRESH_S = 15.0    # the whole books a new subscription brings come in this long: they say nothing of the older ones
 
 
 def _num(name, dflt):
@@ -94,6 +100,13 @@ def _num(name, dflt):
         return v if v > 0 else dflt
     except ValueError:
         return dflt
+
+
+def quiet_s():
+    try:
+        return float(os.environ.get("POLY_LIVE_QUIET_S") or QUIET_S)
+    except ValueError:
+        return QUIET_S
 
 
 def now_ms():
@@ -308,6 +321,7 @@ class Feed:
         # if Polymarket calls the answer an error. (On 12-6 it sent no JSON heartbeat at all.)
         self.echo = os.environ.get("POLY_LIVE_ECHO", "1") != "0"
         self.gen = self._last_gen()
+        self.moved = None     # when Polymarket last sent a market's book (ms), on any connection: the status file's
 
     def next_rid(self):
         with self.lock:
@@ -360,7 +374,7 @@ class Feed:
                    "at": round(time.time(), 3), "state": self.state, "why": self.why, "n": len(m),
                    "watched": len(self.watch), "left_out": self.left_out, "subs": sum(len(c.subs) for c in self.conns),
                    "conns": [c.state for c in self.conns], "beat": max([c.beat or 0 for c in self.conns] or [0]) or None,
-                   "up": self.up,
+                   "up": self.up, "moved": self.moved,
                    "pid": os.getpid(), "m": m}
             self.dirty = False
         self._write(f"{BOOK}_live.json", obj)
@@ -630,6 +644,7 @@ class Conn:
         self.ws, self.why_closed = None, None
         self.subs, self.sub_of, self.errors = {}, {}, []   # requestId -> [slugs]; slug -> requestId; refusals
         self.state, self.why, self.beat, self.up = "connecting", None, None, None
+        self.last, self.sub_at = time.time(), {}   # when a book last came unasked; requestId -> when it was subscribed (quiet)
         self.resync, self.nmsg, self.nsub, self.nerr, self.odd, self.said_live, self.echoed = True, 0, 0, 0, 0, False, 0.0
         self.thread = threading.Thread(target=self.run, daemon=True)
 
@@ -662,7 +677,7 @@ class Conn:
     def subscribe(self, slugs):
         rid = self.feed.next_rid()
         self.nsub += 1
-        self.subs[rid] = list(slugs)
+        self.subs[rid], self.sub_at[rid] = list(slugs), time.time()
         for s in slugs:
             self.sub_of[s] = rid
         # camelCase, as the Markets WebSocket page shows; replies are read in either case
@@ -670,7 +685,17 @@ class Conn:
                                          "marketSlugs": list(slugs), "responsesDebounced": True}})
         self.stop.wait(_num("POLY_LIVE_SUB_GAP_S", 0.1))   # (no limit is published for these: a few a second)
 
+    def quiet(self):
+        """No market's book on this connection for POLY_LIVE_QUIET_S (300; 0: never), with QUIET_MIN markets or more on
+        it: ended, so its books are out of the file until it is open again and each has come afresh. The books a
+        new subscription brings (FRESH_S) don't count: one is made every two minutes or so for new markets, and they
+        would hide an older one that stopped. A quiet night costs a few seconds off the feed every five minutes."""
+        q, gone = quiet_s(), time.time() - self.last
+        if q > 0 and gone > q and len(self.sub_of) >= QUIET_MIN:
+            raise Closed(f"no market's book from Polymarket in {gone:.0f} s ({len(self.sub_of)} markets on it): opening it again")
+
     def unsubscribe(self, rid):
+        self.sub_at.pop(rid, None)
         for s in self.subs.pop(rid, []):
             if self.sub_of.get(s) == rid:
                 self.sub_of.pop(s)
@@ -786,6 +811,10 @@ class Conn:
                     continue   # (Polymarket's answer to an unsubscribe: {"requestId", "unsubscribed": true})
                 md = msg.get("marketData") or msg.get("market_data")
                 if isinstance(md, dict):
+                    F.moved = now_ms()
+                    slug = md.get("marketSlug") or md.get("market_slug")
+                    if time.time() - self.sub_at.get(self.sub_of.get(slug), 0) > min(FRESH_S, quiet_s() / 4):
+                        self.last = time.time()
                     F.apply(md, self)
                 elif self.odd < 5:   # something not in the docs: shown, a few a connection
                     self.odd += 1
@@ -812,6 +841,7 @@ class Conn:
         self.ws, self.why_closed, self.odd, self.nmsg, self.said_live = ws, None, 0, 0, False
         self.nsub, self.nerr, self.cap, self.full = 0, 0, self.feed.subs_cap, False
         self.subs, self.sub_of, self.errors, self.resync = {}, {}, [], True
+        self.last, self.sub_at = time.time(), {}
         silent = _num("POLY_LIVE_SILENT_S", 60)
         rt = threading.Thread(target=self.reader, args=(ws, silent), daemon=True)
         rt.start()
@@ -831,6 +861,7 @@ class Conn:
                 if time.time() - pinged >= ping_s:   # our own keep-alive: a Ping, which the server answers
                     pinged = time.time()
                     ws.send(b"", 0x9)
+                self.quiet()
                 self.stop.wait(0.25)
         except OSError as e:
             self.why_closed = self.why_closed or f"{type(e).__name__}: {e}"

@@ -337,6 +337,10 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
     b = copy.copy(a)
     b.max, b.before, b.q1_all = None, None, True
     cs, _ = nflq1_candidates(b, rows, other_rows, books)
+    if any(lg == "NFL" for lg, _ in novig.UNREAD) and any(L.get("nv") for L in c["legs"]):
+        # Novig's first-half lines were not read (builds.q1_novig then answers none, for a pass): a leg Novig's book was
+        # on is not the exchanges' alone for that, nor on another line. The slip stands at its last fair (novig_hold, 12-28).
+        return next((why for why in (novig_hold(c, L) for L in c["legs"]) if why), None)
     hit = next((x for x in cs if x["key"] == c["key"]), None)
     if not hit:
         return "a leg is no longer open, or neither book is tight on it, or its line is no longer the one nearest even"
@@ -1548,7 +1552,9 @@ def stamp_read(cands, t):
     for c in cands:
         for L in c["legs"]:
             if L.get("from") is None:
-                L.setdefault("read_at", round(t, 3))
+                # (a leg the pass could not read Novig for, at its last read: that read's time. scan.last_fair, 12-28)
+                at = scan.HELD_FAIR.get((L.get("stat"), L.get("line"), round(L.get("p") or 0, 6))) if scan.HELD_FAIR else None
+                L.setdefault("read_at", round(at or t, 3))
     return cands
 
 
@@ -1562,6 +1568,40 @@ def finish(c, yes, unit, kelly):
 
 
 HELD_S = 20 * 60     # how long after it was priced a row's leg may keep its fair value when no book on it is tight any more
+
+
+class NovigUnread(Exception):
+    """Novig's book on a leg could not be read. Not the same as Novig read and listing no such leg: that leg is the
+    exchanges' alone, as ever. One nobody catches refuses the bet."""
+
+
+def novig_hold(c, L, e=None):
+    """A ↻'s or a Bet's leg whose Novig book could not be read (NovigUnread): None where its last fair stands, being
+    under HELD_S (20 minutes) old, else why the slip is refused (12-28, Max: "Fix all", on "I'd keep Novig's last price if it's
+    under 20 minutes old and otherwise refuse the bet"). Until then such a leg was priced off the other exchange alone:
+    28.9% off both books came back 39.4% off seven Kalshi contracts, and the Bet's own EV check ran on that.
+    The fair is left as it is, not held inside the exchange's bid and ask: that would bring back the thin book's price.
+    read_at is not renewed, so a leg pressed again and again still runs out."""
+    L.setdefault("read_at", c.get("at") or 0)
+    age = time.time() - (L.get("read_at") or 0)
+    if age <= HELD_S:
+        return None
+    ago = f"was read {age / 60:.0f} minutes ago" if L.get("read_at") else "has no read time"
+    return f"Novig could not be read just now, and the fair value of {L.get('text') or 'a leg'} {ago}: try again in a minute"
+
+
+def nv_once(memo, key, read):
+    """read() once a run, kept in memo; a failure is kept too (each is up to a minute of retries) and raised as
+    NovigUnread for every leg that needs it."""
+    if key not in memo:
+        try:
+            memo[key] = read()
+        except (SystemExit, Exception) as e:  # noqa: BLE001  whatever stopped it, Novig was not read
+            print(f"Novig was not read for the refresh ({type(e).__name__}: {e})", file=sys.stderr)
+            memo[key] = NovigUnread(str(e)[:200])
+    if isinstance(memo[key], NovigUnread):
+        raise memo[key]
+    return memo[key]
 
 
 def kalshi_now(ticker, m):
@@ -1609,9 +1649,7 @@ def novig_leg(c, i, L, m, a, memo):
     name = names[i] if c.get("kind") in ("mates", "feed", "split") and i < len(names) else names[0]
     if "by" not in memo:
         memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
-    if stat not in memo:
-        memo[stat] = novig.fetch("NBA", (stat,))
-    rows = novig_game(novig.ladder(memo[stat], name)[1], c)   # his game on Novig must be this row's
+    rows = novig_game(novig.ladder(nv_once(memo, stat, lambda: novig.fetch("NBA", (stat,))), name)[1], c)   # his game on Novig must be this row's
     bid, ask, size = kalshi_now(L["id"], m)
     k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size, "who": (name, stat, L["line"]),
          "bid": bid, "ask": ask, "book": "kalshi", "sport": "nba", "starts": c.get("starts")}
@@ -1646,19 +1684,14 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None, names
     Kalshi's and Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was
     wide, though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood").
     names, a list, is given the books counted (line_fair's), for the leg's fvb: src "both" names none, and a page
-    showed no logo by the fair value of a leg the live refresh doesn't price (12-10, CLE @ MIA Under 112.5 1H)."""
+    showed no logo by the fair value of a leg the live refresh doesn't price (12-10, CLE @ MIA Under 112.5 1H).
+    Novig not read: NovigUnread (12-28; it was the exchange's book alone)."""
     lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
     nv = None
     if lg and L.get("nv"):
         def cat():
             # Novig's catalog (the top of its book), once a run, only for a leg its live feed does not hold
-            if ("outcomes", lg) not in memo:
-                try:
-                    memo[("outcomes", lg)] = scan.open_outcomes(lg)
-                except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchange's book alone
-                    print(f"Novig's game lines were not read for the refresh ({e})", file=sys.stderr)
-                    memo[("outcomes", lg)] = {}
-            return memo[("outcomes", lg)]
+            return nv_once(memo, ("outcomes", lg), lambda: scan.open_outcomes(lg))
         # off Novig's feed where it holds the outcome, with its levels: walked to $1,000 as the pass and the one-minute
         # refresh price it (scan.outcomes_now, 12-19: this was always the catalog's top)
         hit = scan.outcomes_now(lg, [L["nv"]], cat).get(L["nv"])
@@ -1687,7 +1720,7 @@ def college_again(c, a, read=None, memo=None):
         if ("where", a.league) not in memo:
             try:
                 memo[("where", a.league)] = scan.open_outcomes(a.league)
-            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: the legs off the exchanges' own books still are (12-14)
+            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig not read: its legs keep their last fair (novig_hold), the exchanges' own are read (12-14)
                 print(f"Novig's {a.league} lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
                 memo[("where", a.league)] = None
         return memo[("where", a.league)] or {}
@@ -1745,6 +1778,9 @@ def college_again(c, a, read=None, memo=None):
             # exchanges' books the pass read on it), moved along the same curve, and weighed with Kalshi's own book on
             # the rung now (scan.curve_blend)
             if nv_down and cv["nv"] not in where:
+                why = novig_hold(c, L)
+                if why:
+                    return why
                 continue   # Novig not read: the fair value stands
             if cv["nv"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
@@ -1774,6 +1810,9 @@ def college_again(c, a, read=None, memo=None):
             if not rc.get("ml") or str(rc["ml"]).startswith("x:"):
                 continue   # (x: the moneyline was an exchange's own line, no Novig outcome: the fair value stands)
             if nv_down and rc["ml"] not in where:
+                why = novig_hold(c, L)
+                if why:
+                    return why
                 continue   # Novig not read: the fair value stands
             if rc["ml"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
@@ -1795,14 +1834,19 @@ def college_again(c, a, read=None, memo=None):
         if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
             continue
         if nv_down and L["nv"] not in where:
-            t = None
+            # Novig not read: the last fair stands for 20 minutes (12-28; from 12-14 the leg was priced off the
+            # exchanges' books alone, as if Novig had none)
+            why = novig_hold(c, L)
+            if why:
+                return why
+            continue
         elif L["nv"] not in where:
             return "a leg is no longer open on Novig (the game has started or the line closed)"
         else:
             m, k = where[L["nv"]]
             t = scan.two_way(m)
         if not t:
-            # Novig not read, or one side of its book empty: the exchanges' books the pass read on the leg, alone
+            # One side of Novig's book empty: the exchanges' books the pass read on the leg, alone
             # (12-14; the leg kept its old fair value, and the Bet was refused once that was 20 minutes old)
             got = own_now(L.get("ex")) if not L.get("tie_loses") else None
             if got and got[1] <= max(a.max_spread, L.get("width") or 0) + 1e-9:
@@ -1850,7 +1894,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     tighter of Novig's book and Kalshi's (pick_leg), the refresh and the Bet button off Kalshi's alone,
     (returned fifth: the chance of the leg's other side, for a No leg)
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
-    (read once a stat, kept in memo) and Kalshi's as it is now. A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    (read once a stat, kept in memo) and Kalshi's as it is now. A leg Novig has no market type for (a game line) is Kalshi's book, as it was.
+    Novig not read: NovigUnread, and the caller holds the leg (novig_hold). Novig read, with no such line: Kalshi's book, as it was."""
     scan.LAST["names"] = None   # (a return before two_books: no books of an earlier leg on this one)
     try:
         # Kalshi's book off its live feed while it is fresh, else its REST order book walked, else its listed top
@@ -1868,14 +1913,12 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()   # the leg's own player, as kalshi_props reads him
     if not name:
         return alone
+    ms = nv_once(memo, (lg, stat), lambda: novig.fetch(lg, (stat,)))
+    lad = scan.nhl_ladder if lg == "NHL" else novig.ladder   # an NHL name through NHL_ALIAS, as on the pass
     try:
-        if (lg, stat) not in memo:
-            memo[(lg, stat)] = novig.fetch(lg, (stat,))
-        lad = scan.nhl_ladder if lg == "NHL" else novig.ladder   # an NHL name through NHL_ALIAS, as on the pass
-        rows = novig_game(lad(memo[(lg, stat)], name)[1], c)   # his game on Novig must be this row's
-    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Kalshi's book
-        print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
-        rows = {}
+        rows = novig_game(lad(ms, name)[1], c)   # his game on Novig must be this row's
+    except (SystemExit, Exception) as e:  # noqa: BLE001  a market not in its shape: not "no such line"
+        raise NovigUnread(f"{type(e).__name__}: {e}") from e
     nv = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
     # Novig's book, Kalshi's, Polymarket's off its live feed where it is up (scan.two_books)
     b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
@@ -1931,7 +1974,13 @@ def reprice(c, a, read=None, memo=None):
             continue
         if is_line(L):
             fvb = []
-            got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size, names=fvb)
+            try:
+                got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size, names=fvb)
+            except NovigUnread:
+                why = novig_hold(c, L)
+                if why:
+                    return why
+                continue
             if got:   # the pass's rule for a game line: Novig's book and Kalshi's, by the one rule (line_books)
                 if read is not None:
                     read.append(i)
@@ -1942,7 +1991,13 @@ def reprice(c, a, read=None, memo=None):
             # No Kalshi book to price the leg from now. An NBA prop is priced as a pass would price it (novig_leg:
             # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
             # price is worse than no row.
-            why = novig_leg(c, i, L, book[L["id"]], a, memo)
+            try:
+                why = novig_leg(c, i, L, book[L["id"]], a, memo)
+            except NovigUnread:
+                why = novig_hold(c, L)
+                if why:
+                    return why
+                continue   # (its last fair as it was, not held inside a wide or thin Kalshi book)
             # HELD_S runs from when this leg was last read off a book (read_at), not from the row's "at": finish()
             # renews that on every refresh, and a leg refreshed every few minutes was held with no end. A pass's leg
             # carries when the pass read it (stamp_read, 12-22). A leg with no read_at (a row from before then) is
@@ -1963,9 +2018,15 @@ def reprice(c, a, read=None, memo=None):
             if read is not None:
                 read.append(i)
             continue
+        try:
+            p, width, src, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
+        except NovigUnread:
+            why = novig_hold(c, L)
+            if why:
+                return why
+            continue
         if read is not None:
             read.append(i)
-        p, width, src, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
         p = p if L.get("yes", True) else no   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
         scan.put_books(L, src)   # the books both_books counted, for the page's logos

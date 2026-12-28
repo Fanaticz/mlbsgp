@@ -47,7 +47,8 @@ Files (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else
 stdout: one JSON line, {"type": "done", "legs", "priced", "props", "lines", "left", "started", "seconds",
 "timed_out", "errors", "top", "novig_unread"}. "top": the legs written whose fair counted a Novig book off its top
 (not walked). "novig_unread": the sports whose Novig props or lines could not be read on this run (a catalog 429, a
-network error); their legs keep their last read.
+network error); their legs keep their last read. "apart": [{"key", "book", "fair", "rest"}], the legs where one
+counted book is 5c or more from the rest (at most 20; apart()): said, never priced on.
 """
 import argparse
 import itertools
@@ -282,6 +283,37 @@ def book_list(books, counted, walked=None):
     return out
 
 
+APART = 0.05       # a counted book's fair this far from the others' (weighed as the leg weighs them) is worth a look
+APART_MAX = 20     # legs named in one done line, the furthest first
+
+
+def apart(books):
+    """The legs where one counted book is APART or more from the rest: [{"key", "book", "fair", "rest"}], a leg once, by
+    its furthest book (the lighter of the two where there are two), at most APART_MAX (12-28, Max: "Fix all"). Two
+    exchanges five cents apart on one bet is a stale book, another game, or a market matched wrong, and nothing said
+    so. Report only: no price is changed by it. books: this run's reads, {key: book_list's}; fairs are the Over's on a prop,
+    the leg's own side on a line."""
+    out = []
+    for key, bs in books.items():
+        try:
+            f = [(name, scan.sgp.devig_worst(b[3], 1 - b[2])[0], b[5]) for name, b in bs.items()
+                 if b[5] is not None and 0 < b[2] < b[3] < 1]
+        except (TypeError, IndexError, AttributeError):
+            continue
+        far = None
+        for name, p, w in f:
+            tot = sum(x[2] for x in f if x[0] != name)
+            if tot <= 0:
+                continue
+            rest = sum(x[1] * x[2] for x in f if x[0] != name) / tot
+            d = round(abs(p - rest), 4)
+            if d >= APART and (far is None or (d, -w) > far[0]):
+                far = ((d, -w), {"key": key, "book": name, "fair": round(p, 4), "rest": round(rest, 4)})
+        if far:
+            out.append(far)
+    return [x[1] for x in sorted(out, key=lambda x: (-x[0][0], x[1]["key"]))[:APART_MAX]]
+
+
 def two_books(row, max_spread, who, sport, more):
     """scan.two_books on Novig's row and the exchanges' books. A scan.py from before the live books (no sport= or
     more=) is called the old way, with Kalshi's feed book as its Kalshi book."""
@@ -370,6 +402,10 @@ def price_prop(leg, run, stats):
         # contracts on Kalshi (found 12-9). The next full run, within the minute, reads Novig's catalog.
         # The same on a full run whose catalog read failed (a 429, a network error; 12-19): until then that run priced
         # the sport's props off the exchanges alone, Kalshi 38 / 41 with 7 contracts read 39.4% where Novig said 29%.
+        run.held.add(leg.get("_key"))
+        return None
+    if novig.unread(LEAGUE[sport], stat):   # (this one stat came back empty, and had markets minutes ago: novig._believe, 12-28)
+        run.unread.add(sport)
         run.held.add(leg.get("_key"))
         return None
     row = next((r for r in rows.get(stat, []) if abs(r["line"] - line) < 1e-9), None)
@@ -563,6 +599,7 @@ def once(a):
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors,
             "top": top, "novig_unread": sorted(run.unread),
+            "apart": apart({k: v for k, v in books.items() if read.get(k) == round(t0, 3)}),   # (the legs read on this run)
             "read_s": round(run.read_s, 2),   # (of "seconds": reading Novig's props and lines; the rest is pricing)
             # the processor time of "seconds": far under it, the run waited (a file, the network, a busy machine)
             "cpu_s": round(time.process_time() - c0, 2)}

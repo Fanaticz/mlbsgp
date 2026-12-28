@@ -123,7 +123,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # Shared pure-python helpers (HTTP with backoff, weighted Pearson + Kish nEff,
 # Student-t p-value).
 from nba_fetch_correlations import get_json, pearson_pvalue, weighted_pearson  # noqa: E402
-from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
+from _write import guard, write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 SITE = "https://site.web.api.espn.com/apis/common/v3/sports/football/nfl"
 SITE_API = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl"
@@ -661,6 +661,8 @@ def main() -> None:
         "players": players,
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    if not args.limit:
+        guard(args.out, payload)
     write_json(args.out, payload, separators=(",", ":"))
 
     # --- stdout summary ---

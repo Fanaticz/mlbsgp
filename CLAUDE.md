@@ -50,6 +50,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 - `docs/CHECKS.md`: which check covers what; adding one. `TESTING.md` has the expected last line of most.
 - `docs/kalshi_group_plan.md` (the group), `docs/novig_live_feed.md`, `docs/live_books_plan.md` (one fair a leg off four
   exchanges), `docs/nba_builds_plan.md`, `docs/naming_plan.md` (one naming, BestBook's): the design notes.
+- `docs/ROLLBACK.md`: going back after a bad deploy or a bad data file.
 - `PROJECT_OVERVIEW.md`: the longer tour and the pricing math. `LOCAL_RUN.md`: running at home.
 - `CHANGES.md`: why a thing is the way it is. Grep the board's key or the function.
 

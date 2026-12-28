@@ -115,7 +115,7 @@ import urllib.request
 from statistics import NormalDist
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
+from _write import guard, write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 HALF = {}   # what load() found for the first halves, for the output file
 REL = "https://github.com/nflverse/nflverse-data/releases/download"
@@ -777,6 +777,7 @@ def main() -> None:
         "line_pairs": line_pairs(lines),
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    guard(args.out, payload)
     write_json(args.out, payload, separators=(",", ":"))
 
     def rng(b):

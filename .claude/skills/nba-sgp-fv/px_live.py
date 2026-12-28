@@ -133,6 +133,7 @@ class Feed:
         self.idx, self.state, self.why, self.written = None, "connecting", None, 0.0
         self.starting = None             # since when it has been "connecting" (s)
         self.began = 0.0                 # when the last list read was begun
+        self.moved = None                # when the websocket last sent a strike's book (ms): the status file's
         gens = [int(g) for g in (os.path.basename(f).split(".")[1] for f in glob.glob(self.path("prophetx_live_index.*.json"))) if g.isdigit()]
         self.gen = self.gen0 = max(gens or [0])
 
@@ -201,7 +202,7 @@ class Feed:
             mine = self.gen > self.gen0
             head = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"prophetx_live_index.{self.gen}.json" if mine else None,
                     "at": round(time.time(), 2), "state": self.state, "why": self.why, "watched": len(self.books),
-                    "channels": sum(len(c.subbed) for c in self.conns if c.up), "of": len(self.want), "pid": os.getpid()}
+                    "channels": sum(len(c.subbed) for c in self.conns if c.up), "of": len(self.want), "moved": self.moved, "pid": os.getpid()}
         m = {}
         if head["state"] == "live":
             for ids, tp, at in books:
@@ -281,6 +282,7 @@ class Feed:
     # -- the messages
     def message(self, body):
         """One v2.market_selections: the whole book of one strike."""
+        self.moved = now_ms()
         info = body.get("info") or {}
         ids, off = [], []
         for side in info.get("selections") or []:

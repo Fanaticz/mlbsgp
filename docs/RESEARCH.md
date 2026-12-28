@@ -98,7 +98,7 @@ one is here, so grep `CHANGES.md` too.
 
 | Question | Answer | Evidence | In use? | Where |
 | --- | --- | --- | --- | --- |
-| A threes or combined-stat leg with a double-double? | Priced as the bet it is, not off one r. One r for every line was too high at high points lines. | 16,370 held-out games (the script's own note). Points, rebounds, assists and threes legs 0.97 to 1.00 of the real rate, three legs 0.94 to 1.00. | Yes | 11-30 "Kalshi NBA double-doubles"; `nba_dd_research.py` |
+| A threes or combined-stat leg with a double-double? | Priced as the bet it is, not off one r. One r for every line was too high at high points lines. | 16,370 held-out games (the script's own note). Not fully held out: the pair r's came from the whole file (12-28). With those off the fitting half too, points at his median are 0.95 to 0.96, on the careful side. Points, rebounds, assists and threes legs 0.97 to 1.00 of the real rate, three legs 0.94 to 1.00. | Yes | 11-30 "Kalshi NBA double-doubles"; `nba_dd_research.py` |
 
 ## Soccer
 
@@ -140,10 +140,13 @@ one is here, so grep `CHANGES.md` too.
 
 | Question | Answer | Evidence | In use? | Where |
 | --- | --- | --- | --- | --- |
-| Do slips hit as often as we say? | Yes: said 29.9%, hit 30.4%. | 298,874 slips, 60 days, read 12-23. | - | `calibration.js`, the Model check; read off the live app, not in CHANGES |
-| Does our r beat no r? | Yes, clearly (z 16). The week to 12-22 had no r at 23.1% where 29.6% hit. | The same 60 days; 140,469 slips in the week. | Yes | 12-22 "Model check"; `calibration.js versus` |
+| Do slips hit as often as we say? | Yes: said 29.9%, hit 30.4%. | 298,874 slips, read 12-23. (This said 60 days: the slips kept start 12-2, so it was three weeks.) Again 12-28: 30.0% said, 30.2% hit, 371,725 slips over 26 days. | - | `calibration.js`, the Model check; read off the live app, not in CHANGES |
+| Does our r beat no r? | Yes, clearly (z 16). The week to 12-22 had no r at 23.1% where 29.6% hit. | The same three weeks; 140,469 slips in the week. | Yes | 12-22 "Model check"; `calibration.js versus` |
 | Is our r too strong? | No. Every r cut by a fifth does worse in both halves of the days (z -4.9 and -3.4). On the older half r as it is beat every other step from 0 to 1.5 times. | 252,043 settled two-leg slips, 12-3 to 12-23. Three-leg slips can't be replayed. | No change | 12-24 "checks before a deploy"; `scripts/replay.py` |
-| Is the book's price worth mixing with ours? | It holds something: the share of ours that fits best is 0.65 ± 0.20 on Novig, 0.73 ± 0.41 on Kalshi. Kalshi's range takes in 1, so that one is weak. | 60 days, read 12-23. The week to 12-22 alone read 67 ± 28 and 63 ± 42 percent. | No: Max declined, 12-23 | 12-22 "Model check"; `calibration.js versus` |
+| Is the book's price worth mixing with ours? | It holds something: the share of ours that fits best is 0.65 ± 0.20 on Novig, 0.73 ± 0.41 on Kalshi. Kalshi's range takes in 1, so that one is weak. | 12-2 to 12-23. The week to 12-22 alone read 67 ± 28 and 63 ± 42 percent. | No: Max declined, 12-23 | 12-22 "Model check"; `calibration.js versus` |
+| Do the slips shown at +3% or better pay? | Not shown either way: +6.9% when first shown, +2.8% ± 6.3 returned. | 23,033 plays, 12-2 to 12-27, off the app. At the last reading before the start +7.1% and +2.9% ± 7.4 (counted again from the raw slips). By sport the NFL's are the worst, -7.3% ± 16.9: weak. | No | 12-28 "the audit's fixes" |
+| Does our chance beat simple ones? | Yes. On the newer half of the days, fitted on the older: log loss 0.5928 against 0.5975 for one r a build and stat pair, 0.6037 for one r everywhere, 0.6105 for no r, 0.6148 for the build's base rate. In the NHL one r a build and pair does as well. | 198,548 two-leg slips, 12-15 to 12-27. No sportsbook close to set against. | - | 12-28 "the audit's fixes" |
+| Do Max's own bets pay what they showed? | Yes so far: +14.3% shown, +16.0% ± 10.1 returned. The NFL's do not: +13.7% shown, -4.5% ± 14.9. | 2,288 settled bets with a fair when bet, to 12-27; 493 NFL. The NFL's gap is 1.9 to 2.4 errors: one to watch. | No | 12-28 "the audit's fixes" |
 | Do the biggest EVs come true? | Not fully: slips at +8% and up showed +13.3% and returned +3.6%. | 14 days to 12-22. Near the edge of noise. | Nothing priced off it | 12-22 "Model check" |
 | Does a bet's edge hold to the close? | Most of it: +14.4% when bet, +12.4% against the close, +14.8% flat return (range about 2% to 29%). | 1,637 bets with a fair at both, read 12-23. The return's range is wide. | - | Read off the live app 12-23 |
 | Do slips with an Under do worse than all-Over ones? | Not shown: -7.5% against +9.4%, and both ranges include zero. | +EV slips, read 12-23. Weak, not a finding. | No | Read off the live app 12-23 |

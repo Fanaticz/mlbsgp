@@ -147,6 +147,7 @@ class Feed:
         self.rows = {}        # series -> its markets as last listed (a series not read keeps its last list)
         self.idx, self.listed = None, 0.0
         self.state, self.why, self.up, self.dirty, self.written = "connecting", None, None, True, 0.0
+        self.moved = None   # when Kalshi last sent a book or a change of one (ms), on any connection: the status file's
         n = max(1, int(_num("KALSHI_LIVE_CONNS", CONNS)))
         self.conns = [Conn(self, i, n) for i in range(n)]
         # Index files go on from the last one written here, so a restarted feed never reuses a name.
@@ -199,7 +200,7 @@ class Feed:
             mine = self.gen > self.gen0
             head = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"kalshi_live_index.{self.gen}.json" if mine else None,
                     "at": round(time.time(), 2), "state": self.state, "why": self.why,
-                    "watched": watched, "up": self.up, "pid": os.getpid()}
+                    "watched": watched, "up": self.up, "moved": self.moved, "pid": os.getpid()}
             live = self.state == "live"
             self.dirty = False
         # [bid, ask, size, changed, top bid, top ask]: each side walked to LEG_DEPTH_USD, and its best price (depth.py)
@@ -542,6 +543,7 @@ class Conn:
                             if isinstance(seq, int):
                                 self.seq = seq
                             self.last = time.time()
+                            self.feed.moved = now_ms()
                             take = True
                 if take and typ == "orderbook_snapshot":
                     self.snapshot(body)

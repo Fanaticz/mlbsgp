@@ -44,11 +44,16 @@ Its quote budget and Auto-scan's passes are in the `NOVIG_READ_KEY_ID` bullet ab
 - `NHL_LINE3=0` turns off Novig's three-leg NHL slips: the three forwards of one line tonight, each a leg at 1+ (all three
   1+ points; each one's goal with the other two's points; `scan.nhl_line3_candidates`, 12-17). `NHL_LINE3_LINES` (f1,f2):
   the lines built; `NHL_LINE3_MAX_FAIR` (700): the longest fair value; `NHL_LINE3_FIX` (0.96): the cut on the three r's joint.
+- `NOVIG_LIVE_QUIET_S` (300; 0: never): a connection of 50 markets or more with no change for this long is asked if one was missed,
+  and opened again if so, its books out meanwhile.
+- `NOVIG_EMPTY_MIN` (50; 0: off): an empty answer counts as "not read" where Novig had this many markets of that kind on games
+  still to start in the last 20 minutes.
 
 ## Kalshi and Polymarket
 
 `KALSHI_ASK_USD`, `KALSHI_POOL_UNTIL`, `POLY_COMBO_CAP` and `POLY_API_REBATE` are with their keys, above.
 
+- `POLY_LIVE_QUIET_S` (300; 0: never): a connection of 50 markets or more with no book for this long is opened again.
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those
   in place of REST while under `BOOK_LIST_MAX_AGE_S` (300) old. `BOOK_LIST=0` turns that off. `px_list.py` does the same for ProphetX (its lists every `PX_LIST_REFRESH_S`, 60) with
@@ -117,6 +122,8 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 - `NHL_LINES_KEEP=0` stops keeping each new version of a team's Daily Faceoff lines (`nhl_tonight.keep`,
   `nhl_lines/history.jsonl` in the state directory; 12-18). Daily Faceoff keeps no past lines; this is the record.
   `NHL_LINE_STUDY=0` stops the `[nhl-lines]` log (`nhlLineStudy.js`); `NHL_LINE_STUDY_DAYS` (30).
+
+- `DATA_ALLOW_SHRINK=1` (the daily GitHub job only, its `allow_shrink` box): a data file that lost over 5% is written all the same.
 
 ## Pikkit and the other books' prices
 

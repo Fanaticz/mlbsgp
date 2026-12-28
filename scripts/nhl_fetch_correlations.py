@@ -95,7 +95,7 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nba_fetch_correlations import get_json  # noqa: E402  GET with backoff
-from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
+from _write import guard, write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "public", "data")
@@ -181,6 +181,7 @@ def save_logs(logs: dict) -> None:
     logs["rows"] = "[date, team, goals, assists, shots on goal, blocked shots, ice time (s), source m=MoneyPuck e=ESPN]"
     logs["credit"] = "History: MoneyPuck.com. New games: ESPN box scores."
     os.makedirs(DATA, exist_ok=True)
+    guard(LOGS, logs)
     write_json(LOGS, logs, separators=(",", ":"), sort_keys=True)
 
 
@@ -949,6 +950,13 @@ def game_shares(rows: list, mp: dict) -> list:
     return out
 
 
+def days_since(day, today) -> int:
+    """Days between two YYYYMMDD dates. (Taken from each other as plain numbers, 12-29 to 01-01 was 8,872 days: a chart
+    late over a new month was never asked for again.)"""
+    d = lambda v: dt.datetime.strptime(str(v), "%Y%m%d")   # noqa: E731
+    return (d(today) - d(day)).days
+
+
 def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
     """The shares file, brought up to date with every finished regular-season game of this season and last
     whose chart the NHL has posted. {"games": {game id: "ok" or "none <first asked, YYYYMMDD>"},
@@ -980,7 +988,7 @@ def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
     todo = []
     for gid in sorted(want):
         st = SH["games"].get(gid)
-        if st == "ok" or (st and st.startswith("none ") and today - int(st[5:]) > SHIFT_RETRY_DAYS):
+        if st == "ok" or (st and st.startswith("none ") and days_since(st[5:], today) > SHIFT_RETRY_DAYS):
             continue
         todo.append(gid)
 
@@ -1523,9 +1531,11 @@ def main() -> None:
     if twins:
         save_logs(logs)
     out = build(logs)
+    guard(OUT, out)
     write_json(OUT, out, separators=(",", ":"))
     lines = build_lines(logs)
     lines.update(build_goalies(logs))   # a goalie's saves with the game (12-8)
+    guard(LINE_OUT, lines, keep=0.4)      # (low, here and below: these carry no season, and lose up to half when one goes)
     write_json(LINE_OUT, lines, separators=(",", ":"))
     sv = {(e["ev"], e["strike"]): e["r"] for e in lines["goalie"] if e["rel"] == 0 and "grp" not in e}
     print(f"NHL goalies: {len(lines['goalies'])} with {GOALIE_MIN_STARTS}+ starts; saves Over (his average) with: "
@@ -1545,8 +1555,10 @@ def main() -> None:
     this = season_of(out["through"])
     SH = shift_shares(logs, this, fetch=not a.no_fetch and a.moneypuck is None and a.goalies is None)
     if not a.no_fetch and a.moneypuck is None and a.goalies is None:
+        guard(SHIFTS, SH, keep=0.4)
         write_json(SHIFTS, SH, separators=(",", ":"))
     mates = build_teammates(logs, this, SH)
+    guard(MATE_OUT, mates, keep=0.4)
     write_json(MATE_OUT, mates, separators=(",", ":"))
     mp = mates["priors"]["values"]
     print(f"NHL teammates: {mates['n_pairs']} ordered pairs with their own r")
