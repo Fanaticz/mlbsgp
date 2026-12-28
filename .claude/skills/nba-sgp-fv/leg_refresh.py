@@ -593,6 +593,11 @@ def once(a):
                                         # (the depth study's: [fair at the top, $250, $500, $1,000] of the leg's Over or own side)
                                         "study": {k: v for k, v in run.study.items() if k in out and v}})
     # the legs whose fair counted a Novig book off its top (a share, and walked False): said in the server's log
+    if not a.live_only:   # Novig's game lines as the feed has them, for a pass that can't read them (novig.held_lines, 12-28)
+        try:
+            novig.keep_live_lines({LEAGUE.get(leg.get("sport")) for leg in legs.values() if isinstance(leg, dict)} - {None})
+        except Exception as e:  # noqa: BLE001  the refresh's own answers are written already
+            run.err(f"Novig's lines were not kept: {type(e).__name__}: {e}")
     top = sum(1 for v in books.values() if isinstance(v, dict) and isinstance(v.get("novig"), list) and len(v["novig"]) > 7
               and v["novig"][5] is not None and v["novig"][7] is False)
     done = {"type": "done", "legs": len(legs), "priced": len(out) - kept, "kept": kept, "props": n["props"], "lines": n["lines"],

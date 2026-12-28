@@ -268,8 +268,18 @@ def top(x):
 
 def width(bid, ask):
     """The width a book is judged tight by: its top ask less its top bid (each side's best price, where bid and ask
-    are Px walked to the fill), else ask - bid."""
-    return top(ask) - top(bid)
+    are Px walked to the fill), else ask - bid. A crossed top (the best bid over the best ask) is over 1, so no width
+    rule takes it."""
+    return no_cross(top(ask) - top(bid))
+
+
+def no_cross(w):
+    """A book's width off its top, where one under zero is over 1: too wide for every rule. Two orders that cross are
+    filled against each other, so a crossed book is one read half changed, or an order long gone (12-28, Max: "Fix the
+    other 3 things"). Its width under zero passed the 5c rule and was weighed as half a cent, the most a book can be: Kalshi
+    48 / 45 with 400 moved a leg from 0.40 to 0.49. Only a book with levels got this far; one read by its top alone
+    was dropped for bid < ask already. A locked one (width 0) counts as before."""
+    return w if w >= -1e-9 else 1 - w
 
 
 def two_sided(yes_bids, no_bids, usd=None):

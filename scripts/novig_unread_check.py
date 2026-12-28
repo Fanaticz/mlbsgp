@@ -7,6 +7,9 @@ minutes old and otherwise refuse the bet"). No network, no key; the books are st
   3. a pass: the leg at the refresh's last read, with that read's time; none there: Kalshi's alone, as before
   4. novig.http_catalog: an error in a 200 and an empty list with the slate on are "unread"; a real empty slate is not
   5. leg_refresh.py: a stat gone empty beside others keeps its last read
+  6. apart: a counted book 5c or more from the rest
+  7. a pass's game lines: Novig's as last read, 20 minutes at most; past that listed, and not bet
+  8. a book crossed at its top is not counted
 Expected final line: "ALL NOVIG UNREAD CHECKS PASS"
 """
 import argparse
@@ -296,6 +299,101 @@ got = R.apart({"a": {"novig": bk(.46, .48, .9), "kalshi": bk(.60, .62, .1)}, "b"
 ok([(x["key"], x["book"]) for x in got] == [("a", "kalshi"), ("e", "kalshi")] and near(got[0]["fair"], .61, .01) and near(got[0]["rest"], .47, .01),
    f"apart: a counted book 5c or more from the rest is named, the furthest first; one not counted, or alone, is not ({got})")
 ok(len(R.apart({str(i): {"novig": bk(.46, .48, .9), "kalshi": bk(.60, .62, .1)} for i in range(50)})) == 20 and done["apart"] == [], "... at most 20, and on the run's done line")
+
+# ------------------------------------------------------------------------------------------------------- 7. a pass's game lines
+import builds  # noqa: E402
+import book_util  # noqa: E402
+import depth  # noqa: E402
+U = "01a27f7c-d531-7a51-9438-a120273cf1a%d"
+
+
+def line(typ, strike, a, b, i, names=("Over", "Under"), qty=5000):
+    return {"marketId": f"L{i}", "eventId": "E", "marketType": typ, "strike": strike, "description": "AAA @ BBB t", "volume": 9, "startsTs": LATER,
+            "outcomes": [{"outcomeId": U % (2 * i + k), "name": n, "subjectId": f"t{k}", "bid": {"price": p, "qty": qty * 100}} for k, (n, p) in enumerate(zip(names, (a, b)))]}
+
+
+def board(age=None):
+    """nfl_games with Kalshi's one total (thin, 11 points off Novig) and Novig's list as `page` has it."""
+    builds.BOOK = argparse.Namespace(name="kalshi", nfl_game_rows=lambda a: {"G": {"starts": LATER, "win": [], "cover": [], "over": [
+        {"ticker": "KXNFLTOTAL-1", "event": "E", "team": None, "line": 44.5, "bid": .58, "ask": .61, "size": 7}], "tt": [
+        {"ticker": f"KXT-{t}", "event": "E", "team": t, "line": 20.5, "bid": .1, "ask": .9, "size": 7} for t in ("AAA", "BBB")]}})
+    builds.feed_more = lambda lg, a: (lambda *x: ([], {}))
+    g = builds.nfl_games(argparse.Namespace(before=None, max_spread=.05, kalshi_spread=.05, lo=.2, hi=.8))["G"]
+    L = builds.nfl_line_leg(argparse.Namespace(lo=.2, hi=.8), g, "over", None, True)
+    c = dict(slip(), legs=[L, dict(slip()["legs"][1], read_at=NOW)])
+    K.stamp_read([c], NOW)
+    return c, L
+
+
+KEPT = os.path.join(D, "novig_lines.NFL.json")
+LINES = [line("MONEY", 0, .49, .49, 0, ("AAA", "BBB")), line("TOTAL", 44.5, .48, .50, 1)]
+
+
+def age_lines(s):
+    j = json.load(open(KEPT))
+    for t in j["types"].values():
+        t["at"] = round(NOW - s)
+    json.dump(j, open(KEPT, "w"))
+
+
+novig.UNREAD.clear()
+page[0] = {"items": LINES, "next": None}
+c, L = board()
+WAS = L["p"]
+ok(near(WAS, .49, .006) and L["nv"] == U % 2 and os.path.exists(KEPT) and not L.get("nv_unread"), f"a pass, Novig read: the total at {WAS:.3f}, its lines kept")
+age_lines(300)
+page[0] = {"error": "internal"}
+c, L = board()
+ok(near(L["p"], WAS) and L["nv"] == U % 2 and "novig" in L["fvb"], f"Novig failing: Novig's lines as last read ({L['p']:.3f}; Kalshi's seven contracts alone are 0.595)")
+ok(near(L["read_at"], NOW - 300, 1) and not L.get("nv_unread"), "... with the time they were read on the leg")
+novig.catalog = bad
+ok(K.never_read(c) is None and K.novig_hold(c, L) is None and "Novig could not be read" in str(K.novig_hold(c, dict(L, read_at=NOW - 25 * 60))), "... a Bet on it holds that fair 20 minutes from then, not from the scan")
+novig.catalog = CATALOG
+age_lines(25 * 60)
+c, L = board()
+ok(near(L["p"], .595, .01) and L.get("nv_unread") == 1 and not L.get("nv"), f"last read 25 minutes ago: not used, the slip is still listed ({L['p']:.3f}) and its leg says so")
+for who, f in (("Kalshi", K.reprice), ("Polymarket", P.reprice)):
+    ok("scan again" in str(f(json.loads(json.dumps(c)), A)), f"... and {who}'s Bet and full ↻ refuse it: {f(json.loads(json.dumps(c)), A)}")
+page[0] = {"items": LINES[:1] + [line("TOTAL", 47.5, .48, .50, 2)], "next": None}
+c, L = board()
+ok(near(L["p"], .595, .01) and not L.get("nv_unread") and K.never_read(c) is None, "Novig read, and it lists no such line: Kalshi's alone and bettable, as before")
+ok(near(json.load(open(KEPT))["types"]["TOTAL"]["at"], NOW, 60), "... and the lines kept are the new ones")
+page[0] = {"items": LINES, "next": None}
+age_lines(300)
+board()
+late = json.load(open(KEPT))
+for t in late["types"].values():
+    for m in t["items"]:
+        m["startsTs"] = int((NOW - 60) * 1000)
+json.dump(late, open(KEPT, "w"))
+ok(novig.held_lines({"league": "NFL", "marketType": "TOTAL"}) == [], "a game that has started is not held")
+scan.NO_NOVIG.clear()
+os.remove(os.path.join(D, "leg_fv.json"))
+novig.UNREAD[("NFL", "RECEPTIONS")] = "429"
+c = slip(p=round(two()[0], 6))
+c["legs"][0].pop("read_at")
+K.stamp_read([c], NOW)
+ok(c["legs"][0].get("nv_unread") == 1 and "Novig could not be read" in str(K.novig_hold(c, c["legs"][0])), "a prop scanned with Novig not read and no last read: not held on the Bet either")
+novig.UNREAD.clear()
+novig.fetch = lambda *a, **k: [prop("Joe Test", 4.5, .28, .70)]
+R.live_books.find = lambda *a, **k: None
+ok(K.reprice(c, A) is None and "nv_unread" not in c["legs"][0] and near(c["legs"][0]["p"], TRUE), "... Novig back: the Bet reads it, and goes on")
+
+# ------------------------------------------------------------------------------------------------------- 8. a crossed book
+px_ = lambda walked, top: depth.Px(walked, top)   # noqa: E731
+NVB, BAD, GOOD = ("novig", .39, .41, 500), ("kalshi", px_(.44, .48), px_(.55, .45), 400), ("kalshi", px_(.44, .47), px_(.55, .50), 400)
+got, alone = book_util.line_fair([NVB, BAD], .05, .05), book_util.line_fair([NVB], .05, .05)
+ok(got == alone, f"a game line: a book crossed at its top (48 / 45) is not counted ({got[0]:.3f}; it was 0.49)")
+ok(book_util.line_fair([BAD], .05, .05) is None and book_util.line_fair([NVB, GOOD], .05, .05)[0] > alone[0], "... nor alone; one that is not crossed still is")
+nm = {"bid": .39, "ask": .41, "spread": .02, "qty": 500, "starts": LATER}
+nm["fo"], nm["fu"] = scan.sgp.devig_worst(.41, .61)
+f = lambda b: scan.two_books(dict(nm), b[1], b[2], .05, .05, b[3], who=("Joe Test", "rec", 4.5), kname="kalshi", sport="nfl", more=[], starts=LATER)[0]   # noqa: E731
+ok(near(f(BAD), f(("kalshi", None, None, None)), 1e-9) and f(GOOD) > f(BAD), "a prop: the same")
+m = prop("Joe Test", 4.5, .46, .56)
+m["outcomes"][0]["levels"], m["outcomes"][1]["levels"] = [[.46, 100], [.435, 9000]], [[.56, 100], [.535, 9000]]
+q = novig.quote(m)
+ok(q["bid"] < q["ask"] and q["spread"] > 1 and not scan.usable(q, .05) and not novig.tight(q), f"Novig's own book crossed at its top: not tight (width {q['spread']:.2f})")
+ok(depth.width(.73, 1 - .27) < 1e-9, "a locked book (73 / 73) counts as before")
 
 print("ALL NOVIG UNREAD CHECKS PASS" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

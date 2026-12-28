@@ -106,6 +106,7 @@ def catalog(query):
         except (SystemExit, Exception) as e:
             _mark(query, f"{type(e).__name__}: {e}")
             raise
+    keep_lines(query, got)
     if str(query.get("league") or "").upper() in CURVE_LEAGUES:
         curve_mark(got)
     _served(query, got)
@@ -322,6 +323,103 @@ def _believe(query, items):
     except OSError:
         pass
     return items
+
+
+# Novig's game lines as last read, for a pass that can't read them (12-28, Max: "Fix the other 3 things", on "game lines are
+# still priced without it"). A prop then has the minute refresh's last fair (scan.last_fair); a game line's
+# leg is found by Novig's own outcome, which only Novig's list gives. So the list itself is kept, a file a league
+# (novig_lines.NFL.json: {type: {"at", "items"}}), and a pass takes it while it is under EMPTY_S (20 minutes) old.
+LINE_KEEP = ("MONEY", "MONEY_1H", "SPREAD", "SPREAD_1H", "TOTAL", "TOTAL_1H", "TEAM_TOTAL", "TEAM_TOTAL_1H")
+LINE_LEAGUES = ("NBA", "NFL", "NHL")   # (a college pass with Novig not read stops, and its board stays as it was)
+LINE_KEEP_S = 60     # a type kept this recently is not written again
+HELD = {}            # outcome id -> when it was read (s): the lines held_lines gave this process (scan_kalshi.stamp_read)
+NO_LINES = set()     # the line types this process could neither read nor hold: a leg on one has no Novig in its fair
+
+
+def _lines_file(lg):
+    return os.path.join(live_dir(), f"novig_lines.{lg}.json")
+
+
+def _lines_kept(lg):
+    try:
+        with open(_lines_file(lg)) as f:
+            j = json.load(f)
+        return j["types"] if j.get("host") == HOST and isinstance(j.get("types"), dict) else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        return {}
+
+
+def keep_lines(query, items):
+    """The game lines among what catalog() read, kept for held_lines. Never stops a read."""
+    lg, types = _asked(query)
+    types = [t for t in types if t in LINE_KEEP and not UNREAD.get((lg, t))]
+    if lg not in LINE_LEAGUES or not types or query.get("eventStatus") != "OPEN_PREGAME" or set(query) - {"league", "eventStatus", "marketType", "limit"}:
+        return
+    try:
+        now, kept = time.time(), _lines_kept(lg)
+        old = [t for t in types if now - ((kept.get(t) or {}).get("at") or 0) > LINE_KEEP_S]
+        if not old:
+            return
+        kept.update({t: {"at": round(now), "items": [m for m in items if m.get("marketType") == t]} for t in old})
+        path = _lines_file(lg)
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump({"host": HOST, "types": kept}, f, separators=(",", ":"))
+        os.replace(tmp, path)
+    except Exception as e:  # noqa: BLE001
+        print(f"Novig's {lg} lines were not kept ({type(e).__name__}: {e})", file=sys.stderr)
+
+
+def keep_live_lines(leagues):
+    """The minute refresh's part of it: the lines Novig's feed holds, kept with no request made (with the feed up the boards
+    can be over 20 minutes between two passes that read them)."""
+    for lg in leagues:
+        for t in LINE_KEEP if lg in LINE_LEAGUES else ():
+            q = {"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": t}
+            got = live_catalog(q)
+            if got:
+                keep_lines(q, got)
+
+
+def held_lines(query, types=None):
+    """Novig's game lines of `types` (query's own where not given) as last read, each under EMPTY_S old and its game not
+    started; [] where none is kept. HELD says when each was read; a type with none is in NO_LINES."""
+    lg, asked = _asked(query)
+    now, kept, out = time.time(), _lines_kept(lg), []
+    for t in types or asked:
+        k = kept.get(t) or {}
+        if t not in LINE_KEEP or lg not in LINE_LEAGUES:
+            continue
+        if not k or now - (k.get("at") or 0) > EMPTY_S:
+            NO_LINES.add(t)
+            continue
+        NO_LINES.discard(t)
+        for m in k["items"]:
+            if m.get("startsTs") and m["startsTs"] <= now * 1000:
+                continue
+            for o in m.get("outcomes") or []:
+                if o.get("outcomeId"):
+                    HELD[o["outcomeId"]] = k["at"]
+            out.append(m)
+    if lg in CURVE_LEAGUES:
+        curve_mark(out)
+    return out
+
+
+def lines_or_held(query):
+    """catalog(query) for a pass's game lines, with those Novig could not be read for as last read (held_lines)."""
+    try:
+        got = catalog(query)
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        got = held_lines(query)
+        print(f"Novig's {query.get('league')} lines were not read ({type(e).__name__}: {e}): "
+              + (f"{len(got):,} markets as last read" if got else "legs off the other exchanges' books alone"), file=sys.stderr)
+        return got
+    lg, types = _asked(query)
+    gone = [t for t in types if UNREAD.get((lg, t))]   # (empty beside others that are not: _believe)
+    for t in set(types) - set(gone):
+        NO_LINES.discard(t)
+    return got + held_lines(query, gone) if gone else got
 
 
 def http_catalog(query):
@@ -656,7 +754,8 @@ def quote(m):
     if row["bid"] is not None and row["ask"] is not None:
         row["mid"] = (row["bid"] + row["ask"]) / 2
         # the width the 5c rule reads: the top of the book's (depth.width), the fair off the walked prices
-        row["spread"] = row.get("top_ask", row["ask"]) - row.get("top_bid", row["bid"])
+        # (a crossed top is over 1: no width rule takes it, depth.no_cross, 12-28)
+        row["spread"] = depth.no_cross(row.get("top_ask", row["ask"]) - row.get("top_bid", row["bid"]))
         # The two asks are a two-way price with the spread as its vig:
         # each side's fair is its worst-case devig (sgp.devig_worst).
         row["fo"], row["fu"] = sgp.devig_worst(row["ask"], 1 - row["bid"])

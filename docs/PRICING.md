@@ -18,7 +18,7 @@ Fair value is the same idea everywhere:
   off its minute-old list has no size and prices nothing, and a line that can tie at half pay is left out), each side walked to $1,000 and averaged by the dollars at each level (12-10, `depth.py`; since 12-22 the price is off the
   levels within 3c of the best alone, `LEG_DEPTH_NEAR`, and the $1,000 sets the book's size; which
   books count, the 5c rule, is still read off the top of the book), each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
-  prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
+  prop and a game line, 12-9; one whose top is crossed, best bid over best ask, is not counted, 12-28 `depth.no_cross`; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
   college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
   (Max, 12-9: "Only FV we use pinny for is soccer"), and a college basketball or football game line, where the
   sportsbooks' no-vig price (through BestBook since 12-24 where `BESTBOOK_KEY` is set, else Pikkit) counts as one more book while no exchange book on the line is deep (Max, 12-17:
@@ -33,6 +33,8 @@ Fair value is the same idea everywhere:
   One thing still reads a book outside that rule: tennis is a score model fitted to Pinnacle's lines. FanDuel's cap
   on a shifted double-double leg was taken out 12-9 (Max: "remove"; `books.py` is gone). The Ladder boards
   were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.
+- Novig not read (12-28): a leg keeps its last fair for 20 minutes, and a pass takes Novig's game lines as last read for as long (`novig.held_lines`).
+  Past that a leg is listed off the exchanges alone and can't be bet (`nv_unread`).
 
 ## Correlation, EV and stake
 

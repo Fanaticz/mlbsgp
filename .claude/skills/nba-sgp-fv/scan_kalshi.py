@@ -1554,8 +1554,24 @@ def stamp_read(cands, t):
             if L.get("from") is None:
                 # (a leg the pass could not read Novig for, at its last read: that read's time. scan.last_fair, 12-28)
                 at = scan.HELD_FAIR.get((L.get("stat"), L.get("line"), round(L.get("p") or 0, 6))) if scan.HELD_FAIR else None
+                at = at or novig.HELD.get(L.get("nv"))   # (a game line off Novig's list as last read: novig.held_lines)
                 L.setdefault("read_at", round(at or t, 3))
+                if at is None and ((L.get("stat"), L.get("line")) in scan.NO_NOVIG or (not L.get("nv") and LINE_TYPE.get(L.get("stat")) in novig.NO_LINES)):
+                    L["nv_unread"] = 1   # (novig_hold, never_read: no bet on it until Novig has been read)
     return cands
+
+
+# A game line's stat, as the builders name it, to Novig's market type: a leg of one of these with no Novig outcome on it may
+# be there only because Novig was not read (stamp_read). A three-way winner (h1win, a quarter's) is no Novig line.
+LINE_TYPE = {"ml": "MONEY", "win": "MONEY", "h1ml": "MONEY_1H", "cover": "SPREAD", "m15": "SPREAD", "p15": "SPREAD", "h1cover": "SPREAD_1H",
+             "h1cov": "SPREAD_1H", "tot": "TOTAL", "over": "TOTAL", "h1tot": "TOTAL_1H", "h1over": "TOTAL_1H", "tt": "TEAM_TOTAL", "h1tt": "TEAM_TOTAL_1H"}
+
+
+def never_read(c):
+    """Why a slip with a game line scanned while Novig could not be read is not bet, or None. The leg carries no Novig
+    outcome, so reading it again would still be the other exchanges alone: a new scan is what puts Novig back on it."""
+    L = next((L for L in c.get("legs") or [] if L.get("nv_unread") and not L.get("nv") and is_line(L)), None)
+    return f"Novig could not be read when this slip was scanned, so {L.get('text') or 'a leg'} is priced without it: scan again, then bet" if L else None
 
 
 def finish(c, yes, unit, kelly):
@@ -1584,6 +1600,8 @@ def novig_hold(c, L, e=None):
     read_at is not renewed, so a leg pressed again and again still runs out."""
     L.setdefault("read_at", c.get("at") or 0)
     age = time.time() - (L.get("read_at") or 0)
+    if L.get("nv_unread"):   # (its last fair never had Novig in it: there is nothing to hold)
+        return f"Novig could not be read, now or when {L.get('text') or 'a leg'} was scanned: try again in a minute"
     if age <= HELD_S:
         return None
     ago = f"was read {age / 60:.0f} minutes ago" if L.get("read_at") else "has no read time"
@@ -1640,6 +1658,7 @@ def novig_leg(c, i, L, m, a, memo):
             return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
         p = p if L.get("yes", True) else no
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        L.pop("nv_unread", None)
         scan.put_books(L, src)   # the books both_books counted, for the page's logos
         L.pop("sharp", None)   # (a row saved before 12-9: the sportsbooks' note on the leg)
         return None
@@ -1938,6 +1957,9 @@ def reprice(c, a, read=None, memo=None):
     `memo`, a dict, keeps what novig_leg reads of Novig from one row to the next."""
     if a.league in COLLEGE:
         return college_again(c, a, read, memo)
+    why = never_read(c)
+    if why:
+        return why
     if NFL_Q1_SHAPE(c):   # NFL quarters and halves: both exchanges' books again, combined
         return q1_again(c, a)
     if a.league == "soccer":   # the Pinnacle legs read off Pinnacle again (scan.soccer_repin, 12-12: they were kept)
@@ -2029,6 +2051,7 @@ def reprice(c, a, read=None, memo=None):
             read.append(i)
         p = p if L.get("yes", True) else no   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        L.pop("nv_unread", None)
         scan.put_books(L, src)   # the books both_books counted, for the page's logos
         L.pop("sharp", None)
     new = [L["p"] for L in c["legs"]]

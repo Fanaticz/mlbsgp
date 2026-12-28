@@ -4922,7 +4922,7 @@ function nvTwinRow(want) {
     const w = want[best.map[i]], t = String(L.id).split('-'), n = Number(w.n), st = NV_KSTAT[t[0]] || L.stat;
     const id = w.id || t.slice(0, -1).concat(String(n)).join('-');
     const M = Object.assign({}, L, { id, line: n - 0.5, text: w.yes ? n + '+ ' + st : 'under ' + n + ' ' + st, twin: L.id });
-    for (const f of ['nv', 'nv_u', 'fvb', 'src', 'read_at', 'sharp', 'fair', 'no', 'width']) delete M[f];
+    for (const f of ['nv', 'nv_u', 'nv_unread', 'fvb', 'src', 'read_at', 'sharp', 'fair', 'no', 'width']) delete M[f];
     return M;
   });
   // each leg's player, for the label: the twin's own label's word before the leg ("Murray 25+ points")

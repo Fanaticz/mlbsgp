@@ -92,12 +92,9 @@ def nv_fetch(*args):
 
 
 def nv_catalog(q):
-    """novig.catalog the same way: [] where Novig can't be read."""
-    try:
-        return novig.catalog(q)
-    except (SystemExit, Exception) as e:  # noqa: BLE001
-        print(f"Novig's {q.get('league')} lines were not read ({type(e).__name__}: {e}): legs off the other exchanges' books alone", file=sys.stderr)
-        return []
+    """novig.catalog the same way, for game lines: Novig's as last read, under 20 minutes old, where they can't be read now
+    (novig.lines_or_held, 12-28), else []."""
+    return novig.lines_or_held(q)
 
 
 def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
@@ -863,10 +860,11 @@ def q1_novig(a):
     row's key as q1_norm has it): (Novig's book on the Yes (scan.nv_side), its Yes outcome id, its No's)}}. Novig
     lists the first half's spread, total and each team's total two-way (its catalog, 12-9); no quarter, no first
     touchdown, and its first-half moneyline has two outcomes where the exchanges' winner has a tie, so that is not
-    read. {} where Novig can't be read: the legs are the exchanges' alone, as before."""
+    read. Where Novig can't be read: its lines as last read, under 20 minutes old (nv_catalog), else {}: the legs are the
+    exchanges' alone."""
     out, by = {}, {}
     try:
-        for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(Q1_NOVIG)}):
+        for m in nv_catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(Q1_NOVIG)}):
             by.setdefault(m["eventId"], []).append(m)
     except (SystemExit, Exception) as e:  # noqa: BLE001
         print(f"Novig's first-half lines were not read ({type(e).__name__}: {e})", file=sys.stderr)

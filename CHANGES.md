@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-28 session (game lines with Novig not read, a crossed book, the NFL's later quarters)
+
+(Max, 12-28, on the three things the audit's fixes had left: "Fix the other 3 things".)
+
+- **Game lines on a pass that can't read Novig.** They were priced off the other exchanges alone. Novig's game lines are now kept as they are read, a file a
+  league (`novig.py keep_lines`, `novig_lines.NFL.json`; the minute refresh keeps them off the feed too, `keep_live_lines`), and such a pass takes them
+  while they are under 20 minutes old (`lines_or_held`, `held_lines`; `builds.nv_catalog`, `q1_novig`). The leg carries the time they were read, so a Bet's 20
+  minutes run from then. Older than that, the slip is still listed, off the exchanges alone, and its leg says so (`nv_unread`): the Bet and a full ↻
+  refuse it until a new scan (`scan_kalshi.never_read`, `novig_hold`). A prop with no last read to take is the same, until Novig is read again. NBA, NFL
+  and NHL: a college pass with Novig not read stops, as before.
+- **A crossed book.** One whose best bid is over its best ask was weighed as the tightest there is: Kalshi 48 / 45 with 400 contracts moved a leg from 0.40 to
+  0.49. It is not counted now, on a prop, a game line or Novig's own book (`depth.no_cross`, in `depth.width` and `novig.quote`). Such orders fill
+  each other, so it is a book read half changed, or an old order. One with no levels was already dropped. A locked book (73 / 73) counts as before. On the live
+  boards at 1:58 PM ET one book of 7,894 was crossed, already not counted, and one was locked.
+- **The NFL's second half and later quarters are graded** (`boxScores.js LATER`): winner, spread, total and team total. The second half has overtime in it, the
+  fourth quarter does not, and a tied one's winner loses, as the r's were fitted. No result where ESPN's quarters don't add up to the final score. About 570
+  slip legs were waiting; `reopenPushes` reads their slips again.
+
+**Checked.** All 192 checks (`scripts/checks.py --all`), among them `novig_unread_check.py` and `box_stack_check.js` with new cases for all of this, and
+`builders_snapshot_check.py` with no slip changed. `novig_unread_check.py` failed in that run on a made-up book of its own, was put right and passes. The `verify` skill
+on the live app (still the code before both entries): 13 ok, 0 bad.
+**Not checked.** A live Novig outage, a crossed book on a live feed, ESPN's own line scores (not reachable from here), and how Polymarket and ProphetX
+settle a fourth quarter that goes to overtime or a tied one.
+
 ## 2026-12-28 session (the audit's fixes)
 
 (Max, 12-28, five audit prompts off X, run as a read-only audit of the data, the chances, the results and the live app. Then, to the list of what it found and
@@ -48,8 +72,7 @@ the three changes that move a fair value: "Fix all".)
 `bet_safe_check.js`, `data_guard_check.py`, `verify_check.py`. The main faults were shown to fail on the old code first.
 **Not checked.** Anything live: the books, ESPN (not reachable from here: the NHL list's shape, FCS group 81 and first touchdowns are read as its other
 pages are), a really full disk, the regrade on the real database, when GitHub starts the job, every step of the rollback page.
-**Left as is, for Max.** A pass with Novig not read still prices game lines off the exchanges alone (`builds.py` keeps no Novig id for them). A book crossed at its
-top still gets the most weight. A leg graded before a stat correction is not graded again (28 slips).
+**Left as is.** A leg graded before a stat correction is not graded again (28 slips). Three more were left here, and fixed the same day: the entry above.
 
 ## 2026-12-27 session (NFL: a back's catches with his TD go by his role)
 

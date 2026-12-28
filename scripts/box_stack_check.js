@@ -193,6 +193,18 @@ const box = require('../boxScores');
   ok(vals(g) === '26,6,2' && box.resOf(g.got) === 'won', "a goalie's saves with the total and the winner: " + JSON.stringify(g.got));
   g = await ask('nhl', 'Ben Bench', '2026-12-20', [L('sv', 24.5, 'over', '25+ SV')]); ok(g.dnp === true, 'a goalie who never went on: did not play, not 0 saves');
   ok(!box.canon('over') && !box.canon('m15') && !box.GAME.has('ftd'), "the server's own names for a leg (which match a bet to a slip) are as they were");
+  // the later quarters and the second half (12-28): tied 20-20 after four, IND wins in overtime
+  boards = { 'football/nfl': [G('q1', T('PIT', 'Pittsburgh', 'Steelers', 20, [7, 3, 3, 7, 0]), T('JAX', 'Jacksonville', 'Jaguars', 23, [3, 7, 7, 3, 3])),
+    G('q2', T('CIN', 'Cincinnati', 'Bengals', 23, [3, 7, 7, 3]), T('KC', 'Kansas City', 'Chiefs', 20, [7, 3, 3, 7]))] }; now += 2 * 60000;
+  g = await ask('nfl', 'JAX vs PIT', '2026-12-20', [L('q2win', 0, 'over', 'JAX wins 2Q'), L('q3cov', -4.5, 'over', 'JAX -4.5 3Q'), L('q4win', 0, 'over', 'PIT wins 4Q'), L('q2tot', 10.5, 'under', '2Q Under 10.5'), L('q4tot', 10.5, 'over', '4Q Over 10.5')]);
+  ok(vals(g) === '4,4,4,10,10' && g.got.map(x => x.hit).join() === 'true,false,true,true,false', 'the second, third and fourth quarters, the fourth without its overtime: ' + JSON.stringify(g.got));
+  g = await ask('nfl', 'JAX vs PIT', '2026-12-20', [L('h2win', 0, 'over', 'JAX wins 2H'), L('h2cov', 3.5, 'over', 'PIT +3.5 2H'), L('h2tot', 20.5, 'over', '2H Over 20.5'), L('h2tt', 13.5, 'under', 'JAX 2H Under 13.5')]);
+  ok(vals(g) === '3,-3,23,13' && box.resOf(g.got) === 'won', 'the second half, its overtime with it: ' + JSON.stringify(g.got));
+  boards['football/nfl'].push(G('q3', T('NE', 'New England', 'Patriots', 14, [7, 0, 7, 0]), T('MIN', 'Minnesota', 'Vikings', 10, [0, 3, 7, 0]))); now += 2 * 60000;
+  g = await ask('nfl', 'NE vs MIN', '2026-12-20', [L('q3win', 0, 'over', 'NE wins 3Q')]); ok(g.got && g.got[0].v === 0 && g.got[0].hit === false, 'a tied quarter: its winner lost');
+  g = await ask('nfl', 'KC vs CIN', '2026-12-20', [L('h2tot', 17.5, 'over', '2H Over 17.5'), L('ml', 0, 'over', 'CIN moneyline')]);
+  ok(g.got && g.got[0].hit === null && g.got[1].hit === true, 'quarters that do not add up to the final score (an overtime missing): no result for the half, the game still has one: ' + JSON.stringify(g.got));
+  ok(!box.canon('q2win') && !box.GAME.has('q2win') && !box.GAME.has('h2tot'), "... and the server's own names are as they were");
   // the FCS playoffs: a scoreboard of their own
   const sf = [L('cover', -6.5, 'over', 'MTST -6.5')], fcs = G('f2', T('SFA', 'Stephen F. Austin', 'Lumberjacks', 20), T('MTST', 'Montana State', 'Bobcats', 41)), fbs = G('f1', T('IND', 'Indiana', 'Hoosiers', 30), T('BYU', 'BYU', 'Cougars', 10));
   boards = { 'groups=80': [fbs], 'groups=81': [fcs, fbs] }; seenUrl = [];

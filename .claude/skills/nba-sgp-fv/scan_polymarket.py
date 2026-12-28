@@ -1116,6 +1116,9 @@ def reprice(c, a):
     if len(c["legs"]) == 3 and not c.get("rs") and not c.get("forced"):
         return "this slip can't be priced again one at a time: press Fetch"
     old = [L["p"] for L in c["legs"]]   # (a forced slip is moved from these: rejoin)
+    why = K.never_read(c)
+    if why:
+        return why
     if K.NFL_Q1_SHAPE(c):   # NFL 1Q + first TD: both exchanges' books again, combined (scan_kalshi.q1_again)
         return K.q1_again(c, a, poly_q1_rows, K.kalshi_q1_rows, ("polymarket", "kalshi"))
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)

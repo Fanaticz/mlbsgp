@@ -1375,6 +1375,8 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
         held = last_fair(sport, who, starts)   # Novig not read on this pass: the leg at its last read, not off the rest
         if held:
             return held
+        if who and novig.unread(LEAGUE_OF.get(sport), who[1]):
+            NO_NOVIG.add((who[1], who[2]))   # (said on the leg: scan_kalshi.stamp_read)
     if nv is not None and not live_books.same_start(nv.get("starts"), starts):
         nv = None
     if more is None:
@@ -1414,6 +1416,7 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
 
 LEAGUE_OF = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL"}   # a sport's props on Novig
 HELD_FAIR = {}     # (stat, line, chance) -> when it was read (s): the legs last_fair answered for (scan_kalshi.stamp_read)
+NO_NOVIG = set()   # (stat, line) of a prop with Novig not read and no last read to take: the exchanges' alone, for want of Novig
 _FV = {"stamp": None, "legs": {}}
 
 
