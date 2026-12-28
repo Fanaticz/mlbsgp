@@ -3,6 +3,8 @@
 // pair's slips both ways are one card, named A-Z; each way keeps its own QK $ (a side, as a game card's teams), so the
 // header adds them up; a pair seen one way only keeps its own order. Compare: scripts/swap_bets_check.js.
 // public/nba_scan.html in Chromium, served from public/, every /api/ call answered here: no server.js, no network, no key.
+// Part 2 (Max, 12-28, "Not showing I have these bets"): a bet on Jokic alone is not in the pair's header (it was, twice), nor
+// off its slips' stakes; a bet on the pair is counted once, on its own way round, on the board or not, any book.
 // Expected final line: "ALL PAIR CARD CHECKS PASS"
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -22,6 +24,7 @@ const make = (board, book) => [
   row(board, book, 'Jamal Murray + Nikola Jokic', 'Murray 25+ PTS · Jokic U24.5 PTS · Murray U5.5 AST · Jokic 10+ AST', 0.57, 18.03, 0.193),
   row(board, book, 'Josh Hart + Jalen Brunson', 'Hart 10+ REB · Brunson 25+ PTS', 0.4, 6, 0.1)];
 const BOARDS = { nba: () => make('nba', 'novig'), kalshinbaall: () => make('kalshinbaall', 'kalshi') };
+let POS = [], FILE = [];
 const MADE = {};
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -31,7 +34,7 @@ const srv = http.createServer((req, res) => {
     const rows = MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))());
     return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 3, done: 3, rows, out: 0, events: [], why: {} });
   }
-  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: {}, at: now, now });
+  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: FILE, synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
   if (u.pathname.startsWith('/api/')) return json({});
   const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/nba_scan.html' : u.pathname));
@@ -57,8 +60,9 @@ const srv = http.createServer((req, res) => {
       const cards = await page.$$eval('.pc', els => els.map(e => ({ c: e.dataset.c, who: (e.querySelector('.pwho b') || {}).textContent,
         p2: ((e.querySelector('.p2') || {}).textContent || '').replace(/\s+/g, ' ').trim() })));
       const unit = await page.evaluate(() => UNIT);
+      const slips = await page.$$eval('.row.slip', els => els.map(e => (e.classList.contains('offbet') ? 'OFF ' : '') + e.innerText.replace(/\s+/g, ' ')));
       await page.close();
-      return { cards, errs, unit };
+      return { cards, errs, unit, slips };
     };
     for (const [nm, q, ls, league] of [['Novig', '', 'nbaNovigScan', 'nba'], ['Kalshi', '?kalshi', 'nbaKalshiScan', 'kalshinbaall']]) {
       const { cards, errs, unit } = await open(q, ls, league);
@@ -69,6 +73,27 @@ const srv = http.createServer((req, res) => {
       const qk = Math.round(1.16 * unit) + Math.round(0.57 * unit);
       ok(mj[0] && new RegExp('QK \\$' + qk.toLocaleString().replace(',', ',?') + '\\b').test(mj[0].p2), nm + `: each way its own QK, the header adds them up (QK $${qk}): ` + (mj[0] || {}).p2);
       ok(cards.some(c => c.who === 'Josh Hart + Jalen Brunson'), nm + ': a pair seen one way only keeps its order: ' + JSON.stringify(cards.map(c => c.who)));
+    }
+    // 2. what is in on the pair
+    const single = { ticker: 'KXS', title: 'Nikola Jokić 25+ points · Nikola Jokić 2+ threes', cost: 190.24, fees: 9.73, contracts: 707.21, legs: [{ id: 'SA', side: 'yes' }, { id: 'SB', side: 'yes' }] };
+    const pair = { ticker: 'KXP', title: 'Jamal Murray under 7 assists · Nikola Jokić 11+ assists · Jamal Murray 25+ points · Nikola Jokić under 25 points', cost: 60, contracts: 1000, legs: [{ id: 'PA', side: 'no' }, { id: 'PB', side: 'yes' }] };
+    const onB = { ticker: 'KXQ', title: 'Jamal Murray under 30 points · Nikola Jokić under 10 assists', cost: 40, contracts: 94, legs: null };
+    const note = { player: 'Jamal Murray + Nikola Jokic', label: 'Murray 30+ PTS · Jokic U24.5 PTS · Murray U5.5 AST · Jokic 10+ AST', stake: 25, x: 20, book: 'novig' };
+    for (const [nm, q, ls, league] of [['Novig', '', 'nbaNovigScan', 'nba'], ['Kalshi', '?kalshi', 'nbaKalshiScan', 'kalshinbaall']]) {
+      delete MADE[league];
+      const rows = MADE[league] = BOARDS[league](), solo = row(rows[0].board, rows[0].book, 'Nikola Jokic', '25+ PTS · 2+ 3PM', 0.8, 3.5, 0.08);
+      solo.kind = 'x'; solo.legs[0].id = 'SA'; solo.legs[1].id = 'SB'; rows.push(solo);
+      onB.legs = rows[0].legs.map(L => ({ id: L.id, side: 'yes' }));
+      const mj = r => r.cards.find(c => /Murray/.test(c.who || '')) || {};
+      POS = [single]; FILE = [];
+      let r = await open(q, ls, league);
+      ok(!r.errs.length && /No bets/i.test(mj(r).p2) && !/\$199\.97|\$399\.94/.test(mj(r).p2), nm + ': a bet on Jokic alone is not on the pair: ' + mj(r).p2 + r.errs.join(' '));
+      ok(!r.slips.some(x => /Murray/.test(x) && /full/.test(x)), nm + ': nor off its slips\' room: ' + JSON.stringify(r.slips));
+      ok(r.cards.some(c => c.who === 'Nikola Jokic' && /\$199\.97/.test(c.p2)), nm + ': it is on his own card');
+      POS = [single, pair, onB]; FILE = [note];
+      r = await open(q, ls, league);
+      ok(/\$125\b/.test(mj(r).p2), nm + ': the pair\'s $60, $40 and $25 counted once each: ' + mj(r).p2);
+      ok(r.slips.some(x => /^OFF .*Murray/.test(x) && /\$60\b/.test(x)) && r.slips.some(x => /^OFF .*Murray/.test(x) && /\$25\b/.test(x)) && r.slips.some(x => !/^OFF/.test(x) && /Murray/.test(x) && /\$40\b/.test(x)), nm + ': and each on a row: ' + JSON.stringify(r.slips));
     }
   } finally {
     await browser.close();

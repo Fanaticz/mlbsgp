@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-28 session (a pair's card counted bets on one of the two, twice)
+
+(Max, 12-28, his Kalshi NBA tab, "Jamal Murray + Nikola Jokic": "$399.94 / his QK $251 · In for max" over two Usage swap slips with no bet
+marked: "Not showing I have these bets".)
+
+- **What was wrong.** He had no bet on either slip: the server's log has both of the day's tries at them refused (the price had dropped), and
+  Sunday's four settled that night. The $399.94 was his $199.97 on Jokic's own 25+ PTS · 2+ threes, counted once for each way round. A Kalshi or
+  Polymarket pair card took in every bet on either player; Compare and the Novig tab count only the bets that name both. It also took the
+  slips' room, so both said "full".
+- `public/nba_scan.html pairOther` (new, from `kbetOther`): a two-player slip counts the bets that name both players, on its own way round, each
+  once. A pair's bet that no slip on the board is, or one on Novig, was listed under the card and not in its header; it is counted now.
+- What he sees: the header matches Compare's, and a bet on one of the two no longer takes room from the pair's slips, so the button offers
+  their QK $. All sports on the two tabs. A player's own card still counts his pairs' slips; an NHL line's cap is as it was.
+
+**Checked.** `node scripts/pair_card_check.js` (new part 2; it fails on the page as it was) and the checks `scripts/checks.py` picks.
+**Not checked.** Max's own card on the live page.
 ## 2026-12-28 session (game lines with Novig not read, a crossed book, the NFL's later quarters)
 
 (Max, 12-28, on the three things the audit's fixes had left: "Fix the other 3 things".)
