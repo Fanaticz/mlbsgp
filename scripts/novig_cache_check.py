@@ -71,7 +71,8 @@ def main():
     novig.parlay(["p", "q"])
     ok(len(asks3) == 2, "past its expiry less the margin: asked again")
     st = json.load(open(os.path.join(d, "novig_quote_cache.json")))
-    ok("a,b" in st and "x,y" in st, "kept under the legs sorted")
+    # (not x,y: it lasts 0.8 s, so on a slow machine the last price kept has dropped it as expired)
+    ok("a,b" in st and "p,q" in st, "kept under the legs sorted")
     novig.CACHE_ON = False
     asks4 = stub(novig, 30000)
     novig.parlay(["m", "n"])

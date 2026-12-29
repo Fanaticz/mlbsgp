@@ -90,7 +90,10 @@ async function call(p, method, url) {
 }
 const pxBets = async p => ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.book === 'prophetx' && b.src === 'pikkit');
 const pxBet = async p => (await pxBets(p)).find(b => b.pnl === 299.3);
-const stop = (p, keep) => { if (p) { p.kill('SIGKILL'); if (!keep) fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
+// a script the killed server had started can still write a file while the folder goes: the whole delete is tried again
+// (rmSync's own retries only the last step, and never sees the new file). A folder left behind is not a failure.
+const rmDir = dir => { for (let i = 0; i < 5; i++) { try { return fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 }); } catch (e) { if (i === 4) console.log('left behind: ' + dir + ' (' + e.code + ')'); } } };
+const stop = (p, keep) => { if (p) { p.kill('SIGKILL'); if (!keep) rmDir(p.dir); } };
 const session = p => JSON.parse(fs.readFileSync(path.join(p.dir, 'pikkit_session.json'), 'utf8'));
 const port0 = 20000 + Math.floor(Math.random() * 12000);
 

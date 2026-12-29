@@ -9,6 +9,8 @@
 - **Half the move** (`TONIGHT_MOVE`): the r is read half the way from his last 15 games' minutes to tonight's. The whole way (the entry below) held on the first set of stand-in lines and took the r too low on a
   second set, made from the rates that best say what he does a minute: 1.005 and 1.020 of the price, now 0.989 and 0.996.
 - Still only at 4 or more minutes up, on the same three pairs, on every book and in the minute refresh. More pairs stay over the r 0.20 floor than with the entry below.
+- **Two more checks that failed by chance** stopped its first deploy: `novig_cache_check.py` looked for a price that lasts 0.8 s (now one that lasts longer), and `pikkit_sync_check.js` could not delete its
+  temp folder while a script of the server it had killed was still writing there (now the whole delete is tried again).
 
 **Checked.** `scripts/tonight_minutes_check.py`, with the season's rates and the half move added. `builders_snapshot_check.py`'s golden file is rewritten, 4,172 slips to 4,184. And the checks `scripts/checks.py` picks for these files.
 **Not checked.** Real prop lines, settled slips or a live pass.
