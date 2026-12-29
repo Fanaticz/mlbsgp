@@ -323,21 +323,37 @@ def line_r(r, la, lb):
     return max(-0.95, min(0.95, r + sign * d))
 
 
-# His minutes tonight (Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't"; on
-# the card: "Lower it when minutes are up"). The r of these three pairs falls as minutes rise, and it was read at his last
-# 15 games' minutes, so a bench player starting tonight took a bench player's r. His points and rebounds main lines say
-# what he is expected to do tonight: over his last 15 games' averages, that is how far his minutes are up. Used where they
-# are up 4 or more (TONIGHT_UP). Under that a player's minutes are steady and the two figures differ by noise: the pairs
-# it would have taken under the r floor had hit 1.01 of their price. Lines that say fewer change nothing either.
-# 34,160 player-games, 2024-25 on, stand-in lines: 4+ minutes up, both Overs hit 0.973 of the price before this and
-# 1.004 with it (docs/RESEARCH.md).
+# His minutes tonight (Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't").
+# The r of these three pairs falls as minutes rise, and it was read at his last 15 games' minutes, so a bench player
+# starting tonight took a bench player's r. His points and rebounds main lines say what he is expected to do tonight; over
+# what he does a minute, that is his minutes. A minute's worth is half his last 15 games' and half his season's (Max,
+# 12-28: "Couldn't we calc his PPM for the full year and calc minutes that way"), with TONIGHT_PRIOR minutes of last
+# season's mixed into the season's, which is what carries it early in the year.
+# Used where they are TONIGHT_UP or more over his last 15 games' (under that his minutes are steady and the figures differ
+# by noise; lines that say fewer change nothing), and the r moves half the way there (Max, 12-28: "Use the mix, half the
+# move"): the whole way took it too low. 34,148 player-games, 2024-25 on, on two sets of stand-in lines: both Overs of the
+# players it flags hit 0.975 and 0.983 of the price without it, 0.989 and 0.996 with it (docs/RESEARCH.md).
 TONIGHT_PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"))
 TONIGHT_GAMES = 8       # fewer games than this in his last 15: no average to set the lines against
 TONIGHT_UP = 4.0        # minutes over his last 15 games' average before tonight's are used
-TONIGHT_MAX_MIN = 40.0
+TONIGHT_MOVE = 0.5      # how much of the way from those minutes to tonight's the r is read at
+TONIGHT_MIN, TONIGHT_MAX_MIN = 5.0, 40.0
+TONIGHT_SEASON = 100    # season minutes before the season's rate counts; under it, his last 15 games' alone
+TONIGHT_PRIOR = 300     # minutes of last season's rate mixed into this one's (where he played 200 or more)
 TONIGHT_BAND = (0.25, 0.75)   # a line further from even money than this is not his main line
 # (add, spread): his expected count off a line = line + add + spread * z(Over's chance) * sqrt(line)
 TONIGHT_MEAN = {"pts": (0.4, 1.7), "reb": (0.3, 1.1)}
+
+
+def season_rate(p, stat):
+    """His stat a minute this season, with TONIGHT_PRIOR minutes of last season's; None under TONIGHT_SEASON minutes."""
+    by, year = p.get("by_season") or {}, str(p.get("latest_season") or "")
+    now, last = by.get(year) or {}, (by.get(str(int(year) - 1)) or {}) if year.isdigit() else {}
+    mins = lambda s: (s.get("games") or 0) * (s.get("min_mean") or 0)   # noqa: E731
+    if mins(now) < TONIGHT_SEASON or now.get(f"{stat}_mean") is None:
+        return None
+    k = TONIGHT_PRIOR if mins(last) > 200 and last.get(f"{stat}_mean") is not None else 0
+    return (now["games"] * now[f"{stat}_mean"] + (k * last[f"{stat}_mean"] / last["min_mean"] if k else 0)) / (mins(now) + k)
 
 
 def tonight_minutes(p, lines):
@@ -347,21 +363,30 @@ def tonight_minutes(p, lines):
     base = role.get("min_mean")
     if not base or (role.get("games") or 0) < TONIGHT_GAMES:
         return None
-    ratio = 0.0
+    recent, season = [], []
     for s, (add, spread) in TONIGHT_MEAN.items():
         line, over = lines.get(s) or (None, None)
         avg = role.get(f"{s}_mean")
         if line is None or over is None or avg is None or not TONIGHT_BAND[0] <= over <= TONIGHT_BAND[1]:
             return None
-        ratio += (line + add + spread * sgp.nppf(over) * math.sqrt(line)) / max(avg, 2.0 if s == "pts" else 1.0) / len(TONIGHT_MEAN)
-    m = min(TONIGHT_MAX_MIN, base * ratio)
+        count = line + add + spread * sgp.nppf(over) * math.sqrt(line)
+        recent.append(base * count / max(avg, 2.0 if s == "pts" else 1.0))
+        rate = season_rate(p, s)
+        if rate is not None:
+            season.append(count / max(rate, 0.08 if s == "pts" else 0.04))
+    held = lambda v: min(TONIGHT_MAX_MIN, max(TONIGHT_MIN, sum(v) / len(v)))   # noqa: E731
+    m = (held(recent) + held(season)) / 2 if len(season) == len(recent) else held(recent)
     return round(m, 2) if m >= base + TONIGHT_UP else None
 
 
 def tonight(p, lines):
-    """p, or a copy of him carrying tonight's minutes (min_tonight) for shrunk_r, where his lines say they are up."""
+    """p, or a copy of him carrying the minutes shrunk_r reads him at (min_tonight, TONIGHT_MOVE of the way from his last 15
+    games' to tonight's), where his lines say they are up."""
     m = p and tonight_minutes(p, lines)
-    return dict(p, min_tonight=m) if m else p
+    if not m:
+        return p
+    base = p["role"]["min_mean"]
+    return dict(p, min_tonight=round(base + TONIGHT_MOVE * (m - base), 2))
 
 
 _PRIORS = {}  # pair -> (knots, tau2): the pool is every rotation player, so build it once
@@ -413,7 +438,7 @@ def shrunk_r(d, by, p, a, b, at=0.5):
                 else:   # a plane: minutes first, then rebounds
                     lo, hi = fit["range"][0]
                     move = fit["coef"][1] * (min(hi, max(lo, m)) - min(hi, max(lo, was)))
-                return sh["r"] + (1 - sh["w"]) * move, f"data file, {move * (1 - sh['w']):+.3f} for {m:.0f} minutes tonight, not {was:.0f}"
+                return sh["r"] + (1 - sh["w"]) * move, f"data file, {move * (1 - sh['w']):+.3f} read at {m:.0f} minutes, not {was:.0f}: his lines are up"
             return sh["r"], "data file"
         return pair["weighted"]["r"] or 0.0, "data file (unshrunk)"
     weights = {int(k): v for k, v in d["weighting"]["per_game_season_weights"].items()}

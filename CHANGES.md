@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-29 session (NBA minutes: his season's rates too, half the move)
+
+(Max, 12-28: "Couldn't we calc his PPM for the full year and calc minutes that way", then "Use the mix, half the move" on the card.)
+
+- **Tonight's minutes** (`price.tonight_minutes`, `season_rate`): his points and rebounds main lines over what he does a minute, half his last 15 games' rate and half his season's, with 300 minutes
+  of last season's mixed in. It was his last 15 games' alone. Under 100 minutes this season it still is. Points a minute alone missed his real minutes by more than with rebounds beside it.
+- **Half the move** (`TONIGHT_MOVE`): the r is read half the way from his last 15 games' minutes to tonight's. The whole way (the entry below) held on the first set of stand-in lines and took the r too low on a
+  second set, made from the rates that best say what he does a minute: 1.005 and 1.020 of the price, now 0.989 and 0.996.
+- Still only at 4 or more minutes up, on the same three pairs, on every book and in the minute refresh. More pairs stay over the r 0.20 floor than with the entry below.
+
+**Checked.** `scripts/tonight_minutes_check.py`, with the season's rates and the half move added. `builders_snapshot_check.py`'s golden file is rewritten, 4,172 slips to 4,184. And the checks `scripts/checks.py` picks for these files.
+**Not checked.** Real prop lines, settled slips or a live pass.
+
 ## 2026-12-29 session (NBA r at tonight's minutes)
 
 (Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't", then "Lower it when minutes are up" on the card.)

@@ -36,7 +36,8 @@ def ok(cond, what):
 
 r = lambda p, x, y: price.shrunk_r(D, BY, p, x, y)[0]   # noqa: E731
 P = next(p for p in D["players"] if all((p.get(k) or {}).get("shrunk") for k in ("pts_reb", "pts_ast")))
-P = dict(P, role={"games": 15, "min_mean": 21.0, "pts_mean": 8.0, "reb_mean": 4.0})
+P = dict(P, role={"games": 15, "min_mean": 21.0, "pts_mean": 8.0, "reb_mean": 4.0}, latest_season="2027",
+         by_season={"2027": {"games": 20, "min_mean": 21.0, "pts_mean": 8.0, "reb_mean": 4.0}})   # season and last 15 alike
 UP = {"pts": (12.5, .5), "reb": (5.5, .5)}
 
 # (a)
@@ -49,6 +50,14 @@ ok(price.tonight_minutes(P, dict(UP, pts=(19.5, .1))) is None, "a 10% points lin
 ok(price.tonight_minutes(dict(P, role=dict(P["role"], games=5)), UP) is None and price.tonight_minutes(dict(P, role=None), UP) is None, "five games, or no last 15: nothing")
 ok(price.tonight_minutes(P, {"pts": (24.5, .5), "reb": (9.5, .5)}) == 40, "never past 40")
 ok(price.tonight_minutes(P, dict(UP, pts=(12.5, .6))) > m, "a likelier Over on the same line: more minutes")
+ok(abs(price.tonight(P, UP)["min_tonight"] - (21 + m) / 2) < .01, "the r is read half the way there")
+S = lambda now, last=None: dict(P, by_season={"2027": now, **({"2026": last} if last else {})})   # noqa: E731
+hot = {"games": 20, "min_mean": 21.0, "pts_mean": 12.0, "reb_mean": 6.0}
+mild = {"pts": (10.5, .5), "reb": (4.5, .5)}
+ok(price.tonight_minutes(P, mild) and price.tonight_minutes(S(hot), mild) is None, "a cold last 15 on a better season: his season holds the minutes down")
+ok(abs(price.season_rate(S(hot), "pts") - 12 / 21) < 1e-9, "points a minute this season")
+ok(abs(price.season_rate(S(hot, {"games": 70, "min_mean": 20.0, "pts_mean": 6.0, "reb_mean": 3.0}), "pts") - (240 + 300 * .3) / 720) < 1e-9, "with 300 minutes of last season's")
+ok(price.season_rate(S(dict(hot, games=3)), "pts") is None and price.tonight_minutes(S(dict(hot, games=3)), UP) == m, "under 100 minutes this season: his last 15 games' alone")
 ok(price.tonight(P, {}) is P and "min_tonight" not in P and price.tonight(None, UP) is None, "a player left as he was is the same one; none stays none")
 
 # (b)
@@ -63,7 +72,7 @@ ok(r(T, "ast", "pts") == r(T, "pts", "ast"), "either order")
 # (c)
 row = lambda line, fo, **k: dict({"line": line, "fo": fo, "fu": 1 - fo, "mid": fo, "bid": fo - .01, "ask": fo + .01, "spread": .02, "volume": 1, "ids": {"over": "a", "under": "b"}}, **k)   # noqa: E731
 got = scan.tonight(P, {"pts": [row(12.5, .5), row(19.5, .1)], "reb": [row(5.5, .5)]}, .05)
-ok(got.get("min_tonight") == m and got["athlete_id"] == P["athlete_id"], "off Novig's rows: the same minutes, on a copy of him")
+ok(abs(got.get("min_tonight") - (21 + m) / 2) < .01 and got["athlete_id"] == P["athlete_id"], "off Novig's rows: the same minutes, on a copy of him")
 ok(scan.tonight(P, {"pts": [row(12.5, .5, spread=.2)], "reb": [row(5.5, .5)]}, .05) is P and scan.tonight(P, {}, .05) is P, "a wide points book, or no lines: as he was")
 name = next(n for n, p in BY.items() if (p.get("role") or {}).get("min_mean", 99) < 30)
 kept = leg_refresh.dd_player(name, leg_refresh.Run(.05, 9e12))
