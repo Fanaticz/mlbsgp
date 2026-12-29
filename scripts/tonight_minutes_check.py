@@ -43,6 +43,7 @@ UP = {"pts": (12.5, .5), "reb": (5.5, .5)}
 m = price.tonight_minutes(P, UP)
 ok(m and 31 < m < 34, f"21 minutes, 8 points and 4 rebounds a game; lines of 12.5 and 5.5: {m} minutes")
 ok(price.tonight_minutes(P, {"pts": (7.5, .5), "reb": (3.5, .5)}) is None, "lines at or under his averages: nothing")
+ok(price.tonight_minutes(P, {"pts": (8.5, .5), "reb": (4.5, .5)}) is None and price.tonight_minutes(P, {"pts": (9.5, .5), "reb": (4.5, .5)}) > 25, "a steady player, 2 to 3 minutes up: nothing; 4 or more: tonight's")
 ok(price.tonight_minutes(P, {"pts": (12.5, .5)}) is None and price.tonight_minutes(P, {}) is None, "no rebounds line, or none at all: nothing")
 ok(price.tonight_minutes(P, dict(UP, pts=(19.5, .1))) is None, "a 10% points line is not his main line: nothing")
 ok(price.tonight_minutes(dict(P, role=dict(P["role"], games=5)), UP) is None and price.tonight_minutes(dict(P, role=None), UP) is None, "five games, or no last 15: nothing")

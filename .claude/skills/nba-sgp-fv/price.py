@@ -326,12 +326,14 @@ def line_r(r, la, lb):
 # His minutes tonight (Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't"; on
 # the card: "Lower it when minutes are up"). The r of these three pairs falls as minutes rise, and it was read at his last
 # 15 games' minutes, so a bench player starting tonight took a bench player's r. His points and rebounds main lines say
-# what he is expected to do tonight: over his last 15 games' averages, that is how far his minutes are up. The higher
-# of the two minutes is used; lines that say fewer change nothing (it measured no better there).
+# what he is expected to do tonight: over his last 15 games' averages, that is how far his minutes are up. Used where they
+# are up 4 or more (TONIGHT_UP). Under that a player's minutes are steady and the two figures differ by noise: the pairs
+# it would have taken under the r floor had hit 1.01 of their price. Lines that say fewer change nothing either.
 # 34,160 player-games, 2024-25 on, stand-in lines: 4+ minutes up, both Overs hit 0.973 of the price before this and
 # 1.004 with it (docs/RESEARCH.md).
 TONIGHT_PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"))
 TONIGHT_GAMES = 8       # fewer games than this in his last 15: no average to set the lines against
+TONIGHT_UP = 4.0        # minutes over his last 15 games' average before tonight's are used
 TONIGHT_MAX_MIN = 40.0
 TONIGHT_BAND = (0.25, 0.75)   # a line further from even money than this is not his main line
 # (add, spread): his expected count off a line = line + add + spread * z(Over's chance) * sqrt(line)
@@ -340,7 +342,7 @@ TONIGHT_MEAN = {"pts": (0.4, 1.7), "reb": (0.3, 1.1)}
 
 def tonight_minutes(p, lines):
     """His minutes tonight as his points and rebounds main lines have them, {stat: (line, the Over's chance)}, where that
-    is more than his last 15 games' average; None where it is not, or either line is missing."""
+    is TONIGHT_UP or more over his last 15 games' average; None where it is not, or either line is missing."""
     role = p.get("role") or {}
     base = role.get("min_mean")
     if not base or (role.get("games") or 0) < TONIGHT_GAMES:
@@ -353,7 +355,7 @@ def tonight_minutes(p, lines):
             return None
         ratio += (line + add + spread * sgp.nppf(over) * math.sqrt(line)) / max(avg, 2.0 if s == "pts" else 1.0) / len(TONIGHT_MEAN)
     m = min(TONIGHT_MAX_MIN, base * ratio)
-    return round(m, 2) if m > base else None
+    return round(m, 2) if m >= base + TONIGHT_UP else None
 
 
 def tonight(p, lines):
