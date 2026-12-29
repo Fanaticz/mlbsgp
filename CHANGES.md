@@ -5,12 +5,15 @@
 (Max, 12-29: "Novig has longest reception. Can we build correlation for that? That and catches", then "And yards. And all 3".)
 
 - **The r's.** `scripts/nfl_longest_correlations.py` (new) reads every catch since 2016 off nflverse's play-by-play and fits a player's longest catch with his
-  receptions and with his receiving yards, on how often both legs hit, as the stacks are fitted. They are league-wide, by position, targets a game and how
-  hard the lines are: `public/data/nfl_longest_correlations.json`. At even-money lines a receiver at 3 to 5 / 5 to 7 / 7+ targets is 0.61 / 0.46 / 0.33 with
-  catches and 0.92 / 0.84 / 0.77 with yards. All three Over hit 0.98 of what those r's say (`LONG_TRI_FIX`), all three Under as often. Run by hand, not daily.
+  receptions and with his receiving yards, on how often both legs hit, as the stacks are fitted. They are league-wide, by position, catches a game and how
+  hard the lines are: `public/data/nfl_longest_correlations.json`. At even-money lines a receiver at 2 to 3 / 3 to 4 / 4 to 5 / 5 to 6 / 6+ catches is 0.58 / 0.47 / 0.39 /
+  0.31 / 0.27 with catches and 0.91 / 0.86 / 0.79 / 0.77 / 0.74 with yards. All three Over hit 0.98 of what those r's say (`LONG_TRI_FIX`), all three Under as often. Run by hand, not daily.
+- **By his catches tonight, not his season's targets** (Max, 12-29: "Instead of doing targets a game, should we use catches FV? Targets can move around based on
+  injuries"). `scan.catches_today` reads the catches he is expected to have off his catches leg's line and fair, or with no catches leg off his yards line against his
+  season. Catches also set the r better than targets do: receivers with the same catches have the same r however often they are thrown to (`docs/RESEARCH.md`).
 - **The slips**, on every book by the one builder (`builds.nfl_longs`): catches + longest, yards + longest, and all three, Over and Under, at the main lines. Novig's
   are on its NFL board (`scan.nfl_long_candidates`); Kalshi's and Polymarket's pairs are on their Props + stacks board (`nfl_candidates`) and the three on
-  their 3-Leg board (`nfltri_candidates`). Left out: a player under 3 targets a game, a longest-catch line at or over his yards line, an Under under 1 catch. `NFL_LONGEST=0` turns them off.
+  their 3-Leg board (`nfltri_candidates`). Left out: a player expected to catch under 2, a longest-catch line at or over his yards line, an Under under 1 catch. `NFL_LONGEST=0` turns them off.
   No other build, r or fair value changes: the builders' golden slips lost none, and gained only these.
 - **Which books list it** (12-28): Novig (`LONGEST_RECEPTION`), Kalshi (`KXNFLLONGREC`, one line a player, 12 to 14 players a game) and Polymarket
   (`football_player_longest_reception`). ProphetX isn't known to: its pass now says so in the log if it finds a "longest" market (`px_nfl_props`), and one line in
@@ -21,10 +24,11 @@
 
 **Checked.** `nfl_longest_check.py` (new) and all the others (`scripts/checks.py --all`). `builders_snapshot_check.py`'s made-up NFL game has two receivers' longest
   catch now, on Novig, Kalshi and Polymarket: 60 slips more in its golden file, none gone. `pikkit_sync_check.js` had "Long Rec." down as no stat and is changed to match;
-`nfl_versus_check.py`'s stand-in
-for `nfl_legs` takes its new `long`. `injury_check.js` fails some runs, with this change (4 of 10) and without it (7 of 10) ("a restart with ESPN down"). The r's fitted twice, by two programs, to within about 0.02. Receivers'
-2022 to 2026 games priced on 2016 to 2021's r's: within 0.015 of what hit.
-**Not checked.** A quote on such a slip from any book: whether Novig, Kalshi or Polymarket combines these legs at all, and at what price. How wide its longest-reception books run. ESPN's key for
+`nfl_versus_check.py`'s
+  stand-in for `nfl_legs` takes its new `long`. `injury_check.js` fails some runs, with this change (4 of 10) and without it (7 of 10) ("a restart with ESPN down"). The r's fitted twice, by two programs, to within about 0.02. The r's in
+2016 to 2019, 2020 to 2023 and 2024 to 2026 are mostly within 0.05 of each other. The three-leg cut comes out 0.98 by catches as it did by targets.
+**Not checked.** A quote on such a slip from the app. Novig does combine all three (Max's order slip, 12-28: Chase 7+ catches, 86+ yards, 27+ longest at 2.02x); whether Kalshi and
+  Polymarket do isn't known. How wide its longest-reception books run. ESPN's key for
 the longest catch on a live box score.
 
 ## 2026-12-28 session (a pair's card counted bets on one of the two, twice)

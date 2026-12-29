@@ -2489,13 +2489,13 @@ NFL_LONG_ON = os.environ.get("NFL_LONGEST", "1") != "0"
 LONG_TRI_FIX = 0.98   # his catches, yards and longest catch, all Over: 2% less often than the three pair r's say; all Under, as often
 
 
-def nfl_long_r(rows, pos, tgt, pair, over):
+def nfl_long_r(rows, pos, catches, pair, over):
     """The r of two of a player's catches, receiving yards and longest catch (pair: "rec_yds", "rec_long", "yds_long";
-    nfl_longest_correlations.json's rows): by his targets a game and by the average chance of the two Overs, read off
-    the line between the measured points both ways. None under 3 targets a game, or for a position with no rows."""
+    nfl_longest_correlations.json's rows): by the catches he is expected to have (catches_today) and by the average
+    chance of the two Overs, read off the line between the measured points both ways. None under 2 catches, or for a position with no rows."""
     mine = [e for e in rows if e["pos"] == pos and e["pair"] == pair]
     lows = sorted({e["min"] for e in mine})
-    if not lows or tgt is None or tgt < lows[0]:
+    if not lows or catches is None or catches < lows[0]:
         return None
     pts = []
     for n, lo in enumerate(lows):
@@ -2503,7 +2503,37 @@ def nfl_long_r(rows, pos, tgt, pair, over):
         hi = b[0]["max"]
         mid = (lo + hi) / 2 if hi is not None else lo + (lo - lows[n - 1]) / 2 if n else lo   # the open top bucket: as role_r's
         pts.append((mid, price.interp(sorted((e["over"], e["r"]) for e in b), over)))
-    return price.interp(pts, tgt)
+    return price.interp(pts, catches)
+
+
+CATCH_SPREAD = 1.2    # how a player's catches move from game to game: the variance over the mean (nflverse 2016-2026: 1.12 to 1.38)
+YDS_MEDIAN = 0.9      # his middle game in receiving yards over his average one (0.8 to 0.95)
+
+
+def catches_today(p, vol, rec=None, yds=None):
+    """The catches a player is expected to have in this game (Max, 12-29: "should we use catches FV? Targets can move
+    around based on injuries"): the average whose chance of going over his catches line is the leg's fair one. rec:
+    (line, chance of the Over), or None. With no catches leg, his season's catches moved by his yards line (yds: the
+    line) over his season's yards; None where he has neither."""
+    if rec:
+        line, over = rec
+        k_ = int(math.floor(line))
+
+        def chance(m):   # P(more than the line) of a negative binomial with mean m and variance CATCH_SPREAD x m
+            q = 1 - 1 / CATCH_SPREAD
+            n = m * (1 - q) / q
+            t = s = (1 - q) ** n
+            for i in range(1, k_ + 1):
+                t *= (n + i - 1) / i * q
+                s += t
+            return 1 - s
+        lo, hi = 0.01, 25.0
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if chance(mid) < over else (lo, mid)
+        return (lo + hi) / 2
+    c, y = vol(p, "rec_mean"), vol(p, "yds_mean")
+    return c * yds / (YDS_MEDIAN * y) if c and y and yds is not None else None
 
 
 def nfl_long_rows():

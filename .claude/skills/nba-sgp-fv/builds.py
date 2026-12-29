@@ -373,16 +373,17 @@ def nfl_longs(p, have, leg_of, rows, vol, a):
     """A player's longest reception with his receptions, with his receiving yards, and all three (Max, 12-29: "Novig has
     longest reception. Can we build correlation for that? That and catches", "And yards. And all 3"), Over + Over and
     with --unders all Under: [(kind, legs, pair r's, the cut)], kind "long" for a pair and "long3" for the three. rows:
-    scan.nfl_long_rows. The r's are scan.nfl_long_r's: league-wide, by his targets and by how likely the legs are.
+    scan.nfl_long_rows. The r's are scan.nfl_long_r's: league-wide, by the catches he is expected
+    to have in this game (scan.catches_today: off his catches line) and by how likely the legs are.
     Left out: a longest-catch line at or over his yards line (that Over wins the yards by itself), an Under under 1
-    catch, a pair under --min-r, and a player under 3 targets a game."""
+    catch, a pair under --min-r, and a player expected to catch under 2."""
     if "long" not in have or ("yds" in have and have["long"] >= have["yds"]):
         return []
-    out, tgt = [], vol(p, "tgt_mean")
+    out, n = [], scan.catches_today(p, vol, (have["rec"], leg_of("rec", 1)["p"]) if "rec" in have else None, have.get("yds"))
     for side in (1, -1) if a.unders else (1,):
         L = {s: leg_of(s, side) for s in ("rec", "yds", "long") if s in have and not (s == "rec" and side < 0 and have[s] < 1)}
         up = {s: x["p"] if side > 0 else 1 - x["p"] for s, x in L.items()}
-        r = {(x, y): scan.nfl_long_r(rows, p["group"], tgt, f"{x}_{y}", (up[x] + up[y]) / 2)
+        r = {(x, y): scan.nfl_long_r(rows, p["group"], n, f"{x}_{y}", (up[x] + up[y]) / 2)
              for x, y in (("rec", "yds"), ("rec", "long"), ("yds", "long")) if x in L and y in L}
         if None in r.values():
             continue

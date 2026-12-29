@@ -24,13 +24,20 @@ def ok(cond, what):
 
 
 rows = json.load(open(scan.NFL_LONG))["rows"]
-ok(len(rows) == 105, f"the data file: 7 buckets x 5 cuts x 3 pairs ({len(rows)} rows)")
-R = lambda pos, tgt, pair, over: scan.nfl_long_r(rows, pos, tgt, pair, over)   # noqa: E731
-ok(0.38 < R("WR", 6, "rec_long", 0.45) < 0.54 and 0.78 < R("WR", 6, "yds_long", 0.45) < 0.88, "a receiver at 6 targets near even money: catches about 0.46, yards about 0.83")
-ok(R("WR", 4, "rec_long", 0.45) > R("WR", 6, "rec_long", 0.45) > R("WR", 9, "rec_long", 0.45), "the r falls with his targets")
-ok(R("WR", 6, "rec_long", 0.60) > R("WR", 6, "rec_long", 0.45) > R("WR", 6, "rec_long", 0.25), "and as the lines get harder")
-ok(R("WR", 2.9, "rec_long", 0.45) is None and R("QB", 9, "rec_long", 0.45) is None, "none under 3 targets a game, or for a QB")
-ok(0 < R("RB", 12, "rec_long", 0.95) < 1 and 0 < R("TE", 12, "yds_long", 0.02) < 1, "past the measured lines and targets: the last r, no further")
+ok(len(rows) == 165, f"the data file: 11 buckets x 5 cuts x 3 pairs ({len(rows)} rows)")
+R = lambda pos, n, pair, over: scan.nfl_long_r(rows, pos, n, pair, over)   # noqa: E731
+ok(0.33 < R("WR", 4.5, "rec_long", 0.45) < 0.46 and 0.74 < R("WR", 4.5, "yds_long", 0.45) < 0.84, "a receiver at 4.5 catches near even money: catches about 0.39, yards about 0.79")
+ok(R("WR", 2.5, "rec_long", 0.45) > R("WR", 4.5, "rec_long", 0.45) > R("WR", 6.5, "rec_long", 0.45), "the r falls with his catches")
+ok(R("WR", 4.5, "rec_long", 0.60) > R("WR", 4.5, "rec_long", 0.45) > R("WR", 4.5, "rec_long", 0.25), "and as the lines get harder")
+ok(R("WR", 1.9, "rec_long", 0.45) is None and R("QB", 9, "rec_long", 0.45) is None, "none under 2 catches, or for a QB")
+ok(0 < R("RB", 12, "rec_long", 0.95) < 1 and 0 < R("TE", 12, "yds_long", 0.02) < 1, "past the measured lines and catches: the last r, no further")
+
+# the catches he is expected to have: off his line, not his season (Max, 12-29: "Targets can move around based on injuries")
+season = lambda p, k: p.get(k)   # noqa: E731
+T = lambda *x, **k: scan.catches_today({"rec_mean": 3.0, "yds_mean": 40.0}, season, *x, **k)   # noqa: E731
+ok(5.4 < T((5.5, 0.5)) < 6.0 and T((5.5, 0.6)) > T((5.5, 0.5)) > T((5.5, 0.4)) and abs(T((5.5, 0.35)) - T((4.5, 0.53))) < 0.3, "a line of 5.5 at even money is about 5.7 catches, more with the Over juiced, whatever his season")
+ok(abs(T(None, 36.0) - 3.0) < 0.01 and T(None, 54.0) == 4.5, "no catches line: his season's catches moved by his yards line")
+ok(T(None, None) is None and scan.catches_today({}, season, None, 50.0) is None, "neither: none")
 
 
 def mk(who, stat, line, p):
@@ -41,11 +48,11 @@ def mk(who, stat, line, p):
                          for s, n, q in (("o", "Over", p), ("u", "Under", 1 - p))]}
 
 
-players = [{"name": n, "athlete_id": n, "group": g, "team_abbr": "DAL", "tgt_mean": t} for n, g, t in
+players = [{"name": n, "athlete_id": n, "group": g, "team_abbr": "DAL", "rec_mean": t * 0.65, "yds_mean": t * 8.0} for n, g, t in
            (("Main Man", "WR", 8.0), ("One Catch", "WR", 4.0), ("Low Line", "RB", 3.5), ("Few Targets", "TE", 2.0), ("No Market", "WR", 8.0))]
 M = [mk("Main Man", "rec", 5.5, 0.50), mk("Main Man", "yds", 66.5, 0.50), mk("Main Man", "long", 23.5, 0.48),
      mk("One Catch", "rec", 2.5, 0.50), mk("One Catch", "yds", 17.5, 0.50), mk("One Catch", "long", 17.5, 0.40),
-     mk("Low Line", "rec", 0.5, 0.60), mk("Low Line", "yds", 14.5, 0.50), mk("Low Line", "long", 9.5, 0.50),
+     mk("Low Line", "rec", 0.5, 0.88), mk("Low Line", "yds", 14.5, 0.50), mk("Low Line", "long", 9.5, 0.50),
      mk("Few Targets", "rec", 1.5, 0.50), mk("Few Targets", "yds", 16.5, 0.50), mk("Few Targets", "long", 11.5, 0.50),
      mk("No Market", "rec", 5.5, 0.50), mk("No Market", "yds", 66.5, 0.50)]
 novig.fetch = lambda lg, stats: [m for m in M if novig.STAT[m["marketType"]] in stats]
@@ -69,7 +76,11 @@ ok(und and und["tri_fix"] == 1.0, "all Under: no cut")
 ok(not [c for c in cs if c["player"] == "One Catch"], "a longest-catch line at his yards line: that Over wins the yards, not asked")
 low = [c for c in cs if c["player"] == "Low Line"]
 ok(low and not [c for c in low if any(x["stat"] == "rec" and x["side"] == "under" for x in c["legs"])], "no Under under 1 catch")
-ok(not [c for c in cs if c["player"] in ("Few Targets", "No Market")], "under 3 targets a game, or no longest-catch market: none")
+ok(not [c for c in cs if c["player"] in ("Few Targets", "No Market")], "a line that says under 2 catches, or no longest-catch market: none")
+M.append(mk("Main Man", "rec", 3.5, 0.50))
+M.pop(0)   # the same player, his catches line down two
+low2 = {c["label"]: c["r"] for c in scan.nfl_long_candidates(a)}
+ok(low2["4+ REC · 24+ LONG REC"] > two["r"] + 0.05, f"his line falls from 5.5 to 3.5: catches + longest goes from r {two['r']:.2f} to {low2['4+ REC · 24+ LONG REC']:.2f}, his season the same")
 ok("long" not in scan.NFL_STATS and "long" not in scan.STACK_PROPS, "the other NFL builds do not read the market")
 
 # Kalshi's and Polymarket's own markets, worded as they were listed on 12-28, through each book's reader (the slips the
