@@ -1607,9 +1607,9 @@ function nvLegNote(league, L, row, i) {
   const now = Date.now();
   // a game line, any sport (nvPkLineKey): its game's books (NV_PKG, the line round's; an NBA game's under its old key
   // too), the page reading an Under's second, so a No that is not an Under is turned round
-  const hw = nvHalfWin(league, L);
-  if (hw || (typeof L.lk === 'string' && L.lk) || NV_PK_LINE_STATS.has(String(L.stat || ''))) {
-    const G = nvPkGameOf(league, row), k = G && (hw ? nvHalfWinKey(G, L, hw) : nvPkLineKey(G, L));
+  const hw = nvHalfWin(league, L), q1 = NV_PK_Q1[L.stat] && !L.lk;
+  if (hw || q1 || (typeof L.lk === 'string' && L.lk) || NV_PK_LINE_STATS.has(String(L.stat || ''))) {
+    const G = nvPkGameOf(league, row), k = G && (hw ? nvHalfWinKey(G, L, hw) : q1 ? nvQ1Key(G, L) : nvPkLineKey(G, L));
     if (!k) return null;
     const ok = e => e && e.lines && now - e.at <= NV_PKL_OLD && e.lines[k.key];
     const e = (nvBbHas(G.lg) ? [NV_BB.game(G, Number(row.starts) || 0)] : [NV_PKG.get(nvPkGameKey(G)), G.lg === 'nba' ? NV_PKG.get(G.away + '@' + G.home) : null]).find(ok);
@@ -8841,6 +8841,13 @@ function nvHalfWinKey(G, L, h) {
   if (!nvBbHas(G.lg)) return null;
   const p = String(L.lk || '').replace(/~n$/, '').split('|'), team = L.lk ? (p[1] === G.away || p[1] === G.home ? p[1] : null) : nvPkLegTeam(G, L);
   return team ? { key: h + 'cover|' + team + '|0.5', no: L.lk ? /~n$/.test(L.lk) : nvLegSide(L) === 'under', as: team + (h === 'h1' ? ' 1H' : ' 1Q') + ' -0.5' } : null;
+}
+// An NFL first quarter's spread or total ("SEA -3.5 1Q", "1Q Over 9.5"): the first half's key, of the quarter. For the
+// note alone too, so Pikkit is not asked for it. (An NBA one has its key on the leg: "q1over||54.5".)
+const NV_PK_Q1 = { q1cov: 'h1cov', q1tot: 'h1tot' };
+function nvQ1Key(G, L) {
+  const k = nvBbHas(G.lg) ? nvPkLineKey(G, Object.assign({}, L, { stat: NV_PK_Q1[L.stat] })) : null;
+  return k ? { key: k.key.replace(/^h1/, 'q1'), no: k.no } : null;
 }
 function nvPkLineKey(G, L) {
   if (!L || typeof L !== 'object') return null;

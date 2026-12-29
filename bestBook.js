@@ -32,8 +32,8 @@ const TYPES = ['moneyline', 'spread', 'total', 'team_total'].concat(Object.keys(
 
 // A game's answer made small: { players: { name: { stat: { line: { book: [q Over, q Under] } } } },
 //   games: [[kind, team id or '', line, { book: [q Yes, q No] }]], newest: { book: the last change on any of its prices, ms } }.
-// kind: over, h1over (Yes the Over), tt (the team's Over), cover, h1cover (the team wins by over the line), win (the
-// team wins), q1cover (the first quarter's, by over 0.5 only). Only a book with both sides; only the whole game's and the first half's lines, but for that one.
+// kind: over, h1over, q1over (Yes the Over), tt (the team's Over), cover, h1cover, q1cover (the team wins by over the
+// line), win (the team wins). Only a book with both sides; only the whole game's, the first half's and the first quarter's lines.
 function shrink(d) {
   const players = {}, games = [], newest = {};
   for (const l of (d && d.lines) || []) {
@@ -54,9 +54,9 @@ function shrink(d) {
       (P[st] || (P[st] = {}))[ln] = two;
       continue;
     }
-    // the first quarter: a team by over 0.5 alone, which is its winner where a tie loses (server.js nvHalfWin)
-    if (l.period === '1q' && l.type === 'spread' && l.team && ln === -0.5) games.push(['q1cover', l.team, 0.5, two]);
-    const h = l.period === '1h' ? 'h1' : l.period === 'full' ? '' : null;
+    // the first quarter's spread and total too (Max, 12-29: "Quarter FV isn't coming in for other books"); its -0.5 is
+    // also its winner where a tie loses (server.js nvHalfWin)
+    const h = l.period === '1h' ? 'h1' : l.period === '1q' ? 'q1' : l.period === 'full' ? '' : null;
     if (h === null) continue;
     if (l.type === 'total' && ln > 0) games.push([h + 'over', '', ln, two]);
     else if (l.type === 'team_total' && !h && l.team && ln > 0) games.push(['tt', l.team, ln, two]);

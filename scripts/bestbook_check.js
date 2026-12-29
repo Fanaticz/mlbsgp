@@ -3,7 +3,7 @@
 // FVs into app though instead of using Pikkit"). Made-up prices, a stand-in BestBook and Pikkit on this machine, a real
 // server.js. No network, no real key. Under half a minute.
 //   1. A game made small (shrink): two-way prices alone, the exchanges and the repeated books out, a "+" spread turned
-//      round, a moneyline by the team its outcome names, no other period's line.
+//      round, a moneyline by the team its outcome names, the first half's and first quarter's lines, no later quarter's.
 //   2. Schools: "Ohio State" is not "Ohio", "Miami (OH)" is not "Miami"; one man under two names in the feed is joined, and
 //      a book that prices the two names differently is on neither.
 //   3. The server with BESTBOOK_KEY: the note under a prop, a game line, the away moneyline and a college line is
@@ -41,13 +41,16 @@ const LINES = {
     prop('Victor Wembanyama', 'player_points', 12.5, two('fd', 0.5, 0.55), '1h'),
     { type: 'moneyline', period: 'full', outcomes: oc('SAS', 'DAL'), prices: two('fd', 0.76, 0.27) },
     { type: 'spread', period: 'full', team: 'DAL', line: 8.5, outcomes: oc('DAL +8.5', 'SAS -8.5'), prices: two('fd', 0.6, 0.45) },
-    { type: 'total', period: '1q', line: 55.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.5, 0.55) },
+    { type: 'total', period: '1q', line: 54.5, outcomes: oc('Over', 'Under'), prices: two('dk', 0.608, 0.446) },
+    { type: 'spread', period: '1q', team: 'DAL', line: 1.5, outcomes: oc('DAL +1.5', 'SAS -1.5'), prices: two('dk', 0.545, 0.5) },
+    { type: 'total', period: '2q', line: 54.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.3, 0.75) },
     { type: 'total', period: 'full', line: 224.5, outcomes: oc('Over', 'Under'), prices: two('pin', 0.5, 0.525) }],
   [EVENTS[1].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('USU', 'BYU'), prices: two('pin', 0.3, 0.74) },
     { type: 'team_total', period: 'full', team: 'USU', line: 79.5, outcomes: oc('Over', 'Under'), prices: two('fd', 0.55, 0.5) },
     sp('1h', 'USU', -0.5, 'BYU', two('pin', 0.35, 0.69))],
   [EVENTS[4].id]: [sp('1h', 'DEN', -0.5, 'BUF', two('fd', 0.4, 0.65).concat(two('bov', 0.38, 0.66))), sp('1h', 'BUF', -0.5, 'DEN', two('fd', 0.55, 0.5)),
-    sp('1q', 'DEN', -0.5, 'BUF', two('dk', 0.33, 0.71)), sp('1q', 'DEN', -3.5, 'BUF', two('dk', 0.2, 0.85))],
+    sp('1q', 'DEN', -0.5, 'BUF', two('dk', 0.33, 0.71)), sp('1q', 'DEN', -3.5, 'BUF', two('dk', 0.2, 0.85)),
+    { type: 'total', period: '1q', line: 9.5, outcomes: oc('Over', 'Under'), prices: two('dk', 0.55, 0.5) }],
   [EVENTS[2].id]: [{ type: 'moneyline', period: 'full', outcomes: oc('UTAH', 'BYU'), prices: two('pin', 0.6, 0.45) }] };
 
 // ---- 1. a game made small
@@ -55,7 +58,8 @@ const s = BB.shrink({ lines: LINES[EVENTS[0].id] }), W = s.players['Victor Wemba
 ok(Object.keys(W.pts).join() === '24.5' && Object.keys(W.pts[24.5]).sort().join() === 'bov,dk,fd', `a prop: the books with both sides, no exchange, no Bally (${Object.keys(W.pts[24.5])}), no first-half line`);
 ok(G('cover')[1] === 'SAS' && G('cover')[2] === 8.5 && G('cover')[3].fd.join() === '0.45,0.6', `"DAL +8.5" is kept as SAS by over 8.5, turned round (${G('cover')[3].fd})`);
 ok(G('win')[1] === 'SAS' && G('win')[3].fd[0] === 0.76, 'a moneyline is its named team\'s');
-ok(s.games.filter(g => /^(h1)?over/.test(g[0])).length === 1 && G('over')[2] === 224.5, 'a first quarter\'s total is left out');
+ok(s.games.filter(g => /over$/.test(g[0]) && /^(h1|q1)?over/.test(g[0])).length === 2 && G('over')[2] === 224.5 && G('q1over')[2] === 54.5, 'a first quarter\'s total is kept as its own, a second quarter\'s left out');
+ok(G('q1cover')[1] === 'SAS' && G('q1cover')[2] === 1.5 && G('q1cover')[3].dk.join() === '0.5,0.545', 'a first quarter\'s "DAL +1.5" is kept as SAS by over 1.5');
 
 // ---- 2. schools
 const same = (a, b) => BB.sameSchool(a, [LK.cnorm(b)], LK.cnorm) > 0;
@@ -83,6 +87,9 @@ const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: row
 const BOARDS = {
   'nba:0': board([row('Victor Wembanyama', 'SAS', [leg(1, 'pts', 24.5, 'over', 0.53, 'o24.5 PTS'), leg(2, 'reb', 10.5, 'over', 0.5, 'o10.5 REB')])]),
   'nbateam:0': board([row('SAS @ DAL', 'SAS @ DAL', [leg(3, 'ml', 0, 'over', 0.74, 'SAS wins', { lk: 'win|SAS|0' }), leg(4, 'cover', 8.5, 'over', 0.57, 'DAL +8.5', { lk: 'cover|SAS|8.5~n' })], { kind: 'game' })]),
+  'kalshinbagame:0': board([row('SAS @ DAL', 'SAS @ DAL', [leg(21, 'q1tot', 54.5, 'over', 0.58, '1Q Over 54.5', { lk: 'q1over||54.5' }), leg(22, 'q1tot', 54.5, 'under', 0.41, '1Q Under 54.5', { lk: 'q1over||54.5~n', yes: false }),
+    leg(23, 'q1cover', 1.5, undefined, 0.52, 'DAL +1.5 1Q', { lk: 'q1cover|SAS|1.5~n', yes: false })], { kind: 'game' })]),
+  'kalshipolynflq1:0': board([row('Josh Allen', 'BUF', [leg(24, 'q1cov', 3.5, undefined, 0.8, 'BUF +3.5 1Q', { yes: false }), leg(25, 'q1tot', 9.5, 'under', 0.48, '1Q Under 9.5', { yes: false })], { game: 'BUF @ DEN' })]),
   'cbb:0': board([row('Utah State @ BYU', 'NCAAB', [leg(5, 'tt', 79.5, 'over', 0.52, 'Utah State team total Over 79.5', { team: 'Utah State', half: false }), leg(6, 'ml', 0, 'over', 0.29, 'Utah State ML', { team: 'Utah State', half: false })])]),
   'kalshicbb:0': board([row('Utah State @ BYU', 'NCAAB', [leg(11, 'ml', 0, 'over', 0.33, 'Utah State 1H winner', { team: 'Utah State', half: true, tie_loses: true, nv: U(12) }), leg(13, 'ml', 0, 'over', 0.35, 'Utah State 1H ML', { team: 'Utah State', half: true, nv: U(14) })])]),
   'kalshinfl:0': board([row('Josh Allen', 'BUF', [leg(15, 'h1win', 0, 'over', 0.37, 'DEN wins 1H'), leg(16, 'q1win', 0, 'over', 0.31, 'DEN wins 1Q')], { game: 'BUF @ DEN' })]),
@@ -125,6 +132,11 @@ async function boot(extra) {
     const h = await sharp('kalshinfl', 0), q = await sharp('kalshinfl', 1), ch = await sharp('kalshicbb', 0);
     ok(h && Object.keys(h.fv).sort().join() === 'bov,fd' && Math.abs(h.fv.fd[0] - 0.375) < 0.03 && h.as === 'DEN 1H -0.5', `Kalshi's "DEN wins 1H", a tie losing: DEN 1H -0.5 (${JSON.stringify(h)})`);
     ok(q && Object.keys(q.fv).join() === 'dk' && q.fv.dk[0] < 0.33 && q.as === 'DEN 1Q -0.5', `and the first quarter's, not its -3.5 (${JSON.stringify(q && q.fv)})`);
+    const qo = await sharp('kalshinbagame', 0), qu = await sharp('kalshinbagame', 1), qs = await sharp('kalshinbagame', 2);
+    ok(qo && qo.fv.dk[0] > 0.55 && qo.fv.dk[0] < 0.6 && qo.books.dk.join() === '-155,124', `NBA 1Q Over 54.5 (his screenshot's): DraftKings' -155 / +124 (${JSON.stringify(qo)})`);
+    ok(qu && qu.fv.dk[1] > 0.4 && qu.fv.dk[1] < 0.45 && qs && qs.fv.dk[1] > 0.5, `its Under and "DAL +1.5 1Q", each its own side (${JSON.stringify([qu && qu.fv, qs && qs.fv])})`);
+    const nc = await sharp('kalshipolynflq1', 0), nt = await sharp('kalshipolynflq1', 1);
+    ok(nc && nc.fv.dk[1] > 0.75 && nt && nt.fv.dk[1] < 0.5, `NFL's "BUF +3.5 1Q" and "1Q Under 9.5" (${JSON.stringify([nc && nc.fv, nt && nt.fv])})`);
     ok(ch && ch.fv.pin[0] < 0.36 && ch.as === 'Utah State 1H -0.5' && !await sharp('kalshicbb', 1), 'a college one too; its two-way moneyline, a tie no bet, has none');
     ok(!await sharp('nfl', 0) && !await sharp('nfl', 1), "Novig's 1H moneyline, a tie no bet, has none");
     const r0 = (await A.rows('nba'))[0], w0 = BOARDS['nba:0'].rows[0];
