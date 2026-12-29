@@ -224,7 +224,7 @@ function stats(list) {
 // One name a stat, whichever board the bet came from (the scanners' rows say pts, tpm, yds; Kalshi's history says points, threes, rec yards).
 const STAT = { steals:"stl", stl:"stl", blocks:"blk", blk:"blk", "steals + blocks":"stl+blk", stk:"stl+blk", points:"pts", pts:"pts", rebounds:"reb", reb:"reb", assists:"ast", ast:"ast", threes:"3s", tpm:"3s", PRA:"PRA", pra:"PRA", "pts + reb":"P+R", pr:"P+R", "pts + ast":"P+A", pa:"P+A", "reb + ast":"R+A", ra:"R+A",
   "double-double":"DD", dd:"DD", receptions:"rec", rec:"rec", "rec yards":"rec yds", yds:"rec yds", TD:"TD", td:"TD", "pass att":"pass att", att:"pass att", completions:"cmp", cmp:"cmp", "pass yards":"pass yds", pyds:"pass yds",
-  "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
+  "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", long:"longest rec", "longest reception":"longest rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
 const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
   return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
 const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };

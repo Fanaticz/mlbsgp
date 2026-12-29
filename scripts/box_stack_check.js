@@ -15,7 +15,7 @@ const EV = {
 const SUMMARY = { boxscore: { players: [
   { statistics: [
     { keys: ['completions/passingAttempts', 'passingYards', 'passingTouchdowns'], athletes: [{ athlete: { displayName: 'Spencer Rattler' }, stats: ['24/33', '241', '2'] }] },
-    { keys: ['receptions', 'receivingYards', 'receivingTouchdowns'], athletes: [{ athlete: { displayName: 'Chris Olave' }, stats: ['5', '71', '1'] }, { athlete: { displayName: 'Juwan Johnson' }, stats: ['2', '18', '0'] }] },
+    { keys: ['receptions', 'receivingYards', 'receivingTouchdowns', 'longReception'], athletes: [{ athlete: { displayName: 'Chris Olave' }, stats: ['5', '71', '1', '31'] }, { athlete: { displayName: 'Juwan Johnson' }, stats: ['2', '18', '0'] }] },
   ] },
 ] } };
 global.fetch = async u => {
@@ -35,6 +35,9 @@ const box = require('../boxScores');
   g = await box.got('nfl', { player: 'Chris Olave', label: '4+ receptions · 50+ receiving yards', starts,
     legs: [{ stat: 'rec', line: 3.5, side: 'over', text: '4+ receptions' }, { stat: 'yds', line: 49.5, side: 'over', text: '50+ receiving yards' }] });
   ok(g.got && g.got.map(x => x.v).join() === '5,71', 'a slip on one player is read as before');
+  g = await box.got('nfl', { player: 'Chris Olave', label: '4+ REC · 25+ LONG REC', starts,
+    legs: [{ stat: 'rec', line: 3.5, side: 'over', text: '4+ REC' }, { stat: 'long', line: 24.5, side: 'over', text: '25+ LONG REC' }] });
+  ok(g.got && g.got.map(x => x.v).join() === '5,31' && box.resOf(g.got) === 'won', 'his longest reception (12-29): ' + JSON.stringify(g.got));
   g = await box.got('cbb', { player: 'DET @ PFW', label: '1H PFW -6.5 · PFW -5.5', starts,
     legs: [{ stat: 'cover', line: -6.5, side: 'over', text: '1H PFW -6.5' }, { stat: 'cover', line: -5.5, side: 'over', text: 'PFW -5.5' }] });
   ok(g.got && g.got[0].v === 11 && g.got[1].v === 7 && box.resOf(g.got) === 'won', 'a "1H PFW -6.5" leg filed as a spread: the first half (36-25), with the game (67-60), won: ' + JSON.stringify(g.got));

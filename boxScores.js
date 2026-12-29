@@ -27,7 +27,7 @@ const CANON = {
   pra: 'pra', PRA: 'pra', pr: 'pr', 'pts + reb': 'pr', pa: 'pa', 'pts + ast': 'pa', ra: 'ra', 'reb + ast': 'ra',
   stl: 'stl', steals: 'stl', blk: 'blk', blocks: 'blk', stk: 'stk', 'steals + blocks': 'stk', dd: 'dd', 'double-double': 'dd',
   att: 'att', 'pass att': 'att', cmp: 'cmp', completions: 'cmp', pyds: 'pyds', 'pass yards': 'pyds', ptd: 'ptd', 'pass TD': 'ptd',
-  car: 'car', carries: 'car', ryds: 'ryds', 'rush yards': 'ryds', rec: 'rec', receptions: 'rec', yds: 'yds', 'rec yards': 'yds',
+  car: 'car', carries: 'car', ryds: 'ryds', 'rush yards': 'ryds', rec: 'rec', receptions: 'rec', yds: 'yds', 'rec yards': 'yds', long: 'long', 'longest reception': 'long',
   rry: 'rry', 'rush + rec yards': 'rry', td: 'td', TD: 'td', g: 'g', goals: 'g', sog: 'sog', 'shots on goal': 'sog',
   tt: 'tt', 'team total': 'tt', tot: 'tot', total: 'tot', cover: 'cover', spread: 'cover', ml: 'ml', win: 'ml', moneyline: 'ml',
   h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt',
@@ -52,14 +52,14 @@ const isGame = st => GAME.has(st) || /^(q[234]|h2)/.test(st || '');
 const tieLoses = L => ['h1win', 'ml', 'win'].includes(String(L.stat || '').toLowerCase()) && (L.tie_loses === true || /^KX[A-Z0-9]*1H-/i.test(String(L.id || '')) || /\bwins 1H\b|\b1H winner\b/i.test(String(L.text || '')));
 // a player's number for a stat (s: the line normalized by readGame)
 const SUMS = { pts: ['pts'], reb: ['reb'], ast: ['ast'], tpm: ['tpm'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
-  stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'],
+  stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'], long: ['long'],
   yds: ['yds'], rry: ['ryds', 'yds'], td: ['rtd', 'rectd'], g: ['g'], sog: ['sog'], sv: ['sv'], int: ['int'] };
 const gradable = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && statOf(L) && (isGame(statOf(L)) || statOf(L) === 'ftd' || statOf(L) === 'dd' || Number.isFinite(Number(L.line))));
 
 // ESPN's box-score keys to the names above
 const KEY = { minutes: 'min', points: 'pts', rebounds: 'reb', assists: 'ast', steals: 'stl', blocks: 'blk', 'threePointFieldGoalsMade-threePointFieldGoalsAttempted': 'tpm',
   'completions/passingAttempts': 'cmp/att', passingYards: 'pyds', passingTouchdowns: 'ptd', rushingAttempts: 'car', rushingYards: 'ryds', rushingTouchdowns: 'rtd',
-  receptions: 'rec', receivingYards: 'yds', receivingTouchdowns: 'rectd', goals: 'g', shotsTotal: 'sog', timeOnIce: 'toi', saves: 'sv' };
+  receptions: 'rec', receivingYards: 'yds', longReception: 'long', receivingTouchdowns: 'rectd', goals: 'g', shotsTotal: 'sog', timeOnIce: 'toi', saves: 'sv' };
 const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
 const GAMES = new Map();   // event id -> a finished game, read once
 // A finished game whose players ESPN did not give (the request failed, or its answer had none) is not kept in GAMES
@@ -279,7 +279,7 @@ async function got(lg, slip) {
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
       const min = Number.isFinite(s.min) ? Math.round(s.min * 10) / 10 : null;
       if (st === 'dd') { const tens = ['pts', 'reb', 'ast', 'stl', 'blk'].filter(k => s[k] >= 10).length; return { v: tens, hit: L.side === 'under' ? tens < 2 : tens >= 2, min }; }
-      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'rec', 'car', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
+      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'rec', 'long', 'car', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
       return Object.assign(ou(v, L), { min });
     }
     // a first half's leg filed under the full game's stat, its text saying so ("1H PFW -6.5" as a spread): the half

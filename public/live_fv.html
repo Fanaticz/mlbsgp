@@ -157,7 +157,7 @@ const isStale = x => !x.live || !x.read || nowS() - x.read > (S.stale || 1200);
 // Castle" with nothing after it). A game line as the boards word it ("NYK -5.5").
 const STAT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "PTS+REB", pa: "PTS+AST", ra: "REB+AST", stl: "STL", blk: "BLK",
   stk: "STL+BLK", yds: "YDS", rec: "REC", td: "TD", pyds: "PASS YDS", ryds: "RUSH YDS", car: "CAR", att: "PASS ATT", cmp: "CMP", ptd: "PASS TD",
-  int: "INT", rry: "RUSH+REC YDS", g: "G", sog: "SOG", sv: "SV" };
+  int: "INT", rry: "RUSH+REC YDS", long: "LONG REC", g: "G", sog: "SOG", sv: "SV" };
 function legShort(x) {
   if (x.side !== "x" && x.stat === "dd") return x.side === "under" ? "No double-double" : "Double-double";
   if (x.side !== "x" && STAT[x.stat] && Number.isFinite(x.line))

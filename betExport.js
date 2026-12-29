@@ -99,6 +99,7 @@ const STATS = [
   [/\bpass(?:ing)?\s+att(?:empt)?s?\b/i, 'pass att'],
   [/\b(?:pass(?:ing)?\s+)?completions\b/i, 'completions'],
   [/\b(?:rush(?:ing)?\s+att(?:empt)?s?|carries)\b/i, 'carries'],
+  [/\blong(?:est)?\.?\s+rec(?:eption)?s?\b\.?/i, 'longest reception'],   // (Pikkit's "Long Rec."; before receptions)
   [/\breceptions\b/i, 'receptions'],
   [/\b(?:anytime\s+)?(?:td|touchdowns?)(?:\s+scorer)?\b/i, 'TD'],
   [/\bshots\s+on\s+goal\b|\bsog\b/i, 'sog'],
@@ -131,7 +132,7 @@ const STATS = [
 const WORDS = { pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes', pra: 'PRA', pr: 'pts + reb', pa: 'pts + ast', ra: 'reb + ast', stl: 'steals', blk: 'blocks', stk: 'steals + blocks', dd: 'double-double',
   sog: 'shots on goal', g: 'goals', tb: 'total bases', hr: 'home runs', k: 'strikeouts', sb: 'stolen bases', rbi: 'RBIs', 'h+r+rbi': 'hits + runs + RBIs' };
 const PLAYER_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk', 'dd',
-  'rush + rec yards', 'pass yards', 'rush yards', 'rec yards', 'pass TD', 'pass att', 'completions', 'carries', 'receptions', 'TD', 'sog', 'g',
+  'rush + rec yards', 'pass yards', 'rush yards', 'rec yards', 'pass TD', 'pass att', 'completions', 'carries', 'receptions', 'longest reception', 'TD', 'sog', 'g',
   'h+r+rbi', 'tb', 'hr', 'k', 'outs', 'sb', 'hits allowed', 'rbi', 'saves', 'hits', 'runs', 'triple-double']);
 // One leg's words as { text, player, team, game, stat, side, line }. Pikkit's export words a leg as its book
 // does and puts the game after it with nothing between (seen in a real file, 12-2):

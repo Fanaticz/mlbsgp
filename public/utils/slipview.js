@@ -131,7 +131,7 @@ function fvBooks(L) {
 // from Compare read "7+ PTS · 2+ TPM" and one from the Novig tab "PTS o7.5": "Why are these views different"): the way
 // the slip's name says it, Over 7.5 points "8+ PTS", Under 7.5 "U7.5 PTS", a whole line "o7 PTS" / "u7 PTS".
 const LEG_STAT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", dd: "DD", rec: "REC", yds: "YDS", td: "TD",
-  att: "PASS ATT", cmp: "CMP", pyds: "PASS YDS", ptd: "PASS TD", int: "INT", car: "CAR", ryds: "RUSH YDS", rry: "RUSH+REC YDS",
+  att: "PASS ATT", cmp: "CMP", pyds: "PASS YDS", ptd: "PASS TD", int: "INT", car: "CAR", ryds: "RUSH YDS", rry: "RUSH+REC YDS", long: "LONG REC",
   g: "G", sog: "SOG", sv: "SV", blk: "BLK", pra: "PTS+REB+AST", stl: "STL", stk: "STL+BLK" };
 function legWords(L) {
   if (L.text) return window.legText(L.text);

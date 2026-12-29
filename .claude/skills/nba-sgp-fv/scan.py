@@ -345,7 +345,7 @@ from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (ru
 STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"sv": "SV", "pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT",
-         "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
+         "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS", "long": "LONG REC",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
 NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry", "int")
 NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): "yds_td",
@@ -2482,6 +2482,76 @@ def tri_safe(ps, rs):
         rab, rac, rbc = 0.97 * rab, 0.97 * rac, 0.97 * rbc
     j = price.tri_joint(ps, [[1, rab, rac], [rab, 1, rbc], [rac, rbc, 1]])
     return min(j, sgp.joint(rab, ps[0], ps[1]), sgp.joint(rac, ps[0], ps[2]), sgp.joint(rbc, ps[1], ps[2]))
+
+
+NFL_LONG = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_longest_correlations.json")
+NFL_LONG_ON = os.environ.get("NFL_LONGEST", "1") != "0"
+LONG_TRI_FIX = 0.98   # his catches, yards and longest catch, all Over: 2% less often than the three pair r's say; all Under, as often
+
+
+def nfl_long_r(rows, pos, tgt, pair, over):
+    """The r of two of a player's catches, receiving yards and longest catch (pair: "rec_yds", "rec_long", "yds_long";
+    nfl_longest_correlations.json's rows): by his targets a game and by the average chance of the two Overs, read off
+    the line between the measured points both ways. None under 3 targets a game, or for a position with no rows."""
+    mine = [e for e in rows if e["pos"] == pos and e["pair"] == pair]
+    lows = sorted({e["min"] for e in mine})
+    if not lows or tgt is None or tgt < lows[0]:
+        return None
+    pts = []
+    for n, lo in enumerate(lows):
+        b = [e for e in mine if e["min"] == lo]
+        hi = b[0]["max"]
+        mid = (lo + hi) / 2 if hi is not None else lo + (lo - lows[n - 1]) / 2 if n else lo   # the open top bucket: as role_r's
+        pts.append((mid, price.interp(sorted((e["over"], e["r"]) for e in b), over)))
+    return price.interp(pts, tgt)
+
+
+def nfl_long_candidates(a):
+    """A player's longest reception (Novig's LONGEST_RECEPTION) with his receptions, with his receiving yards, and all
+    three (Max, 12-29: "Novig has longest reception. Can we build correlation for that? That and catches", "And yards.
+    And all 3"), each at its main line, Over + Over and with Unders on all Under. The r's are nfl_long_r's: league-wide,
+    by his targets and by how likely the legs are. The longest catch's fair is Novig's own book: no other exchange the
+    app reads has a market it knows of. Left out: a longest-catch line at or over his yards line (that Over wins the
+    yards by itself), an Under under 1 catch, and a player under 3 targets a game."""
+    try:
+        rows = json.load(open(NFL_LONG))["rows"]
+    except (OSError, ValueError, KeyError):
+        return []
+    d = json.load(open(NFL_DATA))
+    vol, by = nfl_vol(d), {novig.norm(p["name"]): p for p in d["players"]}
+    markets = novig.fetch("NFL", ("rec", "yds", "long"))
+    out = []
+    for nm in sorted({novig.player_name(m) for m in markets if m["marketType"] == novig.ALL_TYPES["long"]}):
+        p = by.get(novig.norm(nm))
+        if not p:
+            continue
+        _, lad = novig.ladder(markets, nm)
+        kalshi_blend(nm, lad, a.max_spread, nfl=True)   # Kalshi's book on his catches and yards, as on his other slips
+        main = {s: main_line(v) for s in ("rec", "yds", "long") for v in [[r for r in lad.get(s, []) if usable(r, a.max_spread)]] if v}
+        if "long" not in main or ("yds" in main and main["long"]["line"] >= main["yds"]["line"]):
+            continue
+        starts, tgt = min(r["starts"] for v in lad.values() for r in v), vol(p, "tgt_mean")
+        for side in (1, -1) if a.unders else (1,):
+            L = {s: prop_leg(p, s, main, side=side) for s in main}
+            if side < 0 and "rec" in L and L["rec"]["line"] < 1:
+                del L["rec"]
+            up = {s: x["p"] if side > 0 else 1 - x["p"] for s, x in L.items()}
+            r = {(x, y): nfl_long_r(rows, p["group"], tgt, f"{x}_{y}", (up[x] + up[y]) / 2)
+                 for x, y in (("rec", "yds"), ("rec", "long"), ("yds", "long")) if x in L and y in L}
+            if None in r.values():
+                continue
+            out += [_nfl_row(p, starts, L[x], L["long"], v, "long", 2) for (x, y), v in r.items() if y == "long" and v >= a.min_r]
+            if len(L) < 3:
+                continue
+            legs, rs = [L["rec"], L["yds"], L["long"]], tuple(r.values())
+            fix = LONG_TRI_FIX if side > 0 else 1.0
+            out.append({"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
+                        "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": "long3",
+                        "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(x, 3) for x in rs], "tri_fix": fix,
+                        "j": tri_safe([x["p"] for x in legs], rs) * fix, "forced": False, "devig_r": None,
+                        "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9})
+    out.sort(key=lambda c: -c["j"] / math.prod(x["p"] for x in c["legs"]))
+    return out[:a.max] if a.max else out
 
 
 def priceable(j):
@@ -5810,6 +5880,11 @@ def scan(a, emit):
             cands = cands + nfl_tri_candidates(a)
         if a.kind in ("all", "mates") and a.mates:   # two teammates, neither the QB
             cands = cands + nfl_mate_candidates(a)
+        if a.kind == "long" or (a.kind == "all" and NFL_LONG_ON):   # his longest catch with his catches and yards (12-29)
+            try:   # a read of it that fails leaves these out, not the NFL pass
+                cands = cands + nfl_long_candidates(a)
+            except Exception as e:  # noqa: BLE001
+                print(f"NFL longest reception left out: {type(e).__name__}: {e}", file=sys.stderr)
         stats, rfun = NFL_STATS, nfl_r
     elif a.league == "nhl":
         d = json.load(open(NHL_DATA))
@@ -6208,9 +6283,9 @@ RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb", "tennis"))
-    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves"),
+    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves", "long"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
-                         "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
+                         "then tri, the three-leg slips, mates, two teammates who are not the QB, and long, his longest catch). "
                          "NHL: props (a skater's own goals + assists; no shots since 12-8), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line). "
                          "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines), "
                          "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")

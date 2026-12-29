@@ -37,12 +37,12 @@ function create({ NV_PY_LEAGUE, nvNorm, nvLegSide }) {
   // own props: nvExportRow), the bet takes that row: its game's start, its correlation, and so a close and a
   // result off the box score, and today's fair value on the Open bets page.
   const NV_STAT1 = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm', PRA: 'pra', 'pts + reb': 'pr', 'pts + ast': 'pa', 'reb + ast': 'ra', steals: 'stl', blocks: 'blk', 'steals + blocks': 'stk', 'double-double': 'dd',
-    'rec yards': 'yds', 'pass yards': 'pyds', 'rush yards': 'ryds', 'rush + rec yards': 'rry', receptions: 'rec', TD: 'td', 'pass att': 'att', completions: 'cmp', 'pass TD': 'ptd', carries: 'car' };
+    'rec yards': 'yds', 'pass yards': 'pyds', 'rush yards': 'ryds', 'rush + rec yards': 'rry', receptions: 'rec', 'longest reception': 'long', TD: 'td', 'pass att': 'att', completions: 'cmp', 'pass TD': 'ptd', carries: 'car' };
   // An NFL slip, known the same way whoever wrote it (Max, 12-3: Pikkit's "KC -1.5 · Spread · over 6.5 carries" and
   // "over 0.5 TD · over 19.5 rush yards" sat unpriced beside the boards' own rows of them): each prop leg by its
   // player's last name (the leg's own, as "Williams 4+ REC", else the slip's player), stat, line and side; each game
   // line by its kind, team and number (a spread's signed: "KC -1.5"; "1H" ones apart). '' where a leg can't be read.
-  const NV_NFL_PROPS = new Set(['rec', 'yds', 'td', 'att', 'cmp', 'pyds', 'ptd', 'car', 'ryds', 'rry']);
+  const NV_NFL_PROPS = new Set(['rec', 'yds', 'td', 'att', 'cmp', 'pyds', 'ptd', 'car', 'ryds', 'rry', 'long']);
   const NV_NFL_TEAM = { LA: 'LAR', JAC: 'JAX', WAS: 'WSH', ARZ: 'ARI', NWE: 'NE', GNB: 'GB', KAN: 'KC', SFO: 'SF', TAM: 'TB', NOR: 'NO', LVR: 'LV', SDG: 'LAC' };
   // A team by its code, its nickname or its full name (Max, 12-3, Daniels · TEN moneyline: "this should be an easy SGP to
   // price via pikkit. no Ten ML is wild"): Pikkit words a game's picks by team name ("Titans", "Tennessee Titans"), the
