@@ -32,7 +32,7 @@ const TYPES = ['moneyline', 'spread', 'total', 'team_total'].concat(Object.keys(
 
 // A game's answer made small: { players: { name: { stat: { line: { book: [q Over, q Under] } } } },
 //   games: [[kind, team id or '', line, { book: [q Yes, q No] }]], newest: { book: the last change on any of its prices, ms } }.
-// kind: over, h1over, q1over (Yes the Over), tt (the team's Over), cover, h1cover, q1cover (the team wins by over the
+// kind: over, h1over, q1over (Yes the Over), tt, h1tt (the team's Over), cover, h1cover, q1cover (the team wins by over the
 // line), win (the team wins). Only a book with both sides; only the whole game's, the first half's and the first quarter's lines.
 function shrink(d) {
   const players = {}, games = [], newest = {};
@@ -59,7 +59,7 @@ function shrink(d) {
     const h = l.period === '1h' ? 'h1' : l.period === '1q' ? 'q1' : l.period === 'full' ? '' : null;
     if (h === null) continue;
     if (l.type === 'total' && ln > 0) games.push([h + 'over', '', ln, two]);
-    else if (l.type === 'team_total' && !h && l.team && ln > 0) games.push(['tt', l.team, ln, two]);
+    else if (l.type === 'team_total' && h !== 'q1' && l.team && ln > 0) games.push([h + 'tt', l.team, ln, two]);
     else if (l.type === 'spread' && l.team && ln) {
       // "GB -8.5" Yes: GB wins by over 8.5. "GB +8.5" Yes: the other team does not.
       if (ln < 0) games.push([h + 'cover', l.team, -ln, two]);

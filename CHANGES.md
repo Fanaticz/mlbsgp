@@ -1,19 +1,20 @@
 # Changes
 
-## 2026-12-29 session (the other books' prices under a first quarter's spread and total)
+## 2026-12-29 session (the other books' prices under a first quarter's lines and a team's first-half points)
 
 (Max, 12-29, with his Kalshi slip 1Q total o54.5 + 1H total o112.5 and DraftKings' 1Q alternates, 54.5 at -155 / +124: "Quarter FV isn't coming in for other books")
 
 - **Why.** `bestBook.js shrink` kept only one kind of first-quarter line, a team's -0.5 (its winner where a tie loses). Every other quarter spread and total was dropped, so the 1Q leg had no
   "other books" line and the 1H leg under it had one.
 - **First-quarter spreads and totals are kept now**, main and alternate lines alike, and show under the leg on every tab. An NBA leg is found by its own key (`q1over||54.5`); an NFL one (`q1cov`, `q1tot`) by
-  the new `server.js nvQ1Key`, for the note alone.
+  the new `server.js nvNoteOnlyKey`, for the note alone.
 - Shown only, as the others are: not in a fair value, an r, an EV or a stake. The play rating and the book study read the note, so a 1Q slip's rating can change.
-- Left as it was: a team's first-half points (`h1tt`) still have no line from the other books.
+- **A team's first-half points too** (`h1tt`; NBA, NFL and college), which were dropped the same way. Max did not ask for these; they were put in as the same gap. A college one does not go to
+  `book_lines.json`, so it is in no fair value either.
 
-**Checked.** `bestbook_check.js` (new parts: his o54.5 with DraftKings' -155 / +124, its Under, a 1Q spread, the two NFL legs, a second quarter's line left out, no fair moved), `book_prices_check.js`,
+**Checked.** `bestbook_check.js` (new parts: his o54.5 with DraftKings' -155 / +124, its Under, a 1Q spread, the two NFL legs, a first-half team total in the NBA, NFL and college, a second quarter's line left out, no fair moved), `book_prices_check.js`,
 `book_study_check.js`, `fv_books_check.js`, `book_fv_check.py`.
-**Not checked.** BestBook's real answer for a 1Q total: this session has no key. Its 1Q spreads are read the same way.
+**Not checked.** BestBook's real answer for a 1Q total or a 1H team total: this session has no key. Its 1Q spreads are read the same way.
 
 ## 2026-12-29 session (CLV off the app)
 
