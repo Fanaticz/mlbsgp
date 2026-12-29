@@ -353,7 +353,7 @@ async function flushQuotes() {
   QFLUSHING = false;
 }
 if (on) setInterval(() => { flushQuotes(); }, 5000).unref();
-// The quotes are only there until a game's close is kept: CLV and EV% gained or lost are worked out on the
+// The quotes are only there until a game's close is kept: EV% gained or lost is worked out on the
 // bets themselves, never off this table. So a quote is deleted after
 // QUOTES_KEEP_DAYS (2; 0 keeps them all), a batch at a time, at boot and every hour (Max, 12-9: "once that is
 // captured, it can go"). It grew to 4.4M rows and 1.5 GB in six days with nothing deleted.

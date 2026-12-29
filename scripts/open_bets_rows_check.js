@@ -55,7 +55,7 @@ const srv = http.createServer((req, res) => {
   ok(/Fair at close/.test(await row('b8')), 'a started bet: its fair at the close');
   await shot('built');
   await page.click('.bet[data-k="b4"]');
-  const r4 = await row('b4'); ok(/Pays \$2,011/.test(r4) && /CLV \+14\.\d%/.test(r4) && /r \+0\.75/.test(r4), 'opened: payout, CLV, r');
+  const r4 = await row('b4'); ok(/Pays \$2,011/.test(r4) && /Book's price now[^·]*\+\d+/.test(r4) && !/CLV/.test(r4) && /r \+0\.75/.test(r4), 'opened: payout, the book\'s price now with no CLV beside it, r');
   await page.$eval('.bet[data-k="b4"]', e => e.scrollIntoView({ block: 'center' })); await shot('built-open');
   await page.click('[data-sort="move"]');
   ok((await games()).length === 0 && await page.$eval('.bet', e => e.dataset.k) === 'b1' && /MIN @ CHA/.test(await row('b1')), 'by EV moves: one list, biggest first, the game on the row');

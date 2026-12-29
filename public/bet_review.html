@@ -28,7 +28,6 @@
   .tile .k { color:var(--muted); font-size:12px; }
   .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
   .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
-  .tile.main { border-color:var(--muted); }   /* the number to watch; amber is kept for stale, warning or selected */
   .pos { color:var(--pos); } .neg { color:var(--neg); } .dim { color:var(--muted); }
   .bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:0 0 12px; }
   .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
@@ -96,14 +95,12 @@
 <script>
 // Every bet kept, and where the edge was (Max, 12-1: save all the Kalshi and Novig bets, then review them to
 // understand the edges). GET /api/nba/bet-ledger is the server's ledger: each bet with the slip as it was
-// priced when bought, its fair value in the last quarter hour before the game ("close"), and its result.
-// Three numbers a bet, each as a share of the dollars in:
+// priced when bought, and its result.
+// Two numbers a bet, each as a share of the dollars in:
 //   edge when bet  = fair chance when bought x price - 1          what the scanner said it was worth
-//   edge at close  = fair chance at the close x price - 1         what it was worth when the game started
 //   result         = dollars won or lost / dollars in             what happened
-// The close is the one to trust on few bets: a result is mostly luck until there are hundreds, while a price
-// that keeps beating the closing fair value is an edge whichever way the games went. Where the close sits
-// well under the edge when bet, the scanner's fair value was too generous on that kind of slip.
+// (The edge at the close and the share that beat it are off the page: Max, 12-29, "Remove anything about CLV. I don't care". The
+// server still keeps each bet's fair value before its game: My bets holds a started bet at it.)
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
 let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false, NOTED = false;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
@@ -188,23 +185,20 @@ $("dayPrev").onclick = () => { $("fday").value = shiftDay($("fday").value, -1); 
 $("dayNext").onclick = () => { const v = shiftDay($("fday").value, 1); if (v <= ymd(Date.now())) { $("fday").value = v; render(); } };
 $("onlyopen").onclick = () => { ONLYOPEN = !ONLYOPEN; $("onlyopen").classList.toggle("on", ONLYOPEN); render(); };
 
-// A bet's three edges. A bet saved without its price or its fair value has none and is listed but not counted.
+// A bet's edge when bought. A bet saved without its price or its fair value has none and is listed but not counted.
 const ev0 = b => (b.x > 1 && b.p0 > 0 && b.p0 < 1 ? b.p0 * b.x - 1 : null);
-const evc = b => (b.x > 1 && b.close && b.close.p > 0 && b.close.p < 1 ? b.close.p * b.x - 1 : null);
 // The scanner's own rule (scan_kalshi.too_good): a price over twice the fair payout says the fair value was
 // wrong (a mismatched market, a stale line), not that the bet was that good. Such a bet is listed, not counted.
 const off = b => ev0(b) !== null && ev0(b) > 1;
 function stats(list) {
   // n, in: every bet. en, ein, exp: the ones with a fair value kept (the edges are over these). sn..: the
   // settled ones; ssn, spnl, sexp, svar: the settled ones with a fair value (results against expected).
-  const s = { n: 0, in: 0, en: 0, ein: 0, exp: 0, cn: 0, cin: 0, cexp0: 0, cexp: 0, beat: 0, sn: 0, sin: 0, pnl: 0, ssn: 0, spnl: 0, sexp: 0, svar: 0, w: 0, l: 0 };
+  const s = { n: 0, in: 0, en: 0, ein: 0, exp: 0, sn: 0, sin: 0, pnl: 0, ssn: 0, spnl: 0, sexp: 0, svar: 0, w: 0, l: 0 };
   for (const b of list) {
     const e = off(b) ? null : ev0(b);   // (over twice the fair payout: the fair value was wrong; the bet counts, its edge does not)
     if (!(b.stake > 0)) continue;
     s.n++; s.in += b.stake;
     if (e !== null) { s.en++; s.ein += b.stake; s.exp += b.stake * e; }
-    const c = off(b) ? null : evc(b);
-    if (e !== null && c !== null) { s.cn++; s.cin += b.stake; s.cexp0 += b.stake * e; s.cexp += b.stake * c; if (b.close.p > b.p0) s.beat++; }
     // (a bet cashed out before its game: its dollars in the total, no win or loss in the record)
     if (b.res === "sold") { s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0; }
     // (a void that paid part of the bet, or more than it: Kalshi's, where a player sat out; 12-23. A plain refund counts nowhere)
@@ -248,13 +242,10 @@ function cutTable(name, key, ordered, list) {
   const rows = [...g.entries()].map(([k, l]) => [k, stats(l)]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in));
   const tr = ([k, s]) => `<tr><td>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</td><td>${s.n}</td><td>${usd0(s.in)}</td>` +
     `<td class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</td>` +
-    `<td class="${s.cn ? cls(s.cexp / s.cin) : "dim"}" title="${s.cn} of ${s.n} bets have a close">${s.cn ? pctOr(s.cexp / s.cin) : "—"}</td>` +
-    `<td class="${s.cn ? "" : "dim"}">${s.cn ? Math.round(100 * s.beat / s.cn) + "%" : "—"}</td>` +
     `<td class="${s.sn ? "" : "dim"}">${s.sn ? s.w + "–" + s.l : "—"}</td>` +
     `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pctOr(s.pnl / s.sin) : "—"}</td>` +
     `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "—"}</td></tr>`;
   return `<h2>By ${esc(name.toLowerCase())}</h2><div class="scroll"><table><thead><tr><th>${esc(name)}</th><th>Bets</th><th>In</th><th title="Dollars in, weighted: fair chance when bought x price - 1">Edge when bet</th>` +
-    `<th title="The same at the fair value in the last quarter hour before the game, over the bets that have one">Edge at close</th><th title="Share of the bets with a close whose fair chance rose after they were bought">Beat close</th>` +
     `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
 }
 // The day a bet counts on (Max, 12-17: "Should be day settled"): a settled bet on the day its game was played, as
@@ -281,23 +272,16 @@ function render() {
   if (!D) return;
   const list = view(), s = stats(list);
   $("warn").innerHTML = D.kept ? "" : `<b style="color:var(--neg)">The server is not keeping its files on a volume: this list is lost at the next redeploy.</b>`;
-  const tile = (k, v, n, c, main) => `<div class="tile${main ? " main" : ""}"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="n">${n}</div></div>`;
+  const tile = (k, v, n, c) => `<div class="tile"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="n">${n}</div></div>`;
   const sd = Math.sqrt(s.svar), z = sd > 0 ? (s.spnl - s.sexp) / sd : null;
   $("tiles").innerHTML =
     tile("Bets", s.n, `${usd0(s.in)} in`) +
     tile("Edge when bet", s.en ? pctOr(s.exp / s.ein) : "—", s.en ? `${sgn(s.exp)} expected` + (s.en < s.n ? ` · on the ${s.en} with a fair value kept` : "") : "no bet with a fair value kept", s.en ? cls(s.exp) : "dim") +
-    tile("Edge at close", s.cn ? pctOr(s.cexp / s.cin) : "—", s.cn ? `${s.cn} bets · bet at ${pctOr(s.cexp0 / s.cin)} · ${Math.round(100 * s.beat / s.cn)}% beat the close` : "no bet has a close yet", s.cn ? cls(s.cexp) : "dim", true) +
     tile("Result", s.sn ? sgn(s.pnl) : "—", s.sn ? `${s.w}–${s.l} · ${pctOr(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
     tile("Against expected", s.ssn ? sgn(s.spnl - s.sexp) : "—", s.ssn ? `${s.ssn} settled with a fair value · expected ${sgn(s.sexp)} ± ${usd0(sd)}` + (z !== null ? ` · ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : "") : "no settled bet has a fair value kept", s.ssn ? cls(s.spnl - s.sexp) : "dim");
   const skipped = list.filter(b => ev0(b) === null && !off(b) && !b.outside).length, wrong = list.filter(off).length;
   // What the numbers say, in a sentence, once there is something to say.
   let read = "";
-  if (s.cn >= 20) {
-    const kept = s.cexp0 > 0 ? s.cexp / s.cexp0 : null;
-    read = `<b>The close:</b> on the ${s.cn} bets that have one, the edge was ${pctOr(s.cexp0 / s.cin)} when bet and ${pctOr(s.cexp / s.cin)} at the close` +
-      (kept !== null ? (kept >= 0.8 ? `: the fair values held up.` : kept >= 0.4 ? `: about ${Math.round(100 * kept)}% of the edge was still there at the start. The rest was the scanner's fair value being generous, or the line moving against the bets.` :
-        kept > 0 ? `: only ${Math.round(100 * kept)}% of the edge was left at the start. On these bets the scanner's fair value was too generous.` : `: the bets were under fair by the start. On these bets the scanner's edge was not real.`) : ".") + " ";
-  } else if (s.n) read = `<b>The close</b> is the number to watch: ${s.cn} of ${s.n} bets have one so far (it is read in the last quarter hour before each game, on the boards whose fair values can be read again). `;
   if (s.ssn >= 10 && z !== null) read += `<b>The results</b> are ${Math.abs(z) < 1 ? "about what the fair values expected" : Math.abs(z) < 2 ? (z > 0 ? "a little better than expected, within luck" : "a little worse than expected, within luck") : z > 0 ? "well above what the fair values expected" : "well below what the fair values expected: more than luck usually gives"} (${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} standard deviations over ${s.ssn} settled bets). `;
   if (skipped) read += `${skipped} bet${skipped === 1 ? " has" : "s have"} no fair value kept (Kalshi's history, or a note saved without one): counted in the results and the dollars in, not in the edges. `;
   if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
@@ -311,7 +295,7 @@ function render() {
   for (const b of shown) {
     const d = new Date(dayAt(b)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
-    const e = ev0(b), c = evc(b);
+    const e = ev0(b);
     const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? (b.pnl ? `<span class="${b.pnl > 0 ? "pos" : "neg"}" title="A leg was voided: Kalshi paid part of the slip">Void ${sgn(b.pnl)}</span>` : `<span class="dim">Void</span>`) : b.res === "sold" ? `<span class="${b.pnl >= 0 ? "pos" : "neg"}" title="Cashed out on Kalshi before its game">Sold ${sgn(b.pnl || 0)}</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
     const hand = b.graded !== "kalshi" && b.graded !== "polymarket" && !b.outside;   // (a bet outside the tool: its result is Pikkit's or Kalshi's)   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
@@ -319,9 +303,8 @@ function render() {
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
       `<div class="lab">${esc(b.words ? window.legShow(window.legText(b.words.label)) : b.player && b.label ? window.legShow(window.legText(b.label)) : shape(b))}</div><div></div>` +
       `<div class="nums"><b>${cents(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` +
-      (b.dummy ? ` <span class="dim" title="A dummy leg of another game was bet beside this same-game parlay. Its EV and close are the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.">+ ${esc(b.dummy)}${b.xAll > 1 ? " (" + b.xAll.toFixed(2) + "x in all)" : ""}</span>` : "") + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? ` · from ${b.src === "kalshi" ? "Kalshi's history" : "Pikkit"}` : ` · no fair value kept`) +
+      (b.dummy ? ` <span class="dim" title="A dummy leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.">+ ${esc(b.dummy)}${b.xAll > 1 ? " (" + b.xAll.toFixed(2) + "x in all)" : ""}</span>` : "") + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? ` · from ${b.src === "kalshi" ? "Kalshi's history" : "Pikkit"}` : ` · no fair value kept`) +
       (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${cents(b.noted.stake || 0)})` : ""}</span>` : "") +
-      (c !== null ? ` · close ${amp(b.close.p)}, edge <b class="${cls(c)}">${pctOr(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">edge not counted: over twice the fair payout</span>` : "") + (b.outside ? ` · <span class="dim">outside the tool (${esc(b.outside)})</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
       (b.graded === "box" ? ` · graded off the box score` : b.graded === "polymarket" ? ` · Polymarket's result` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +

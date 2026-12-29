@@ -130,7 +130,7 @@
   <div class="sum" id="sum"></div>
   <div class="msg" id="msg"></div>
   <div id="rows"></div>
-  <div class="note">EV = today's fair chance × what the bet pays ÷ the stake − 1. A bet on a game under way is held at its fair value from just before the start (its close), not priced off the live lines. Each arrow goes from when you bet to now: green moved your way, red against you. Tap a bet for its legs, payout and CLV.</div>
+  <div class="note">EV = today's fair chance × what the bet pays ÷ the stake − 1. A bet on a game under way is held at its fair value from just before the start (its close), not priced off the live lines. Each arrow goes from when you bet to now: green moved your way, red against you. Tap a bet for its legs, payout and the book's price now.</div>
 </div>
 
 <script src="utils/booklogos.js"></script>
@@ -284,15 +284,10 @@ $("again").onclick = async () => {
   load();   // (spins until the bets are priced; a pricing already under way is followed by this one: AGAIN)
 };
 
-// CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what $1 paid when bet ÷ what
-// $1 pays on the same slip now − 1. The price now is the book's last answer for the slip on its board.
+// The book's last answer for the slip on its board. (No CLV beside it: Max, 12-29, "Remove anything about CLV".)
 // (Kalshi cash-outs were taken out 12-4, Max: "ignore cash out thing ... It's never good".)
 function priceNow(b) {
   return b.no ? null : b.x_now > 1 ? { x: b.x_now, at: b.x_at } : null;
-}
-function clvOf(b) {
-  const n = priceNow(b), x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
-  return n && x > 1 ? { v: x / n.x - 1, x, now: n.x, at: n.at } : null;
 }
 const keyOf = b => String(b.id || b.ticker || [b.book, b.player, b.label, b.in].join("|"));
 // ---- The page -------------------------------------------------------------------------------------------
@@ -404,7 +399,7 @@ function byGame(list) {
 }
 // A bet's row: book, who, the stake and the price bet; the legs; fair and EV%, each when bet → now. g: the game it is
 // listed under; without one (sorted by EV moves, can't price, finished) the row says its game and start itself.
-// Opened: the legs, payout, CLV, notes.
+// Opened: the legs, payout, the book's price now, notes.
 function card(b, g) {
   const key = keyOf(b), open = OPEN.has(key);
   let name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
@@ -430,11 +425,11 @@ function card(b, g) {
     (open ? `<div class="more">${more(b)}</div>` : "") + `</div>`;
 }
 function more(b) {
-  const clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000, kv = (k, v, tip) => `<div class="kv" title="${esc(tip || "")}"><span>${k}</span><span>${v}</span></div>`;
+  const now = priceNow(b), old = now && now.at && Date.now() - now.at > 10 * 60000, kv = (k, v, tip) => `<div class="kv" title="${esc(tip || "")}"><span>${k}</span><span>${v}</span></div>`;
   const stats =
     (b.all > 0 || b.pays > 0 ? kv("Pays", `<b>${d(b.all || b.pays)}</b>`) : "") +
-    (b.done ? "" : kv("Book's price now" + (old ? `, ${short(clv.at)} ago` : ""), clv === null ? "none" : `<b>${amp(1 / clv.now)}</b> · CLV <b class="${cls(clv.v)}">${pct1(clv.v)}</b>`,
-      clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${amp(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${amp(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`));
+    (b.done ? "" : kv("Book's price now" + (old ? `, ${short(now.at)} ago` : ""), now === null ? "none" : `<b>${amp(1 / now.x)}</b>`,
+      now === null ? "No price for this slip now: it is on no board." : `What the book last paid on the same slip: ${now.x.toFixed(2)}x`));
   // Each leg at its fair price when bet → now, coloured where it has moved half a point or more; listed as every tab
   // lists a slip's legs (utils/slipview.js legList).
   const legFair = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;

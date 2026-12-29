@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-29 session (CLV off the app)
+
+(Max, 12-29, with a picture of an opened bet in My bets, "+339 · CLV −4.8%": "Remove anything about CLV. I don't care")
+
+- **My bets** (`open_bets.html more`): an opened bet has the book's price now and no CLV beside it. `clvOf` is gone, and the note at the foot no longer names it.
+- **Bet history** (`bet_review.html`): the same thing under another name is gone too: the "Edge at close" tile, the "Edge at close" and "Beat close" columns of every table, the line about the close
+  above them, and "close +252, edge" on each bet. Edge when bet, the result, and the result against expected stay.
+- **Left as it was.** The server still keeps each bet's fair value before its game (`nvLedgerClose`): My bets holds a started bet at it ("Fair at close"). The Calibration page's table of Overs and Unders
+  against the close is about our fair values, not his bets. No price, r or stake changes.
+
+**Checked.** `open_bets_rows_check.js` (an opened bet: the price now, no CLV), Bet history drawn at phone size on made-up bets (no word of the close, every table's columns line up, no page error), and the
+16 checks `scripts/checks.py` picks for these files.
+**Not checked.** The live pages with Max's own bets: they are behind his passcode.
+
 ## 2026-12-29 session (a Novig rescan goes ahead of the running scan)
 
 (Max, 12-29, with a recording of the Novig NBA tab, Magic @ Hornets, five slips in about 45 s: "Rescan really slow")

@@ -5260,7 +5260,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       // (Max, 12-3: "A lot are settled"): 'won' or 'lost' as the box score has it, and the legs' numbers.
       // (every leg in with a dummy leg beside them is not won: the dummy may have lost)
       done: it.begun && Array.isArray(it.got) && !(dm && BOX.resOf(it.got) === 'won') ? BOX.resOf(it.got) || undefined : undefined, dummy: dm, all: dm && kb.xAll > 1 ? it.in * kb.xAll : undefined, got: it.begun && Array.isArray(it.got) ? it.got : undefined,
-      // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
+      // The slip's price now ("Book's price now" on an opened bet in My bets): what
       // the book last answered for these legs, on a board's own row (a pass asks it; the row a bet carries holds the
       // price it was bought at), with when. No quote is asked here.
       // The fair chance when bet as today's correlation has it (Max, 12-1: we changed the correlation on this, not
@@ -6007,7 +6007,7 @@ function nvExportOnto(note, e) {
   // A dummy leg (betExport.js readPikkit; Max, 12-9, Over 130.5 + Robert Morris O 60.5 with GTWN to win beside
   // them, 3.66x: "Do bets with dummy legs map to main SGP?"): Pikkit's price is the whole parlay's, the dummy in it,
   // and the note's fair value is the same-game parlay's alone. The note keeps the price its board showed for that
-  // parlay, so its EV, CLV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
+  // parlay, so its EV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
   // (dummyX: Pikkit's price over the note's, up to 2x for a heavy favourite; from 0.97x). Only a price the same book showed: a flag pressed on another book's board
   // showed that board's. Pikkit's whole price is xAll, and the dollars won or lost are Pikkit's. With no price on
   // the note, or a ratio outside that, Pikkit's price stands.
