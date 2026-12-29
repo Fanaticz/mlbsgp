@@ -52,7 +52,7 @@ const get = async u => { const r = await fetch(`http://127.0.0.1:${PORT}${u}`, {
   const page = fs.readFileSync(path.join(ROOT, 'public', 'bet_review.html'), 'utf8');
   ok(/b\.res === "sold" \? `<span class="\$\{b\.pnl >= 0 \? "pos" : "neg"\}"[^`]*>Sold \$\{sgn\(b\.pnl \|\| 0\)\}/.test(page) && /if \(b\.res === "sold"\) \{ s\.sn\+\+; s\.sin \+= b\.stake; s\.pnl \+= b\.pnl \|\| 0; \}/.test(page), 'Bet history says "Sold" with the dollars, and counts them in the total, no win or loss');
   ok(!/owner pem|OWNERKEY-1234/.test(log), 'no key in the log');
-  srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* a temp dir */ }
+  srv.kill(); try { require('./_rmdir')(dir); } catch (_) { /* a temp dir */ }
   console.log(fails ? `${fails} FAILED` : 'ALL KALSHI SOLD CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

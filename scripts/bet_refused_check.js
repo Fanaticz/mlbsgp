@@ -105,7 +105,7 @@ const slip = rs => (rs || []).find(x => x.player === 'Jayden Daniels');
     fails++; console.log('FAIL ' + e.stack);
   } finally {
     if (srv) { if (fails) console.log(srv.out.slice(-3000)); srv.kill(); }
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} BET REFUSED CHECK(S) FAILED` : 'ALL BET REFUSED CHECKS PASS');
   process.exit(fails ? 1 : 0);

@@ -153,7 +153,7 @@ print(json.dumps(c["done"]))
     ok(await until(() => lines(/running again/).length, 30), '... and when a run is in again');
     ok(lines(/no run in/).length === 1 && lines(/running again/).length === 1, '... each said once');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); console.log(srv.out.slice(-2000)); }
-  finally { srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
+  finally { srv.kill(); try { require('./_rmdir')(dir); } catch (_) {} }
   console.log(fails ? `${fails} LEG REFRESH LOG CHECK(S) FAILED` : 'ALL LEG REFRESH LOG CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

@@ -110,7 +110,7 @@ const bet = (book, league, key) => call(`/api/nba/${book}-bet`, { league, wide: 
   finally {
     if (fails) console.log(out.slice(-2500));
     srv.kill();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} INJURY CHECK(S) FAILED` : 'ALL INJURY CHECKS PASS');
   process.exit(fails ? 1 : 0);

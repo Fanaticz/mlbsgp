@@ -102,7 +102,7 @@ async function boot(extra) {
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.out = ''; p.dir = dir; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
   p.rows = async lg => { const r = await fetch(`http://127.0.0.1:${env.PORT}/api/nba/novig-scan?league=${lg}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } }); return ((await r.json()).rows || []); };
-  p.end = () => { p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); };
+  p.end = () => { p.kill('SIGKILL'); require('./_rmdir')(dir); };
   if (!await until(async () => { try { await fetch(`http://127.0.0.1:${env.PORT}/`); return true; } catch (_) { return false; } }, 25)) throw new Error('server did not start:\n' + p.out.slice(-2000));
   return p;
 }

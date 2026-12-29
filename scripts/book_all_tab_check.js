@@ -102,7 +102,7 @@ const keys = j => (j.rows || []).map(r => `${r.board}|${r.key}`).sort().join(' '
   ok(Object.keys(ALLS).length === 3 && !missing.length, `every board of a book's All has a tab on its page${missing.length ? ': not ' + missing.join(', ') : ''}`);
   const names = fs.readFileSync(path.join(ROOT, 'public', 'utils', 'boardnames.js'), 'utf8');
   ok(['kalshiall', 'kalshipolyall', 'pxall'].every(t => names.includes(t + ':')), 'each is named in utils/boardnames.js');
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  require('./_rmdir')(dir);
   console.log(fails ? `FAIL (${fails})` : 'PASS book_all_tab_check');
   process.exit(fails ? 1 : 0);
 })();

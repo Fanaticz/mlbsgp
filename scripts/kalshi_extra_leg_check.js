@@ -117,5 +117,5 @@ async function e2e() {
     ok(b && b.legs.length === 3 && b.legs[2].other && b.legs[2].p === 0.9 && /HOU to win \(another game\)/.test(b.legs[2].text), 'the Rockets listed as a third leg, from another game, at its own fair');
     ok(b && /\+ HOU to win/.test(b.label) && /priced on its own at -900/.test(b.why || ''), 'its label and why: ' + (b && b.label) + ' | ' + (b && b.why));
     ok(b && Math.abs(b.p * b.pays / b.in - 1 - 0.0925) < 0.005, `EV ${b && ((b.p * b.pays / b.in - 1) * 100).toFixed(1)}%`);
-  } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
+  } finally { p.kill(); require('./_rmdir')(dir); }
 }

@@ -336,7 +336,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
   } finally {
     if (srv) srv.kill();
     if (fails && srv) console.log('--- server log (tail) ---\n' + srv.out.split('\n').slice(-30).join('\n'));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} KALSHI GROUP E2E CHECK(S) FAILED` : 'ALL KALSHI GROUP E2E CHECKS PASS');
   process.exit(fails ? 1 : 0);

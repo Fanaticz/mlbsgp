@@ -317,7 +317,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
   } finally {
     for (const s of servers) try { s.kill('SIGKILL'); } catch (_) {}
     await sleep(300);
-    for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {}
+    for (const d of dirs) try { require('./_rmdir')(d); } catch (_) {}
   }
   console.log(fails ? `\n${fails} LEG REFRESH E2E CHECK(S) FAILED` : '\nALL LEG REFRESH E2E CHECKS PASS');
   process.exit(fails ? 1 : 0);

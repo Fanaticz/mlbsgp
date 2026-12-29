@@ -183,7 +183,7 @@ async function server() {
     ok(Object.keys(withW).length >= 4500 && diff(withW, noW) === 0, `with TRI_WORKERS=0 the Kalshi NFL tab's ${Object.keys(noW).length} slips have the same joint, fair value, EV, stake and legs (${diff(withW, noW)} differ)`);
     ok(Object.keys(cmpW).length > 1000 && diff(cmpW, cmpN) === 0, `and Compare NFL's ${Object.keys(cmpN).length} (${diff(cmpW, cmpN)} differ)`);
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack ? e.stack : e)); if (srv) console.log(srv.out.slice(-1500)); }
-  finally { for (const p of [srv, plain]) if (p) p.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
+  finally { for (const p of [srv, plain]) if (p) p.kill('SIGKILL'); try { require('./_rmdir')(dir); } catch (_) {} }
 }
 
 // ---- 3. the pages ------------------------------------------------------------------------------------------------

@@ -109,7 +109,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     fails++; console.log('FAIL ' + e.stack);
   } finally {
     for (const p of servers) p.kill();
-    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    for (const d of dirs) require('./_rmdir')(d);
   }
   console.log(fails ? `FAIL (${fails})` : 'PASS');
   process.exit(fails ? 1 : 0);

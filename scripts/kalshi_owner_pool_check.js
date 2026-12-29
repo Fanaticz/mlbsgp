@@ -104,7 +104,7 @@ async function fetchTab() {
   } catch (e) { fails++; console.log('FAIL threw: ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-1500)); }
   finally {
     if (srv) srv.kill();
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* left */ }
+    try { require('./_rmdir')(dir); } catch (_) { /* left */ }
   }
   console.log(fails ? fails + ' FAILED' : 'ALL KALSHI OWNER POOL CHECKS PASS');
   process.exit(fails ? 1 : 0);

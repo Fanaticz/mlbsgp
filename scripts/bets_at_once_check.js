@@ -93,7 +93,7 @@ const say = rs => rs.map(r => `${r.s} ${r.j.error || ''} ${(r.ms / 1000).toFixed
   finally {
     if (fails) console.log(out.slice(-2500));
     srv.kill();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} BETS AT ONCE CHECK(S) FAILED` : 'ALL BETS AT ONCE CHECKS PASS');
   process.exit(fails ? 1 : 0);

@@ -118,7 +118,7 @@ async function call(method, url, body) {
     ok(runs.some(x => x.account === 'spouse' && x.kid === 'WIFEKEY-1'), 'hers read on her own key');
     ok(/Kalshi combos bought again, the rest kept: .*THRICE \$10 won 10/.test(p.out), 'the log names the second buy');
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + p.out.slice(-3000)); }
-  p.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  p.kill('SIGKILL'); require('./_rmdir')(dir);
   console.log(fails ? fails + ' FAILED' : 'KALSHI REBUY CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

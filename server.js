@@ -406,7 +406,18 @@ const NV_SCAN_FILE = (() => {
 // A state file is written beside itself and renamed into place: a redeploy in the middle of a write leaves the
 // last good copy, not half a file (the Bet button's off switch is one of these files).
 let NV_TMP_N = 0;   // two saves of one file in the same millisecond each get a tmp of their own
-const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.' + (NV_TMP_N++) + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) { nvSaveNote(file, e); fsx.unlink(tmp, () => {}); } else fsx.rename(tmp, file, e2 => nvSaveNote(file, e2)); }); };
+// Two saves of one file close together can finish in either order. An older one that finishes last is thrown away: until
+// 12-29 it was put over the newer (three injury lists read at once: the file kept two, and the third's ruled-out players
+// were back on the boards after a restart). The rename waits (Sync), so two of them can't change places either.
+const NV_SAVED_N = {};   // file -> the number of the newest save of it that is in place
+const nvWriteWhole = (file, text) => {
+  const fsx = require('fs'), n = NV_TMP_N++, tmp = file + '.' + process.pid + '.' + Date.now() + '.' + n + '.tmp';
+  fsx.writeFile(tmp, text, e => {
+    if (e) nvSaveNote(file, e);
+    if (e || n < NV_SAVED_N[file]) return fsx.unlink(tmp, () => {});
+    try { fsx.renameSync(tmp, file); NV_SAVED_N[file] = n; nvSaveNote(file, null); } catch (e2) { nvSaveNote(file, e2); }
+  });
+};
 // A save that failed was dropped without a word: with the volume full a Bet was bought, answered 200, and its ledger was
 // gone at the next restart (the 12-28 audit; Max: "Fix all"). A file's failed save is said in the log once, kept here
 // until a save of it goes through (said too), and given by /api/nba/health. e: the save's error, or null when it went in.

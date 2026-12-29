@@ -62,7 +62,7 @@ async function boot(db) {
   srv.stdout.on('data', c => { srv.out += c; }); srv.stderr.on('data', c => { srv.out += c; });
   for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${port}/`); break; } catch (_) { await sleep(200); } }
   const get = async url => { const r = await fetch(`http://127.0.0.1:${port}${url}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
-  return { srv, dir, ctl, get, stop: async () => { srv.kill(); await sleep(300); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
+  return { srv, dir, ctl, get, stop: async () => { srv.kill(); await sleep(300); require('./_rmdir')(dir); } };
 }
 const nr = (a, b) => Math.abs(Number(a) - b) < 1e-4;
 const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (await f()) return true; await sleep(200); } return false; };

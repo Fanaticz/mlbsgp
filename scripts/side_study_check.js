@@ -58,7 +58,7 @@ const nr = (a, b) => Math.abs(a - b) < 1e-4;
     if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT, fullPage: true });
   } finally {
     if (br) await br.close();
-    srv.kill(); await sleep(300); await db.end(); await admin.query(`DROP DATABASE ${name} WITH (FORCE)`).catch(() => {}); await admin.end(); fs.rmSync(dir, { recursive: true, force: true });
+    srv.kill(); await sleep(300); await db.end(); await admin.query(`DROP DATABASE ${name} WITH (FORCE)`).catch(() => {}); await admin.end(); require('./_rmdir')(dir);
   }
   end();
   function end() { console.log(fails ? `${fails} SIDE STUDY CHECK(S) FAILED` : 'ALL SIDE STUDY CHECKS PASS'); process.exit(fails ? 1 : 0); }

@@ -123,7 +123,7 @@ const line = (b, who) => b.j.rows.find(r => r.player === who);
   } finally {
     if (srv) srv.kill();
     await sleep(300);
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {}
+    try { require('./_rmdir')(dir); } catch (_) {}
   }
   console.log(fails ? `\n${fails} KALSHI ADOPT CHECK(S) FAILED` : '\nALL KALSHI ADOPT CHECKS PASS');
   process.exit(fails ? 1 : 0);

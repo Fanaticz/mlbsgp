@@ -115,7 +115,7 @@ async function call(method, url, body) {
   } finally {
     if (srv) srv.kill();
     await sleep(300);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} BOARD TWINS CHECK(S) FAILED` : 'ALL BOARD TWINS CHECKS PASS');
   process.exit(fails ? 1 : 0);

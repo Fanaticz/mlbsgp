@@ -92,7 +92,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
       await page.close();
     }
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); }
-  finally { if (browser) await browser.close(); srv.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {} }
+  finally { if (browser) await browser.close(); srv.kill(); try { require('./_rmdir')(dir); } catch (_) {} }
   console.log(fails ? fails + ' FAILED' : 'ALL APP FRESH CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

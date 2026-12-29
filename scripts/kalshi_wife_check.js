@@ -124,7 +124,7 @@ const runsOf = dir => { try { return fs.readFileSync(path.join(dir, 'stub.log'),
   } catch (e) { fails++; console.log('FAIL threw: ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-1500)); }
   finally {
     if (srv) srv.kill();
-    for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* left */ }
+    for (const d of dirs) try { require('./_rmdir')(d); } catch (_) { /* left */ }
   }
   console.log(fails ? fails + ' FAILED' : 'ALL KALSHI WIFE CHECKS PASS');
   process.exit(fails ? 1 : 0);

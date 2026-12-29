@@ -171,7 +171,7 @@ async function rowsOf(p, lg) {
   const r = await fetch(`http://127.0.0.1:${p.port}/api/nba/novig-scan?league=${lg || 'cbb'}`, { headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER } });
   return ((await r.json()).rows || []);
 }
-const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
+const stop = p => { if (p) { p.kill('SIGKILL'); require('./_rmdir')(p.dir); } };
 const rounds = p => (p.out.match(/pikkit-game\] \d+ of \d+ games priced/g) || []).length;
 async function until(p, k, ms) { const t = Date.now(); while (rounds(p) < k && Date.now() - t < ms) await sleep(200); }
 

@@ -158,7 +158,7 @@ const runEnd = async () => { for (let i = 0; i < 60; i++) { const r = await call
     fails++; console.log('FAIL ' + (e && e.stack || e));
   } finally {
     if (srv) srv.kill();
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {}
+    try { require('./_rmdir')(dir); } catch (_) {}
   }
   console.log(fails ? `${fails} SYNTH CHECK(S) FAILED` : 'ALL SYNTH CHECKS PASS');
   process.exit(fails ? 1 : 0);

@@ -175,7 +175,7 @@ const capsOf = rs => [...new Set(rs.filter(r => r.nhl_line === 'LA F1').map(r =>
     fails++; console.log('FAIL ' + e.stack);
   } finally {
     if (srv) { if (fails) console.log(srv.out.slice(-3000)); srv.kill(); }
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} BET SEEN CHECK(S) FAILED` : 'ALL BET SEEN CHECKS PASS');
   process.exit(fails ? 1 : 0);

@@ -169,7 +169,7 @@ const board = () => call('GET', '/api/nba/novig-scan?league=nba');
     fails++; console.log('FAIL ' + (e && e.stack || e));
   } finally {
     if (srv) srv.kill();
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) {}
+    try { require('./_rmdir')(dir); } catch (_) {}
   }
   console.log(fails ? `${fails} FETCH PM CHECK(S) FAILED` : 'ALL FETCH PM CHECKS PASS');
   process.exit(fails ? 1 : 0);

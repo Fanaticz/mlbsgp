@@ -32,6 +32,6 @@ ok(ids(off.pool(off.ownerPool(), 'kalshi')) === 'owner', 'his switch on: his key
 const none = make(0);
 ok(!none.poolDay() && ids(none.pool(false, 'kalshi')) === '', 'unset: nothing changes');
 
-fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+require('./_rmdir')(dir);
 console.log(fails ? fails + ' FAILED' : 'KALSHI POOL DAY CHECK PASS');
 process.exit(fails ? 1 : 0);

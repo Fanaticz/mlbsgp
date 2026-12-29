@@ -169,7 +169,7 @@ async function call(p, method, url) {
   let j = null; try { j = JSON.parse(t); } catch (_) { j = { text: t }; }
   return { s: r.status, j };
 }
-const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
+const stop = p => { if (p) { p.kill('SIGKILL'); require('./_rmdir')(p.dir); } };
 // every row a board tab and Compare serve, by where it was served
 async function served(p) {
   const out = {};

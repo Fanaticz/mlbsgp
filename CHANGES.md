@@ -32,8 +32,12 @@ to 1.001 on real games, 1.010 to 1.024 before. `cbb_lines_check.py` (its bound o
 - **Half the move** (`TONIGHT_MOVE`): the r is read half the way from his last 15 games' minutes to tonight's. The whole way (the entry below) held on the first set of stand-in lines and took the r too low on a
   second set, made from the rates that best say what he does a minute: 1.005 and 1.020 of the price, now 0.989 and 0.996.
 - Still only at 4 or more minutes up, on the same three pairs, on every book and in the minute refresh. More pairs stay over the r 0.20 floor than with the entry below.
-- **Two more checks that failed by chance** stopped its first deploy: `novig_cache_check.py` looked for a price that lasts 0.8 s (now one that lasts longer), and `pikkit_sync_check.js` could not delete its
-  temp folder while a script of the server it had killed was still writing there (now the whole delete is tried again).
+- **Three more checks that failed by chance** stopped its first two deploys. `novig_cache_check.py` looked for a price that lasts 0.8 s (now one that lasts longer). `pikkit_sync_check.js` and
+  `bet_safe_check.js` could not delete their temp folder while a script of the server they had killed was still writing there: every check that deletes one now does it with `scripts/_rmdir.js`, which tries the whole
+  delete again and does not fail a check over a folder left behind.
+- **A state file could keep the older of two saves** (`server.js nvWriteWhole`). `injury_check.js` failed about half its runs here, and it was right to: when a file was saved twice within a few milliseconds, the older save
+  could finish last and be put over the newer one. The three injury lists are saved one after another, so after a restart with ESPN down a ruled-out NHL player could be back on the board until ESPN was read. The bet ledger and the
+  boards are saved the same way. Now an older save that finishes late is thrown away. No price changes. Checked: `injury_check.js` 12 of 12 (about half before). Not checked: whether it ever happened on the live server.
 
 **Checked.** `scripts/tonight_minutes_check.py`, with the season's rates and the half move added. `builders_snapshot_check.py`'s golden file is rewritten, 4,172 slips to 4,184. And the checks `scripts/checks.py` picks for these files.
 **Not checked.** Real prop lines, settled slips or a live pass.

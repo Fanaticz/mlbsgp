@@ -99,7 +99,7 @@ const guard = async () => (await call('/api/nba/health')).j.guard;
   finally {
     if (fails) console.log(out.slice(-2500));
     srv.kill();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    require('./_rmdir')(dir);
   }
   console.log(fails ? `${fails} BET SAFE CHECK(S) FAILED` : 'ALL BET SAFE CHECKS PASS');
   process.exit(fails ? 1 : 0);
