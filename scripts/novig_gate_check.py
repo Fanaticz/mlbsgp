@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Novig's keyless quote limit, kept for the whole server (novig.gate; docs.novig.com: a burst of 10 per IP, then
 1 a second): 3 processes asking at once get 10 at once between them, then 1 a second, never more in any window;
-a 429 holds everyone for its Retry-After. No network: gate() alone is timed. Expected final line:
+a 429 holds everyone for its Retry-After; a rescan goes ahead of a running pass's 8 workers. No network: gate() alone is timed. Expected final line:
 "ALL NOVIG GATE CHECKS PASS"
 """
 import multiprocessing as mp, os, sys, tempfile, time
@@ -17,6 +17,24 @@ def asker(d, n, q, start):
     for _ in range(n):
         novig.gate()
         q.put(time.time())
+
+
+def passer(d, workers, until, q):
+    """A pass: `workers` threads asking one quote after another until `until`, each quote 3 s in the answering."""
+    import threading
+    os.environ.update(NBA_DATA_DIR=d, NV_HOLD_FILE=os.path.join(d, "no-hold"))
+    import novig
+
+    def work():
+        while time.time() < until:
+            novig.gate()
+            q.put(time.time())
+            time.sleep(3.0)
+    ts = [threading.Thread(target=work) for _ in range(workers)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
 
 
 def times(d, procs, each):
@@ -68,6 +86,30 @@ if __name__ == "__main__":
     novig.gate(hit=3.0)
     t0 = time.time(); novig.gate(); held = time.time() - t0
     ok(2.6 <= held <= 3.6, f"after a 429 with Retry-After 3, the next ask waits for it ({held:.1f}s)")
+
+    # a rescan beside a running pass (Max, 12-29: "Rescan really slow"): ahead of its 8 workers, and never over the limit
+    d2 = tempfile.mkdtemp(prefix="nvgate-")
+    os.environ["NBA_DATA_DIR"] = d2
+    q, until = mp.Queue(), time.time() + 26
+    p = mp.Process(target=passer, args=(d2, 8, until, q))
+    p.start()
+    time.sleep(14)   # (its burst spent: the pass is at 1 a second)
+    waits, asks = [], []
+    for _ in range(4):
+        t0 = time.time(); novig.gate(); asks.append(time.time()); waits.append(asks[-1] - t0)
+        time.sleep(1.5)
+    p.join()
+    while True:
+        try:
+            asks.append(q.get(timeout=0.5))
+        except Exception:  # noqa: BLE001  (empty)
+            break
+    asks.sort()
+    ok(max(waits) <= 1.5, f"a rescan beside a pass waits about a second at most ({', '.join(f'{w:.1f}' for w in waits)}s)")
+    ok(worst(asks) <= 0.15, f"the two together never over the limit (worst {worst(asks):+.2f})")
+    span = until - asks[0]
+    got = sum(1 for t in asks if t <= until)
+    ok(got >= 10 + span - 3, f"and none of it goes unused: {got} asks in {span:.0f}s")
 
     # no file to share: this process alone, the same limit
     os.environ["NBA_DATA_DIR"] = "/nonexistent-dir-for-test"

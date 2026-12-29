@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-29 session (a Novig rescan goes ahead of the running scan)
+
+(Max, 12-29, with a recording of the Novig NBA tab, Magic @ Hornets, five slips in about 45 s: "Rescan really slow")
+
+- **Why.** Every Novig price on the server shares one line, 10 at once and then 1 a second (Novig's limit). Since 12-22 a pass asks with 8 workers, and each held a place in that line, so a rescan stood behind all of
+  them. The server's log this morning: 8.3 to 10.2 s a slip while a Novig pass ran, 3.3 s in the gap between two passes.
+- **A pass now goes last** (`novig.py gate`, `_turn`): it takes a quote only when one is there and holds no place while it waits. A rescan, Rescan 10, Compare's rescans, a Fetch PM and the Bet take the next one.
+  A pass is told by `NV_HOLD_FILE`, which only the passes are given. The limit is the same, and a pass gives up one quote for each slip rescanned, as before.
+- What is left of a slip's time, about 3 s, is Novig answering. No price, r or stake changes.
+
+**Checked.** `novig_gate_check.py`, with a pass of 8 workers and a rescan beside it: the rescan waits 0.5 s at most (3.5 to 6.5 s with the old line), the two together stay inside Novig's limit, and none of it goes unused.
+And the checks `scripts/checks.py` picks for these files.
+**Not checked.** A rescan against live Novig while a pass runs, until it is deployed.
+
 ## 2026-12-29 session (20 reviews of the NHL and college basketball r's)
 
 (Max, 12-28: "Can you have 20 independent agents review our NHL and CBB correlations and see if we can improve any", then "Make all four" on the card.)

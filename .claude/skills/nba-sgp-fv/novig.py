@@ -857,12 +857,28 @@ def _gate_path():
 
 def gate(hit=0.0):
     """Wait for a turn at Novig's keyless quote (one bucket for every script on the server). hit: a 429 came back,
-    with this Retry-After (seconds): no one asks again before it."""
+    with this Retry-After (seconds): no one asks again before it.
+    A pass (it alone is given NV_HOLD_FILE: server.js, hold.py) lets everyone else go first: it takes a quote only when
+    one is there, and holds no place in line while it waits. A rescan, a Bet or a Fetch PM takes the next one, so it
+    waits about a second at most. Until 12-29 a pass's 8 workers each held a place, and a rescan stood behind them all:
+    9 s a slip while a pass ran, 3.3 s with none (Max: "Rescan really slow"). The limit itself is as it was."""
     import threading
     import hold   # a pass makes way for a Fetch PM (hold.py): before the lock, never inside it
-    hold.wait()
     if _GATE["lock"] is None:
         _GATE["lock"] = threading.Lock()
+    last = bool(os.environ.get("NV_HOLD_FILE")) and not hit
+    while True:
+        hold.wait()
+        wait, mine = _turn(hit, last)
+        if wait:
+            time.sleep(wait)
+        if mine:
+            return
+
+
+def _turn(hit, last):
+    """One look at the bucket: (seconds to wait, True where the quote is ours after that wait). last: a pass's ask,
+    which takes a quote only if one is there now; else it looks again after the wait."""
     with _GATE["lock"]:   # (the threads of this process; the file's lock is for the other processes)
         f = None
         try:
@@ -881,9 +897,12 @@ def gate(hit=0.0):
         now = time.time()
         t, at = float(st.get("t", NV_BURST)), min(float(st.get("at", 0.0)), now)
         t = min(float(NV_BURST), t + (now - at) * NV_RATE)
+        need, mine = min(1.0, float(NV_BURST)), True
         if hit:
             t = min(t, 0.0) - hit * NV_RATE + 1.0   # (the next ask goes when Retry-After is up)
             wait = 0.0   # (the retry asks for its own turn)
+        elif last and t < need:
+            wait, mine = max(0.01, (need - t) / NV_RATE), False   # (nothing taken: whoever asks meanwhile goes first)
         else:
             t -= 1.0
             wait = max(0.0, -t / NV_RATE)
@@ -896,8 +915,7 @@ def gate(hit=0.0):
             f.close()   # (unlocks)
         else:
             _GATE["mem"] = st
-    if wait:
-        time.sleep(wait)
+    return wait, mine
 
 
 # Novig's prices reused until they expire (Novig's Dev Relations, 12-10, turning down a higher limit: "A repeat request
