@@ -23,17 +23,20 @@ const BOOKS = { pin: ['pin', 'Pinny'], fd: ['fd', 'FD'], dk: ['dk', 'DK'], circa
   hr: ['hr', 'Hard Rock'], brs: ['br', 'BetRivers'], b365: ['365', '365'], bol: ['bol', 'BetOnline'], bov: ['bov', 'Bovada'] };
 const NAMES = Object.fromEntries(Object.values(BOOKS));
 const LEAGUES = new Set(['nba', 'nfl', 'nhl', 'cbb', 'cfb']);
-// BestBook's market type -> the app's stat (server.js NV_PKL_STATS)
+// BestBook's market type -> the app's stat (server.js NV_PKL_STATS; the last line's are read here alone, Max, 12-29: "All odds we use")
 const STATS = { player_points: 'pts', player_rebounds: 'reb', player_assists: 'ast', player_threes: 'tpm', player_points_rebounds_assists: 'pra', player_points_rebounds: 'pr',
   player_points_assists: 'pa', player_rebounds_assists: 'ra', player_rec_yds: 'yds', player_receptions: 'rec', player_tds: 'td', player_pass_yds: 'pyds', player_rush_yds: 'ryds',
   player_rush_attempts: 'car', player_pass_attempts: 'att', player_pass_completions: 'cmp', player_pass_tds: 'ptd', player_rush_rec_yds: 'rry',
-  player_goals: 'g', player_shots_on_goal: 'sog', player_saves: 'saves' };
+  player_goals: 'g', player_shots_on_goal: 'sog', player_saves: 'sv',
+  player_steals: 'stl', player_blocks: 'blk', player_blocked_shots: 'blk', player_steals_blocks: 'stk', player_double_double: 'dd', player_interceptions_thrown: 'int', player_longest_reception: 'long' };
+// BestBook's period -> what the app's kinds start with
+const PERIODS = { full: '', '1h': 'h1', '2h': 'h2', '1q': 'q1', '2q': 'q2', '3q': 'q3', '4q': 'q4' };
 const TYPES = ['moneyline', 'spread', 'total', 'team_total'].concat(Object.keys(STATS));
 
 // A game's answer made small: { players: { name: { stat: { line: { book: [q Over, q Under] } } } },
 //   games: [[kind, team id or '', line, { book: [q Yes, q No] }]], newest: { book: the last change on any of its prices, ms } }.
-// kind: over, h1over, q1over (Yes the Over), tt, h1tt (the team's Over), cover, h1cover, q1cover (the team wins by over the
-// line), win (the team wins). Only a book with both sides; only the whole game's, the first half's and the first quarter's lines.
+// kind: over (Yes the Over), tt (the team's Over), cover (the team wins by over the line), each a half's or a quarter's
+// too (h1over, q3cover: PERIODS), and win (the team wins). Only a book with both sides.
 function shrink(d) {
   const players = {}, games = [], newest = {};
   for (const l of (d && d.lines) || []) {
@@ -54,12 +57,12 @@ function shrink(d) {
       (P[st] || (P[st] = {}))[ln] = two;
       continue;
     }
-    // the first quarter's spread and total too (Max, 12-29: "Quarter FV isn't coming in for other books"); its -0.5 is
-    // also its winner where a tie loses (server.js nvHalfWin)
-    const h = l.period === '1h' ? 'h1' : l.period === '1q' ? 'q1' : l.period === 'full' ? '' : null;
-    if (h === null) continue;
+    // every quarter and half (Max, 12-29: "Quarter FV isn't coming in for other books"); a team's -0.5 is also its
+    // winner where a tie loses (server.js nvHalfWin)
+    const h = PERIODS[l.period];
+    if (h === undefined) continue;
     if (l.type === 'total' && ln > 0) games.push([h + 'over', '', ln, two]);
-    else if (l.type === 'team_total' && h !== 'q1' && l.team && ln > 0) games.push([h + 'tt', l.team, ln, two]);
+    else if (l.type === 'team_total' && l.team && ln > 0) games.push([h + 'tt', l.team, ln, two]);
     else if (l.type === 'spread' && l.team && ln) {
       // "GB -8.5" Yes: GB wins by over 8.5. "GB +8.5" Yes: the other team does not.
       if (ln < 0) games.push([h + 'cover', l.team, -ln, two]);

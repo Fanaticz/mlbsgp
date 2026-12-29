@@ -1617,7 +1617,7 @@ function nvLegNote(league, L, row, i) {
     return note && k.as ? Object.assign({}, note, { as: k.as }) : note;
   }
   const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
-  if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
+  if (!lg || L.line == null || !Number.isFinite(ln) || !(NV_PKL_STATS.has(st) || (nvBbHas(lg) && NV_BB_STATS.has(st)))) return null;
   let who = null; try { who = LEG_FAIR.legPlayer(L, row, i); } catch (_) { /* a leg with no player */ }
   if (!who) { const last = nvPkMateLast(L, row); who = last ? nvPkMateName(lg, last, Number(row.starts) || 0) : null; }
   const bb = nvBbHas(lg), e0 = !who ? null : bb ? NV_BB.player(lg, who, Number(row.starts) || 0) : NV_PKL.get(nvNorm(who)), e = e0 && (lg === 'nhl' ? e0.lg === 'nhl' : e0.lg !== 'nhl') ? e0 : null;   // a read of the leg's own league (one before 12-9 is the NBA's or NFL's)
@@ -8824,15 +8824,15 @@ function nvPkLegTeam(G, L) {
   if (!team) team = LINE_KEY.teamIn(text, two, G.tbl);
   return team && two.includes(team) ? team : null;
 }
-// A first half's or first quarter's winner where a tie LOSES (Kalshi's and Polymarket's): 'h1' or 'q1', else ''. The
+// A half's or a quarter's winner where a tie LOSES (Kalshi's and Polymarket's): 'h1', 'q1' ..., else ''. The
 // sportsbooks post that bet as the team's -0.5 (Max, 12-24: "Do other books not have 3 way ML?"). Novig's and
 // ProphetX's first-half moneyline gives the stake back on a tie: another bet, never this one, though Novig's NFL leg
 // has the same stat (h1win).
 function nvHalfWin(league, L) {
-  const lk = typeof L.lk === 'string' && L.lk.match(/^(h1|q1)win\|/);
+  const lk = typeof L.lk === 'string' && L.lk.match(/^(h[12]|q[1-4])win\|/);
   if (lk) return lk[1];
   if (L.tie_loses) return L.half && L.stat === 'ml' ? 'h1' : '';
-  const d = NV_BOARD_DEFS[String(league).split(':')[0]], m = String(L.stat || '').match(/^(h1|q1)win$/);
+  const d = NV_BOARD_DEFS[String(league).split(':')[0]], m = String(L.stat || '').match(/^(h[12]|q[1-4])win$/);
   return m && d && (d.book === 'kalshi' || d.book === 'polymarket') ? m[1] : '';
 }
 // Its key among BestBook's lines, for the note under the leg alone. It is not in nvPkLineKey on purpose: a college leg
@@ -8840,17 +8840,21 @@ function nvHalfWin(league, L) {
 function nvHalfWinKey(G, L, h) {
   if (!nvBbHas(G.lg)) return null;
   const p = String(L.lk || '').replace(/~n$/, '').split('|'), team = L.lk ? (p[1] === G.away || p[1] === G.home ? p[1] : null) : nvPkLegTeam(G, L);
-  return team ? { key: h + 'cover|' + team + '|0.5', no: L.lk ? /~n$/.test(L.lk) : nvLegSide(L) === 'under', as: team + (h === 'h1' ? ' 1H' : ' 1Q') + ' -0.5' } : null;
+  return team ? { key: h + 'cover|' + team + '|0.5', no: L.lk ? /~n$/.test(L.lk) : nvLegSide(L) === 'under', as: team + ' ' + h[1] + h[0].toUpperCase() + ' -0.5' } : null;
 }
-// An NFL first quarter's spread or total ("SEA -3.5 1Q", "1Q Over 9.5"), and a team's first-half points ("SEA 1H Over
-// 13.5"; a college leg's are stat "tt" with half): the key of the same line of the half or the game, made the leg's own.
-// For the note alone: Pikkit is not asked for it, and a college one is in no fair value (nvBookFvLegs reads nvPkLineKey).
-// An NBA leg has its key on it ("q1over||54.5", "h1tt|SAS|55.5").
-const NV_PK_Q1 = { q1cov: 'h1cov', q1tot: 'h1tot' };
-const nvNoteOnly = L => !L.lk && (NV_PK_Q1[L.stat] ? 'q1' : L.stat === 'h1tt' || (L.stat === 'tt' && L.half) ? 'h1' : '');
-function nvNoteOnlyKey(G, L, h) {
-  const k = nvBbHas(G.lg) ? nvPkLineKey(G, Object.assign({}, L, { stat: NV_PK_Q1[L.stat] || 'tt', half: false })) : null;
-  return k ? { key: h + k.key.replace(/^h1/, ''), no: k.no } : null;
+// An NFL quarter's or second half's spread or total ("SEA -3.5 1Q", "1Q Over 9.5"), and a team's points in a half ("SEA
+// 1H Over 13.5"; a college leg's are stat "tt" with half): the key of the same line of the first half or the game, made
+// the leg's own. For the note alone: Pikkit is not asked for it, and a college one is in no fair value (nvBookFvLegs
+// reads nvPkLineKey). An NBA leg has its key on it ("q1over||54.5", "h1tt|SAS|55.5").
+const NV_NOTE_ONLY = /^(q[1-4]|h2)(cov|tot)$|^(h[12])tt$/, NV_NOTE_AS = { cov: 'h1cov', tot: 'h1tot' };
+function nvNoteOnly(L) {
+  if (L.lk) return null;
+  const m = String(L.stat || '').match(NV_NOTE_ONLY);
+  return m ? { h: m[1] || m[3], as: NV_NOTE_AS[m[2]] || 'tt' } : L.stat === 'tt' && L.half ? { h: 'h1', as: 'tt' } : null;
+}
+function nvNoteOnlyKey(G, L, o) {
+  const k = nvBbHas(G.lg) ? nvPkLineKey(G, Object.assign({}, L, { stat: o.as, half: false })) : null;
+  return k ? { key: o.h + k.key.replace(/^h1/, ''), no: k.no } : null;
 }
 function nvPkLineKey(G, L) {
   if (!L || typeof L !== 'object') return null;
@@ -9321,6 +9325,7 @@ const NV_BB = NV_BOOK_PRICES && String(process.env.BESTBOOK_KEY || '').trim() ? 
   url: String(process.env.BESTBOOK_URL || 'https://api.bestbook.app/v2').replace(/\/+$/, ''), key: String(process.env.BESTBOOK_KEY).trim(), log: m => console.log(m),
   norm: nvNorm, code: nvPkCode, cnorm: x => LINE_KEY.cnorm(x), want: nvBbWant, every: Math.max(1, Number(process.env.BESTBOOK_POLL_S) || 60),
   quietMin: Math.max(1, Number(process.env.BESTBOOK_QUIET_MIN) || 120), showMin: Math.max(1, Number(process.env.BESTBOOK_SHOW_MIN) || 30) }) : null;
+const NV_BB_STATS = new Set(Object.values(BEST_BOOK.STATS));
 function nvBbHas(lg) { return !!NV_BB && BEST_BOOK.LEAGUES.has(lg); }   // (a function: the boards are served from the start, before this line is reached in the file)
 if (NV_BB) NV_BB.start(Math.min(8000, Math.max(1, Number(process.env.BESTBOOK_POLL_S) || 60) * 1000));
 const PK_WINDOW = require('./pkWindow');   // which games are read, a league: tonight's, else the next day's; the NFL's week

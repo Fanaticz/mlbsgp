@@ -1,20 +1,23 @@
 # Changes
 
-## 2026-12-29 session (the other books' prices under a first quarter's lines and a team's first-half points)
+## 2026-12-29 session (the other books' prices under every leg BestBook has a line for)
 
-(Max, 12-29, with his Kalshi slip 1Q total o54.5 + 1H total o112.5 and DraftKings' 1Q alternates, 54.5 at -155 / +124: "Quarter FV isn't coming in for other books")
+(Max, 12-29, with his Kalshi slip 1Q total o54.5 + 1H total o112.5 and DraftKings' 1Q alternates, 54.5 at -155 / +124: "Quarter FV isn't coming in for other books"; asked about the
+first-half team totals, "Yes. All odds we use")
 
-- **Why.** `bestBook.js shrink` kept only one kind of first-quarter line, a team's -0.5 (its winner where a tie loses). Every other quarter spread and total was dropped, so the 1Q leg had no
-  "other books" line and the 1H leg under it had one.
-- **First-quarter spreads and totals are kept now**, main and alternate lines alike, and show under the leg on every tab. An NBA leg is found by its own key (`q1over||54.5`); an NFL one (`q1cov`, `q1tot`) by
-  the new `server.js nvNoteOnlyKey`, for the note alone.
-- Shown only, as the others are: not in a fair value, an r, an EV or a stake. The play rating and the book study read the note, so a 1Q slip's rating can change.
-- **A team's first-half points too** (`h1tt`; NBA, NFL and college), which were dropped the same way. Max did not ask for these; they were put in as the same gap. A college one does not go to
-  `book_lines.json`, so it is in no fair value either.
+- **Why.** `bestBook.js shrink` kept only one kind of quarter line, a team's -0.5 (its winner where a tie loses). Every other quarter spread and total was dropped, so the 1Q leg had no
+  "other books" line and the 1H leg under it had one. Several props were never asked for.
+- **Game lines now shown**: every quarter's and both halves' spreads and totals, a team's points in a half (`h1tt`, `h2tt`), and a 2Q, 3Q, 4Q or 2H winner by the team's -0.5 where a tie loses. An NBA leg
+  is found by its own key (`q1over||54.5`); an NFL one, and a college team's first half, by `server.js nvNoteOnlyKey`, for the note alone.
+- **Props now shown**: steals, blocks, steals + blocks, the double-double, interceptions thrown, longest reception, the NHL's blocked shots, and its saves (asked for since 12-24, but under a name no leg has).
+- **Still with none, because BestBook has no such market**: the first touchdown by team, a race to X points, a team's touchdowns, yards and field goals, and soccer beyond Pikkit's goals lines. Novig's and
+  ProphetX's first-half moneyline has none either: a tie gives the stake back there, and only the three-way bet's price is read.
+- Shown only, as the others are: not in a fair value, an r, an EV or a stake. A college team's first half does not go to `book_lines.json`. The play rating and the book study read the note, so these
+  slips' ratings can change.
 
-**Checked.** `bestbook_check.js` (new parts: his o54.5 with DraftKings' -155 / +124, its Under, a 1Q spread, the two NFL legs, a first-half team total in the NBA, NFL and college, a second quarter's line left out, no fair moved), `book_prices_check.js`,
-`book_study_check.js`, `fv_books_check.js`, `book_fv_check.py`.
-**Not checked.** BestBook's real answer for a 1Q total or a 1H team total: this session has no key. Its 1Q spreads are read the same way.
+**Checked.** `bestbook_check.js` (each of the above off a stand-in; no fair moved), `book_prices_check.js`, `book_study_check.js`, `fv_books_check.js`, `book_fv_check.py`, `game_bets_check.js`, `pikkit_sync_check.js`. The markets' and periods' names are
+from BestBook's docs (12-29).
+**Not checked.** BestBook's real answer for the new ones: this session has no key. A sportsbook that posts one side only (often the double-double) is not shown.
 
 ## 2026-12-29 session (CLV off the app)
 
