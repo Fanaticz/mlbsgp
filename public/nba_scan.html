@@ -656,19 +656,19 @@ const PAIR_OPTS = {
   kalshipolynba: [["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
   kalshipolynbatri: [],
   kalshipolynflall: [],   // the three Polymarket NFL boards together
-  kalshipolynfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"]],
+  kalshipolynfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"], ["k:long", "With his longest catch"]],
   kalshipolynflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
-  kalshipolynfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
+  kalshipolynfltri: [["k:own3", "His own props"], ["k:long3", "Catches + yards + longest catch"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
   kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
   kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbagame: [], kalshipolynbagame: [],
   kalshinbaline: [["l:cover", "With the spread"], ["l:tt", "With his team's total"], ["l:opp_tt", "With the other team's total"], ["l:over", "With the game total"], ["l:h1cover", "With the 1H spread"], ["l:h1over", "With the 1H total"]],
-  kalshinfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"]],
+  kalshinfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"], ["k:long", "With his longest catch"]],
   kalshinflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
   kalshinflq1: [], kalshipolynflq1: [],   // NFL quarters and halves (12-7)
-  kalshinfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
+  kalshinfltri: [["k:own3", "His own props"], ["k:long3", "Catches + yards + longest catch"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
   kalshicbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],   // the CBB tab's slips (12-8)
   kalshinhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"], ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"]],
   pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:saves", "Goalie saves"]],
@@ -1156,7 +1156,7 @@ const allBooks = () => !!(KKEY || peekKey());   // this device may see and fetch
 try { KPKEY = KPAGE || XPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", KXNBA3PT: "threes", KXNBAPRA: "PRA", KXNBAPR: "pts + reb", KXNBAPA: "pts + ast", KXNBARA: "reb + ast",
   KXNFLREC: "receptions", KXNFLRECYDS: "rec yards", KXNFLTD: "TD", KXNFLPASSATT: "pass att", KXNFLPASSCOMP: "completions", KXNFLPASSYDS: "pass yards", KXNFLPASSTDS: "pass TD",
-  KXNFLRSHATT: "carries", KXNFLRSHYDS: "rush yards", KXNFLRRYDS: "rush + rec yards", KXNFLPASSINT: "INT" };
+  KXNFLRSHATT: "carries", KXNFLRSHYDS: "rush yards", KXNFLRRYDS: "rush + rec yards", KXNFLPASSINT: "INT", KXNFLLONGREC: "longest reception" };
 // A held combo in words, from its legs' market tickers (KXNBAPTS-...-15 is 15+ points); Kalshi's own title when a leg is not a player prop.
 function kposLabel(h) {
   const parts = h.legs.map(L => { const t = String(L.id || "").split("-"), st = KSTAT[t[0]], n = t[t.length - 1];

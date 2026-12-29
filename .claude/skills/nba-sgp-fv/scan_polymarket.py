@@ -131,7 +131,8 @@ NFL_TYPES = {"football_player_receptions": "rec", "football_player_receiving_yar
              "football_player_passing_attempts": "att", "football_player_passing_completions": "cmp",
              "football_player_passing_yards": "pyds", "football_player_passing_touchdowns": "ptd",
              "football_player_rushing_attempts": "car", "football_player_rushing_yards": "ryds",
-             "football_player_scrimmage_yards": "rry", "football_player_interceptions_thrown": "int"}
+             "football_player_scrimmage_yards": "rry", "football_player_interceptions_thrown": "int",
+             "football_player_longest_reception": "long"}   # his longest reception (Max, 12-29): builds.nfl_longs' slips alone read it
 NFL_LINES = {"football_team_full_game_spread": "cover", "football_team_full_game_total": "over",
              "football_team_points_full_game_total": "tt", "football_team_full_game_winner": "win",
              "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1over",
@@ -1651,7 +1652,8 @@ def place(c, a, stake, min_x, min_ev, want_x=None):
 COMBO_PREFIX = ("caoc-", "crossd-")   # a combo's symbol (docs: combos overview: "treat the combo symbol as opaque")
 STAT_WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "pts + reb + ast", "stl": "steals", "blk": "blocks",
              "rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards",
-             "ptd": "passing TDs", "int": "interceptions", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards"}
+             "ptd": "passing TDs", "int": "interceptions", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards",
+             "long": "longest reception"}
 _MKT, _COMBO = {}, {}
 
 

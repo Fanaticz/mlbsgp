@@ -2506,16 +2506,21 @@ def nfl_long_r(rows, pos, tgt, pair, over):
     return price.interp(pts, tgt)
 
 
+def nfl_long_rows():
+    """nfl_longest_correlations.json's rows; [] with no file or the build off (NFL_LONGEST=0): no such slips."""
+    try:
+        return json.load(open(NFL_LONG))["rows"] if NFL_LONG_ON else []
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 def nfl_long_candidates(a):
     """A player's longest reception (Novig's LONGEST_RECEPTION) with his receptions, with his receiving yards, and all
-    three (Max, 12-29: "Novig has longest reception. Can we build correlation for that? That and catches", "And yards.
-    And all 3"), each at its main line, Over + Over and with Unders on all Under. The r's are nfl_long_r's: league-wide,
-    by his targets and by how likely the legs are. The longest catch's fair is Novig's own book: no other exchange the
-    app reads has a market it knows of. Left out: a longest-catch line at or over his yards line (that Over wins the
-    yards by itself), an Under under 1 catch, and a player under 3 targets a game."""
-    try:
-        rows = json.load(open(NFL_LONG))["rows"]
-    except (OSError, ValueError, KeyError):
+    three, each at its main line: builds.nfl_longs, the one builder every book runs. The longest catch's fair is every
+    exchange's book on the line, as his other props' (Kalshi and Polymarket list it too, 12-29)."""
+    import builds
+    rows = nfl_long_rows()
+    if not rows:
         return []
     d = json.load(open(NFL_DATA))
     vol, by = nfl_vol(d), {novig.norm(p["name"]): p for p in d["players"]}
@@ -2526,25 +2531,14 @@ def nfl_long_candidates(a):
         if not p:
             continue
         _, lad = novig.ladder(markets, nm)
-        kalshi_blend(nm, lad, a.max_spread, nfl=True)   # Kalshi's book on his catches and yards, as on his other slips
+        kalshi_blend(nm, lad, a.max_spread, nfl=True)   # the other exchanges' books on the same lines, as on his other slips
         main = {s: main_line(v) for s in ("rec", "yds", "long") for v in [[r for r in lad.get(s, []) if usable(r, a.max_spread)]] if v}
-        if "long" not in main or ("yds" in main and main["long"]["line"] >= main["yds"]["line"]):
-            continue
-        starts, tgt = min(r["starts"] for v in lad.values() for r in v), vol(p, "tgt_mean")
-        for side in (1, -1) if a.unders else (1,):
-            L = {s: prop_leg(p, s, main, side=side) for s in main}
-            if side < 0 and "rec" in L and L["rec"]["line"] < 1:
-                del L["rec"]
-            up = {s: x["p"] if side > 0 else 1 - x["p"] for s, x in L.items()}
-            r = {(x, y): nfl_long_r(rows, p["group"], tgt, f"{x}_{y}", (up[x] + up[y]) / 2)
-                 for x, y in (("rec", "yds"), ("rec", "long"), ("yds", "long")) if x in L and y in L}
-            if None in r.values():
+        starts = min(r["starts"] for v in lad.values() for r in v)
+        for kind, legs, rs, fix in builds.nfl_longs(p, {s: m["line"] for s, m in main.items()},
+                                                    lambda s, side, p=p, main=main: prop_leg(p, s, main, side=side), rows, vol, a):
+            if kind == "long":
+                out.append(_nfl_row(p, starts, legs[0], legs[1], rs[0], "long", 2))
                 continue
-            out += [_nfl_row(p, starts, L[x], L["long"], v, "long", 2) for (x, y), v in r.items() if y == "long" and v >= a.min_r]
-            if len(L) < 3:
-                continue
-            legs, rs = [L["rec"], L["yds"], L["long"]], tuple(r.values())
-            fix = LONG_TRI_FIX if side > 0 else 1.0
             out.append({"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
                         "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": "long3",
                         "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(x, 3) for x in rs], "tri_fix": fix,

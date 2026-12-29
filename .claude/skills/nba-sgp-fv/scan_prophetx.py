@@ -1232,10 +1232,12 @@ def px_nfl_props(before=None, series=None):
     (a scorer's Yes's) line id; TICK has the Under's. "teams": the game's two team codes (px_on_team).
     series: accepted for scan_kalshi.nfl_legs, not used."""
     if "props" not in _NFL:
-        out = {}
+        out, longest = {}, set()
         for starts, eid, teams, _, ms in px_nfl(before):
             for m in ms:
                 sub = NFL_SUB.get(m.get("subType"))
+                if not sub and "longest" in str(m.get("name")).lower():
+                    longest.add((str(m.get("subType")), str(m["name"])))
                 if not sub or m.get("status") != "active" or not (m.get("name") or "").endswith(sub[1]):
                     continue
                 stat, name = sub[0], m["name"][:-len(sub[1])]
@@ -1266,6 +1268,8 @@ def px_nfl_props(before=None, series=None):
             who["stats"] = {k: sorted(v, key=lambda r: r["line"]) for k, v in who["stats"].items() if v}
             if not who["stats"]:
                 del out[nm]   # (no empty list: as px_nhl_props)
+        if longest:   # not known to be listed on 12-29: its name goes in NFL_SUB as "long" and builds.nfl_longs makes the slips
+            print(f"ProphetX lists a longest market the board doesn't read yet: {sorted(longest)[:3]}", file=sys.stderr)
         _NFL["props"] = out
     return json.loads(json.dumps(_NFL["props"]))
 

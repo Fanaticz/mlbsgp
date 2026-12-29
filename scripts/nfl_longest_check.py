@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks for a player's longest reception with his catches and his yards on the Novig NFL board
-(scan.nfl_long_candidates, nfl_long_r; public/data/nfl_longest_correlations.json), with made-up markets: no network.
+"""Checks for a player's longest reception with his catches and his yards on the NFL boards
+(builds.nfl_longs, scan.nfl_long_candidates, nfl_long_r; public/data/nfl_longest_correlations.json), with made-up markets: no network.
 
   python3 scripts/nfl_longest_check.py      # last line: ALL NFL LONGEST CHECKS PASS
 """
@@ -71,6 +71,21 @@ low = [c for c in cs if c["player"] == "Low Line"]
 ok(low and not [c for c in low if any(x["stat"] == "rec" and x["side"] == "under" for x in c["legs"])], "no Under under 1 catch")
 ok(not [c for c in cs if c["player"] in ("Few Targets", "No Market")], "under 3 targets a game, or no longest-catch market: none")
 ok("long" not in scan.NFL_STATS and "long" not in scan.STACK_PROPS, "the other NFL builds do not read the market")
+
+# Kalshi's and Polymarket's own markets, worded as they were listed on 12-28, through each book's reader (the slips the
+# four books' boards make of such markets: builders_snapshot_check.py)
+import scan_kalshi as K  # noqa: E402
+import scan_polymarket as PM  # noqa: E402
+K._markets = lambda s: [{"ticker": "KXNFLLONGREC-27JAN03DALNYG-DALCLAMB88-28", "event_ticker": "KXNFLLONGREC-27JAN03DALNYG", "strike_type": "greater",
+                         "title": "CeeDee Lamb: longest reception over 27.5 yards", "yes_sub_title": "CeeDee Lamb: over 27.5 yards", "floor_strike": 27.5,
+                         "occurrence_datetime": "2099-01-03T21:00:00Z", "yes_bid_dollars": "0.4900", "yes_ask_dollars": "0.5100"}] if s == "KXNFLLONGREC" else []
+k = K.kalshi_props(series=K.NFL_SERIES).get(novig.norm("CeeDee Lamb"), {})
+ok(k.get("team") == "DAL" and [r["line"] for r in k["stats"].get("long", [])] == [27.5], "Kalshi's market reads as his longest catch at 27.5")
+PM.events = lambda *x, **y: [(9e12, "nyg-det", {"teams": [], "markets": [{"sportsMarketType": "football_player_longest_reception", "line": 8, "slug": "lrec-camska-gte8",
+                                                 "metadata": {"playerName": "Cam Skattebo"}, "bestBidQuote": {"value": "0.5000"}, "bestAskQuote": {"value": "0.5100"}}]})]
+PM._open = lambda m: True
+q = PM.poly_props(league="nfl", sizes=False).get(novig.norm("Cam Skattebo"), {})
+ok([r["line"] for r in q.get("stats", {}).get("long", [])] == [7.5], "Polymarket's 8+ reads as his longest catch at 7.5")
 scan.NFL_LONG = "/nowhere.json"
 ok(scan.nfl_long_candidates(a) == [], "no data file: no slips, and the pass goes on")
 print(f"{len(fails)} FAILED" if fails else "ALL NFL LONGEST CHECKS PASS")

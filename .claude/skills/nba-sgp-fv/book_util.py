@@ -21,7 +21,7 @@ import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width)
 
 # The league a player prop's stat is in, for the stats both leagues' books list two-way (an NHL stat: None).
 PROP_LEAGUE = dict({s: "nba" for s in ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra")},
-                   **{s: "nfl" for s in ("pyds", "ptd", "yds", "rec", "ryds", "rry", "att", "cmp", "car", "td")})
+                   **{s: "nfl" for s in ("pyds", "ptd", "yds", "rec", "ryds", "rry", "att", "cmp", "car", "td", "long")})
 
 
 def prop_league(stat):

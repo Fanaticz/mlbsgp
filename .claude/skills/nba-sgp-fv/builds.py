@@ -59,7 +59,7 @@ __all__ = [
     "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_FEED_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
-    "nfl_pairs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
+    "nfl_pairs", "nfl_longs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
     "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "NHL_LINE_DROP", "NFL_STACKLINE_OFF", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
     "STOCK_TRI_FIX", "stock_trios", "stock_trio_row", "stock_pairs",
 ]
@@ -68,7 +68,8 @@ __all__ = [
 SERIES = {"KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "tpm"}
 NFL_SERIES = {"KXNFLREC": "rec", "KXNFLRECYDS": "yds", "KXNFLTD": "td", "KXNFLPASSATT": "att", "KXNFLPASSCOMP": "cmp",
               "KXNFLPASSYDS": "pyds", "KXNFLPASSTDS": "ptd", "KXNFLRSHATT": "car", "KXNFLRSHYDS": "ryds", "KXNFLRRYDS": "rry",
-              "KXNFLPASSINT": "int"}   # a QB's interceptions (Max, 12-7)
+              "KXNFLPASSINT": "int",   # a QB's interceptions (Max, 12-7)
+              "KXNFLLONGREC": "long"}   # his longest reception (Max, 12-29): nfl_longs' slips alone read it (nfl_legs long=True)
 INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with his other props: the smallest |r| asked (nfl_candidates)
 # Steals, blocks and steals + blocks ("stk"): the Steals + Blocks board (--league nbastk; Max, 12-1).
 STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
@@ -259,7 +260,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
 
 WORD = {"dd": "double-double", "pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "rec": "receptions", "yds": "receiving yards",
         "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards", "ptd": "passing TDs", "int": "interceptions",
-        "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "pra": "pts + reb + ast",
+        "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "long": "longest reception", "pra": "pts + reb + ast",
         "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 
 
@@ -272,14 +273,15 @@ NFL_LINE_SERIES = {"KXNFLSPREAD": "cover", "KXNFLTOTAL": "over", "KXNFLTEAMTOTAL
 NFL_LINE_NOVIG = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over"}
 
 
-def nfl_legs(a):
+def nfl_legs(a, long=False):
     """([(player, his Kalshi props, {stat: (Yes leg, No leg)})], the data) for every player with open
     Kalshi NFL props: per stat the milestone pick_leg takes (beside Novig's main line), as "N+"
-    (Yes) and as his Under (No on that same market). A touchdown leg is the anytime one only."""
+    (Yes) and as his Under (No on that same market). A touchdown leg is the anytime one only.
+    long: his longest reception too, for nfl_longs; left out otherwise, as no other build has an r for it."""
     d = json.load(open(scan.NFL_DATA))
     key = {novig.norm(p["name"]): p for p in d["players"]}
     board = BOOK.kalshi_props(a.before, NFL_SERIES)
-    markets = nv_fetch("NFL", scan.NFL_STATS)
+    markets = nv_fetch("NFL", scan.NFL_STATS + (("long",) if long else ()))
     out = []
     for nm, info in board.items():
         p = key.get(nm)
@@ -290,6 +292,8 @@ def nfl_legs(a):
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         legs = {}
         for stat, kal in info["stats"].items():
+            if stat == "long" and not long:
+                continue
             if stat == "td":   # 2+ touchdowns is a longshot the r's were not fitted for
                 kal = [k for k in kal if k["line"] == 0.5]
             L = pick_leg(stat, kal, rows.get(stat, []), a)
@@ -362,6 +366,29 @@ def nfl_pairs(p, have, leg_of, a, row):
             if any(have[s] < 1 for s in (x, y) if sides[s] < 0 and s not in ("td", "ptd", "int")):
                 continue
             out.append(row(leg_of(x, sides[x]), leg_of(y, sides[y]), abs(r)))
+    return out
+
+
+def nfl_longs(p, have, leg_of, rows, vol, a):
+    """A player's longest reception with his receptions, with his receiving yards, and all three (Max, 12-29: "Novig has
+    longest reception. Can we build correlation for that? That and catches", "And yards. And all 3"), Over + Over and
+    with --unders all Under: [(kind, legs, pair r's, the cut)], kind "long" for a pair and "long3" for the three. rows:
+    scan.nfl_long_rows. The r's are scan.nfl_long_r's: league-wide, by his targets and by how likely the legs are.
+    Left out: a longest-catch line at or over his yards line (that Over wins the yards by itself), an Under under 1
+    catch, a pair under --min-r, and a player under 3 targets a game."""
+    if "long" not in have or ("yds" in have and have["long"] >= have["yds"]):
+        return []
+    out, tgt = [], vol(p, "tgt_mean")
+    for side in (1, -1) if a.unders else (1,):
+        L = {s: leg_of(s, side) for s in ("rec", "yds", "long") if s in have and not (s == "rec" and side < 0 and have[s] < 1)}
+        up = {s: x["p"] if side > 0 else 1 - x["p"] for s, x in L.items()}
+        r = {(x, y): scan.nfl_long_r(rows, p["group"], tgt, f"{x}_{y}", (up[x] + up[y]) / 2)
+             for x, y in (("rec", "yds"), ("rec", "long"), ("yds", "long")) if x in L and y in L}
+        if None in r.values():
+            continue
+        out += [("long", [L[x], L[y]], (v,), 1.0) for (x, y), v in r.items() if y == "long" and v >= a.min_r]
+        if len(L) == 3:
+            out.append(("long3", [L["rec"], L["yds"], L["long"]], tuple(r.values()), scan.LONG_TRI_FIX if side > 0 else 1.0))
     return out
 
 
@@ -557,8 +584,11 @@ def nfl_candidates(a):
               TD), by the receiver's targets a game; Yes + Yes and No + No. And the QB's attempts
               or passing yards against his back's carries or rushing yards (scan.STACK_AGAINST):
               Yes + No both ways. Each receiver's --per highest of each.
+      long    his longest reception with his receptions and with his receiving yards (nfl_longs; the three
+              together are the nfltri board's).
     Props with a game line are their own board (--league nflline)."""
-    people, d = nfl_legs(a)
+    people, d = nfl_legs(a, long=scan.NFL_LONG_ON)
+    lrows = scan.nfl_long_rows()
     S, vol = json.load(open(scan.STACK_DATA)), nfl_vol(d)
     out, teams = [], {}
     side_of = lambda legs: (lambda s, side: legs[s][0 if side > 0 else 1])   # noqa: E731  (Yes leg, No leg) by side
@@ -567,6 +597,8 @@ def nfl_candidates(a):
         if BOOK.nfl_on_team(p, info):   # a stack needs his quarterback: not asked for a player who has moved
             teams.setdefault((info["game"], p.get("team_abbr")), []).append((p, info, legs))
         out += nfl_pairs(p, have_of(legs), side_of(legs), a, lambda la, lb, r, p=p, info=info: nfl_row(a, p, info, la, lb, r))
+        out += [nfl_row(a, p, info, ls[0], ls[1], rs[0], "long") for kind, ls, rs, _ in nfl_longs(p, have_of(legs), side_of(legs), lrows, vol, a)
+                if kind == "long"]
     for ps in teams.values():
         qbs = [x for x in ps if x[0]["group"] == "QB"]
         if not qbs:
@@ -1449,6 +1481,7 @@ def nfltri_candidates(a):
       pairline   two of his props (r at least --min-r) + a game line
       stackline  a QB's passing leg + his receiver's (r at least --min-r) + a game line
       stack3     a QB's passing leg + two of one receiver's props, or two of the QB's + one of his
+      long3      his receptions + receiving yards + longest reception (nfl_longs), Unders too
     The game line is any of scan.LINE_TYPES, on the side that goes with both props (each at r
     0.10 or better with it, one at --line-r); the other team covering and an Under are No legs
     (nfl_line_leg). Pair r's: the player's own for two of his props, the league-wide role r's
@@ -1456,10 +1489,13 @@ def nfltri_candidates(a):
     times scan.STACKLINE_FIX for a stackline. Each player leads every one, the most lift over
     unrelated legs first (nfl_three; until 12-8 his 3 best, at most two of one shape and one of each kind of game line). No Unders on props.
     A slip where one leg decides another (nfl_forced) is marked forced and priced as the other two (nfl_three)."""
-    people, d = nfl_legs(a)
-    S, vol, games = json.load(open(scan.STACK_DATA)), nfl_vol(d), nfl_games(a)
-    teams = {}
+    people, d = nfl_legs(a, long=scan.NFL_LONG_ON)
+    S, vol, games, lrows = json.load(open(scan.STACK_DATA)), nfl_vol(d), nfl_games(a), scan.nfl_long_rows()
+    teams, longs = {}, {}
     for p, info, legs in people:
+        longs[id(info)] = nfl_longs(p, {s: v[0]["line"] for s, v in legs.items()}, lambda s, side, legs=legs: legs[s][0 if side > 0 else 1],
+                                    lrows, vol, a) if "long" in legs else []
+        legs.pop("long", None)   # the other three-leg shapes have no r for it
         if BOOK.nfl_on_team(p, info):   # a player who has moved has no quarterback or side of the spread here
             teams.setdefault((info["game"], p.get("team_abbr")), []).append((p, info, legs))
     out, seen = [], set()
@@ -1493,6 +1529,8 @@ def nfltri_candidates(a):
                 if line:
                     c["line"] = line
                 return c
+            out += [row(kind, None, ls, rs, fix, scan.tri_safe([x["p"] for x in ls], rs) * fix, False)
+                    for kind, ls, rs, fix in longs[id(info)] if kind == "long3"]
             out += nfl_three(BOOK.name if BOOK else None, p, {s: v[0] for s, v in legs.items()}, qb, Q, lleg if g else None,
                              side, S, vol, a, seen, row)
     # The next day of games first, and within it the most lift over unrelated legs.

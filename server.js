@@ -4772,7 +4772,7 @@ function nvReviewRun(py, lg, rows) {
 }
 const NV_KSTAT = { KXNBAPTS: 'points', KXNBAREB: 'rebounds', KXNBAAST: 'assists', KXNBA3PT: 'threes', KXNBAPRA: 'PRA', KXNBAPR: 'pts + reb', KXNBAPA: 'pts + ast', KXNBARA: 'reb + ast', KXNBASTL: 'steals', KXNBABLK: 'blocks', KXNBASTOCK: 'steals + blocks',
   KXNFLREC: 'receptions', KXNFLRECYDS: 'rec yards', KXNFLTD: 'TD', KXNFLPASSATT: 'pass att', KXNFLPASSCOMP: 'completions', KXNFLPASSYDS: 'pass yards', KXNFLPASSTDS: 'pass TD',
-  KXNFLRSHATT: 'carries', KXNFLRSHYDS: 'rush yards', KXNFLRRYDS: 'rush + rec yards', KXNFLPASSINT: 'INT',
+  KXNFLRSHATT: 'carries', KXNFLRSHYDS: 'rush yards', KXNFLRRYDS: 'rush + rec yards', KXNFLPASSINT: 'INT', KXNFLLONGREC: 'longest reception',
   KXNHLGOAL: 'goals', KXNHLAST: 'assists', KXNHLPTS: 'points' };
 const nvLegText = L => String(L.text || (L.stat && L.line != null ? `${L.side === 'under' ? 'under' : 'over'} ${L.line} ${L.stat}` : '') || '');
 // The same for a tracker's bet, whose legs are in its own words and order (Max, 12-20, a Pikkit NHL bet's card: "Not

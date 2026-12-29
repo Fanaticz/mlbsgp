@@ -8,17 +8,23 @@
   receptions and with his receiving yards, on how often both legs hit, as the stacks are fitted. They are league-wide, by position, targets a game and how
   hard the lines are: `public/data/nfl_longest_correlations.json`. At even-money lines a receiver at 3 to 5 / 5 to 7 / 7+ targets is 0.61 / 0.46 / 0.33 with
   catches and 0.92 / 0.84 / 0.77 with yards. All three Over hit 0.98 of what those r's say (`LONG_TRI_FIX`), all three Under as often. Run by hand, not daily.
-- **The slips**, on the Novig NFL board (`scan.nfl_long_candidates`, `nfl_long_r`): catches + longest, yards + longest, and all three, Over and Under, at the main
-  lines. Left out: a player under 3 targets a game, a longest-catch line at or over his yards line, an Under under 1 catch. `NFL_LONGEST=0` turns them off.
-  Novig alone: the other books aren't known to list the market. No other build, r or fair value changes.
-- **The leg's fair** is Novig's own book on it. The market (`LONGEST_RECEPTION`) is on the live feed now, so it is walked to $1,000 like the rest.
+- **The slips**, on every book by the one builder (`builds.nfl_longs`): catches + longest, yards + longest, and all three, Over and Under, at the main lines. Novig's
+  are on its NFL board (`scan.nfl_long_candidates`); Kalshi's and Polymarket's pairs are on their Props + stacks board (`nfl_candidates`) and the three on
+  their 3-Leg board (`nfltri_candidates`). Left out: a player under 3 targets a game, a longest-catch line at or over his yards line, an Under under 1 catch. `NFL_LONGEST=0` turns them off.
+  No other build, r or fair value changes: the builders' golden slips lost none, and gained only these.
+- **Which books list it** (12-28): Novig (`LONGEST_RECEPTION`), Kalshi (`KXNFLLONGREC`, one line a player, 12 to 14 players a game) and Polymarket
+  (`football_player_longest_reception`). ProphetX isn't known to: its pass now says so in the log if it finds a "longest" market (`px_nfl_props`), and one line in
+  `NFL_SUB` then makes its slips.
+- **The leg's fair** is every exchange's book on the line, as any prop's (Novig, Kalshi and Polymarket, all on their live feeds now), on every book's board.
 - The leg reads "25+ yd longest catch", is graded off ESPN's `longReception`, and Pikkit's "Long Rec." is read as it (`betExport.js`, `boxScores.js`, `betFile.js`,
   `legFair.js`, `legtext.js`).
 
-**Checked.** `nfl_longest_check.py` (new) and all the others (`scripts/checks.py --all`). `pikkit_sync_check.js` had "Long Rec." down as no stat and is changed to match;
-`injury_check.js` fails about one run in eight, with this change and without it ("a restart with ESPN down"). The r's fitted twice, by two programs, to within about 0.02. Receivers'
+**Checked.** `nfl_longest_check.py` (new) and all the others (`scripts/checks.py --all`). `builders_snapshot_check.py`'s made-up NFL game has two receivers' longest
+  catch now, on Novig, Kalshi and Polymarket: 60 slips more in its golden file, none gone. `pikkit_sync_check.js` had "Long Rec." down as no stat and is changed to match;
+`nfl_versus_check.py`'s stand-in
+for `nfl_legs` takes its new `long`. `injury_check.js` fails some runs, with this change (4 of 10) and without it (7 of 10) ("a restart with ESPN down"). The r's fitted twice, by two programs, to within about 0.02. Receivers'
 2022 to 2026 games priced on 2016 to 2021's r's: within 0.015 of what hit.
-**Not checked.** Novig's quote on such a slip: whether it combines these legs at all, and at what price. How wide its longest-reception books run. ESPN's key for
+**Not checked.** A quote on such a slip from any book: whether Novig, Kalshi or Polymarket combines these legs at all, and at what price. How wide its longest-reception books run. ESPN's key for
 the longest catch on a live box score.
 
 ## 2026-12-28 session (a pair's card counted bets on one of the two, twice)

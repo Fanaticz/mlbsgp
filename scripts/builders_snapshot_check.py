@@ -124,16 +124,16 @@ NFL_TEAMS = {"DAL": "Dallas Cowboys", "SEA": "Seattle Seahawks"}
 # name, team, {stat: (mean, sd)}; "td" is the anytime touchdown's chance
 NFL = [("Dak Prescott", "DAL", {"att": (36.0, 6.0), "cmp": (24.0, 4.5), "pyds": (262.0, 55.0), "ptd": (1.8, 1.0), "int": (0.7, 0.7),
                                 "car": (3.0, 2.0), "ryds": (14.0, 10.0)}),
-       ("CeeDee Lamb", "DAL", {"rec": (6.6, 2.3), "yds": (86.0, 32.0), "td": 0.44}),
+       ("CeeDee Lamb", "DAL", {"rec": (6.6, 2.3), "yds": (86.0, 32.0), "td": 0.44, "long": (27.0, 10.0)}),
        ("George Pickens", "DAL", {"rec": (5.0, 2.0), "yds": (68.0, 28.0), "td": 0.36}),
        ("Jake Ferguson", "DAL", {"rec": (4.2, 1.8), "yds": (40.0, 18.0), "td": 0.30}),
        ("Javonte Williams", "DAL", {"car": (13.5, 4.0), "ryds": (58.0, 24.0), "rry": (76.0, 28.0), "rec": (2.6, 1.4), "td": 0.38}),
        ("Sam Darnold", "SEA", {"att": (31.0, 5.5), "cmp": (21.0, 4.0), "pyds": (238.0, 52.0), "ptd": (1.6, 1.0), "int": (0.8, 0.7)}),
-       ("Jaxon Smith-Njigba", "SEA", {"rec": (6.4, 2.3), "yds": (88.0, 33.0), "td": 0.42}),
+       ("Jaxon Smith-Njigba", "SEA", {"rec": (6.4, 2.3), "yds": (88.0, 33.0), "td": 0.42, "long": (28.0, 11.0)}),
        ("Cooper Kupp", "SEA", {"rec": (3.9, 1.8), "yds": (44.0, 20.0), "td": 0.25}),
        ("AJ Barner", "SEA", {"rec": (2.6, 1.4), "yds": (24.0, 13.0), "td": 0.22}),
        ("Zach Charbonnet", "SEA", {"car": (11.0, 3.8), "ryds": (46.0, 20.0), "rry": (58.0, 23.0), "rec": (2.0, 1.2), "td": 0.35})]
-NFL_STEP = {"att": 1, "cmp": 1, "pyds": 10, "ptd": 1, "int": 1, "car": 1, "ryds": 5, "rry": 5, "rec": 1, "yds": 5}
+NFL_STEP = {"att": 1, "cmp": 1, "pyds": 10, "ptd": 1, "int": 1, "car": 1, "ryds": 5, "rry": 5, "rec": 1, "yds": 5, "long": 1}
 # the game: DAL favoured by 3.5 at SEA; points DAL 24.5, SEA 21.5
 NFL_LINES = {"total": 46.0, "home": "SEA", "away": "DAL", "fav": "DAL", "spread": 3.5, "tt": {"DAL": 24.5, "SEA": 21.5},
              "h1total": 23.0, "h1spread": 1.5}
@@ -523,6 +523,8 @@ def px_books():
     psub = {v[0]: (k, v[1]) for k, v in X.NFL_SUB.items()}
     for i, (who, team, stats) in enumerate(NFL):
         for stat, m in stats.items():
+            if stat not in psub:   # ProphetX's longest reception isn't known to be listed (12-29)
+                continue
             mid = 8000 + 20 * i + len(ms) % 20
             st, end_ = psub[stat]
             if stat == "td":
