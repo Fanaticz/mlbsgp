@@ -1250,6 +1250,7 @@ def dd_hold_ref(c, d, by, p, rows, a):
     L = K.dd_elsewhere(there, {"starts": c.get("starts") or 0}, rows, a)
     if not L:
         return None
+    p = scan.tonight(p, rows, a.max_spread)
     pair = {",".join(k): K.price.shrunk_r(d, by, p, *k)[0] for k in itertools.combinations(K.price.DD_PARTS, 2)}
     if any(r is None for r in pair.values()):
         return None

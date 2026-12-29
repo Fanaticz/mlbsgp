@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-29 session (NBA r at tonight's minutes)
+
+(Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't", then "Lower it when minutes are up" on the card.)
+
+- **What was wrong.** The r of a player's points + rebounds, points + assists and rebounds + assists leans on what players with his minutes do, and it falls as minutes
+  rise. It was read at his last 15 games' minutes, so a bench player starting tonight took a bench player's r, which is too high.
+- **Now** (`price.tonight`, `tonight_minutes`, `shrunk_r`; `scan.tonight`): his minutes tonight are his last 15 games' times how far his points and rebounds main lines on
+  Novig are over his averages in those games. The higher of the two is used, up to 40. Lines that say fewer change nothing. Either line missing, wide or outside 25 to 75%, or
+  under 8 games: as before. The other pairs are as they were.
+- **Where**: every book, every slip that uses those r's: the pairs, three legs, Assists vs points (its slips go up, since they want a low r), and the
+  double-double hold, in a pass and in the minute refresh (`leg_refresh.dd_player` keeps the r's at more minutes). A slip on the board keeps the r its pass gave it.
+- **Fewer slips.** The pairs' floor is r 0.20 and more players are under it now. In the golden file's one game (BOS @ ATL, 12-8) Kalshi's pairs went from 50 to 24, ProphetX's from 18 to 10
+  and Polymarket's from 1 to none. The floor is left as it is.
+- **A check that failed by chance** stopped the deploy of the entry below: `side_study_check.js` crashed when Postgres dropped its last idle connection. It and the four others
+  with the same ending (`book_study`, `depth_study`, `history`, `calibration`) now let that pass.
+
+**Checked.** `scripts/tonight_minutes_check.py` (new). `builders_snapshot_check.py`'s golden file is rewritten, 4,206 slips to 4,144: only slips that use the three r's moved.
+`nba_astpts_check.py` had Pritchard kept out of Assists vs points; at tonight's minutes his r lets him in, and it says so now. And the 103 checks `scripts/checks.py` picks for these
+files, the five database ones with a database.
+**Not checked.** Real prop lines or settled slips (box scores against stand-in lines only; `docs/RESEARCH.md`), and a live pass. The chance failure itself was not made to happen again here.
+
 ## 2026-12-29 session (20 reviews of the NBA r's)
 
 (Max, 12-28: "Can you have 20 independent agents review our NBA correlations and see if we can improve any", then "Make both" on the card.)

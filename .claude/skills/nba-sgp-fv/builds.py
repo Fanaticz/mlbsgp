@@ -2018,6 +2018,7 @@ def candidates(a):
         if not p:
             continue
         rows = novig_game(novig.ladder(markets, p["name"])[1], info)
+        p = scan.tonight(p, rows, a.max_spread)   # his minutes tonight, for his r's
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         # legs: his leg on each stat, the milestone beside his main line. opts:
         # that one first, then the milestone on the other side of the main

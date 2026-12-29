@@ -1290,6 +1290,14 @@ def drop_far(main, rows):
             del main[s]
 
 
+def tonight(p, rows, max_spread):
+    """An NBA player with his minutes tonight on him (price.tonight), off Novig's main points and rebounds lines on every
+    book, so his r is the same on each. As he was where either has no tight main line."""
+    main = {s: main_line(v) for s in price.TONIGHT_MEAN for v in [[r for r in rows.get(s) or [] if usable(r, max_spread)]] if v}
+    drop_far(main, rows)
+    return price.tonight(p, {s: (r["line"], r["fo"]) for s, r in main.items()})
+
+
 def beside(rows, main):
     """The milestones around even money other than `main`, one line away: the
     last Over at 50% or better and the first under it (3+ at -130, 4+ at +140)."""
@@ -4738,6 +4746,7 @@ def candidates(markets, d, by, a):
                                (row or {}).get("bid"), (row or {}).get("ask"))
             if got is not None and got < a.pts_floor - 1e-9:
                 continue
+        p = tonight(p, rows, a.max_spread)   # his minutes tonight, for the r's below and the three legs (ctx)
         ctx[p["athlete_id"]] = (p, main, starts)
         # the Usage swap's two rungs a leg (nba_swap_candidates): his main line and the tight line nearest even on its
         # other side (Max, 12-15: "Why didn't we also use [10+]?", Jokic's 9+ assists the main line at 54%, 10+ at 37%)
@@ -4895,8 +4904,9 @@ def dd_hold(cands, markets, d, by, a):
             if mkt is None:
                 continue
             pair = {}
+            p = tonight(p, novig.ladder(markets, p["name"])[1], a.max_spread)
 
-            def rfun(x, y):
+            def rfun(x, y, p=p, pair=pair):
                 k = tuple(sorted((x, y), key=price.ORDER.index))
                 if k not in pair:
                     pair[k] = price.shrunk_r(d, by, p, *k)[0]
@@ -5797,7 +5807,7 @@ def price_slips(slips, a):
             for L in legs:   # the page's words for a leg: "16+ points", "under 4.5 assists"
                 w = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes"}[L["stat"]]
                 L["text"] = f"{math.floor(L['line']) + 1}+ {w}" if L["side"] == "over" else f"under {L['line']:g} {w}"
-            r = price.shrunk_r(d, by, p, la["stat"], lb["stat"])[0]
+            r = price.shrunk_r(d, by, tonight(p, rows, a.max_spread), la["stat"], lb["stat"])[0]
             same = la["side"] == lb["side"]
             forced = (same and la["stat"] == "pts" and lb["stat"] == "tpm" and la["side"] == "over"
                       and 3 * (math.floor(lb["line"]) + 1) > la["line"])

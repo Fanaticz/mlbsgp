@@ -53,6 +53,7 @@ counted book is 5c or more from the rest (at most 20; apart()): said, never pric
 import argparse
 import itertools
 import json
+import math
 import os
 import sys
 import time
@@ -335,7 +336,7 @@ def dd_player(name, run):
     key = novig.norm(name)
     path = scan.sgp.CORR
     st = os.stat(path)
-    stamp = [st.st_mtime_ns, st.st_size]
+    stamp = [st.st_mtime_ns, st.st_size, 2]   # (2: with "up", the r's at more minutes)
     cache = os.path.join(novig.live_dir(), DD_CACHE)
     if run.dd is None:
         try:
@@ -350,8 +351,12 @@ def dd_player(name, run):
             run.dd_names = {novig.norm(n): p for n, p in run.dd_data[1].items()}
         d, by = run.dd_data
         p = run.dd_names.get(key)
-        run.dd[key] = p and {"p": p, "pair": {f"{x},{y}": price.shrunk_r(d, by, p, x, y)[0]
-                                              for x, y in itertools.combinations(price.DD_PARTS, 2)}}
+        pairs = list(itertools.combinations(price.DD_PARTS, 2))
+        at = lambda q: {f"{x},{y}": price.shrunk_r(d, by, q, x, y)[0] for x, y in pairs}   # noqa: E731
+        # up: the same r's at more minutes, for a night his lines say he plays more (price.tonight)
+        base = (p and (p.get("role") or {}).get("min_mean")) or price.TONIGHT_MAX_MIN
+        run.dd[key] = p and {"p": p, "pair": at(p), "up": [[m, at(dict(p, min_tonight=m))] for m in
+                                                          range(math.ceil(base), int(price.TONIGHT_MAX_MIN) + 1)]}
         write_whole(cache, {"stamp": stamp, "players": run.dd})
     return run.dd[key]
 
@@ -370,6 +375,9 @@ def dd_low(leg, run, stats, mkt):
             return None
         p, pair, starts = got["p"], got["pair"], leg.get("starts")
         rows = run.ladder("nba", leg["player"], stats, starts)
+        m = scan.tonight(p, rows, run.max_spread).get("min_tonight")
+        if m and got.get("up"):   # his minutes are up tonight: the r's at the nearest whole minute
+            pair = min(got["up"], key=lambda u: abs(u[0] - m))[1]
         parts, how = price.dd_parts(p, leg["player"], rows, run.max_spread)
         for s in price.DD_PARTS:
             more = more_books("nba", leg["player"], s, 9.5, starts)

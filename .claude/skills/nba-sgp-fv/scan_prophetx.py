@@ -1557,6 +1557,7 @@ def candidates(a):
         if not p:
             continue
         _, nv = novig.ladder(markets, p["name"])
+        p = scan.tonight(p, nv, a.max_spread)   # his minutes tonight, for his r's
         legs, picked = {}, {}
         for stat, rows in info["lines"].items():
             L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"], a.lo, a.hi)

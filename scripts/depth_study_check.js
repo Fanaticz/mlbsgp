@@ -82,7 +82,7 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
   const name = 'depth_study_check_' + process.pid;
   await admin.query(`CREATE DATABASE ${name}`);
   const u = new URL(process.env.DEPTH_PG); u.pathname = '/' + name;
-  const db = new Pool({ connectionString: u.toString() });
+  const db = new Pool({ connectionString: u.toString() }); db.on('error', () => {});   // (a dropped idle connection at the end is not a failure)
   const count = async k => { try { return (await db.query('SELECT count(*)::int AS n FROM depth_study WHERE key = $1', [k.replace(/\|\d{4}-\d\d-\d\d$/, '')])).rows[0].n; } catch (_) { return -1; } };
   A = await boot(u.toString());
   try {

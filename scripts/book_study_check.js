@@ -94,7 +94,7 @@ const until = async (f, secs) => { for (let i = 0; i < secs * 5; i++) { if (awai
   const name = 'book_study_check_' + process.pid;
   await admin.query(`CREATE DATABASE ${name}`);
   const u = new URL(process.env.BOOK_PG); u.pathname = '/' + name;
-  const db = new Pool({ connectionString: u.toString() });
+  const db = new Pool({ connectionString: u.toString() }); db.on('error', () => {});   // (a dropped idle connection at the end is not a failure)
   const of = async (k, sd) => { try { return (await db.query('SELECT * FROM book_study WHERE key = $1 AND side = $2 ORDER BY id', [k.replace(/\|\d{4}-\d\d-\d\d$/, ''), sd])).rows; } catch (_) { return []; } };
   const nr = (a, b, e) => Math.abs(Number(a) - b) < (e || 1e-4);
   A = await boot(u.toString());

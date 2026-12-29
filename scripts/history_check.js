@@ -35,7 +35,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     }
     ok((await get('/api/nba/novig-scan?league=kalshinbaall', read)).s === 403, 'the read key does not open a board');
     if (PG) {
-      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG });
+      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG }); pg.on('error', () => {});   // (a dropped idle connection at the end is not a failure)
       let b = await get('/api/bets/history', read);   // (the first read makes the tables)
       ok(b.s === 200 && b.j.bets.length === 0, 'an empty database: no bets');
       ok(!(await pg.query(`SELECT 1 FROM pg_class WHERE relname LIKE 'paper%'`)).rows.length, 'no paper table is made');

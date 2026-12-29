@@ -148,7 +148,7 @@ const row = o => Object.assign({ lg: 'nba', day: '20261210', player: 'Ann Able',
       ok((await call('/api/calibration', keys)).s === 503, 'with no database: 503, as Builds');
       console.log('skip the database part (no CALIB_PG)');
     } else {
-      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG });
+      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG }); pg.on('error', () => {});   // (a dropped idle connection at the end is not a failure)
       for (let i = 0; i < 50; i++) { try { await pg.query('SELECT 1 FROM scans LIMIT 1'); break; } catch (_) { await sleep(200); } }
       const slip = async (sig, lg, player, res, got, row, when) => (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, kind, legs, starts, res, got, row) VALUES ($1, '20261217', $2, $3, 'x', 'pair', $4, now() - $7::interval, $5, $6, $8) RETURNING id`,
         [sig, lg, player, JSON.stringify([{ stat: 'pts', line: 20.5, side: 'over', p: 0.5, text: player + ' over 20.5 pts', id: 'zz' }, { stat: 'tpm', line: 2.5, side: 'under', p: 0.5, text: player + ' under 2.5 3s' }]), res, got && JSON.stringify(got), when || '1 day', JSON.stringify(row || {})])).rows[0].id;

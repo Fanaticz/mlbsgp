@@ -323,6 +323,45 @@ def line_r(r, la, lb):
     return max(-0.95, min(0.95, r + sign * d))
 
 
+# His minutes tonight (Max, 12-28: "How do you adjust for minutes? A player might be starting but normally doesn't"; on
+# the card: "Lower it when minutes are up"). The r of these three pairs falls as minutes rise, and it was read at his last
+# 15 games' minutes, so a bench player starting tonight took a bench player's r. His points and rebounds main lines say
+# what he is expected to do tonight: over his last 15 games' averages, that is how far his minutes are up. The higher
+# of the two minutes is used; lines that say fewer change nothing (it measured no better there).
+# 34,160 player-games, 2024-25 on, stand-in lines: 4+ minutes up, both Overs hit 0.973 of the price before this and
+# 1.004 with it (docs/RESEARCH.md).
+TONIGHT_PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"))
+TONIGHT_GAMES = 8       # fewer games than this in his last 15: no average to set the lines against
+TONIGHT_MAX_MIN = 40.0
+TONIGHT_BAND = (0.25, 0.75)   # a line further from even money than this is not his main line
+# (add, spread): his expected count off a line = line + add + spread * z(Over's chance) * sqrt(line)
+TONIGHT_MEAN = {"pts": (0.4, 1.7), "reb": (0.3, 1.1)}
+
+
+def tonight_minutes(p, lines):
+    """His minutes tonight as his points and rebounds main lines have them, {stat: (line, the Over's chance)}, where that
+    is more than his last 15 games' average; None where it is not, or either line is missing."""
+    role = p.get("role") or {}
+    base = role.get("min_mean")
+    if not base or (role.get("games") or 0) < TONIGHT_GAMES:
+        return None
+    ratio = 0.0
+    for s, (add, spread) in TONIGHT_MEAN.items():
+        line, over = lines.get(s) or (None, None)
+        avg = role.get(f"{s}_mean")
+        if line is None or over is None or avg is None or not TONIGHT_BAND[0] <= over <= TONIGHT_BAND[1]:
+            return None
+        ratio += (line + add + spread * sgp.nppf(over) * math.sqrt(line)) / max(avg, 2.0 if s == "pts" else 1.0) / len(TONIGHT_MEAN)
+    m = min(TONIGHT_MAX_MIN, base * ratio)
+    return round(m, 2) if m > base else None
+
+
+def tonight(p, lines):
+    """p, or a copy of him carrying tonight's minutes (min_tonight) for shrunk_r, where his lines say they are up."""
+    m = p and tonight_minutes(p, lines)
+    return dict(p, min_tonight=m) if m else p
+
+
 _PRIORS = {}  # pair -> (knots, tau2): the pool is every rotation player, so build it once
 
 
@@ -363,13 +402,24 @@ def shrunk_r(d, by, p, a, b, at=0.5):
     if key in DATA_PAIR and DATA_PAIR[key] in p:
         pair = p[DATA_PAIR[key]]
         if "shrunk" in pair:
-            return pair["shrunk"]["r"], "data file"
+            sh, m = pair["shrunk"], p.get("min_tonight")
+            fit = ((d.get("shrinkage") or {}).get("pairs") or {}).get(DATA_PAIR[key])
+            if m and key in TONIGHT_PAIRS and fit and sh.get("w") is not None:   # the prior moved to tonight's minutes
+                was = p["role"]["min_mean"]
+                if fit.get("knots"):
+                    move = interp(fit["knots"], m) - interp(fit["knots"], was)
+                else:   # a plane: minutes first, then rebounds
+                    lo, hi = fit["range"][0]
+                    move = fit["coef"][1] * (min(hi, max(lo, m)) - min(hi, max(lo, was)))
+                return sh["r"] + (1 - sh["w"]) * move, f"data file, {move * (1 - sh['w']):+.3f} for {m:.0f} minutes tonight, not {was:.0f}"
+            return sh["r"], "data file"
         return pair["weighted"]["r"] or 0.0, "data file (unshrunk)"
     weights = {int(k): v for k, v in d["weighting"]["per_game_season_weights"].items()}
     knots, tau2 = role_prior(d, by, key, weights)
     cov = COVARIATE.get(key, "min_mean")
     # minutes are read at the role he has now (his last 15 games), volume all-season
-    prior = interp(knots, (cov == "min_mean" and (p.get("role") or {}).get(cov)) or p[cov])
+    # (or tonight's, where his lines say more: tonight)
+    prior = interp(knots, (cov == "min_mean" and ((key in TONIGHT_PAIRS and p.get("min_tonight")) or (p.get("role") or {}).get(cov))) or p[cov])
     r, n = wcorr(p, a, b, weights)
     if r is None:
         return prior, "role prior (too few games)"
@@ -826,6 +876,8 @@ def main():
         if not name and need:
             raise SystemExit(f"{hits[0]}: not on Novig's open pregame NBA props")
         rows = rows if name else {}
+        import scan   # (it imports this file)
+        p = scan.tonight(p, rows, args.novig_spread)
         if ask_novig:
             args.payout, args.before_fee = novig_payout(rows, legs), True
         novig_legs(name, rows, legs, args.novig_spread)

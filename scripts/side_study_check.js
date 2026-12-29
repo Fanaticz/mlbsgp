@@ -26,7 +26,7 @@ const nr = (a, b) => Math.abs(a - b) < 1e-4;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'side-study-')), port = 20000 + Math.floor(Math.random() * 20000);
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: '/bin/true', LEG_REFRESH: '0', BOOK_PRICES: '0', PUSH: '0',
     NOVIG_SCAN_KEY: 'scan-pass-1', KALSHI_TAB_KEY: 'owner-pass-1', KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: u.toString(), DISCORD_WEBHOOK_URL: '' });
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' }), db = new Pool({ connectionString: u.toString() });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' }), db = new Pool({ connectionString: u.toString() }); db.on('error', () => {});   // (a dropped idle connection at the end is not a failure)
   let br = null;
   try {
     const base = `http://127.0.0.1:${port}`, H = { 'X-Scan-Key': 'scan-pass-1', 'X-Kalshi-Key': 'owner-pass-1' };

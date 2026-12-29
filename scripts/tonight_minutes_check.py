@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""His r at tonight's minutes where his lines say they are up (Max, 12-28: "Lower it when minutes are up"). No network, no key.
+
+  python3 scripts/tonight_minutes_check.py      # last line: ALL TONIGHT MINUTES CHECKS PASS
+
+(a) price.tonight_minutes: a bench player with a starter's lines reads a starter's minutes; lines at his averages, lower
+    lines, a missing line, a far line or too few games read nothing; never past 40.
+(b) price.shrunk_r: lower on points + rebounds, points + assists and rebounds + assists by the prior's move times what the
+    prior weighs, and the same on every other pair; every player of the data file as he was without the lines.
+(c) scan.tonight off Novig's rows, and the minute refresh's r's at more minutes (leg_refresh.dd_player).
+"""
+import itertools
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for d_ in ("nba-sgp-fv", "nba-ast-pts-sgp"):
+    sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", d_))
+os.environ["NBA_DATA_DIR"] = tempfile.mkdtemp()
+import price  # noqa: E402
+import scan  # noqa: E402
+import leg_refresh  # noqa: E402
+
+sgp = price.sgp
+sgp.CORR = os.path.join(HERE, "fixtures", "builders", "nba_data.json")
+D, BY = sgp.load()
+FAILS = []
+
+
+def ok(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        FAILS.append(what)
+
+
+r = lambda p, x, y: price.shrunk_r(D, BY, p, x, y)[0]   # noqa: E731
+P = next(p for p in D["players"] if all((p.get(k) or {}).get("shrunk") for k in ("pts_reb", "pts_ast")))
+P = dict(P, role={"games": 15, "min_mean": 21.0, "pts_mean": 8.0, "reb_mean": 4.0})
+UP = {"pts": (12.5, .5), "reb": (5.5, .5)}
+
+# (a)
+m = price.tonight_minutes(P, UP)
+ok(m and 31 < m < 34, f"21 minutes, 8 points and 4 rebounds a game; lines of 12.5 and 5.5: {m} minutes")
+ok(price.tonight_minutes(P, {"pts": (7.5, .5), "reb": (3.5, .5)}) is None, "lines at or under his averages: nothing")
+ok(price.tonight_minutes(P, {"pts": (12.5, .5)}) is None and price.tonight_minutes(P, {}) is None, "no rebounds line, or none at all: nothing")
+ok(price.tonight_minutes(P, dict(UP, pts=(19.5, .1))) is None, "a 10% points line is not his main line: nothing")
+ok(price.tonight_minutes(dict(P, role=dict(P["role"], games=5)), UP) is None and price.tonight_minutes(dict(P, role=None), UP) is None, "five games, or no last 15: nothing")
+ok(price.tonight_minutes(P, {"pts": (24.5, .5), "reb": (9.5, .5)}) == 40, "never past 40")
+ok(price.tonight_minutes(P, dict(UP, pts=(12.5, .6))) > m, "a likelier Over on the same line: more minutes")
+ok(price.tonight(P, {}) is P and "min_tonight" not in P and price.tonight(None, UP) is None, "a player left as he was is the same one; none stays none")
+
+# (b)
+T = dict(P, min_tonight=31.0)
+for pair in price.TONIGHT_PAIRS:
+    ok(r(T, *pair) < r(P, *pair) - .02, f"{pair[0]} + {pair[1]}: {r(P, *pair):+.3f} to {r(T, *pair):+.3f} at 31 minutes, not 21")
+fit, w = D["shrinkage"]["pairs"]["pts_reb"], P["pts_reb"]["shrunk"]["w"]
+ok(abs(r(T, "pts", "reb") - r(P, "pts", "reb") - (1 - w) * fit["coef"][1] * 10) < 1e-9, "by the prior's minutes slope, times what the prior weighs")
+ok(all(r(T, x, y) == r(P, x, y) for x, y in itertools.combinations(("pts", "reb", "ast", "tpm"), 2) if (x, y) not in price.TONIGHT_PAIRS), "the threes pairs: as they were")
+ok(r(T, "ast", "pts") == r(T, "pts", "ast"), "either order")
+
+# (c)
+row = lambda line, fo, **k: dict({"line": line, "fo": fo, "fu": 1 - fo, "mid": fo, "bid": fo - .01, "ask": fo + .01, "spread": .02, "volume": 1, "ids": {"over": "a", "under": "b"}}, **k)   # noqa: E731
+got = scan.tonight(P, {"pts": [row(12.5, .5), row(19.5, .1)], "reb": [row(5.5, .5)]}, .05)
+ok(got.get("min_tonight") == m and got["athlete_id"] == P["athlete_id"], "off Novig's rows: the same minutes, on a copy of him")
+ok(scan.tonight(P, {"pts": [row(12.5, .5, spread=.2)], "reb": [row(5.5, .5)]}, .05) is P and scan.tonight(P, {}, .05) is P, "a wide points book, or no lines: as he was")
+name = next(n for n, p in BY.items() if (p.get("role") or {}).get("min_mean", 99) < 30)
+kept = leg_refresh.dd_player(name, leg_refresh.Run(.05, 9e12))
+u = kept["up"]
+ok(u and u[-1][0] == 40 and u[-1][1]["pts,reb"] <= kept["pair"]["pts,reb"] and all(a[1]["pts,ast"] >= b[1]["pts,ast"] - 1e-9 for a, b in zip(u, u[1:])), f"the minute refresh keeps {name}'s r's from his minutes to 40, falling")
+
+print("ALL TONIGHT MINUTES CHECKS PASS" if not FAILS else f"{len(FAILS)} FAILED")
+sys.exit(1 if FAILS else 0)

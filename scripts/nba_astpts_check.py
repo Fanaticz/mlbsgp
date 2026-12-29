@@ -50,11 +50,12 @@ def main():
             ok(not ap, f"{where}: no Assists vs points slip ({len(rows)} slips)")
             continue
         who = sorted({c["player"] for c in ap})
-        want_who = {"Jayson Tatum", "Dyson Daniels", "Jalen Johnson", "CJ McCollum"} | ({"Derrick White"} if book == "kalshi" else set())
+        want_who = {"Jayson Tatum", "Dyson Daniels", "Jalen Johnson", "CJ McCollum", "Payton Pritchard"} | ({"Derrick White"} if book == "kalshi" else set())
         ok(set(who) == want_who, f"{where}: {len(ap)} Assists vs points slips: {', '.join(who)}"
            + ("" if book == "kalshi" else " (White has no points line on ProphetX's slate)"))
         ok("Neemias Queta" not in who, f"{where}: none for a player under the points floor")
-        ok("Payton Pritchard" not in who, f"{where}: Pritchard out: 0.149 shows 0.095 at even money but 0.11 to 0.12 at his lines")
+        # (out until 12-29: his 0.149 showed 0.11 to 0.12 at his lines. They have him playing more than his last 15 games, price.tonight)
+        ok(all(c["astpts_r"] < 0.149 for c in ap if c["player"] == "Payton Pritchard"), f"{where}: Pritchard in, his r under 0.149 at tonight's minutes")
         for c in ap:
             la, lb = c["legs"]
             lp, la_ = (la, lb) if la["stat"] == "pts" else (lb, la)

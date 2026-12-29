@@ -82,6 +82,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Soccer's goals slips (`scan.soccer_goal_slips`, Novig's and Kalshi's soccer boards, `pinnacle.board` / `.btts`, `soccer_corner_correlations.py --goals`) | `python3 scripts/soccer_goals_check.py` |
 | Pinnacle's own SGP price on a soccer pair (`pinnacle.combos`, `scan.soccer_combo_check`, `row.pin_sgp`, `slipview.js pinSgp`) | `python3 scripts/pin_sgp_check.py` |
 | The r of points with threes by where both lines sit (`price.line_shift`, `THREES_TILT`); ProphetX's pairs held to the double-double's market (`scan_prophetx.dd_hold`, `hold_again`; `scan.dd_hold`) | `python3 scripts/threes_tilt_check.py`, and the builders snapshot |
+| His r at tonight's minutes where his lines say they are up (`price.tonight`, `shrunk_r`; `scan.tonight`; `leg_refresh.dd_player`) | `python3 scripts/tonight_minutes_check.py`, and the builders snapshot |
 | ProphetX's shared-builder NBA builds and its NFL 1Q / 1H (`scan_prophetx.px_nba_props`, `px_build_candidates`, `px_q1_rows`) | `python3 scripts/px_builds_check.py`, and the builders snapshot |
 | A player's longest reception with his catches and yards (`builds.nfl_longs`, `scan.nfl_long_candidates`, `nfl_long_r`; `scripts/nfl_longest_correlations.py`) | `python3 scripts/nfl_longest_check.py` |
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
