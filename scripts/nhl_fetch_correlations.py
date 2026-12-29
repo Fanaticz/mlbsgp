@@ -1314,13 +1314,19 @@ def build_lines(logs: dict) -> dict:
     }
 
 
+# Two game lines whose r is read off the outcomes as they are, one from each set (Max, 12-29, after 20 reviews: "Make all four")
+NOT_CENTRED = ({"win", "m15", "p15"}, {"tt", "ott"})
+
+
 def build_line_pairs(logs: dict) -> list:
     """Two game lines of one game (the moneyline with the total, a team's total
     with the game's, a period's with the game's...), from one team's side:
     every completed game twice, once for each team. Each outcome is centred on
     that team's rate that season, as the skater table's are, so a good team's
     season can't pass for a same-game correlation; the market's price already
-    carries who is better. r is the copula r of the two outcomes at the
+    carries who is better. But a winner or a puck line with either team's total is
+    not centred (NOT_CENTRED, 12-29): taking a team's season off takes real same-game r off too, and these ran 0.025
+    to 0.05 low (hit 1.01 to 1.02 times their price). r is the copula r of the two outcomes at the
     league's rates (tetrachoric), with n team-games. Pairs inside one family
     (a win and a win by two, two total strikes) are left out."""
     scores, periods = logs.get("scores") or {}, logs.get("periods") or {}
@@ -1350,7 +1356,10 @@ def build_line_pairs(logs: dict) -> list:
             p1, p2 = evs[ka].mean(), evs[kb].mean()
             if not (0.03 <= p1 <= 0.97 and 0.03 <= p2 <= 0.97):
                 continue
-            cov = float((ce[ka] * ce[kb]).sum()) / N
+            if {ka[0], kb[0]} & NOT_CENTRED[0] and {ka[0], kb[0]} & NOT_CENTRED[1]:
+                cov = float((evs[ka] * evs[kb]).mean() - p1 * p2)
+            else:
+                cov = float((ce[ka] * ce[kb]).sum()) / N
             r = float(tetrachoric([p1], [p2], [p1 * p2 + cov])[0])
             out.append({"a": ka[0], "sa": ka[1], "b": kb[0], "sb": kb[1], "r": round(r, 4), "n": N,
                         "pa": round(float(p1), 3), "pb": round(float(p2), 3)})

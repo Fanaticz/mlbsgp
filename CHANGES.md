@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-29 session (20 reviews of the NHL and college basketball r's)
+
+(Max, 12-28: "Can you have 20 independent agents review our NHL and CBB correlations and see if we can improve any", then "Make all four" on the card.)
+
+- **What the reviews found.** Each took one question; what they claimed was measured again here. Most r's are right as they are. Four changes came out of it; the leads left alone are in `docs/RESEARCH.md`.
+- **College basketball, team totals** (`cbb_line_correlations.py`, `HALF_TIE`, `legs_hit`): a team's line is worked out from the spread and the total, and where it came to a whole number the games landing on it
+  were left out. That left out the middling games and made every team total r about 0.01 too high. They count as half a hit now. A team total with the game total goes from 0.83 to 0.82, both team
+  totals from 0.35 to 0.34. Those slips' fair chance falls 0.4 to 0.8%. An underdog or favourite covering with the other side's team total goes up 1.4%, its r being below zero.
+- **College basketball, winners** (`BANDED`, `WITHIN3`, `tally3`, `measure3`): the underdog to win + his team total Over goes from 0.55 to 0.60, read inside bands of the spread to 20 and averaged. Over every spread
+  at once it came out too low. The favourite to win + the total + a team total (Over with his own, Under with the underdog's) has its three-way fix read inside bands too: 1.02 and 1.03, from 1.00. Fair chance up 1 to 3.5%.
+  The underdog's three-leg slips were claimed low as well and are not: his win with the total already gives his team total. They stay.
+- **NHL, the winner or a puck line with a team total** (`nhl_fetch_correlations.py`, `NOT_CENTRED`, `build_line_pairs`): these r's took each team's season out of its results, which also took out part of what ties a win to
+  its goals. They don't now. Up 0.02 to 0.07; fair chance up 1 to 2.5%. (One is up more, -1.5 with that team Over 1.5, 0.72 to 0.98: covering all but means two goals.) The other NHL game lines are as they were.
+- **NHL linemates** (`builds.py nhl_mate_slip`; `nhl_own` in `rules.py`): two forwards who play enough together (`line_share`) no longer need an r of 0.25 in their own past games. Pairs under it hit their price as often as
+  those over it. They still need an own r on file. No price changes; Kalshi and ProphetX ask more slips. A pair with a defenceman, or with no line share, is held to it as before.
+- **The guard** that refuses a college r that moves over 0.03 is let past once, when the way of measuring changes (`WAY`, "way" in the file). College football uses the same script and is left as it was: not measured.
+- `public/data/cbb_line_correlations.json` is written again by its script, and `nhl_line_correlations.json`'s `lines` by `build_line_pairs`: 24 of its 888 rows moved.
+
+**Checked.** The new college file against its 18,600 games with a separate script: the shapes changed hit 0.99 to 1.01 of their price, the underdog + team total 0.999 where it was 1.029. NHL winner and puck line + team total: 0.997
+to 1.001 on real games, 1.010 to 1.024 before. `cbb_lines_check.py` (its bound on a three-way fix is 5%, from 3%) and `nhl_tonight_check.py` have the new rules. `builders_snapshot_check.py`'s golden file is rewritten, 4,184 slips to
+4,205: 21 more NHL linemate slips (11 on Kalshi, 10 on ProphetX), nothing else moved. It has its own copy of the college and NHL lines, so it does not see the new r's. And the 32 checks `scripts/checks.py` picks for these files.
+**Not checked.** Settled slips, posted team totals and first halves (lines worked out from the spread and total), real NHL lines, and a live pass.
+
 ## 2026-12-29 session (NBA minutes: his season's rates too, half the move)
 
 (Max, 12-28: "Couldn't we calc his PPM for the full year and calc minutes that way", then "Use the mix, half the move" on the card.)

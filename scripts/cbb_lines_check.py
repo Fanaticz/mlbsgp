@@ -103,13 +103,19 @@ finally:
 # Three-leg slips (12-12, Max: "Let's go add 3 leg SGPs for cbb. Let's gets on novig"): every triple the board asks has
 # its three pair r's and its fix in the data; the copula on those pairs is within 3% of how often all three hit
 # (2% until 12-14: a spread with the game total and a team total is 1.018 to 1.022, the team total all but given by the
-# other two)
+# other two; 5% since 12-29, for the favourite to win with the game total and a team total, measured inside spread bands)
 for t in scan.CBB_TRIPLE_SHAPES:
     got = scan.cbb_tri(data, t, 10.0)
     check(got is not None and len(got[0]) == 3, f"{t}: three pair r's in cbb_line_correlations.json ({got and got[0]})")
     v = data.get("triples", {}).get(t, {})
-    check(v.get("fix") and abs(v["fix"] - 1) < 0.03 and abs(v["hit"] - v["copula"]) < 0.01,
+    check(v.get("fix") and abs(v["fix"] - 1) < 0.05 and abs(v["hit"] - v["copula"]) < 0.015,
           f"{t}: the copula on its pairs {v.get('copula')} against all three hitting {v.get('hit')} (fix {v.get('fix')})")
+# 12-29 (Max, "Make all four"): the underdog to win with his team total Over is read inside spread bands, not over every
+# game at once, and a team total with the game total no longer leaves out the games that land on a made-up whole line
+A = {k: v["all"] for k, v in data["shapes"].items()}
+check(A["dog_ml+dog_tt_over"]["r"] > A["dog_ml+dog_tt_over"].get("r_pooled", 9) + 0.02 and A["fav_ml+dog_tt_under"]["r"] == A["dog_ml+dog_tt_over"]["r"],
+      f"underdog ML + his total Over: r {A['dog_ml+dog_tt_over']['r']} inside the bands, its mirror the same")
+check(A["fav_tt_over+over"]["n"] > 0.99 * A["fav_cover+over"]["n"], "a team's total and the game total: no game left out for a tie on the team's line")
 check(f'"{scan.CBB_TRIPLE_SHAPES[0]}"' in part and "listed is None" in part, "the triples are built on Novig's board only (listed is None)")
 gold = json.load(open(os.path.join(HERE, "fixtures", "builders", "golden.json")))
 tri = {run: [c for c in v.get("rows", []) if c.get("kind") == "triple"] for run, v in gold["runs"].items()}

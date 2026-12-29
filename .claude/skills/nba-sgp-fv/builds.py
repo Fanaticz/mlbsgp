@@ -2806,12 +2806,17 @@ def nhl_mate_slip(M, A, B, x, lx, y, ly, La, Lb, a, info=None):
     their games at these lines (the file's [shrunk, own, ...]) at --nhl-own or more; a leg over one point (2+ points)
     at --nhl-two or more, the high scorers only (Max, 12-3); the r at tonight's share of ice time together
     (scan.nhl_mate_r, nhl_share_r; Max, 12-5) at --mate-r or more. A test the scan has no option for is not asked.
+    12-29 (Max, "Make all four", after 20 reviews of the r's): two forwards at --line-share are not held to --nhl-own.
     info: nhl_mate_pair's: a "listed" pair is not asked for its own r, a "new" one's r is cut by --nhl-new-cut.
     -> (r, own r, games together, note) or None."""
     pair = M["pairs"].get(f"{A['key']}>{B['key']}") or {}
     own = (pair.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
     info = info or {}
-    if getattr(a, "nhl_own", None) is not None and not info.get("listed") and (not own or own[1] < a.nhl_own):
+    # two forwards who pass --line-share need an own r, of any size (12-29: pairs under 0.25 went on to hit as priced)
+    line = (pair.get("line") or [0, 0])[1]
+    mates = (getattr(a, "line_share", None) is not None and line >= a.line_share
+             and A["key"].endswith("|F") and B["key"].endswith("|F"))
+    if getattr(a, "nhl_own", None) is not None and not info.get("listed") and (not own or (own[1] < a.nhl_own and not mates)):
         return None
     if getattr(a, "nhl_two", None) and any(L["line"] > 1 and L["p"] < a.nhl_two for L in (La, Lb)):
         return None

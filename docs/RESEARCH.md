@@ -72,6 +72,7 @@ one is here, so grep `CHANGES.md` too.
 | NHL teammates: what sets their r? | The share of ice time together, about 0.60 times it. Total ice time adds nothing. | R² 0.212 with and without. Not tested out of sample. | Yes | 12-5 "NHL teammates: the r by how much a pair plays together" |
 | NHL: tonight's listed lines or ice time so far? | The listed line moves the share. One line and one power play played 83% together where 79% was priced; power play only 23% where it was 38%. | 1,178 pairs, 1,107 matched. | Yes | 12-18 "NHL linemates' ice time off the lines study" |
 | NHL: is a new line as related as an old one? | Yes. Points + points +0.49 in the first game, +0.52 after one or two, +0.54 after 11 or more. | 1,635 games. | Yes, Novig | 12-22 "NHL teammates on Novig: tonight's line decides" |
+| NHL: does a linemate pair's own past r say anything? | Not for two forwards who play together. Pairs under 0.25 over their first 30 games hit 0.996 to 1.031 of the price after, those over it 1.014 to 1.028. | Shift charts and game logs. | Yes: `nhl_own` is not asked of them | 12-29 "20 reviews of the NHL and college basketball r's" |
 
 ## r: game lines
 
@@ -82,6 +83,8 @@ one is here, so grep `CHANGES.md` too.
 | NBA: r by size of spread? | One number. No curve, line or set of bands beat it on held-out seasons. | 4,133 games. | Yes | 11-17 "CBB correlations follow a curve" |
 | College basketball: r by size of spread? | A smooth curve, not bands: nine bands predicted worse than one number on six of seven shapes. Both team totals Under is +0.37 to a 10-point spread, +0.20 at 35. | Each season held out in turn. Used where the change is over three standard errors. | Yes | 11-17 "CBB correlations follow a curve"; `cbb_line_correlations.py` |
 | College basketball: the first-half spread with the total, by spread? | +0.04 at a spread of 0 down to -0.10 at 28. Split at Max's ask. | z 2.84, just under the usual 3. About 1,740 games past 20. | Yes | 12-22 "the 1H spread + total slips' r" |
+| College basketball: are the team total r's right? | 0.01 too high: games landing on a worked-out whole-number line were left out. | 18,600 games. | Yes | 12-29 "20 reviews of the NHL and college basketball r's" |
+| College basketball: the underdog to win with his team total? | 0.60, not 0.55, once read inside bands of the spread to 20. | Hit 1.029 of the old price, 0.999 of the new; four seasons 0.98 to 1.02. | Yes | 12-29 "20 reviews of the NHL and college basketball r's" |
 | Can college football borrow college basketball's r? | No. Both team totals Under is +0.04 (basketball +0.35); favourite covers + Over +0.12 (basketball -0.03). | 8,035 football games. | Own r in use | 12-15 "CFB's measured correlations are in" |
 | College football: first-half lines with full-game team totals? | First-half spread with a game team total +0.454 and +0.562. First-half team totals +0.39 to +0.82 with the lines that share them. | 7,940 games for the spread; 7,500 to 8,000 for the team totals. | Yes | 12-21 "Novig CFB: a team's first-half spread", 12-17 "CFB first-half team totals" |
 | NBA: first-half team totals? | With the game team total +0.68, the first-half total +0.73, the game total +0.51. The two teams' own +0.07. | 4,300 games. | Yes | 12-17 "NBA first-half team totals" |
@@ -89,6 +92,7 @@ one is here, so grep `CHANGES.md` too.
 | NFL: first quarter with the first touchdown? | +0.797 (se 0.014), 0.73 to 0.85 by spread. | 2,953 games. | Yes | 12-7 "NFL: first quarter + first touchdown"; `nfl_q1_td_correlations.py` |
 | NFL: a quarterback's attempts with his team covering? | -0.44 on a favourite of 3.5+, -0.39 within a field goal, -0.15 on an underdog of 3.5+. | Ten seasons, each about ± 0.08. | Yes | 11-13 "NFL: spread and moneyline correlations" |
 | NHL: game lines? | Winner + Over 5.5 -0.00; -1.5 + Over +0.17; team total + Over +0.61; team total + winner +0.78. | 1,788 games. | Yes | 12-7 "NHL game lines: correlations" |
+| NHL: should a win and a team total be read with each team's season taken out? | No. That made their r 0.02 to 0.07 low. Priced so, they hit 1.010 to 1.024 of the price; without it 0.997 to 1.001. | Real games, and three made-up leagues where the answer is known. | Yes, winner and puck lines with a team total | 12-29 "20 reviews of the NHL and college basketball r's" |
 | College basketball: race to X points? | A score model matches the book: 0.1c off it on average, with a spread of 1.7c. | 18,948 games; 24 race sides. | Yes, power-conference games only | 12-9 "race to X points", 12-10 "Polymarket's race slips" |
 
 ## Three legs and more
@@ -99,6 +103,7 @@ one is here, so grep `CHANGES.md` too.
 | NHL: three forwards of one line? | Times 0.96: 494 of 1,755 hit against 515 predicted. | 800 of 5,026 against 832 with a goal in it. Another session's sample said 0.99; the lower is used. | Yes | 12-17 "NHL: three forwards of one line" |
 | NFL: quarterback + receiver + a game line? | Times 0.95, measured 11-15. The other three shapes have no cut and none was measured. | Not measured again after the pair r's fell on 11-22, so it now errs careful. | Yes (`STACKLINE_FIX`) | 11-23 "Kalshi NFL 3-Leg", 11-22 "NFL role r's" |
 | College basketball triples? | The three-way joint is right: 0.993 to 1.007, 0.998 to 1.004 with the winner, 1.018 to 1.022 with the spread. | 18,600 and 18,700 games. | Yes | 12-12 "three-leg CBB slips", 12-14 "CBB three-leg slips on Novig" |
+| College basketball triples with the winner, inside bands of the spread? | The favourite's are low: times 1.02 (total and his team total, Over) and 1.03 (Under, the underdog's team total). The underdog's are right: his win and the total already give his team total. | 18,600 games. | Yes, the favourite's two | 12-29 "20 reviews of the NHL and college basketball r's" |
 | College football triples? | 0.989 to 1.023 of the model. | 7,440 to 7,880 games. | Yes | 12-15 "CFB's measured correlations are in" |
 | NBA: three game lines off pair r's? | No. They have to be priced on the scores: 14 shapes were then within 0.7 standard errors. | Held-out seasons, 24.5% against 24.9%. | Explored, not on a board | 12-4 "NBA Team: the underdog's team total" |
 
@@ -203,6 +208,9 @@ Things `CHANGES.md` says were never measured, and that move a price.
 - **The sportsbooks' price against ours at the close.** The book study has kept it since 12-21 (`/api/book-study`, 30 days).
 - **The sportsbooks' weight on thin college lines.** Never fitted.
 - **What a voided first-half leg settles at on Novig.** Our own fair is used; no settled slip with a tied half has been seen. ProphetX pays $0.50 a contract on a tie since 12-16 (its rules page, read 12-24); how a ProphetX slip with such a leg should be priced for it was not looked at.
+- **College basketball road favourites under 12 points.** Their r's may be 0.04 lower than at home. One of the 12-29 leads; look again at the season's end.
+- **NHL: a forward with a defenceman, points + points.** The r may be 0.03 to 0.07 low (12-29).
+- **NHL forwards on one line with a last-10 share of 50 to 62%.** Not settled on 12-29.
 - **A push on a whole-number spread or total.** Not counted.
 - **Prop + spread leads.** They had hit 6 of 45 on 12-22; why is not known.
 - **NFL three legs.** Only quarterback + receiver + line has a measured cut, and it was not measured again after the r's fell.

@@ -73,7 +73,7 @@ RULES = {
         "pts_floor_line": 10,   # the points that floor is of: 10+ (Max, 12-8: "10 points for Kalshi is fine")
         # NHL teammates and game lines (Kalshi's nhl_candidates, which ProphetX NHL runs too)
         "mate_r": 0.20,      # two teammates' shrunk r
-        "nhl_own": 0.25,     # the pair's own r before it is shrunk
+        "nhl_own": 0.25,     # the pair's own r before it is shrunk; not two forwards at line_share (12-29, builds.nhl_mate_slip)
         "mate_games": 15,    # games together a pair needs
         "line_share": 0.50,  # share of 5-on-5 minutes on one line
         "nhl_new_line": 0,   # 1: two forwards on one first or second line tonight are asked with no line_share and no nhl_own

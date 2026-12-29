@@ -280,7 +280,17 @@ ok(s and i["new"] and abs(s[0] - (0.07 + 0.66 * (0.81 - 0.11) - 0.03)) < 1e-3 an
 ok("81% of ice time together tonight" in s[3], "... the share's note still there for the lines study")
 i, s = pair_slip(NVA, *CD)
 ok(s and i["listed"] and not i["new"] and "new line" not in s[3], "long-time linemates with a low r of their own: asked, no cut")
-ok(pair_slip(KA, *AB) == ("apart", None) and pair_slip(KA, *CD)[1] is None, "the other books (no such options): neither is asked, as before")
+ok(pair_slip(KA, *AB) == ("apart", None), "the other books (no such options): a pair apart until now is not asked, as before")
+s = pair_slip(KA, *CD)[1]
+ok(s and s[1][1] == 0.10, "... long-time linemates are, whatever their own r (12-29: nhl_own is not asked of two forwards at line_share)")
+for what, k, v in (("no own r", "pts_pts", None), ("no line shares in the file", "line", None)):
+    was = Mn["pairs"]["c|F>d|F"].pop(k)
+    ok(pair_slip(KA, *CD)[1] is None, f"... but not with {what}")
+    Mn["pairs"]["c|F>d|F"][k] = was
+Mn["pairs"]["c|F>e|D"] = {**Mn["pairs"]["c|F>d|F"], "line": None}
+Mn["priors"]["values"]["FD"] = Mn["priors"]["values"]["FF"]
+sk = lambda k, g: {"key": k, "grp": g, "name": k, "team_abbr": "TOR", "toi_mean": 15}  # noqa: E731
+ok(builds.nhl_mate_slip(Mn, sk("c|F", "F"), sk("e|D", "D"), "pts", 0.5, "pts", 0.5, LEG, LEG, KA, {}) is None, "a forward with a defenceman still needs nhl_own")
 for groups, what in (({"f3": ["Al A", "Bo B"], "pp1": ["Al A", "Bo B"]}, "F3 with one power play"), ({"f1": ["Al A"], "f2": ["Bo B"], "pp1": ["Al A", "Bo B"]}, "one power play alone")):
     reset()
     PAGES[TOR] = page(groups)

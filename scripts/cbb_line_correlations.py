@@ -87,6 +87,8 @@ CUTS3 = (-2, 0, 2)         # the same for a three-leg slip's fix (measure3)
 BLOCKS = 20                # jackknife blocks for a correlation's range
 FINE = [(0, 3), (3, 6), (6, 9), (9, 12), (12, 16), (16, 20), (20, 25), (25, 30), (30, 99)]   # the bands the curve by spread is drawn through
 CURVE_AT = tuple(range(0, 41))   # the spreads the curve is written out at
+WAY = 2          # how CBB's r's are measured; a build under another WAY than the file's may move an r by more than a day would (build's last test)
+BAND_TO = 20     # a slip read inside spread bands (WITHIN, WITHIN3) takes the bands under this spread: past it the underdog hardly ever wins
 CURVE_Z = 3.0              # the curve is used where its change from a 5- to a 30-point spread is this many standard errors
 
 
@@ -283,7 +285,32 @@ def build():
         "dog_cover+under+fav_tt_under": ("dog_cover+under", "dog_cover+fav_tt_under", "fav_tt_under+under"),
     }
     WITHIN = {"fav_1h_ml+fav_ml", "dog_1h_ml+dog_ml", "fav_1h_win+fav_ml", "dog_1h_win+dog_ml"}
+    # 12-29 (Max, "Make all four", after 20 reviews of the r's): the underdog to win with his team total Over, and its
+    # mirror, the same way, over the bands under BAND_TO. Pooled it read 0.55; inside the bands it is 0.59, and the slip
+    # hit 1.03 times its price.
+    BANDED = {"dog_ml+dog_tt_over", "fav_ml+dog_tt_under"} if SPORT == "cbb" else set()
+    # ... and the fix of the favourite's two winner + game total + team total triples: pooled it read 1.00, inside the
+    # bands the three hit about 1.03 times what the copula says. Not the underdog's two: his win with the game total makes
+    # his team total all but certain, and they are priced right.
+    WITHIN3 = {"fav_ml+over+fav_tt_over", "fav_ml+under+dog_tt_under"} if SPORT == "cbb" else set()
     THREE_WAY = {"w1t"}   # a tie on the line loses the leg (counted), not a push (left out)
+    # A team's total line is worked out, (total -/+ spread) / 2, a whole number in half the games; the books' end in .5 and
+    # can't tie. The games that landed on it were left out as pushes, and those are the ones where the two legs split most
+    # often, so every r with a team total read about 0.01 high (12-29). Such a tie is now half a hit: the line half a point
+    # up and half a point down, averaged. CBB alone: football's was not measured.
+    HALF_TIE = {"ef", "eu"} if SPORT == "cbb" else set()
+
+    def legs_hit(vals, cuts, keys):
+        """Each leg's hit (1, 0, or 0.5 on a tie of a HALF_TIE leg), or None where one is a push: the game is left out."""
+        out = []
+        for x, c, k in zip(vals, cuts, keys):
+            if x == c and k in HALF_TIE:
+                out.append(0.5)
+            elif x == c and k not in THREE_WAY:
+                return None
+            else:
+                out.append(1 if x > c else 0)
+        return out
 
     for i, g in enumerate(G):
         g["b"] = i * 7919 % BLOCKS   # its jackknife block
@@ -297,12 +324,13 @@ def build():
             if g.get(ka) is None or g.get(kb) is None:
                 continue
             x, y = sa * g[ka], sb * g[kb]
-            for c, (ca, cb) in zip(t[g["b"]], cells):
-                if (x != ca or ka in THREE_WAY) and (y != cb or kb in THREE_WAY):
+            for c, cut in zip(t[g["b"]], cells):
+                got = legs_hit((x, y), cut, (ka, kb))
+                if got:
                     c[0] += 1
-                    c[1] += x > ca
-                    c[2] += y > cb
-                    c[3] += x > ca and y > cb
+                    c[1] += got[0]
+                    c[2] += got[1]
+                    c[3] += got[0] * got[1]
         return t, [[sum(b[k][q] for b in t) for q in range(4)] for k in range(len(cells))]
 
     def avg(t, tot, less=None):
@@ -360,63 +388,70 @@ def build():
         lo, hi = CURVE_AT.index(5), CURVE_AT.index(30)
         z = (full[hi] - full[lo]) / (jse(0, [jk[hi] - jk[lo] for jk in jack]) or 1e-9)
         return {"z": round(z, 2), "used": abs(z) >= CURVE_Z, "at": list(CURVE_AT), "r": [round(v, 3) for v in full], "se": [round(v, 4) for v in se]}
-    def measure3(la, lb, lc):
+    cells3 = [(x, y, z) for x in CUTS3 for y in CUTS3 for z in CUTS3]
+
+    def tally3(games, legs):
+        """Per block and set of lines: games, a, b, c hits, a and b, a and c, b and c, all three."""
+        keys = [k for k, _ in legs]
+        t = [[[0] * 8 for _ in cells3] for _ in range(BLOCKS)]
+        for g in games:
+            if any(g.get(k) is None for k in keys):
+                continue
+            v = [s * g[k] for k, s in legs]
+            for c, cut in zip(t[g["b"]], cells3):
+                h = legs_hit(v, cut, keys)
+                if not h:
+                    continue
+                x, y, z = h
+                for q, got in enumerate((1, x, y, z, x * y, x * z, y * z, x * y * z)):
+                    c[q] += got
+        return t, [[sum(b[k][q] for b in t) for q in range(8)] for k in range(len(cells3))]
+
+    def measure3(la, lb, lc, bands=None):
         """A three-leg slip against the copula on its three pair r's, over each leg's line and the lines 2 points
         either side of it (27 sets of lines, CUTS3; a copula joint takes a while, so not CUTS' 125): fix is how often all three hit over how often the copula
         at that set's own pair r's says they do, summed over the sets, with a jackknife range. Above 1, the three legs
-        hit together more than their pairs say; the board multiplies the copula's joint by it. hit / copula: the line alone."""
-        keys = (la, lb, lc)
-        cells3 = [(x, y, z) for x in CUTS3 for y in CUTS3 for z in CUTS3]
-        t = [[[0] * 8 for _ in cells3] for _ in range(BLOCKS)]   # games, a, b, c, ab, ac, bc, abc
-        for g in G:
-            if any(g.get(k) is None for k, _ in keys):
-                continue
-            v = [s * g[k] for k, s in keys]
-            for c, cut in zip(t[g["b"]], cells3):
-                if any(x == q and k not in THREE_WAY for x, q, (k, _) in zip(v, cut, keys)):
-                    continue
-                h = [x > q for x, q in zip(v, cut)]
-                c[0] += 1
-                c[1] += h[0]
-                c[2] += h[1]
-                c[3] += h[2]
-                c[4] += h[0] and h[1]
-                c[5] += h[0] and h[2]
-                c[6] += h[1] and h[2]
-                c[7] += h[0] and h[1] and h[2]
-        tot = [[sum(b[k][q] for b in t) for q in range(8)] for k in range(len(cells3))]
+        hit together more than their pairs say; the board multiplies the copula's joint by it. hit / copula: the line alone.
+        bands: [(from, to)] of the spread: each band's own hit rates and pair r's, the hits and the copula summed over them
+        (WITHIN3: a winner's chance moves with the spread, and over every game at once that hides the miss)."""
+        ts = [tally3([g for g in G if lo <= g["s"] < hi], (la, lb, lc)) for lo, hi in bands or [(0, 999)]]
+
+        def said(c):
+            n, a, b, cc, ab, ac, bc, _ = c
+            ps = [a / n, b / n, cc / n]
+            return n * tri(ps, [copula_r(ab / n, ps[0], ps[1]), copula_r(ac / n, ps[0], ps[2]), copula_r(bc / n, ps[1], ps[2])])
 
         def fix(less=None):
             hit = cop = 0.0
-            for k, c in enumerate(tot):
-                n, a, b, cc, ab, ac, bc, abc = (c[q] - (t[less][k][q] if less is not None else 0) for q in range(8))
-                if n < 150 or min(a, b, cc) == 0 or max(a, b, cc) == n:
-                    continue
-                pa, pb, pc = a / n, b / n, cc / n
-                rs = [copula_r(ab / n, pa, pb), copula_r(ac / n, pa, pc), copula_r(bc / n, pb, pc)]
-                hit += abc
-                cop += n * tri([pa, pb, pc], rs)
+            for t, tot in ts:
+                for k, c in enumerate(tot):
+                    c = [c[q] - (t[less][k][q] if less is not None else 0) for q in range(8)]
+                    if c[0] < 150 or min(c[1:4]) == 0 or max(c[1:4]) == c[0]:
+                        continue
+                    hit += c[7]
+                    cop += said(c)
             return hit / cop if cop else None
         full = fix()
         if full is None:
             return None
         se = jse(full, [fix(i) for i in range(BLOCKS)])
-        n, a, b, cc, ab, ac, bc, abc = tot[cells3.index((0, 0, 0))]
-        pa, pb, pc = a / n, b / n, cc / n
-        cop = tri([pa, pb, pc], [copula_r(ab / n, pa, pb), copula_r(ac / n, pa, pc), copula_r(bc / n, pb, pc)])
-        return {"n": n, "p": [round(pa, 4), round(pb, 4), round(pc, 4)], "hit": round(abc / n, 4), "copula": round(cop, 4),
-                "fix": round(full, 3), "se": round(se, 4)}
+        at = [c for c in (tot[cells3.index((0, 0, 0))] for _, tot in ts) if c[0] >= 150]
+        n = sum(c[0] for c in at)
+        return {"n": n, "p": [round(sum(c[q] for c in at) / n, 4) for q in (1, 2, 3)], "hit": round(sum(c[7] for c in at) / n, 4),
+                "copula": round(sum(map(said, at)) / n, 4), "fix": round(full, 3), "se": round(se, 4)}
 
     out = {"generated_at": time.strftime("%Y-%m-%d"), "games": len(G), "first_half_slope": round(slope, 3), "first_half_share": round(share, 3),
            "days": [rows[0][0], max(r[0] for r in rows)], "buckets": BUCKETS, "shapes": {}}
+    if SPORT == "cbb":
+        out["way"] = WAY
     for name, legs in shapes.items():
         out["shapes"][name] = {"all": measure(G, legs), "curve": curve(legs),
                                "by_spread": [measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in BUCKETS]}
-        if name in WITHIN:
+        if name in WITHIN or name in BANDED:
             # Two winners both lean on who is favoured: over every game at once, a big favourite winning both reads as
             # correlation (+0.71 against +0.66 inside each band, 12-9). The r is the games-weighted average of FINE's
             # bands' own, the r a slip priced off each leg's own fair value (which knows the spread) needs.
-            bs = [m for m in (measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in FINE) if m]
+            bs = [m for m in (measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in FINE if name in WITHIN or hi <= BAND_TO) if m]
             a = out["shapes"][name]["all"]
             a["r_pooled"] = a["r"]
             a["r"] = round(sum(m["r"] * m["n"] for m in bs) / sum(m["n"] for m in bs), 3)
@@ -424,7 +459,7 @@ def build():
         # the three legs: ab's two, then the one ac and bc share that ab lacks
         la, lb = shapes[ab]
         lc = next(x for x in shapes[ac] + shapes[bc] if x not in (la, lb))
-        out.setdefault("triples", {})[name] = {"pairs": [ab, ac, bc], **(measure3(la, lb, lc) or {})}
+        out.setdefault("triples", {})[name] = {"pairs": [ab, ac, bc], **(measure3(la, lb, lc, [b for b in FINE if b[1] <= BAND_TO] if name in WITHIN3 else None) or {})}
     # A tied first half (12-15, Max: "Novig 1h is 2 way. Not sure what a tie does to the SGP"): how often, by size of
     # spread (a close game ties more), and what it does to the legs a first-half moneyline is put with: "rest" is how
     # often they hit in the tied games over how often in all games. A two-way leg voids on a tie and Novig pays the
@@ -445,7 +480,7 @@ def build():
     out["tie_1h"] = dict(ties(H), by_spread=[ties([g for g in H if lo <= g["s"] < hi]) for lo, hi in BUCKETS])
     # These r's price real slips, and this runs unattended every day: a build that does not look like
     # yesterday's with a day's games added is not written. A day adds about 0.5% of the games, which cannot
-    # lose 2% of them, drop a shape, or move a shape's r by 0.03.
+    # lose 2% of them, drop a shape, or move a shape's r by 0.03 (that last one not on the first build of a new WAY).
     if os.path.exists(OUT):
         try:
             was = json.load(open(OUT))
@@ -459,7 +494,7 @@ def build():
                 now_ = out["shapes"].get(name)
                 if not now_:
                     wrong.append(f"{name} is gone")
-                elif abs(now_["all"]["r"] - v["all"]["r"]) > 0.03:
+                elif was.get("way") == out.get("way") and abs(now_["all"]["r"] - v["all"]["r"]) > 0.03:
                     wrong.append(f"{name} r {v['all']['r']:+.3f} -> {now_['all']['r']:+.3f}")
             if wrong:
                 sys.exit(f"{os.path.basename(OUT)} left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
