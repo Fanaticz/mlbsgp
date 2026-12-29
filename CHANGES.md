@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-29 session (the Underdog boost finder)
+
+(Max, 12-29: "I want to make this into an app. basically i give you boost and you give me a play back"; then, on saving it for Claude first: "yes. lets save this")
+
+- **New skill** `.claude/skills/underdog-boost/`: Max sends an Underdog profit boost and its lines, a Claude session sends back one play. `SKILL.md` has the steps; `boost.py` does the sums off a file of legs.
+- **Game lines** are priced by the app's own rule (`book_util.line_fair`) on the exchanges' best prices from the Unjuiced connector, so not walked to $1,000 as Live FVs are. A prop the app does not price goes in at a low and a high chance, and the EV is given as a range.
+- **Kalshi's fee** is taken off the connector's Kalshi odds (`unfee`): they fit 0.07 x p x (1 - p) on top of a whole cent. Worked out from the 12-29 prices, not confirmed by Unjuiced.
+- One leg a game, so no r is used. The stake is quarter Kelly at $250 a unit off the low chance, held to the boost's most.
+- **Not in the app.** Unjuiced's terms bar bots and scripts, so the server does not call it. No page, price, r or stake of the app changes.
+
+**Checked.** `underdog_boost_check.py` on the prices of 12-29, and the checks `scripts/checks.py` picks for these files.
+**Not checked.** The live app's Live FVs beside these fairs, and a payout against a real Underdog slip. The `verify` skill was not run: the app's address is blocked from the session that wrote this.
+
 ## 2026-12-29 session (CLV off the app)
 
 (Max, 12-29, with a picture of an opened bet in My bets, "+339 · CLV −4.8%": "Remove anything about CLV. I don't care")

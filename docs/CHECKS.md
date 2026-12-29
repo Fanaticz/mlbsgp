@@ -52,6 +52,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The owner's Kalshi key in or out of the scans' pool, `KALSHI_POOL_UNTIL` | `node scripts/kalshi_owner_pool_check.js`, `node scripts/kalshi_pool_day_check.js` |
 | The wide scan (`.claude/skills/nba-sgp-fv/wide.py`) | `python3 scripts/wide_scan_check.py` |
 | The promo finder (`.claude/skills/novig-promo/promo.py`; `server.js nvNovigSlips`, `/api/nba/novig-slips`) | `python3 scripts/novig_promo_check.py`, `node scripts/live_fv_check.js` |
+| The Underdog boost finder (`.claude/skills/underdog-boost/boost.py`; `book_util.line_fair`) | `python3 scripts/underdog_boost_check.py` |
 | A Pikkit leg's words read (`betExport.js legOf`, `STATS`, `recAgain`); the old flags' re-read, going on after a restart (`server.js nvPikkitRejoin`) | `node scripts/pikkit_sync_check.js` (parts 11 to 13), `node scripts/game_bets_check.js` |
 | Several bets on one slip Pikkit now has as one (`server.js nvPkMerged`, `nvPkGrew`, `nvPkSlipSame`) | `node scripts/pikkit_sync_check.js` (part 15) |
 | The Live FVs tab (`server.js nvLiveFv`, `/api/nba/live-fv`, `public/live_fv.html`; `leg_fv.json` "books": `leg_refresh.book_list`) | `node scripts/live_fv_check.js`, `python3 scripts/leg_refresh_check.py` |

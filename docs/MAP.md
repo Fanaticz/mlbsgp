@@ -10,6 +10,7 @@ Where things live, in full. `CLAUDE.md` has the short list; `PROJECT_OVERVIEW.md
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/novig-wide-scan/SKILL.md` | The second scanner's standing instructions (what a run does, how it reports). The scanner project only says "run the novig-wide-scan skill", so they are changed here. |
 | `.claude/skills/novig-promo/` | The promo finder (`promo.py`, `SKILL.md`): a simple Novig slip for a promo token (Parlay+: the parlay fee taken off; a profit boost), off the app's own Novig slips (`GET /api/nba/novig-slips`, `server.js nvNovigSlips`, the read key). Run from a Claude session when Max sends a promo, never by the server. |
+| `.claude/skills/underdog-boost/` | The Underdog boost finder (`boost.py`, `SKILL.md`): the best slip for an Underdog profit boost, one leg a game, game lines priced by `book_util.line_fair`. Prices off Max's screenshot and the Unjuiced connector. Run from a Claude session when Max sends a boost, never by the server. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `.claude/skills/verify/` | The `verify` skill: checks the live app after a deploy. Reads only. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
