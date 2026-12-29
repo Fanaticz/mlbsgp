@@ -1516,6 +1516,31 @@ def pts_short(a, p, nv_rows, kal_rows, L):
     return got is not None and got < a.pts_floor - 1e-9
 
 
+def dd_hold(cands, markets, d, by, a):
+    """scan.dd_hold, off Kalshi's and Novig's double-double books by Kalshi's own reader, whichever book the shared
+    builders were last pointed at."""
+    was = kal.BOOK
+    kal.use(kal.KALSHI_BOOK)
+    try:
+        return scan.dd_hold(cands, markets, d, by, a)
+    finally:
+        kal.use(was)
+
+
+def hold_again(c, was, markets, a):
+    """A requoted pair (its j the plain joint at its legs now) held to his double-double again, as the pass held it. With
+    his double-double's market not read this time, a slip that was held keeps the share the hold took off it."""
+    c.pop("dd_held", None)
+    c.pop("dd_mkt", None)
+    pid = c.get("id")   # (a row may carry no id: nobody to look up)
+    if pid is not None and pid in dd_hold([c], markets, *sgp.load(), a) or not was.get("dd_held"):
+        return
+    ps = [L["p"] for L in was["legs"]]
+    full = min(ps) if was.get("forced") else sgp.joint(was["r"], *ps)
+    c.update(j=c["j"] * min(1.0, was["j"] / full), dd_held=was["dd_held"], dd_mkt=was.get("dd_mkt"))
+    c["devig_r"] = sgp.devig_r(c["j"], *[L["p"] for L in c["legs"]])
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -1542,7 +1567,7 @@ def candidates(a):
             continue
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, forced=False, event=info["event"], p=p, info=info):
-            if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
+            if who is None:   # one player's points with his rebounds, assists or threes: r for where the lines sit
                 r = price.line_r(r, la, lb)
             # forced: the threes leg wins the points leg, the slip is the less likely leg (rules.py threes_forced 0, 12-8)
             j = min(la["p"], lb["p"]) if forced else sgp.joint(r, la["p"], lb["p"])
@@ -1597,6 +1622,9 @@ def candidates(a):
                    label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates")]
     for ps in teams.values():
         out += builds.nba_mates(ps, mate)   # the team's top two, or no slip (every book's builder)
+    # his 10+ points, rebounds or assists leg held to his double-double's market, as on the other three books (Max,
+    # 12-28: "Make both"). Before the Unders: a held slip has none (nba_builds.under_ok), as there.
+    dd_hold(out, markets, d, by, a)
     out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))
     nested.sort(key=lambda c: (c["starts"], c["player"]))
     # The Unders have an allowance of their own, --max again, so the Overs asked are the ones asked before (12-7)
@@ -1707,6 +1735,7 @@ def requote(a):
             return out({"error": "the slip's chance is no longer above zero at its r"})
         c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),
                  rough=any(L["width"] > a.max_spread + 1e-9 for L in legs))
+        hold_again(c, was, markets, a)
     held = not only and unread()
     if held:
         c = was

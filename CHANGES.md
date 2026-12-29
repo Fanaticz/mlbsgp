@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-29 session (20 reviews of the NBA r's)
+
+(Max, 12-28: "Can you have 20 independent agents review our NBA correlations and see if we can improve any", then "Make both" on the card.)
+
+- **What the reviews found.** Each took one question on 94,691 player-games since 2023-24, with the app's r rebuilt from earlier games only. Most r's are
+  right as they are. Two changes came out of it; the leads left alone are in `docs/RESEARCH.md`.
+- **Points + threes: r moves with both lines** (`price.py line_shift`, `THREES_TILT`), on every book, Overs and Unders. A three is three points already, so a
+  long shot on threes carries his points with it more than one r says. At an even points line and r 0.70 the fair chance goes up 2.9% with a 20% threes leg and 2.2%
+  with a 30% one, and down 1.2% with a 70% one. Two legs only: a three-leg slip keeps the plain r (`scan.triples` took the pair's; `price.py`'s command line too).
+- **ProphetX's pairs are held to his double-double's market** (`scan_prophetx.dd_hold`, `candidates`), as the other three books hold theirs: a 10+ points, rebounds or
+  assists leg is priced no higher than the double-double's market allows. A full requote holds it again (`hold_again`); with that market not read, the share the
+  pass took off stays off. `scan.dd_hold` now returns whose market it read. A held slip has no Under, as on the other books.
+
+**Checked.** `scripts/threes_tilt_check.py` (new). `builders_snapshot_check.py`'s golden file is rewritten: only points + threes pairs moved, two ProphetX pairs with a 10+ leg
+are held, and their two Unders went. And the 97 checks `scripts/checks.py` picks for these
+files.
+**Not checked.** Either change on settled slips or real prop lines (box scores and stand-in lines only), and a live ProphetX pass: how many slips the hold
+touches isn't known. Novig's three-leg slips are still not held to the double-double, as noted 12-5. The points + threes skill sheet (`nba-pts3-daily`) has its own r and isn't changed.
+
 ## 2026-12-29 session (NFL: longest reception)
 
 (Max, 12-29: "Novig has longest reception. Can we build correlation for that? That and catches", then "And yards. And all 3".)

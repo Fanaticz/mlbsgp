@@ -278,6 +278,14 @@ def interp(knots, x):
 # points with threes is left alone (its own boards, and no clean slope).
 PTS_TAIL = [(0.15, 0.037), (0.25, 0.030), (0.35, 0.015), (0.50, 0.0), (0.65, -0.018), (0.75, -0.028), (0.85, -0.028)]
 PTS_TAIL_PAIRS = ({"pts", "reb"}, {"pts", "ast"})
+# Points with threes moves with both lines (12-28 review; Max, 12-28, on the card: "Make both"). Every three is already
+# three points, so a long shot on threes carries his points with it more than one r says, and a likely one less.
+# 31,970 player-games, 2024-25 on, the r rebuilt from earlier games: with the points line at 35 to 65% and the threes
+# Over at 13 to 30%, both hit 4 to 5% more often than priced. Each half was tested on the other half's fit. A share of
+# each leg's Over chance less even money, whichever side is bet, held at 15 to 85%, where it was measured.
+# Two-leg slips alone: three legs were not tested with it.
+THREES_TILT = {"pts": 0.11, "tpm": -0.16}
+THREES_TILT_BAND = (0.15, 0.85)
 
 
 def _is_over(L):
@@ -286,9 +294,14 @@ def _is_over(L):
 
 
 def line_shift(la, lb):
-    """What to add to the r of the two legs' stats (one player's points with his rebounds or assists) for where
-    the points line sits; 0 for any other pair. la, lb: legs with stat, side ('over'/'under', or 1/-1) and p,
-    the chance of the side taken."""
+    """What to add to the r of the two legs' stats for where their lines sit: one player's points with his rebounds or
+    assists by the points line (PTS_TAIL), his points with his threes by both (THREES_TILT); 0 for any other pair.
+    la, lb: legs with stat, side ('over'/'under', or 1/-1) and p, the chance of the side taken."""
+    if {la.get("stat"), lb.get("stat")} == set(THREES_TILT):
+        if la.get("p") is None or lb.get("p") is None:
+            return 0.0
+        lo, hi = THREES_TILT_BAND
+        return sum(THREES_TILT[L["stat"]] * (min(hi, max(lo, L["p"] if _is_over(L) else 1 - L["p"])) - 0.5) for L in (la, lb))
     if {la.get("stat"), lb.get("stat")} not in PTS_TAIL_PAIRS:
         return 0.0
     L = la if la["stat"] == "pts" else lb
@@ -868,9 +881,11 @@ def main():
             r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"],
                               ps[other] if legs[other]["side"] > 0 else 1 - ps[other])
             shift = line_shift(dict(legs[i], p=ps[i]), dict(legs[j], p=ps[j]))
+            if n > 2 and {legs[i]["stat"], legs[j]["stat"]} == set(THREES_TILT):
+                shift = 0.0   # measured on two legs, and no board's three legs take it
             if shift:
                 r = max(-0.95, min(0.95, r + shift))
-                how += f"; {shift:+.3f} for where the points line sits"
+                how += f"; {shift:+.3f} for where the lines sit"
             R[i][j] = R[j][i] = legs[i]["side"] * legs[j]["side"] * r
             print(f"  r {legs[i]['stat']}-{legs[j]['stat']} {r:+.3f} ({how})")
     note = None

@@ -2077,7 +2077,7 @@ def candidates(a):
             return held.get(L["id"], L["p"])
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, forced=False, info=info, p=p, hp=hp, ddx=ddx):
-            if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
+            if who is None:   # one player's points with his rebounds, assists or threes: r for where the lines sit
                 r = price.line_r(r, la, lb)
             # forced: his threes leg wins his points leg (threes_force), so the slip is the less likely leg alone, as
             # Novig's board prices it (scan.candidates' combo); asked on every book since 12-8 (rules.py threes_forced)

@@ -4744,7 +4744,7 @@ def candidates(markets, d, by, a):
         NBA_RUNGS[p["athlete_id"]] = {s_: two_rungs(tight[s_], main[s_], s_) for s_ in ("ast", "pts") if s_ in main}
 
         def combo(tier, r, la, lb):
-            r = max(-0.95, min(0.95, r + price.line_shift(la, lb)))   # where the points line sits (price.PTS_TAIL)
+            r = max(-0.95, min(0.95, r + price.line_shift(la, lb)))   # where the lines sit (price.line_shift)
             same = la["side"] == lb["side"]
             # k threes are 3k points: a threes Over that forces the points
             # Over makes the parlay just the threes leg.
@@ -4850,8 +4850,11 @@ def dd_hold(cands, markets, d, by, a):
     each 10+ leg's chance inside a slip is the lower of its own and the reconciled one, and the slip's chance is
     scaled by what that does to its joint at its r, so a row's fix or cap stays as it was. Two-leg Over slips of
     one player only; the leg is still shown at its own fair value and the row says why (dd_held). A refresh
-    carries the hold at the r the row's joint implies (refair). Not held: three legs."""
+    carries the hold at the r the row's joint implies (refair). Not held: three legs.
+    ProphetX's pairs too since 12-28 (scan_prophetx.candidates and its requote; Max: "Make both").
+    Returns the players (ids) whose double-double's market was read and laid against his 10+ lines."""
     import scan_kalshi as K
+    read = set()
 
     def holdable(c):
         return (len(c["legs"]) == 2 and c.get("r") is not None and not c.get("kind") and " + " not in str(c.get("player") or "")
@@ -4859,14 +4862,14 @@ def dd_hold(cands, markets, d, by, a):
                 and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in c["legs"]))
     mine = [c for c in cands if holdable(c)]
     if not mine:
-        return
+        return read
     try:
         kd = K.kalshi_props(getattr(a, "before", None), K.DD_SERIES)
     except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi unread: Novig's double-double book alone
         print(f"Kalshi's double-double markets were not read ({e})", file=sys.stderr)
         kd = {}
     try:
-        nvdd = markets if a.ddm else novig.fetch(stats=("dd",))   # (--ddm: the pass read them already)
+        nvdd = markets if getattr(a, "ddm", False) else novig.fetch(stats=("dd",))   # (--ddm: the pass read them already)
     except (SystemExit, Exception) as e:  # noqa: BLE001
         print(f"Novig's double-double markets were not read ({e})", file=sys.stderr)
         nvdd = []
@@ -4906,6 +4909,7 @@ def dd_hold(cands, markets, d, by, a):
         except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError) as e:
             print(f"{cs[0]['player']}: his double-double hold was not worked out ({e})", file=sys.stderr)
             continue
+        read.add(cs[0]["id"])
         for c in cs:
             ps = [L["p"] for L in c["legs"]]
             hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
@@ -4918,6 +4922,7 @@ def dd_hold(cands, markets, d, by, a):
             c.update(j=min(j, c["j"]), dd_held=note, dd_mkt=round(mkt, 4))
             if c.get("devig_r") is not None:
                 c["devig_r"] = sgp.devig_r(c["j"], *ps)
+    return read
 
 
 # What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
@@ -5195,7 +5200,9 @@ def triples(rows, ctx, stats, rfun, a):
             # Forced points (see candidates): the parlay is threes + the new leg.
             # Otherwise the three-way joint as the Kalshi board prices the same
             # slip: never above a pair's own joint (tri_safe), scaled by TRI_FIX.
-            rs = (c["r"], rac, rbc)
+            # (points with threes at its plain r: the pair's move for its lines, price.THREES_TILT, is for two legs)
+            rab = rfun(p, la["stat"], lb["stat"]) if {la["stat"], lb["stat"]} == set(price.THREES_TILT) else c["r"]
+            rs = (rab, rac, rbc)
             try:
                 j = sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else tri_safe([la["p"], lb["p"], lc["p"]], rs) * TRI_FIX
             except (TypeError, ValueError, ZeroDivisionError, OverflowError):   # one row's bad numbers: that slip is left out
