@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Underdog</title>
+<!-- The Underdog tab (Max, 12-30: "I basically want to tell it what boost I have, it does the matching to our FVs, and it
+     gives me the best [p]lay. These will be non SGPs"). Find reads Underdog's board once and prices its picks at our fairs
+     (server.js /api/nba/underdog, underdog.py); the slip is found here (utils/udslip.js), so a change of boost answers at
+     once. One pick a game. Read only: nothing here bets. -->
+<link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
+<style>
+  body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  #form { max-width:760px; margin:0 8px; padding:10px 12px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-sizing:border-box; }
+  .f { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; }
+  .f + .f { margin-top:10px; }
+  .f label { display:flex; flex-direction:column; gap:3px; color:var(--muted); font-size:11.5px; }
+  .f label[hidden] { display:none; }
+  .f input, .f select { background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:8px; height:36px; padding:0 8px; font-size:16px; font-family:inherit; box-sizing:border-box; }
+  .f input { width:84px; }
+  .f .tbtn { height:36px; }
+  #go { flex:1 1 120px; background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:700; font-size:14px; }
+  #say { padding:9px 14px 2px; color:var(--muted); font-size:12.5px; max-width:760px; }
+  #say b { color:var(--txt); } #say .err { color:var(--neg); }
+  #list { max-width:776px; }
+  .card { margin:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .card.top { border-color:var(--accent); }
+  .ch { display:flex; align-items:center; gap:4px 10px; flex-wrap:wrap; padding:10px 12px; cursor:pointer; }
+  .top .ch { cursor:default; }
+  .ch h3 { margin:0; font-size:16px; }
+  .ch .ev { margin-left:auto; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .ch .sub { flex:1 1 100%; color:var(--muted); font-size:12.5px; }
+  .ch .sub b { color:var(--txt); font-weight:600; }
+  .up { color:var(--pos); } .dn { color:var(--neg); }
+  .leg { display:grid; grid-template-columns:minmax(0,1fr) auto 34px; gap:2px 10px; align-items:center; padding:9px 6px 9px 12px; border-top:1px solid var(--line); background:var(--row); }
+  .leg .nm { font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+  .leg .nm em { font-style:normal; color:var(--accent); }
+  .leg .g { color:var(--muted); font-size:12px; }
+  .leg .g .warn { color:var(--accent); }
+  .leg .pr { text-align:right; font-variant-numeric:tabular-nums; }
+  .leg .pr b { display:block; font-size:14px; } .leg .pr span { color:var(--muted); font-size:11.5px; white-space:nowrap; }
+  .leg .x { width:34px; height:34px; background:none; border:0; color:var(--muted); font-size:16px; cursor:pointer; }
+  .foot { padding:8px 12px 10px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .foot b { color:var(--txt); }
+  .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
+  .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
+  #lockmsg { color:var(--neg); }
+  .empty { padding:24px 16px; color:var(--muted); text-align:center; }
+</style><script src="utils/scrollsync.js"></script>
+</head>
+<body>
+<header class="pghead"><h1>Underdog</h1><div class="sub">Your boost, the best slip at our fairs</div></header>
+<div id="form">
+  <div class="f">
+    <label>Boost
+      <select id="kind"><option value="profit">Profit boost</option><option value="fixed">Pays a set multiplier</option><option value="nosweat">No sweat</option><option value="free">Bonus entry</option><option value="none">No boost</option></select></label>
+    <label id="lpct">Percent <input id="pct" inputmode="decimal" value="50"></label>
+    <label id="lx" hidden>Pays (x) <input id="x" inputmode="decimal" placeholder="50"></label>
+    <label id="lnum" hidden>On picks <select id="num"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label>Max bet $ <input id="bet" inputmode="decimal" placeholder="any"></label>
+  </div>
+  <div class="f">
+    <label id="lmin">Fewest picks <select id="min"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label id="lmax">Most <select id="max"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option></select></label>
+    <label id="ltype">Entry <select id="type"><option value="standard">Standard</option><option value="flex">Flex</option><option value="both">Either</option></select></label>
+    <label>Sport <select id="sport"><option value="">All</option><option value="nba">NBA</option><option value="nfl">NFL</option><option value="nhl">NHL</option></select></label>
+    <label title="What $1 of Underdog's bonus credit is worth to you in cents. A boost's extra is paid in it.">Credit worth ¢ <input id="credit" inputmode="numeric" value="70"></label>
+    <button type="button" class="tbtn" id="long" aria-pressed="false" title="Picks our fair has under 25%">Long shots</button>
+    <button type="button" class="tbtn" id="go">Find</button>
+  </div>
+</div>
+<div id="say">Pick your boost, then Find.</div>
+<div id="list"></div>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit" class="tbtn">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<script src="utils/legtext.js"></script>
+<script src="utils/teamnames.js"></script>
+<script src="utils/fmt.js"></script>
+<script src="utils/udslip.js"></script>
+<script>
+"use strict";
+// (esc, pct: utils/fmt.js; UDSLIP: utils/udslip.js)
+const $ = id => document.getElementById(id);
+let KEY = "", KKEY = "", S = null, BUSY = false, LONGS = false;
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const OUT = new Set();    // the picks taken off with ✕ (Underdog moved the line, or pulled it), by id
+const OPEN = new Set();   // the other sizes tapped open
+const BOXES = ["kind", "pct", "x", "num", "bet", "min", "max", "type", "sport", "credit"];
+try { const v = JSON.parse(localStorage.getItem("udBoost") || "{}"); for (const k of BOXES) if (typeof v[k] === "string") $(k).value = v[k]; LONGS = v.long === true; } catch (_) {}
+const keep = () => { try { localStorage.setItem("udBoost", JSON.stringify(Object.assign({ long: LONGS }, ...BOXES.map(k => ({ [k]: $(k).value }))))); } catch (_) {} };
+const num = id => { const v = Number(String($(id).value).replace(/[$%x,\s]/gi, "")); return Number.isFinite(v) ? v : 0; };
+const odds = p => { const a = p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p); return (a > 0 ? "+" : "−") + Math.abs(a); };
+const cash = v => (v < 0 ? "−" : "") + usd(Math.abs(v));   // (usd: utils/fmt.js)
+const fromOdds = a => { const v = Number(String(a).replace("−", "-")); return v > 0 ? 100 / (v + 100) : v < 0 ? -v / (100 - v) : null; };
+const WORD = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "PTS+REB", pa: "PTS+AST", ra: "REB+AST", stl: "STL", blk: "BLK", stk: "STL+BLK", dd: "Double-double",
+  yds: "REC YDS", rec: "REC", long: "LONG REC", td: "Anytime TD", ryds: "RUSH YDS", car: "RUSH ATT", rry: "RUSH+REC YDS", pyds: "PASS YDS", ptd: "PASS TD", cmp: "CMP", att: "PASS ATT", int: "INT",
+  g: "Goals", sog: "SOG" };
+// as Underdog's own card words it, Higher or Lower and its line, so it is found there
+const pick = L => `<em>${L.side === "over" ? "Higher" : "Lower"}</em> ${L.line} ${WORD[L.stat] || esc(L.stat)}`;
+const when = ms => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+
+function boost() {
+  const kind = $("kind").value;
+  return { kind, pct: Math.max(0, num("pct")), x: num("x") };
+}
+function paintForm() {
+  const k = $("kind").value;
+  $("lpct").hidden = k !== "profit"; $("lx").hidden = $("lnum").hidden = k !== "fixed";
+  $("lmin").hidden = $("lmax").hidden = $("ltype").hidden = k === "fixed";
+  $("long").classList.toggle("on", LONGS); $("long").setAttribute("aria-pressed", LONGS);
+  $("go").disabled = BUSY; $("go").textContent = BUSY ? "Reading Underdog…" : S ? "Find again" : "Find";
+}
+
+function legRow(L) {
+  const ud = fromOdds(L.ud), far = ud && Math.abs(L.p - ud) >= 0.08;   // (Underdog's own price 8 points off ours: worth a look before betting)
+  return `<div class="leg"><div><div class="nm">${esc(L.player)} ${pick(L)}</div>` +
+    `<div class="g">${esc([L.team, L.game, when(L.starts)].filter(Boolean).join(" · "))}${L.m !== 1 ? ` · ${L.m}x pick` : ""}${far ? ` · <span class="warn">Underdog's own price is far off ours, check it</span>` : ""}</div></div>` +
+    `<div class="pr"><b>${(100 * L.p).toFixed(1)}%</b><span>fair ${odds(L.p)} · UD ${esc(String(L.ud || "—").replace("-", "−"))}</span></div>` +
+    `<button type="button" class="x" data-out="${esc(L.id)}" title="Leave this pick out" aria-label="Leave ${esc(L.player)} out">✕</button></div>`;
+}
+function card(s, i) {
+  const b = boost(), bet = num("bet"), base = s.cash + (b.kind === "free" ? 1 : 0), id = s.n + (s.flex ? "f" : ""), open = i === 0 || OPEN.has(id);
+  const extra = s.pays - s.cash > 0.005;
+  return `<div class="card${i === 0 ? " top" : ""}"><div class="ch" data-card="${id}"><h3>${s.n} picks${s.flex ? ", flex" : ""}</h3><span class="ev ${s.ev >= 0 ? "up" : "dn"}">${pct(s.ev)}</span>` +
+    `<div class="sub">Hits <b>${(100 * s.hit).toFixed(1)}%</b>${s.flex ? ` · pays something ${(100 * s.any).toFixed(1)}%` : ""} · pays <b>${s.pays.toFixed(2)}x</b>${bet > 0 ? ` · EV <b>${cash(s.ev * bet)}</b> on $${bet}` : ""}</div></div>` +
+    (open ? s.legs.map(legRow).join("") + `<div class="foot">Underdog should show <b>${base.toFixed(2)}x</b> before the boost${s.flex ? " with every pick right" : ""}. If it shows less, or a line has moved, ✕ that pick.` +
+      `${extra ? ` ${cash((s.pays - s.cash) * (bet > 0 ? bet : 1))} of the win${bet > 0 ? "" : " on each $1"} is bonus credit, counted at ${Math.round(100 * credit())}¢ a dollar.` : ""}</div>` : "") + `</div>`;
+}
+const credit = () => Math.min(1, Math.max(0, num("credit") / 100));
+
+function draw() {
+  paintForm();
+  if (!S) return;
+  const now = Date.now(), b = boost(), sp = $("sport").value;
+  const legs = S.legs.filter(L => L.starts > now && !OUT.has(L.id) && (!sp || L.sport === sp));
+  const age = Math.max(0, Math.round(now / 1000 - S.at));
+  const err = b.kind === "profit" && !(b.pct > 0) ? "Type the boost's percent." : b.kind === "fixed" && !(b.x > UDSLIP.STANDARD[$("num").value]) ? `Type what it pays: more than the usual ${UDSLIP.STANDARD[$("num").value]}x for ${$("num").value} picks.`
+    : num("min") > num("max") && b.kind !== "fixed" ? "Fewest picks is over the most." : "";
+  $("say").innerHTML = (err ? `<span class="err">${esc(err)}</span>` : `<b>${legs.length}</b> picks with a fair on <b>${new Set(legs.map(L => L.gid)).size}</b> games, read ${age < 90 ? age + "s" : Math.round(age / 60) + "m"} ago${age > 300 ? `. <span class="err">Prices move: Find again before you bet.</span>` : ""}`) +
+    (OUT.size ? ` · ${OUT.size} left out <button type="button" class="tbtn sm" id="back">Put back</button>` : "") +
+    (S.errors && S.errors.length ? `<br><span class="err">Not all read: ${esc(S.errors[0])}</span>` : "");
+  if (err) { $("list").innerHTML = ""; return; }
+  const n = Number($("num").value), fixed = b.kind === "fixed";
+  const got = UDSLIP.best(legs, { boost: b, credit: credit(), min: fixed ? n : num("min"), max: fixed ? n : num("max"), type: fixed ? "standard" : $("type").value, long: LONGS });
+  $("list").innerHTML = got.length ? got.map(card).join("") : `<div class="empty">Not enough games with a priced pick for that. Props go up on the exchanges through the day.</div>`;
+}
+
+async function find() {
+  if (BUSY) return;
+  if (!KEY || !KKEY) return lock("");
+  BUSY = true; paintForm();
+  try {
+    const r = await fetch("/api/nba/underdog", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    BUSY = false;
+    if ([401, 403, 423].includes(r.status)) { paintForm(); return lock(j.error || "Wrong passcode."); }
+    if (!r.ok) { paintForm(); $("say").innerHTML = `<span class="err">${esc(j.error || `error ${r.status}`)}</span>${S ? " The slips below are off the last read." : ""}`; return; }
+    S = j; OUT.clear(); $("lock").style.display = "none"; draw();
+  } catch (e) { BUSY = false; paintForm(); $("say").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+function lock(msg) { $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = $("k1").value.trim(), b = $("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  find();
+};
+$("go").onclick = find;
+$("long").onclick = () => { LONGS = !LONGS; keep(); draw(); };
+let T = null;
+for (const k of BOXES) $(k).addEventListener("input", () => { keep(); paintForm(); clearTimeout(T); T = setTimeout(draw, 200); });
+$("say").onclick = e => { if (e.target.id === "back") { OUT.clear(); draw(); } };
+$("list").onclick = e => {
+  const x = e.target.closest("[data-out]"); if (x) { OUT.add(x.dataset.out); return draw(); }
+  const c = e.target.closest("[data-card]"); if (!c || c.closest(".top")) return;
+  const id = c.dataset.card; if (OPEN.has(id)) OPEN.delete(id); else OPEN.add(id); draw();
+};
+paintForm();
+if (!KEY || !KKEY) lock("");
+</script>
+</body></html>

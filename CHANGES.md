@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-30 session (the Underdog tab: a boost in, the best slip out)
+
+(Max, 12-30: "Is there a way we can scrap underdog odds?", "I rather see if we can scrap it so I can cancel unjuiced", then "Yeah, I basically want to tell it what boost I have, it does the
+matching to our FVs, and it gives me the best [p]lay. These will be non SGPs")
+
+- **The tab** (☰ menu, UNDERDOG; `public/underdog.html`; both passcodes, as Live FVs). Pick the boost, press Find: the best slip, then the best of each other number of picks. One pick a game.
+  A pick whose line has moved is taken off with ✕ and the next best comes in. A change of boost answers at once, with no new read.
+- **The matching** (`underdog.py`; `server.js /api/nba/underdog`). Underdog's board is one public file, read with no login. Each pick is priced by `leg_refresh.price_prop`, the rule every leg on the boards
+  has: the exchanges' books on that player, stat, line and game, each side its own fair. So a pick needs no slip of ours to be on it. No tight book on the exact line: left out, no line is moved to meet ours.
+- **What has a fair**: full-game player props, NBA, NFL and NHL. Not halves and quarters, college, soccer, or fantasy points: the exchanges' books are not read for those props. A whole-number line is left out too (it can tie).
+- **What a slip pays** (`utils/udslip.js`): Underdog's base for that many picks (its help page, read 12-30: 3.5x, 6.5x, 12x, 20x, 35x, 65x, 120x; flex as listed there) times each winning pick's multiplier.
+- **The boosts**: a profit boost by percent, "pays 50x", no sweat, a bonus entry, none. Underdog pays what a boost adds in bonus credit, not cash, and a credit entry gives back its profit alone, so a
+  dollar of it is counted at 70c (about what it is worth on a break-even 2-pick). The box "Credit worth" changes it. A gimme pick and a discounted pick are not done.
+- **Long shots** (a pick our fair has under 25%) are out until the button is pressed. A profit boost makes them look best, and our fair on one is a few cents either way, which is most of its price.
+- **Read only when Find is pressed**, one read at a time, kept a minute for everyone; no timer. Underdog's terms rule out reading it by any automated means: Max was told and asked for it. The newer address
+  (`beta/v6`) answers 426, "update to the latest version", to anything but its app; that is not worked round. The one used (`v1`) is older and can stop; the page then says so. `UNDERDOG_URL` moves it.
+- No board, fair, r, EV or stake of ours changes. Nothing in the app read Unjuiced.
+
+**Checked.** `underdog_check.py` (new: a made-up board) and `underdog_check.js` (new: the EV of each boost by hand, the slip beside every slip there is on 1,200 boards, the route, the page at phone size). A longer run by
+hand: 15,000, none missed. Underdog's real board of 12-30, 04:14 UTC: 4,104 lines in the three leagues, 3,019 picks of a stat we price, 326 with a fair off Novig's catalog alone, in 2.4 s. `scripts/checks.py` for these files: 91 ran; `scroll_sync_check.js` found the new page without `utils/scrollsync.js`, now in it, and passes.
+**Not checked.** The tab on Railway: whether Underdog answers that address, and how many picks have a fair with all four live feeds. A slip against Underdog's own entry screen: the multipliers multiplied, and
+what it shows with a boost on. Its maximum payout is not in the maths.
+
 ## 2026-12-29 session (every bet of Max's in the read key's answer)
 
 (Max, 12-29: "I want to connect Claude to the database so it can see all of my bets.")
