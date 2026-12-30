@@ -21,6 +21,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await pgAdmin.query('CREATE DATABASE ' + pgName);
     const u = new URL(process.env.HIST_PG); u.pathname = '/' + pgName; PG = u.toString();
   }
+  // a bet outside the tool, a single (never counted), as nvOthersKeep keeps them
+  fs.writeFileSync(path.join(dir, 'bet_others.json'), JSON.stringify({ o1: { id: 'o1', outside: 'league', book: 'novig', at: 1, stake: 40, x: 3, res: 'lost', pnl: -40, src: 'pikkit', legs: [{ text: 'a' }, { text: 'b' }] },
+    o2: { id: 'o2', outside: 'single', book: 'novig', at: 1, stake: 40, x: 2, src: 'pikkit', legs: [{ text: 'a' }] } }));
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), INJURY_REPORT: '0', NBA_DATA_DIR: dir, PYTHON: STUB,
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG, PAPER_READ_KEY: READKEY }) });
   srv.out = ''; srv.stdout.on('data', c => { srv.out += c; }); srv.stderr.on('data', c => { srv.out += c; });
@@ -44,6 +47,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       b = await get('/api/bets/history', read);
       ok(b.s === 200 && b.j.bets.length === 2 && b.j.bets.some(x => x.acct === 'm1' && x.book === 'polymarket' && x.name === 'a former member') && b.j.bets.some(x => x.acct === 'owner' && x.name),
         'the read key: every account\'s bets, each with its name: ' + JSON.stringify(b.j.bets));
+      const o = b.j.others || [];
+      ok(o.length === 1 && o[0].id === 'o1' && o[0].stake === 40 && o[0].pnl === -40, 'the read key: the owner\'s SGPs outside the tool beside them, no single: ' + JSON.stringify(o));
       const sl = (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, legs, starts, res) VALUES ('s1', '20261206', 'nba', 'A B', 'A 20+ Pts', '[]', now() - interval '1 day', 'won') RETURNING id`)).rows[0].id;
       await pg.query(`INSERT INTO scans (slip, at, board, book, p, x) VALUES ($1, now() - interval '2 days', 'kalshinbaall', 'kalshi', 0.3, 3.2), ($1, now() - interval '30 hours', 'kalshinbaall', 'kalshi', 0.31, 3.5), ($1, now(), 'kalshinbaall', 'kalshi', 0.9, 1.1)`, [sl]);
       const h = await get('/api/slips/history?days=3', both);

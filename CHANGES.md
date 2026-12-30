@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-29 session (every bet of Max's in the read key's answer)
+
+(Max, 12-29: "I want to connect Claude to the database so it can see all of my bets.")
+
+- **What was there.** `GET /api/bets/history` with the read key (`PAPER_READ_KEY`) already gives every bet in Postgres: stake, price, fair when bet, result. It only reads. Claude's project threads
+  could not reach the app; that is a setting of theirs (the "mlbsgp scanner" environment has the host and the key), not of the app.
+- **What was missing.** The owner's SGPs the tool did not match are kept in `bet_others.json`, not in the database, and counted on Bet history alone. A day added up from this route was short of the page's.
+- **Now** `server.js /api/bets/history` sends them too, apart, as `others` (`nvOthersOut`, the page's own list, so no singles). The owner and the read key get them; a group member does not.
+  No page, price or stake changes.
+
+**Checked.** `history_check.js` with a real Postgres (`HIST_PG`): the outside bet comes back, a single does not. `scripts/checks.py` for these files.
+**Not checked.** The live app: the session that made this could not reach it.
+
 ## 2026-12-29 session (the other books' prices under every leg BestBook has a line for)
 
 (Max, 12-29, with his Kalshi slip 1Q total o54.5 + 1H total o112.5 and DraftKings' 1Q alternates, 54.5 at -155 / +124: "Quarter FV isn't coming in for other books"; asked about the

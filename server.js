@@ -3947,6 +3947,8 @@ function nvBothAuth(req, res) {
 // paper account, taken out 12-26: it is set on Railway and in the sessions that read the app.
 //   bets: every real bet in the ledgers, every account's for the owner and the read key, a member's own for him
 //   ({ acct, name, ... }; name: the group's name for the account).
+//   others: the owner's bets outside the tool (12-29, Max: "connect Claude to the database so it can see all of my
+//   bets"), for the owner and the read key alone; Bet history's total is his bets and these.
 //   slips: every slip the scans priced and the box scores settled in the last days (7; at most 60), each board's last
 //   reading before the start.
 const PAPER_READ_KEY = process.env.PAPER_READ_KEY || '';
@@ -3965,7 +3967,10 @@ const nvHistory = read => async (req, res) => {
 // where every other ledger route is the caller's own or the owner's (found 12-9). The owner and the read key: all.
 app.get('/api/bets/history', nvHistory(async (req, me) => {
   const b = await SCAN_DB.betsHistory(), mine = me && KA.count() && !me.owner ? me.id : null;
-  return b && { bets: b.filter(x => !mine || x.acct === mine).map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)) };
+  // others: the owner's SGPs the tool did not match, kept in a file beside the ledger and counted on Bet history alone
+  // (nvOthersOut). They are not in the database, so a day added up off `bets` alone is short of the page's.
+  const others = mine ? undefined : nvLbRun(nvLbGet('owner'), nvOthersOut);
+  return b && { bets: b.filter(x => !mine || x.acct === mine).map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)), others };
 }));
 app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days, req.query.ago); return s && { slips: s }; }));
 // GET /api/nhl/line-study?days=: nhlLineStudy.js's table and every pair in it (12-18). Reads only.
