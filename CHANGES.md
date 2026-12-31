@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-31 session (You have: the same legs in another version, or on the other book)
+
+(Max, 12-31, with a screenshot of Georgia -5.5, Chase 50+ receiving yards and Bengals -5.5 on the Parlays tab, a parlay he holds on Kalshi, and no "You have" on it)
+
+- His was read: the server had it at 23:12 UTC. But the row was not the parlay he holds. Kalshi lists four fills on his, all from 23:10 UTC on; the row's one bet of $11,383 was 22 minutes before that. So it is the same legs with player protection, or on Polymarket, and "You have" looked for the very same parlay alone.
+- Now it says those too, and which: "You have $200 at 2.04x with player protection", "... without player protection", "... on Kalshi" (`mybets.js twins`). Matched by the legs' words and each game's day; a leg whose name is not read yet matches nothing. `/api/bettors/mine` gives the words (`L`), Polymarket's by way of `scan_polymarket.positions` and `poly_combos.leg_info`.
+- That parlay has no FV because it has two legs of one game, a receiver's yards and his team by 6 or more, and no board has that r. Not guessed at. It would have to be measured off game logs first.
+- **Checked:** `bettor_views_check.js` (the other version, the other book, both at once), `parlay_check.js`, `poly_held_check.py`, `poly_history_check.py`. The rest are left to GitHub's run of all of them before the deploy, so this goes in the same restart as the entry below. **Not checked:** his live row, and a parlay held on Polymarket against Kalshi's row.
+
 ## 2026-12-31 session (Parlays and Bettors: Protected, which book, Copy legs)
 
 (Max, 12-31, of Gilgeous-Alexander 35+ PRA with Dončić 30+ points on the Parlays tab at 1.89x and at 1.81x: "Why twice"; and of Open Polymarket on a bettor's page: "Not working")

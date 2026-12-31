@@ -1703,6 +1703,7 @@ def positions():
     Read only. "cost" is Polymarket's cost basis, which has the fee in it (docs: FAQ, "Your cost for a position
     includes the trading fee"), so "fees" is 0: adding the curve on top counted the fee twice and showed a bet
     at 3.23x as 3.04x (Max, 12-4: "Why did we buy at 3.04?? At FV")."""
+    import poly_combos   # (it reads this module)
     held, cursor = [], None
     for _ in range(50):
         q = {"limit": 100}
@@ -1728,6 +1729,9 @@ def positions():
     for h in held:
         h["legs"] = combo_legs(h["ticker"])
         h["title"] = _title(h["legs"], h["ticker"])
+        for L in h["legs"]:   # ("said", "lg": as the Parlays tab words it, so a parlay held here is known on Kalshi's row of the same legs: utils/mybets.js)
+            i = poly_combos.leg_info(_MKT[L["id"]]) if _MKT.get(L["id"]) else {}
+            L.update(said=i.get("no" if L["side"] == "no" else "yes"), lg=i.get("lg"))
     return held
 
 

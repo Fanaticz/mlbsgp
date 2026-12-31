@@ -1,7 +1,8 @@
 // What this account holds, said on a parlay wherever one is listed (Max, 12-31: "If I have a bet, indicate it already with how much"): the Bettors page and the Parlays tab.
 // Off the account's own positions on Kalshi and Polymarket (server.js /api/bettors/mine), so a bet made in the book's own app counts. The same parlay is the same ticker, or
 // the same legs on the same sides on that book. A read that failed says so, and never reads as "nothing held".
-// myBets(headers, changed) -> { load(fresh), line(book, ticker, legs), leg(tks), some(book, ticker, legs), bad() }; legs: "KX...-LAL,-KX...-DAL", a "-" before a No. One bought with Kalshi's player protection pays otherwise: its own ticker alone.
+// The same legs held in another version (with or without Kalshi's player protection) or on the other book are said too, and which (Max, 12-31, of a parlay he had with nothing said on it).
+// myBets(headers, changed) -> { load(fresh), line(book, ticker, legs, L), leg(tks), some(book, ticker, legs, L), bad() }; L: the legs' words, [{ text, lg }], in the order of legs. legs: "KX...-LAL,-KX...-DAL", a "-" before a No. One bought with Kalshi's player protection pays otherwise: its own ticker alone.
 "use strict";
 function myBets(headers, changed) {
   let J = null, busy = null, at = 0, failed = false;
@@ -9,6 +10,12 @@ function myBets(headers, changed) {
   const key = l => (Array.isArray(l) ? l : String(l || "").split(",")).filter(Boolean).slice().sort().join(","), bk = b => (b === "poly" ? "poly" : "kalshi");
   const sum = l => ({ usd: l.reduce((a, b) => a + b.usd, 0), pays: l.reduce((a, b) => a + b.pays, 0), n: l.length });
   const same = (b, book, t, k) => b.book === bk(book) && (b.t === t || (!!k && !b.prot && b.k === k));
+  // a parlay by its words, each leg with its game's day (KX...-27JAN01BYUUGA-..., aec-cfb-byu-uga-2027-01-01): the same on both books, plain or protected
+  const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const day = tk => { const k = /-(\d\d)([A-Z]{3})(\d\d)/.exec(tk), p = /-\d\d(\d\d)-(\d\d)-(\d\d)/.exec(tk); return k ? k[1] + String(MON.indexOf(k[2]) + 1).padStart(2, "0") + k[3] : p ? p[1] + p[2] + p[3] : ""; };
+  const total = s => { const m = /^([^/]+)\/(.+?) ((?:\d\w )?[ou][\d.]+)$/.exec(s); return m ? [m[1], m[2]].sort().join("/") + " " + m[3] : s; };   // (the two teams of a total, either way round)
+  const wordsOf = (L, legs) => { const T = Array.isArray(legs) ? legs : String(legs || "").split(","); if (!L || !L.length || L.length !== T.length) return ""; const w = L.map((x, i) => x.text && !/loading$/i.test(x.text) && day(T[i]) ? [total(x.text), x.lg, day(T[i])].join("|") : ""); return w.every(Boolean) ? w.sort().join("\n") : ""; };
+  const twins = (book, t, legs, L) => { const k = key(legs), w = wordsOf(L, legs); return J && w ? J.bets.filter(b => b.w === w && !same(b, book, t, k)) : []; };
   async function load(fresh) {
     if (busy) { await busy; if (!fresh) return; }
     if (!fresh && Date.now() - at < 30000) return;
@@ -17,7 +24,7 @@ function myBets(headers, changed) {
       try {
         const r = await fetch("/api/bettors/mine" + (fresh ? "?fresh=1" : ""), { cache: "no-store", headers: headers() });
         if (!r.ok) throw new Error();
-        J = await r.json(); for (const b of J.bets) b.k = key(b.legs); failed = false;
+        J = await r.json(); for (const b of J.bets) { b.k = key(b.legs); b.w = wordsOf(b.L, b.legs); } failed = false;
       } catch (_) { failed = true; }
       busy = null; changed();
     })();
@@ -26,10 +33,15 @@ function myBets(headers, changed) {
   const held = (book, t, legs) => { const k = key(legs), l = J ? J.bets.filter(b => same(b, book, t, k)) : []; return l.length ? sum(l) : null; };
   return {
     load, held,
-    line(book, t, legs) { const h = held(book, t, legs); return h ? `<div class="you">You have ${usd(h.usd)} at ${xOf(h.pays / h.usd)}</div>` : ""; },
+    line(book, t, legs, L) {
+      const h = held(book, t, legs), out = h ? [`You have ${usd(h.usd)} at ${xOf(h.pays / h.usd)}`] : [], by = {}, prot = /(^|,)-?KX[A-Z0-9]+PROT-/.test(String(legs || ""));
+      for (const b of twins(book, t, legs, L)) { const how = (b.book !== bk(book) ? " on " + (b.book === "poly" ? "Polymarket" : "Kalshi") : "") + (b.prot ? " with player protection" : prot ? " without player protection" : ""); (by[how] = by[how] || []).push(b); }
+      for (const how of Object.keys(by)) { const s = sum(by[how]); out.push(`You have ${usd(s.usd)} at ${xOf(s.pays / s.usd)}${how}`); }
+      return out.map(x => `<div class="you">${x}</div>`).join("");
+    },
     leg(tks) { const l = J ? J.bets.filter(b => b.legs.some(x => tks.includes(x))) : [], h = sum(l); return l.length ? `<div class="you">You have ${usd(h.usd)} on it, in ${h.n} parlay${h.n > 1 ? "s" : ""}</div>` : ""; },
     // the other parlays held with a leg of this one, for before a bet
-    some(book, t, legs) { const k = key(legs), L = k.split(","), l = J ? J.bets.filter(b => b.book === bk(book) && !same(b, book, t, k) && b.legs.some(x => L.includes(x))) : [], h = sum(l); return l.length ? `You have ${usd(h.usd)} on ${h.n} other parlay${h.n > 1 ? "s" : ""} with a leg of this one. ` : ""; },
+    some(book, t, legs, W) { const k = key(legs), L = k.split(","), tw = twins(book, t, legs, W), l = J ? J.bets.filter(b => b.book === bk(book) && !same(b, book, t, k) && !tw.includes(b) && b.legs.some(x => L.includes(x))) : [], h = sum(l); return l.length ? `You have ${usd(h.usd)} on ${h.n} other parlay${h.n > 1 ? "s" : ""} with a leg of this one. ` : ""; },
     // "" once this book's bets have been read
     bad: book => (!J ? (failed ? "Your own bets could not be read." : "Reading your bets\u2026") : failed || J.err[bk(book)] ? "Your own bets could not be read just now, so this may be missing one." : ""),
     err: () => failed || !!(J && (J.err.kalshi || J.err.poly)),

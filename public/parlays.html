@@ -116,7 +116,7 @@ function table(cols, rows) {
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
       return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url

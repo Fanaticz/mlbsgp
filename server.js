@@ -3600,7 +3600,7 @@ app.post('/api/bettors/copy', (req, res) => {
     });
   });
 });
-// GET /api/bettors/mine -> { bets: [{ book, t, legs, usd, pays }], err: { kalshi, poly } }: the parlays the caller's own account holds, for "You have $100 at 1.88x" on every parlay listed
+// GET /api/bettors/mine -> { bets: [{ book, t, legs, L, usd, pays, prot }], err: { kalshi, poly } }: the parlays the caller's own account holds, for "You have $100 at 1.88x" on every parlay listed
 // (Max, 12-31: "If I have a bet, indicate it already with how much"; public/utils/mybets.js). The account's positions, so a bet made in the book's own app is in it. usd is after the fee.
 // The read key (PAPER_READ_KEY, x-paper-key) opens this and GET /api/bettors as the owner sees them, so Claude can look at the page with real bets (Max, 12-31: "Yes"). Views alone:
 // following and Copy bet are POSTs of their own, and take the passcodes only.
@@ -3613,7 +3613,8 @@ app.get('/api/bettors/mine', async (req, res) => {
   if (!acct) return;
   const mem = !acct.owner, poly = mem ? KA.hasPoly(acct) : nvPolyKeyed(), ttl = nvPosTtl(req);
   const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
-  const out = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot) }));
+  const out = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot),
+    L: book === 'poly' ? (h.legs || []).map(L => ({ text: L.said || '', lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
   res.json({ bets: out('kalshi', K.list).concat(P ? out('poly', P.list) : []), err: { kalshi: !!K.error, poly: !!(P && P.error) } });
 });
 app.get('/api/bettors', async (req, res) => {
