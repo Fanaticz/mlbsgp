@@ -40,6 +40,7 @@
   .tot b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .tot span { color:var(--muted); font-size:12px; }
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
   .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
+  .you { padding-top:3px; color:var(--pos); font-size:13px; font-weight:600; }
   .empty { padding:24px 16px; color:var(--muted); }
   .bettor { display:flex; align-items:center; gap:10px; min-height:44px; margin:0 0 6px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--txt); text-decoration:none; font-size:14px; }
   .bettor span { flex:1; color:var(--muted); font-size:13px; } .bettor i { flex:none; color:var(--accent); font-style:normal; font-weight:600; font-size:13px; }
@@ -67,6 +68,7 @@
 <script src="utils/parlaylegs.js"></script>
 <script src="utils/booklogos.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/mybets.js"></script>
 <script>
 "use strict";
 // (esc, kalshiCombo: utils/fmt.js)
@@ -79,6 +81,7 @@ try {
   if (["open", "log", "alerts"].includes(s.v)) V = s.v; HIDE = s.hide === true;
   if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
+const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none") draw(); });   // what we hold (Max, 12-31: "If I have a bet, indicate it already with how much"; utils/mybets.js)
 const WHO = {};   // a parlay's bettors, by its ticker: { at, j }
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
@@ -110,7 +113,7 @@ function table(cols, rows) {
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
       return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${c.settle === undefined ? YOU.line(c.book, r.t, c.tk) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url
@@ -189,7 +192,7 @@ try { BACK = JSON.parse(sessionStorage.getItem("parlaysAt")); sessionStorage.rem
 async function load() {
   if (BUSY) return;
   if (!KEY || !KKEY) return lock("");
-  BUSY = true; AT = Date.now();
+  BUSY = true; AT = Date.now(); YOU.load();
   try {
     const r = await fetch("/api/parlays", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
     const j = await r.json().catch(() => ({}));

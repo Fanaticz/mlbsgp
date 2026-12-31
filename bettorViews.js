@@ -66,7 +66,7 @@ function create(o) {
   function view(mine) {
     const old = now() - S.fvAt > FV_OLD_MS, open = S.open.filter(notStarted), bets = [], legs = new Map();
     for (const c of open) {
-      const H = holders(c), base = { book: c.book, t: c.t, L: c.L.map(x => ({ text: x.text, lg: x.lg })), start: c.start, misses: c.misses, fv: old ? null : c.fv || null, why: old ? 'the live prices are not being read' : c.why };
+      const H = holders(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map(x => ({ text: x.text, lg: x.lg })), start: c.start, misses: c.misses, fv: old ? null : c.fv || null, why: old ? 'the live prices are not being read' : c.why };
       const l = o.last(c.t);
       for (const h of H) if (h.paid >= S.big || (mine && F[c.book + '/' + h.id]))
         bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1 }));
@@ -80,7 +80,7 @@ function create(o) {
     }
     const side = new Map();   // a market's side -> who is on it, for how many are against a leg
     for (const g of legs.values()) for (const t of g.tks) side.set(t, new Set([...(side.get(t) || []), ...g.who.keys()]));
-    const agree = [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, start: g.start, p: g.p, n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
+    const agree = [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, start: g.start, p: g.p, tks: [...g.tks], n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
     bets.sort((a, b) => b.ts - a.ts);

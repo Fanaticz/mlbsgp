@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-31 session (Bettors and Parlays: the bet you already have)
+
+(Max, 12-31: "If I have a bet, indicate it already with how much")
+
+- "You have $100 at 1.88x" under a parlay on Big bets, a bettor's page and the Parlays tab, and "You have $220 on it, in 4 parlays" under a leg in Same legs (`public/utils/mybets.js`, new; `server.js /api/bettors/mine`). Copy bet says it too, with what is on other parlays with a leg of this one; Get price reads the account again first.
+- Off the account's own open positions on Kalshi and Polymarket (`nvKposRead`, `nvPposRead`, as the Kalshi tab's), so a bet made in the book's app is in it. Dollars are after the fee. The same parlay is the same ticker, or the same legs on the same sides on that book; one with Kalshi's player protection by its ticker alone. A read that failed says so in Copy bet.
+- **Checked:** `bettor_views_check.js` (the same legs under another ticker, a leg alone, the other side, one sold short, a protected one, a failed read; each page at phone size), `parlay_check.js`, `bettors_check.js`, `checks.py`. **Not checked:** the live account's positions on these pages. The same parlay on the other book, on Novig or on ProphetX is not told, nor the second account's.
+
 ## 2026-12-31 session (Bettors: a month of them, in a small file)
 
 (The recorder goes to 30 days, `COMBO_IDS_HOURS=720` on Railway: a week could never show who is sharp, as that takes 14 days. Picked by Claude, easy to shorten.)

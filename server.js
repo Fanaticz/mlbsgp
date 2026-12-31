@@ -3600,6 +3600,17 @@ app.post('/api/bettors/copy', (req, res) => {
     });
   });
 });
+// GET /api/bettors/mine -> { bets: [{ book, t, legs, usd, pays }], err: { kalshi, poly } }: the parlays the caller's own account holds, for "You have $100 at 1.88x" on every parlay listed
+// (Max, 12-31: "If I have a bet, indicate it already with how much"; public/utils/mybets.js). The account's positions, so a bet made in the book's own app is in it. usd is after the fee.
+app.get('/api/bettors/mine', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  const mem = !acct.owner, poly = mem ? KA.hasPoly(acct) : nvPolyKeyed(), ttl = nvPosTtl(req);
+  const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
+  const out = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot) }));
+  res.json({ bets: out('kalshi', K.list).concat(P ? out('poly', P.list) : []), err: { kalshi: !!K.error, poly: !!(P && P.error) } });
+});
 app.get('/api/bettors', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -3618,7 +3629,7 @@ app.get('/api/bettors', async (req, res) => {
       if (!['kalshi', 'poly'].includes(book) || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'No such bettor.' });
       const [j, marks] = await Promise.all([nvBettorsRun(['--who', book, id]), nvBetViewOn() ? new Promise(done => nvPyAsk([path.join(NV_PY_DIR, 'bettor_fv.py'), '--marks', book, id], { input: {}, ms: 60000 }, a => done(a.r || []))) : []]);
       const mark = new Map(marks.map(m => [m.t + '|' + m.ts, m]));
-      for (const b of j.bets) b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won }));
+      for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       if (nvBetViewOn()) for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = NV_BETVIEW.copy(book, b.t); if (!c.no) b.copy = { fv: c.fv }; }
       return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: kc.acct.owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
