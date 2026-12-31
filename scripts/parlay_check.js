@@ -1,0 +1,139 @@
+// The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?"; "Just add a tab or something"):
+// parlay-tracker/tracker.ts, server.js /api/parlays and nvParlayPush, pushAlerts.js tell, public/parlays.html. No network, no real key.
+//   1. The tracker itself against a made-up Kalshi (needs bun; without it this part is said to be skipped): buys and dollars
+//      by hand, a seller and a plain market left out, pages, a 429, nothing counted twice, alerts once, losers and winners logged.
+//   2. The route: both passcodes; one read a minute; the tracker down is said, and its last answer still given.
+//   3. A phone gets an alert once, never an old one, never more than the hour's share.
+//   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it).
+// Expected final line: "ALL PARLAY CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn, spawnSync } = require('child_process');
+const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', BUN = process.env.BUN || 'bun';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const T = Math.floor(Date.now() / 1000), iso = s => new Date(s * 1000).toISOString();
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+const env0 = () => { const e = Object.assign({}, process.env); for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'ALL_PROXY', 'all_proxy']) delete e[k]; return e; };
+
+const trades = [];
+const tr = (ticker, ago, k, p, side) => trades.push({ trade_id: 'x' + trades.length, ticker, count_fp: k.toFixed(2), yes_price_dollars: p.toFixed(4), no_price_dollars: (1 - p).toFixed(4), taker_outcome_side: side || 'yes', created_time: iso(T - ago), is_block_trade: false });
+for (let i = 0; i < 1600; i++) tr('KXMVEX-CROWD-1', 100 + i, 100, 0.02);        // 1,600 buys, $3,200
+tr('KXMVEX-WHALE-1', 200, 100000, 0.2);                                            // one $20,000 buy
+tr('KXMVEX-LATE-1', 200, 40000, 0.97);                                             // $38,800 at 97c: nearly won, no alert
+tr('KXMVEX-SOLD-1', 200, 100000, 0.5, 'no');                                       // a seller
+tr('KXNBAGAME-1', 200, 100000, 0.5);                                               // not a parlay
+tr('KXMVEX-SMALL-1', 200, 10, 0.1);
+const mk = (ticker, n, title) => ({ ticker, status: 'active', result: '', yes_sub_title: title, allowed_leg_misses: 0, mve_selected_legs: Array(n).fill({}) });
+const M = { a: mk('KXMVEX-CROWD-1', 3, 'yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5'), b: mk('KXMVEX-WHALE-1', 2, 'yes Cincinnati,yes Over 3.5 goals scored'), c: mk('KXMVEX-LATE-1', 2, 'yes Texas,yes Iowa') };
+let slow = 2, broken = false, gone = null;
+const kalshi = http.createServer((q, s) => {
+  const u = new URL(q.url, 'http://x'), g = k => u.searchParams.get(k), send = (c, o) => { s.writeHead(c, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); };
+  if (slow-- > 0) return send(429, {});
+  if (u.pathname === '/markets/trades') {
+    if (broken) return send(200, { trades: [{ trade_id: 'z', ticker: 'KXMVEX-Z', created_time: iso(Date.now() / 1000 - 30) }], cursor: '' });
+    const a = trades.filter(t => { const x = Date.parse(t.created_time) / 1000; return x >= +g('min_ts') && x <= +g('max_ts'); }), o = +(g('cursor') || 0);
+    return send(200, { trades: a.slice(o, o + 50), cursor: o + 50 < a.length ? String(o + 50) : '' });
+  }
+  const w = (g('tickers') || '').split(','), old = u.pathname.startsWith('/historical');
+  send(200, { markets: Object.values(M).filter(m => w.includes(m.ticker) && (m.ticker === gone) === old), cursor: '' });
+});
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parlay-')), dbp = path.join(dir, 'p.db');
+  await new Promise(r => kalshi.listen(0, '127.0.0.1', r));
+  const track = more => new Promise(r => { const p = spawn(BUN, [path.join(ROOT, 'parlay-tracker', 'tracker.ts')], { env: Object.assign(env0(), { KALSHI_API: `http://127.0.0.1:${kalshi.address().port}`, DB_PATH: dbp, PORT: '0', RUN_ONCE: '1', PAUSE_MS: '0', BACKFILL_MINUTES: '40' }, more) });
+    let o = '', e = ''; p.stdout.on('data', c => { o += c; }); p.stderr.on('data', c => { e += c; }); p.on('close', () => { try { r(JSON.parse(o.trim().split('\n').pop())); } catch (_) { r({ dead: o + e }); } }); });
+  let D = null;
+  if (spawnSync(BUN, ['--version']).status !== 0) console.log('(no bun here: the tracker itself is not run)');
+  else {
+    // 1. the tracker
+    D = await track();
+    ok(D.combos && D.lists, '1. a pass ends in an answer' + (D.dead ? ': ' + D.dead.slice(-600) : ''));
+    const row = (l, t) => (D.lists[l].find(r => r[0] === t) || []);
+    ok(row('n1', 'KXMVEX-CROWD-1')[1] === 1600 && row('n1', 'KXMVEX-CROWD-1')[2] === 3200 && D.lists.n24[0][0] === 'KXMVEX-CROWD-1', `1. 1,600 buys at $2 are $3,200, over 32 pages and two 429s (${row('n1', 'KXMVEX-CROWD-1')})`);
+    ok(row('usd1', 'KXMVEX-WHALE-1')[2] === 20000 && D.lists.usd24[0][0] === 'KXMVEX-LATE-1', '1. most dollars first');
+    ok(!D.combos['KXMVEX-SOLD-1'] && !D.combos['KXNBAGAME-1'] && !D.combos['KXMVEX-SMALL-1'], '1. a seller, a plain market and a small one are not listed');
+    ok(D.alerts.map(a => a.t + a.kind).sort().join() === 'KXMVEX-CROWD-1buys,KXMVEX-WHALE-1one', `1. an alert each for the crowd and the big buy, none at 97c (${D.alerts.map(a => a.t + a.kind)})`);
+    D = await track();
+    ok(D.combos['KXMVEX-CROWD-1'].n === 1600 && D.alerts.length === 2, '1. a second pass counts nothing twice and alerts nothing twice');
+    broken = true; const was = D.through; await sleep(2100); D = await track(); broken = false;   // (2 s on, so there is a stretch to read)
+    ok(/format changed/.test(D.error) && D.through === was, `1. a changed format is said and nothing is skipped (${D.error})`);
+    const sql = q => spawnSync(BUN, ['-e', `const {Database}=require("bun:sqlite");new Database(${JSON.stringify(dbp)}).exec(${JSON.stringify(q)})`]);
+    Object.assign(M.a, { status: 'finalized', result: 'no', settlement_value_dollars: '0.0000', settlement_ts: iso(T) });
+    Object.assign(M.b, { status: 'determined', result: 'yes', settlement_value_dollars: '1.0000' });
+    Object.assign(M.c, { status: 'finalized', result: 'yes', settlement_value_dollars: '1.0000', settlement_ts: iso(T) }); gone = 'KXMVEX-LATE-1';
+    sql('UPDATE combos SET checked_ts=0'); D = await track();
+    ok(D.total.n === 2 && D.total.won === 1 && near(D.total.usd, 42000) && near(D.total.paid, 40000) && D.total.open === 1, `1. the loser and the winner (moved to Kalshi's old markets) logged, one not final yet still open (${JSON.stringify(D.total)})`);
+    ok(D.settled.length === 2 && D.won.join() === 'KXMVEX-LATE-1' && !D.lists.n24.some(r => r[0] === 'KXMVEX-CROWD-1'), '1. an ended one leaves the open lists');
+    sql(`UPDATE state SET v='${T - 90000}' WHERE k='through'`); D = await track({ BACKFILL_MINUTES: '5' });
+    ok(D.gaps === 1 && D.combos['KXMVEX-CROWD-1'].n >= 1600, '1. a long stop is said as a gap');
+  }
+  // what the page and the route are given: made here, so they are checked with or without bun
+  const C = (title, x) => Object.assign({ title, legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000 }, x);
+  const G = { at: T, through: T, started: T - 7200, gaps: 0, error: '', bars: { buys: 1500, usd: 25000, one: 15000, logBuys: 100, logUsd: 2500 }, total: { n: 2, won: 1, usd: 42000, paid: 40000, open: 7 },
+    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5'), 'KXMVEX-B-1': C('yes Cincinnati,yes Over 3.5 goals scored', { price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
+      'KXMVEX-W-1': C('yes Texas,yes Iowa', { settle: 1, settled: T - 60, usd: 38800, pays: 40000 }), 'KXMVEX-L-1': C('yes Utah,yes Miami', { settle: 0, settled: T - 90 }),
+      'KXMVEX-M-1': C(Array.from({ length: 75 }, (_, i) => `yes A Rather Long Player Name ${i}: 1+`).join(',')) },
+    lists: {}, settled: ['KXMVEX-W-1', 'KXMVEX-L-1'], won: ['KXMVEX-W-1'],
+    alerts: [{ t: 'KXMVEX-B-1', kind: 'one', level: 0, ts: T - 60, value: 20000 }, { t: 'KXMVEX-A-1', kind: 'buys', level: 0, ts: T - 60, value: 1600 }, { t: 'KXMVEX-M-1', kind: 'buys', level: 0, ts: T - 7200, value: 1700 }] };
+  for (const h of [1, 6, 24]) { G.lists['n' + h] = [['KXMVEX-A-1', 1600, 3200, 160000, 2], ['KXMVEX-M-1', 900, 1000, 900000, 5], ['KXMVEX-B-1', 1, 20000, 100000, 20000]]; G.lists['usd' + h] = [G.lists['n' + h][2], G.lists['n' + h][0]]; }
+  if (D && D.combos) ok(Object.keys(G).every(k => k in D) && Object.keys(D.combos['KXMVEX-WHALE-1']).join() === Object.keys(G.combos['KXMVEX-B-1']).join() , '1. the tracker\'s answer has the shape the page is checked with');
+
+  // 3. the phones (pushAlerts.js tell)
+  {
+    const sent = [], wp = { generateVAPIDKeys: () => ({ publicKey: 'a', privateKey: 'b' }), setVapidDetails() {}, sendNotification: async (s, m) => { sent.push(JSON.parse(m)); } };
+    const P = require(path.join(ROOT, 'pushAlerts.js')).create({ env: {}, webpush: wp, log() {} }), sub = n => ({ endpoint: 'https://push.example/' + n, keys: { p256dh: 'x', auth: 'y' } });
+    P.subscribe(sub(1), {}); P.subscribe(sub(2), { books: ['novig'] });
+    await P.tell('k1', { title: 'one' }, 2); await P.tell('k1', { title: 'one' }, 2);
+    ok(sent.length === 1, `3. once, and only to a phone with Kalshi picked (${sent.length})`);
+    await P.tell('k2', { title: 'two' }, 2); await P.tell('k3', { title: 'three' }, 2);
+    ok(sent.length === 2, `3. no more than the hour's share (${sent.length})`);
+  }
+
+  // 2. the route
+  let reads = 0, up = true;
+  const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
+  await new Promise(r => box.listen(0, '127.0.0.1', r));
+  const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`;
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0',
+    PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' }) });
+  let said = ''; srv.stdout.on('data', c => { said += c; }); srv.stderr.on('data', c => { said += c; });
+  const get = async h => { const r = await fetch(base + '/api/parlays', { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; }, both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch (_) { await sleep(200); } }
+    let r = await get({ 'X-Scan-Key': SCAN });
+    ok([401, 403, 423].includes(r.s) && !reads, `2. the scanner passcode alone is turned away (${r.s})`);
+    const [a, b] = await Promise.all([get(both), get(both)]); await get(both);
+    ok(a.s === 200 && b.j.total.n === 2 && reads === 1, `2. three asks inside a minute are one read (${reads})`);
+    // 4. the page
+    let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
+    if (!chromium) console.log('(no Playwright here: the page is not drawn)');
+    else {
+      const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage(), errs = []; pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(e.message));
+      await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
+      const wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), text = q => pg.$$eval(q, x => x.map(e => e.textContent)), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
+      await pg.goto(base + '/parlays.html'); await pg.waitForSelector('.card');
+      ok((await text('.t'))[0] === 'Boston, <b>Bad</b> Name: 1+, No: Over 192.5' && !(await pg.$('.t b')) && /1,600/.test((await text('.v'))[0]), `4. most bought first, a leg in Kalshi's words, a name is text (${(await text('.t'))[0]})`);
+      ok(/last 2\.0h/.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
+      await pg.click('[data-t="KXMVEX-M-1"]');
+      ok((await pg.$$('.legs li')).length === 75 && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
+      await pg.click('[data-v="usd"]');
+      ok(/\$20,000/.test((await text('.v'))[0]) && /mostly one buy/.test((await text('.s'))[0]), '4. Big $'); await shot('2');
+      await pg.click('[data-v="log"]');
+      ok(/1 of 2/.test((await text('.tot'))[0]) && /−5%/.test((await text('.tot'))[0]) && /HIT.*LOST/s.test((await text('.v')).join()) && await wide(), '4. Results: the losers beside the winners, the return'); await shot('3');
+      await pg.click('[data-w="won"]'); ok((await pg.$$('.ch')).length === 1, '4. Biggest hits');
+      await pg.click('[data-v="alerts"]'); ok((await pg.$$('.ch')).length === 3 && await wide(), '4. Alerts'); await shot('4');
+      await pg.goto(base + '/?sport=parlays');
+      const fr = await (await pg.waitForSelector('#parlaysFrame')).contentFrame(); await fr.waitForSelector('.card');
+      ok(await pg.$eval('#page-parlays', e => e.classList.contains('active')) && await pg.$eval('#sportBtnParlays', e => e.style.display !== 'none'), '4. its tab opens, in the ☰ menu');
+      ok(!errs.length, `4. no page error (${errs})`);
+      await br.close();
+    }
+  } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + said.slice(-1500)); }
+  finally { srv.kill('SIGKILL'); box.close(); kalshi.close(); kalshi.closeAllConnections(); box.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log(fails ? `${fails} FAILED` : 'ALL PARLAY CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();

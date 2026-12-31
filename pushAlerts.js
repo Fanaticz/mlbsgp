@@ -20,6 +20,7 @@
 //   PUSH_DRY_RUN         1 to write would-be notifications to the log and send nothing
 //   PUSH_MAX_HOUR        most notifications a phone gets in an hour: 12
 //   PUSH_MIN_EV          a new phone's Min EV, in %: 10 (each phone changes its own)
+//   PARLAY_PUSH          (server.js nvParlayPush) 0 stops the alerts on popular Kalshi parlays
 //   PUSH_BET_SHARE       (server.js nvBetEnough) a slip with this share of its QK $ already bet is not pushed: 0.9
 const fs = require('fs');
 const path = require('path');
@@ -196,6 +197,23 @@ function create(opts) {
     if (sentDirty) saveSent();
   }
 
+  // A parlay people are piling into on Kalshi (server.js nvParlayPush; Max, 12-31): not a slip we price, so no EV bar.
+  // Once per key to each phone that has Kalshi picked, at most `max` of them an hour, inside the phone's own hour cap.
+  async function tell(key, msg, max) {
+    if (!on) return 0;
+    const t = now(); let n = 0;
+    for (const id of Object.keys(P.phones)) {
+      const ph = P.phones[id], k = id + '|parlay|' + key;
+      if (!ph.books.includes('kalshi') || SENT.slips[k]) continue;
+      ph.hour = (ph.hour || []).filter(x => t - x < 3600 * 1000);
+      const mine = Object.entries(SENT.slips).filter(([s, at]) => s.startsWith(id + '|parlay|') && t - at < 3600 * 1000).length;
+      if (mine >= max || ph.hour.length >= S.perHour) continue;
+      SENT.slips[k] = t; saveSent();
+      if (await send(id, msg)) { n++; ph.hour.push(t); saveP(); log(`[push] ${ph.name || id}: ${msg.title}`); }
+    }
+    return n;
+  }
+
   // A phone switching alerts on, or changing its bar. sub: the browser's PushSubscription as JSON.
   function subscribe(sub, o, who) {
     if (!on) throw new Error('phone alerts are off on the server');
@@ -227,7 +245,7 @@ function create(opts) {
   }
 
   const status = () => ({ on, keys: keys ? keys.from : null, phones: Object.keys(P.phones).length, batch: S.batch, perHour: S.perHour, pushed, lastError });
-  return { S, on, publicKey: () => (keys ? keys.publicKey : null), consider, subscribe, unsubscribe, mine, test, status, verdict,
+  return { S, on, publicKey: () => (keys ? keys.publicKey : null), consider, tell, subscribe, unsubscribe, mine, test, status, verdict,
            flush: id => flush(id), flushAll: () => Promise.all([...queue.keys()].map(flush)), BOOKS, SPORTS };
 }
 

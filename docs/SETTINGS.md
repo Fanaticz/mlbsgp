@@ -130,6 +130,9 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `UNDERDOG_URL`: where `underdog.py` reads Underdog's board, if its address moves. Unset, the one in the file. It needs no key.
+- `PARLAY_URL`: the parlay tracker's address (`parlay-tracker/tracker.ts`), for the Parlays tab and its phone alerts. Unset, the tab says so and nothing runs.
+  `PARLAY_PUSH=0` stops the alerts; `PARLAY_PUSH_HOUR` (4) is the most of them a phone gets in an hour. What counts as an alert, and what is logged, is
+  set on the tracker itself (`ALERT_BUYS_1H` 1500, `ALERT_USD_1H` 25000, `ALERT_ONE_BUY` 15000, `LOG_BUYS` 100, `LOG_USD` 2500).
 - `BESTBOOK_KEY` (12-24): the sportsbooks' prices come from BestBook's API in Pikkit's place, for the NBA, NFL, NHL, college basketball
   and football (`bestBook.js`, `bestBookWorker.js`, `server.js NV_BB`): the line under a leg, the play rating, the book study and a
   college game line's fair. Pikkit is then asked for soccer's goals alone, and still brings the bets. Unset: Pikkit's reads, as before.

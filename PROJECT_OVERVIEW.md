@@ -53,6 +53,7 @@ member, everything behaves as before the group.
 | `scanner.html` — "Scanner" | Auto-scan: which books and sports run on a cycle, and their status. Novig's live feed status. |
 | `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, CFB, NHL, soccer. Drawn with the book tabs' pieces (12-8): the same split view, ticket and rules. |
 | `synth.html` — "Synth" | Two slips that split a leg Over and Under, bet together as the leg they share (`synth.js`). |
+| `parlays.html` — "Parlays" | The Kalshi parlays people are buying, by number of buys and by dollars, and how every big one ended. Shown only. |
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
 | `kalshi_group.html` | Members, invites, each key's weekly budget. |
 | `index.html` — "Big4Bot" | The tab bar. Each tab is one of the pages here, in a frame. The scan tabs read Compare, Novig, Kalshi, Polymarket, ProphetX, Synth, Scanner. |

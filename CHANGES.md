@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-31 session (the Parlays tab: what people are buying on Kalshi)
+
+(Max, 12-31, with a post on X of a 60-leg Kalshi parlay that paid 5,000 people $1.85m: "How can we find popular parlays or big $ parlays?"; then, of where to put it: "Just add a tab or something")
+
+- **A new tab, Parlays, in the ☰ menu** (`public/parlays.html`), behind both passcodes as Underdog is. Popular (most buys) and Big $ (most dollars) over 1, 6 or
+  24 hours, a tap for every leg and the link to Kalshi. Results: every parlay that got to 100 buys or $2,500, logged before it ended, so the losers are there beside the
+  winners, with the return on all of them. Alerts: the ones that took off.
+- **The tracker is on its own** (`parlay-tracker/tracker.ts`, a Bun function in Railway's project "Kalshi parlay tracker", its database on a volume). It reads every trade on
+  Kalshi: about 190,000 in 15 minutes this morning, 31,000 of them parlays. Kalshi counts reads by address, so from this server it would take from the live
+  feeds and the scans. `server.js nvParlayRead` reads its answer once a minute at most (`PARLAY_URL`), `/api/parlays` passes it on. It has no key and bets nothing.
+- **Dollars** are contracts times the Yes price, buys only: a taker on No (somebody selling out, or betting against it) is left out. Kalshi does not say who buys, so buys
+  are not people.
+- **Phone alerts** (`server.js nvParlayPush`, `pushAlerts.js tell`): 1,500 buys or $25,000 in an hour, or one buy of $15,000, and again only at 3x that. To the phones with the bell
+  on and Kalshi picked, 4 an hour at most, inside the phone's own cap. The levels are a first guess off one quiet morning. `PARLAY_PUSH=0` stops them.
+- No price, fair, r, EV or stake changes.
+
+**Checked.** `parlay_check.js` (new: the tracker against a made-up Kalshi, the route, the phones, the page at phone size), and `scripts/checks.py` for these files. The tracker's reads
+against live Kalshi from Railway: the trades, the parlays' names and legs, settled ones.
+**Not checked.** A real phone's notification. A Sunday's volume. GitHub's machines have no bun, so there the tracker's own part of the check is skipped. A parlay that is close to winning draws late buys, so the
+log's hit rate runs a little high.
+
 ## 2026-12-31 session (a taken bet drawn as a slip)
 
 (Max, 12-31, Kenneth Walker III's card on the Novig NFL tab, his $25 at +395 on a line the board no longer has: "[Show] the taken bets in same formats")

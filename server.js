@@ -3414,6 +3414,53 @@ app.get('/api/nba/underdog', (req, res) => {
     for (const r of all) if (ok) r.json(j); else r.status(502).json({ error: said || 'Underdog\'s picks could not be priced. The server\'s log says why.' });
   });
 });
+// The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?", then "Just add a tab or something"):
+// the Kalshi combos people are buying, off the tracker (parlay-tracker/tracker.ts, a Railway function of its own: it reads
+// every trade on Kalshi, which from this server's address would take from the live feeds' reads). PARLAY_URL is its
+// address; unset, the tab says so and nothing runs. Its answer is read once a minute at most and passed on as it came.
+// Behind both passcodes. Its alerts go to the phones that have alerts on (nvParlayPush), PARLAY_PUSH_HOUR (4) an hour at
+// most; PARLAY_PUSH=0 stops them. Shown only: no price, fair or bet reads it.
+const NV_PARLAY_URL = String(process.env.PARLAY_URL || '').trim().replace(/\/+$/, '');
+const NV_PARLAY = { at: 0, text: null, j: null, err: '', reading: null };
+function nvParlayRead() {
+  if (Date.now() - NV_PARLAY.at < 50 * 1000) return Promise.resolve();
+  return NV_PARLAY.reading || (NV_PARLAY.reading = (async () => {
+    try {
+      const r = await fetch(NV_PARLAY_URL + '/data', { signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error('it answered ' + r.status);
+      const text = await r.text(); NV_PARLAY.j = JSON.parse(text); NV_PARLAY.text = text; NV_PARLAY.err = '';
+    } catch (e) { NV_PARLAY.err = e.message; }
+    NV_PARLAY.at = Date.now(); NV_PARLAY.reading = null;
+  })());
+}
+app.get('/api/parlays', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  if (!NV_PARLAY_URL) return res.status(503).json({ error: 'The parlay tracker is not set up: PARLAY_URL is not set on the server.' });
+  await nvParlayRead();
+  if (!NV_PARLAY.text) return res.status(502).json({ error: 'The parlay tracker did not answer: ' + NV_PARLAY.err });
+  res.type('json').send(NV_PARLAY.text);   // (its own "through" says how old it is)
+});
+const NV_PARLAY_WHY = { buys: 'Crowd parlay', usd: 'Big money parlay', one: 'One huge parlay buy' };
+async function nvParlayPush() {
+  await nvParlayRead();
+  const j = NV_PARLAY.j, usd = v => '$' + Math.round(Number(v) || 0).toLocaleString('en-US');
+  if (!j || !Array.isArray(j.alerts) || NV_PARLAY.err) return;
+  for (const a of j.alerts) {
+    const c = (j.combos || {})[a.t];
+    if (!c || c.settle !== undefined || !(a.ts * 1000 > Date.now() - 15 * 60000) || !NV_PARLAY_WHY[a.kind]) continue;
+    const what = a.kind === 'buys' ? Number(a.value).toLocaleString('en-US') + ' buys in an hour' : usd(a.value) + (a.kind === 'usd' ? ' in an hour' : ' at once');
+    await NV_PUSH.tell(`${a.t}|${a.kind}|${a.level}`, { title: `${NV_PARLAY_WHY[a.kind]}: ${what}`, topic: 'parlay' + a.kind, url: '/?sport=parlays',
+      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${String(c.title || a.t).replace(/(^|,)yes /g, '$1').replace(/,(?=\S)/g, ', ').slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
+  }
+}
+if (NV_PARLAY_URL && String(process.env.PARLAY_PUSH || '').trim() !== '0')
+  setInterval(() => { nvParlayPush().catch(e => console.warn('[parlays] ' + e.message)); }, 60 * 1000).unref();
+
 // The Live FVs tab's pick-two pricer (Max, 12-16: "Can we add something somewhere where I can select 2 legs and it
 // prices out FV?"). Two legs off the tab's list (key#side), each at its fair now (nvLiveFv's p), joined at an r:
 //   the page's own r where Max typed one (r=);
