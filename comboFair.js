@@ -11,12 +11,12 @@ const LF = require('./legFair.js');
 // a leg as the boards key it (legFair.js legKey), a player by his name in Kalshi's title: the feed's index has it run together ("jamalmurray")
 const idOf = (L, who) => { const k = L.key ? L.key : L.player && who ? LF.legKey(L.sport, { stat: L.stat, line: L.line, pl: who }, { starts: L.starts }, 0) : ''; return k ? k + '#' + (L.key ? 'x' : L.side) : ''; };
 
-function comboFair(c, legs, rOf) {
+function comboFair(c, legs, rOf, whys) {   // whys: combo_fv.py's "why", a leg's reason
   const tk = c.tk ? String(c.tk).split(',') : [];
   if (!tk.length || (c.legs && tk.length !== c.legs)) return { why: 'its legs are not read yet' };
   if (c.misses) return { why: 'it pays with a leg missed' };
-  const none = tk.filter(t => !legs[t]).length;
-  if (none) return { why: `${none} of its ${tk.length} legs ${none > 1 ? 'have' : 'has'} no fair (a game on now, a sport we don't price, or no tight book)` };
+  const out = tk.filter(t => !legs[t]), none = out.length, said_ = [...new Set(out.map(t => (whys || {})[t]).filter(Boolean))];
+  if (none) return { why: `${none} of its ${tk.length} legs ${none > 1 ? 'have' : 'has'} no fair (${said_.join('; ') || 'a game on now, a sport we don\'t price, or no tight book'})` };
   const said = String(c.title || '').split(/,(?=(?:yes|no) )/), games = new Map();
   for (let i = 0; i < tk.length; i++) {
     const t = tk[i], L = Object.assign({ who: c.who ? c.who[i] : ((said.length === tk.length && /^(?:yes|no) (.+?)(?:: \d+\+)?$/.exec(said[i])) || [])[1] }, legs[t]), G = games.get(L.game) || games.set(L.game, new Map()).get(L.game);

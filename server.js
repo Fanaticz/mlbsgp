@@ -3467,6 +3467,7 @@ function nvParlayRead() {
 // minute while somebody has the tab open. A parlay's fair is comboFair.js's, "fv" on it, or "why" there is none. Fairs
 // over 6 minutes old are not shown. PARLAY_FV=0 turns it off. The boards' own fairs do not read it.
 const COMBO_FAIR = require('./comboFair.js');
+const nvTally = l => { const n = {}; for (const x of l) n[x] = (n[x] || 0) + 1; return Object.fromEntries(Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 14)); };
 const NV_PARLAYFV = { legs: null, at: 0, ran: 0, busy: false, looked: 0, said: 0 };
 function nvParlayFv() {
   const F = NV_PARLAYFV, j = NV_PARLAY.j, now = Date.now();
@@ -3480,11 +3481,13 @@ function nvParlayFv() {
     const r = a.r;
     if (!r || !r.legs) return console.log('[parlays] fairs not read: ' + (a.start || (a.timeout ? 'over a minute' : a.err) || 'no answer').slice(0, 200));
     // (a restart: Kalshi's feed is not back yet. The last read stands, and it is asked again in 10 seconds, for 3 minutes at most)
-    if (!r.ready && (F.waits || 0) < 18) { F.ran = 0; F.waits = (F.waits || 0) + 1; if (F.waits % 6 === 1) console.log('[parlays] fairs: waiting for Kalshi\'s live prices'); return void setTimeout(nvParlayFv, 10000).unref(); }
+    // (Novig's feed is back after Kalshi's, and no prop has a fair until it is: waited for in the first ten minutes. 12-31, a minute after a
+    // restart: 22 of 95 parlays with a fair, 45 before it, and none on Max's Wembanyama 25+ and 10+)
+    if ((!r.ready || (r.novig === false && process.uptime() < 600)) && (F.waits || 0) < 18) { F.ran = 0; F.waits = (F.waits || 0) + 1; if (F.waits % 6 === 1) console.log('[parlays] fairs: waiting for ' + (r.ready ? 'Novig' : 'Kalshi') + '\'s live prices'); return void setTimeout(nvParlayFv, 10000).unref(); }
     if (F.waits) F.said = 0;
-    F.waits = 0; F.legs = r.legs; F.at = Number(r.at) * 1000;
+    F.waits = 0; F.legs = r.legs; F.why = r.why || {}; F.at = Number(r.at) * 1000;
     try { nvParlayFvPut(); } catch (e) { console.log('[parlays] fairs not put: ' + e.message); }
-    if (now - F.said > 1800000) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s; without: ${JSON.stringify(F.whys)}` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
+    if (now - F.said > (process.uptime() < 1200 ? 300000 : 1800000)) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s; without: ${JSON.stringify(F.whys)}; legs: ${JSON.stringify(nvTally(Object.entries(r.why || {}).map(([t, w]) => w === 'no tight book on it' || /^Novig/.test(w) ? w + ' ' + t.replace(/^-/, '').split('-')[0] : w)))}` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
   });
 }
 function nvParlayFvPut() {
@@ -3501,7 +3504,7 @@ function nvParlayFvPut() {
   for (const t of open) {
     const c = j.combos[t]; if (!c) continue;
     delete c.fv; delete c.why;
-    const f = old ? { why: 'the live prices are not being read' } : COMBO_FAIR(c, F.legs, rOf);
+    const f = old ? { why: 'the live prices are not being read' } : COMBO_FAIR(c, F.legs, rOf, F.why);
     if (f.p) { c.fv = Number(f.p.toPrecision(5)); F.n++; } else { c.why = f.why; const w = f.why.replace(/^\d+ of its \d+ legs ha(ve|s) no fair.*/, 'a leg with no fair').replace(/^\d+ legs/, '4+ legs'); F.whys[w] = (F.whys[w] || 0) + 1; }
   }
   NV_PARLAY.text = JSON.stringify(j);

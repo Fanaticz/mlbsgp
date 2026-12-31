@@ -7,7 +7,7 @@ No network, no key: a made-up Polymarket answers scan_polymarket.call.
   3. A leg's words, off markets as Polymarket had them 12-31, both ways round.
   4. How one ended, off its legs: a sell leg turned round, lost as soon as one leg is.
   5. A changed format or a refused read is said, and nothing is skipped or counted twice.
-  6. It only reads: no call but GET.
+  6. A 429 half way: what was read is kept, no read while it rests, then on from the same page. It only reads: no call but GET.
 Expected final line: "ALL POLY COMBOS CHECKS PASS"
 """
 import json
@@ -17,7 +17,7 @@ import tempfile
 import time
 
 D = tempfile.mkdtemp(prefix="poly-combos-")
-os.environ.update(NOVIG_LIVE_DIR=D, NBA_DATA_DIR=D, POLY_COMBOS_PAGE_S="0.0001", POLY_COMBOS_LOOK_S="0")
+os.environ.update(NOVIG_LIVE_DIR=D, NBA_DATA_DIR=D, POLY_COMBOS_PAGE_S="0.0001", POLY_COMBOS_LOOK_S="0", POLY_COMBOS_BACKFILL_H="3")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "skills", "nba-sgp-fv"))
 import poly_combos as C  # noqa: E402
 
@@ -91,6 +91,8 @@ mode = {}
 def call(method, path, body=None, query=None, signed=True, **_):
     calls.append((method, path, dict(query or {})))
     if path == "/v1/rfqs/trades":
+        if mode.get("busy") and query.get("cursor") == "100":
+            return 429, {"message": "slow down"}
         if mode.get("down"):
             return 503, {"message": "feed coverage gap"}
         got = sorted((f for f in fills if query["startTime"] <= f["executedTime"][:19] + "Z" < query["endTime"]), key=lambda f: f["executedTime"], reverse=True)
@@ -129,6 +131,18 @@ for m, what in (({"down": 1}, "answered 503"), ({"fill": {"price": None}}, "form
     a = T.one()
     ok(what in a["error"] and a["through"] == NOW - 600 and a["combos"]["crossd-crowd"]["n"] == 1600, f"5. said, and nothing skipped ({a['error']})")
 mode.clear()
+# a 429 half way: what was read is kept, no read while it rests, then on from the same page
+T.part = None
+T2 = C.Track(os.path.join(D, "again.db"))
+mode["busy"] = 1
+a = T2.one()
+k = len([c for c in calls if c[1] == "/v1/rfqs/trades"])
+b = T2.one()
+ok("429" in a["error"] and "429" in b["error"] and len([c for c in calls if c[1] == "/v1/rfqs/trades"]) == k and T2.rest == 2 * C.REST_S, f"6. a 429: said, and no read while it rests ({b['error']})")
+mode.clear()
+T2.until, k = 0, len(calls)
+a = T2.one()
+ok(next(c for c in calls[k:] if c[1] == "/v1/rfqs/trades")[2].get("cursor") == "100" and not a["error"] and a["combos"]["crossd-crowd"]["n"] == 1600, f"6. then on from its page, each fill once ({a['combos']['crossd-crowd']['n']})")
 # the games over: the Bucks +3.5 (0), Daniels made it, the Bucks lost
 for j in T.all("SELECT slug, j FROM legs"):
     T.db.execute("UPDATE legs SET j=? WHERE slug=?", (json.dumps(dict(json.loads(j["j"]), starts=(NOW - 14400) * 1000)), j["slug"]))

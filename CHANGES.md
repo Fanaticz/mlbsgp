@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-31 session (Parlays: Polymarket's reads slowed, FV after a restart)
+
+(Max, 12-31, of Wembanyama 25+ and 10+ on the tab: "Moved?"; of its odds beside Kalshi's: "I want what people paid average. Weighted average. But just making sure it's correct with fees out and stuff")
+
+- **Polymarket's parlays never showed.** Its list of fills answered 429 about 50 seconds after `poly_combos.py` started, at a read each 1.05 s, and stayed so through every retry. Now a read each 2.5 s; a 429 is not
+  retried but rested on, 60 s, then twice as long each time up to 15 min. Each page is saved as it is read and the window goes on from its page, so a stop loses nothing. The first start reads 1 hour back, not 3.
+- **FV gone for a while after a restart.** The parlays were priced once Kalshi's feed was back, and Novig's comes later: no prop has a fair without it (`leg_refresh.price_prop`). At 51 seconds 22 of 95 parlays had one, 45 of 97
+  before the restart. `combo_fv.py` says "novig" once it is back; `server.js nvParlayFv` waits for it in the first ten minutes.
+- A parlay with no FV says which reason it is (`combo_fv.py why_none`), and the log's fairs line counts the legs without by reason and series, every 5 minutes for the first 20.
+- **Odds are right as they were**, nothing changed: the dollars paid plus the fee, over what they pay. That parlay: $34,213 for $68,804, 2.01x before the fee and 1.94x after. The same one with player protection is
+  another parlay on Kalshi, at 1.90x.
+
+**Checked.** `poly_combos_check.py` (a 429 half way is new), `combo_fv_check.py`, `parlay_check.js`, and `scripts/checks.py` for these files.
+**Not checked.** What pace Polymarket really takes (its page says one a second), and that the restart is why that parlay had no FV: the log's fairs line will say.
+
 ## 2026-12-31 session (Parlays: Polymarket's beside Kalshi's)
 
 (Max, 12-31: "Can we add poly to this as well??", then, of following Polymarket's best wallets: "No, just want poly combos added")

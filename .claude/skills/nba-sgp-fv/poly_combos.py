@@ -8,7 +8,8 @@ well??", then "just want poly combos added"). parlay-tracker/tracker.ts is Kalsh
 Polymarket lists every fill that began as a request for a price (GET /v1/rfqs/trades: symbol, price, contracts, the taker's side,
 time), with no name on it, as Kalshi's are. A parlay is a symbol of its own; its legs are read once (GET /v1/combos, then each leg's
 market off the public gateway). Reads only: nothing here asks a price, makes a combo or can bet.
-Limits: the trades have one read a second to themselves (PAGE_S); a leg or a combo is read LOOK_S apart, for LOOK_BUDGET_S a pass at
+Limits: the trades have a limit to themselves, one read a second as Polymarket says it; at that pace it refused them (429) for minutes from the first 50 seconds
+(12-31), so a read every PAGE_S (2.5), and after a 429 none for REST_S, twice as long each time it says it again; a leg or a combo is read LOOK_S apart, for LOOK_BUDGET_S a pass at
 most, so the scans keep the 25 a second they share. It runs in the app, not in the tracker, because the key is here.
 
 A buy is a fill whose taker bought. One whose taker sold is somebody selling out, and is not counted (the hourly line in the log says how many).
@@ -39,8 +40,9 @@ def _env(k, d):
         return float(d)
 
 
-POLL_S, PAGE_S, LOOK_S, LOOK_BUDGET_S = _env("POLY_COMBOS_S", 20), _env("POLY_COMBOS_PAGE_S", 1.05), _env("POLY_COMBOS_LOOK_S", 0.2), 15.0
-BACKFILL_S, CATCHUP_S, LATE_S, AGAIN_S, WINDOW_S = 3 * 3600, 6 * 3600, 20, 60, 120
+POLL_S, PAGE_S, LOOK_S, LOOK_BUDGET_S = _env("POLY_COMBOS_S", 20), _env("POLY_COMBOS_PAGE_S", 2.5), _env("POLY_COMBOS_LOOK_S", 0.2), 15.0
+BACKFILL_S, CATCHUP_S, LATE_S, AGAIN_S, WINDOW_S = 3600 * _env("POLY_COMBOS_BACKFILL_H", 1), 6 * 3600, 20, 60, 120
+REST_S, REST_MAX_S = 60, 900   # after a 429
 # The tracker's own bars (tracker.ts): what an alert is, and what is kept for Results.
 ALERT_BUYS_1H, ALERT_USD_1H, ALERT_ONE_BUY, ALERT_MAX_PRICE, STEP = 1500, 25000, 15000, 0.95, 3
 LOG_BUYS, LOG_USD, BUCKET = 100, 2500, 600
@@ -151,6 +153,7 @@ CREATE TABLE IF NOT EXISTS seen(t TEXT PRIMARY KEY, ts REAL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS legs(slug TEXT PRIMARY KEY, j TEXT, settle REAL, checked REAL DEFAULT 0, ts REAL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL, value REAL, PRIMARY KEY(id, kind, level));""")
         self.tally, self.asked, self.hour = {"SIDE_BUY": [], "SIDE_SELL": []}, 0.0, time.time() + 600
+        self.pages, self.rest, self.until, self.part = 0, REST_S, 0.0, None   # part: the window not finished, and its next page
 
     def all(self, q, *a):
         return self.db.execute(q, a).fetchall()
@@ -168,21 +171,36 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
         if wait > 0:
             time.sleep(wait)
         self.asked = time.time()
-        return P.call("GET", "/v1/rfqs/trades", query=q)
+        st, d = P.call("GET", "/v1/rfqs/trades", query=q, patient=False)
+        if st == 429:   # (asked again at once it stays a 429: left alone a while)
+            self.until = time.time() + self.rest
+            print(f"429 after {self.pages} pages, {json.dumps(d)[:160]}: no read for {self.rest} s", file=sys.stderr, flush=True)
+            self.rest, self.pages = min(REST_MAX_S, self.rest * 2), 0
+        elif st == 200:
+            self.pages += 1
+            if self.pages >= 20:
+                self.rest = REST_S
+        return st, d
 
     def window(self, a, b):
-        """The fills of [a, b), every page, saved in one step with how far we are: a stop half way saves nothing."""
-        got, cursor = [], None
+        """The fills of [a, b), each page saved as it is read (a fill is counted once, "seen"). A stop half way goes on from its page at the next
+        pass; "through" moves only at the end."""
+        if not self.part or self.part[:2] != (a, b):
+            self.part = (a, b, None)
         while True:
+            cursor = self.part[2]
             st, d = self.page(dict({"limit": 100, "startTime": iso(a), "endTime": iso(b)}, **({"cursor": cursor} if cursor else {})))
             if st != 200 or not isinstance(d, dict):
                 raise RuntimeError(f"Polymarket's trades answered {st} {str((d or {}).get('message') or '')[:120]}".strip())
-            got += d.get("trades") or []
             if d.get("cursor") and d["cursor"] == cursor:
+                self.part = None
                 raise RuntimeError("Polymarket gave the same page twice")
-            cursor = d.get("cursor")
-            if not cursor:
-                break
+            self.save(d.get("trades") or [], a, None if d.get("cursor") else b)
+            self.part = (a, b, d["cursor"]) if d.get("cursor") else None
+            if not self.part:
+                return
+
+    def save(self, got, a, through):
         self.db.execute("BEGIN")
         try:
             for t in got:
@@ -203,7 +221,8 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
                 self.db.execute("""INSERT INTO buckets VALUES(?1,?2,1,?3,?4,?4,?5,?6,?6) ON CONFLICT(id,b) DO UPDATE SET n=n+1, k=k+?3, usd=usd+?4, big=max(big,?4),
                     an=an+?5, ausd=ausd+?6, abig=max(abig,?6)""", (i, int(ts // BUCKET * BUCKET), k, usd, int(early), usd if early else 0.0))
             self.db.execute("UPDATE combos SET logged=1 WHERE logged=0 AND last_ts>=? AND (n>=? OR usd>=?)", (a, LOG_BUYS, LOG_USD))
-            self.put("through", b)
+            if through:
+                self.put("through", through)
             self.db.execute("COMMIT")
         except Exception as e:
             self.db.execute("ROLLBACK")
@@ -212,6 +231,10 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
             raise
 
     def trades(self):
+        if time.time() < self.until:
+            raise RuntimeError("Polymarket is refusing the reads of its trades for now (429)")
+        if self.part:   # (the window a 429 stopped)
+            self.window(*self.part[:2])
         end, at = int(time.time()) - LATE_S, self.get("through")
         if not at:
             at = end - BACKFILL_S
@@ -222,9 +245,9 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
         n = 0
         while at < end:   # (each window reads AGAIN_S of the one before again: a fill can be listed late)
             to = min(end, at + WINDOW_S)
-            self.window(at - AGAIN_S, to)
+            self.window(at - (AGAIN_S if end - at < 600 else 0), to)
             at, n = to, n + 1
-            if n % 10 == 0:
+            if n % 5 == 0:
                 self.publish()
 
     # -- names and results --
@@ -315,7 +338,7 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
 
     def prune(self):
         now = time.time()
-        self.db.execute("DELETE FROM seen WHERE ts<?", (now - 3 * 3600,))
+        self.db.execute("DELETE FROM seen WHERE ts<?", (now - 8 * 3600,))
         self.db.execute("DELETE FROM buckets WHERE b<?", (now - 25 * 3600,))
         self.db.execute("DELETE FROM combos WHERE logged=0 AND last_ts<?", (now - 25 * 3600,))
         self.db.execute("DELETE FROM legs WHERE ts<?", (now - 45 * 86400,))

@@ -13,7 +13,9 @@ A Polymarket leg is its market there, "-" before a sell, with what poly_combos.p
 Only what the feeds hold is read: no request is made, and Novig's catalog is left to the boards. A leg with no
 tight book, of a sport the feeds don't watch (soccer, tennis, women's college), or of a game that started is left out.
 stdout, one line: {"at", "legs": {leg: {"p", "sport", "game", "starts", "key" (a board's line) | "player", "stat", "line", "side"}},
-"asked", "ready", "seconds", "errors"}. "ready": Kalshi's feed holds most of its markets. For half a minute after a
+"asked", "ready", "novig", "why" ({leg: why it has none}), "seconds", "errors"}. "novig": its feed is up and holds nearly all
+the props asked; until it does, no prop is priced (price_prop: never off the
+other exchanges alone). "ready": Kalshi's feed holds most of its markets. For half a minute after a
 restart it does not, and a leg left out then says nothing about the leg (12-31: 0 of 96 parlays had a fair, and Max: "No EV?").
 """
 import json
@@ -76,12 +78,29 @@ def poly_leg(leg, pm, lines, runs, t0, budget, errors):
         return None, None, None
 
 
+HELD = "Novig's price on it is not in"
+
+
+def why_none(ours, starts, t0, held=False):
+    """Why a leg has no fair, in the page's words."""
+    if not ours:
+        return "a sport we don't price"
+    if starts and starts <= t0 * 1000:
+        return "its game has started"
+    if not starts:
+        return "not on Kalshi's live feed"
+    if held:
+        return HELD
+    return "no tight book on it"
+
+
 def run(asked, budget=25.0, poly=None):
     t0 = time.time()
     novig.live_snap()
     live_books.snap()
+    nv = bool(novig._live_load())
     http, novig.http_catalog = novig.http_catalog, lr._live_only
-    out, errors = {}, []
+    out, errors, whys = {}, [], {}
     try:
         b = live_books._live("kalshi") or {}
         ix = live_books._index("kalshi", b) or {}
@@ -104,10 +123,13 @@ def run(asked, budget=25.0, poly=None):
                 row, got, p = poly_leg(leg, pm, plines, runs, t0, budget, errors)
                 if p and 0 < p < 1:
                     out[leg] = dict(row, p=p)
+                else:
+                    whys[leg] = why_none(pm.get("sport") in OURS.values(), pm.get("starts"), t0, any(leg.lstrip("-") in x.held for x in runs.values()))
                 continue
             no, t = leg.startswith("-"), kalshi_api.plain_leg({"market_ticker": leg.lstrip("-")})["id"]
             m, st = SPORT.match(t), starts.get(t)
             if not m or not st or st <= t0 * 1000:
+                whys[leg] = why_none(bool(m), st, t0)
                 continue
             sport, got = OURS[m.group(1)], None
             row = {"sport": sport, "game": sport + "|" + t.split("-")[1], "starts": st}
@@ -135,13 +157,15 @@ def run(asked, budget=25.0, poly=None):
                 continue
             if p and 0 < p < 1:
                 out[leg] = dict(row, p=p)
+            else:
+                whys[leg] = why_none(True, st, t0, any(t in x.held for x in runs.values()))
         for r in runs.values():
             errors += r.errors
     finally:
         novig.http_catalog = http
         novig.live_snap(False)
         live_books.snap(False)
-    return {"at": round(t0, 1), "legs": out, "asked": len(asked), "ready": ready, "seconds": round(time.time() - t0, 2), "errors": errors[:5]}
+    return {"at": round(t0, 1), "legs": out, "asked": len(asked), "ready": ready, "novig": nv and 10 * sum(w == HELD for w in whys.values()) <= len(asked), "why": whys, "seconds": round(time.time() - t0, 2), "errors": errors[:5]}
 
 
 if __name__ == "__main__":
