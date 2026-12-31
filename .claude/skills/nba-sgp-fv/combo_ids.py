@@ -158,6 +158,7 @@ class Recorder:
             self.db.execute("INSERT OR REPLACE INTO state VALUES('since',?)", (str(time.time()),))
             self.db.commit()
         self.legs = {t: n for n, t in self.db.execute("SELECT n, tk FROM legs")}
+        self.last_leg = max(self.legs.values(), default=0)
         # (kept.legs: a combo's legs by their number in "legs", "-" before a No, as "12,-45"; misses: how many may lose while it still pays)
         self.legs_of, self.new_legs, self.new_lost = collections.OrderedDict(), [], []   # an open request's market -> (its legs, misses)
         st = dict(self.db.execute("SELECT k, v FROM state"))
@@ -366,7 +367,8 @@ class Recorder:
         for x in legs:
             t = x.lstrip("-")
             if t not in self.legs:
-                self.legs[t] = len(self.legs) + 1
+                self.last_leg += 1
+                self.legs[t] = self.last_leg
                 self.new_legs.append((self.legs[t], t))
             out.append(("-" if x[0] == "-" else "") + str(self.legs[t]))
         return ",".join(out) or None, misses
@@ -402,8 +404,9 @@ class Recorder:
         return (q("page_count") - q("freelist_count")) * q("page_size") / 1e6
 
     def fold(self, most=20000):
-        """The oldest settled bets, made one line of totals an ID."""
-        settle, by, gone = dict(self.db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, []
+        """The oldest settled bets, made one line of totals an ID; and the legs no bet has any more. A leg read as settled in the last ten minutes
+        is not yet (its "due" is 20 minutes after it was read): bettor_fv.py counts the ended ones first, once a minute."""
+        settle, by, gone = dict(self.db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL AND due<=?", (time.time() + 600,))), {}, []
         for row, i, k, p, legs, misses in self.db.execute("SELECT rowid, id, k, price, legs, misses FROM kept ORDER BY rowid"):
             v = ended(legs, misses, settle)
             if v is None:
@@ -419,6 +422,11 @@ class Recorder:
         with self.db:
             self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
+            used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
+            idle = [(n, t) for t, n in self.legs.items() if n in settle and n not in used]
+            self.db.executemany("DELETE FROM legs WHERE n=?", ((n,) for n, _ in idle))
+            for _, t in idle:
+                del self.legs[t]
 
     def report(self):
         with self.lock:
@@ -439,7 +447,7 @@ class Recorder:
                 "bettors": len(b) + n["quiet"], "bettors_5": sum(r[0] >= 5 for r in b), "bettors_20": sum(r[0] >= 20 for r in b), "bettors_6h_apart": sum(r[3] - r[2] >= 6 * 3600 for r in b),
                 "usd_in_bettors_5_pct": pc(sum(r[1] for r in b if r[0] >= 5), n["usd"]), "big": sum(r[4] for r in b), "big_bets": n["big_bets"], "big_usd_pct": pc(sum(r[1] for r in b if r[4]), n["usd"]), "no_legs": n["no_legs"],
                 "ours": None if not self.me else {"requests": mine[0] if mine else 0, "hours_seen": bin(mine[3]).count("1") if mine else 0, "ids_we_had": n["our_ids"]},
-                "no_name": self.db.execute("SELECT count(*) FROM legs WHERE title IS NULL").fetchone()[0],   # (legs the page can't yet call by their title)
+                "legs": len(self.legs), "no_name": self.db.execute("SELECT count(*) FROM legs WHERE title IS NULL").fetchone()[0],   # (legs the page can't yet call by their title)
                 "full": self.full, "mb": round(self.mb(), 1), "memory_mb": memory_mb(),
             }
 

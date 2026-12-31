@@ -1,5 +1,12 @@
 # Changes
 
+## 2026-12-31 session (Bettors: room for a month)
+
+- For the recorder to run 30 days and not 7. Past 85 of its 100 MB a book, `combo_ids.py fold` makes the oldest settled bets a line of totals an ID. It now leaves a bet whose legs were read as settled in the last ten minutes, so `bettor_fv.py` has counted it, and drops the
+  legs no bet has any more (nothing did). A new leg's number is never an old one's (`last_leg`). The log's report says how many legs are kept (`legs`).
+
+**Checked.** `combo_ids_check.py`, `checks.py` for these files. **Not checked.** A real file at its limit: none is near it (3.5 MB of 100 after two hours).
+
 ## 2026-12-31 session (Bettors: following the sharp ones)
 
 (Max, 12-31: "Keep adding features like this. Think about what I'm trying to do. Follow sharp bettors. Poll 25 independent AI agents and see what features/views they would add"; then "Don't you think there are such things as successful handicappers?"; of 15 bets of $2,500 at 1.00x, "What do we think this is??"; "Also need. Way to copy bets on bettor page")
