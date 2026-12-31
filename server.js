@@ -3521,6 +3521,12 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   legText: nvBetLeg,
   last: t => { const c = NV_PARLAY.j && NV_PARLAY.j.combos && NV_PARLAY.j.combos[t]; return c && c.price && c.last ? { price: c.price, last: c.last } : null; },
   tell: (key, msg) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8)),
+  // what the owner's account would pay for a bettor's parlay just after their bet: a price asked and turned down, never a buy
+  quote: process.env.COPY_ASKS === '0' ? null : (book, said) => new Promise(done => {
+    const env = book === 'poly' && !nvPolyKeyed() ? null : nvAcctEnv(KA.owner);
+    if (!env) return done(null);
+    nvPyAsk([path.join(NV_PY_DIR, 'copy_bet.py'), '--price'], { ms: 45000, input: said, env }, a => done(a.r));
+  }),
 });
 const nvBetViewOn = () => Number(process.env.COMBO_IDS_HOURS) > 0 && process.env.BETTOR_FV !== '0';
 if (nvBetViewOn()) { setTimeout(NV_BETVIEW.tick, Number(process.env.BETTOR_FV_FIRST_MS) || 100000).unref(); setInterval(NV_BETVIEW.tick, 60 * 1000).unref(); }
@@ -3534,6 +3540,23 @@ app.post('/api/bettors/follow', (req, res) => {
 // within a minute and a half of an answer to the first. Never bought by itself: nothing but these presses calls copy_bet.py. The legs are the recorder's (bettorViews.js copy()), the
 // money the caller's own account's, with the Bet button's off switches, caps, turns and side check. Our fair stops a buy only where the price shown was +EV by it; one shown at -EV or
 // with no FV is Max's own call, held to its price. The bet reaches My bets with the account's own bets, as one made in the book's app does.
+// A parlay to buy: off the big bettors' open bets, else off the Parlays tab's own list (Max, 12-31: "Just let me bet inside app"), as bettorViews.js copy() gives one: { no } or its legs
+function nvCopyOf(book, t) {
+  const own = nvBetViewOn() ? NV_BETVIEW.copy(book, t) : { no: 'it is not on the list of open parlays' };
+  const c = own.no && NV_PARLAY.j && NV_PARLAY.j.combos && Object.prototype.hasOwnProperty.call(NV_PARLAY.j.combos, t) ? NV_PARLAY.j.combos[t] : null;
+  if (!c || (c.book === 'poly') !== (book === 'poly') || own.no === 'a game in it has started') return own;
+  const tk = String(c.tk || '').split(',').filter(Boolean), F = NV_PARLAYFV, now = Date.now() / 1000;
+  if (c.settle !== undefined) return { no: 'it has ended' };
+  if (tk.length < 2 || tk.length !== c.legs) return { no: tk.length ? 'it is a single leg' : 'its legs are not read yet' };
+  if (c.misses) return { no: 'it pays with a leg missed, and only the book sells that kind' };
+  // (Polymarket's legs each have their start; a Kalshi game with none read is looked at again by copy_bet.py, off the leg's own market)
+  const st = book === 'poly' ? tk.map(x => ((NV_POLYCOMBOS.legs || {})[x] || {}).starts / 1000) : c.st || [];
+  if (!st.length || !st.every(s => s > 0)) return { no: "a game's start time is not known yet" };
+  if (Math.min(...st) <= now) return { no: 'a game in it has started' };
+  const fresh = Date.now() - F.at < 180000, L = c.L || PARLAY_LEGS(c.title, c.tk, NV_PARLAY.j.games), said = String(c.title || '').split(/,(?=(?:yes|no) )/);
+  const who = tk.map((x, i) => ({ name: c.who ? c.who[i] : ((said.length === tk.length && /^(?:yes|no) (.+?): \d+\+$/.exec(said[i])) || [])[1] || '', sport: ((F.legs || {})[x] || {}).sport || String((L[i] || {}).lg || '').toLowerCase() })).filter(x => x.name);
+  return { legs: tk.map(x => ({ tk: x.replace(/^-/, ''), no: x[0] === '-' })), starts: Math.min(...st) * 1000, fv: fresh ? c.fv || null : null, why: fresh && c.fv ? '' : (fresh && c.why) || 'our FV is not fresh', text: L.map(x => x.text), who };
+}
 const NV_COPY_Q = new Map(), NV_COPY_MS = 90 * 1000;   // account | book | parlay | stake -> { x, ev, at }: the price last shown
 app.post('/api/bettors/copy', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
@@ -3544,7 +3567,6 @@ app.post('/api/bettors/copy', (req, res) => {
   if (nvBetAgain(res, id)) return;   // this very press, delivered twice
   if (buy) nvSoonRes(req, res, id, true);
   const no = (code, why) => res.status(code).json({ error: why });
-  if (!nvBetViewOn()) return no(409, 'This is off on the server.');
   if (req.get('X-Kalshi-As')) return no(409, 'The second account does not copy bets. Nothing was bought.');
   if (!['kalshi', 'poly'].includes(q.book) || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,150}$/.test(String(q.t))) return no(400, 'No such parlay.');
   const mem = !acct.owner, offNow = () => poly ? (mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off) : (mem ? KA.betOff(acct) : NV_KBET.off);
@@ -3557,7 +3579,7 @@ app.post('/api/bettors/copy', (req, res) => {
   const first = !mem && !(poly ? NV_PBET.ok : NV_KBET.ok), max = poly ? NV_PBET_MAX : NV_KBET_MAX;
   if (first) stake = Math.min(stake, 2);   // (as the Bet button: $2 until one bet is seen on the right side)
   if (stake > max) return no(400, `The most one bet can be is $${max}.`);
-  const c = NV_BETVIEW.copy(q.book, q.t);
+  const c = nvCopyOf(q.book, q.t);
   if (c.no) return no(409, `Can't be bought from here: ${c.no}.`);
   const hurt = c.who.map(w => nvHurt(w.sport, { player: w.name, team: '', legs: [] })).find(Boolean);
   if (hurt) return no(409, `Not bet: ${hurt}. Nothing was bought.`);
@@ -3617,6 +3639,7 @@ app.get('/api/bettors/mine', async (req, res) => {
     L: book === 'poly' ? (h.legs || []).map(L => ({ text: L.said || '', lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
   res.json({ bets: out('kalshi', K.list).concat(P ? out('poly', P.list) : []), err: { kalshi: !!K.error, poly: !!(P && P.error) } });
 });
+const nvLean = s => { if (!s) return s; const { sp, od, copy, ...x } = s; return x; };   // (the list has no use for the splits)
 app.get('/api/bettors', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -3641,11 +3664,11 @@ app.get('/api/bettors', async (req, res) => {
       const mark = new Map(marks.map(m => [m.t + '|' + m.ts, m]));
       for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
-      if (nvBetViewOn()) for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = NV_BETVIEW.copy(book, b.t); if (!c.no) b.copy = { fv: c.fv }; }
+      for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = c.no; else b.copy = { fv: c.fv }; }
       return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     if (!B.j || Date.now() - B.at > 60000) await (B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })));
-    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: NV_BETVIEW.scoreOf(r.book + '/' + r.id) })), follows: owner ? NV_BETVIEW.follows() : null }));
+    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: nvLean(NV_BETVIEW.scoreOf(r.book + '/' + r.id)) })), follows: owner ? NV_BETVIEW.follows() : null }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.get('/api/parlays', async (req, res) => {

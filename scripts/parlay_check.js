@@ -6,6 +6,7 @@
 //   3. A phone gets an alert once, never an old one, never more than the hour's share.
 //   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it).
 //   5. A leg's words. 6. A parlay's fair off its legs' (comboFair.js); the legs' own: combo_fv_check.py.
+//   8. Copy bet on this tab, both books: a price, then one buy; the kinds not sold here say why.
 //   7. Polymarket's beside Kalshi's (poly_combos.py's file; the count itself: poly_combos_check.py).
 // Expected final line: "ALL PARLAY CHECKS PASS"
 'use strict';
@@ -135,7 +136,7 @@ const kalshi = http.createServer((q, s) => {
 
   // 2. the route
   const PL = { at: T, through: T, started: T - 7200, gaps: 0, error: '', total: { n: 1, won: 0, usd: 500, paid: 0, open: 3 }, settled: ['caoc-l'], won: [], lists: {},
-    alerts: [{ t: 'crossd-a', kind: 'one', level: 0, ts: T - 7000, value: 16000 }], legs: { 'asc-nba-mil-atl-2026-12-31-pos-3pt5': { sport: 'nba', game: 'nba-mil-atl-2026-12-31', starts: 1 } },
+    alerts: [{ t: 'crossd-a', kind: 'one', level: 0, ts: T - 7000, value: 16000 }], legs: { 'asc-nba-mil-atl-2026-12-31-pos-3pt5': { sport: 'nba', game: 'nba-mil-atl-2026-12-31', starts: (T + 9000) * 1000 }, '-astatc-nba-mil-atl-2026-12-31-ast-dysdan-gte2': { sport: 'nba', game: 'nba-mil-atl-2026-12-31', starts: (T + 9000) * 1000 } },
     combos: { 'crossd-a': C('', { book: 'poly', title: 'Bucks +3.5 · Dyson Daniels 2+ AST', L: [{ text: 'Bucks +3.5', lg: 'NBA' }, { text: 'Dyson Daniels 2+ AST', lg: 'NBA' }], who: ['', 'Dyson Daniels'], tk: 'asc-nba-mil-atl-2026-12-31-pos-3pt5,-astatc-nba-mil-atl-2026-12-31-ast-dysdan-gte2', legs: 2, price: 0.25, n: 40, usd: 16000, pays: 64000, big: 16000 }),
       'caoc-l': C('', { book: 'poly', title: 'x', L: [{ text: 'Hawks ML', lg: 'NBA' }], who: [''], tk: 'aec-nba-mil-atl-2026-12-31-v2', legs: 1, settle: 0, settled: T - 10, usd: 500 }) } };
   for (const k of Object.keys(G.lists)) PL.lists[k] = [['crossd-a', 40, 16000, 64000, 16000]];
@@ -143,6 +144,7 @@ const kalshi = http.createServer((q, s) => {
   const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
   const port = require('./_port')(), base = `http://127.0.0.1:${port}`;
+  const STUB2 = path.join(dir, 'py'); fs.writeFileSync(STUB2, `#!/bin/sh\ncase "$1" in *copy_bet.py) echo "$2 $(cat)" >> ${dir}/copy.log; if [ "$2" = --buy ]; then echo '{"bet":{"ticker":"x","stake":2,"cost":2,"x":2.4,"side":"yes"}}'; else echo '{"x":2.4,"makers":2,"asked":100}'; fi; exit 0;; esac\nexec ${STUB} "$@"\n`, { mode: 0o755 });
   const srvEnv = Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
     PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
   let srv2 = null; const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: srvEnv });
@@ -200,7 +202,7 @@ const kalshi = http.createServer((q, s) => {
     {
       fs.writeFileSync(path.join(dir, 'poly_combos.json'), JSON.stringify(PL));
       const port2 = port + 1, at2 = `http://127.0.0.1:${port2}`;
-      srv2 = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, srvEnv, { PORT: String(port2), POLYMARKET_KEY_ID: 'POLY-1234', POLYMARKET_SECRET_KEY: 'c2VjcmV0', POLY_LIVE: '0' }) });
+      srv2 = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, srvEnv, { PORT: String(port2), PYTHON: STUB2, POLYMARKET_KEY_ID: 'POLY-1234', POLYMARKET_SECRET_KEY: 'c2VjcmV0', POLY_LIVE: '0' }) });
       srv2.stdout.on('data', c => { said += c; }); srv2.stderr.on('data', c => { said += c; });
       for (let i = 0; i < 100; i++) { try { await fetch(at2); break; } catch (_) { await sleep(200); } }
       const j = await (await fetch(at2 + '/api/parlays', { headers: both })).json();
@@ -213,8 +215,19 @@ const kalshi = http.createServer((q, s) => {
         const text = q => pg.$$eval(q, x => x.map(e => e.textContent));
         ok(!(await pg.$('.bk')) && !(await pg.$('[data-b]')), '7. one list, no logo until one is opened'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
         ok((await text('.lg'))[2] === 'Bucks +3.5NBADyson Daniels 2+ ASTNBA' && (await text('tr.nums td:nth-child(4)'))[2] === '3.73x', `7. its legs, its odds after its own fee (${await text('tr.nums td:nth-child(4)')})`);
-        await pg.click('[data-t="crossd-a"]'); ok((await pg.$$eval('.legs a .bk', x => x.map(e => e.alt))).join() === 'Polymarket', '7. opened: its book\'s logo');
-        ok((await pg.$eval('.legs a', e => e.href)) === 'https://polymarket.us/sports/nba/nba-mil-atl-2026-12-31' && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '7. a tap: its first game on Polymarket'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
+        await pg.click('[data-t="crossd-a"]'); ok((await pg.$$eval('.legs .acts .bk', x => x.map(e => e.alt))).join() === 'Polymarket', '7. opened: its book\'s logo');
+        // 8. Copy bet on this tab (Max, 12-31: "Just let me bet inside app"): a price, then Bet, on Kalshi's and on Polymarket's; the kinds it does not sell say why, and the server says the same
+        const calls = () => fs.readFileSync(path.join(dir, 'copy.log'), 'utf8').trim().split('\n').map(l => ({ how: l.split(' ')[0], said: JSON.parse(l.slice(l.indexOf(' ') + 1)) }));
+        const cp = async b => { const x = await fetch(at2 + '/api/bettors/copy', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, both), body: JSON.stringify(Object.assign({ stake: 2 }, b)) }); return { s: x.status, j: await x.json() }; };
+        ok((await text('.legs .acts'))[0].includes('Copy bet') && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '8. Copy bet on a Polymarket parlay'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
+        const bet = async (t, st) => { await pg.click(`[data-copy$="|${t}"]`); await pg.fill('#cpS', st); await pg.click('[data-cp="price"]'); await pg.waitForSelector('[data-cp="bet"]'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '9.png' }); await pg.click('[data-cp="bet"]'); await pg.waitForFunction(() => /Bought/.test((document.querySelector('.cp') || {}).textContent || '')); };
+        await bet('crossd-a', '2'); let L = calls();
+        ok(L.map(x => x.how).join() === '--price,--buy' && L[1].said.book === 'poly' && L[1].said.legs.map(x => (x.no ? '-' : '') + x.tk).join() === PL.combos['crossd-a'].tk && L[1].said.starts === (T + 9000) * 1000 && L[1].said.min_x > 2.3, `8. Polymarket: priced, then bought at the second tap alone (${JSON.stringify(L[1].said)})`);
+        await pg.click('[data-t="KXMVEX-A-1"]'); await bet('KXMVEX-A-1', '100'); L = calls();
+        ok(L.length === 4 && L[3].said.book === 'kalshi' && L[3].said.legs.length === 3 && /PROT/.test(L[3].said.legs[1].tk) && L[3].said.legs[2].no, '8. Kalshi: the very version shown, the protected leg and the No with it');
+        await pg.click('[data-t="KXMVEX-B-1"]'); ok(/Can't bet here: a game in it has started/.test((await text('.cant')).join()) && !(await pg.$('[data-copy$="KXMVEX-B-1"]')), `8. one with a game on: no button, and why (${await text('.cant')})`);
+        const nos = await Promise.all(['KXMVEX-B-1', 'caoc-l', 'KXMVEX-NONE-1'].map(t => cp({ book: t[0] === 'K' ? 'kalshi' : 'poly', t }))); ok(nos.every(x => x.s === 409) && /started/.test(nos[0].j.error) && /ended/.test(nos[1].j.error) && calls().length === 4, `8. the server says no to it too, and asks no book (${nos.map(x => x.j.error)})`);
+        ok((await cp({ book: 'kalshi', t: 'crossd-a' })).s === 409 && calls().length === 4, '8. nor to one said to be on the other book'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
         await pg.click('[data-v="log"]'); ok(/1 of 3/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 3, '7. Results: the two together');
         await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 4 && !errs.length, `7. Alerts, no page error (${errs})`);
         await br.close();

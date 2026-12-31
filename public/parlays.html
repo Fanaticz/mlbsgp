@@ -5,9 +5,11 @@
      and Polymarket parlays people are buying, most bought and most dollars, and how every one that got big ended, the losers too. Off the
      tracker (parlay-tracker/tracker.ts) by way of server.js /api/parlays, read every 20 seconds while the tab is on screen.
      Polymarket's (Max, 12-31: "Can we add poly to this as well??") are poly_combos.py's, put beside Kalshi's by server.js nvParlayPoly.
-     FV is ours (server.js nvParlayFv), EV% that against the average odds paid. Shown only: nothing here bets. -->
+     FV is ours (server.js nvParlayFv), EV% that against the average odds paid. Copy bet, on a parlay tapped open, buys at its second tap alone
+     (Max, 12-31: "Just let me bet inside app"; utils/copybet.js). -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
+<link rel="stylesheet" href="utils/copybet.css">
 <style>
   body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   #say { padding:9px 14px 2px; color:var(--muted); font-size:12.5px; max-width:760px; }
@@ -70,6 +72,7 @@
 <script src="utils/booklogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/mybets.js"></script>
+<script src="utils/copybet.js"></script>
 <script>
 "use strict";
 // (esc, kalshiCombo: utils/fmt.js)
@@ -82,7 +85,10 @@ try {
   if (["open", "log", "alerts"].includes(s.v)) V = s.v; HIDE = s.hide === true;
   if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
-const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none") draw(); });   // what we hold (Max, 12-31: "If I have a bet, indicate it already with how much"; utils/mybets.js)
+const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none" && !CP.typing()) draw(); });   // what we hold (Max, 12-31: "If I have a bet, indicate it already with how much"; utils/mybets.js)
+const CP = copyBet({ you: YOU, headers: () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), draw: () => draw(), listed: (book, t) => D.combos[t] && legsOf(D.combos[t]) });
+// Why a parlay is not bought from here ("" it can be): the server says no to the same ones (nvCopyOf)
+const cantBet = c => started(c) ? "a game in it has started" : c.misses ? "it pays with a leg missed, and only the book sells that kind" : !(c.st || []).length ? "a game's start time is not known yet" : (c.legs || 0) < 2 ? "it is a single leg" : "";
 const WHO = {};   // a parlay's bettors, by its ticker: { at, j }
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
@@ -119,8 +125,6 @@ function table(cols, rows) {
         `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
-// Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url
-const polyGame = c => { const m = /^-?[a-z]+-(([a-z0-9]+)-(?:[a-z0-9]+-)+?\d{4}-\d\d-\d\d)/.exec(c.tk); return m ? `https://polymarket.us/sports/${m[2]}/${m[1]}` : "https://polymarket.us/"; };
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
 function whoBet(t, c) {
   const w = WHO[t], book = c.book === "poly" ? "poly" : "kalshi", j = w && w.j;
@@ -140,11 +144,11 @@ async function askWho(t, book) {
   if (OPEN.has(t)) draw();
 }
 function legs(t, c, L) {
-  return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
+  return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
+    (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>A Protected leg pays its price from before the game if the player leaves at halftime or earlier and is short of the mark. It is another bet than the plain one, at shorter odds.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +
-    (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") + whoBet(t, c) +
-    (c.book === "poly" ? `<a class="tbtn" href="${esc(polyGame(c))}" target="_blank" rel="noopener">${bookLogo("polymarket", "bk")}Open the first game on Polymarket</a><button type="button" class="tbtn" data-legs="${esc(t)}">Copy legs</button>` : `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">${bookLogo("kalshi", "bk")}Open on Kalshi</a>`);
+    (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") + whoBet(t, c);
 }
 const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => oddsOf(r.usd, r.pays, D.combos[r.t]), r => r.pays / paid(r.usd, r.pays, D.combos[r.t])];
 const fvOf = r => D.combos[r.t].fv, evOf = r => fvOf(r) ? fvOf(r) * r.pays / paid(r.usd, r.pays, D.combos[r.t]) - 1 : null;
@@ -202,7 +206,7 @@ async function load() {
     if ([401, 403, 423].includes(r.status)) { BUSY = false; return lock(j.error || "Wrong passcode."); }
     if (r.ok) { D = j; ERR = ""; $("lock").style.display = "none"; } else ERR = j.error || `error ${r.status}`;
   } catch (e) { ERR = e.message; }
-  BUSY = false; draw();
+  BUSY = false; if (!CP.typing()) draw();   // (not under a stake being typed)
   if (BACK) { scrollTo(0, BACK.y); BACK = null; }
 }
 function lock(msg) { $("say").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
@@ -221,12 +225,13 @@ $("bar").onclick = e => {
   keep(); draw(); scrollTo(0, 0);
 };
 $("list").onclick = e => {
-  const cl = e.target.closest("[data-legs]"); if (cl) return copyLegs(cl, legsOf(D.combos[cl.dataset.legs]));
+  if (CP.tap(e)) return;
   if (e.target.closest("a.bettor")) { try { sessionStorage.setItem("parlaysAt", JSON.stringify({ open: [...OPEN], y: scrollY })); } catch (_) {} return; }   // (Back finds the parlay open)
   // a heading: the most first, the least first at a second tap
   const s = e.target.closest("[data-k]");
   if (s) { const k = s.dataset.k, was = SORT[V]; SORT[V] = [k, was[0] === k ? -was[1] : -1]; keep(); draw(); const b = $("list").querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
   const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); };
+$("list").oninput = CP.typed; $("list").onkeydown = CP.key;
 // Every 20 seconds, and only while it is on screen (a frame of a hidden tab has no height).
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
 setInterval(() => { if (seen() && Date.now() - AT > (D && D.fvWait ? 12000 : 20000)) load(); }, 3000);

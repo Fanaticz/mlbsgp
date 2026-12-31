@@ -98,4 +98,7 @@ for said, S, side in ((K, SK, ["yes", "no"]), (P, SP, ["SIDE_BUY", "SIDE_SELL"])
     ok("error" in run(C.buy, dict(go, x=0)) and not SENT, f"3. {n}: no price confirmed")
 r = run(C.buy, dict(K, x=2.4, min_x=2.3, min_ev=0), status="closed")
 ok("closed" in r["error"] and not bought(), "3. a leg closed on Kalshi")
+was = kalshi_api.call
+kalshi_api.call = lambda m, p, body=None, query=None, **kw: (lambda a: (a[0], {"markets": [dict(x, occurrence_datetime=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))) for x in a[1]["markets"]]}) if p == "/markets" else a)(was(m, p, body, query, **kw))
+ok("started" in run(C.price, K)["error"] and not any(s[0] == "RFQ" for s in SENT), "3. a game on by Kalshi's own time, whatever start was given")
 print("ALL COPY BET CHECKS PASS")

@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-31 session (Bettors: if you'd copied them, record by sport and odds, Hide bots)
+
+(Max, 12-31: "Keep adding features like this... Follow sharp bettors", then "Anything else to add???", and told these were next)
+
+- **If you'd copied them**, on a bettor's page. What a bettor got is not what we could get after them, and nothing recorded that. So a minute to four after a bettor's first bet on a parlay ($100 or more, a strong match, no game started), the book is asked what it pays us for $250 of it (`bettorViews.js asks`, by `copy_bet.py --price`, Copy bet's own first press). The request is closed and nothing is bought. At most six a minute, those followed first; bots only if followed. `COPY_ASKS=0` turns it off.
+  Shown: the return of a flat stake at our prices, held to the end; the EV at our price by our FV; our odds against theirs; and how many got a price. A refusal or an error is not kept, "no maker answered" is. It starts with this deploy: there is no price for a bet from before.
+  The parlay is there already, so its ticker is handed over and none is made (the week's allowance of new ones is the scans').
+- **Record by sport and odds**, under Settled: parlays ended, won, what their odds said would, and the return of the same stake on each. The count is beside each, and one of under 30 is gray. Kept in `bettor_fv.db`'s "res" lines; what was counted before is counted again, where `combo_ids.py` still has every bet.
+- **Hide bots**, on until turned off, on the list of bettors alone: 40 or more bets within any 60 minutes, for good once seen (`bettor_fv.py peaks`). The rate and not the total, as a keen person gets to hundreds in a month. The 40 is a judgment, not measured yet. They are still scored, one tap away, and one followed is always listed.
+- "You have" counts a leg or a parlay with or without player protection everywhere, in Same legs and Copy bet's warning too (Max, 12-31: "I think match even without protection"). Copy bet still prices and buys the version shown.
+- The list's own words are cut by half, and its Total and Profit are shorter ("−$13k"): with the live numbers a loss ran into the Edge beside it.
+- **Copy bet on the Parlays tab**, first thing in a parlay tapped open, for Kalshi's and Polymarket's (Max, 12-31, of Open Polymarket opening only the app's front page: "Just let me bet inside app. That's fine"). The same box and the same two taps as on the Bettors page, now one file (`public/utils/copybet.js`, `copybet.css`). `server.js nvCopyOf` finds the parlay among the big bettors' open bets, else on the Parlays tab's own list, and the legs are always the server's, never the page's. The version shown is the one bought, protection and all.
+  Not sold here, and it says why where the button would be: a game has started; it pays with a leg missed; a single leg; a game's start is not known. `copy_bet.py` looks at a Kalshi leg's own start again before asking.
+  "Open the first game on Polymarket" is gone; Copy legs stays.
+- **Checked:** `bettor_fv_check.py`, `bettor_views_check.js` (which bets are asked about and what is kept, each page at phone size), `copy_bet_check.py`, `parlay_check.js` (section 8: a price then one buy on each book, off a stand-in), `checks.py` (202 ok; `server_speed_check.js` by itself after the time ran out), and every view of the Bettors page at phone size with the live bets (this page's files over the live answers): "You have $200 at 2.04x without player protection" is on the Chase parlay. **Not checked:** a real price asked this way (the log says the first on each book, "copy price on poly"), and no real bet was made from the Parlays tab.
+
 ## 2026-12-31 session (You have: the same legs in another version, or on the other book)
 
 (Max, 12-31, with a screenshot of Georgia -5.5, Chase 50+ receiving yards and Bengals -5.5 on the Parlays tab, a parlay he holds on Kalshi, and no "You have" on it)

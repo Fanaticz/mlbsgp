@@ -14,12 +14,12 @@ const kalshiCombo = t => (PHONE && /-[A-Z0-9]+$/.test(t) ? "https://kalshi.com/s
 const protTag = x => (x && x.prot ? ' <em class="prot">Protected</em>' : "");
 // A parlay's legs onto the phone's clipboard, a line each, for building it in a book's app that no link of ours opens it in. Says on the button how it went.
 async function copyLegs(btn, legs) {
-  const text = legs.map(x => x.text + (x.lg ? " (" + x.lg + ")" : "") + (x.prot ? ", protected" : "")).join("\n"), was = btn.textContent; let ok = true;
+  const text = legs.map(x => x.text + (x.lg ? " (" + x.lg + ")" : "") + (x.prot ? ", protected" : "")).join("\n"), was = btn.innerHTML; let ok = true;
   try { await navigator.clipboard.writeText(text); } catch (_) {
     const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;top:0;opacity:0"; document.body.appendChild(a); a.select();
     try { ok = document.execCommand("copy"); } catch (_) { ok = false; } a.remove(); btn.focus();
   }
-  btn.textContent = ok ? "Copied" : "Could not copy"; setTimeout(() => { btn.textContent = was; }, 1600);
+  btn.textContent = ok ? "Copied" : "Could not copy"; setTimeout(() => { btn.innerHTML = was; }, 1600);
 }
 
 // On screen: the browser's tab is visible and, inside the site's tab bar (index.html), this page's frame is the one
