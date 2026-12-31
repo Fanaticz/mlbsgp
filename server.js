@@ -3450,23 +3450,28 @@ function nvParlayFv() {
     F.busy = false;
     const r = a.r;
     if (!r || !r.legs) return console.log('[parlays] fairs not read: ' + (a.start || (a.timeout ? 'over a minute' : a.err) || 'no answer').slice(0, 200));
-    F.legs = r.legs; F.at = Number(r.at) * 1000;
+    // (a restart: Kalshi's feed is not back yet. The last read stands, and it is asked again in 10 seconds, for 3 minutes at most)
+    if (!r.ready && (F.waits || 0) < 18) { F.ran = 0; F.waits = (F.waits || 0) + 1; if (F.waits % 6 === 1) console.log('[parlays] fairs: waiting for Kalshi\'s live prices'); return void setTimeout(nvParlayFv, 10000).unref(); }
+    if (F.waits) F.said = 0;
+    F.waits = 0; F.legs = r.legs; F.at = Number(r.at) * 1000;
     try { nvParlayFvPut(); } catch (e) { console.log('[parlays] fairs not put: ' + e.message); }
-    if (now - F.said > 1800000) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
+    if (now - F.said > 1800000) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s; without: ${JSON.stringify(F.whys)}` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
   });
 }
 function nvParlayFvPut() {
   const F = NV_PARLAYFV, j = NV_PARLAY.j;
-  if (!j || !j.lists || !F.legs) return;
+  if (!j || !j.lists) return;
+  if (!F.legs) { j.fvWait = process.env.PARLAY_FV !== '0'; NV_PARLAY.text = JSON.stringify(j); return; }   // (none read yet: the page says "…")
+  delete j.fvWait;
   const old = Date.now() - F.at > 360000, items = old ? [] : nvLegItems(Date.now()), kept = new Map();
   const rOf = (sport, a, b) => { const k = a + ' ' + b; if (!kept.has(k)) { const R = LEG_FAIR.pairR(items, sport, a, b); kept.set(k, R ? R.r : null); } return kept.get(k); };
   const open = new Set(Object.values(j.lists).flatMap(l => l.map(r => r[0])));
-  F.n = 0; F.of = open.size;
+  F.n = 0; F.of = open.size; F.whys = {};
   for (const t of open) {
     const c = j.combos[t]; if (!c) continue;
     delete c.fv; delete c.why;
     const f = old ? { why: 'the live prices are not being read' } : COMBO_FAIR(c, F.legs, rOf);
-    if (f.p) { c.fv = Number(f.p.toPrecision(5)); F.n++; } else c.why = f.why;
+    if (f.p) { c.fv = Number(f.p.toPrecision(5)); F.n++; } else { c.why = f.why; const w = f.why.replace(/^\d+ of its \d+ legs ha(ve|s) no fair.*/, 'a leg with no fair').replace(/^\d+ legs/, '4+ legs'); F.whys[w] = (F.whys[w] || 0) + 1; }
   }
   NV_PARLAY.text = JSON.stringify(j);
 }

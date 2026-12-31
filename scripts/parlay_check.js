@@ -142,7 +142,8 @@ const kalshi = http.createServer((q, s) => {
     ok([401, 403, 423].includes(r.s) && !reads, `2. the scanner passcode alone is turned away (${r.s})`);
     const [a, b] = await Promise.all([get(both), get(both)]); await get(both);
     ok(a.s === 200 && b.j.total.n === 2 && reads === 1, `2. three asks inside a minute are one read (${reads})`);
-    let f = null; for (let i = 0; i < 40 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
+    await sleep(1500); const w = (await get(both)).j; ok(w.fvWait === true && w.combos['KXMVEX-B-1'].fv === undefined && !w.combos['KXMVEX-B-1'].why, '2. Kalshi\'s feed not back yet: loading is said, not a reason');
+    let f = null; for (let i = 0; i < 60 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
     const noFv = (await get(both)).j.combos['KXMVEX-A-1'];
     ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no fair/.test(noFv.why) && reads === 1, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
     // 4. the page

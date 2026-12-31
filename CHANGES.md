@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-31 session (Parlays: FV waits for the live prices)
+
+(Max, 12-31, with a picture of the tab a minute after the FV push, a dash on every parlay: "No EV?")
+
+- The server priced the parlays 15 seconds after it started; Kalshi's feed was back at 45. So 51 of 909 legs had a price and 0 of 96 parlays a fair. `combo_fv.py` now says whether the feed
+  holds most of its markets ("ready"); until it does, `server.js nvParlayFv` keeps the last read, asks again in 10 seconds, and the page shows "…" and "FV is loading".
+- The log line says how many parlays have a fair and why the others have none.
+
+**Checked.** `combo_fv_check.py`, `parlay_check.js`, and `scripts/checks.py` for these files. **Not checked.** The live app before the push.
+
 ## 2026-12-31 session (Parlays: FV and EV%)
 
 (Max, 12-31: "Can we add FV and EV% if we can"; earlier the same day: "Is there a way to price these combos as they come in as well?")

@@ -11,7 +11,8 @@ A leg bought with Kalshi's player protection (KXNBAPTSPROT-...) is priced as the
 Only what the feeds hold is read: no request is made, and Novig's catalog is left to the boards. A leg with no
 tight book, of a sport the feeds don't watch (soccer, tennis, women's college), or of a game that started is left out.
 stdout, one line: {"at", "legs": {leg: {"p", "sport", "game", "starts", "key" (a board's line) | "player", "stat", "line", "side"}},
-"asked", "seconds", "errors"}.
+"asked", "ready", "seconds", "errors"}. "ready": Kalshi's feed holds most of its markets. For half a minute after a
+restart it does not, and a leg left out then says nothing about the leg (12-31: 0 of 96 parlays had a fair, and Max: "No EV?").
 """
 import json
 import os
@@ -52,8 +53,10 @@ def run(asked, budget=25.0):
     http, novig.http_catalog = novig.http_catalog, lr._live_only
     out, errors = {}, []
     try:
-        ix = live_books._index("kalshi", live_books._live("kalshi") or {}) or {}
+        b = live_books._live("kalshi") or {}
+        ix = live_books._index("kalshi", b) or {}
         starts, props = ix.get("starts") or {}, {}
+        ready = len(b.get("m") or {}) >= 0.6 * max(1, sum(1 for s in starts.values() if s > t0 * 1000))
         for sport, names in (ix.get("props") or {}).items():
             for who, stats in names.items():
                 for stat, lines in stats.items():
@@ -100,7 +103,7 @@ def run(asked, budget=25.0):
         novig.http_catalog = http
         novig.live_snap(False)
         live_books.snap(False)
-    return {"at": round(t0, 1), "legs": out, "asked": len(asked), "seconds": round(time.time() - t0, 2), "errors": errors[:5]}
+    return {"at": round(t0, 1), "legs": out, "asked": len(asked), "ready": ready, "seconds": round(time.time() - t0, 2), "errors": errors[:5]}
 
 
 if __name__ == "__main__":
