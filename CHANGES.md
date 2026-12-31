@@ -5,7 +5,8 @@
 (Max, 12-31, with a picture of the new table: "Still hard to read")
 
 - `public/parlays.html table()`: a parlay has the whole width now, a leg a line with its sport on the right, and its four numbers in the headings' columns under it (it was a narrow
-  column of legs run together beside its numbers). Four legs, then "+ 71 more legs"; a tap shows them all. The headings hold under the bar as the list scrolls. Odds past +10000 are in thousands ("+90k").
+  column of legs run together beside its numbers). Four legs, then "+ 71 more legs"; a tap shows them all. The headings hold under the bar as the list scrolls.
+- **Avg odds as a multiplier** (Max, of "-170": "Change -170 to 1.70x or whatever"): what $1 comes back as, the stake in it, so -170 reads 1.59x and +129 reads 2.29x (`avgOf`).
 - `public/utils/parlaylegs.js`: a No on a college or soccer spread names its own team ("Nebraska +7.5", it was "+7.5 vs Florida"), a total names both ("Florida/Nebraska o56.5", it was
   "FLA-NEB o56.5"), and a 15-minute market's strike is cut short ("BTC above $50,170").
 - `parlay-tracker/tracker.ts games()`: who plays in each game, off its winner markets, read once a game. A game with none keeps the old words.

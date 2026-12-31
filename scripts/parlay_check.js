@@ -137,10 +137,10 @@ const kalshi = http.createServer((q, s) => {
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
       ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PMNBACeltics/Lakers u192.5NBA' && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
-      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(4)).join() === '+4900,+90k,+400' && (await col(5)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(4)})`);
+      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(4)).join() === '50.0x,900x,5.00x' && (await col(5)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(4)})`);
       await tap('usd'); ok((await col(3))[0] === '$20,000' && await pg.$('th[aria-sort="descending"] [data-k="usd"]'), '4. a tap on $: the most first');
       await tap('usd'); ok((await col(3))[0] === '$1,000' && await pg.$('th[aria-sort="ascending"] [data-k="usd"]'), '4. a second tap: the least first');
-      await tap('avg'); ok((await col(4))[0] === '+90k', '4. by average odds'); await tap('big'); ok((await col(5))[0] === '$20,000', '4. by the biggest bet');
+      await tap('avg'); ok((await col(4))[0] === '900x', '4. by average odds'); await tap('big'); ok((await col(5))[0] === '$20,000', '4. by the biggest bet');
       await pg.addStyleTag({ content: 'body{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 160)); ok(await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) < 2), '4. the headings hold under the bar');
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(5))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
       ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');

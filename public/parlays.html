@@ -58,7 +58,7 @@
 <script src="utils/fmt.js"></script>
 <script>
 "use strict";
-// (esc, amx, kalshiCombo: utils/fmt.js)
+// (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
 let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled";
 const SORT = { open: ["n", -1], log: ["", -1], alerts: ["", -1] };   // each table's sort: the column, and -1 for the most first ("" is as the tracker lists it, the newest first)
@@ -73,9 +73,9 @@ const cash = v => "$" + Math.round(v).toLocaleString("en-US");
 const n0 = v => Number(v || 0).toLocaleString("en-US");
 const agoOf = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
 const centsOf = p => (100 * p).toFixed(p < 0.01 ? 2 : p < 0.1 ? 1 : 0) + "¢";
-// The odds the dollars were bought at: what it all pays over what was put in, so a big buy counts for more (amx: utils/fmt.js)
-// (past +10000 in thousands: "+115k")
-const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" : x > 101 ? "+" + Math.round(x / 10) + "k" : amx(x); };
+// The odds the dollars were bought at, as what $1 comes back as (Max, 12-31, of "-170": "Change -170 to 1.70x or whatever"): "1.59x", "45.2x", "1,152x".
+// What it all pays over what was put in, so a big buy counts for more
+const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" : (x >= 100 ? n0(Math.round(x)) : x.toFixed(x >= 10 ? 1 : 2)) + "x"; };
 const legsOf = c => parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
 
 const SHOWN = 4;   // the legs shown before a tap
