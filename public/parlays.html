@@ -41,6 +41,8 @@
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
   .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
   .empty { padding:24px 16px; color:var(--muted); }
+  .bettor { display:flex; align-items:center; gap:10px; min-height:44px; margin:0 0 6px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--txt); text-decoration:none; font-size:14px; }
+  .bettor span { flex:1; color:var(--muted); font-size:13px; } .bettor i { flex:none; color:var(--accent); font-style:normal; font-weight:600; font-size:13px; }
 </style><script src="utils/scrollsync.js"></script>
 </head>
 <body>
@@ -77,6 +79,7 @@ try {
   if (["open", "log", "alerts"].includes(s.v)) V = s.v; HIDE = s.hide === true;
   if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
+const WHO = {};   // a parlay's bettors, by its ticker: { at, j }
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
 const n0 = v => Number(v || 0).toLocaleString("en-US");
@@ -112,11 +115,29 @@ function table(cols, rows) {
 }
 // Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url
 const polyGame = c => { const m = /^-?[a-z]+-(([a-z0-9]+)-(?:[a-z0-9]+-)+?\d{4}-\d\d-\d\d)/.exec(c.tk); return m ? `https://polymarket.us/sports/${m[2]}/${m[1]}` : "https://polymarket.us/"; };
+// Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
+function whoBet(t, c) {
+  const w = WHO[t], book = c.book === "poly" ? "poly" : "kalshi", j = w && w.j;
+  if (!w || Date.now() - w.at > 60000) askWho(t, book);
+  if (!j) return `<p>${w && w.err ? "Bettors could not be read." : "Looking for its bettors…"}</p>`;
+  const from = new Date(j.since * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }), big = cash(j.big_bet), n = j.lost.length;
+  return j.bettors.map(b => `<a class="bettor" href="bettors.html#${book}/${b.id}"><b>${b.me ? "You" : "#" + b.id.slice(0, 6)}</b><span>${cash(b.usd)}${b.bets > 1 ? ` in ${n0(b.bets)} bets` : ""}${b.sold ? `, sold ${cash(b.sold)}` : ""}, ${agoOf(b.ts)} ago</span><i>Profile ›</i></a>`).join("") +
+    (n ? `<p>${n0(n)} bet${n > 1 ? "s" : ""} of ${big}+ (${j.lost.slice(0, 3).map(x => cash(x.usd)).join(", ")}${n > 3 ? "…" : ""}) could not be matched to one bettor.</p>` : "") +
+    (!j.bettors.length && !n ? `<p>No ${big}+ bettor on it${c.first < j.since ? ` since ${from}, when bettors were first tracked` : ""}.</p>` : "");
+}
+async function askWho(t, book) {
+  const w = WHO[t] = Object.assign(WHO[t] || {}, { at: Date.now() });
+  try {
+    const r = await fetch(`/api/bettors?book=${book}&combo=${encodeURIComponent(t)}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    if (!r.ok) throw new Error(); const j = await r.json(); if (!j.bettors) throw new Error(); w.j = j; w.err = false;
+  } catch (_) { w.err = true; }
+  if (OPEN.has(t)) draw();
+}
 function legs(t, c, L) {
   return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +
-    (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") +
+    (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") + whoBet(t, c) +
     (c.book === "poly" ? `<a class="tbtn" href="${esc(polyGame(c))}" target="_blank" rel="noopener">${bookLogo("polymarket", "bk")}Open the first game on Polymarket</a>` : `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">${bookLogo("kalshi", "bk")}Open on Kalshi</a>`);
 }
 const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => oddsOf(r.usd, r.pays, D.combos[r.t]), r => r.pays / paid(r.usd, r.pays, D.combos[r.t])];
@@ -163,7 +184,8 @@ function draw() {
   $("list").innerHTML = list || `<div class="empty">${V === "alerts" ? "None yet." : V === "log" ? "None has ended yet." : HIDE ? "None in this time without a live game." : "None in this time."}</div>`;
 }
 
-let BUSY = false, AT = 0;
+let BUSY = false, AT = 0, BACK = null;
+try { BACK = JSON.parse(sessionStorage.getItem("parlaysAt")); sessionStorage.removeItem("parlaysAt"); if (BACK) for (const t of BACK.open) OPEN.add(t); } catch (_) {}
 async function load() {
   if (BUSY) return;
   if (!KEY || !KKEY) return lock("");
@@ -175,6 +197,7 @@ async function load() {
     if (r.ok) { D = j; ERR = ""; $("lock").style.display = "none"; } else ERR = j.error || `error ${r.status}`;
   } catch (e) { ERR = e.message; }
   BUSY = false; draw();
+  if (BACK) { scrollTo(0, BACK.y); BACK = null; }
 }
 function lock(msg) { $("say").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
 $("lock").onsubmit = e => {
@@ -192,6 +215,7 @@ $("bar").onclick = e => {
   keep(); draw(); scrollTo(0, 0);
 };
 $("list").onclick = e => {
+  if (e.target.closest("a.bettor")) { try { sessionStorage.setItem("parlaysAt", JSON.stringify({ open: [...OPEN], y: scrollY })); } catch (_) {} return; }   // (Back finds the parlay open)
   // a heading: the most first, the least first at a second tap
   const s = e.target.closest("[data-k]");
   if (s) { const k = s.dataset.k, was = SORT[V]; SORT[V] = [k, was[0] === k ? -was[1] : -1]; keep(); draw(); const b = $("list").querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }

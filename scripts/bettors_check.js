@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The Bettors page: server.js /api/bettors, public/bettors.html, off files combo_ids.py's own check makes (MAKE=dir). No network, no real key.
 //   1. Behind both passcodes; a made-up ID is turned away. 2. The list, its sort and least bets. 3. One ID's pending and settled bets, the legs as a
-//   bettor says them, Back. 4. Nothing off the side of a phone.
+//   bettor says them, Back. 4. Nothing off the side of a phone. 5. A parlay's bettors on the Parlays tab, to one and back.
 // SHOT=/tmp/x saves pictures. Expected final line: "ALL BETTORS CHECKS PASS"
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bettors-')), PY = process.env.PYTHON || 'python3';
@@ -28,7 +28,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       const text = q => pg.$$eval(q, x => x.map(e => e.textContent.trim())), wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
       await pg.goto(base + '/bettors.html'); await pg.waitForSelector('tr.r');
       ok((await text('.who')).join() === '#aaaaaa,You,#bbbbbb' && (await text('tr.r td:nth-child(4)')).join() === '+$61,+$14,—', `2. most bet first, our own marked, the profit after the fee (${await text('.who')}; ${await text('tr.r td:nth-child(4)')})`);
-      ok(/4 of 4 bets matched/.test((await text('#say'))[0]) && await wide(), '2. how many bets were matched is said'); await shot('1');
+      ok(/4 of 5 bets matched/.test((await text('#say'))[0]) && await wide(), '2. how many bets were matched is said'); await shot('1');
       await pg.click('[data-k="open_usd"]'); await pg.click('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
       await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
       await pg.click('[data-id="kalshi/aaaaaaaaaaaaaaaa"]'); await pg.waitForSelector('.bet');
@@ -36,6 +36,14 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       await pg.click('[data-v="done"]'); ok((await text('.bet .lg b')).join() === 'won,won,won,won' && /Sold for \$12/.test((await text('.nums'))[0]) && /\+\$74/.test((await text('.nums'))[1]) && await wide(), '3. one settled, each leg won, and the part of it sold early'); await shot('3');
       await pg.goBack(); await pg.waitForSelector('tr.r'); ok((await text('tr.r')).length === 3, '3. Back is the list');
       await pg.goto(base + '/parlays.html'); await pg.click('.hlinks a'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()), '3. the Parlays tab links to it');
+      // 5. a parlay tapped open on the Parlays tab, its bettor tapped, and back
+      const now = Date.now() / 1000, c = { title: 'yes Boston,yes Jayson Tatum: 25+', tk: 'KXNBAGAME-27JAN01LALBOS-BOS,KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25', n: 2, usd: 1525, pays: 3100, price: 0.5, first: now - 9000, last: now - 600, st: [now + 9000] };
+      const row = [['KXMVE-W', 2, 1525, 3100, 1500]], lists = {}; for (const h of [1, 4, 12, 24]) lists['n' + h] = lists['usd' + h] = row;
+      await pg.route('**/api/parlays', r => r.fulfill({ json: { lists, combos: { 'KXMVE-W': c }, games: {}, through: now, started: now - 90000, bars: {}, alerts: [], total: {} } }));
+      await pg.goto(base + '/parlays.html'); await pg.click('tr.r .lg'); await pg.waitForSelector('a.bettor');
+      ok((await text('a.bettor')).join() === '#aaaaaa$25, sold $13, 10m agoProfile ›' && /1 bet of \$1,000\+ \(\$1,500\) could not be matched/.test((await text('td.legs'))[0]) && await wide(), `5. who bet a parlay (${await text('td.legs')})`); await shot('4');
+      await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa' && (await text('#back'))[0] === 'Back to the parlay', '5. its bettor opens');
+      await pg.click('#back'); await pg.waitForSelector('a.bettor'); ok(/parlays/.test(pg.url()), '5. and back, the parlay still open');
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();
     }

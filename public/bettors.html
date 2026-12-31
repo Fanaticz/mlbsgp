@@ -52,6 +52,7 @@
 "use strict";
 // (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
+const FROM = /parlays\.html/.test(document.referrer) && location.hash;   // (opened off a parlay: back to it)
 let KEY = "", KKEY = "", D = null, ONE = null, ERR = "", LEAST = 1, SORT = ["staked", -1], V = "open", LEFT = 0;
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
@@ -71,7 +72,8 @@ const COLS = [["bets", "Bets", r => n0(r.bets), r => r.bets], ["staked", "Total"
 function draw() {
   const me = at(), bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
   $("least").style.display = me ? "none" : ""; $("tabs").style.display = me ? "" : "none";
-  $("back").textContent = me ? "All bettors" : "Back to Parlays"; $("back").setAttribute("href", me ? "#" : "parlays.html");
+  const off = me && FROM === location.hash;
+  $("back").textContent = off ? "Back to the parlay" : me ? "All bettors" : "Back to Parlays"; $("back").setAttribute("href", me && !off ? "#" : "parlays.html");
   for (const b of $("least").children) b.classList.toggle("on", Number(b.dataset.n) === LEAST);
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === V);
   document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px");

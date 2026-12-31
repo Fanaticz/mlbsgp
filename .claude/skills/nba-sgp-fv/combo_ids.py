@@ -6,6 +6,7 @@ these?", then "Yes. Let's see how close we can get it" and "And poly. Both").
   python3 combo_ids.py --report   # what it has so far, off its files
   python3 combo_ids.py --list     # every big bettor: bets, dollars, profit, pending (the Bettors page, server.js /api/bettors)
   python3 combo_ids.py --who kalshi 43fc3733603f4830   # one ID's bets, each with its legs and how they ended
+  python3 combo_ids.py --combo kalshi KXMVE...   # who bet one parlay (the Parlays tab, a parlay tapped open)
 
 Whoever wants a combo's price sends a request, and the book passes it on to others signed in, with an anonymous ID of the sender: Kalshi's
 "communications" channel (rfq_created, rfq_deleted: creator_id), Polymarket US's SUBSCRIPTION_TYPE_RFQ (rfqCreated, rfqClosed:
@@ -135,7 +136,9 @@ class Recorder:
           CREATE TABLE IF NOT EXISTS tally(id INTEGER PRIMARY KEY, bets INTEGER, usd REAL, first INTEGER, last INTEGER, big INTEGER);
           CREATE TABLE IF NOT EXISTS kept(id INTEGER, ts INTEGER, k REAL, price REAL, ticker TEXT, legs TEXT, misses INTEGER);
           CREATE INDEX IF NOT EXISTS kept_id ON kept(id);
-          CREATE INDEX IF NOT EXISTS kept_bare ON kept(ticker) WHERE legs IS NULL;
+          CREATE INDEX IF NOT EXISTS kept_ticker ON kept(ticker);
+          CREATE TABLE IF NOT EXISTS lost(ts INTEGER, ticker TEXT, usd REAL, how TEXT);
+          CREATE INDEX IF NOT EXISTS lost_ticker ON lost(ticker);
           CREATE TABLE IF NOT EXISTS old(id INTEGER PRIMARY KEY, bets INTEGER, won INTEGER, risked REAL, profit REAL);
           CREATE TABLE IF NOT EXISTS legs(n INTEGER PRIMARY KEY, tk TEXT UNIQUE, title TEXT, no TEXT, lg TEXT, start INTEGER, settle REAL, due INTEGER DEFAULT 0);
           CREATE INDEX IF NOT EXISTS legs_due ON legs(due) WHERE settle IS NULL;""")
@@ -150,7 +153,7 @@ class Recorder:
             self.db.commit()
         self.legs = {t: n for n, t in self.db.execute("SELECT n, tk FROM legs")}
         # (kept.legs: a combo's legs by their number in "legs", "-" before a No, as "12,-45"; misses: how many may lose while it still pays)
-        self.legs_of, self.new_legs = collections.OrderedDict(), []   # an open request's market -> (its legs, misses)
+        self.legs_of, self.new_legs, self.new_lost = collections.OrderedDict(), [], []   # an open request's market -> (its legs, misses)
         st = dict(self.db.execute("SELECT k, v FROM state"))
         self.n = collections.Counter(json.loads(st.get("n", "{}")))
         self.started = float(st.get("started") or 0) or time.time()
@@ -325,6 +328,8 @@ class Recorder:
                 log(f"eg {self.book} {how}: bet {x['k']:g} for ${x['usd']:.2f} fee {x['fee']:.2f} in {x['fills']}, asks here {len(asks)} (s, contracts, $, sure): "
                     + " ".join(f"({c['t'] - x['t']:.3f},{c['k']:g},{c['usd']:g},{'' if c['sure'] is None else c['sure']})" for c in asks[:6]))
         if how != "one":
+            if not x["sell"] and big and not self.full:   # (a big bet nobody could be given: said on its parlay)
+                self.new_lost.append((int(x["t"]), tk, x["usd"], how))
             return
         c["got"], x["id"] = True, c["id"]
         self.n["dt %.2f" % (c["t"] - x["t"]) if self.book == "kalshi" else "dt %.1f" % (c["t"] - x["t"])] += 1
@@ -364,7 +369,7 @@ class Recorder:
         with self.lock:
             ids = [(i, *self.ids[i][:3], str(self.ids[i][3])) for i in self.dirty]
             who = [(i, *self.who[i]) for i in self.fresh]
-            bets, legs = self.new_bets, self.new_legs
+            bets, legs, lost, self.new_lost = self.new_bets, self.new_legs, self.new_lost, []
             self.new_bets, self.new_legs, self.dirty, self.fresh = [], [], set(), set()
             state = {"n": json.dumps(self.n), "started": self.started, "last": self.last, "me": self.me}
             gone = []
@@ -379,6 +384,7 @@ class Recorder:
                 self.db.executemany("DELETE FROM tally WHERE id=?", ((i,) for i in gone))
                 self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
                 self.db.executemany("INSERT INTO kept VALUES(?,?,?,?,?,?,?)", bets)
+                self.db.executemany("INSERT INTO lost VALUES(?,?,?,?)", lost)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
             if self.mb() > 0.85 * MAX_MB:
                 self.fold()
@@ -771,6 +777,22 @@ def who(book, i):
     return {"requests": r[0], "first": r[1], "last": r[2], "tot": totals(db, book, i).get(i), "bets": out}
 
 
+def combo(book, tk):
+    """Who bet one parlay, the most dollars first: {since, big_bet, bettors: [{id, me, bets, usd (before the fee), ts, sold}], lost: [{ts, usd, how}] (big bets given to nobody)}."""
+    if not os.path.exists(db_path(book)):
+        return {"since": 0, "big_bet": BIG_BET, "bettors": [], "lost": []}
+    db, by = reading(book), {}
+    st = dict(db.execute("SELECT k, v FROM state"))
+    for i, ts, k, p in db.execute("SELECT id, ts, k, price FROM kept WHERE ticker=?", (tk,)):
+        r = by.setdefault(i, {"id": hexed(i), "me": bool(st.get("me")) and hexed(i) == key_of(st["me"]), "bets": 0, "usd": 0.0, "ts": 0, "sold": 0.0})
+        if k > 0:
+            r["bets"], r["usd"], r["ts"] = r["bets"] + 1, round(r["usd"] + k * p, 2), max(r["ts"], ts)
+        else:
+            r["sold"] = round(r["sold"] - k * p, 2)
+    return {"since": int(float(st.get("since") or 0)), "big_bet": BIG_BET, "bettors": sorted((r for r in by.values() if r["bets"]), key=lambda r: -r["usd"]),
+            "lost": [{"ts": ts, "usd": usd, "how": how} for ts, usd, how in db.execute("SELECT ts, usd, how FROM lost WHERE ticker=? ORDER BY usd DESC LIMIT 20", (tk,))]}
+
+
 def log(s):
     print("combo_ids: " + s, file=sys.stderr, flush=True)
 
@@ -906,6 +928,10 @@ def main():
     if "--who" in sys.argv:
         book, i = sys.argv[sys.argv.index("--who") + 1:][:2]
         print(json.dumps(who(book, i), separators=(",", ":")))
+        return 0
+    if "--combo" in sys.argv:
+        book, tk = sys.argv[sys.argv.index("--combo") + 1:][:2]
+        print(json.dumps(combo(book, tk), separators=(",", ":")))
         return 0
     print(__doc__)
     return 2

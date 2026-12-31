@@ -9,6 +9,8 @@
 - `combo_ids.py`: trades of one market in one moment are one bet (`SAME_S`). A bet asks only the requests closed in its moment (`WINDOW`); its size then tells several apart (`could`, `pick`): all of one first, else the one alone it can be a part of. A request is used once.
 - The tests: revealed Kalshi bets counted right, wrong, many, size, none (`told`); every bet tried again at a moment that cannot be its own (`luck`), for both books.
 - A sale is matched too and kept below zero; sold out before the end is settled at what it brought (`totals`). `bettors.html` shows it.
+- (Max, 12-31, of a parlay tapped open on the Parlays tab: "If i click this, let me go see the bettors profile") It lists the $1,000+ bettors matched to it with their dollars, each to its own page and back, and how many $1,000+ bets on it fit nobody
+  (`combo_ids.py --combo`, table `lost`; `/api/bettors?book=&combo=`; `parlays.html whoBet`). Bets from before the new rule have none.
 - The bets given out by the old rule are dropped once (`state.rule`), so the page starts again; how long the IDs last goes on being timed.
 
 **Checked.** `combo_ids_check.py` (a request off the moment, parts of one bet, a part of a request, a sale), `bettors_check.js`, `checks.py` for these files. **Not checked.** The new rule on the live feeds: its numbers are read off the log after the deploy.

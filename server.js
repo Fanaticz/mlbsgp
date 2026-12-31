@@ -3507,8 +3507,12 @@ app.get('/api/bettors', async (req, res) => {
   if (!sc.ok) return nvDeny(res, sc);
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
-  const { book, id } = req.query, B = NV_BETTORS;
+  const { book, id, combo } = req.query, B = NV_BETTORS;
   try {
+    if (combo !== undefined) {   // who bet one parlay, for the Parlays tab (Max, 12-31: "If i click this, let me go see the bettors profile")
+      if (!['kalshi', 'poly'].includes(book) || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,150}$/.test(combo)) return res.status(400).json({ error: 'No such parlay.' });
+      return res.json(await nvBettorsRun(['--combo', book, combo]));
+    }
     if (id !== undefined) {
       if (!['kalshi', 'poly'].includes(book) || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'No such bettor.' });
       const j = await nvBettorsRun(['--who', book, id]), games = (NV_PARLAY.j && NV_PARLAY.j.games) || {};

@@ -210,6 +210,7 @@ def book_of(path_, now):
         x.settle(at)
     ask(x, A, "KXMVE-W", at, contracts_fp="25.00", mve_selected_legs=L1)      # A sells a quarter of the first for more than it cost
     bet(x, "KXMVE-W", at + 1, 25, 0.5, side="no")
+    bet(x, "KXMVE-W", now - 30, 3000, 0.5)                                   # and somebody's, with no request heard
     x.settle(now + 60)
     x.save()
     # how the legs ended, as Legs reads them off Kalshi's markets
@@ -244,6 +245,8 @@ K.log = lines.append
 K.top(x)
 K.log = was
 ok(len(lines) == 3 and lines[0].startswith("top kalshi #aaaaaa: 2 bets $47") and lines[0].endswith("2 legs: Boston | Jayson Tatum: 25+") and max(map(len, lines)) < 256, "the biggest so far, said in the log")
+c_ = K.combo("kalshi", "KXMVE-W")
+ok([(b["id"], b["bets"], b["usd"], b["sold"]) for b in c_["bettors"]] == [(K.key_of(A), 1, 25, 12.5)] and [(b["usd"], b["how"]) for b in c_["lost"]] == [(1500, "none")] and K.combo("kalshi", "KXMVE-none")["bettors"] == [], "one parlay's bettors, and the big bet on it that fits nobody")
 n0 = K.totals(x.db, "kalshi")
 x.fold()
 x.db.commit()
