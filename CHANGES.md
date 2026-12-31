@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-31 session (Bettors: the matching done by the moment)
+
+(Max, 12-31: "Why can't we match more??", "Let's fix the rounding", "You're job is to get this as good as possible")
+
+- What the first hour's logged misses showed. Kalshi closes a request 0.00 to 0.03 seconds after its bet prints; the search was 5 seconds either way with the size to choose, so ties and wrong IDs. Polymarket's bet prints 1, 2 or 3 seconds and a bit
+  after its request closes, up to 3.5% under what was asked: 3% was the limit. One request is filled by up to 30 makers at once, each counted as a bet, so a $1,000 bet in parts was not seen as one.
+- `combo_ids.py`: trades of one market in one moment are one bet (`SAME_S`). A bet asks only the requests closed in its moment (`WINDOW`); its size then tells several apart (`could`, `pick`): all of one first, else the one alone it can be a part of. A request is used once.
+- The tests: revealed Kalshi bets counted right, wrong, many, size, none (`told`); every bet tried again at a moment that cannot be its own (`luck`), for both books.
+- A sale is matched too and kept below zero; sold out before the end is settled at what it brought (`totals`). `bettors.html` shows it.
+- The bets given out by the old rule are dropped once (`state.rule`), so the page starts again; how long the IDs last goes on being timed.
+
+**Checked.** `combo_ids_check.py` (a request off the moment, parts of one bet, a part of a request, a sale), `bettors_check.js`, `checks.py` for these files. **Not checked.** The new rule on the live feeds: its numbers are read off the log after the deploy.
+
 ## 2026-12-31 session (Checks: no two on one port)
 
 (Max, 12-31: "Check failed", with GitHub's mail)

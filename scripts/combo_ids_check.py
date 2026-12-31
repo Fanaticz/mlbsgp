@@ -2,7 +2,7 @@
 """combo_ids.py: can Kalshi's and Polymarket's parlay bettors be told apart by the anonymous ID on their price requests (Max, 12-31:
 "Let's see how close we can get it", "And poly. Both"). No network, no real key: stand-ins for both on this machine.
 
-  1. A bet goes to the request of its market, size and time: by contracts, by dollars with the fee in or on top, or in two parts.
+  1. A bet goes to the request of its market closed in its moment, not to one a little off it; by contracts, by dollars with the fee in or on top, or in two parts.
   2. Two people it could be, a wrong size, nobody: each counted as that, and given to no one. A seller is not a bet.
   3. A hidden sender is never one bettor; the ones Kalshi reveals and the ones it does not are the test of the matching.
   4. A restart carries on: the counts, the IDs and the minutes missed.
@@ -56,33 +56,34 @@ path = os.path.join(D, "one.db")
 r = K.Recorder(path)
 r.started = T0
 ask(r, A, "KXMVE-1", T0, contracts_fp="100.00")
-bet(r, "KXMVE-1", T0 + 1.2, 100, 0.25)
+bet(r, "KXMVE-1", T0 + 0.99, 100, 0.25)
+ask(r, B, "KXMVE-1", T0, 1.5, contracts_fp="100.00")                       # (the same size, half a second on: not in it)
 k = round(20 / (0.4 + 0.07 * 0.4 * 0.6), 2)
 ask(r, A, "KXMVE-2", T0, target_cost_dollars="20.0000")
-bet(r, "KXMVE-2", T0 + 0.8, k, 0.40)
+bet(r, "KXMVE-2", T0 + 0.98, k, 0.40)
 ask(r, B, "KXMVE-3", T0, target_cost_dollars="20.0000")
 bet(r, "KXMVE-3", T0 + 1, 50, 0.40)
 ask(r, B, "KXMVE-4", T0, contracts_fp="100.00")
 bet(r, "KXMVE-4", T0 + 1, 60, 0.30)
-bet(r, "KXMVE-4", T0 + 1.1, 40, 0.31)
+bet(r, "KXMVE-4", T0 + 1, 40, 0.31)
 r.settle(T0 + 30)
-ok(r.n["bets"] == r.n["bets_one"] == 5 and W(r, A)[0] == 2 and W(r, B)[0] == 3, "by contracts, by dollars with the fee in and on top, and in two parts")
+ok(r.n["bets"] == r.n["bets_one"] == 4 and r.n["fills"] == 5 and W(r, A)[0] == 2 and W(r, B)[0] == 2, "by contracts, by dollars with the fee in and on top, and two makers' parts of one bet; one closed off its moment is not asked about")
 ok(abs(W(r, B)[1] - (20 + 18 + 12.4)) < 1e-6, "an ID's dollars are its bets'")
 
-z_ = lambda ask_, k_, p_: K.fits(K.size_of({"k": 0, "usd": ask_}, k_, k_ * p_, k_ * 0.07 * p_ * (1 - p_)))   # noqa: E731
+z_ = lambda ask_, k_, p_: 0.97 <= K.size_of({"k": 0, "usd": ask_}, k_, k_ * p_, k_ * 0.07 * p_ * (1 - p_)) <= 1.02   # noqa: E731
 ok([z_(*q_) for q_ in ((100, 155.4, 0.627), (5, 16, 0.30), (5, 15, 0.30), (5, 14, 0.30), (5, 15.6, 0.30), (5, 13, 0.30))] == [True, True, True, False, True, False], "whole contracts, rounded down with the fee in or on top, are all of the dollars asked; one fewer is not")
 t = T0 + 100
 for w in (A, B):
     ask(r, w, "KXMVE-5", t, contracts_fp="10.00")
 bet(r, "KXMVE-5", t + 1, 10, 0.5)
 ask(r, C, "KXMVE-6", t, contracts_fp="10.00")
-bet(r, "KXMVE-6", t + 1, 7, 0.5)
+bet(r, "KXMVE-6", t + 1, 12, 0.5)
 ask(r, C, "KXMVE-7", t, contracts_fp="10.00")
 bet(r, "KXMVE-7", t + 20, 10, 0.5)
 bet(r, "KXMVE-7", t + 1, 10, 0.5, side="no")
 bet(r, "KXNBAGAME-1", t + 1, 10, 0.5)
 r.settle(t + 50)
-ok((r.n["bets"], r.n["bets_many"], r.n["bets_size"], r.n["bets_none"], r.n["sold"]) == (8, 1, 1, 1, 1) and W(r, C)[0] == 0, "two it could be, a wrong size, nobody near; a seller and a single game's bet left out")
+ok((r.n["bets"], r.n["bets_many"], r.n["bets_size"], r.n["bets_none"], r.n["sales_one"]) == (7, 1, 1, 1, 1) and W(r, C)[0] == 0, "two it could be, more than was asked for, nobody near; a seller is no bet, and a single game's bet left out")
 
 t = T0 + 200
 ask(r, C, "KXMVE-8", t, shown=K.HIDDEN, contracts_fp="10.00")              # hidden, bet: Kalshi reveals it
@@ -90,10 +91,16 @@ bet(r, "KXMVE-8", t + 1, 10, 0.5)
 ask(r, C, "KXMVE-9", t, shown=K.HIDDEN, contracts_fp="10.00")              # hidden, bet, and we miss the trade
 ask(r, K.HIDDEN, "KXMVE-8", t, contracts_fp="10.00")                       # hidden, no bet, beside one of its size
 ask(r, K.HIDDEN, "KXMVE-A", t, contracts_fp="10.00")                       # hidden, no bet, nothing near
+ask(r, C, "KXMVE-C", t, contracts_fp="100.00")                             # part of what was asked for, alone in its moment
+bet(r, "KXMVE-C", t + 1, 60, 0.5)
+ask(r, C, "KXMVE-D", t, contracts_fp="100.00")                             # ... and beside another who asked for just that
+ask(r, A, "KXMVE-D", t, contracts_fp="60.00")
+bet(r, "KXMVE-D", t + 1, 60, 0.5)
 r.settle(t + 50)
 R = r.report()
-ok(K.num(K.HIDDEN[:16]) not in {**r.ids, **r.who} and R["hidden_bet"] == 2 and R["hidden_no_bet"] == 2, "the hidden are never one bettor; what Kalshi reveals is counted")
-ok(R["found_one_pct"] == 50 and R["found_any_pct"] == 50 and R["chance_pct"] == 50 and W(r, C)[0] == 1, "found, and by chance, against Kalshi's own word")
+ok(K.num(K.HIDDEN[:16]) not in {**r.ids, **r.who} and sum(R["told"].values()) == 2 and R["hidden_no_bet"] == 2, "the hidden are never one bettor; what Kalshi reveals is counted")
+ok(R["told"]["right"] == 1 and R["told"]["no_bet"] == 1 and R["chance_pct"] == 50 and R["luck_pct"] == 0, "right, and by chance, against Kalshi's own word")
+ok(W(r, C)[0] == 2 and W(r, A)[0] == 3, "a part of a request alone in the moment is it; beside one it fills whole, it is that one")
 r.settle(t + 500)
 ok(not r.trades and not r.closed and not r.open, "nothing is held past its minute")
 
@@ -116,6 +123,7 @@ ok(len(q.new_bets) == 2 and q.n["bets"] == r.n["bets"] + 5, "past its size on th
 K.TALLY_MAX = 2
 q.who[K.num(C[:16])][3] = 0
 q.save()
+q.db.commit()
 ok(K.num(A[:16]) not in q.who and W(q, C)[4] and q.n["quiet"] == 2 and q.db.execute("SELECT count(*) FROM tally").fetchone()[0] == 1, "too many IDs: the small ones go, a big one long quiet stays")
 K.TALLY_MAX = 400000
 # one ID in 16 is timed
@@ -135,7 +143,7 @@ d.executescript("""CREATE TABLE state(k TEXT PRIMARY KEY, v TEXT); INSERT INTO s
 d.commit()
 d.close()
 o = K.Recorder(v1)
-ok(o.n["requests"] == 7 and o.started == 5 and [K.hexed(i) for i in o.ids] == ["00000000000000a0"] and list(o.ids.values()) == [[9, 1, 2, 3]] and o.who == {K.num("00000000000000a1"): [2, 30.5, 3, 4, 0]}, "the first version's file is carried over")
+ok(o.n["requests"] == 7 and o.started == 5 and [K.hexed(i) for i in o.ids] == ["00000000000000a0"] and list(o.ids.values()) == [[9, 1, 2, 3]] and not o.who and K.Recorder(v1).n["requests"] == 7, "the first version's file is carried over: its IDs' times and counts, not the bets it gave out")
 
 
 PA, PB = "rfq_user_0000000000000000_1", "rfq_user_0000000000000000_2"
@@ -153,12 +161,12 @@ for i, (who, sym) in enumerate(((PA, "caoc-x"), (PB, "caoc-y"), (PB, "nba-single
     q = {"id": f"rfq_{i}", "symbol": sym, "rfqCreatorUserId": who, "cashOrderQty": "20.0000", "qtyDecimal": None, "createdTime": iso(now), "updatedTime": iso(now + 2)}
     ev("rfqCreated", {"rfq": dict(q, status="RFQ_STATUS_OPEN")})
     ev("rfqClosed", {"rfq": dict(q, status="RFQ_STATUS_CLOSED")})
-ev("rfqTrade", {"trade": {"tradeId": "t1", "symbol": "caoc-x", "price": "0.4000", "qtyDecimal": "50.0000", "aggressorSide": "SIDE_BUY", "executedTime": iso(now + 8, "750000000")}})
-ev("rfqTrade", {"trade": {"tradeId": "t2", "symbol": "caoc-y", "price": "0.4000", "qtyDecimal": "50.0000", "aggressorSide": "SIDE_SELL", "executedTime": iso(now + 3)}})
-u.settle(now + 40)
+ev("rfqTrade", {"trade": {"tradeId": "t1", "symbol": "caoc-x", "price": "0.4000", "qtyDecimal": "50.0000", "aggressorSide": "SIDE_BUY", "executedTime": iso(now + 3, "350000000")}})
+ev("rfqTrade", {"trade": {"tradeId": "t2", "symbol": "caoc-y", "price": "0.4000", "qtyDecimal": "50.0000", "aggressorSide": "SIDE_SELL", "executedTime": iso(now + 30)}})
+u.settle(now + 60)
 R = u.report()
-ok((R["requests"], R["bets"], R["bets_one_pct"], R["bettors"], R["sold"]) == (2, 1, 100, 1, 1) and u.who[K.num(K.key_of(PA))][0] == 1, "Polymarket: a bet to its ID, two IDs that begin alike told apart, a seller and a single market left out")
-ok(u.n["near_later"] == 1 and K.PolyConn.at("2027-01-01T00:00:01.25Z") % 1 == 0.25, "its times are read to the fraction")
+ok((R["requests"], R["bets"], R["bets_one_pct"], R["bettors"], R["sales"]) == (2, 1, 100, 1, 1) and u.who[K.num(K.key_of(PA))][0] == 1, "Polymarket: a bet to its ID, two IDs that begin alike told apart, a seller and a single market left out")
+ok(u.n["dt -1.1"] == 1 and K.PolyConn.at("2027-01-01T00:00:01.25Z") % 1 == 0.25, "its times are read to the fraction")
 
 
 class Socket:   # Polymarket's, with heartbeats alone
@@ -200,6 +208,8 @@ def book_of(path_, now):
         bet(x, tk, at + 1, k_, p_)
         at += 60
         x.settle(at)
+    ask(x, A, "KXMVE-W", at, contracts_fp="25.00", mve_selected_legs=L1)      # A sells a quarter of the first for more than it cost
+    bet(x, "KXMVE-W", at + 1, 25, 0.5, side="no")
     x.settle(now + 60)
     x.save()
     # how the legs ended, as Legs reads them off Kalshi's markets
@@ -224,11 +234,11 @@ ok(len(asked) == 1 and len(asked[0]) == 4, "four legs of four bets are asked abo
 j = K.bettors()
 by = {r_["id"]: r_ for r_ in j["rows"]}
 a = by[K.key_of(A)]
-cost = 25 + 100 * 0.07 * 0.25 * 0.75
-ok((a["bets"], a["settled"], a["won"], a["open"]) == (2, 1, 1, 1) and abs(a["profit"] - (100 - cost)) < 0.02 and abs(a["open_usd"] - (20 + 40 * 0.07 * 0.25)) < 0.02, "a won bet's profit after the fee, and one pending")
+cost = 25 + 100 * 0.07 * 0.25 * 0.75 - 12.5 + 25 * 0.07 * 0.25   # (less what the sale brought)
+ok((a["bets"], a["settled"], a["won"], a["open"]) == (2, 1, 1, 1) and abs(a["profit"] - (75 - cost)) < 0.02 and abs(a["open_usd"] - (20 + 40 * 0.07 * 0.25)) < 0.02, "a won bet's profit after the fee and a part sold early, and one pending")
 ok(by[K.key_of(ME)]["me"] and not a["me"] and by[K.key_of(B)]["open"] == 1, "our own is marked; a bet with a leg to come is pending")
 w = K.who("kalshi", K.key_of(A))["bets"]
-ok([b["v"] for b in w] == [None, 1.0] and [L["won"] for L in w[1]["L"]] == [1.0, 1.0] and w[1]["L"][1]["title"] == "Jayson Tatum: 25+", "one ID's bets, the newest first, each leg with how it ended")
+ok([(b["v"], b["k"]) for b in w] == [(1.0, -25), (None, 40), (1.0, 100)] and [L["won"] for L in w[2]["L"]] == [1.0, 1.0] and w[2]["L"][1]["title"] == "Jayson Tatum: 25+", "one ID's bets, the newest first, each leg with how it ended")
 lines, was = [], K.log
 K.log = lines.append
 K.top(x)
@@ -239,6 +249,10 @@ x.fold()
 x.db.commit()
 n1 = K.totals(x.db, "kalshi")
 ok({i: {k: v for k, v in t.items() if k != "last"} for i, t in n0.items()} == {i: {k: v for k, v in t.items() if k != "last"} for i, t in n1.items()} and x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2, "short of room, the settled bets go and every total stays")
+y_ = K.Recorder(os.path.join(D, "sold.db"))
+y_.db.executemany("INSERT INTO kept VALUES(1,?,?,?,?,NULL,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
+j_ = K.totals(y_.db, "kalshi")[1]
+ok((j_["bets"], j_["settled"], j_["won"], j_["open"]) == (1, 1, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
 S_ = {1: 1.0, 2: 0.0, 3: None, 4: 0.5}
 ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), ("2,-1", 1), ("1,4", 0), (None, 0), ("1,-1,3", 0))] == [None, 0.0, 1.0, 1.0, 0.0, 0.5, None, 0.0], "a No turned round, a miss allowed, a void in part, lost before the rest are in")
 
