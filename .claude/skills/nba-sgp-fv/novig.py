@@ -423,6 +423,13 @@ def lines_or_held(query):
     return got + held_lines(query, gone) if gone else got
 
 
+# Novig's moneylines came with a line of 0 until 12-31. From about 12:30 AM CT that day the catalog gives them no "strike" at all
+# (every league, MONEY and MONEY_1H), and all the code that reads a market's line took it for one it can't read: the
+# CBB and CFB boards stopped with KeyError 'strike', and every other board lost its moneylines (scan.two_way) with no
+# error said. So they are given the 0 back here, where every read of the catalog passes, the live feed's list too.
+NO_LINE = ("MONEY", "MONEY_1H")
+
+
 def http_catalog(query):
     """Every market matching `query` in Novig's public catalog, all pages. The
     catalog is throttled per IP: a 429, a 5xx or a dropped connection is
@@ -458,6 +465,8 @@ def http_catalog(query):
             raise Unread(f"Novig answered with no list of markets: {json.dumps(page)[:160]}")
         items = page["items"] or []
         for m in items:   # (qty in cents of payout -> contracts: depth.novig_qty)
+            if m.get("marketType") in NO_LINE and m.get("strike") is None:
+                m["strike"] = "0"
             for o in m.get("outcomes") or []:
                 if isinstance(o.get("bid"), dict) and o["bid"].get("qty") is not None:
                     o["bid"]["qty"] = depth.novig_qty(o["bid"]["qty"])

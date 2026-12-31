@@ -260,6 +260,14 @@ ok(isinstance(got, str) and "120" in got, f"an empty list minutes later, their g
 got = read_nfl(slate(80, typ="RECEIVING_YARDS"), ("rec", "yds"))
 ok(got == 80 and novig.unread("NFL", "rec") and not novig.unread("NFL", "yds"), "one stat gone beside another that is there: the other stands, that one is unread")
 ok(read_nfl(slate(120)) == 120 and not novig.unread("NFL", "rec"), "back: read again")
+# Novig's moneylines with no "strike" at all (its catalog since 12-31: "CFB: KeyError: 'strike'", and every other board without them)
+bare = [dict(prop("AAA", 0, .48, .50, t, t)) for t in ("MONEY", "MONEY_1H", "TOTAL")]
+for m in bare:
+    m.pop("strike")
+page[0] = {"items": bare, "next": None}
+got = {m["marketType"]: scan.two_way(m) for m in novig.http_catalog({"league": "TEST"})}
+ok(got["MONEY"] and got["MONEY_1H"] and got["MONEY"]["strike"] == 0, "a moneyline that comes with no line is read, its line 0")
+ok(got["TOTAL"] is None, "... a total with none is still left out")
 seen = json.load(open(SEEN))
 seen["leagues"]["NFL"]["RECEPTIONS"]["at"] -= 21 * 60
 json.dump(seen, open(SEEN, "w"))

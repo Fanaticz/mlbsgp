@@ -3980,6 +3980,8 @@ def cfb_candidates(a, listed=None, drop=None):
         for m in ms:
             t, typ = two_way(m), m["marketType"]
             half = typ.endswith("_1H")
+            if m.get("strike") is None:   # no line to read: this market is left out, not the board (12-31)
+                continue
             for i, o in enumerate(m["outcomes"]):
                 L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over", "half": half}
                 if typ in ("MONEY", "MONEY_1H"):
@@ -4569,6 +4571,8 @@ def nba_line_games(a):
         for m in ms:
             t, typ = two_way(m), m["marketType"]
             h1 = "h1" if typ.endswith("_1H") else ""
+            if m.get("strike") is None:   # no line to read: this market is left out, not the board (12-31)
+                continue
             for i, o in enumerate(m["outcomes"]):
                 L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over"}
                 if typ.startswith("MONEY"):

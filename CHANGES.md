@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-31 session (Novig's CFB and CBB boards back: moneylines with no line)
+
+(Max, 12-31, the Novig CFB tab: "CFB: KeyError: 'strike'", all 450 slips hidden as over an hour old)
+
+- **Why.** From about 12:30 AM CT Novig's catalog gives a moneyline (`MONEY`, `MONEY_1H`) no `strike` at all, in every league. The CFB and CBB
+  passes read a line off every market and stopped on the first moneyline. The other boards did not stop, but `scan.two_way` skips a
+  market with no line, so NBA, NFL and NHL lost Novig's moneylines with no error said.
+- **Now** (`novig.py http_catalog`, `NO_LINE`) a moneyline that comes with no line is given 0, where every read of the catalog
+  passes, the live feed's own list too.
+- **One market no longer stops a board** (`scan.py cfb_candidates`, `nba_line_games`): any other market with no line is left out alone.
+- No fair, r, EV or stake rule changes.
+- **Kalshi, the same night** ("402 x request for quote refused: 400 invalid_parameters" on NBA): not ours. Kalshi's own
+  schedule closes trading on Thursdays 3 to 5 AM ET, and its status said `trading_active: false` at the time. Nothing changed.
+
+**Checked.** `novig_unread_check.py` (new in part 4: a moneyline with no line is priced, a total with none is still skipped) and `scripts/checks.py` for
+these files (123 passed). Against Novig's live catalog: CFB builds 311 slips and CBB 128 (both stopped before), and Novig's NBA,
+NFL and NHL moneylines are priced again.
+**Not checked.** A pass on the server until this is deployed; Kalshi's quotes after 5 AM ET.
+
 ## 2026-12-30 session (a bet on two players sits on its own slip)
 
 (Max, 12-30, the Novig NFL tab's Travis Kelce card: his $25 on Mahomes 243+ pass yards, 5+ REC, 58+ rec yards at +322 in a row
