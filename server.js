@@ -3516,8 +3516,11 @@ app.get('/api/bettors', async (req, res) => {
     if (id !== undefined) {
       if (!['kalshi', 'poly'].includes(book) || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'No such bettor.' });
       const j = await nvBettorsRun(['--who', book, id]), games = (NV_PARLAY.j && NV_PARLAY.j.games) || {};
+      // a leg whose title is not read yet, in what its ticker says and never the ticker (Max, 12-31: "Fix this")
+      const loading = x => { const m = /^[a-z]+-([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)-\d{4}/.exec(x.tk); return m ? { text: `${m[2]}/${m[3]}, name loading`.toUpperCase().replace('NAME LOADING', 'name loading'), lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' }; };
       for (const b of j.bets) b.L = b.L.map(x => {
-        const own = book === 'poly' ? { text: (x.no ? x.no_title : x.title) || x.tk, lg: x.lg || '' } : x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, (x.no ? '-' : '') + x.tk, games)[0] : { text: x.tk, lg: '' };
+        const said = x.no ? x.no_title : x.title, tk = (x.no ? '-' : '') + x.tk;
+        const own = book === 'poly' ? (said ? { text: said, lg: x.lg || '' } : loading(x)) : x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, tk, games)[0] : PARLAY_LEGS.unread(tk, games);
         return { text: own.text, lg: own.lg, start: x.start, won: x.won };
       });
       return res.json(j);

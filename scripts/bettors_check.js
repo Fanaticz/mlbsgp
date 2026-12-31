@@ -27,7 +27,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
       const text = q => pg.$$eval(q, x => x.map(e => e.textContent.trim())), wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
       await pg.goto(base + '/bettors.html'); await pg.waitForSelector('tr.r');
-      ok((await text('.who')).join() === '#aaaaaa,You,#bbbbbb' && (await text('tr.r td:nth-child(4)')).join() === '+$61,+$14,—', `2. most bet first, our own marked, the profit after the fee (${await text('.who')}; ${await text('tr.r td:nth-child(4)')})`);
+      ok((await text('.who')).join() === '#aaaaaa,You,#bbbbbb' && (await text('tr.r td:nth-child(4)')).join() === '+$61,+$13,—', `2. most bet first, our own marked, the profit after the fee (${await text('.who')}; ${await text('tr.r td:nth-child(4)')})`);
       ok(/4 of 5 bets matched/.test((await text('#say'))[0]) && await wide(), '2. how many bets were matched is said'); await shot('1');
       await pg.click('[data-k="open_usd"]'); await pg.click('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
       await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
@@ -35,6 +35,13 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       ok((await text('.bet .lg span:first-child')).join('|') === 'Cowboys ML|Luka Doncic 30+ PTS' && /\$21 at 1\.93xpays \$40/.test((await text('.nums'))[0]), `3. one pending, its legs as a bettor says them (${await text('.bet .lg span:first-child')}; ${await text('.nums')})`); await shot('2');
       await pg.click('[data-v="done"]'); ok((await text('.bet .lg b')).join() === 'won,won,won,won' && /Sold for \$12/.test((await text('.nums'))[0]) && /\+\$74/.test((await text('.nums'))[1]) && await wide(), '3. one settled, each leg won, and the part of it sold early'); await shot('3');
       await pg.goBack(); await pg.waitForSelector('tr.r'); ok((await text('tr.r')).length === 3, '3. Back is the list');
+      // eight legs with no title read yet, and a parlay sold out for less (Max, 12-31, of "KXNBASPREAD-26DEC31DENMIN-MIN13" and "0 of 1 won, -14%": "Fix this")
+      await pg.click('[data-id^="kalshi/"]:has-text("You")'); await pg.waitForSelector('.more');
+      const legs4 = await text('.bet .lg span:first-child'); await pg.click('.more');
+      const legs8 = await text('.bet .lg span:first-child');
+      ok(legs4.join('|') === 'Timberwolves -12.5|Nets ML|C. Lamb 6+ REC|Blues +1.5' && legs8.slice(4).join('|') === 'Cowboys/Giants o50.5|Cowboys -3.5|Name loading|N. Jokic 25+ PTS' && (await text('.more'))[0] === 'Show fewer legs' && await wide(), `3. a leg not read yet is said off its ticker; four legs until it is tapped (${legs4}; ${legs8.slice(4)})`);
+      ok((await text('.tot')).join().includes('1 of 1won, 1 sold early') && (await text('.bet .lg i')).some(t => /^NFL \w{3} /.test(t)), `3. sold out early is not a loss (${await text('.tot')}; ${await text('.bet .lg i')})`); await shot('5');
+      await pg.goBack(); await pg.waitForSelector('tr.r');
       await pg.goto(base + '/parlays.html'); await pg.click('.hlinks a'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()), '3. the Parlays tab links to it');
       // 5. a parlay tapped open on the Parlays tab, its bettor tapped, and back
       const now = Date.now() / 1000, c = { title: 'yes Boston,yes Jayson Tatum: 25+', tk: 'KXNBAGAME-27JAN01LALBOS-BOS,KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25', n: 2, usd: 1525, pays: 3100, price: 0.5, first: now - 9000, last: now - 600, st: [now + 9000] };

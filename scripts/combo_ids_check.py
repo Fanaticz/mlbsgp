@@ -115,11 +115,29 @@ for i, (k_, p_) in enumerate(((1900, 0.5), (2000, 0.5), (4, 0.5), (1900, 0.5))):
     bet(q, f"KXMVE-B{i}", t + 1, k_, p_)
 q.settle(t + 50)
 ok([x[4] for x in q.new_bets] == ["KXMVE-B1", "KXMVE-B2"] and not W(q, B)[4] and W(q, C)[4], "from a single $1,000 bet on, an ID's bets are kept, small ones too; many small ones do not make one big")
+ask(q, C, "KXMVE-B9", t, contracts_fp="100.00")                            # beside another who asked for less
+ask(q, B, "KXMVE-B9", t, contracts_fp="10.00")
+bet(q, "KXMVE-B9", t + 0.98, 60, 0.5)
+q.settle(t + 60)
+ok([x[7:] for x in q.new_bets] == [(0, 1.0, 0.0), (0, 1.0, 0.0), (1, 0.6, 0.02)], "how sure each is: the others in its moment, the part it filled, the seconds between")
+q.new_bets.pop()
+z_ = K.Recorder(os.path.join(D, "part.db"))                                # a small part of what was asked; and a sure thing
+ask(z_, A, "KXMVE-P", t, 1.0, target_cost_dollars="5.00")
+ask(z_, B, "KXMVE-P", t, 1.03, target_cost_dollars="1.00")
+bet(z_, "KXMVE-P", t + 0.99, 80, 0.01)
+ask(z_, C, "KXMVE-S", t, 1.0, target_cost_dollars="2500.00")
+bet(z_, "KXMVE-S", t + 0.99, 2500, 0.9999)
+z_.settle(t + 50)
+ok(W(z_, A)[0] == 1 and W(z_, B)[0] == 0 and z_.n["bets_one"] == 2, "a bet is the request that closed 0.01 s after it, however little of it was filled, not one of its size a moment on")
+ok(W(z_, C)[0] == 1 and not W(z_, C)[4] and z_.n["thousand"] == 0, "$2,500 at 1.00x makes nobody big")
+z_.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(?,?,?,?,?,0)", [(1, 1, 2500, 0.9999, "P"), (1, 2, 100, 0.2, "Q"), (2, 3, 2500, 0.9999, "P")])
+j_ = K.totals(z_.db, "kalshi")
+ok(list(j_) == [1] and (j_[1]["bets"], round(j_[1]["staked"], 2)) == (1, 21.12) and len(z_.db.execute("SELECT 1 FROM kept").fetchall()) == 3, "nor counts in a total, though it stays among the bets")
 q.full = True
 q.settle(t)
 bet(q, "KXMVE-B1", t, 1, 0.5)
 q.settle(t + 50)
-ok(len(q.new_bets) == 2 and q.n["bets"] == r.n["bets"] + 5, "past its size on the disk it goes on counting and keeps no more bets")
+ok(len(q.new_bets) == 2 and q.n["bets"] == r.n["bets"] + 6, "past its size on the disk it goes on counting and keeps no more bets")
 K.TALLY_MAX = 2
 q.who[K.num(C[:16])][3] = 0
 q.save()
@@ -227,7 +245,13 @@ def book_of(path_, now):
 
 if os.environ.get("MAKE"):
     os.environ["NBA_DATA_DIR"] = os.environ["MAKE"]
-    book_of(K.db_path("kalshi"), int(time.time()))
+    x, _ = book_of(K.db_path("kalshi"), int(time.time()))
+    # and one of ours of eight legs, no title read yet (Max, 12-31, of tickers on the page: "Fix this"); and one sold out for less
+    T_ = ["KXNBASPREAD-27JAN01DENMIN-MIN13", "KXNBAGAME-27JAN01BKNCHI-BKN", "KXNFLREC-27JAN03DALNYG-DALCLAMB88-6", "KXNHLSPREAD-27JAN01STLVGK-VGK2", "KXNFLTOTAL-27JAN03DALNYG-51", "KXNFLSPREAD-27JAN03DALNYG-DAL4", "KXNEWTHING-27JAN01-A", "KXNBAPTS-27JAN01DENMIN-DENNJOKIC15-25"]
+    x.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", [(90 + i, t) for i, t in enumerate(T_)])
+    x.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses) VALUES(?,?,?,?,?,?,0)", [(K.num(K.key_of(ME)), int(time.time()) - 60, 30, 0.03, "KXMVE-LONG", "90,91,92,-93,94,95,96,97"),
+                                                                                                     (K.num(K.key_of(ME)), int(time.time()) - 50, 10, 0.20, "KXMVE-OUT", "90,91"), (K.num(K.key_of(ME)), int(time.time()) - 40, -10, 0.18, "KXMVE-OUT", "90,91")])
+    x.db.commit()
     sys.exit(0)
 now = int(time.time())
 x, asked = book_of(K.db_path("kalshi"), now)
@@ -253,9 +277,9 @@ x.db.commit()
 n1 = K.totals(x.db, "kalshi")
 ok({i: {k: v for k, v in t.items() if k != "last"} for i, t in n0.items()} == {i: {k: v for k, v in t.items() if k != "last"} for i, t in n1.items()} and x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2, "short of room, the settled bets go and every total stays")
 y_ = K.Recorder(os.path.join(D, "sold.db"))
-y_.db.executemany("INSERT INTO kept VALUES(1,?,?,?,?,NULL,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
+y_.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(1,?,?,?,?,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
 j_ = K.totals(y_.db, "kalshi")[1]
-ok((j_["bets"], j_["settled"], j_["won"], j_["open"]) == (1, 1, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
+ok((j_["bets"], j_["settled"], j_["won"], j_["sold"], j_["open"]) == (1, 0, 0, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
 S_ = {1: 1.0, 2: 0.0, 3: None, 4: 0.5}
 ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), ("2,-1", 1), ("1,4", 0), (None, 0), ("1,-1,3", 0))] == [None, 0.0, 1.0, 1.0, 0.0, 0.5, None, 0.0], "a No turned round, a miss allowed, a void in part, lost before the rest are in")
 

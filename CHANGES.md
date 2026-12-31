@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-31 session (Bettors: a part of a request, and sure things)
+
+(Max, 12-31, of a bettor with 15 bets of $2,500 at 1.00x: "What do we think this is??"; and "You're job is to get this as good as possible")
+
+- Those were parlays on games already over or as good as over (Lipscomb final at 22:12:32 UTC, the bets at about 22:14), each its own $2,500 request. A bet at 0.95 or more (`NEAR_SURE`) counts in no total and makes nobody big; it stays among the ID's bets
+  (`combo_ids.py match, totals, fold`). `bettors.html` lists it under totals that leave it out.
+- The new matching's first two minutes live: 96.9% of Kalshi's bets and 99.5% of the dollars to one ID (64.8% and 74.6% before), Polymarket's 95.8% and 97.2% (58.6% and 84%). Of 7 bets Kalshi revealed, 4 right, 0 wrong, 1 of several, 2 not given out.
+  By chance: 5.1% and 1.5%.
+- Those 2 filled a small part of what was asked ($0.95 of $5), 0.01 s before the request closed. In that moment a bet is now the request, however little it filled; Polymarket's least is 0.9 of it, to 3.8 s (`WINDOW`).
+- How sure each match is goes with the bet: `others` (other IDs in its moment), `part`, `dt` (`kept`, `who`).
+- (Max, 12-31, of legs listed as "KXNBASPREAD-26DEC31DENMIN-MIN13" and "aec-wcbb-tenn-txam-2026-12-31": "Fix this") A leg whose title is not read yet is said off its ticker, in the Parlays tab's words with its league and its game's start: "Timberwolves -12.5",
+  "M. Andrews 2+ REC", a No turned round (`parlaylegs.js unread`, `/api/bettors`, `combo_ids.py who`); one it can't tell says "Name loading". Titles are read sooner: those without one first, every 15 seconds and not 60, Kalshi's 800 a minute and not 400 (`Legs`). How many are still without is in the log's report (`no_name`).
+- The same page's "0 of 1 won, -$0, -14%" was a parlay sold out early, counted as a loss. Won now counts only bets that ran to the end; "1 sold early" is said beside it, its profit still in the totals; under $10 the cents show (`totals` has `sold`).
+- A parlay of six legs or more shows four and "+ 14 more legs" until tapped, as the Parlays tab does (`bettors.html`).
+
+**Checked.** `combo_ids_check.py` (a small part beside one of its size; $2,500 at 1.00x), `bettors_check.js` (eight legs with no title, folded and tapped open, at phone size), `parlay_check.js`, `checks.py` for these files. **Not checked.** That the -14% was a sale: the only way there to a small loss but a void leg, the bettor's own rows were not read. The part-filled rule live: read off the log after the deploy.
+
 ## 2026-12-31 session (Bettors: the matching done by the moment)
 
 (Max, 12-31: "Why can't we match more??", "Let's fix the rounding", "You're job is to get this as good as possible")

@@ -24,6 +24,7 @@
   .bet { padding:12px 14px; border-bottom:1px solid var(--line); }
   .bet .lg { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
   .bet .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .bet .lg i b { font-weight:600; }
+  .bet .more { display:block; border:0; background:none; padding:6px 0; margin:0; color:var(--muted); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
   .bet .nums { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 14px; padding-top:6px; font-size:14px; font-variant-numeric:tabular-nums; } .bet .at { color:var(--muted); font-size:12px; }
   .live { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; line-height:16px; }
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; } .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
@@ -66,7 +67,7 @@ const agoOf = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 
 const oddsOf = x => (x >= 100 ? n0(Math.round(x)) : x.toFixed(x >= 10 ? 1 : 2)) + "x";
 const logo = b => bookLogo(b === "poly" ? "polymarket" : "kalshi", "bk"), nameOf = (i, me) => me ? "You" : "#" + i.slice(0, 6);
 const roi = r => r.risked ? r.profit / r.risked : null;
-const COLS = [["bets", "Bets", r => n0(r.bets), r => r.bets], ["staked", "Total", r => short(r.staked), r => r.staked], ["profit", "Profit", r => r.settled ? pl(r.profit, short) : "—", r => r.settled ? r.profit : null],
+const COLS = [["bets", "Bets", r => n0(r.bets), r => r.bets], ["staked", "Total", r => short(r.staked), r => r.staked], ["profit", "Profit", r => r.risked ? pl(r.profit, short) : "—", r => r.risked ? r.profit : null],
   ["roi", "Return", r => roi(r) == null ? "—" : pctOf(roi(r)), roi], ["open_usd", "Open", r => short(r.open_usd), r => r.open_usd]];
 
 function draw() {
@@ -87,6 +88,9 @@ function draw() {
     rows.map(r => `<tr class="r" data-id="${r.book}/${r.id}"><td><button type="button" class="who">${logo(r.book)}${nameOf(r.id, r.me)}</button><small>${r.settled ? `${n0(r.won)} of ${n0(r.settled)} won` : agoOf(r.last)}</small></td>${COLS.map(c => `<td${c === by ? ' class="on"' : ""}>${c[2](r)}</td>`).join("")}</tr>`).join("") + "</tbody></table>"
     : bets ? `<div class="empty">Nobody listed has ${LEAST}+ matched bets yet.</div>` : "";
 }
+// a long parlay shows its first four legs until it is tapped, as the Parlays tab
+const OPEN = new Set(), keyOf = b => b.ts + "/" + b.t + "/" + b.k, few = b => OPEN.has(keyOf(b)) || b.L.length <= 5 ? b.L : b.L.slice(0, 4);
+const money = v => Math.abs(v) < 10 ? "$" + Math.abs(v).toFixed(2) : cash(v);
 const legEnd = x => x.won != null ? (x.won <= 0.01 ? '<b class="dn">lost</b>' : x.won >= 0.99 ? '<b class="up">won</b>' : "void") : x.start && x.start < Date.now() / 1000 ? (x.start > Date.now() / 1000 - 4 * 3600 ? '<span class="live">LIVE</span>' : "started") : x.start ? new Date(x.start * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
 function one(me, bad) {
   const r = D && D.rows.find(x => x.book === me.book && x.id === me.id);
@@ -95,11 +99,11 @@ function one(me, bad) {
   if (!J) { $("say").innerHTML = bad || "Loading…"; $("list").innerHTML = ""; return; }
   const B = J.bets, over = b => b.v !== null || b.sold || b.k < 0, open = B.filter(b => !over(b)), done = B.filter(over);
   const T = J.tot || { bets: 0, open: 0, open_usd: 0, pays: 0, settled: 0, won: 0, risked: 0, profit: 0 };   // (all its bets: the newest 400 are listed)
-  $("say").innerHTML = bad + (B.length ? `Last bet ${agoOf(B[0].ts)}. Asked for ${n0(J.requests)} prices. These bets are matched by size and time, so one may be someone else's.${T.bets > B.length ? ` The totals are all ${n0(T.bets)} bets; the newest ${n0(B.length)} are listed.` : ""}` : "");
+  $("say").innerHTML = bad + (B.length ? `Last bet ${agoOf(B[0].ts)}. Asked for ${n0(J.requests)} prices. These bets are matched by size and time, so one may be someone else's.${B.some(b => b.k > 0 && b.price >= 0.95) ? " Bets at about 1.05x or shorter are listed but not counted in the totals." : ""}${T.bets > B.length ? ` The totals are all ${n0(T.bets)} bets; the newest ${n0(B.length)} are listed.` : ""}` : "");
   const list = V === "open" ? open : done;
   $("list").innerHTML = `<div class="tot"><div><b>${n0(T.open)}</b><span>pending</span></div><div><b>${cash(T.open_usd)}</b><span>at stake</span></div><div><b>${cash(T.pays)}</b><span>pays if all hit</span></div>` +
-    `<div><b>${n0(T.won)} of ${n0(T.settled)}</b><span>won</span></div><div><b>${T.settled ? pl(T.profit) : "—"}</b><span>profit</span></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><span>return</span></div></div>` +
-    (list.length ? list.map(b => `<div class="bet">${b.L.length ? b.L.map(x => `<div class="lg"><span>${esc(x.text)}</span><i>${esc(x.lg)} ${legEnd(x)}</i></div>`).join("") : '<div class="lg"><span>Legs not read yet</span></div>'}` +
+    `<div><b>${n0(T.won)} of ${n0(T.settled)}</b><span>won${T.sold ? `, ${n0(T.sold)} sold early` : ""}</span></div><div><b>${T.risked ? pl(T.profit, money) : "—"}</b><span>profit</span></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><span>return</span></div></div>` +
+    (list.length ? list.map(b => `<div class="bet">${b.L.length ? few(b).map(x => `<div class="lg"><span>${esc(x.text)}</span><i>${esc(x.lg)} ${legEnd(x)}</i></div>`).join("") + (few(b).length < b.L.length || OPEN.has(keyOf(b)) ? `<button type="button" class="more" data-more="${esc(keyOf(b))}" aria-expanded="${OPEN.has(keyOf(b))}">${OPEN.has(keyOf(b)) ? "Show fewer legs" : `+ ${b.L.length - few(b).length} more legs`}</button>` : "") : '<div class="lg"><span>Legs not read yet</span></div>'}` +
       `<div class="nums">${b.k < 0 ? `<span>Sold for ${cash(b.cost)}</span><span>${n0(Math.round(-b.k))} contracts</span>` : `<span>${cash(b.cost)} at ${oddsOf(b.k / b.cost)}</span><span>${b.sold ? "sold early" : b.v === null ? `pays ${cash(b.k)}` : pl(b.k * b.v - b.cost)}</span>`}</div><div class="at">${b.k < 0 ? "Sold" : "Bet"} ${agoOf(b.ts)}${b.misses ? `. Still pays with ${b.misses} missed` : ""}${me.book === "kalshi" ? `. <a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""}</div></div>`).join("")
       : `<div class="empty">${V === "open" ? "Nothing pending." : "Nothing settled yet."}</div>`);
 }
@@ -138,6 +142,8 @@ $("bar").onclick = e => {
 };
 const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ n: LEAST, k: SORT[0], d: SORT[1] })); } catch (_) {} };
 $("list").onclick = e => {
+  const m = e.target.closest("[data-more]");
+  if (m) { const k = m.dataset.more; if (!OPEN.delete(k)) OPEN.add(k); draw(); return; }
   const s = e.target.closest("[data-k]");
   if (s) { SORT = [s.dataset.k, SORT[0] === s.dataset.k ? -SORT[1] : -1]; keep(); draw(); return; }
   const r = e.target.closest("[data-id]"); if (r) { LEFT = scrollY; V = "open"; location.hash = r.dataset.id; }

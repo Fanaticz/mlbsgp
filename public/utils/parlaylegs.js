@@ -67,5 +67,24 @@
     var L = title ? String(title).split(/,(?=(?:yes|no) )/) : [], K = tk ? String(tk).split(",") : [];
     return L.map(function (s, i) { return leg(s, K.length === L.length ? K[i] : "", games); });
   }
+  // A leg whose Kalshi title is not read yet, off its ticker alone (Max, 12-31, of the Bettors page listing "KXNBASPREAD-26DEC31DENMIN-MIN13":
+  // "Fix this"): a line's number is half a point over it (LAL4 is by over 3.5), a player his initial and last name (BALMANDREWS89-2: M. Andrews 2+ REC).
+  function unread(tk, games) {
+    var no = tk[0] === "-", p = tk.replace(/^-/, "").split("-"), m = SER.exec(p[0]) || ANY.exec(p[0]), L = (m && LG[m[1]]) || [m ? m[1] : ""], t = "", g, code, num, kind, T, k;
+    if (m && p.length >= 3) {
+      T = (games && games[m[1] + "GAME-" + p[1]]) || {}; g = sides(L[1], p[1]); kind = m[3] || "GAME"; code = p[2].replace(/\d+$/, ""); num = (/(\d+)$/.exec(p[2]) || [])[1] - 0.5;
+      if (/^(GAME|MATCH|DOUBLES)$/.test(kind)) t = code === "TIE" ? "tie" : T[p[2]] || p[2];
+      else if (kind === "SPREAD") t = (T[code] || code) + " wins by over " + num + " points";
+      else if (kind === "TOTAL") t = "Over " + num + " points";
+      else if (kind === "TEAMTOTAL") t = (T[code] || code) + " over " + num + " points";
+      else if (kind === "BTTS") t = "Both teams to score";
+      else if (g.length === 2 && (k = g.filter(function (x) { return code.indexOf(x) === 0 && code.length > x.length + 2; })[0])) {
+        code = code.slice(k.length); t = code[0] + ". " + code[1] + code.slice(2).toLowerCase() + ": " + (p[3] || "1") + "+";
+      }
+    }
+    var out = t && leg((no ? "no " : "yes ") + t, tk, games);
+    return out && out.lg ? out : { text: "Name loading", lg: L[0] || "", prot: false };
+  }
+  parlayLegs.unread = unread;
   if (typeof module !== "undefined" && module.exports) module.exports = parlayLegs; else window.parlayLegs = parlayLegs;
 })();

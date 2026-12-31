@@ -101,6 +101,8 @@ const kalshi = http.createServer((q, s) => {
       ['no Something new', '-KXNEWTHING-1-A', 'No: Something new'], ['yes Boston', '', 'Boston'], ['no Boston', 'KXNBAGAME-26DEC31BOSLAL-BOS', 'No: Boston']];
     for (const [t, k, w] of W) { const g = legs(t, k, { 'NCAAFGAME-26DEC31FLANEB': { NEB: 'Nebraska', FLA: 'Florida' } })[0].text; if (g !== w) bad.push(`${t}: ${g}, not ${w}`); }
     ok(!bad.length, `5. ${W.length} kinds of leg read as said: ${bad.join('; ') || 'Lakers -3.5'}`);
+    const U = { 'KXNBASPREAD-26DEC31DENMIN-MIN13': 'Timberwolves -12.5', '-KXNFLSPREAD-26DEC31BALCIN-BAL4': 'Bengals +3.5', 'KXNCAAFGAME-27JAN02OHIONDSU-NDSU': 'NDSU ML', '-KXNFLREC-26DEC31BALCIN-CINCBROWN30-2': 'C. Brown U1.5 REC', '-KXNFLTOTAL-26DEC31BALCIN-51': 'Ravens/Bengals u50.5', '-KXNEWTHING-1-A': 'Name loading' };
+    ok(Object.keys(U).every(k => legs.unread(k, {}).text === U[k]), `5. a leg with no title yet, off its ticker: ${Object.keys(U).map(k => legs.unread(k, {}).text).join(', ')}`);
     ok(legs('yes A,yes B', 'KXNBAGAME-26DEC31BOSLAL-BOS').map(l => l.text).join() === 'A,B', "5. markets that don't match the legs are not used");
   }
 

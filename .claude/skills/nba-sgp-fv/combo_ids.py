@@ -68,20 +68,23 @@ def _env(k, d):
 
 
 HOURS, MAX_MB, SHARDS = _env("COMBO_IDS_HOURS", 0), _env("COMBO_IDS_MB", 100), max(1, int(_env("COMBO_IDS_SHARDS", 2)))
-# a request's close less its bet's time, in seconds: where a bet's own is (the next only when the one before has nobody); and that moved, for the test of luck
-WINDOW = {"kalshi": [(-0.003, 0.06), (0.06, 0.3)], "poly": [(-3.6, -0.95)]}
-SHIFT = {"kalshi": 2.0, "poly": 4.6}
+# a request's close less its bet's time, in seconds, and the least part of a request a bet can be there: where a bet's own is (the next
+# only when the one before has nobody). Kalshi closes it 0.006 to 0.016 s after the bet, however little of it was filled (12-31: $0.95 of
+# $5, by its own word), so there the moment says it, not the size.
+WINDOW = {"kalshi": [(0.003, 0.02, 0.005), (-0.003, 0.06, 0.05), (0.06, 0.3, 0.5)], "poly": [(-3.8, -0.95, 0.9)]}
+NEAR = {"kalshi": (-0.003, 0.06), "poly": (-3.8, -0.95)}   # (for the test against Kalshi's word)
+SHIFT = {"kalshi": 2.0, "poly": 4.6}       # and that moved, for the test of luck
 FITS = {"kalshi": (0.97, 1.02), "poly": (0.955, 1.015)}   # the part of a request that is all of it (Polymarket's fills run to 3.5% under)
-LEAST = {"kalshi": 0.5, "poly": 0.955}     # the least part of a request that a bet alone with it in the moment is taken to be
 SAME_S = 0.004                             # trades of one market this close are one bet, filled by several makers
 QUIET_S = 120.0                            # a connection up this long with no request or trade on it is made again (12-31: Polymarket's went on with heartbeats alone)
 WAIT_S, KEEP_S = 15.0, 40.0                # a bet is matched this long after it; bets and requests are forgotten after
 LEGS_MAX = 150000                          # markets whose legs are remembered until a bet on them
 BIG_BET = _env("COMBO_IDS_BIG_BET", 1000)     # (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys")
+NEAR_SURE = 0.95                           # a bet at this price or more (1.05x or shorter) counts in no total and makes nobody big (12-31: $2,500 at 1.00x, 15 times, on games already over)
 SAMPLE, TALLY_MAX = 16, 400000             # one ID in so many is timed; the IDs whose dollars are added up at most (the longest quiet go first)
 OPEN_MAX = 100000                          # hidden requests held open at most (one never closed is forgotten, the oldest first)
 FEE = 0.07
-LEGS_A_MIN = {"kalshi": 400, "poly": 25}   # (Kalshi's are read 40 a request)
+LEGS_A_MIN = {"kalshi": 800, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
 def _poly():
@@ -143,6 +146,9 @@ class Recorder:
           CREATE TABLE IF NOT EXISTS legs(n INTEGER PRIMARY KEY, tk TEXT UNIQUE, title TEXT, no TEXT, lg TEXT, start INTEGER, settle REAL, due INTEGER DEFAULT 0);
           CREATE INDEX IF NOT EXISTS legs_due ON legs(due) WHERE settle IS NULL;""")
         self.from_first()
+        # how sure a kept bet's ID is: the other IDs with a request closed in its moment, the part of the request it filled, the seconds between the two
+        if not any(c[1] == "others" for c in self.db.execute("PRAGMA table_info(kept)")):
+            self.db.executescript("ALTER TABLE kept ADD COLUMN others INTEGER; ALTER TABLE kept ADD COLUMN part REAL; ALTER TABLE kept ADD COLUMN dt REAL;")
         # the first hour's rule was wrong too often to build on: its bets and counts go (the IDs' own times, "seen", stay)
         if not self.db.execute("SELECT 1 FROM state WHERE k='rule'").fetchone():
             self.db.executescript("DELETE FROM tally; DELETE FROM kept; DELETE FROM old; DELETE FROM legs; INSERT INTO state VALUES('rule','2');")
@@ -264,7 +270,7 @@ class Recorder:
                     if not x["done"] and now - x["t"] >= WAIT_S:
                         x["done"] = True
                         self.match(tk, x, cs)
-            wait, (lo, hi) = [], WINDOW[self.book][0]
+            wait, (lo, hi) = [], NEAR[self.book]
             for tk, c in self.told:
                 if now - c["t"] < WAIT_S + 5:   # (after every bet near it is matched)
                     wait.append((tk, c))
@@ -290,26 +296,26 @@ class Recorder:
                     if not d[tk]:
                         del d[tk]
 
-    def could(self, c, x):
+    def could(self, c, x, least=0.005):
         """What part of request c bet x fills, or 0 where it cannot be it: too much, or too little."""
         r = size_of(c, x["k"], x["usd"], x["fee"])
-        return r if LEAST[self.book] <= r <= FITS[self.book][1] else 0
+        return r if least <= r <= FITS[self.book][1] else 0
 
     def pick(self, x, cs, shift=0.0):
-        """(how, the request) bet x came from: "one" ID it can be, "many", "size" (some closed then, none it can be) or "none"."""
+        """(how, the request, the other IDs in its moment) bet x came from: "one" ID it can be, "many", "size" (some closed then, none it can be) or "none"."""
         how = "none"
-        for lo, hi in WINDOW[self.book]:
-            near = [(c, self.could(c, x)) for c in cs if c["sure"] != 0 and not c["got"] and lo <= c["t"] - x["t"] - shift <= hi]
+        for lo, hi, least in WINDOW[self.book]:
+            near = [(c, self.could(c, x, least)) for c in cs if c["sure"] != 0 and not c["got"] and lo <= c["t"] - x["t"] - shift <= hi]
             all_of_it = [(c, r) for c, r in near if r >= FITS[self.book][0]]
             for some in (all_of_it, [(c, r) for c, r in near if r]):
                 if some:
-                    return ("one" if len({c["id"] for c, _ in some}) == 1 else "many"), some[0][0]
+                    return ("one" if len({c["id"] for c, _ in some}) == 1 else "many"), some[0][0], len({c["id"] for c, _ in near} - {some[0][0]["id"]})
             if near:
                 how = "size"
-        return how, None
+        return how, None, 0
 
     def match(self, tk, x, cs):
-        how, c = self.pick(x, cs)
+        how, c, others = self.pick(x, cs)
         x["how"] = how
         if x["sell"]:
             self.n["sales"] += 1
@@ -319,7 +325,7 @@ class Recorder:
                 self.n[a] += v
                 self.n[a + "_" + how] += v
             self.n["luck"] += self.pick(x, cs, SHIFT[self.book])[0] == "one"
-            big = x["usd"] >= BIG_BET
+            big = x["usd"] >= BIG_BET and x["usd"] < NEAR_SURE * x["k"]
             self.n["thousand"] += big
             self.n["thousand_one"] += big and how == "one"
             if how != "one" and self.n["egs_" + how] < 40:
@@ -332,7 +338,7 @@ class Recorder:
                 self.new_lost.append((int(x["t"]), tk, x["usd"], how))
             return
         c["got"], x["id"] = True, c["id"]
-        self.n["dt %.2f" % (c["t"] - x["t"]) if self.book == "kalshi" else "dt %.1f" % (c["t"] - x["t"])] += 1
+        self.n["dt %.3f" % (c["t"] - x["t"]) if self.book == "kalshi" else "dt %.1f" % (c["t"] - x["t"])] += 1
         i = num(c["id"])
         w = self.who.get(i)
         if x["sell"] and not (w and w[4]):   # (a sale is of use only beside the bets kept)
@@ -351,7 +357,8 @@ class Recorder:
             if not self.full:
                 legs = self.legs_of.get(tk)
                 self.n["no_legs"] += not legs
-                self.new_bets.append((i, int(x["t"]), -x["k"] if x["sell"] else x["k"], x["usd"] / x["k"] if x["k"] else 0, tk, *self.by_number(*(legs or ((), 0)))))
+                self.new_bets.append((i, int(x["t"]), -x["k"] if x["sell"] else x["k"], x["usd"] / x["k"] if x["k"] else 0, tk, *self.by_number(*(legs or ((), 0))),
+                                      others, round(self.could(c, x), 4), round(c["t"] - x["t"], 3)))
 
     def by_number(self, legs, misses):
         """Legs as "kept" has them, each new one given its number."""
@@ -383,7 +390,7 @@ class Recorder:
                 self.db.executemany("INSERT OR REPLACE INTO tally VALUES(?,?,?,?,?,?)", who)
                 self.db.executemany("DELETE FROM tally WHERE id=?", ((i,) for i in gone))
                 self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
-                self.db.executemany("INSERT INTO kept VALUES(?,?,?,?,?,?,?)", bets)
+                self.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt) VALUES(?,?,?,?,?,?,?,?,?,?)", bets)
                 self.db.executemany("INSERT INTO lost VALUES(?,?,?,?)", lost)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
             if self.mb() > 0.85 * MAX_MB:
@@ -402,13 +409,15 @@ class Recorder:
             if v is None:
                 continue
             cost, r = k * p + fee_of(self.book, abs(k), p), by.setdefault(i, [0, 0, 0.0, 0.0])
+            gone.append((row,))
+            if k > 0 and p >= NEAR_SURE:
+                continue
             for j, a in enumerate((k > 0, k > 0 and v > 0, cost if k > 0 else 0, k * v - cost)):
                 r[j] += a
-            gone.append((row,))
             if len(gone) >= most:
                 break
         with self.db:
-            self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items()])
+            self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
 
     def report(self):
@@ -430,6 +439,7 @@ class Recorder:
                 "bettors": len(b) + n["quiet"], "bettors_5": sum(r[0] >= 5 for r in b), "bettors_20": sum(r[0] >= 20 for r in b), "bettors_6h_apart": sum(r[3] - r[2] >= 6 * 3600 for r in b),
                 "usd_in_bettors_5_pct": pc(sum(r[1] for r in b if r[0] >= 5), n["usd"]), "big": sum(r[4] for r in b), "big_bets": n["big_bets"], "big_usd_pct": pc(sum(r[1] for r in b if r[4]), n["usd"]), "no_legs": n["no_legs"],
                 "ours": None if not self.me else {"requests": mine[0] if mine else 0, "hours_seen": bin(mine[3]).count("1") if mine else 0, "ids_we_had": n["our_ids"]},
+                "no_name": self.db.execute("SELECT count(*) FROM legs WHERE title IS NULL").fetchone()[0],   # (legs the page can't yet call by their title)
                 "full": self.full, "mb": round(self.mb(), 1), "memory_mb": memory_mb(),
             }
 
@@ -582,7 +592,7 @@ class Legs(threading.Thread):
         self.rec, self.stop = rec, stop
 
     def run(self):
-        while not self.stop.wait(60):
+        while not self.stop.wait(15):
             try:
                 self.once()
             except (Exception, SystemExit) as e:  # noqa: BLE001  (a refused read: again in a minute)
@@ -591,7 +601,7 @@ class Legs(threading.Thread):
     def once(self):
         rec, now = self.rec, time.time()
         with rec.lock:
-            due = [t for t, in rec.db.execute("SELECT tk FROM legs WHERE settle IS NULL AND due<=? ORDER BY due LIMIT ?", (now, LEGS_A_MIN[rec.book]))]
+            due = [t for t, in rec.db.execute("SELECT tk FROM legs WHERE settle IS NULL AND due<=? ORDER BY title IS NOT NULL, due LIMIT ?", (now, LEGS_A_MIN[rec.book] // 4))]
             bare = [t for t, in rec.db.execute("SELECT DISTINCT ticker FROM kept WHERE legs IS NULL LIMIT 200")] if rec.book == "kalshi" else []
         got = []
         if rec.book == "kalshi":
@@ -687,15 +697,17 @@ def fee_of(book, k, p):
     return k * (FEE * p * (1 - p) if book == "kalshi" else _poly().fee(p))
 
 
-KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last")
+KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last", "sold")
 
 
 def totals(db, book, one=None):
-    """{an ID's number: its KEYS}, for all with a kept bet or for one ("risked" is what its settled bets cost, "pays" what its open ones would)."""
+    """{an ID's number: its KEYS}, for all with a kept bet or for one ("settled" and "won" are the bets that ran to the end, "sold" those sold out before it; "risked" is what both cost, "pays" what its open ones would)."""
     settle, seen, by = dict(db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, {}
     q, a = (" WHERE id=?", (one,)) if one is not None else ("", ())
     held = {}   # (an ID, a market): [bought, sold, contracts and $ after the fee; bets; the last; legs, misses]
     for i, tk, k, p, ts, legs, misses in db.execute("SELECT id, ticker, k, price, ts, legs, misses FROM kept" + q, a):
+        if k > 0 and p >= NEAR_SURE:
+            continue
         h = held.setdefault((i, tk), [0.0, 0.0, 0.0, 0.0, 0, 0, legs, misses])
         j = 0 if k > 0 else 1
         h[j] += abs(k)
@@ -706,7 +718,7 @@ def totals(db, book, one=None):
     for (i, _), (bought, sold, paid, back, bets, ts, legs, misses) in held.items():
         if not bets:   # (bought before it was kept, or a bet against the parlay: what it made is not known)
             continue
-        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0])
+        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
         if (legs, misses) not in seen:
             seen[legs, misses] = ended(legs, misses, settle)
         if sold > bought:   # (some of it was from before)
@@ -721,12 +733,15 @@ def totals(db, book, one=None):
             r[8] += left
         else:
             got = back + left * (v or 0) - paid
-            r[2] += bets
-            r[3] += bets * (got > 0)
+            if left <= 0.01 * bought:
+                r[10] += bets
+            else:
+                r[2] += bets
+                r[3] += bets * (got > 0)
             r[4] += paid
             r[5] += got
     for i, bets, won, risked, profit in db.execute("SELECT * FROM old" + q, a):
-        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0])
+        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
         for j, x in ((0, bets), (1, risked), (2, bets), (3, won), (4, risked), (5, profit)):
             r[j] += x
     return {i: dict(zip(KEYS, (round(x, 2) for x in r))) for i, r in by.items()}
@@ -759,15 +774,22 @@ def who(book, i):
     """One ID: its totals, and its bets, the newest 400: [{ts, t, k, price, cost, v, misses, L: [{tk, no, title, no_title, lg, start, settle}]}]."""
     if not os.path.exists(db_path(book)):
         return {"bets": [], "tot": None}
-    db, out, i = reading(book), [], num(i)
-    for ts, t, k, p, legs, misses in db.execute("SELECT ts, ticker, k, price, legs, misses FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400", (i,)):
+    db, out, i, starts = reading(book), [], num(i), {}
+
+    def start_of(tk):
+        """A leg not read yet: its game's start, off another leg of that game."""
+        g = re.search(r"-(\d\d[A-Z]{3}\d\d\w+)" if book == "kalshi" else r"^[a-z]+-(.+?-\d{4}-\d\d-\d\d)", tk)
+        if g and g.group(1) not in starts:
+            starts[g.group(1)] = (db.execute("SELECT start FROM legs WHERE start IS NOT NULL AND instr(tk, ?) LIMIT 1", ("-" + g.group(1),)).fetchone() or (None,))[0]
+        return starts[g.group(1)] if g else None
+    for ts, t, k, p, legs, misses, others, part, dt in db.execute("SELECT ts, ticker, k, price, legs, misses, others, part, dt FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400", (i,)):
         L, settle = [], {}
         for x in (legs or "").split(",") if legs else []:
             n = int(x.lstrip("-"))
             tk, title, no, lg, start, s = db.execute("SELECT tk, title, no, lg, start, settle FROM legs WHERE n=?", (n,)).fetchone() or ("", None, None, None, None, None)
             settle[n] = s
-            L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start, "won": None if s is None else 1 - s if x[0] == "-" else s})
-        out.append({"ts": ts, "t": t, "k": k, "price": p, "cost": round(k * p + fee_of(book, abs(k), p), 2), "v": ended(legs, misses, settle), "misses": misses or 0, "L": L})
+            L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start or start_of(tk), "won": None if s is None else 1 - s if x[0] == "-" else s})
+        out.append({"ts": ts, "t": t, "k": k, "price": p, "cost": round(k * p + fee_of(book, abs(k), p), 2), "v": ended(legs, misses, settle), "misses": misses or 0, "others": others, "part": part, "dt": dt, "L": L})
     net = collections.defaultdict(float)
     for b in out:
         net[b["t"]] += b["k"]
