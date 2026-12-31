@@ -426,7 +426,10 @@ function setSport(sport){
     var flf=document.getElementById('liveFvFrame'); if(flf && !flf.getAttribute('src') && flf.dataset.src) flf.setAttribute('src', flf.dataset.src);
   } else if(sport === 'parlays'){
     var pap=document.getElementById('page-parlays'); if(pap) pap.classList.add('active');
-    var fpa=document.getElementById('parlaysFrame'); if(fpa && !fpa.getAttribute('src') && fpa.dataset.src) fpa.setAttribute('src', fpa.dataset.src);
+    var fpa=document.getElementById('parlaysFrame'); 
+    /* (a phone alert on a followed bettor opens their page: ?bettor=kalshi/43fc...) */
+    var fb=window.location.search.match(/[?&]bettor=(kalshi|poly)(?:%2F|\/)([0-9a-f]{16})(?:&|$)/i);
+    if(fpa && !fpa.getAttribute('src') && fpa.dataset.src) fpa.setAttribute('src', fb ? 'bettors.html#'+fb[1]+'/'+fb[2] : fpa.dataset.src);
   } else if(sport === 'pxscan'){
     var xp=document.getElementById('page-pxscan'); if(xp) xp.classList.add('active');
     var fx=document.getElementById('pxScanFrame'); if(fx && !fx.getAttribute('src') && fx.dataset.src) fx.setAttribute('src', fx.dataset.src);

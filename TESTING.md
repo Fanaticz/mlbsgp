@@ -92,6 +92,9 @@ node scripts/parlay_check.js         # ALL PARLAY CHECKS PASS (the tracker itsel
 python3 scripts/poly_combos_check.py  # ALL POLY COMBOS CHECKS PASS
 python3 scripts/combo_ids_check.py  # ALL COMBO IDS CHECKS PASS
 node scripts/bettors_check.js        # ALL BETTORS CHECKS PASS
+python3 scripts/bettor_fv_check.py   # ALL BETTOR FV CHECKS PASS
+python3 scripts/copy_bet_check.py   # ALL COPY BET CHECKS PASS
+node scripts/bettor_views_check.js   # ALL BETTOR VIEWS CHECKS PASS
 
 # ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's
 # price asked once and nothing else read (every other call stood in for and counted); the legs and joint as they came,

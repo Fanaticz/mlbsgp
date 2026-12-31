@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-31 session (Bettors: following the sharp ones)
+
+(Max, 12-31: "Keep adding features like this. Think about what I'm trying to do. Follow sharp bettors. Poll 25 independent AI agents and see what features/views they would add"; then "Don't you think there are such things as successful handicappers?"; of 15 bets of $2,500 at 1.00x, "What do we think this is??"; "Also need. Way to copy bets on bettor page")
+
+- The 25: a score on beating our FV (25 of them), what they hold at our FV now (23), following one (23), where several agree (20), a phone alert (18), how sure a match is (17), wins against what the odds said (12). All 25: never call one sharp off profit.
+- `bettor_fv.py`, new: our fair kept beside each kept bet, when it was made (the first read within ten minutes after) and as the last before the parlay's first game (within 15 minutes of it), in `bettor_fv.db`. It cannot be worked out later, so it starts now. `combo_ids.py`'s files are only read.
+  The score is off strong matches alone (nobody else's request in the moment; on Polymarket also 95.5% or more of the request filled: `kept.others`, `part`). "Beats the price" takes 50 parlays with a close, 30 games, 14 days, the average edge over twice its error with a day's bets tied together, and still up without the best three.
+  "Winning" is off results alone, whatever our FV says, for the handicapper who knows more than the market: 200 ended parlays, 14 days, three times the error.
+- `bettorViews.js`, new, run by `server.js NV_BETVIEW` each minute while `COMBO_IDS_HOURS` is set: the bets, their legs' fairs (`combo_fv.py`, as the Parlays tab's), each parlay's (`comboFair.js`), then the lists. `/api/bettors?view=open`, `/api/bettors/follow` (the owner's alone, kept in `bettor_follows.json`).
+- `bettors.html`: Big bets ($1,000+ on a parlay with no game started: their odds, FV, EV%, start), Same legs (two or more of them on a leg, either book, and how many are against), a star to follow, Following, and on a bettor's page the edges, wins against what their odds said, profit without the best
+  win. On the list Edge took the place of Return, which is still on each bettor's page. A followed bettor's new bet of $250+ goes to the phones with alerts on, and opens that bettor (`index.html ?bettor=`).
+- Near certain bets: one at 95c or more a contract (`NEAR_SURE`, about 1.05x or shorter) is in no score, Big bets, Same legs or alert. It stays on its bettor's page, marked.
+- Copy bet, on an open bet in Big bets and on a bettor's page (`copy_bet.py`, new; `server.js /api/bettors/copy`; `bettorViews.js copy()`). Get price asks the book for the stake typed and shows what it pays now, what they got, our FV and EV%; nothing is bought. Bet, a second
+  press within 90 seconds, buys that stake with the scanners' own `place()` at that price less 3% (`BET_SLIP_PCT`) or not at all, once a price. Shown +EV, it is not bought under our FV; shown -EV or with no FV, the page says so and the price is the bar. The Bet button's off
+  switches, caps, turns, side check and ruled-out players hold here too. Not bought from here, only opened on the book: a game started or its start not known, one that pays with a leg missed. No copying by itself.
+- **Checked:** `scripts/copy_bet_check.py` (new, both books stood in for), `scripts/bettor_fv_check.py`, `scripts/bettor_views_check.js` (both new, stand-ins, the page at phone size), `scripts/bettors_check.js`, and `scripts/checks.py` for the files changed. **Not checked:** the live feeds' fairs on real bets, a real phone alert, a price or a bet with Copy bet on either book. The lists' EV% is at the odds
+  they paid. Whether an ID lasts for days is still not known, and the recorder is set for a week: "Beats the price" and "Winning" take 14 days, so neither can show before it is set longer.
+
 ## 2026-12-31 session (Bettors: a part of a request, and sure things)
 
 (Max, 12-31, of a bettor with 15 bets of $2,500 at 1.00x: "What do we think this is??"; and "You're job is to get this as good as possible")

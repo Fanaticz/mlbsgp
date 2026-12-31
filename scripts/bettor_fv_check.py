@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""bettor_fv.py: our fair kept beside a bettor's bets, and the score off it (Max, 12-31: "Follow sharp bettors"). No network, no real key.
+
+  1. The open list: only what is still held with no game started, a Polymarket game line priced off its name.
+  2. A fair is put on the bets made just before it, never on an old one; the close is the last before the start, and one read too long before it is no close.
+  3. The score counts strong matches alone; "sharp" and "winning" need their number, days and margin, and are not given for three lucky ones.
+     A near certain bet (95c or more) is in none of it.
+  4. The recorder starting again takes the old rule's bets with it; a file of before the match columns is read, its bets in no score.
+MAKE=dir writes the files scripts/bettor_views_check.js reads. Expected final line: "ALL BETTOR FV CHECKS PASS"
+"""
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
+D = os.environ.get("MAKE") or tempfile.mkdtemp(prefix="bettor-fv-")
+os.environ.update(NOVIG_LIVE_DIR=D, NBA_DATA_DIR=D)
+sys.path.insert(0, SKILL)
+import combo_ids as K  # noqa: E402
+import bettor_fv as B  # noqa: E402
+
+NOW, H = int(time.time()), 3600
+A, C, E_ = "a" * 16, "b" * 16, "c" * 16
+
+
+def ok(c, m):
+    if not c:
+        print("FAIL " + m)
+        sys.exit(1)
+    print("ok   " + m)
+
+
+def files():
+    k, p = K.Recorder(K.db_path("kalshi")), K.Recorder(K.db_path("poly"), "poly")
+    for x in (k, p):
+        have = {r[1] for r in x.db.execute("PRAGMA table_info(kept)")}
+        for c, t in (("others", "INTEGER"), ("part", "REAL"), ("dt", "REAL")):
+            if c not in have:
+                x.db.execute(f"ALTER TABLE kept ADD COLUMN {c} {t}")
+        x.db.execute("INSERT OR REPLACE INTO state VALUES('since',?)", (str(NOW - 40 * 86400),))
+    k.db.executemany("INSERT INTO legs(n, tk, title, start, settle) VALUES(?,?,?,?,?)", [
+        (1, "KXNBAGAME-27JAN01LALBOS-LAL", "Los Angeles L", NOW + 5 * H, None), (2, "KXNFLGAME-27JAN03DALNYG-DAL", "Dallas", NOW + 6 * H, None),
+        (3, "KXNBAPTS-27JAN01LALBOS-LALLDONCIC77-30", "Luka Doncic: 30+", NOW + 5 * H, None), (4, "KXNBAGAME-27JAN01DENMIN-DEN", "Denver", NOW - H, None)])
+    p.db.execute("INSERT INTO legs(n, tk, title, no, lg, start) VALUES(1,'aec-nba-lal-bos-2027-01-01','Lakers ML','Celtics ML','NBA',?)", (NOW + 5 * H,))
+    ins = lambda x, i, ts, n, pr, t, lg, o=0, part=1.0: x.db.execute("INSERT INTO kept(id, ts, k, price, ticker, legs, misses, others, part, dt) VALUES(?,?,?,?,?,?,0,?,?,0.01)", (K.num(i), ts, n, pr, t, lg, o, part))   # noqa: E731
+    ins(k, A, NOW - 60, 5000, 0.4, "KXMVE-1", "1,2")        # $2,000 on Lakers and Cowboys
+    ins(k, C, NOW - 2 * H, 4000, 0.3, "KXMVE-2", "1,3", 2)  # another on the Lakers, a weak match
+    ins(k, C, NOW - 120, 10000, 0.5, "KXMVE-3", "4,2")      # a game of it is on
+    ins(k, E_, NOW - 90, 3000, 0.5, "KXMVE-4", "2,3")       # sold out again
+    ins(k, E_, NOW - 80, -3000, 0.5, "KXMVE-4", "2,3")
+    ins(k, E_, NOW - 70, 2500, 0.5, "KXMVE-5", "-1,-2")     # against both
+    ins(k, A, NOW - 55, 2500, 0.999, "KXMVE-6", "1,2")      # near certain: in no list or score
+    ins(p, A, NOW - 50, 3000, 0.45, "caec-1", "1")
+    k.db.commit()
+    p.db.commit()
+    return k, p, ins
+
+
+k, p, ins = files()
+if os.environ.get("MAKE"):
+    sys.exit(0)
+
+o = B.open_ones()
+ok([c["t"] for c in o["parlays"]] == ["KXMVE-2", "KXMVE-5", "KXMVE-1", "caec-1"], f"1. one with a game on and one sold are left out ({[c['t'] for c in o['parlays']]})")
+ok([(x["no"], x["title"]) for x in o["parlays"][1]["legs"]] == [(True, "Los Angeles L"), (True, "Dallas")] and o["parlays"][0]["start"] == NOW + 5 * H, "1. its legs, a No among them, and the first start")
+ok(o["poly"]["aec-nba-lal-bos-2027-01-01"] == {"sport": "nba", "game": "nba-lal-bos-2027-01-01", "starts": (NOW + 5 * H) * 1000}, "1. a Polymarket game line off its name")
+
+s = B.put({"at": NOW, "fv": {"kalshi|KXMVE-1": 0.45, "kalshi|KXMVE-2": 0.36, "kalshi|KXMVE-6": 0.9, "poly|caec-1": 0.5}})
+cost = 2000 + 5000 * 0.07 * 0.4 * 0.6
+a = s["kalshi/" + A]
+ok(a["n0"] == 1 and abs(a["edge0"] - (0.45 * 5000 / cost - 1)) < 1e-3 and a["n"] == 0 and a["label"] == "early", f"2. the edge when they bet, after the fee ({a})")
+ok(s["kalshi/" + C]["n0"] == 0 and s["kalshi/" + C]["weak"] == 1, "3. a weak match is in no score, and is counted as left out")
+ok([m["sure"] for m in B.marks("kalshi", A)] == [False, True] and B.mine().execute("SELECT count(*) FROM bet WHERE t='KXMVE-6'").fetchone()[0] == 0, "3. a bet at 95c or more is in no list or score, and is marked on its bettor's page")
+ok((B.strong("kalshi", 0, 0.2), B.strong("kalshi", 1, 1.0), B.strong("poly", 0, 0.95), B.strong("poly", 0, 0.96), B.strong("poly", None, 1)) == (1, 0, 0, 1, None), "3. each book's bar for a strong match")
+row = {(r["t"], r["fv0"]) for r in B.marks("kalshi", C)}
+ok(("KXMVE-2", None) in row, "2. a fair two hours after a bet is not put on it")
+B.put({"at": NOW + 60, "fv": {"kalshi|KXMVE-1": 0.6}})
+ok([m["fv0"] for m in B.marks("kalshi", A) if not m["sure"]] == [0.45], "2. the first fair stays")
+late = NOW + 5 * H + 100
+ok(B.scores(now=late)["kalshi/" + A]["n"] == 0, "2. a last read five hours before the start is no close")
+B.put({"at": NOW + 5 * H - 300, "fv": {"kalshi|KXMVE-1": 0.5}})
+c1 = B.scores(now=late)["kalshi/" + A]
+ok(c1["n"] == 1 and abs(c1["edge"] - (0.5 * 5000 / cost - 1)) < 1e-3 and c1["games"] == 2, "2. one five minutes before it is")
+B.put({"at": NOW + 5 * H + 30, "fv": {"kalshi|KXMVE-1": 0.9}})
+ok(abs(B.scores(now=late)["kalshi/" + A]["edge"] - c1["edge"]) < 1e-9, "2. a read after the start changes nothing")
+
+day = lambda i: "d%02d" % i   # noqa: E731
+good = [(0.04 + (0.05 if i % 2 else -0.05), day(i % 15)) for i in range(60)]
+m, se, rest = B.edge_of(good)
+ok(B.label(60, 40, 15, m, se, rest) == "sharp" and B.label(49, 40, 15, m, se, rest) == "promising" and B.label(60, 40, 2, m, se, rest) == "early", "3. sharp takes 50 of them, 30 games and 14 days")
+luck = [(-0.05, day(i % 15)) for i in range(57)] + [(5.0, day(i)) for i in range(3)]
+m, se, rest = B.edge_of(luck)
+ok(m > 0 and rest < 0 and B.label(60, 40, 15, m, se, rest) == "no", "3. three lucky ones do not make one sharp")
+ok(B.edge_of([(0.5, "d1")] * 60)[1] is None, "3. a single day has no error to go by, so no label")
+
+# 200 ended parlays at 2.00x, over 20 days: 75% won is winning, 52% is not
+for i, w, n0 in (("d" * 16, 150, 100), ("e" * 16, 104, 400)):
+    k.db.executemany("INSERT INTO legs(n, tk, title, start, settle) VALUES(?,?,?,?,?)", [(n0 + j, f"KXNBAGAME-{i[0]}{j}-X", "X", NOW - 86400, float((j * 7) % 200 < w)) for j in range(200)])
+    for j in range(200):
+        ins(k, i, NOW - 86400 * (1 + j % 20), 2000, 0.5, f"KXMVE-{i[0]}{j}", str(n0 + j))
+k.db.commit()
+s = B.scores()
+d, e = s["kalshi/" + "d" * 16], s["kalshi/" + "e" * 16]
+ok(d["label2"] == "winning" and d["done"] == 200 and d["won"] == 150 and 100 < d["exp"] < 106 and d["label"] == "early", f"3. winning is off results alone, whatever our fair says ({d})")
+ok(e["label2"] == "" and e["won"] == 104, "3. a little over even is not")
+
+k.db.execute("UPDATE state SET v=? WHERE k='since'", (str(NOW + 1000),))
+k.db.commit()
+B.put({"at": NOW + 2000, "fv": {}})
+ok(B.mine().execute("SELECT count(*) FROM bet WHERE book='kalshi'").fetchone()[0] == 0 and B.mine().execute("SELECT count(*) FROM bet").fetchone()[0] == 1, "4. a new start takes the old bets of that book")
+x = sqlite3.connect(K.db_path("kalshi"))
+for c in ("others", "part", "dt"):
+    x.execute(f"ALTER TABLE kept DROP COLUMN {c}")
+x.commit()
+ok(all(b["strong"] is None for b in B.kept("kalshi")[0]), "4. a file with no match columns is read, no match told")
+for args in (["--open"], ["--marks", "kalshi", A]):
+    r = subprocess.run([sys.executable, os.path.join(SKILL, "bettor_fv.py")] + args, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    ok(r.returncode == 0 and json.loads(r.stdout.strip().split("\n")[-1]) is not None, "4. run as server.js runs it: " + args[0] + (r.stderr[-300:] if r.returncode else ""))
+print("ALL BETTOR FV CHECKS PASS")

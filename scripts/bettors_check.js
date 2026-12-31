@@ -49,7 +49,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       await pg.route('**/api/parlays', r => r.fulfill({ json: { lists, combos: { 'KXMVE-W': c }, games: {}, through: now, started: now - 90000, bars: {}, alerts: [], total: {} } }));
       await pg.goto(base + '/parlays.html'); await pg.click('tr.r .lg'); await pg.waitForSelector('a.bettor');
       ok((await text('a.bettor')).join() === '#aaaaaa$25, sold $13, 10m agoProfile ›' && /1 bet of \$1,000\+ \(\$1,500\) could not be matched/.test((await text('td.legs'))[0]) && await wide(), `5. who bet a parlay (${await text('td.legs')})`); await shot('4');
-      await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa' && (await text('#back'))[0] === 'Back to the parlay', '5. its bettor opens');
+      await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa☆' && (await text('#back'))[0] === 'Back to the parlay', '5. its bettor opens');
       await pg.click('#back'); await pg.waitForSelector('a.bettor'); ok(/parlays/.test(pg.url()), '5. and back, the parlay still open');
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();
