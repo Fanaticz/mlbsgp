@@ -3436,6 +3436,19 @@ function nvPolyCombosStart() {
 }
 setTimeout(nvPolyCombosStart, 60000);   // (after the feeds: they read their lists first)
 process.on('exit', () => { if (NV_POLYCOMBOS.proc) try { NV_POLYCOMBOS.proc.kill('SIGTERM'); } catch (_) {} });
+// Can Kalshi's and Polymarket's parlay bettors be told apart by the anonymous ID on their price requests? (Max, 12-31: "Are you able to see who bet
+// these?", then "Yes. Let's see how close we can get it" and "And poly. Both".) combo_ids.py only listens, for COMBO_IDS_HOURS from its first start, and
+// writes its report to combo_ids.json and the log. Unset, it is off; once "done" is in the file it is not started again.
+const NV_COMBO_IDS = { tag: 'combo-ids', proc: null, wait: 5000, timer: null };
+function nvComboIdsStart() {
+  const F = NV_COMBO_IDS, h = Number(process.env.COMBO_IDS_HOURS) || 0;
+  F.timer = null;
+  if (!(h > 0) || !(nvBookKeyed('kalshi') || nvBookKeyed('polymarket')) || F.proc) return;
+  try { const r = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, 'combo_ids.json'), 'utf8')); if (r.done && r.until >= h) return; } catch (_) {}
+  nvFeedRun(F, path.join(NV_PY_DIR, 'combo_ids.py'), Object.assign({}, process.env, { PYTHONUNBUFFERED: '1', NV_HOLD_FILE }), nvComboIdsStart);
+}
+setTimeout(nvComboIdsStart, 90000);   // (after the feeds)
+process.on('exit', () => { if (NV_COMBO_IDS.proc) try { NV_COMBO_IDS.proc.kill('SIGTERM'); } catch (_) {} });
 function nvParlayPoly(j) {
   if (!nvPolyCombosOn() || !j.lists || !j.combos) return j;
   let p = null;

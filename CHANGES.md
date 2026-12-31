@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-31 session (Parlay bettors: a one-day test of the anonymous IDs, Kalshi and Polymarket)
+
+(Max, 12-31: "Are you able to see who bet these?", then of a one-day test that saves the IDs: "Yes. Let's see how close we can get it", and "And poly. Both")
+
+- `combo_ids.py`, a process of its own, listens to the price requests both books pass on with the sender's anonymous ID (Kalshi's "communications" channel, Polymarket US's RFQ subscription) and to their combo trades, and
+  gives each parlay bet to the ID whose request closed beside it (5 seconds on Kalshi, 10 on Polymarket) at its size. It counts how many IDs come back hours later, how many senders hide, how many bets fit one ID, several or
+  none, and whether our own ID stays the same.
+- **Kalshi's matching is tested on its own word.** A hidden sender's ID is sent to everybody when the request ends in a bet, and not when it doesn't (Kalshi's docs), so for those it is known which became bets. Polymarket has
+  nothing like it, and its docs don't say whether an account that makes no quotes is sent other people's requests.
+- It only listens: "subscribe" is all it sends, and the REST calls are a read of our own ID on each book. IDs stay anonymous.
+- `COMBO_IDS_HOURS` (24 on Railway for this test) turns it on; it ends by itself and `server.js nvComboIdsStart` does not start it again. Its files, `combo_ids_<book>.db`, stop at 100 MB each. The report is `combo_ids.json`
+  and, every ten minutes, the log ("[combo-ids] combo_ids: report"). No page shows it yet.
+
+**Checked.** `scripts/combo_ids_check.py` (new: a stand-in for Kalshi, Polymarket's messages as its docs have them) and `scripts/checks.py` for these files. **Not checked.** The live channels before the push: how many requests
+come, whether Polymarket sends us any, and whether the messages are as the docs have them.
+
 ## 2026-12-31 session (Parlays: LIVE, the last bet's time, Hide live)
 
 (Max, 12-31, of a Florida/Nebraska parlay bought mid-game: "This game is live. Is this old"; of a LIVE tag, how long ago the last bet came in and a way to hide live ones: "Yeah. That would be helpful")
