@@ -197,6 +197,11 @@ const port0 = 20000 + Math.floor(Math.random() * 12000);
       'n:flag01': { id: 'n:flag01', book: 'kalshi', via: 'note', board: 'kalshinbaall', lg: 'nba', at: now7 - 2 * H, stake: 0, flag: true, x: 3.5, player: 'Devin Booker', label: 'flag01',
         starts: now7 + 3 * H, legs: [{ stat: 'pts', line: 22.5, side: 'over' }, { stat: 'tpm', line: 2.5, side: 'over' }] },
     };
+    // (and a Pikkit bet on two players, its slip found before: the positions reply sends that slip's key; Max, 12-30: "Not matching")
+    L7['x:novig-kelce'] = { id: 'x:novig-kelce', xid: 'novig-kelce', via: 'export', src: 'pikkit', acct: 'owner', book: 'novig', lg: 'nfl', board: 'nfl', at: Date.now() - H, starts: Date.now() + 40 * H, stake: 25, x: 4.215, p0: 0.27,
+      player: 'Patrick Mahomes II + Travis Kelce', label: 'Mahomes over 242.5 pass yards · Kelce over 4.5 receptions', key: 'KM,KR',
+      legs: [{ stat: 'pyds', line: 242.5, side: 'over', text: 'over 242.5 pass yards' }, { stat: 'rec', line: 4.5, side: 'over', text: 'over 4.5 receptions' }],
+      row: { key: 'KM,KR', player: 'Travis Kelce', label: 'Mahomes 243+ PASS YDS · 5+ REC', j: 0.27, legs: [{ id: 'KM', stat: 'pyds', line: 242.5, side: 'over', p: 0.5 }, { id: 'KR', stat: 'rec', line: 4.5, side: 'over', p: 0.5 }] } };
     p = boot(port0 + 6, [], {}, { ledger: L7, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA' } } });
     await up(p);
     const r7 = await call(p, 'POST', '/api/nba/pikkit-sync');
@@ -207,6 +212,8 @@ const port0 = 20000 + Math.floor(Math.random() * 12000);
     const kp7 = await call(p, 'GET', '/api/nba/kalshi-positions');
     const sy7 = kp7.j && kp7.j.synced && kp7.j.synced.flag01;
     ok(kp7.s === 200 && sy7 && sy7.book === 'novig' && sy7.stake === 80, 'the positions reply\'s synced names its book: ' + JSON.stringify(sy7 || kp7.j));
+    const fk7 = ((kp7.j && kp7.j.file) || []).find(b => /Kelce/.test(b.player));
+    ok(fk7 && fk7.key === 'KM,KR' && fk7.stake === 25, 'a bet on two players goes with its slip\'s key: ' + JSON.stringify(fk7 || (kp7.j && kp7.j.file)));
     stop(p); p = null;
 
     // 8. A dummy leg (Max, 12-9, a Novig SGP+ of Over 130.5 + Robert Morris O 60.5 with GTWN to win beside them,

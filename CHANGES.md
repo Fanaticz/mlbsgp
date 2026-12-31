@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-30 session (a bet on two players sits on its own slip)
+
+(Max, 12-30, the Novig NFL tab's Travis Kelce card: his $25 on Mahomes 243+ pass yards, 5+ REC, 58+ rec yards at +322 in a row
+of its own, "not on the board now", under that very slip at +322: "Not matching")
+
+- **Why.** The bet came from Pikkit, which names both men: "Mahomes over 242.5 pass yards · Kelce over 4.5 receptions · Kelce over 57.5
+  rec yards". The slip on Kelce's card says "Mahomes 243+ PASS YDS · 5+ REC · 58+ YDS". The page took only the card's whole name off a leg
+  ("Travis Kelce"), so "Kelce 5+ REC" was not "5+ REC". Every quarterback stack that came in by Pikkit had this: four of the five bets
+  he made at that time (Kelce, Rice, Walker, Chase Brown). The dollars in the header were right.
+- **Now** (`nba_scan.html sameLegs`, `sigOf`; `best.html fileHit`, `fileSig`) the last name comes off too, and a bet is also matched by each leg's
+  player, line and stat (`utils/fmt.js legSig`). Every book tab and Compare. A bet on another line still has its own row.
+- **"III" and "Jr."** are no longer read as a last name (`legSig`, `utils/legtext.js legTextOn`): "Walker 3+ REC" is Kenneth Walker III's.
+- **The server** (`/api/nba/kalshi-positions`, `file`) sends a player's bet with the key of the slip it found for it, as it did for a game's bets.
+- No price, fair, r, EV or stake changes. A slip's "left" was already short of the bet.
+
+**Checked.** `card_bets_listed_check.js` (new: four such bets on the NFL tabs of all four books, and one on another line), `compare_file_bet_check.js` (Compare) and
+`pikkit_sync_check.js` (the key sent); the first two fail on the old pages. The bets' words are the live ledger's. `scripts/checks.py` for these files: 13 passed. By hand: `novig_bet_slip_check.js`, `card_money_match_check.js`,
+`compare_speed_check.js`, `bets_first_draw_check.js`, `kalshi_wife_header_check.js`.
+**Not checked.** The live page with Max's own bets: the board needs his passcode.
+
 ## 2026-12-30 session (the Underdog tab: a boost in, the best slip out)
 
 (Max, 12-30: "Is there a way we can scrap underdog odds?", "I rather see if we can scrap it so I can cancel unjuiced", then "Yeah, I basically want to tell it what boost I have, it does the

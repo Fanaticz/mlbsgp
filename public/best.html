@@ -662,7 +662,7 @@ function fileSig(s, who) {
   let v = FSIGS.get(k);
   if (v !== undefined) return v;
   const n = String(who || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  v = String(legText(s || "")).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  v = String(legTextOn(s || "", who)).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     if (n) x = x.split(n).join(" ");
     return x.replace(/[^a-z0-9.+ ]/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean).sort().join("|");
   if (FSIGS.size > 20000) FSIGS.clear();
@@ -672,7 +672,10 @@ function fileSig(s, who) {
 // (or the server named its slip, b.key: a game-line bet Pikkit words its own way, "BUFF -13.5 · Spread"; server.js
 // kalshi-positions' file)
 const fileHit = (b, c) => { if (b.key && (b.key === c.key || Object.values(c.books || {}).some(e => e && e.key === b.key))) return true;
-  const a = fileSig(b.label, c.player); return !!a && a === fileSig(c.label, c.player); };
+  // (or by each leg's player, line and stat, as the book tabs read it: Pikkit's "Mahomes over 242.5 pass yards · Kelce over 4.5
+  // receptions" is the slip "Mahomes 243+ PASS YDS · 5+ REC" on Kelce's card; Max, 12-30: "Not matching")
+  const a = fileSig(b.label, c.player); if (!!a && a === fileSig(c.label, c.player)) return true;
+  const g = legSig(b.label, c.player); return !!g && g === legSig(c.label, c.player); };
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
 const ONSLIP = new Map();
 // A slip's bets on one line (Max, 12-5: "it's busy. To many bets. Looks bad": four "In:" lines on Clingan's slip):

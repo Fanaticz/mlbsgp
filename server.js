@@ -4739,7 +4739,9 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
       !b.res && b.stake > 0 && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now && whoOf(b))
     .map(b => Object.assign({ player: whoOf(b), stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {},
-      rowOf(b) && rowOf(b).key ? { key: rowOf(b).key } : {}, pNow(b)));
+      // (a player's bet too, off the slip found for it by its legs, nvExportAttach: Max, 12-30, "Not matching", a bet on Mahomes
+      // and Kelce beside its own slip on Kelce's card)
+      rowOf(b) && rowOf(b).key ? { key: rowOf(b).key } : b.via === 'export' && b.player && b.row && b.key ? { key: b.key } : {}, pNow(b)));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};

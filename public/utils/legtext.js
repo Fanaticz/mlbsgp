@@ -99,7 +99,8 @@
   window.legTextOn = function (s, who) {
     var w = bare(who);
     if (!w || / \+ | @ | vs?\.? /.test(w)) return window.legText(s);   // (" v ": a soccer match, 12-17: "Dortmund O4.5 corners" lost its club under "RB Leipzig v Dortmund")
-    var last = w.split(/\s+/).pop();
+    // (his last name without "III" or "Jr.": a bet on Kenneth Walker III and his quarterback says "Walker 3+ REC")
+    var last = w.split(/\s+/).filter(function (x, i) { return !i || !/^(jr|sr|ii|iii|iv|v)\.?$/.test(x); }).pop();
     return window.legText(String(s == null ? "" : s).split(" · ").map(function (t) {
       var b = bare(t), cut = b.indexOf(w + " ") === 0 ? w.length + 1 : b.indexOf(last + " ") === 0 && last !== w ? last.length + 1 : 0;
       if (cut && !/^(u|o|over |under )?\d|^(no )?double-double/.test(b.slice(cut))) cut = 0;   // (only a stat after it: "James Harden 20+ PTS" stays on LeBron James's card)

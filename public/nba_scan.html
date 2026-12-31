@@ -1190,10 +1190,14 @@ const SIGS = new Map();
 const sigOf = (s, who) => { const k = String(s || "") + "\u0001" + String(who || ""); let v = SIGS.get(k);
   if (v === undefined) { if (SIGS.size > 20000) SIGS.clear(); v = sigOf0(s, who); SIGS.set(k, v); } return v; };
 const sigOf0 = (s, who) => { const n = String(who || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  return String(window.legText(s || "")).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return String(window.legTextOn(s || "", who)).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (n) x = x.split(n).join(" ");
     return x.replace(/[^a-z0-9.+ ]/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean).sort().join("|"); };
-const sameLegs = (label, c, who) => { const a = sigOf(label, who); return !!a && a === sigOf(c.label, who); };
+// (or by each leg's player, line and stat, legSig. Pikkit words a bet on two players with both last names, "Mahomes over 242.5
+// pass yards · Kelce over 4.5 receptions", and the slip on Kelce's card says "Mahomes 243+ PASS YDS · 5+ REC": only his whole
+// name was taken off, so the $25 was a row of its own, "not on the board now", under the very slip; Max, 12-30: "Not matching")
+const sameLegs = (label, c, who) => { const a = sigOf(label, who); if (!!a && a === sigOf(c.label, who)) return true;
+  const g = legSig(label, who); return !!g && g === legSig(c.label, who); };
 const noteLegs = (b, c) => { const ids = b.row && Array.isArray(b.row.legs) ? b.row.legs.map(L => L.id).filter(Boolean) : [];
   const nv = (c.legs || []).map(L => L.nv || L.id).filter(Boolean);
   return ids.length > 1 && ids.length === nv.length && ids.every(i => nv.includes(i)); };

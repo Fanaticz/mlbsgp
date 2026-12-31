@@ -62,16 +62,18 @@ const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who ||
 // Kalshi's "Jamal Murray under 6 assists", a two-player slip's "Murray U5.5 AST"): each leg its player's last name, its
 // line and stat, sorted. who: the card's player, for a slip whose legs name no one ("14+ REB"). sides: the line left
 // out, its Over or Under kept (the build's way round). '' where a leg is not a player's prop (a game line).
+// (a last name without its "III" or "Jr.": Kenneth Walker III's own legs are "Walker" in a bet's words)
 const LEGSIGS = new Map();
+const lastOf = v => plain(v).split(" ").filter((w, i) => !i || !/^(jr|sr|ii|iii|iv|v)$/.test(w)).pop() || "";
 function legSig(s, who, sides) {
   const k = String(s || "") + "\u0001" + String(who || "") + "\u0001" + (sides ? 1 : 0);
   let v = LEGSIGS.get(k);
   if (v !== undefined) return v;
-  const own = String(who || "").includes("+") ? "" : plain(who || "").split(" ").pop() || "";
+  const own = String(who || "").includes("+") ? "" : lastOf(who || "");
   const parts = String(typeof legText === "function" ? legText(s || "") : s || "").split(" · ").map(t => {
     const m = /^(.*?)\s*\b(U\d+(?:\.\d+)?|\d+(?:\.\d+)?\+)\s+([A-Z0-9][A-Z0-9+ ]*)$/.exec(String(t).trim());
     if (!m) return null;
-    const nm = plain(m[1]).split(" ").pop() || own;
+    const nm = lastOf(m[1]) || own;
     return nm ? nm + "|" + (sides ? (m[2][0] === "U" ? "u" : "o") : m[2]) + "|" + m[3].trim() : null;
   });
   v = parts.length && parts.every(Boolean) ? parts.sort().join("/") : "";

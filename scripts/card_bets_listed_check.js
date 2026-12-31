@@ -17,7 +17,18 @@ const leg = (stat, line) => ({ id: 'T' + (++n), stat, line, side: 'over', yes: t
 const row = (book, board, player, label, legs, ev, more) => Object.assign({ board, book, key: 'k' + (++n), id: null, player, team: 'POR',
   label, tier: 1, kind: 'x', legs, ev, qk: 1.5, slip_x: 5, j: (1 + ev) / 5, r: 0.3, starts, at: now / 1000 - 30 }, more || {});
 const SH = 'Scoot Henderson';
-const rowsOf = (book, l) => (/nhl/.test(l) ?
+// A stack on a receiver's card: the slip names his quarterback alone. Pikkit names both men by last name (Max, 12-30, his $25
+// on Mahomes and Kelce in a row of its own, "not on the board now", under the very slip: "Not matching").
+const REC = [['Travis Kelce', 'Mahomes 243+ PASS YDS · 5+ REC · 58+ YDS', 0.136], ['Kenneth Walker III', 'Mahomes 243+ PASS YDS · 3+ REC · 16+ YDS', 0.21],
+  ['Chase Brown', 'Burrow 26+ CMP · Burrow 280+ PASS YDS · 4+ REC', 0.13], ['Rashee Rice', 'Mahomes 243+ PASS YDS · 5+ REC · KC -1.5', 0.12], ['Travis Kelce', 'Mahomes 243+ PASS YDS · 5+ REC · 47+ YDS', 0.1]];
+const nflBet = (player, label, stake) => ({ player, label, stake, x: 4.215, book: 'novig', p: 0.27 });
+const NFLFILE = [nflBet('Patrick Mahomes II + Travis Kelce', 'Mahomes over 242.5 pass yards · Kelce over 4.5 receptions · Kelce over 57.5 rec yards', 25),
+  nflBet('Patrick Mahomes II + Kenneth Walker III', 'Mahomes over 242.5 pass yards · Walker over 2.5 receptions · Walker over 15.5 rec yards', 26),
+  nflBet('Chase Brown + Joe Burrow', 'Brown over 3.5 receptions · Burrow over 25.5 completions · Burrow over 279.5 pass yards', 27),
+  nflBet('Patrick Mahomes II + Rashee Rice', 'Mahomes over 242.5 pass yards · Rice over 4.5 receptions · KC -1.5', 28),
+  // a line no slip has: still a row of its own
+  nflBet('Patrick Mahomes II + Travis Kelce', 'Mahomes over 242.5 pass yards · Kelce over 4.5 receptions · Kelce over 66.5 rec yards', 29)];
+const rowsOf = (book, l) => (/nfl/.test(l) ? REC.map(([p, t, ev]) => row(book, l, p, t, [leg('pyds', 242.5), leg('rec', 4.5), leg('yds', 57.5)], ev)) : /nhl/.test(l) ?
   [row(book, l, 'Jack Hughes + Jesper Bratt', 'Hughes 1+ PTS · Bratt 1+ PTS', [leg('points', 0.5), leg('points', 0.5)], 0.1, { nhl_line: 'NJ F1', nhl_line_names: ['Jack Hughes', 'Jesper Bratt', 'Nico Hischier'] }),
     row(book, l, 'Jesper Bratt + Nico Hischier', 'Bratt 1+ PTS · Hischier 1+ PTS', [leg('points', 0.5), leg('points', 0.5)], 0.09, { nhl_line: 'NJ F1', nhl_line_names: ['Jack Hughes', 'Jesper Bratt', 'Nico Hischier'] })] :
   [row(book, l, SH, '15+ PTS · 4+ REB', [leg('pts', 14.5), leg('reb', 3.5)], 0.27), row(book, l, SH, '4+ REB · 2+ AST', [leg('reb', 3.5), leg('ast', 1.5)], 0.18),
@@ -31,7 +42,7 @@ const KPOS = [hold('KX1', SH + ' 15+ points · ' + SH + ' 6+ rebounds', 199.92, 
   ...[1, 2, 3, 4, 5].map(i => hold('KM' + i, `Many Bets ${i + 20}+ points · Many Bets ${i + 4}+ rebounds`, 10 + i, 100, [{ id: 'M' + i, side: 'yes' }, { id: 'N' + i, side: 'yes' }], 0.12)),
   ...[6, 7, 8].map(i => hold('KM' + i, `Many Bets ${i + 20}+ points · Many Bets ${i + 4}+ assists`, 10 + i, 100, [{ id: 'M' + i, side: 'yes' }, { id: 'N' + i, side: 'yes' }], 0.12)),
   hold('KX3', 'Jack Hughes 1+ goals · Nico Hischier 1+ assists', 75, 700, [{ id: 'A', side: 'yes' }, { id: 'B', side: 'yes' }], 0.12)];
-const FILE = [{ player: 'Jesper Bratt + Nico Hischier', label: 'Bratt 1+ PTS · Hischier 1+ PTS', stake: 55, x: 4, book: 'novig' }, { player: SH, label: 'over 1.5 assists · over 9.5 points', stake: 40, x: 3.2, book: 'novig' }];
+const FILE = [{ player: 'Jesper Bratt + Nico Hischier', label: 'Bratt 1+ PTS · Hischier 1+ PTS', stake: 55, x: 4, book: 'novig' }, { player: SH, label: 'over 1.5 assists · over 9.5 points', stake: 40, x: 3.2, book: 'novig' }, ...NFLFILE];
 const READS = [];   // the accounts' reads the pages asked for
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -55,7 +66,8 @@ const srv = http.createServer((req, res) => {
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch();
   try {
-    for (const [q, league] of [['?kalshi=1', 'kalshinbaall'], ['?kalshi=1&poly=1', 'kalshipolynbaall'], ['?px=1', 'pxnba'], ['', 'nba'], ['?kalshi=1', 'kalshinhl'], ['', 'nhl']]) {
+    for (const [q, league] of [['?kalshi=1', 'kalshinbaall'], ['?kalshi=1&poly=1', 'kalshipolynbaall'], ['?px=1', 'pxnba'], ['', 'nba'], ['?kalshi=1', 'kalshinhl'], ['', 'nhl'],
+      ['', 'nfl'], ['?kalshi=1', 'kalshinfl'], ['?kalshi=1&poly=1', 'kalshipolynfl'], ['?px=1', 'pxnfl']]) {
       const page = await browser.newPage({ viewport: { width: 400, height: 1200 }, deviceScaleFactor: 2 });
       await page.addInitScript(l => { for (const k of ['nbaScanKey', 'nbaScanKalshiKey']) localStorage.setItem(k, 'k');
         for (const k of ['nbaKalshiScan', 'nbaNovigScan', 'nbaPolyScan', 'nbaPxScan']) localStorage.setItem(k, JSON.stringify({ league: l, minev: 7, sort: 'ev' })); }, league);
@@ -73,7 +85,12 @@ const srv = http.createServer((req, res) => {
       if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, lg + '.png') });
       if (/nhl/.test(league)) ok(has(true, 'Hughes', 'Hischier', '$75'), `${lg}: the line's $75 bet on its own row: ` + JSON.stringify(rows));
       if (/nhl/.test(league)) ok(has(false, 'Bratt', 'Hischier', '$55'), `${lg}: a bet on the line's other pair on its slip`);
-      if (!/nhl/.test(league)) {
+      if (/nfl/.test(league)) {
+        const FIT = [['58+ rec yards', '$25'], ['16+ rec yards', '$26'], ['280+ pass yards', '$27'], ['Chiefs -1.5', '$28']];
+        ok(/nfl/.test(lg) && FIT.every(([t, d]) => has(false, t, d)), `${lg}: each two-player Novig bet is on its own slip: ` + JSON.stringify(rows));
+        ok(rows.filter(r => r.startsWith('OFF ')).length === 1 && has(true, '67+ rec yards', '$29'), `${lg}: only the bet on another line has a row of its own`);
+      }
+      if (!/nhl|nfl/.test(league)) {
         ok(/\$299\.92/.test(p2), `${lg}: the header counts all three: ` + p2);
         ok(has(true, '15+ PTS', '6+ REB', '$199.92', '+400', 'Kalshi'), `${lg}: the $199.92 holding on its own row, with its fair`);
         ok(has(true, '20+ PTS', '6+ AST', '$60'), `${lg}: the $60 one worded off its markets`);
