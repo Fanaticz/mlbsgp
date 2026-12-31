@@ -32,7 +32,8 @@ CREATE INDEX IF NOT EXISTS combos_last ON combos(last_ts);
 CREATE TABLE IF NOT EXISTS buckets(id INTEGER, b INTEGER, n INTEGER, k REAL, usd REAL, big REAL, an INTEGER, ausd REAL, abig REAL, PRIMARY KEY(id, b)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts INTEGER, value REAL, PRIMARY KEY(id, kind, level));
 CREATE TABLE IF NOT EXISTS gaps(a INTEGER, b INTEGER);
-CREATE TABLE IF NOT EXISTS games(g TEXT PRIMARY KEY, teams TEXT, ts INTEGER);`);
+CREATE TABLE IF NOT EXISTS games(g TEXT PRIMARY KEY, teams TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS starts(g TEXT PRIMARY KEY, start INTEGER, ts INTEGER);`);
 // tk: the legs' own markets, "-" before a No: "KXNBA3PT-...-1,-KXNBAGAME-...-LAL". Kalshi's title of a leg leaves out its stat and its league.
 if (!db.query("SELECT 1 FROM pragma_table_info('combos') WHERE name='tk'").get()) db.exec("ALTER TABLE combos ADD COLUMN tk TEXT");
 const now = () => Math.floor(Date.now() / 1000);
@@ -137,6 +138,28 @@ async function games() {
   }
 }
 
+// When a leg's game starts, for the page's LIVE tag (Max, 12-31, of a parlay bought mid-game: "This game is live. Is this old"). Kalshi's
+// occurrence_datetime is about three hours after the start (scan_kalshi.py TIP_S). One read a game, by its full-game or player market where a
+// parlay has one, again every two hours until it starts; one with no time, again in an hour.
+const LEAGUE = /^(NBA|NFL|NHL|MLB|NCAAF|NCAAMB|NCAAWB|WNBA)/, TIP_S = 3 * 3600;
+const startKey = (tk: string) => { const [s, g] = tk.replace(/^-?KX/, "").split("-"); return g ? (LEAGUE.exec(s)?.[1] ?? s) + "-" + g : ""; };
+const startOf = (g: string) => one("SELECT start, ts FROM starts WHERE g=?", g);
+let legsUp: string[] = [];   // the markets of the open parlays in the last answer
+async function starts() {
+  const want = new Map<string, string>();
+  for (const t of legsUp) { const g = startKey(t), tk = t.replace(/^-/, ""); if (g && (!want.has(g) || (/^KX[A-Z]+[1-4][HQ]/.test(want.get(g)!) && !/^KX[A-Z]+[1-4][HQ]/.test(tk)))) want.set(g, tk); }
+  const ask = [...want].filter(([g]) => { const r = startOf(g); return !r || (r.start === null ? r.ts < now() - 3600 : r.start > now() && r.ts < now() - 7200); }).slice(0, 400);
+  for (let i = 0; i < ask.length; i += 40) {
+    const part = ask.slice(i, i + 40), got = new Map<string, any>();
+    for (const m of (await api("/markets", { tickers: part.map(x => x[1]).join(","), limit: 100 })).markets ?? []) got.set(m.ticker, m);
+    for (const [g, tk] of part) { const t = Date.parse(got.get(tk)?.occurrence_datetime ?? ""); run("INSERT OR REPLACE INTO starts VALUES(?,?,?)", g, Number.isFinite(t) ? Math.floor(t / 1000) - TIP_S : null, now()); }
+  }
+}
+let known = new Map<string, number>();   // every start read, taken anew at each answer
+const stOf = (tk: string) => [...new Set(tk.split(",").map(t => known.get(startKey(t))).filter(Boolean))].sort() as number[];
+// The top 40 of a list, and the top 40 with no game started, so that the page can hide the live ones and still be full.
+const topOf = (rows: any[]) => { let a = 0, b = 0; return rows.filter(c => { const pre = !stOf(c.tk || "").some(s => s <= now()); return (a++ < 40 ? (b += +pre, true) : pre && b++ < 40); }); };
+
 async function alerts() {
   if (Number(getState("through")) < now() - 600) return;   // still reading old trades
   const rows = all(`SELECT c.id, c.ticker, sum(b.an) wn, sum(b.ausd) wusd, max(b.abig) wbig FROM buckets b JOIN combos c ON c.id=b.id WHERE c.logged_ts IS NOT NULL AND c.settle IS NULL AND c.last_ts>=?1 AND b.b>=?1
@@ -155,7 +178,7 @@ async function alerts() {
 function prune() {
   run("DELETE FROM combos WHERE logged_ts IS NULL AND last_ts<?", now() - 6 * 3600);
   run("DELETE FROM buckets WHERE b<? OR id NOT IN (SELECT id FROM combos)", now() - 25 * 3600);
-  run("DELETE FROM games WHERE ts<?", now() - 30 * 86400);
+  run("DELETE FROM games WHERE ts<?", now() - 30 * 86400); run("DELETE FROM starts WHERE ts<?", now() - 30 * 86400);
   const c = (h: string) => one(`SELECT count(*) c FROM (SELECT id FROM buckets WHERE b>=? GROUP BY id HAVING ${h})`, now() - 3600).c;
   console.log(`[hour] buys>=500:${c("sum(an)>=500")} >=1500:${c("sum(an)>=1500")} >=5000:${c("sum(an)>=5000")} | $>=10k:${c("sum(ausd)>=10000")} >=25k:${c("sum(ausd)>=25000")} >=75k:${c("sum(ausd)>=75000")} | one>=5k:${c("max(abig)>=5000")} >=15k:${c("max(abig)>=15000")}`
     + ` | combos ${one("SELECT count(*) c FROM combos").c}, logged ${one("SELECT count(*) c FROM combos WHERE logged_ts IS NOT NULL").c}, alerts in 24h ${one("SELECT count(*) c FROM alerts WHERE ts>=?", now() - 86400).c}, through ${now() - Number(getState("through") ?? 0)}s ago`);
@@ -164,11 +187,12 @@ function prune() {
 // The whole answer, made once a pass. Each combo is written once and the lists name it.
 let out = JSON.stringify({ starting: true });
 function publish() {
+  known = new Map(all("SELECT g, start FROM starts WHERE start IS NOT NULL").map(r => [r.g, r.start]));
   const combos: Record<string, any> = {};
-  const put = (c: any) => { combos[c.ticker] ??= { title: c.title || "", tk: c.tk || "", legs: c.legs, misses: c.misses || 0, price: c.price, n: c.n, usd: Math.round(c.usd), pays: Math.round(c.k), big: Math.round(c.big), first: c.first_ts, ...(c.settle === null ? {} : { settle: c.settle, settled: c.settled_ts }) }; return c.ticker; };
+  const put = (c: any) => { combos[c.ticker] ??= { title: c.title || "", tk: c.tk || "", legs: c.legs, misses: c.misses || 0, price: c.price, n: c.n, usd: Math.round(c.usd), pays: Math.round(c.k), big: Math.round(c.big), first: c.first_ts, last: c.last_ts, ...(c.settle === null ? { st: stOf(c.tk || "") } : { settle: c.settle, settled: c.settled_ts }) }; return c.ticker; };
   const lists: any = {};
-  for (const h of [1, 4, 12, 24]) for (const by of ["n", "usd"]) lists[by + h] = all(`SELECT c.*, w.wn, w.wusd, w.wk, w.wbig FROM (SELECT b.id, sum(b.n) wn, sum(b.usd) wusd, sum(b.k) wk, max(b.big) wbig FROM buckets b JOIN combos x ON x.id=b.id
-    WHERE x.logged_ts IS NOT NULL AND x.settle IS NULL AND x.last_ts>=?1 AND b.b>=?1 GROUP BY b.id ORDER BY w${by} DESC LIMIT 40) w JOIN combos c ON c.id=w.id ORDER BY w.w${by} DESC`, now() - h * 3600)
+  for (const h of [1, 4, 12, 24]) for (const by of ["n", "usd"]) lists[by + h] = topOf(all(`SELECT c.*, w.wn, w.wusd, w.wk, w.wbig FROM (SELECT b.id, sum(b.n) wn, sum(b.usd) wusd, sum(b.k) wk, max(b.big) wbig FROM buckets b JOIN combos x ON x.id=b.id
+    WHERE x.logged_ts IS NOT NULL AND x.settle IS NULL AND x.last_ts>=?1 AND b.b>=?1 GROUP BY b.id ORDER BY w${by} DESC LIMIT 250) w JOIN combos c ON c.id=w.id ORDER BY w.w${by} DESC`, now() - h * 3600))
     .map(c => [put(c), c.wn, Math.round(c.wusd), Math.round(c.wk), Math.round(c.wbig)]);
   const S = "FROM combos WHERE logged_ts IS NOT NULL AND settle IS NOT NULL";
   const total = one(`SELECT count(*) n, coalesce(sum(settle>0),0) won, coalesce(sum(usd),0) usd, coalesce(sum(k*settle),0) paid ${S}`);
@@ -179,6 +203,7 @@ function publish() {
     alerts: all("SELECT a.kind, a.level, a.ts, a.value, c.* FROM alerts a JOIN combos c ON c.id=a.id ORDER BY a.ts DESC LIMIT 60").map(a => ({ t: put(a), kind: a.kind, level: a.level, ts: a.ts, value: Math.round(a.value) })), combos };
   shown = [...new Set(Object.values(combos).flatMap(c => c.tk.split(",").map(gameOf)).filter(Boolean))] as string[];
   answer.games = Object.fromEntries(shown.map(g => [g, JSON.parse(teamsOf(g)?.teams ?? "{}")]).filter(([, t]) => Object.keys(t).length));
+  legsUp = [...new Set(Object.values(combos).filter(c => c.settle === undefined).flatMap(c => c.tk.split(",")))].filter(Boolean) as string[];
   out = JSON.stringify(answer);
 }
 
@@ -195,6 +220,7 @@ for (;;) {
   if (now() >= nextHour) { await step("prune", prune); nextHour = now() + 3600; }
   await step("publish", publish);
   await step("games", games);
+  await step("starts", starts);
   setState("error", errs.join("; "));
   await step("publish", publish);
   if (process.env.RUN_ONCE) { console.log(out); process.exit(0); }

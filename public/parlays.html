@@ -29,6 +29,9 @@
   .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { color:var(--muted); font-size:13px; }
   tr.nums td { padding:6px 3px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
   tr.nums td:first-child { text-align:left; padding-left:14px; } tr.nums td:last-child { padding-right:14px; } tr.nums small { color:var(--muted); font-size:12px; }
+  @media (max-width:430px) { #tabs button, #hours button { padding:6px 8px; } #live { padding:0 8px; } }   /* (Hide live on the same line on a phone) */
+  .when { display:flex; align-items:center; gap:7px; padding-top:3px; color:var(--muted); font-size:12px; }
+  .when b { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; line-height:16px; letter-spacing:.04em; } .when b.over { background:var(--line); color:var(--txt); }
   tr.nums td.on { font-weight:700; } tr.open td { border-bottom:0; } td.legs { border-bottom:1px solid var(--line); }
   .up { color:var(--pos); } .dn { color:var(--neg); }
   .legs { padding:0 14px 14px; }
@@ -45,6 +48,7 @@
 <div class="tbar" id="bar">
   <div class="toggle" id="tabs"><button type="button" data-v="open">Open</button><button type="button" data-v="log">Results</button><button type="button" data-v="alerts">Alerts</button></div>
   <div class="toggle" id="hours"><button type="button" data-h="1">1h</button><button type="button" data-h="4">4h</button><button type="button" data-h="12">12h</button><button type="button" data-h="24">24h</button></div>
+  <button type="button" class="tbtn" id="live" aria-pressed="false">Hide live</button>
   <div class="toggle" id="which"><button type="button" data-w="settled">Latest</button><button type="button" data-w="won">Biggest hits</button></div>
 </div>
 <div id="say">Loading…</div>
@@ -65,12 +69,12 @@
 "use strict";
 // (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
-let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled";
+let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled", HIDE = false;
 const SORT = { open: ["n", -1], log: ["", -1], alerts: ["", -1] };   // each table's sort: the column, and -1 for the most first ("" is as the tracker lists it, the newest first)
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("parlaysView") || "{}");
-  if (["open", "log", "alerts"].includes(s.v)) V = s.v;
+  if (["open", "log", "alerts"].includes(s.v)) V = s.v; HIDE = s.hide === true;
   if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
 const OPEN = new Set();   // the parlays tapped open, by ticker
@@ -88,6 +92,12 @@ const curve = p => 0.0695 + 0.06 * (1 - p) ** 3 + 0.6 * p ** 8;
 const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays) : 0.07) * (1 - usd / pays)), oddsOf = (usd, pays, c) => avgOf(paid(usd, pays, c), pays);
 const legsOf = c => c.L || parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
 
+// A parlay with a game started (Max, 12-31, of one bought mid-game: "This game is live. Is this old"): LIVE for four hours from a leg's start, then STARTED
+// until it ends. "st" is its games' starts. Beside it, how long ago its last bet came in.
+const started = c => c.settle === undefined && (c.st || []).some(t => t <= Date.now() / 1000), liveNow = c => (c.st || []).some(t => t <= Date.now() / 1000 && t > Date.now() / 1000 - 4 * 3600);
+const when = c => c.settle !== undefined ? "" : `<div class="when">${started(c) ? liveNow(c) ? "<b>LIVE</b>" : '<b class="over">STARTED</b>' : ""}${c.last ? `last bet ${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : ""}</div>`;
+// each book's top 40 of a list, off the live ones where they are hidden
+const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return !(HIDE && started(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
 const SHOWN = 4;   // the legs shown before a tap
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
@@ -97,7 +107,7 @@ function table(cols, rows) {
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
       return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button></td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url
@@ -121,6 +131,7 @@ function draw() {
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === V);
   for (const b of $("hours").children) b.classList.toggle("on", Number(b.dataset.h) === H);
   for (const b of $("which").children) b.classList.toggle("on", b.dataset.w === W);
+  $("live").style.display = V === "open" ? "" : "none"; $("live").classList.toggle("on", HIDE); $("live").setAttribute("aria-pressed", HIDE);
   $("hours").style.display = V === "open" ? "" : "none"; $("which").style.display = V === "log" ? "" : "none";
   const bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
   if (!D || !D.lists) { $("say").innerHTML = bad || (D ? "The tracker just started. It reads the last few hours first." : "Loading…"); $("list").innerHTML = ""; return; }
@@ -130,7 +141,7 @@ function draw() {
   if (V === "open") {
     // the 40 with the most bets and the 40 with the most dollars, each once
     const rows = new Map();
-    for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
+    for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of topOf(D.lists[by + H])) rows.set(t, { t, n, usd, pays, big });
     say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other. Counted up to ${new Date(D.through * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.${D.fvWait ? " FV is loading." : ""}`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else if (V === "log") {
@@ -149,7 +160,7 @@ function draw() {
     : V === "open" && P.through - P.started < H * 3600 - 360 ? ` Polymarket's go back ${((P.through - P.started) / 3600).toFixed(1)}h so far.` : "";
   $("say").innerHTML = bad + say + (D.gaps ? ` ${D.gaps} stretch${D.gaps > 1 ? "es" : ""} missed while it was down.` : "") + old;
   document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px");   // (the headings hold under the bar)
-  $("list").innerHTML = list || `<div class="empty">${V === "alerts" ? "None yet." : V === "log" ? "None has ended yet." : "None in this time."}</div>`;
+  $("list").innerHTML = list || `<div class="empty">${V === "alerts" ? "None yet." : V === "log" ? "None has ended yet." : HIDE ? "None in this time without a live game." : "None in this time."}</div>`;
 }
 
 let BUSY = false, AT = 0;
@@ -173,9 +184,10 @@ $("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   load();
 };
-const keep = () => { try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H, k: SORT.open[0], d: SORT.open[1] })); } catch (_) {} };
+const keep = () => { try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H, k: SORT.open[0], d: SORT.open[1], hide: HIDE })); } catch (_) {} };
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "live") HIDE = !HIDE;
   if (b.dataset.v) V = b.dataset.v; if (b.dataset.h) H = Number(b.dataset.h); if (b.dataset.w) W = b.dataset.w;
   keep(); draw(); scrollTo(0, 0);
 };

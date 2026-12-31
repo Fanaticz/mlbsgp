@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-31 session (Parlays: LIVE, the last bet's time, Hide live)
+
+(Max, 12-31, of a Florida/Nebraska parlay bought mid-game: "This game is live. Is this old"; of a LIVE tag, how long ago the last bet came in and a way to hide live ones: "Yeah. That would be helpful")
+
+- Under each open parlay's legs: a **LIVE** tag once any of its games has started (STARTED from four hours after the last start, until it ends), and "last bet 11m ago" (`parlays.html when`).
+- **Hide live** beside the hours, kept on the phone. It leaves out every parlay with a game started. `tracker.ts topOf` and `poly_combos.py publish` send the top 40 of each list and the top 40 with no game started, so the
+  list is still full on a game night.
+- Starts ("st"): Kalshi's `occurrence_datetime` less three hours, as every Kalshi board has it, one read a game (`tracker.ts starts`); Polymarket's are its legs' own. A leg with no time is not called live.
+
+**Checked.** `scripts/checks.py` (45 checks; `leg_fit_check.js` and `underdog_check.js` failed on a screenshot setting of mine and passed without it), with new cases in `parlay_check.js`. The live tracker, 12-31 20:09 UTC: all 181 open
+parlays have starts, Florida/Nebraska 17:00 UTC, the NBA's on the hour, soccer's at usual kickoff times. **Not checked.** Tennis, where a match starts when the court is free: its tag can be early. Polymarket's starts on the live app.
+
 ## 2026-12-31 session (Parlays: FV sooner after a restart, the logo when opened)
 
 (Max, 12-31: "Put logo when I expand. I don't care where bet came from. Also got an error")

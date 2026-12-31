@@ -29,7 +29,7 @@ tr('KXNBAGAME-1', 200, 100000, 0.5);                                            
 tr('KXMVEX-SMALL-1', 200, 10, 0.1);
 const mk = (ticker, n, title) => ({ ticker, status: 'active', result: '', yes_sub_title: title, allowed_leg_misses: 0, mve_selected_legs: title.split(/,(?=(?:yes|no) )/).map((x, i) => ({ market_ticker: i ? 'KXLEG-' + i : 'KXNCAAFSPREAD-26DEC31FLANEB-FLA8', side: x.split(' ')[0] })) });
 const M = { a: mk('KXMVEX-CROWD-1', 3, 'yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5'), b: mk('KXMVEX-WHALE-1', 2, 'yes Cincinnati,yes Over 3.5 goals scored'), c: mk('KXMVEX-LATE-1', 2, 'yes Texas,yes Iowa') };
-const asked = [];
+const asked = [], startsAsked = [];
 let slow = 2, broken = false, gone = null;
 const kalshi = http.createServer((q, s) => {
   const u = new URL(q.url, 'http://x'), g = k => u.searchParams.get(k), send = (c, o) => { s.writeHead(c, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); };
@@ -40,6 +40,7 @@ const kalshi = http.createServer((q, s) => {
     return send(200, { trades: a.slice(o, o + 50), cursor: o + 50 < a.length ? String(o + 50) : '' });
   }
   if (g('event_ticker')) { asked.push(g('event_ticker')); return send(200, { markets: ['FLA:Florida', 'NEB:Nebraska', 'TIE:Tie'].map(x => ({ ticker: g('event_ticker') + '-' + x.split(':')[0], yes_sub_title: x.split(':')[1] })), cursor: '' }); }
+  if (/^KX(NCAAFSPREAD|LEG)/.test(g('tickers') || '')) { startsAsked.push(g('tickers')); return send(200, { markets: [{ ticker: 'KXNCAAFSPREAD-26DEC31FLANEB-FLA8', occurrence_datetime: iso(T - 3600 + 3 * 3600) }], cursor: '' }); }
   const w = (g('tickers') || '').split(','), old = u.pathname.startsWith('/historical');
   send(200, { markets: Object.values(M).filter(m => w.includes(m.ticker) && (m.ticker === gone) === old), cursor: '' });
 });
@@ -63,6 +64,7 @@ const kalshi = http.createServer((q, s) => {
     ok(D.alerts.map(a => a.t + a.kind).sort().join() === 'KXMVEX-CROWD-1buys,KXMVEX-WHALE-1one', `1. an alert each for the crowd and the big buy, none at 97c (${D.alerts.map(a => a.t + a.kind)})`);
     D = await track();
     ok(D.combos['KXMVEX-CROWD-1'].n === 1600 && D.alerts.length === 2, '1. a second pass counts nothing twice and alerts nothing twice');
+    ok(near(D.combos['KXMVEX-CROWD-1'].st[0], Math.floor(T - 3600)) && D.combos['KXMVEX-CROWD-1'].last >= T - 700 && startsAsked.length === 1, `1. a game's start is Kalshi's time less three hours, read once, and the last bet's time (${JSON.stringify(D.combos['KXMVEX-CROWD-1'].st)}, ${startsAsked})`);
     broken = true; const was = D.through; await sleep(2100); D = await track(); broken = false;   // (2 s on, so there is a stretch to read)
     ok(/format changed/.test(D.error) && D.through === was, `1. a changed format is said and nothing is skipped (${D.error})`);
     const sql = q => spawnSync(BUN, ['-e', `const {Database}=require("bun:sqlite");new Database(${JSON.stringify(dbp)}).exec(${JSON.stringify(q)})`]);
@@ -76,9 +78,9 @@ const kalshi = http.createServer((q, s) => {
     ok(D.gaps === 1 && D.combos['KXMVEX-CROWD-1'].n >= 1600, '1. a long stop is said as a gap');
   }
   // what the page and the route are given: made here, so they are checked with or without bun
-  const C = (title, x) => Object.assign({ title, tk: '', legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000 }, x);
+  const C = (title, x) => Object.assign({ title, tk: '', legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000, last: T - 660, st: [T + 9000] }, x);
   const G = { at: T, through: T, started: T - 7200, gaps: 0, error: '', bars: { buys: 1500, usd: 25000, one: 15000, logBuys: 100, logUsd: 2500 }, total: { n: 2, won: 1, usd: 42000, paid: 40000, open: 7 },
-    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Dallas', { tk: 'KXNFLGAME-27JAN02BALCIN-CIN,KXNFLGAME-27JAN03DALNYG-DAL', price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
+    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Dallas', { tk: 'KXNFLGAME-27JAN02BALCIN-CIN,KXNFLGAME-27JAN03DALNYG-DAL', price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000, st: [T - 3600, T + 90000] }),
       'KXMVEX-W-1': C('yes Texas,yes Iowa', { settle: 1, settled: T - 60, usd: 38800, pays: 40000 }), 'KXMVEX-L-1': C('yes Utah,yes Miami', { settle: 0, settled: T - 90 }),
       'KXMVEX-M-1': C(Array.from({ length: 75 }, (_, i) => `yes A Rather Long Player Name ${i}: 1+`).join(',')) },
     games: {}, lists: {}, settled: ['KXMVEX-W-1', 'KXMVEX-L-1'], won: ['KXMVEX-W-1'],
@@ -175,6 +177,9 @@ const kalshi = http.createServer((q, s) => {
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(4))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
       ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
       await pg.click('[data-h="4"]'); ok((await pg.$$('#hours button')).length === 4 && (await pg.$$('tr.r')).length === 3, '4. 1, 4, 12 and 24 hours, a parlay in both lists once');
+      ok((await text('.when')).join('|') === 'last bet 11m ago|last bet 11m ago|LIVElast bet 11m ago', `4. LIVE where a game has started, and how long ago the last bet was (${await text('.when')})`); await shot('7');
+      await pg.click('#live'); ok((await pg.$$('tr.r')).length === 2 && !/LIVE/.test((await text('.when')).join()) && await wide(), '4. Hide live'); await shot('8');
+      await pg.reload(); await pg.waitForSelector('tr.r'); ok((await pg.$$('tr.r')).length === 2 && await pg.$('#live.on'), '4. it stays hidden'); await pg.click('#live');
       const more = (await text('.lg'))[1]; await pg.click('[data-t="KXMVEX-M-1"]');
       ok((await pg.$$('.lg[aria-expanded="true"] span')).length === 75 && /\+ 71 more/.test(more) && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
       await pg.click('[data-v="log"]');

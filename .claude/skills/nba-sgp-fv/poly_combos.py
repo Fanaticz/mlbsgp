@@ -273,7 +273,7 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
         for h in (1, 4, 12, 24):
             for by, col in (("n", "wn"), ("usd", "wusd")):
                 out[f"{by}{h}"] = self.all(f"""SELECT b.id, sum(b.n) wn, sum(b.usd) wusd, sum(b.k) wk, max(b.big) wbig FROM buckets b JOIN combos c ON c.id=b.id
-                    WHERE c.settle IS NULL AND c.last_ts>=?1 AND b.b>=?1 GROUP BY b.id ORDER BY {col} DESC LIMIT 40""", now - h * 3600)
+                    WHERE c.settle IS NULL AND c.last_ts>=?1 AND b.b>=?1 GROUP BY b.id ORDER BY {col} DESC LIMIT 100""", now - h * 3600)
         return out
 
     def names(self):
@@ -362,15 +362,19 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
                 legs.update({x: {k: i.get(k) for k in ("sport", "game", "starts", "player", "stat", "line") if i.get(k) is not None} for x, i in zip(tk, info) if i})
                 L = [{"text": i["no" if x[0] == "-" else "yes"], "lg": i["lg"]} if i else {"text": x, "lg": ""} for x, i in zip(tk, info)]
                 combos[c["sym"]] = dict({"book": "poly", "title": " · ".join(x["text"] for x in L), "L": L, "who": [(i or {}).get("player") or "" for i in info], "tk": c["tk"],
-                                         "legs": len(tk), "misses": 0, "price": c["price"], "n": c["n"], "usd": round(c["usd"]), "pays": round(c["k"]), "big": round(c["big"]), "first": int(c["first_ts"])},
-                                        **({} if c["settle"] is None else {"settle": c["settle"], "settled": int(c["settled_ts"])}))
+                                         "legs": len(tk), "misses": 0, "price": c["price"], "n": c["n"], "usd": round(c["usd"]), "pays": round(c["k"]), "big": round(c["big"]), "first": int(c["first_ts"]), "last": int(c["last_ts"])},
+                                        **({"st": sorted({i["starts"] // 1000 for i in info if i and i.get("starts")})} if c["settle"] is None else {"settle": c["settle"], "settled": int(c["settled_ts"])}))
             return c["sym"]
         lists = {}
         for name, rows in self.top().items():
-            lists[name] = []
+            lists[name], a, b = [], 0, 0   # the top 40, and the top 40 with no game started (as tracker.ts topOf)
             for r in rows:
                 c = self.db.execute("SELECT * FROM combos WHERE id=?", (r["id"],)).fetchone()
-                if c["tk"] is not None:
+                if c["tk"] is None:
+                    continue
+                pre = not any(((self.leg(x.lstrip("-")) or {}).get("starts") or 9e15) <= time.time() * 1000 for x in c["tk"].split(","))
+                if a < 40 or (pre and b < 40):
+                    a, b = a + 1, b + pre
                     lists[name].append([put(c), r["wn"], round(r["wusd"]), round(r["wk"]), round(r["wbig"])])
         S = "FROM combos WHERE logged=1 AND tk IS NOT NULL AND settle IS NOT NULL"
         total = dict(self.db.execute(f"SELECT count(*) n, coalesce(sum(settle>0),0) won, coalesce(sum(usd),0) usd, coalesce(sum(k*settle),0) paid {S}").fetchone())
