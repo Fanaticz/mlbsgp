@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""combo_fv.py: the legs of the Kalshi parlays people are buying, each at its fair off the live feeds (Max, 12-31: "Can we add
+FV and EV% if we can"). No network, no key: the feeds are files in a temp NOVIG_LIVE_DIR.
+
+  1. A prop off Kalshi's and Polymarket's books is what the leg refresh makes it, the Over and the No each its own value.
+  2. A leg with player protection is priced as the plain one.
+  3. A game line no board holds is Kalshi's own book; one a board holds has the other exchanges' books too.
+  4. Left out: a game that started, a sport the feeds don't watch, a wide book, a thin college line.
+  5. Novig's catalog is never read, and the boards' own files (leg_watch.json, leg_fv.json) are not written.
+Expected final line: "ALL COMBO FV CHECKS PASS"
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+
+D = tempfile.mkdtemp(prefix="combo-fv-")
+os.environ.update(NOVIG_LIVE_DIR=D, NV_QUOTES="0")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "skills", "nba-sgp-fv"))
+import combo_fv  # noqa: E402
+import novig  # noqa: E402
+import scan  # noqa: E402
+
+NOW = time.time()
+LATER, GONE = int((NOW + 5 * 3600) * 1000), int((NOW - 60) * 1000)
+P, PM = "KXNBAPTS-26DEC31DENMIN-DENJMURRAY27-20", "pm-murray-20"
+ML, HELD, OLD = "KXNFLGAME-27JAN02BALCIN-CIN", "KXNBASPREAD-26DEC31LALNOP-LAL4", "KXNBAGAME-26DEC31BOSNYK-BOS"
+THIN, WIDE = "KXNCAAFGAME-26DEC31SMUUCLA-UCLA", "KXNBAGAME-26DEC31MILATL-ATL"
+KM = {P: [0.44, 0.46, 900, 0], ML: [0.60, 0.62, 5000, 0], HELD: [0.50, 0.52, 2000, 0], OLD: [0.5, 0.52, 2000, 0], THIN: [0.7, 0.72, 5, 0], WIDE: [0.3, 0.6, 5000, 0]}
+feeds = {"kalshi": ({"gen": 1, "props": {"nba": {"jamalmurray": {"pts": {"19.5": P}}}}, "starts": {t: GONE if t == OLD else LATER for t in KM}}, KM),
+         "polymarket": ({"gen": 1, "props": {"nba": {"jamalmurray": {"pts": {"19.5": PM}}}}, "starts": {PM: LATER}}, {PM: [0.40, 0.42, 900, 0], "pm-lal": [0.54, 0.56, 2000, 0]})}
+for book, (ix, m) in feeds.items():
+    json.dump(ix, open(os.path.join(D, f"{book}_live_index.1.json"), "w"))
+    json.dump({"book": book, "gen": 1, "index": f"{book}_live_index.1.json", "at": NOW, "state": "live", "m": m}, open(os.path.join(D, f"{book}_live.json"), "w"))
+# Novig's feed: live, watching NBA points, with none on this player
+novig.live_catalog = lambda q: [] if q.get("league") == "NBA" and q.get("marketType") == novig.ALL_TYPES["pts"] else None
+KEY = "nba|o|00000001-aaaa-4bbb-8ccc-000000000001"
+watch = {"at": NOW, "legs": {KEY: {"sport": "nba", "stat": "cover", "line": -3.5, "starts": LATER, "kalshi": {"id": HELD, "yes": True}, "polymarket": {"id": "pm-lal", "yes": True}}}}
+json.dump(watch, open(os.path.join(D, "leg_watch.json"), "w"))
+before = sorted(os.listdir(D))
+
+
+def ok(c, m):
+    assert c, m
+    print("ok  ", m)
+
+
+prot = P.replace("KXNBAPTS-", "KXNBAPTSPROT-")
+a = combo_fv.run([P, "-" + P, prot, ML, HELD, "-" + HELD, OLD, THIN, WIDE, "KXEPLTOTAL-27JAN02ARSIPS-3", "KXNCAAWBGAME-26DEC31AB-A"])
+L = a["legs"]
+worst = lambda bid, ask: scan.sgp.devig_worst(ask, 1 - bid)[0]   # noqa: E731
+near = lambda x, y: abs(x - y) < 1e-5   # noqa: E731
+ok(near(L[P]["p"], (worst(.44, .46) + worst(.40, .42)) / 2) and L[P]["side"] == "over" and L[P]["line"] == 19.5, f"1. a prop: Kalshi's and Polymarket's books together ({L[P]['p']})")
+ok(near(L["-" + P]["p"], (worst(.54, .56) + worst(.58, .60)) / 2) and L["-" + P]["side"] == "under", "1. its No, at its own value")
+ok(L[prot]["p"] == L[P]["p"], "2. player protection: the plain leg's price")
+ok(near(L[ML]["p"], worst(.60, .62)) and "key" not in L[ML], "3. a line no board holds: Kalshi's own book")
+ok(L[HELD].get("key") == KEY and worst(.50, .52) < L[HELD]["p"] < worst(.54, .56), f"3. a line a board holds: Polymarket's book too ({L[HELD]['p']})")
+ok(near(L["-" + HELD]["p"], worst(.48, .50)), "3. its No, off Kalshi's")
+ok(set(L) == {P, "-" + P, prot, ML, HELD, "-" + HELD} and a["asked"] == 11, f"4. a started game, a thin college line, a wide book, soccer and women's college are left out ({len(L)} of {a['asked']})")
+ok(sorted(os.listdir(D)) == before and json.load(open(os.path.join(D, "leg_watch.json"))) == json.loads(json.dumps(watch)) and not a["errors"], f"5. nothing written, no catalog read ({a['errors']})")
+print("ALL COMBO FV CHECKS PASS")

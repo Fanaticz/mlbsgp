@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-31 session (Parlays: FV and EV%)
+
+(Max, 12-31: "Can we add FV and EV% if we can"; earlier the same day: "Is there a way to price these combos as they come in as well?")
+
+- **Two more columns on the Parlays tab, FV and EV%.** FV is our fair right now as a multiplier, as the odds are; EV% is that against the average odds people got in the hours picked,
+  so a line that moved since shows in it. A tap on a parlay gives its EV at the last price, or why it has no FV. Both sort; one with none is last either way.
+- `combo_fv.py`, new: each leg by the one rule every board uses (`leg_refresh.price_prop`, `price_line`), off the live feeds alone: no request, and Novig's catalog is not read. A game line a board
+  holds has every exchange's book on it; one no board holds is Kalshi's own. A leg with player protection is priced as the plain one, a little under its worth.
+- `comboFair.js`, new: legs of different games multiply; a player's 1+ and 4+ of one stat are the 4+; two or three legs of one game are joined at the r the boards have for them (`legFair.pairR`).
+  **No FV** where a leg has none (its game is on, soccer, tennis, women's college, crypto, no tight book), or where legs of one game have no r on the boards. No r is guessed.
+- `server.js nvParlayFv`: a run every 2 minutes, each minute while the tab is open (`PARLAY_FV_S`; `PARLAY_FV=0` turns it off). It writes no file the boards read: no board's fair, stake or bet changes.
+
+**Checked.** `combo_fv_check.py` (new), `parlay_check.js`, and `scripts/checks.py` for these files.
+**Not checked.** The live books before the push: how many parlays get an FV is read off the server's log after it ("[parlays] fairs: ..."). FV has not been set against results.
+
 ## 2026-12-31 session (Parlays: one leg a line, the numbers under it)
 
 (Max, 12-31, with a picture of the new table: "Still hard to read")

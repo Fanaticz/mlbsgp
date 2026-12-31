@@ -56,6 +56,11 @@ def arg(name):
     return args[args.index(name) + 1] if name in args else None
 
 
+if script == "combo_fv.py" and os.environ.get("STUB_COMBO"):   # (scripts/parlay_check.js: the legs' fairs, {leg: {...}})
+    asked = json.load(sys.stdin)["legs"]
+    note(legs=asked)
+    print(json.dumps({"at": time.time(), "legs": {k: v for k, v in json.loads(os.environ["STUB_COMBO"]).items() if k in asked}, "asked": len(asked), "seconds": 0.1, "errors": []}))
+    sys.exit(0)
 if "--tier" in args:
     note()
     bad = os.environ.get("KALSHI_KEY_ID", "").startswith("BAD")

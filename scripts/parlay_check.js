@@ -5,6 +5,7 @@
 //   2. The route: both passcodes; one read a minute; the tracker down is said, and its last answer still given.
 //   3. A phone gets an alert once, never an old one, never more than the hour's share.
 //   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it).
+//   5. A leg's words. 6. A parlay's fair off its legs' (comboFair.js); the legs' own: combo_fv_check.py.
 // Expected final line: "ALL PARLAY CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn, spawnSync } = require('child_process');
@@ -76,7 +77,7 @@ const kalshi = http.createServer((q, s) => {
   // what the page and the route are given: made here, so they are checked with or without bun
   const C = (title, x) => Object.assign({ title, tk: '', legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000 }, x);
   const G = { at: T, through: T, started: T - 7200, gaps: 0, error: '', bars: { buys: 1500, usd: 25000, one: 15000, logBuys: 100, logUsd: 2500 }, total: { n: 2, won: 1, usd: 42000, paid: 40000, open: 7 },
-    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Over 3.5 goals scored', { price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
+    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Dallas', { tk: 'KXNFLGAME-27JAN02BALCIN-CIN,KXNFLGAME-27JAN03DALNYG-DAL', price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
       'KXMVEX-W-1': C('yes Texas,yes Iowa', { settle: 1, settled: T - 60, usd: 38800, pays: 40000 }), 'KXMVEX-L-1': C('yes Utah,yes Miami', { settle: 0, settled: T - 90 }),
       'KXMVEX-M-1': C(Array.from({ length: 75 }, (_, i) => `yes A Rather Long Player Name ${i}: 1+`).join(',')) },
     games: {}, lists: {}, settled: ['KXMVEX-W-1', 'KXMVEX-L-1'], won: ['KXMVEX-W-1'],
@@ -100,6 +101,21 @@ const kalshi = http.createServer((q, s) => {
     ok(legs('yes A,yes B', 'KXNBAGAME-26DEC31BOSLAL-BOS').map(l => l.text).join() === 'A,B', "5. markets that don't match the legs are not used");
   }
 
+  // 6. a parlay's fair off its legs' (comboFair.js)
+  {
+    const fair = require(path.join(ROOT, 'comboFair.js')), LF = require(path.join(ROOT, 'legFair.js')), st = 1798800000000, day = LF.gameDay(st), asked = [];
+    const pr = (g, player, stat, line, side, p) => ({ sport: 'nba', game: 'nba|' + g, starts: st, player, stat, line, side, p });
+    const L = { a: { sport: 'nfl', game: 'nfl|X', starts: st, p: 0.6 }, b: { sport: 'nfl', game: 'nfl|Y', starts: st, p: 0.5 }, c: { sport: 'nba', game: 'nba|G', starts: st, p: 0.5, key: 'nba|o|u1' },
+      p1: pr('G', 'jamalmurray', 'pts', 14.5, 'over', 0.8), p2: pr('G', 'jamalmurray', 'pts', 19.5, 'over', 0.5), q: pr('G', 'nikolajokic', 'ast', 9.5, 'over', 0.5) };
+    const c = (tk, title, x) => Object.assign({ tk, title, legs: tk.split(',').length }, x), none = () => null, r5 = (s, a, b) => { asked.push(a, b); return 0.5; };
+    ok(near(fair(c('a,b', ''), L, none).p, 0.3), '6. legs of two games multiply');
+    ok(near(fair(c('a,p1,p2', 'yes A,yes Jamal Murray: 15+,yes Jamal Murray: 20+'), L, none).p, 0.3), "6. a player's 15+ and 20+ are the 20+");
+    ok(near(fair(c('p2,q', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+'), L, r5).p, LF.joint(0.5, 0.5, 0.5)) && asked.join() === `nba|jamal murray|pts|19.5|${day}#over,nba|nikola jokic|ast|9.5|${day}#over`, `6. two legs of one game at the boards' r, asked as the boards key them (${asked})`);
+    ok(near(fair(c('p2,q,c', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+,yes Denver'), L, r5).p, LF.triSafe([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])), '6. three legs of one game');
+    ok(/no board has/.test(fair(c('p2,c', 'yes Jamal Murray: 20+,yes Denver'), L, none).why) && /1 of its 2 legs has no fair/.test(fair(c('a,z', ''), L, none).why) && /missed/.test(fair(c('a,b', '', { misses: 1 }), L, none).why) && /not read/.test(fair(c('', ''), L, none).why),
+      '6. no r, a leg with no fair, a leg that may miss, legs not read: no fair, and why');
+  }
+
   // 3. the phones (pushAlerts.js tell)
   {
     const sent = [], wp = { generateVAPIDKeys: () => ({ publicKey: 'a', privateKey: 'b' }), setVapidDetails() {}, sendNotification: async (s, m) => { sent.push(JSON.parse(m)); } };
@@ -116,7 +132,7 @@ const kalshi = http.createServer((q, s) => {
   const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
   const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`;
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0',
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
     PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' }) });
   let said = ''; srv.stdout.on('data', c => { said += c; }); srv.stderr.on('data', c => { said += c; });
   const get = async h => { const r = await fetch(base + '/api/parlays', { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; }, both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
@@ -126,6 +142,9 @@ const kalshi = http.createServer((q, s) => {
     ok([401, 403, 423].includes(r.s) && !reads, `2. the scanner passcode alone is turned away (${r.s})`);
     const [a, b] = await Promise.all([get(both), get(both)]); await get(both);
     ok(a.s === 200 && b.j.total.n === 2 && reads === 1, `2. three asks inside a minute are one read (${reads})`);
+    let f = null; for (let i = 0; i < 40 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
+    const noFv = (await get(both)).j.combos['KXMVEX-A-1'];
+    ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no fair/.test(noFv.why) && reads === 1, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
     // 4. the page
     let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
     if (!chromium) console.log('(no Playwright here: the page is not drawn)');
@@ -137,12 +156,15 @@ const kalshi = http.createServer((q, s) => {
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
       ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PMNBACeltics/Lakers u192.5NBA' && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
-      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(4)).join() === '50.0x,900x,5.00x' && (await col(5)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(4)})`);
+      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '50.0x,900x,5.00x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
+      ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+20%', `4. FV as a multiplier, and EV% against the average odds (${await col(6)}; ${await col(7)})`);
+      await tap('ev'); const e1 = (await col(7))[0]; await tap('ev'); ok(e1 === '+20%' && (await col(7))[0] === '+20%', '4. by EV%: one with none is last either way');
+      await tap('n');
       await tap('usd'); ok((await col(3))[0] === '$20,000' && await pg.$('th[aria-sort="descending"] [data-k="usd"]'), '4. a tap on $: the most first');
       await tap('usd'); ok((await col(3))[0] === '$1,000' && await pg.$('th[aria-sort="ascending"] [data-k="usd"]'), '4. a second tap: the least first');
-      await tap('avg'); ok((await col(4))[0] === '900x', '4. by average odds'); await tap('big'); ok((await col(5))[0] === '$20,000', '4. by the biggest bet');
+      await tap('avg'); ok((await col(5))[0] === '900x', '4. by average odds'); await tap('big'); ok((await col(4))[0] === '$20,000', '4. by the biggest bet');
       await pg.addStyleTag({ content: 'body{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 160)); ok(await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) < 2), '4. the headings hold under the bar');
-      await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(5))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
+      await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(4))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
       ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
       await pg.click('[data-h="4"]'); ok((await pg.$$('#hours button')).length === 4 && (await pg.$$('tr.r')).length === 3, '4. 1, 4, 12 and 24 hours, a parlay in both lists once');
       const more = (await text('.lg'))[1]; await pg.click('[data-t="KXMVEX-M-1"]');

@@ -4,7 +4,7 @@
 <!-- The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?"; "Just add a tab or something"): the Kalshi
      parlays people are buying, most bought and most dollars, and how every one that got big ended, the losers too. Off the
      tracker (parlay-tracker/tracker.ts) by way of server.js /api/parlays, read once a minute while the tab is on screen.
-     Shown only: nothing here is priced at our fairs and nothing here bets. -->
+     FV is ours (server.js nvParlayFv), EV% that against the average odds paid. Shown only: nothing here bets. -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
 <style>
@@ -15,15 +15,16 @@
   /* the table (Max, 12-31: "Make it sortable or something. Columns vs just wall of text"; then, of the parlay in a narrow column beside its
      numbers: "Still hard to read"): each parlay has the whole width, a leg a line, and its four numbers under it in the headings' columns */
   table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; margin-top:6px; font-variant-numeric:tabular-nums; }
-  th { position:sticky; top:var(--barh,0px); z-index:4; padding:0 6px; background:var(--bg); border-bottom:1px solid var(--line); color:var(--muted); font-size:12.5px; font-weight:600; text-align:right; white-space:nowrap; }
+  th { position:sticky; top:var(--barh,0px); z-index:4; padding:0 3px; background:var(--bg); border-bottom:1px solid var(--line); color:var(--muted); font-size:12.5px; font-weight:600; text-align:right; white-space:nowrap; }
   th button { width:100%; height:38px; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:inherit; white-space:nowrap; cursor:pointer; }
   th:first-child, td:first-child { text-align:left; padding-left:14px; } th:last-child, td:last-child { padding-right:14px; }
   th[aria-sort] { color:var(--txt); }
+  table:has([data-k="ev"]) th:first-child { width:13%; } table:has([data-k="ev"]) th:nth-child(5) { width:15%; }   /* (six columns on a phone: the dollars get the room) */
   tr.r { cursor:pointer; } tr.r td { padding:12px 14px 0; }
   .lg { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
   .lg span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
   .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { color:var(--muted); font-size:13px; }
-  tr.nums td { padding:6px 6px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
+  tr.nums td { padding:6px 3px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
   tr.nums td:first-child { text-align:left; padding-left:14px; } tr.nums td:last-child { padding-right:14px; } tr.nums small { color:var(--muted); font-size:12px; }
   tr.nums td.on { font-weight:700; } tr.open td { border-bottom:0; } td.legs { border-bottom:1px solid var(--line); }
   .up { color:var(--pos); } .dn { color:var(--neg); }
@@ -66,7 +67,7 @@ try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("parlaysView") || "{}");
   if (["open", "log", "alerts"].includes(s.v)) V = s.v;
-  if (["n", "usd", "avg", "big"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
+  if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
@@ -82,7 +83,7 @@ const SHOWN = 4;   // the legs shown before a tap
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
-  if (by) rows = rows.slice().sort((a, b) => d * (by[3](a) - by[3](b)));
+  if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
@@ -93,10 +94,14 @@ function table(cols, rows) {
 function legs(t, c, L) {
   return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
-    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${avgOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)}.</p>` +
+    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${avgOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${avgOf(c.price, 1)}${c.fv ? ", EV " + evText(c.fv / c.price - 1) : ""}).</p>` +
+    (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") +
     `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">Open on Kalshi</a>`;
 }
-const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Avg odds", r => avgOf(r.usd, r.pays), r => r.pays / r.usd];
+const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => avgOf(r.usd, r.pays), r => r.pays / r.usd];
+const fvOf = r => D.combos[r.t].fv, evOf = r => fvOf(r) ? fvOf(r) * r.pays / r.usd - 1 : null;
+const evText = v => `<span class="${v >= 0 ? "up" : "dn"}">${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(Math.abs(v) >= 0.1 ? 0 : 1)}%</span>`;
+const FV = ["fv", "FV", r => fvOf(r) ? avgOf(fvOf(r), 1) : "—", r => fvOf(r) ? 1 / fvOf(r) : null], EV = ["ev", "EV%", r => evOf(r) == null ? "—" : evText(evOf(r)), evOf];
 const BIG = ["big", "Biggest", r => cash(r.big), r => r.big];
 const ended = c => c.settle === undefined ? "" : c.settle > 0 ? `<span class="up">HIT</span>` : `<span class="dn">LOST</span>`;
 
@@ -114,8 +119,8 @@ function draw() {
     // the 40 with the most bets and the 40 with the most dollars, each once
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
-    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. One person betting twice counts as two bets.`;
-    list = rows.size ? table([BETS, USD, AVG, BIG], [...rows.values()]) : "";
+    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. Odds are the average people got, FV is our fair right now, and EV% is one against the other.`;
+    list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else if (V === "log") {
     const T = D.total;
     say = `Every parlay that got to ${n0(D.bars.logBuys)} bets or ${cash(D.bars.logUsd)}, logged before it ended. Since ${new Date(D.started * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}. ${n0(T.open)} still open. Before fees, and as if nobody sold early.`;

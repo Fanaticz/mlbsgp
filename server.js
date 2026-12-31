@@ -3420,6 +3420,7 @@ app.get('/api/nba/underdog', (req, res) => {
 // address; unset, the tab says so and nothing runs. Its answer is read once a minute at most and passed on as it came.
 // Behind both passcodes. Its alerts go to the phones that have alerts on (nvParlayPush), PARLAY_PUSH_HOUR (4) an hour at
 // most; PARLAY_PUSH=0 stops them. Shown only: no price, fair or bet reads it.
+// Each open parlay goes out with our fair on it (nvParlayFv; Max, 12-31: "Can we add FV and EV% if we can").
 const NV_PARLAY_URL = String(process.env.PARLAY_URL || '').trim().replace(/\/+$/, '');
 const NV_PARLAY = { at: 0, text: null, j: null, err: '', reading: null };
 function nvParlayRead() {
@@ -3428,10 +3429,46 @@ function nvParlayRead() {
     try {
       const r = await fetch(NV_PARLAY_URL + '/data', { signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error('it answered ' + r.status);
-      const text = await r.text(); NV_PARLAY.j = JSON.parse(text); NV_PARLAY.text = text; NV_PARLAY.err = '';
+      const text = await r.text(); NV_PARLAY.j = JSON.parse(text); NV_PARLAY.text = text; NV_PARLAY.err = ''; nvParlayFvPut();
     } catch (e) { NV_PARLAY.err = e.message; }
     NV_PARLAY.at = Date.now(); NV_PARLAY.reading = null;
   })());
+}
+// The open parlays' legs priced off the live feeds (combo_fv.py: no request, one short run at a time), every PARLAY_FV_S (120), each
+// minute while somebody has the tab open. A parlay's fair is comboFair.js's, "fv" on it, or "why" there is none. Fairs
+// over 6 minutes old are not shown. PARLAY_FV=0 turns it off. The boards' own fairs do not read it.
+const COMBO_FAIR = require('./comboFair.js');
+const NV_PARLAYFV = { legs: null, at: 0, ran: 0, busy: false, looked: 0, said: 0 };
+function nvParlayFv() {
+  const F = NV_PARLAYFV, j = NV_PARLAY.j, now = Date.now();
+  if (process.env.PARLAY_FV === '0' || F.busy || !j || !j.lists || now - F.ran < (now - F.looked < 180000 ? 55 : Math.max(55, Number(process.env.PARLAY_FV_S) || 120)) * 1000) return;
+  const legs = new Set();
+  for (const l of Object.values(j.lists)) for (const r of l) for (const t of String((j.combos[r[0]] || {}).tk || '').split(',')) if (t) legs.add(t);
+  if (!legs.size) return;
+  F.busy = true; F.ran = now;
+  nvPyAsk([path.join(NV_PY_DIR, 'combo_fv.py')], { input: { legs: [...legs] }, ms: 60000 }, a => {
+    F.busy = false;
+    const r = a.r;
+    if (!r || !r.legs) return console.log('[parlays] fairs not read: ' + (a.start || (a.timeout ? 'over a minute' : a.err) || 'no answer').slice(0, 200));
+    F.legs = r.legs; F.at = Number(r.at) * 1000;
+    try { nvParlayFvPut(); } catch (e) { console.log('[parlays] fairs not put: ' + e.message); }
+    if (now - F.said > 1800000) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
+  });
+}
+function nvParlayFvPut() {
+  const F = NV_PARLAYFV, j = NV_PARLAY.j;
+  if (!j || !j.lists || !F.legs) return;
+  const old = Date.now() - F.at > 360000, items = old ? [] : nvLegItems(Date.now()), kept = new Map();
+  const rOf = (sport, a, b) => { const k = a + ' ' + b; if (!kept.has(k)) { const R = LEG_FAIR.pairR(items, sport, a, b); kept.set(k, R ? R.r : null); } return kept.get(k); };
+  const open = new Set(Object.values(j.lists).flatMap(l => l.map(r => r[0])));
+  F.n = 0; F.of = open.size;
+  for (const t of open) {
+    const c = j.combos[t]; if (!c) continue;
+    delete c.fv; delete c.why;
+    const f = old ? { why: 'the live prices are not being read' } : COMBO_FAIR(c, F.legs, rOf);
+    if (f.p) { c.fv = Number(f.p.toPrecision(5)); F.n++; } else c.why = f.why;
+  }
+  NV_PARLAY.text = JSON.stringify(j);
 }
 app.get('/api/parlays', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -3442,6 +3479,7 @@ app.get('/api/parlays', async (req, res) => {
   if (!kc.ok) return nvDeny(res, kc);
   if (!NV_PARLAY_URL) return res.status(503).json({ error: 'The parlay tracker is not set up: PARLAY_URL is not set on the server.' });
   await nvParlayRead();
+  NV_PARLAYFV.looked = Date.now(); nvParlayFv();
   if (!NV_PARLAY.text) return res.status(502).json({ error: 'The parlay tracker did not answer: ' + NV_PARLAY.err });
   res.type('json').send(NV_PARLAY.text);   // (its own "through" says how old it is)
 });
@@ -3459,6 +3497,7 @@ async function nvParlayPush() {
       body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${(PARLAY_LEGS(c.title, c.tk, j.games).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
   }
 }
+if (NV_PARLAY_URL && process.env.PARLAY_FV !== '0') setInterval(() => { nvParlayRead().then(nvParlayFv).catch(e => console.warn('[parlays] ' + e.message)); }, 60 * 1000).unref();
 if (NV_PARLAY_URL && String(process.env.PARLAY_PUSH || '').trim() !== '0')
   setInterval(() => { nvParlayPush().catch(e => console.warn('[parlays] ' + e.message)); }, 60 * 1000).unref();
 
