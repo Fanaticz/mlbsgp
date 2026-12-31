@@ -6,6 +6,7 @@ FV and EV% if we can"). No network, no key: the feeds are files in a temp NOVIG_
   2. A leg with player protection is priced as the plain one.
   3. A game line no board holds is Kalshi's own book; one a board holds has the other exchanges' books too.
   4. Left out: a game that started, a sport the feeds don't watch, a wide book, a thin college line.
+  7. A Polymarket leg: a prop at the same fair as Kalshi's, a line off Polymarket's own book or a board's, a sell leg its other side.
   6. "ready" only with most of Kalshi's markets on its feed.
   5. Novig's catalog is never read, and the boards' own files (leg_watch.json, leg_fv.json) are not written.
 Expected final line: "ALL COMBO FV CHECKS PASS"
@@ -61,6 +62,13 @@ ok(near(L["-" + HELD]["p"], worst(.48, .50)), "3. its No, off Kalshi's")
 ok(set(L) == {P, "-" + P, prot, ML, HELD, "-" + HELD} and a["asked"] == 11, f"4. a started game, a thin college line, a wide book, soccer and women's college are left out ({len(L)} of {a['asked']})")
 ok(sorted(os.listdir(D)) == before and json.load(open(os.path.join(D, "leg_watch.json"))) == json.loads(json.dumps(watch)) and not a["errors"], f"5. nothing written, no catalog read ({a['errors']})")
 ok(a["ready"], "6. Kalshi's feed holds its markets: ready")
+G = {"sport": "nba", "game": "nba-den-min-2026-12-31", "starts": LATER}
+pl = {PM: dict(G, player="Jamal Murray", stat="pts", line=19.5), "-" + PM: dict(G, player="Jamal Murray", stat="pts", line=19.5), "pm-lal": G, "-pm-lal": G, "pm-gone": dict(G, starts=GONE), "pm-epl": dict(G, sport="epl")}
+b = combo_fv.run([P, *pl], poly=pl)
+L = b["legs"]
+ok(L[PM]["p"] == L[P]["p"] and near(L["-" + PM]["p"], a["legs"]["-" + P]["p"]) and L["-" + PM]["side"] == "under", f"7. a Polymarket prop: the same leg, the same fair ({L[PM]['p']})")
+ok(L["pm-lal"].get("key") == KEY and near(L["pm-lal"]["p"], a["legs"][HELD]["p"]) and near(L["-pm-lal"]["p"], worst(.44, .46)), "7. a line a board holds, and a sell leg off Polymarket's own book turned round")
+ok(set(L) == {P, PM, "-" + PM, "pm-lal", "-pm-lal"} and L[PM]["game"] == L["pm-lal"]["game"] and b["ready"] and not b["errors"], f"7. a started game and soccer left out ({b['errors']})")
 live = json.load(open(os.path.join(D, "kalshi_live.json")))
 json.dump(dict(live, m={P: KM[P]}), open(os.path.join(D, "kalshi_live.json"), "w"))
 ok(not combo_fv.run([P, ML])["ready"], "6. one connection of the feed back after a restart, the rest not: not ready")

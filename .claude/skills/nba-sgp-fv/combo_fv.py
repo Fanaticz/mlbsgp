@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The legs of the Kalshi parlays people are buying, each at its fair chance now, for the Parlays tab (Max, 12-31: "Can we
+"""The legs of the Kalshi and Polymarket parlays people are buying, each at its fair chance now, for the Parlays tab (Max, 12-31: "Can we
 add FV and EV% if we can"). Shown only: nothing here moves a board's price, a stake or a bet.
 
   echo '{"legs": ["KXNBA3PT-26DEC31DENMIN-DENJMURRAY27-3", "-KXNFLGAME-26DEC31BALCIN-BAL"]}' | python3 combo_fv.py
@@ -8,6 +8,8 @@ A leg is its Kalshi market, "-" before a No (parlay-tracker/tracker.ts writes th
 board uses, off the live feeds: a player's prop by leg_refresh.price_prop (each exchange's book on it), a game line by
 leg_refresh.price_line, with the other exchanges' books where a board holds the same line (leg_watch.json), else Kalshi's own.
 A leg bought with Kalshi's player protection (KXNBAPTSPROT-...) is priced as the plain one, a little under its worth.
+A Polymarket leg is its market there, "-" before a sell, with what poly_combos.py knows of it in "poly" ({leg: {"sport", "game", "starts",
+"player", "stat", "line"}}): a prop by its player, stat and line, a game line as Kalshi's.
 Only what the feeds hold is read: no request is made, and Novig's catalog is left to the boards. A leg with no
 tight book, of a sport the feeds don't watch (soccer, tennis, women's college), or of a game that started is left out.
 stdout, one line: {"at", "legs": {leg: {"p", "sport", "game", "starts", "key" (a board's line) | "player", "stat", "line", "side"}},
@@ -31,8 +33,8 @@ SPORT = re.compile(r"^KX(NBA|NFL|NHL|NCAAF|NCAAMB)")
 OURS = {"NBA": "nba", "NFL": "nfl", "NHL": "nhl", "NCAAF": "cfb", "NCAAMB": "cbb"}
 
 
-def board_lines():
-    """{(Kalshi's market, yes): (key, leg)} of the game lines the boards hold, as server.js wrote them for the refresh."""
+def board_lines(book="kalshi"):
+    """{(the book's market, yes): (key, leg)} of the game lines the boards hold, as server.js wrote them for the refresh."""
     try:
         with open(os.path.join(novig.live_dir(), lr.WATCH)) as f:
             legs = (json.load(f) or {}).get("legs") or {}
@@ -40,13 +42,41 @@ def board_lines():
         return {}
     out = {}
     for key, leg in legs.items():
-        k = "|o|" in key and ((leg.get("ex") or {}).get("kalshi") or leg.get("kalshi"))
+        k = "|o|" in key and ((leg.get("ex") or {}).get(book) or leg.get(book))
         if k and k.get("id"):
             out.setdefault((k["id"], k.get("yes", True)), (key, leg))
     return out
 
 
-def run(asked, budget=25.0):
+def poly_leg(leg, pm, lines, runs, t0, budget, errors):
+    """(row, price read, chance) of one Polymarket leg, by the same two rules; (None, None, None) where there is none."""
+    no, slug, sport, st = leg.startswith("-"), leg.lstrip("-"), pm.get("sport"), pm.get("starts")
+    if sport not in OURS.values() or not st or st <= t0 * 1000:
+        return None, None, None
+    row = {"sport": sport, "game": sport + "|" + str(pm.get("game")), "starts": st}
+    try:
+        if pm.get("player"):
+            who, stat, line = novig.norm(pm["player"]), pm["stat"], float(pm["line"])
+            r = runs.setdefault((sport, stat), lr.Run(novig.MAX_SPREAD, t0 + budget))
+            got = lr.price_prop({"_key": slug, "sport": sport, "player": who, "stat": stat, "line": line, "starts": st}, r,
+                                {stat} | (set(lr.price.DD_PARTS) if stat == "dd" else set()))
+            row.update(player=who, stat=stat, line=line, side="under" if no else "over")
+            return row, got, got and got[0].get("under" if no else "over")
+        r = runs.setdefault("lines", lr.Run(novig.MAX_SPREAD, t0 + budget))
+        key, L = lines.get((slug, not no)) or (None, None)
+        got = lr.price_line(dict(L, _key=key), r, scan.KALSHI["spread"]) if L else None
+        if got:
+            row["key"] = key
+        else:
+            k = {"id": slug, "yes": not no}
+            got = lr.price_line({"_key": slug, "sport": sport, "stat": "", "polymarket": k, "ex": {"polymarket": k}}, r, scan.KALSHI["spread"])
+        return row, got, got and got[0].get("x")
+    except Exception as e:  # noqa: BLE001  one leg's trouble is not the rest's
+        errors.append(f"{leg}: {type(e).__name__}: {e}"[:160])
+        return None, None, None
+
+
+def run(asked, budget=25.0, poly=None):
     t0 = time.time()
     novig.live_snap()
     live_books.snap()
@@ -62,11 +92,19 @@ def run(asked, budget=25.0):
                 for stat, lines in stats.items():
                     for line, t in lines.items():
                         props[t] = (sport, who, stat, float(line))
-        lines, runs = board_lines(), {}
+        if poly:   # (Polymarket's feed is back a minute after a restart, after Kalshi's)
+            ready = ready and live_books._live("polymarket") is not None
+        lines, plines, runs = board_lines(), board_lines("polymarket") if poly else {}, {}
         for leg in asked:
             if time.time() - t0 > budget:
                 errors.append("out of time")
                 break
+            pm = (poly or {}).get(leg)
+            if pm:
+                row, got, p = poly_leg(leg, pm, plines, runs, t0, budget, errors)
+                if p and 0 < p < 1:
+                    out[leg] = dict(row, p=p)
+                continue
             no, t = leg.startswith("-"), kalshi_api.plain_leg({"market_ticker": leg.lstrip("-")})["id"]
             m, st = SPORT.match(t), starts.get(t)
             if not m or not st or st <= t0 * 1000:
@@ -107,4 +145,5 @@ def run(asked, budget=25.0):
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(json.load(sys.stdin).get("legs") or []), separators=(",", ":")))
+    said = json.load(sys.stdin)
+    print(json.dumps(run(said.get("legs") or [], poly=said.get("poly")), separators=(",", ":")))

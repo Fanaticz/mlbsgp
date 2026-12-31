@@ -1,5 +1,5 @@
-// A Kalshi parlay's fair chance off its legs' (Max, 12-31, the Parlays tab: "Can we add FV and EV% if we can"). Shown only.
-// comboFair(c, legs, rOf): { p } or { why }, why there is none. c: the tracker's combo (title, tk, legs, misses). legs: combo_fv.py's.
+// A Kalshi or Polymarket parlay's fair chance off its legs' (Max, 12-31, the Parlays tab: "Can we add FV and EV% if we can"). Shown only.
+// comboFair(c, legs, rOf): { p } or { why }, why there is none. c: the tracker's combo (title, tk, legs, misses; Polymarket's has its players' names in who). legs: combo_fv.py's.
 // rOf(sport, a, b): the r of two legs of one game as a board has it (server.js: legFair.pairR), or null.
 //   - every leg must have a fair; one without leaves the parlay without. No guess is put in its place.
 //   - legs of different games are independent.
@@ -19,7 +19,7 @@ function comboFair(c, legs, rOf) {
   if (none) return { why: `${none} of its ${tk.length} legs ${none > 1 ? 'have' : 'has'} no fair (a game on now, a sport we don't price, or no tight book)` };
   const said = String(c.title || '').split(/,(?=(?:yes|no) )/), games = new Map();
   for (let i = 0; i < tk.length; i++) {
-    const t = tk[i], L = Object.assign({ who: ((said.length === tk.length && /^(?:yes|no) (.+?)(?:: \d+\+)?$/.exec(said[i])) || [])[1] }, legs[t]), G = games.get(L.game) || games.set(L.game, new Map()).get(L.game);
+    const t = tk[i], L = Object.assign({ who: c.who ? c.who[i] : ((said.length === tk.length && /^(?:yes|no) (.+?)(?:: \d+\+)?$/.exec(said[i])) || [])[1] }, legs[t]), G = games.get(L.game) || games.set(L.game, new Map()).get(L.game);
     const k = L.player ? [L.player, L.stat, L.side].join('|') : t, had = G.get(k);
     if (!had || (L.side === 'under' ? L.line < had.line : L.line > had.line)) G.set(k, L);
   }

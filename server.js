@@ -3422,6 +3422,36 @@ app.get('/api/nba/underdog', (req, res) => {
 // most; PARLAY_PUSH=0 stops them. Shown only: no price, fair or bet reads it.
 // Each open parlay goes out with our fair on it (nvParlayFv; Max, 12-31: "Can we add FV and EV% if we can").
 const NV_PARLAY_URL = String(process.env.PARLAY_URL || '').trim().replace(/\/+$/, '');
+// Polymarket's beside Kalshi's (Max, 12-31: "Can we add poly to this as well??"): poly_combos.py, a process of its own as the
+// feeds are, counts the parlays bought on Polymarket US (the key is the app's, the trades have a limit of their own) and
+// writes poly_combos.json in the tracker's shape. nvParlayPoly puts them in the tracker's answer, each list and total the
+// two together; "poly" says how far Polymarket's is read. POLY_COMBOS=0 turns it off; off, or with no key, the tab is Kalshi's alone.
+const NV_POLYCOMBOS = { tag: 'poly-combos', proc: null, wait: 5000, timer: null, legs: {} };
+const nvPolyCombosOn = () => !!(NV_PARLAY_URL && nvBookKeyed('polymarket') && process.env.POLY_COMBOS !== '0');
+function nvPolyCombosStart() {
+  const F = NV_POLYCOMBOS;
+  F.timer = null;
+  if (!nvPolyCombosOn() || F.proc) return;
+  nvFeedRun(F, path.join(NV_PY_DIR, 'poly_combos.py'), Object.assign({}, process.env, { PYTHONUNBUFFERED: '1', NV_HOLD_FILE }), nvPolyCombosStart);
+}
+setTimeout(nvPolyCombosStart, 60000);   // (after the feeds: they read their lists first)
+process.on('exit', () => { if (NV_POLYCOMBOS.proc) try { NV_POLYCOMBOS.proc.kill('SIGTERM'); } catch (_) {} });
+function nvParlayPoly(j) {
+  if (!nvPolyCombosOn() || !j.lists || !j.combos) return j;
+  let p = null;
+  try { p = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, 'poly_combos.json'), 'utf8')); } catch (_) {}
+  if (!p || !p.lists) { j.poly = { through: 0, started: 0, error: '' }; return j; }
+  NV_POLYCOMBOS.legs = p.legs || {};
+  j.poly = { through: p.through, started: p.started, error: p.error || '' };
+  Object.assign(j.combos, p.combos);
+  for (const k of Object.keys(j.lists)) j.lists[k] = j.lists[k].concat(p.lists[k] || []);
+  const by = (l, m, f, n) => (l || []).concat(m || []).sort((a, b) => f(b) - f(a)).slice(0, n), c = t => j.combos[t];
+  j.settled = by(j.settled, p.settled, t => c(t).settled, 150); j.won = by(j.won, p.won, t => c(t).pays * c(t).settle, 40); j.alerts = by(j.alerts, p.alerts, a => a.ts, 90);
+  j.gaps = (j.gaps || 0) + (p.gaps || 0);
+  j.totals = { kalshi: j.total, poly: p.total };
+  if (j.total) j.total = Object.fromEntries(Object.keys(j.total).map(k => [k, j.total[k] + (p.total[k] || 0)]));
+  return j;
+}
 const NV_PARLAY = { at: 0, text: null, j: null, err: '', reading: null };
 function nvParlayRead() {
   if (Date.now() - NV_PARLAY.at < 18 * 1000) return Promise.resolve();
@@ -3429,7 +3459,7 @@ function nvParlayRead() {
     try {
       const r = await fetch(NV_PARLAY_URL + '/data', { signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error('it answered ' + r.status);
-      const text = await r.text(); NV_PARLAY.j = JSON.parse(text); NV_PARLAY.text = text; NV_PARLAY.err = ''; nvParlayFvPut();
+      const text = await r.text(); NV_PARLAY.j = nvParlayPoly(JSON.parse(text)); NV_PARLAY.text = JSON.stringify(NV_PARLAY.j); NV_PARLAY.err = ''; nvParlayFvPut();
     } catch (e) { NV_PARLAY.err = e.message; }
     NV_PARLAY.at = Date.now(); NV_PARLAY.reading = null;
   })());
@@ -3446,7 +3476,7 @@ function nvParlayFv() {
   for (const l of Object.values(j.lists)) for (const r of l) for (const t of String((j.combos[r[0]] || {}).tk || '').split(',')) if (t) legs.add(t);
   if (!legs.size) return;
   F.busy = true; F.ran = now;
-  nvPyAsk([path.join(NV_PY_DIR, 'combo_fv.py')], { input: { legs: [...legs] }, ms: 60000 }, a => {
+  nvPyAsk([path.join(NV_PY_DIR, 'combo_fv.py')], { input: { legs: [...legs], poly: Object.fromEntries([...legs].filter(t => NV_POLYCOMBOS.legs[t]).map(t => [t, NV_POLYCOMBOS.legs[t]])) }, ms: 60000 }, a => {
     F.busy = false;
     const r = a.r;
     if (!r || !r.legs) return console.log('[parlays] fairs not read: ' + (a.start || (a.timeout ? 'over a minute' : a.err) || 'no answer').slice(0, 200));
@@ -3501,7 +3531,7 @@ async function nvParlayPush() {
     if (!c || c.settle !== undefined || !(a.ts * 1000 > Date.now() - 15 * 60000) || !NV_PARLAY_WHY[a.kind]) continue;
     const what = a.kind === 'buys' ? Number(a.value).toLocaleString('en-US') + ' bets in an hour' : usd(a.value) + (a.kind === 'usd' ? ' in an hour' : ' at once');
     await NV_PUSH.tell(`${a.t}|${a.kind}|${a.level}`, { title: `${NV_PARLAY_WHY[a.kind]}: ${what}`, topic: 'parlay' + a.kind, url: '/?sport=parlays',
-      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${(PARLAY_LEGS(c.title, c.tk, j.games).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
+      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${((c.L || PARLAY_LEGS(c.title, c.tk, j.games)).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
   }
 }
 if (NV_PARLAY_URL && process.env.PARLAY_FV !== '0') setInterval(() => { nvParlayRead().then(nvParlayFv).catch(e => console.warn('[parlays] ' + e.message)); }, 60 * 1000).unref();

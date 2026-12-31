@@ -6,6 +6,7 @@
 //   3. A phone gets an alert once, never an old one, never more than the hour's share.
 //   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it).
 //   5. A leg's words. 6. A parlay's fair off its legs' (comboFair.js); the legs' own: combo_fv_check.py.
+//   7. Polymarket's beside Kalshi's (poly_combos.py's file; the count itself: poly_combos_check.py).
 // Expected final line: "ALL PARLAY CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn, spawnSync } = require('child_process');
@@ -128,12 +129,18 @@ const kalshi = http.createServer((q, s) => {
   }
 
   // 2. the route
+  const PL = { at: T, through: T, started: T - 7200, gaps: 0, error: '', total: { n: 1, won: 0, usd: 500, paid: 0, open: 3 }, settled: ['caoc-l'], won: [], lists: {},
+    alerts: [{ t: 'crossd-a', kind: 'one', level: 0, ts: T - 7000, value: 16000 }], legs: { 'asc-nba-mil-atl-2026-12-31-pos-3pt5': { sport: 'nba', game: 'nba-mil-atl-2026-12-31', starts: 1 } },
+    combos: { 'crossd-a': C('', { book: 'poly', title: 'Bucks +3.5 · Dyson Daniels 2+ AST', L: [{ text: 'Bucks +3.5', lg: 'NBA' }, { text: 'Dyson Daniels 2+ AST', lg: 'NBA' }], who: ['', 'Dyson Daniels'], tk: 'asc-nba-mil-atl-2026-12-31-pos-3pt5,-astatc-nba-mil-atl-2026-12-31-ast-dysdan-gte2', legs: 2, price: 0.25, n: 40, usd: 16000, pays: 64000, big: 16000 }),
+      'caoc-l': C('', { book: 'poly', title: 'x', L: [{ text: 'Hawks ML', lg: 'NBA' }], who: [''], tk: 'aec-nba-mil-atl-2026-12-31-v2', legs: 1, settle: 0, settled: T - 10, usd: 500 }) } };
+  for (const k of Object.keys(G.lists)) PL.lists[k] = [['crossd-a', 40, 16000, 64000, 16000]];
   let reads = 0, up = true;
   const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
   const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`;
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
-    PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' }) });
+  const srvEnv = Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
+    PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
+  let srv2 = null; const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: srvEnv });
   let said = ''; srv.stdout.on('data', c => { said += c; }); srv.stderr.on('data', c => { said += c; });
   const get = async h => { const r = await fetch(base + '/api/parlays', { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; }, both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
   try {
@@ -181,8 +188,33 @@ const kalshi = http.createServer((q, s) => {
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();
     }
+    // 7. Polymarket's beside them
+    {
+      fs.writeFileSync(path.join(dir, 'poly_combos.json'), JSON.stringify(PL));
+      const port2 = port + 1, at2 = `http://127.0.0.1:${port2}`;
+      srv2 = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, srvEnv, { PORT: String(port2), POLYMARKET_KEY_ID: 'POLY-1234', POLYMARKET_SECRET_KEY: 'c2VjcmV0', POLY_LIVE: '0' }) });
+      srv2.stdout.on('data', c => { said += c; }); srv2.stderr.on('data', c => { said += c; });
+      for (let i = 0; i < 100; i++) { try { await fetch(at2); break; } catch (_) { await sleep(200); } }
+      const j = await (await fetch(at2 + '/api/parlays', { headers: both })).json();
+      ok(j.combos['crossd-a'] && j.combos['KXMVEX-A-1'] && j.lists.n1.length === 4 && j.total.n === 3 && j.total.usd === 42500 && j.totals.poly.n === 1 && j.settled[0] === 'caoc-l' && j.settled.length === 3 && j.alerts.map(x => x.t).join() === 'KXMVEX-B-1,KXMVEX-A-1,crossd-a,KXMVEX-M-1', `7. the two together, the newest first (${j.alerts.map(x => x.t)})`);
+      ok(!r.j || !(await get(both)).j.poly, '7. with no Polymarket key: Kalshi\'s alone');
+      if (chromium) {
+        const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage(), errs = []; pg.setDefaultTimeout(8000); pg.on('pageerror', e => errs.push(e.message));
+        await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
+        await pg.goto(at2 + '/parlays.html'); await pg.waitForSelector('tr.r');
+        const text = q => pg.$$eval(q, x => x.map(e => e.textContent));
+        ok((await text('.bk')).join() === 'Kalshi,Kalshi,Polymarket,Kalshi', `7. each says its book (${await text('.bk')})`); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
+        await pg.click('[data-b="poly"]');
+        ok((await text('.lg')).join() === 'Bucks +3.5NBADyson Daniels 2+ ASTNBA' && (await text('tr.nums td:nth-child(4)')).join() === '3.73x', `7. Poly alone, its odds after its own fee (${await text('tr.nums td:nth-child(4)')})`);
+        await pg.click('[data-t="crossd-a"]');
+        ok((await pg.$eval('.legs a', e => e.href)) === 'https://polymarket.us/sports/nba/nba-mil-atl-2026-12-31' && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '7. a tap: its first game on Polymarket'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
+        await pg.click('[data-v="log"]'); ok(/0 of 1/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 1, '7. Results: the book\'s own total');
+        await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 1, '7. Alerts'); await pg.click('[data-b="kalshi"]'); ok((await pg.$$('tr.r')).length === 3 && !errs.length, `7. Kalshi alone, no page error (${errs})`);
+        await br.close();
+      }
+    }
   } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + said.slice(-1500)); }
-  finally { srv.kill('SIGKILL'); box.close(); kalshi.close(); kalshi.closeAllConnections(); box.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); }
+  finally { srv.kill('SIGKILL'); if (srv2) srv2.kill('SIGKILL'); box.close(); kalshi.close(); kalshi.closeAllConnections(); box.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); }
   console.log(fails ? `${fails} FAILED` : 'ALL PARLAY CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })();

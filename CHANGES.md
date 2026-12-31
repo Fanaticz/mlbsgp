@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-31 session (Parlays: Polymarket's beside Kalshi's)
+
+(Max, 12-31: "Can we add poly to this as well??", then, of following Polymarket's best wallets: "No, just want poly combos added")
+
+- **Polymarket US parlays on the Parlays tab**, in the same lists, Results, alerts, FV and EV%. Each parlay says its book, and Both / Kalshi / Poly picks one. Polymarket US names nobody on a trade, as Kalshi doesn't.
+- `poly_combos.py`, new: Polymarket's own list of fills (`GET /v1/rfqs/trades`, a limit of its own, one a second), added up by parlay as `parlay-tracker/tracker.ts` adds Kalshi's: 10-minute
+  counts for a day, everything from 100 bets or $2,500 kept with how it ended. Its legs are read once each. It runs in the app because the key is here, makes way for a Fetch PM, and only reads.
+  A fill whose taker sold is not counted as a bet. It starts a minute after the server, with the last 3 hours; kept in `poly_combos.db`, so a redeploy loses nothing.
+- `server.js nvParlayPoly` puts its answer in the tracker's. `combo_fv.py` prices a Polymarket leg by the same two rules as a Kalshi one: a prop by player, stat and line off every exchange, a line off the board
+  that holds it or Polymarket's own book. Odds and EV% take Polymarket's combo fee, `scan_polymarket.py fee`'s curve, in place of Kalshi's.
+- A tap opens the first leg's game: no address of a Polymarket combo is known.
+
+**Checked.** `poly_combos_check.py` (new), `combo_fv_check.py`, `parlay_check.js`, and `scripts/checks.py` for these files; the legs' words against Polymarket's public markets of today.
+**Not checked.** The live list of fills: how many there are, and that a bettor's buy is the taker's side. The log's `[poly-combos] fills:` line counts both sides. The app charges some people a higher fee than the API's, which the odds use.
+
 ## 2026-12-31 session (Parlays: Kalshi's fee counted, new bets sooner)
 
 (Max, 12-31, with his own $99.98 slip on a parlay the tab had at 1 bet: "Just placed. Why is it not 2 bets now?")
