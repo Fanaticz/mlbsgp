@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Underdog's board read into picks, each at our fair (underdog.py picks, price_all; Max, 12-30). A made-up board and a
+"""Underdog's board read into picks, each at our fair (underdog.py picks, app_price, price_all; Max, 12-30). A made-up board and a
 stand-in for leg_refresh.price_prop: no network, no key.
   1. A full-game prop of a stat we price is read: player, his own team, game, start, line, side, multiplier.
   2. Left out: a half's prop, a stat with no fair, a college game, a game begun, a line in play, a line taken down, a whole-number line, and
@@ -7,6 +7,7 @@ stand-in for leg_refresh.price_prop: no network, no key.
   3. "assists" is an NBA stat and an NHL one, and an NFL defender's ("assists" on a tackle) is neither.
   4. Each side gets its own fair, never the other's or 1 less it; a pick with no fair is left out; a line is priced once for its two sides.
   5. Out of time is said, and one pick's trouble does not stop the rest.
+  6. The app's fair is taken for the same player, stat, line, side and day alone; the picks it has none on are left over.
 Expected final line: "underdog_check.py: ALL PASS"
 """
 import os
@@ -15,6 +16,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
+sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "underdog-boost"))
 import leg_refresh  # noqa: E402
 import underdog  # noqa: E402
 
@@ -96,5 +98,9 @@ ok(len(asked) == len(set(asked)) == 5, f"4. a line priced once for its two sides
 ok(len(errors) == 1 and "a bad row" in errors[0], f"5. one pick's trouble said, the rest priced ({errors})")
 out, errors = underdog.price_all(got, -1)
 ok(not out and "out of time" in errors[0], "5. out of time is said")
+K = "nba|tatum test|pts|27.5|2026-12-30"   # (his game is 8 PM ET on the 30th, the 31st in UTC)
+have, rest = underdog.app_price(got, {"nba": {K: {"over": 0.53}, "nba|tatum test|ast|5.5|2026-12-30": {"over": 0.6}, "nba|tatum test|reb|8.5|2026-12-31": {"under": 0.6}}})
+ok([(x["stat"], x["side"], x["p"]) for x in have] == [("pts", "over", 0.53)] and len(rest) == len(got) - 1,
+   f"6. the app's fair on that line, side and day, no other ({[(x['stat'], x['side'], x['p']) for x in have]})")
 print("underdog_check.py: ALL PASS" if not fails else f"{fails} FAILED")
 sys.exit(bool(fails))

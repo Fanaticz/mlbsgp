@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-31 session (Underdog out of the app, kept on Claude)
+
+(Max, 12-31: "Remove all the [Underdog] stuff from the app. But keep it on Claude")
+
+- **Out of the app**: the UNDERDOG tab in the ☰ menu (`index.html`), its page (`underdog.html`), `/api/nba/underdog` (`server.js NV_UD`) and its stand-in in `kalshi_group_stub.py`. An old `?sport=underdog` bookmark opens Compare.
+  The server no longer reads Underdog. "Underdog" on the boards is the team not favoured: those builds are untouched.
+- **On Claude**: a skill, `.claude/skills/underdog-boost/`. Max says what boost he has; `underdog.py` reads the board once, `ud_print.js` prints the best slip and the best of each other number of picks. The maths (`udslip.js`) is as it was.
+- **The fair** is the app's own live one on that player, stat, line, side and day (`wide.app_fairs`), as the promo finder and the wide scan have it. In the app each pick was priced off the four feeds, so a prop on none of our slips could have a
+  fair too; those are left out now unless `--own-books` is given, which prices them off Novig's books alone.
+
+**Checked.** `scripts/checks.py` for these files: all 99 pass, `underdog_check.py` (6 is new: the app's fair taken on that line, side and day alone) and `underdog_check.js` (3 the printer, 4 none of it in the app) among them. A made-up board of 523 real lines
+against the app's live fairs, 12-31: each got its fair, in 0.9 s.
+**Not checked.** Underdog's real board from Claude: the one read by `underdog.py` answered 403, though a plain `curl` of the same address was given it a minute later. Not worked round and not tried again. So the skill may be refused when Max first asks.
+
 ## 2026-12-31 session (Bettors: tap an ID to see its bets)
 
 (Max, 12-31: "Then let me click into a id and see what they have bet/pending. Etc.")

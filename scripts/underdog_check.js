@@ -1,17 +1,14 @@
-// The Underdog tab (Max, 12-30: "I basically want to tell it what boost I have, it does the matching to our FVs, and it gives me
-// the best [p]lay. These will be non SGPs"): public/utils/udslip.js, server.js /api/nba/underdog, public/underdog.html. A real
-// server.js, a stand-in for underdog.py (scripts/fixtures/kalshi_group_stub.py), the page in Chromium. No network, no real key.
+// The Underdog slip finder (Max, 12-30: "I basically want to tell it what boost I have, it does the matching to our FVs, and it gives me
+// the best [p]lay. These will be non SGPs"): udslip.js and ud_print.js of .claude/skills/underdog-boost, on Claude since 12-31. No network, no key.
 //   1. A slip's EV by hand: standard, flex, each kind of boost, the boost's extra counted as credit.
 //   2. The slip found is the best there is, set beside every slip on made-up boards; one pick a game, always.
-//   3. The route: both passcodes; two presses at once are one read of Underdog; a second inside a minute is none; a refusal is said.
-//   4. The page: the best slip first, a new boost answered with no new read, ✕ leaves a pick out, nothing off the side of a phone.
+//   3. ud_print.js prints them: the best EV first, a started game and a pick left out not in it, a boost typed wrong said.
+//   4. The app has none of it: no tab, no page, no route.
 // Expected final line: "ALL UNDERDOG CHECKS PASS"
 'use strict';
-const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-const U = require(path.join(ROOT, 'public', 'utils', 'udslip.js'));
-const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const ROOT = path.join(__dirname, '..'), DIR = path.join(ROOT, '.claude', 'skills', 'underdog-boost');
+const U = require(path.join(DIR, 'udslip.js'));
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
@@ -57,74 +54,29 @@ const soon = Date.now() + 6 * 3600e3;
 const leg = (id, player, game, stat, line, side, p, m, ud, more) => Object.assign({ id, sport: 'nba', player, team: game.slice(0, 3), game, gid: game, starts: soon, stat, line, side, m, ud, p, src: 'novig' }, more);
 const DATA = { at: 0, board: 40, known: 20, errors: [], seconds: 1, legs: [
   leg('a', 'Jayson Tatum', 'BOS @ CHI', 'pts', 27.5, 'over', 0.58, 1, '-112'), leg('b', 'Nikola Vucevic', 'BOS @ CHI', 'reb', 9.5, 'under', 0.57, 1, '-112'),
-  leg('c', 'Shai Gilgeous-Alexander', 'OKC @ DEN', 'pra', 41.5, 'under', 0.56, 1, '-118'), leg('d', '<b>Bad</b> Name', 'NOP @ DET', 'dd', 0.5, 'over', 0.45, 1.2, '+160'),
+  leg('c', 'Shai Gilgeous-Alexander', 'OKC @ DEN', 'pra', 41.5, 'under', 0.56, 1, '-118'), leg('d', 'Dee Dee', 'NOP @ DET', 'dd', 0.5, 'over', 0.45, 1.2, '+160'),
   leg('e', 'David Pastrnak', 'BOS @ NYR', 'sog', 3.5, 'over', 0.5, 1.11, '+125', { sport: 'nhl' }), leg('z', 'Gone Already', 'LAL @ UTA', 'pts', 20.5, 'over', 0.9, 1, '-112', { starts: Date.now() - 1000 })] };
 
-(async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'underdog-')), log = path.join(dir, 'stub.log');
-  fs.chmodSync(STUB, 0o755);
-  fs.writeFileSync(path.join(dir, 'ud.json'), JSON.stringify(DATA));
-  const port = 20000 + Math.floor(Math.random() * 12000);
-  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: log, STUB_SECS: '1', LEG_REFRESH: '0',
-    STUB_UNDERDOG: path.join(dir, 'ud.json'), NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
-    POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
-  for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let said = ''; srv.stdout.on('data', c => { said += c; }); srv.stderr.on('data', c => { said += c; });
-  const base = `http://127.0.0.1:${port}`;
-  const get = async h => { const r = await fetch(base + '/api/nba/underdog', { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; };
-  const both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
-  const reads = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(l => l.includes('"underdog.py"')).length;
-  try {
-    for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch (_) { await sleep(200); } }
-    // 3. the route
-    let r = await get({ 'X-Scan-Key': SCAN });
-    ok([401, 403, 423].includes(r.s) && !reads(), `3. the scanner passcode alone is turned away, Underdog not read (${r.s})`);
-    fs.writeFileSync(log + '.udfail', '');
-    r = await get(both);
-    ok(r.s === 502 && /426/.test(r.j.error), `3. Underdog's refusal is said (${r.s}: ${r.j && r.j.error})`);
-    fs.unlinkSync(log + '.udfail');
-    const n = reads(), [a, b] = await Promise.all([get(both), get(both)]);
-    ok(a.s === 200 && b.s === 200 && a.j.legs.length === 6 && reads() === n + 1, `3. two presses at once are one read (${reads() - n})`);
-    await get(both);
-    ok(reads() === n + 1, '3. a press inside the minute reads nothing');
-    // 4. the page
-    let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
-    if (!chromium) console.log('(no Playwright here: the page is not drawn)');
-    else {
-      const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage();
-      const errs = []; pg.on('pageerror', e => errs.push(e.message));
-      await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
-      await pg.goto(base + '/underdog.html');
-      ok(!(await pg.$('.card')), '4. nothing is read until Find is pressed');
-      await pg.click('#go'); await pg.waitForSelector('.card.top');
-      const evs = await pg.$$eval('.ev', x => x.map(e => parseFloat(e.textContent.replace('−', '-').replace('+', ''))));
-      const want = U.best(DATA.legs.filter(x => x.id !== 'z'), { boost: { kind: 'profit', pct: 50 }, credit: 0.7, min: 2, max: 6 });
-      ok(evs.length === want.length && evs.every((v, i) => near(v, 100 * want[i].ev, 0.051)), `4. the best EV first, as found here (${evs})`);
-      const top = await pg.textContent('.card.top');
-      ok(!/Gone Already/.test(top) && !(await pg.$('.nm b')), '4. a started game is out; a name is text, not html');
-      const names = () => pg.$$eval('.card.top .nm', x => x.map(e => e.textContent));
-      ok((await names()).some(x => x === 'Jayson Tatum Higher 27.5 PTS'), `4. a pick in Underdog's words (${await names()})`);
-      if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT, fullPage: true });
-      await pg.click('[data-out="a"]');
-      ok(!(await names()).some(x => /Tatum/.test(x)) && (await names()).some(x => /Vucevic/.test(x)), '4. ✕ leaves him out, and his game\'s next pick comes in');
-      await pg.click('#back');
-      ok((await names()).some(x => /Tatum/.test(x)), '4. Put back');
-      const was = reads();
-      await pg.selectOption('#kind', 'fixed'); await pg.fill('#x', '20'); await pg.selectOption('#num', '3'); await sleep(400);
-      ok((await pg.$$('.card')).length === 1 && /20\.00x|2[0-9]\.\d\dx/.test(await pg.textContent('.card.top .sub')) && reads() === was, `4. another boost, no new read (${await pg.textContent('.card.top .sub')})`);
-      await pg.fill('#x', '3'); await sleep(400);
-      ok(!(await pg.$('.card')) && /more than the usual 6\.5x/.test(await pg.textContent('#say')), '4. a set multiplier under the usual is asked again');
-      ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '4. nothing off the side of a phone');
-      await pg.goto(base + '/?sport=underdog');
-      const fr = await (await pg.waitForSelector('#underdogFrame')).contentFrame();
-      await fr.waitForSelector('#go');
-      ok(await pg.$eval('#page-underdog', e => e.classList.contains('active')) && await pg.$eval('#sportBtnUnderdog', e => e.style.display !== 'none'), '4. its tab opens, in the ☰ menu');
-      ok(!errs.length, `4. no page error (${errs})`);
-      await br.close();
-    }
-  } catch (e) { fails++; console.log('FAIL ' + e.stack + '\n' + said.slice(-1500)); }
-  finally { srv.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); }
-  console.log(fails ? `${fails} FAILED` : 'ALL UNDERDOG CHECKS PASS');
-  process.exit(fails ? 1 : 0);
-})();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'underdog-')), file = path.join(dir, 'picks.json');
+DATA.at = Date.now() / 1000;
+fs.writeFileSync(file, JSON.stringify(DATA));
+const run = (...a) => { const r = spawnSync(process.execPath, [path.join(DIR, 'ud_print.js'), file, ...a], { encoding: 'utf8' }); return { c: r.status, o: r.stdout, e: r.stderr }; };
+let r = run('--boost', 'profit', '--pct', '50');
+const evs = [...r.o.matchAll(/EV ([+-][\d.]+)%/g)].map(x => Number(x[1]));
+const want = U.best(DATA.legs.filter(x => x.id !== 'z'), { boost: { kind: 'profit', pct: 50 }, credit: 0.7, min: 2, max: 6 });
+ok(!r.c && evs.length === want.length && evs.every((v, i) => near(v, 100 * want[i].ev, 0.051)), `3. the best EV first (${evs}) ${r.e}`);
+ok(/Jayson Tatum \| Higher 27\.5 PTS \| BOS @ CHI/.test(r.o) && !/Gone Already/.test(r.o), "3. a pick in Underdog's words; a started game is out");
+r = run('--boost', 'profit', '--pct', '50', '--leave', 'jayson tatum');
+ok(!/Tatum/.test(r.o) && /Vucevic/.test(r.o), "3. --leave: he is out, and his game's next pick comes in");
+r = run('--boost', 'fixed', '--x', '20', '--picks', '3');
+ok(!r.c && (r.o.match(/EV /g) || []).length === 1 && /pays 2[0-9]\.\d\dx/.test(r.o), '3. "pays 20x" on 3 picks');
+r = run('--boost', 'fixed', '--x', '3', '--picks', '3');
+ok(r.c && /more than the usual 6\.5x/.test(r.e), '3. a set multiplier under the usual is asked again');
+r = run('--boost', 'profit');
+ok(r.c && /--pct/.test(r.e), '3. a profit boost with no percent is asked again');
+fs.rmSync(dir, { recursive: true, force: true });
+
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+ok(!/setSport\('underdog'\)|underdogFrame/.test(read('public/index.html')) && !fs.existsSync(path.join(ROOT, 'public', 'underdog.html')) && !read('server.js').includes('/api/nba/underdog'), '4. no tab, page or route in the app');
+console.log(fails ? `${fails} FAILED` : 'ALL UNDERDOG CHECKS PASS');
+process.exit(fails ? 1 : 0);

@@ -2,19 +2,22 @@
 """Underdog's pick'em board, each pick at our own fair (Max, 12-30: "I basically want to tell it what boost I have, it
 does the matching to our FVs, and it gives me the best [p]lay").
 
-  python3 underdog.py --json                 the board read, the picks we can price (server.js, /api/nba/underdog)
-  python3 underdog.py --json --board F       the same off a saved board (a check; nothing is asked of Underdog)
+  python3 .claude/skills/underdog-boost/underdog.py --app https://<the app> --out picks.json
+  node .claude/skills/underdog-boost/ud_print.js picks.json --boost profit --pct 50      (the slip: udslip.js)
 
-The board is one public file, read with no login and no key, once a run. It runs only when Max presses Find (server.js
-keeps the answer a minute): it is not polled. Underdog's terms rule out automated reading, and the address is an old
-one of theirs: it can stop answering. A refusal is said, and nothing is tried round it.
+It lives on Claude, not in the app (Max, 12-31: "Remove all the [Underdog] stuff from the app. But keep it on Claude").
 
-A pick is priced as every leg on the boards is, by leg_refresh.price_prop: the exchanges' own books on that player,
-stat and line, on that game. A pick with no tight book on its exact line is left out: no line is moved to meet ours.
+The board is one public file, read with no login and no key, once a run, when Max asks: it is never polled. Underdog's
+terms rule out automated reading, and the address is an old one of theirs: it can stop answering. A refusal is said, and
+nothing is tried round it. --board F takes a saved board in its place (a check).
+
+A pick's fair is the app's own live one for that player, stat, line, side and day (its Live FVs, wide.app_fairs). A pick
+the app has no fair on is left out: no line is moved to meet ours, and one side is never 1 less the other. --own-books
+prices those left out here by leg_refresh.price_prop, which away from the server has Novig's catalog alone.
 Full-game player props of the NBA, NFL and NHL alone: those are the props the exchanges' books are read for. Quarter
 and half props, college props and fantasy points have no fair here.
 
-stdout, one JSON line: {"at", "board": how many lines Underdog has up in the three leagues, "known": of a stat we
+--out's file, one JSON line: {"at", "board": how many lines Underdog has up in the three leagues, "known": of a stat we
 price, "legs": [{"id", "sport", "player", "team", "game", "gid", "starts", "stat", "line", "side", "m", "ud", "p",
 "src", "at"}], "errors"}. m: the pick's payout multiplier (1.0 a standard pick). ud: Underdog's own American price on
 it, shown beside ours. p: our fair of that side.
@@ -29,7 +32,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "nba-sgp-fv"))
 
 URL = os.environ.get("UNDERDOG_URL") or "https://api.underdogfantasy.com/v1/over_under_lines"
 # Underdog's stat -> ours (novig.ALL_TYPES), by league: one key can be another stat in another league ("assists")
@@ -134,27 +137,52 @@ def price_all(legs, budget, max_spread=None):
     return out, run.errors
 
 
+def app_price(legs, fairs):
+    """(the picks the app has a live fair on, each with it; the rest). fairs: { sport: wide.app_fairs' }."""
+    import wide
+    got, rest = [], []
+    for L in legs:
+        key = f"{L['sport']}|{wide.app_key(L['player'])}|{L['stat']}|{wide.num(L['line'])}|{wide.day_of(L['starts'])}"
+        p = (fairs.get(L["sport"]) or {}).get(key, {}).get(L["side"])
+        if p:
+            got.append(dict(L, p=p, src="app"))
+        else:
+            rest.append(L)
+    return got, rest
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--app", default=os.environ.get("WIDE_APP_URL", ""), help="the app's address, for its Live FVs: every pick's fair")
+    ap.add_argument("--out", help="the file the priced picks go to, for ud_print.js")
     ap.add_argument("--board", help="a saved board, read in place of Underdog's")
-    ap.add_argument("--budget", type=float, default=60.0, help="seconds to price for")
+    ap.add_argument("--own-books", action="store_true", help="price the picks the app has no fair on off Novig's own books")
+    ap.add_argument("--budget", type=float, default=60.0, help="seconds to price --own-books for")
     a = ap.parse_args()
+    import wide
     t = time.time()
+    fairs, errors = {}, []
+    for sport in STATS:   # (before Underdog's board: with no fair there is nothing to read it for)
+        fairs[sport], why = wide.app_fairs(a.app, sport)
+        if why:
+            errors.append(f"the app's {sport.upper()} fairs were not read ({why})")
+    if len(errors) == len(STATS):
+        raise SystemExit("\n".join(errors) + "\nNo pick priced.")
     if a.board:
         with open(a.board) as f:
             d = json.load(f)
     else:
         d = read_board()
     legs, board = picks(d, t * 1000)
-    got, errors = price_all(legs, a.budget)
+    got, rest = app_price(legs, fairs)
+    if a.own_books:
+        more, errs = price_all(rest, a.budget)
+        got, errors = got + more, errors + errs
     res = {"at": round(t, 3), "board": board, "known": len(legs), "legs": got, "errors": errors, "seconds": round(time.time() - t, 1)}
-    if a.json:
-        print(json.dumps(res, separators=(",", ":")))
-        return
+    if a.out:
+        with open(a.out, "w") as f:
+            json.dump(res, f, separators=(",", ":"))
     print(f"{board} lines, {len(legs)} picks of a stat we price, {len(got)} with a fair, {res['seconds']}s", *errors, sep="\n")
-    for L in sorted(got, key=lambda x: -x["p"] * x["m"])[:25]:
-        print(f"{L['player']:24} {L['stat']:4} {L['side']:5} {L['line']:6} {L['game']:10} x{L['m']:<5} ud {L['ud']:>6} fair {L['p']:.3f}  {L['p'] * L['m'] / 0.5345:.3f} {L['src']}")
 
 
 if __name__ == "__main__":

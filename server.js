@@ -3387,33 +3387,6 @@ app.get('/api/nba/live-fv', (req, res) => {
   const sport = NV_LIVEFV_SPORTS.includes(req.query.sport) ? req.query.sport : 'nba';
   try { res.json(nvLiveFv(sport)); } catch (e) { console.log('[live-fv] ' + e.message); res.status(500).json({ error: e.message }); }
 });
-// Underdog's picks at our fairs (underdog.py; Max, 12-30: "I basically want to tell it what boost I have, it does the
-// matching to our FVs, and it gives me the best [p]lay"), for public/underdog.html, which finds the slip itself
-// (utils/udslip.js). Behind both passcodes. Underdog is read when Find is pressed and never on a timer: one read at a
-// time, its answer kept a minute for everyone. Nothing is bet and nothing is stored.
-const NV_UD = { at: 0, out: null, waiting: null };
-const NV_UD_KEEP_MS = 60 * 1000;
-app.get('/api/nba/underdog', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
-  const sc = nvCheck(req, 'scan');
-  if (!sc.ok) return nvDeny(res, sc);
-  const kc = nvCheck(req, 'kalshi');
-  if (!kc.ok) return nvDeny(res, kc);
-  if (NV_UD.out && Date.now() - NV_UD.at < NV_UD_KEEP_MS) return res.json(NV_UD.out);
-  if (NV_UD.waiting) { NV_UD.waiting.push(res); return; }
-  NV_UD.waiting = [res];
-  nvPyFile([path.join(NV_PY_DIR, 'underdog.py'), '--json'], { cwd: NV_PY_DIR, timeout: 100000, maxBuffer: 16e6 }, (err, out, errOut) => {
-    let j = null;
-    try { j = JSON.parse(String(out || '').trim().split('\n').pop()); } catch (_) { /* said below */ }
-    const ok = !err && j && Array.isArray(j.legs), all = NV_UD.waiting;
-    NV_UD.waiting = null;
-    if (ok) { NV_UD.out = j; NV_UD.at = Date.now(); console.log(`[underdog] ${j.board} lines, ${j.known} of a stat we price, ${j.legs.length} with a fair, ${j.seconds}s` + (j.errors && j.errors.length ? ': ' + j.errors.slice(0, 3).join('; ') : '')); }
-    const said = String(errOut || '').trim().split('\n').filter(l => /^Underdog/.test(l)).pop();
-    if (!ok) console.log('[underdog] ' + (said || (err && err.message) || 'no answer').slice(0, 300));
-    for (const r of all) if (ok) r.json(j); else r.status(502).json({ error: said || 'Underdog\'s picks could not be priced. The server\'s log says why.' });
-  });
-});
 // The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?", then "Just add a tab or something"):
 // the Kalshi combos people are buying, off the tracker (parlay-tracker/tracker.ts, a Railway function of its own: it reads
 // every trade on Kalshi, which from this server's address would take from the live feeds' reads). PARLAY_URL is its

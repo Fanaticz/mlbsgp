@@ -1,16 +1,15 @@
 // The best Underdog slip for a boost (Max, 12-30: "I basically want to tell it what boost I have, it does the matching to our
-// FVs, and it gives me the best [p]lay. These will be non SGPs"). The page's (public/underdog.html) and the check's
-// (scripts/underdog_check.js). The picks come priced (server.js /api/nba/underdog): p our fair, m the pick's multiplier.
+// FVs, and it gives me the best [p]lay. These will be non SGPs"). ud_print.js's and the check's (scripts/underdog_check.js).
+// The picks come priced (underdog.py): p our fair, m the pick's multiplier.
 //
 // One pick a game, so the picks are unrelated and a slip's chance is its picks' chances multiplied. What it pays is
 // Underdog's base for that many picks times each winning pick's multiplier. The bases are its help page's
 // (help.underdogsports.com, "Pick'em Standard & Flex Entry Payouts", read 12-30); the entry fee is in them.
-(function (root) {
 "use strict";
 const STANDARD = { 2: 3.5, 3: 6.5, 4: 12, 5: 20, 6: 35, 7: 65, 8: 120 };
 const FLEX = { 3: [3.25, 1.09], 4: [6, 1.4], 5: [10, 2.5], 6: [25, 2.6, 0.25], 7: [40, 2.75, 0.5], 8: [80, 3, 1] };   // [none lost, one, two]
 // What a boost adds comes as bonus credit, not cash (Underdog's promotion terms), and a credit entry gives back its
-// profit alone. At a break-even 2-pick a dollar of it is worth about 1 - 1/3.5, 70c: the page's default.
+// profit alone. At a break-even 2-pick a dollar of it is worth about 1 - 1/3.5, 70c: the default.
 const CREDIT = 0.7;
 
 // What $1 in is worth when the slip returns M times (0: lost), all its picks right or not. b: { kind, pct, x }.
@@ -111,6 +110,4 @@ function best(legs, o) {
     }
   return out.sort((x, y) => y.ev - x.ev);
 }
-const api = { STANDARD, FLEX, CREDIT, LONG, price, bestOf, best };
-if (typeof module === "object" && module.exports) module.exports = api; else root.UDSLIP = api;
-})(this);
+module.exports = { STANDARD, FLEX, CREDIT, LONG, price, bestOf, best };

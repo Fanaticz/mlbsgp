@@ -189,12 +189,6 @@ elif "--json" in args and arg("--league"):
     for b in boards if not single else []:   # (a single board's pass: its one "done" below)
         print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
     print(json.dumps({"type": "done", "quoted": 2, "priced": 2, "seconds": 1}), flush=True)
-elif script == "underdog.py":   # (scripts/underdog_check.js) the priced picks as given, after a second; Underdog's refusal while STUB_LOG + ".udfail" is there
-    note()
-    if os.path.exists(log + ".udfail"):
-        raise SystemExit("Underdog did not give its board (it answered 426)")
-    time.sleep(1)
-    print(json.dumps(dict(json.load(open(os.environ["STUB_UNDERDOG"])), at=time.time())))
 elif script == "leg_refresh.py" and "--once" in args:
     if log and os.path.exists(log + ".leghang"):   # (scripts/leg_refresh_e2e.js) a run that hangs: nothing written
         note(hang=True)
