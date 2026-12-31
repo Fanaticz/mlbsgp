@@ -3456,7 +3456,7 @@ async function nvParlayPush() {
     if (!c || c.settle !== undefined || !(a.ts * 1000 > Date.now() - 15 * 60000) || !NV_PARLAY_WHY[a.kind]) continue;
     const what = a.kind === 'buys' ? Number(a.value).toLocaleString('en-US') + ' bets in an hour' : usd(a.value) + (a.kind === 'usd' ? ' in an hour' : ' at once');
     await NV_PUSH.tell(`${a.t}|${a.kind}|${a.level}`, { title: `${NV_PARLAY_WHY[a.kind]}: ${what}`, topic: 'parlay' + a.kind, url: '/?sport=parlays',
-      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${(PARLAY_LEGS(c.title, c.tk).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
+      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${(PARLAY_LEGS(c.title, c.tk, j.games).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
   }
 }
 if (NV_PARLAY_URL && String(process.env.PARLAY_PUSH || '').trim() !== '0')

@@ -31,7 +31,8 @@ CREATE INDEX IF NOT EXISTS combos_log ON combos(logged_ts, settle, last_ts);
 CREATE INDEX IF NOT EXISTS combos_last ON combos(last_ts);
 CREATE TABLE IF NOT EXISTS buckets(id INTEGER, b INTEGER, n INTEGER, k REAL, usd REAL, big REAL, an INTEGER, ausd REAL, abig REAL, PRIMARY KEY(id, b)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts INTEGER, value REAL, PRIMARY KEY(id, kind, level));
-CREATE TABLE IF NOT EXISTS gaps(a INTEGER, b INTEGER);`);
+CREATE TABLE IF NOT EXISTS gaps(a INTEGER, b INTEGER);
+CREATE TABLE IF NOT EXISTS games(g TEXT PRIMARY KEY, teams TEXT, ts INTEGER);`);
 // tk: the legs' own markets, "-" before a No: "KXNBA3PT-...-1,-KXNBAGAME-...-LAL". Kalshi's title of a leg leaves out its stat and its league.
 if (!db.query("SELECT 1 FROM pragma_table_info('combos') WHERE name='tk'").get()) db.exec("ALTER TABLE combos ADD COLUMN tk TEXT");
 const now = () => Math.floor(Date.now() / 1000);
@@ -123,6 +124,19 @@ async function lookUp(tickers: string[]) {
 const names = () => lookUp(all("SELECT ticker FROM combos WHERE logged_ts IS NOT NULL AND tk IS NULL AND checked_ts<? ORDER BY usd DESC LIMIT 400", now() - 600).map(r => r.ticker));
 const results = () => lookUp(all("SELECT ticker FROM combos WHERE logged_ts IS NOT NULL AND settle IS NULL AND checked_ts<? ORDER BY checked_ts LIMIT 2000", now() - 600).map(r => r.ticker));
 
+// Who plays in a leg's game, so a No on a spread can name the team it is on, and a total both: { FLA: "Florida", NEB: "Nebraska" }, off the
+// game's own winner markets ("KXNCAAFSPREAD-26DEC31FLANEB-FLA8" -> "NCAAFGAME-26DEC31FLANEB"). Each game is read once; one with none, again in an hour.
+const gameOf = (tk: string) => { const m = /^-?KX([A-Z0-9]+?)(?:[12]H|[1-4]Q)?(?:SPREAD|TEAMTOTAL|TOTAL|BTTS|GAME)?-(\d\d[A-Z]{3}\d\d[A-Z0-9]+)-/.exec(tk); return m && /SPREAD|TOTAL|BTTS|GAME|[12]H-|[1-4]Q-/.test(tk) ? `${m[1]}GAME-${m[2]}` : ""; };
+const teamsOf = (g: string) => one("SELECT teams, ts FROM games WHERE g=?", g);
+let shown: string[] = [];   // the games of the parlays in the last answer
+async function games() {
+  for (const g of shown.filter(g => { const r = teamsOf(g); return !r || (r.teams === "{}" && r.ts < now() - 3600); }).slice(0, 60)) {
+    const teams: Record<string, string> = {};
+    for (const m of (await api("/markets", { event_ticker: "KX" + g, limit: 20 })).markets ?? []) { const c = String(m.ticker).split("-")[2]; if (c && c !== "TIE" && m.yes_sub_title) teams[c] = m.yes_sub_title; }
+    run("INSERT OR REPLACE INTO games VALUES(?,?,?)", g, JSON.stringify(teams), now());
+  }
+}
+
 async function alerts() {
   if (Number(getState("through")) < now() - 600) return;   // still reading old trades
   const rows = all(`SELECT c.id, c.ticker, sum(b.an) wn, sum(b.ausd) wusd, max(b.abig) wbig FROM buckets b JOIN combos c ON c.id=b.id WHERE c.logged_ts IS NOT NULL AND c.settle IS NULL AND c.last_ts>=?1 AND b.b>=?1
@@ -141,6 +155,7 @@ async function alerts() {
 function prune() {
   run("DELETE FROM combos WHERE logged_ts IS NULL AND last_ts<?", now() - 6 * 3600);
   run("DELETE FROM buckets WHERE b<? OR id NOT IN (SELECT id FROM combos)", now() - 25 * 3600);
+  run("DELETE FROM games WHERE ts<?", now() - 30 * 86400);
   const c = (h: string) => one(`SELECT count(*) c FROM (SELECT id FROM buckets WHERE b>=? GROUP BY id HAVING ${h})`, now() - 3600).c;
   console.log(`[hour] buys>=500:${c("sum(an)>=500")} >=1500:${c("sum(an)>=1500")} >=5000:${c("sum(an)>=5000")} | $>=10k:${c("sum(ausd)>=10000")} >=25k:${c("sum(ausd)>=25000")} >=75k:${c("sum(ausd)>=75000")} | one>=5k:${c("max(abig)>=5000")} >=15k:${c("max(abig)>=15000")}`
     + ` | combos ${one("SELECT count(*) c FROM combos").c}, logged ${one("SELECT count(*) c FROM combos WHERE logged_ts IS NOT NULL").c}, alerts in 24h ${one("SELECT count(*) c FROM alerts WHERE ts>=?", now() - 86400).c}, through ${now() - Number(getState("through") ?? 0)}s ago`);
@@ -158,10 +173,13 @@ function publish() {
   const S = "FROM combos WHERE logged_ts IS NOT NULL AND settle IS NOT NULL";
   const total = one(`SELECT count(*) n, coalesce(sum(settle>0),0) won, coalesce(sum(usd),0) usd, coalesce(sum(k*settle),0) paid ${S}`);
   total.open = one("SELECT count(*) c FROM combos WHERE logged_ts IS NOT NULL AND settle IS NULL").c;
-  out = JSON.stringify({ at: now(), through: Number(getState("through") ?? 0), started: Number(getState("started") ?? 0), gaps: one("SELECT count(*) c FROM gaps").c, error: getState("error") || "",
+  const answer: any = { at: now(), through: Number(getState("through") ?? 0), started: Number(getState("started") ?? 0), gaps: one("SELECT count(*) c FROM gaps").c, error: getState("error") || "",
     bars: { buys: ALERT_BUYS_1H, usd: ALERT_USD_1H, one: ALERT_ONE_BUY, logBuys: LOG_BUYS, logUsd: LOG_USD }, lists, total,
     settled: all(`SELECT * ${S} ORDER BY settled_ts DESC LIMIT 100`).map(put), won: all(`SELECT * ${S} AND settle>0 ORDER BY k*settle DESC LIMIT 30`).map(put),
-    alerts: all("SELECT a.kind, a.level, a.ts, a.value, c.* FROM alerts a JOIN combos c ON c.id=a.id ORDER BY a.ts DESC LIMIT 60").map(a => ({ t: put(a), kind: a.kind, level: a.level, ts: a.ts, value: Math.round(a.value) })), combos });
+    alerts: all("SELECT a.kind, a.level, a.ts, a.value, c.* FROM alerts a JOIN combos c ON c.id=a.id ORDER BY a.ts DESC LIMIT 60").map(a => ({ t: put(a), kind: a.kind, level: a.level, ts: a.ts, value: Math.round(a.value) })), combos };
+  shown = [...new Set(Object.values(combos).flatMap(c => c.tk.split(",").map(gameOf)).filter(Boolean))] as string[];
+  answer.games = Object.fromEntries(shown.map(g => [g, JSON.parse(teamsOf(g)?.teams ?? "{}")]).filter(([, t]) => Object.keys(t).length));
+  out = JSON.stringify(answer);
 }
 
 const srv = Bun.serve({ port: num("PORT", 8080), fetch: r => new URL(r.url).pathname === "/data" ? new Response(out, { headers: { "content-type": "application/json" } }) : new Response("The Kalshi parlay tracker. Its page is the app's Parlays tab.") });
@@ -175,6 +193,8 @@ for (;;) {
   await step("alerts", alerts);
   if (now() >= nextResults) { await step("results", results); nextResults = now() + 600; }
   if (now() >= nextHour) { await step("prune", prune); nextHour = now() + 3600; }
+  await step("publish", publish);
+  await step("games", games);
   setState("error", errs.join("; "));
   await step("publish", publish);
   if (process.env.RUN_ONCE) { console.log(out); process.exit(0); }

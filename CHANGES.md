@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-31 session (Parlays: one leg a line, the numbers under it)
+
+(Max, 12-31, with a picture of the new table: "Still hard to read")
+
+- `public/parlays.html table()`: a parlay has the whole width now, a leg a line with its sport on the right, and its four numbers in the headings' columns under it (it was a narrow
+  column of legs run together beside its numbers). Four legs, then "+ 71 more legs"; a tap shows them all. The headings hold under the bar as the list scrolls. Odds past +10000 are in thousands ("+90k").
+- `public/utils/parlaylegs.js`: a No on a college or soccer spread names its own team ("Nebraska +7.5", it was "+7.5 vs Florida"), a total names both ("Florida/Nebraska o56.5", it was
+  "FLA-NEB o56.5"), and a 15-minute market's strike is cut short ("BTC above $50,170").
+- `parlay-tracker/tracker.ts games()`: who plays in each game, off its winner markets, read once a game. A game with none keeps the old words.
+
+**Checked.** `parlay_check.js`, and `scripts/checks.py` for these files; the page drawn at phone size with the live tracker's parlays.
+**Not checked.** A real phone. Nothing here touches a price, a fair or a bet.
+
 ## 2026-12-31 session (Parlays: a table you can sort, with average odds)
 
 (Max, 12-31, with a picture of the tab: "Make it sortable or something. Columns vs just wall of text"; "Will it show $, average odds, and number of bets? Last hours, 4 hours, etc.";

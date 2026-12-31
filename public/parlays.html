@@ -12,19 +12,22 @@
   #say { padding:9px 14px 2px; color:var(--muted); font-size:12.5px; max-width:760px; }
   #say b { color:var(--txt); } .err { color:var(--neg); }
   #list { max-width:776px; }
-  /* the table (Max, 12-31: "Make it sortable or something. Columns vs just wall of text") */
-  table { width:100%; border-collapse:collapse; margin-top:8px; font-variant-numeric:tabular-nums; }
-  th { padding:0 0 6px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px; font-weight:600; text-align:right; vertical-align:bottom; }
-  th button { display:flex; align-items:flex-end; justify-content:flex-end; width:100%; min-height:40px; padding:6px 5px 0; background:none; border:0; color:inherit; font:inherit; text-align:right; cursor:pointer; }
-  th:first-child, td:first-child { text-align:left; padding-left:12px; } th:last-child button, td:last-child { padding-right:12px; }
+  /* the table (Max, 12-31: "Make it sortable or something. Columns vs just wall of text"; then, of the parlay in a narrow column beside its
+     numbers: "Still hard to read"): each parlay has the whole width, a leg a line, and its four numbers under it in the headings' columns */
+  table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; margin-top:6px; font-variant-numeric:tabular-nums; }
+  th { position:sticky; top:var(--barh,0px); z-index:4; padding:0 6px; background:var(--bg); border-bottom:1px solid var(--line); color:var(--muted); font-size:12.5px; font-weight:600; text-align:right; white-space:nowrap; }
+  th button { width:100%; height:38px; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:inherit; white-space:nowrap; cursor:pointer; }
+  th:first-child, td:first-child { text-align:left; padding-left:14px; } th:last-child, td:last-child { padding-right:14px; }
   th[aria-sort] { color:var(--txt); }
-  td { padding:9px 5px; border-bottom:1px solid var(--line); text-align:right; vertical-align:top; white-space:nowrap; }
-  td:first-child { white-space:normal; } tr.r { cursor:pointer; } td small { display:block; color:var(--muted); font-size:11.5px; }
-  .nm { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; font-weight:600; text-align:left; cursor:pointer; }
-  td.on { font-weight:700; } td.legs { white-space:normal; text-align:left; }
+  tr.r { cursor:pointer; } tr.r td { padding:12px 14px 0; }
+  .lg { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+  .lg span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
+  .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { color:var(--muted); font-size:13px; }
+  tr.nums td { padding:6px 6px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
+  tr.nums td:first-child { text-align:left; padding-left:14px; } tr.nums td:last-child { padding-right:14px; } tr.nums small { color:var(--muted); font-size:12px; }
+  tr.nums td.on { font-weight:700; } tr.open td { border-bottom:0; } td.legs { border-bottom:1px solid var(--line); }
   .up { color:var(--pos); } .dn { color:var(--neg); }
-  .legs { background:var(--row); padding:8px 12px 10px; }
-  .legs ol { margin:0 0 10px; padding-left:26px; } .legs li { padding:2px 0; overflow-wrap:anywhere; } .legs i { color:var(--muted); font-style:normal; font-size:11.5px; }
+  .legs { padding:0 14px 14px; }
   .legs p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
   .tot { display:grid; margin:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px 14px; padding:12px; }
   .tot b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .tot span { color:var(--muted); font-size:12px; }
@@ -71,26 +74,30 @@ const n0 = v => Number(v || 0).toLocaleString("en-US");
 const agoOf = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
 const centsOf = p => (100 * p).toFixed(p < 0.01 ? 2 : p < 0.1 ? 1 : 0) + "¢";
 // The odds the dollars were bought at: what it all pays over what was put in, so a big buy counts for more (amx: utils/fmt.js)
-const avgOf = (usd, pays) => usd > 0 ? amx(pays / usd) : "—";
-const legsOf = c => parlayLegs(c.title, c.tk);   // (utils/parlaylegs.js: "Lakers -3.5")
+// (past +10000 in thousands: "+115k")
+const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" : x > 101 ? "+" + Math.round(x / 10) + "k" : amx(x); };
+const legsOf = c => parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
 
+const SHOWN = 4;   // the legs shown before a tap
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => d * (by[3](a) - by[3](b)));
-  return `<table><thead><tr><th scope="col">Parlay</th>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
+  return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
-      return `<tr class="r" data-t="${esc(r.t)}"><td><button type="button" class="nm" aria-expanded="${open}">${esc(L.length ? L.map(x => x.text).join(" · ") : r.t)}</button><small>${c.legs || L.length || "?"} legs</small></td>${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
-        (open ? `<tr><td class="legs" colspan="${cols.length + 1}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
+      const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
+      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button></td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+        (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 function legs(t, c, L) {
-  return (L.length ? `<ol>${L.map(x => `<li>${esc(x.text)}${x.lg ? ` <i>${esc(x.lg)}</i>` : ""}</li>`).join("")}</ol>` : "") + (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
+  return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${avgOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)}.</p>` +
     `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">Open on Kalshi</a>`;
 }
 const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Avg odds", r => avgOf(r.usd, r.pays), r => r.pays / r.usd];
-const BIG = ["big", "Biggest bet", r => cash(r.big), r => r.big];
+const BIG = ["big", "Biggest", r => cash(r.big), r => r.big];
 const ended = c => c.settle === undefined ? "" : c.settle > 0 ? `<span class="up">HIT</span>` : `<span class="dn">LOST</span>`;
 
 function draw() {
@@ -107,19 +114,20 @@ function draw() {
     // the 40 with the most bets and the 40 with the most dollars, each once
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
-    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: the parlays with the most bets and the most dollars. Tap a heading to sort, a parlay for its legs. One person betting twice counts as two bets.`;
+    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. One person betting twice counts as two bets.`;
     list = rows.size ? table([BETS, USD, AVG, BIG], [...rows.values()]) : "";
   } else if (V === "log") {
     const T = D.total;
     say = `Every parlay that got to ${n0(D.bars.logBuys)} bets or ${cash(D.bars.logUsd)}, logged before it ended. Since ${new Date(D.started * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}. ${n0(T.open)} still open. Before fees, and as if nobody sold early.`;
     list = (T.n ? `<div class="tot"><div><b>${n0(T.won)} of ${n0(T.n)}</b><span>hit</span></div><div><b>${cash(T.usd)}</b><span>bought</span></div><div><b>${cash(T.paid)}</b><span>paid back</span></div><div><b class="${T.paid >= T.usd ? "up" : "dn"}">${T.paid >= T.usd ? "+" : "−"}${Math.abs(100 * (T.paid / T.usd - 1)).toFixed(0)}%</b><span>return</span></div></div>` : "") +
-      ((D[W] || []).length ? table([["hit", "Result", r => ended(r.c) + `<small>${agoOf(r.c.settled)} ago</small>`, r => r.c.settle], BETS, USD, AVG], D[W].map(t => Object.assign({ t, c: D.combos[t] }, D.combos[t]))) : "");
+      ((D[W] || []).length ? table([["hit", "Result", r => ended(r.c) + `<small> ${agoOf(r.c.settled)} ago</small>`, r => r.c.settle], BETS, USD, AVG], D[W].map(t => Object.assign({ t, c: D.combos[t] }, D.combos[t]))) : "");
   } else {
     say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
-    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? "one bet" : "in an hour"}</small>`], USD, AVG,
-      ["ts", "When", a => agoOf(a.ts) + (a.c.settle === undefined ? "" : `<small>${ended(a.c)}</small>`), a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
+    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : "/hr"}</small>`], USD, AVG,
+      ["ts", "When", a => agoOf(a.ts) + (a.c.settle === undefined ? "" : `<small> ${ended(a.c)}</small>`), a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
   }
   $("say").innerHTML = bad + say + (D.gaps ? ` ${D.gaps} stretch${D.gaps > 1 ? "es" : ""} missed while it was down.` : "") + old;
+  document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px");   // (the headings hold under the bar)
   $("list").innerHTML = list || `<div class="empty">${V === "alerts" ? "None yet." : V === "log" ? "None has ended yet." : "None in this time."}</div>`;
 }
 
