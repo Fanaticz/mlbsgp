@@ -148,7 +148,7 @@ const ROSTER = ['Adam One', 'Brad One', 'Carl Two', 'Dean Two', 'Evan Three', 'F
 const pidOf = name => 'pl-' + name.toLowerCase().replace(/ /g, '');
 const session = (sid, mode) => { ASKS[sid] = { ahead: 0, sync: 0, paths: [], log: [], mode, ver: {} }; return sid; };
 
-let PORT = 20000 + Math.floor(Math.random() * 12000);
+let PORT = 20000 + (process.pid % 600) * 20;   // (its own twenty, as bestbook_check.js)
 function boot(files, extra, dir) {
   dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'book-prices-'));
   for (const [f, v] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), JSON.stringify(v));

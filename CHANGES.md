@@ -14,6 +14,8 @@
   Short of room, the oldest settled bets become totals (`fold`). The first version's file is carried over (`from_first`): its counts and sums, not its few minutes of single bets, which had no legs.
 - The log has the eight biggest a book with each report (`top`), by the first six of the ID (Max, 12-31: "report what you have found so far").
 - The matching's test: 13 hidden bets revealed, 5 matched to the right request alone. Up to 60 misses a book are now logged with sizes and seconds (no ID, no market), and how many ties a tighter window would break.
+- `bestbook_check.js` and `book_prices_check.js` failed on GitHub side by side and held the deploy; both pass here, together too. Each started its servers from a random port in one range, so two run at once could meet, the likely cause.
+  Each now has twenty ports of its own, by its process number.
 - `COMBO_IDS_HOURS` is 168 on Railway now, since the page needs the recorder on; the test's numbers are read after a day.
 
 **Checked.** `scripts/bettors_check.js` (new, the page drawn at phone size), `scripts/combo_ids_check.py`, `scripts/parlay_check.js` and `scripts/checks.py` for these files. **Not checked.** The page on the live app; a
