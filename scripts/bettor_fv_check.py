@@ -6,6 +6,7 @@
   3. The score counts strong matches alone; "sharp" and "winning" need their number, days and margin, and are not given for three lucky ones.
      A near certain bet (95c or more) is in none of it.
   4. The recorder starting again takes the old rule's bets with it; a file of before the match columns is read, its bets in no score.
+  5. Old bets are made one line a bettor and day, and no score moves, whether this file or combo_ids.py lets them go.
 MAKE=dir writes the files scripts/bettor_views_check.js reads. Expected final line: "ALL BETTOR FV CHECKS PASS"
 """
 import json
@@ -91,12 +92,19 @@ ok(abs(B.scores(now=late)["kalshi/" + A]["edge"] - c1["edge"]) < 1e-9, "2. a rea
 
 day = lambda i: "d%02d" % i   # noqa: E731
 good = [(0.04 + (0.05 if i % 2 else -0.05), day(i % 15)) for i in range(60)]
-m, se, rest = B.edge_of(good)
+def tied(vals):   # one line a day, as they are kept
+    L = {}
+    for v, d in vals:
+        L[d] = B.add(L.get(d), (1, v, [v]))
+    return B.edge_of(list(L.values()))
+
+
+n, m, se, rest = tied(good)
 ok(B.label(60, 40, 15, m, se, rest) == "sharp" and B.label(49, 40, 15, m, se, rest) == "promising" and B.label(60, 40, 2, m, se, rest) == "early", "3. sharp takes 50 of them, 30 games and 14 days")
 luck = [(-0.05, day(i % 15)) for i in range(57)] + [(5.0, day(i)) for i in range(3)]
-m, se, rest = B.edge_of(luck)
+n, m, se, rest = tied(luck)
 ok(m > 0 and rest < 0 and B.label(60, 40, 15, m, se, rest) == "no", "3. three lucky ones do not make one sharp")
-ok(B.edge_of([(0.5, "d1")] * 60)[1] is None, "3. a single day has no error to go by, so no label")
+ok(tied([(0.5, "d1")] * 60)[2] is None, "3. a single day has no error to go by, so no label")
 
 # 200 ended parlays at 2.00x, over 20 days: 75% won is winning, 52% is not
 for i, w, n0 in (("d" * 16, 150, 100), ("e" * 16, 104, 400)):
@@ -108,6 +116,21 @@ s = B.scores()
 d, e = s["kalshi/" + "d" * 16], s["kalshi/" + "e" * 16]
 ok(d["label2"] == "winning" and d["done"] == 200 and d["won"] == 150 and 100 < d["exp"] < 106 and d["label"] == "early", f"3. winning is off results alone, whatever our fair says ({d})")
 ok(e["label2"] == "" and e["won"] == 104, "3. a little over even is not")
+
+# the same after both files have let the old bets go
+k.db.execute("DELETE FROM kept WHERE ticker LIKE 'KXMVE-d%'")
+k.db.commit()
+b4 = B.scores(now=late)
+ok(b4["kalshi/" + "d" * 16] == d and B.mine().execute("SELECT count(*) FROM done").fetchone()[0] == 200, "5. combo_ids.py folding its old bets changes no result, and what it let go is not looked for again")
+B.roll(B.mine(), NOW + 9 * 86400)
+af = B.scores(now=NOW + 9 * 86400)
+left = B.mine().execute("SELECT (SELECT count(*) FROM bet), (SELECT count(*) FROM close)").fetchone()
+ok(left == (0, 0) and af == b4, f"5. old bets made a line a day, every score as it was ({left})")
+B.put({"at": NOW + 9 * 86400, "fv": {}})
+ok(B.scores(now=NOW + 9 * 86400) == b4, "5. and still so a pass later")
+ins(p, A, NOW - 40, 3000, 0.45, "caec-2", "1")
+p.db.commit()
+B.put({"at": NOW, "fv": {"poly|caec-2": 0.5}}, now=NOW)
 
 k.db.execute("UPDATE state SET v=? WHERE k='since'", (str(NOW + 1000),))
 k.db.commit()

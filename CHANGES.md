@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-31 session (Bettors: a month of them, in a small file)
+
+(The recorder goes to 30 days, `COMBO_IDS_HOURS=720` on Railway: a week could never show who is sharp, as that takes 14 days. Picked by Claude, easy to shorten.)
+
+- The volume is 1.03 GB with 493 MB used, and Max's own bets are on it. `combo_ids.py` keeps to 100 MB a book by folding its oldest settled bets into totals, about 4 to 5 days in; the wins against the odds and "Winning" were read off those very bets and would have gone with them.
+  `bettor_fv.py` now counts each ended parlay once, a line a bettor and day (`results`, table `res`).
+- Its own file had no cap. A bet over 4 days old goes into a line a bettor and day too (`roll`, table `day`), sooner past 60 MB. No score moves; a bet that old no longer shows its FV on its bettor's page.
+- **Checked:** `bettor_fv_check.py` (every score the same before and after both files let the old bets go), 100,000 kept bets read in 0.8 s and scored in 1.3 s, `checks.py`. **Not checked:** a real month: the 4 to 5 days are worked out from the first half hour, at a football evening's rate.
+
 ## 2026-12-31 session (Bettors: following the sharp ones)
 
 (Max, 12-31: "Keep adding features like this. Think about what I'm trying to do. Follow sharp bettors. Poll 25 independent AI agents and see what features/views they would add"; then "Don't you think there are such things as successful handicappers?"; of 15 bets of $2,500 at 1.00x, "What do we think this is??"; "Also need. Way to copy bets on bettor page")

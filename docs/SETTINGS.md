@@ -129,7 +129,7 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 ## Pikkit and the other books' prices
 
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
-- `COMBO_IDS_HOURS`: how long `combo_ids.py` listens to Kalshi's and Polymarket's price requests (the Bettors page), from its first start; it then ends for good. Unset, off.
+- `COMBO_IDS_HOURS`: how long `combo_ids.py` listens to Kalshi's and Polymarket's price requests (the Bettors page), from its first start; it then ends for good. 720 (30 days) on Railway since 12-31. Unset, off.
   `COMBO_IDS_BIG_BET` (1000): an ID's bets are kept from its first single bet of so many dollars. `COMBO_IDS_MB` (100) is where each book's file stops keeping bets; `COMBO_IDS_SHARDS` (2) the connections Kalshi's requests are split across.
 - `BETTOR_FV=0` turns off the Bettors page's FV, score, Big bets, Same legs and alerts (`bettorViews.js`, every minute while `COMBO_IDS_HOURS` is set). `BETTOR_PUSH_HOUR` (8): the most alerts on followed bettors a phone gets in an hour.
   `BETTOR_FV_FIRST_MS` (100000): how long after a start the first read is.

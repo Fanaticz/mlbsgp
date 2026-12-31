@@ -10,7 +10,9 @@ server.js (bettorViews.js) runs the first each minute, prices the legs with comb
 combo_ids.py's files are only read. Kept in a file of its own, bettor_fv.db, as none of it can be worked out later:
   bet    a bet's cost and contracts, and our fair on the parlay when it was made (the first read after it, within AT_BET_S)
   close  a parlay's last fair before its first game. It counts as the close when it was read within CLOSE_S of that start.
-A bet of a parlay we have no fair on (a game on already, a sport we don't price) is in no score: the score says how many it is off.
+  day    both, once older than KEEP_DAYS (or the file is over MAX_MB): one line a bettor and day, all the score needs of them
+  res    the ended parlays, a line a bettor and day too, as combo_ids.py folds its oldest bets into totals; "done" is which it has counted of those still there
+The volume is a gigabyte and holds Max's own bets too, so this file stays small. A bet of a parlay we have no fair on (a game on already, a sport we don't price) is in no score: the score says how many it is off.
 
 The score (scores()): each parlay a bettor bought is one, its edge what our fair says it was worth over what it cost, fee and all. Only bets whose match is
 strong count (strong()). A bet at NEAR_SURE (95c, about 1.05x) or shorter is in no score, list, alert or leg count: it is money put on a game all but over, and says
@@ -22,6 +24,7 @@ hundreds of bettors listed, twice would be passed by a few on luck alone), and s
 Shown only: no price, stake or bet of the app reads any of this.
 """
 import collections
+import hashlib
 import json
 import os
 import re
@@ -37,13 +40,17 @@ NEAR_SURE = getattr(K, "NEAR_SURE", 0.95)   # (a contract's price before the fee
 SHARP, PROMISING = {"n": 50, "games": 30, "days": 14, "se": 2.0}, {"n": 20, "games": 10, "days": 3, "se": 1.0}
 WINNING = {"n": 200, "days": 14, "se": 3.0}
 BOOKS = ("kalshi", "poly")
+KEEP_DAYS, MAX_MB = 4, 60
 
 
 def mine():
     db = sqlite3.connect(os.path.join(os.path.dirname(K.db_path("kalshi")), "bettor_fv.db"), timeout=20)
     db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS bet(book TEXT, id TEXT, t TEXT, ts INTEGER, k REAL, paid REAL, fv REAL, at INTEGER, games TEXT, strong INTEGER, PRIMARY KEY(book, id, t, ts)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS close(book TEXT, t TEXT, fv REAL, at INTEGER, start INTEGER, PRIMARY KEY(book, t)) WITHOUT ROWID;""")
+      CREATE TABLE IF NOT EXISTS close(book TEXT, t TEXT, fv REAL, at INTEGER, start INTEGER, PRIMARY KEY(book, t)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS day(book TEXT, id TEXT, day TEXT, j TEXT, PRIMARY KEY(book, id, day)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS res(book TEXT, id TEXT, day TEXT, j TEXT, PRIMARY KEY(book, id, day)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS done(book TEXT, h INTEGER, PRIMARY KEY(book, h)) WITHOUT ROWID;""")
     return db
 
 
@@ -160,21 +167,133 @@ def put(said, now=None):
             db.executemany("INSERT OR REPLACE INTO close VALUES(?,?,?,?,?)", close.values())
             if since:   # (the recorder began again: a bet of the old rule may be another's)
                 db.execute("DELETE FROM bet WHERE book=? AND ts<?", (book, int(since) - 60))
+                for t in ("day", "res"):
+                    db.execute(f"DELETE FROM {t} WHERE book=? AND day<?", (book, day_of(since)))
+    roll(db, now or time.time())
     return scores(db, now)
 
 
-def edge_of(vals):
-    """vals: [(edge, day)]. The average, its error with the bets of one day tied together, and the average without the best three."""
-    n = len(vals)
+def day_of(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(ts - 10 * 3600))   # (a day ends at about 4 AM in Chicago)
+
+
+def add(into, vals):
+    """One more of a line's sums: [how many, their sum, the best three]."""
+    n, m, top = into or (0, 0.0, [])
+    return [n + vals[0], m + vals[1], sorted(top + vals[2])[-3:]]
+
+
+def held_of(db, before=None):
+    """{(book, id): {parlay: what its strong bets cost and were worth}} off the bets still kept one by one."""
+    held = {}
+    for book, i, t, ts, k, paid, fv, games, sure in db.execute("SELECT book, id, t, ts, k, paid, fv, games, strong FROM bet" + (" WHERE ts<?" if before else ""), (before,) if before else ()):
+        r = held.setdefault((book, i), {}).setdefault(t, {"k": 0.0, "paid": 0.0, "worth0": 0.0, "paid0": 0.0, "games": games, "ts": ts, "weak": 0})
+        r["ts"] = min(ts, r["ts"])
+        if sure != 1:   # (a weak match, or one not told: in no score)
+            r["weak"] += 1
+            continue
+        r["k"] += k
+        r["paid"] += paid
+        if fv:
+            r["worth0"] += fv * k
+            r["paid0"] += paid
+    return held
+
+
+def lines(book, P, closes, L=None):
+    """A bettor's parlays added to its lines, {day: {"b": the edge when they bet, "c": at the close, "g": games of those, "w": weak ones}}."""
+    L = L or {}
+    for t, r in P.items():
+        d = L.setdefault(day_of(r["ts"]), {})
+        d["w"] = d.get("w", 0) + r["weak"]
+        if r["paid0"] > 0:
+            e = r["worth0"] / r["paid0"] - 1
+            d["b"] = add(d.get("b"), (1, e, [e]))
+        if r["paid"] > 0 and (book, t) in closes:
+            e = closes[book, t] * r["k"] / r["paid"] - 1
+            d["c"], d["g"] = add(d.get("c"), (1, e, [e])), sorted(set(d.get("g") or []) | set(r["games"].split(",")))
+    return L
+
+
+def closes_of(db, now):
+    return {(b, t): p for b, t, p, at, st in db.execute("SELECT book, t, fv, at, start FROM close") if st <= now and st - at <= CLOSE_S}
+
+
+def lines_kept(db, table):
+    out = {}
+    for book, i, d, j in db.execute(f"SELECT book, id, day, j FROM {table}"):
+        out.setdefault((book, i), {})[d] = json.loads(j)
+    return out
+
+
+def roll(db, now):
+    """The oldest bets made one line a bettor and day. A parlay goes whole, and only once its games are on: until then its close is not in."""
+    size = lambda: (db.execute("PRAGMA page_count").fetchone()[0] - db.execute("PRAGMA freelist_count").fetchone()[0]) * db.execute("PRAGMA page_size").fetchone()[0] / 1e6   # noqa: E731
+    for days in (KEEP_DAYS, 2, 1, 0.25):
+        before = int(now - days * 86400)
+        if (days == KEEP_DAYS or size() > MAX_MB) and db.execute("SELECT 1 FROM bet WHERE ts<? LIMIT 1", (before,)).fetchone():
+            wait = {(b, t) for b, t, st in db.execute("SELECT book, t, start FROM close WHERE start>?", (now - 600,))}
+            wait |= {(b, t) for b, t in db.execute("SELECT DISTINCT book, t FROM bet WHERE ts>=?", (before,))}
+            closes, was, new, gone = closes_of(db, now), lines_kept(db, "day"), [], []
+            for (book, i), P in held_of(db, before).items():
+                P = {t: r for t, r in P.items() if (book, t) not in wait}
+                new += [(book, i, d, json.dumps(j)) for d, j in lines(book, P, closes, was.get((book, i))).items()] if P else []
+                gone += [(book, i, t) for t in P]
+            with db:
+                db.executemany("INSERT OR REPLACE INTO day VALUES(?,?,?,?)", new)
+                db.executemany("DELETE FROM bet WHERE book=? AND id=? AND t=?", gone)
+                db.execute("DELETE FROM close WHERE start<? AND NOT EXISTS (SELECT 1 FROM bet WHERE bet.book=close.book AND bet.t=close.t)", (now - 600,))
+
+
+def results(db):
+    """Every ended parlay counted once into "res", before combo_ids.py folds it away: {(book, id): {day: {"r": the returns of a flat $1, "won", "exp", "profit", "best"}}}."""
+    all_ = lines_kept(db, "res")
+    for book in BOOKS:
+        bets, legs, _ = kept(book)
+        settle, by, seen, touched, new, here = {n: x[5] for n, x in legs.items() if x[5] is not None}, {}, {}, set(), [], set()
+        had = {h for h, in db.execute("SELECT h FROM done WHERE book=?", (book,))}
+        for b in bets:
+            if b["k"] > 0 and b["sure"]:
+                continue
+            r = by.setdefault((b["id"], b["t"]), [0.0, 0.0, 0.0, b])
+            r[0 if b["k"] > 0 else 2] += abs(b["k"])
+            if b["k"] > 0:
+                r[1] += b["paid"]
+        for (i, t), (k, paid, sold, b) in by.items():
+            h = int.from_bytes(hashlib.blake2b(f"{i}|{t}".encode(), digest_size=8).digest(), "big") >> 1
+            if h in had:
+                here.add(h)
+                continue
+            if not k or sold:   # (one sold early did not end at its odds)
+                continue
+            if t not in seen:
+                seen[t] = K.ended(b["legs"], b["misses"], settle)
+            v = seen[t]
+            if v is None:
+                continue
+            j, d = all_.setdefault((book, i), {}).setdefault(day_of(b["ts"]), {}), day_of(b["ts"])
+            got = k * v - paid
+            j["r"] = add(j.get("r"), (1, got / paid, [got / paid]))
+            j["won"], j["exp"] = j.get("won", 0) + (v > 0), j.get("exp", 0) + min(1.0, paid / k)
+            j["profit"], j["best"] = j.get("profit", 0) + got, max(j.get("best", 0), got)
+            touched.add((i, d))
+            new.append((book, h))
+        with db:
+            db.executemany("INSERT OR REPLACE INTO res VALUES(?,?,?,?)", [(book, i, d, json.dumps(all_[book, i][d])) for i, d in touched])
+            db.executemany("INSERT OR IGNORE INTO done VALUES(?,?)", new)
+            db.executemany("DELETE FROM done WHERE book=? AND h=?", [(book, h) for h in had - here])
+    return all_
+
+
+def edge_of(L):
+    """L: a bettor's days, each [how many, their sum, the best three]. (How many, the average, its error with the bets of one day tied together, the average without the best three)."""
+    L = [x for x in L if x]
+    n, c = sum(x[0] for x in L), len(L)
     if not n:
-        return None, None, None
-    m, days = sum(v for v, _ in vals) / n, collections.defaultdict(float)
-    for v, d in vals:
-        days[d] += v - m
-    c = len(days)
-    se = (sum(x * x for x in days.values()) * c / (c - 1)) ** 0.5 / n if c > 1 else None
-    rest = sorted(v for v, _ in vals)[:-3]
-    return m, se, sum(rest) / len(rest) if rest else None
+        return 0, None, None, None
+    m = sum(x[1] for x in L) / n
+    se = (sum((x[1] - x[0] * m) ** 2 for x in L) * c / (c - 1)) ** 0.5 / n if c > 1 else None
+    return n, m, se, (m * n - sum(sorted(v for x in L for v in x[2])[-3:])) / (n - 3) if n > 3 else None
 
 
 def label(n, games, days, m, se, rest):
@@ -188,57 +307,20 @@ def scores(db=None, now=None):
     """{"kalshi/43fc...": {n0, edge0 (at the bet), n, edge (at the close), games, days, label, weak, done, won, exp, profit, best}}. done to best are its ended parlays: how many
     won, how many the odds it paid said would, and its profit, with the best one's. label2 is "winning" or ""."""
     db, now, out = db or mine(), now or time.time(), {}
-    closes = {(b, t): p for b, t, p, at, st in db.execute("SELECT book, t, fv, at, start FROM close") if st <= now and st - at <= CLOSE_S}
-    held = {}
-    for book, i, t, ts, k, paid, fv, games, sure in db.execute("SELECT book, id, t, ts, k, paid, fv, games, strong FROM bet"):
-        r = held.setdefault((book, i), {}).setdefault(t, {"k": 0.0, "paid": 0.0, "k0": 0.0, "worth0": 0.0, "paid0": 0.0, "games": games, "day": time.strftime("%Y-%m-%d", time.gmtime(ts - 10 * 3600)), "strong": 1})
-        if sure != 1:   # (a weak match, or one not told: in no score)
-            r["weak"] = r.get("weak", 0) + 1
-            continue
-        r["k"] += k
-        r["paid"] += paid
-        if fv:
-            r["worth0"] += fv * k
-            r["paid0"] += paid
-    for (book, i), P in held.items():
-        first = [(r["worth0"] / r["paid0"] - 1, r["day"]) for r in P.values() if r["paid0"] > 0]
-        last = [(closes[book, t] * r["k"] / r["paid"] - 1, r["day"]) for t, r in P.items() if r["paid"] > 0 and (book, t) in closes]
-        games = {g for t, r in P.items() if r["paid"] > 0 and (book, t) in closes for g in r["games"].split(",")}
-        (m0, _, _), (m, se, rest) = edge_of(first), edge_of(last)
-        days = len({d for _, d in last})
-        out[f"{book}/{i}"] = {"n0": len(first), "edge0": m0 and round(m0, 4), "n": len(last), "edge": m and round(m, 4), "games": len(games), "days": days,
-                              "label": label(len(last), len(games), days, m, se, rest), "weak": sum(r.get("weak", 0) for r in P.values())}
-    flat = {}
-    for book in BOOKS:
-        bets, legs, _ = kept(book)
-        settle, by, seen = {n: x[5] for n, x in legs.items() if x[5] is not None}, {}, {}
-        for b in bets:
-            if b["k"] > 0 and b["sure"]:
-                continue
-            r = by.setdefault((b["id"], b["t"]), [0.0, 0.0, 0.0, b])
-            r[0 if b["k"] > 0 else 2] += abs(b["k"])
-            if b["k"] > 0:
-                r[1] += b["paid"]
-        for (i, t), (k, paid, sold, b) in by.items():
-            if not k or sold:   # (one sold early did not end at its odds)
-                continue
-            if t not in seen:
-                seen[t] = K.ended(b["legs"], b["misses"], settle)
-            v = seen[t]
-            if v is None:
-                continue
-            s = out.setdefault(f"{book}/{i}", {"n0": 0, "edge0": None, "n": 0, "edge": None, "games": 0, "days": 0, "label": "early", "weak": 0})
-            got = k * v - paid
-            flat.setdefault(f"{book}/{i}", []).append((got / paid, time.strftime("%Y-%m-%d", time.gmtime(b["ts"] - 10 * 3600))))
-            s["done"], s["won"], s["exp"] = s.get("done", 0) + 1, s.get("won", 0) + (v > 0), s.get("exp", 0) + min(1.0, paid / k)
-            s["profit"], s["best"] = s.get("profit", 0) + got, max(s.get("best", 0), got)
-    for who, s in out.items():
-        m, se, rest = edge_of(flat.get(who) or [])
-        n, days = len(flat.get(who) or []), len({d for _, d in flat.get(who) or []})
-        s["label2"] = "winning" if n >= WINNING["n"] and days >= WINNING["days"] and se is not None and m > WINNING["se"] * se and (rest or 0) > 0 else ""
-        for k in ("exp", "profit", "best"):
-            if k in s:
-                s[k] = round(s[k], 2)
+    closes, days = closes_of(db, now), lines_kept(db, "day")
+    for (book, i), P in held_of(db).items():
+        days[book, i] = lines(book, P, closes, days.get((book, i)))
+    for (book, i), L in days.items():
+        (n0, m0, _, _), (n, m, se, rest) = edge_of([x.get("b") for x in L.values()]), edge_of([x.get("c") for x in L.values()])
+        games, c = len({g for x in L.values() for g in x.get("g") or []}), sum("c" in x for x in L.values())
+        out[f"{book}/{i}"] = {"n0": n0, "edge0": m0 and round(m0, 4), "n": n, "edge": m and round(m, 4), "games": games, "days": c,
+                              "label": label(n, games, c, m, se, rest), "label2": "", "weak": sum(x.get("w", 0) for x in L.values())}
+    for (book, i), L in results(db).items():
+        s = out.setdefault(f"{book}/{i}", {"n0": 0, "edge0": None, "n": 0, "edge": None, "games": 0, "days": 0, "label": "early", "label2": "", "weak": 0})
+        n, m, se, rest = edge_of([x["r"] for x in L.values()])
+        s.update(done=n, won=sum(x["won"] for x in L.values()), exp=round(sum(x["exp"] for x in L.values()), 2), profit=round(sum(x["profit"] for x in L.values()), 2), best=round(max(x["best"] for x in L.values()), 2))
+        if n >= WINNING["n"] and len(L) >= WINNING["days"] and se is not None and m > WINNING["se"] * se and (rest or 0) > 0:
+            s["label2"] = "winning"
     return out
 
 
