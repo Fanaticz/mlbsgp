@@ -3522,6 +3522,33 @@ function nvParlayFvPut() {
   }
   NV_PARLAY.text = JSON.stringify(j);
 }
+// The Bettors page (Max, 12-31: "Then let me click into a id and see what they have bet/pending"): the anonymous IDs combo_ids.py gave bets to, off
+// its files (combo_ids.py --list, --who), a leg in the Parlays tab's words. ?book=&id= is one of them. Behind both passcodes; a list is read once a minute at most.
+const NV_BETTORS = { at: 0, j: null, reading: null };
+const nvBettorsRun = args => new Promise((done, fail) => nvPyFile([path.join(NV_PY_DIR, 'combo_ids.py')].concat(args), { maxBuffer: 64 << 20, timeout: 60000 },
+  (e, out) => { const j = e ? null : nvJsonLast(out); if (j) done(j); else fail(new Error(e && e.killed ? 'it took over a minute' : 'the bettors could not be read')); if (e) console.log('[bettors] ' + String(e.message).slice(-200)); }));
+app.get('/api/bettors', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  const { book, id } = req.query, B = NV_BETTORS;
+  try {
+    if (id !== undefined) {
+      if (!['kalshi', 'poly'].includes(book) || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'No such bettor.' });
+      const j = await nvBettorsRun(['--who', book, id]), games = (NV_PARLAY.j && NV_PARLAY.j.games) || {};
+      for (const b of j.bets) b.L = b.L.map(x => {
+        const own = book === 'poly' ? { text: (x.no ? x.no_title : x.title) || x.tk, lg: x.lg || '' } : x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, (x.no ? '-' : '') + x.tk, games)[0] : { text: x.tk, lg: '' };
+        return { text: own.text, lg: own.lg, start: x.start, won: x.won };
+      });
+      return res.json(j);
+    }
+    if (!B.j || Date.now() - B.at > 60000) await (B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })));
+    res.json(B.j);
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 app.get('/api/parlays', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });

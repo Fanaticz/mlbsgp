@@ -7,7 +7,8 @@
   3. A hidden sender is never one bettor; the ones Kalshi reveals and the ones it does not are the test of the matching.
   4. A restart carries on: the counts, the IDs and the minutes missed.
   5. Polymarket's events are read as Kalshi's are, off its docs' own shapes.
-  6. Run as server.js runs it: signed in, only "subscribe" sent, our own ID known, over at its hours.
+  6. The Bettors page's two lists: a bet's legs off its request, how it ended off theirs, its profit after the fee, and what is pending.
+  7. Run as server.js runs it: signed in, only "subscribe" sent, our own ID known, over at its hours.
 Expected final line: "ALL COMBO IDS CHECKS PASS"
 """
 import json
@@ -15,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +35,7 @@ def ok(c, m):
     print("ok  ", m)
 
 
+W = lambda x, i: x.who.get(K.num(i[:16]), [0, 0.0, 0, 0, 0])   # noqa: E731  (an ID's bets, $, first, last, big)
 T0, seq = time.time() - 600, [0]
 A, B, C, ME = "a" * 64, "b" * 64, "c" * 64, "d" * 64
 
@@ -63,8 +66,8 @@ ask(r, B, "KXMVE-4", T0, contracts_fp="100.00")
 bet(r, "KXMVE-4", T0 + 1, 60, 0.30)
 bet(r, "KXMVE-4", T0 + 1.1, 40, 0.31)
 r.settle(T0 + 30)
-ok(r.n["bets"] == r.n["bets_one"] == 5 and r.ids[A[:16]][2] == 2 and r.ids[B[:16]][2] == 3, "by contracts, by dollars with the fee in and on top, and in two parts")
-ok(abs(r.ids[B[:16]][3] - (20 + 18 + 12.4)) < 1e-6, "an ID's dollars are its bets'")
+ok(r.n["bets"] == r.n["bets_one"] == 5 and W(r, A)[0] == 2 and W(r, B)[0] == 3, "by contracts, by dollars with the fee in and on top, and in two parts")
+ok(abs(W(r, B)[1] - (20 + 18 + 12.4)) < 1e-6, "an ID's dollars are its bets'")
 
 t = T0 + 100
 for w in (A, B):
@@ -77,7 +80,7 @@ bet(r, "KXMVE-7", t + 20, 10, 0.5)
 bet(r, "KXMVE-7", t + 1, 10, 0.5, side="no")
 bet(r, "KXNBAGAME-1", t + 1, 10, 0.5)
 r.settle(t + 50)
-ok((r.n["bets"], r.n["bets_many"], r.n["bets_size"], r.n["bets_none"], r.n["sold"]) == (8, 1, 1, 1, 1) and r.ids[C[:16]][2] == 0, "two it could be, a wrong size, nobody near; a seller and a single game's bet left out")
+ok((r.n["bets"], r.n["bets_many"], r.n["bets_size"], r.n["bets_none"], r.n["sold"]) == (8, 1, 1, 1, 1) and W(r, C)[0] == 0, "two it could be, a wrong size, nobody near; a seller and a single game's bet left out")
 
 t = T0 + 200
 ask(r, C, "KXMVE-8", t, shown=K.HIDDEN, contracts_fp="10.00")              # hidden, bet: Kalshi reveals it
@@ -87,20 +90,50 @@ ask(r, K.HIDDEN, "KXMVE-8", t, contracts_fp="10.00")                       # hid
 ask(r, K.HIDDEN, "KXMVE-A", t, contracts_fp="10.00")                       # hidden, no bet, nothing near
 r.settle(t + 50)
 R = r.report()
-ok(K.HIDDEN[:16] not in r.ids and R["hidden_bet"] == 2 and R["hidden_no_bet"] == 2, "the hidden are never one bettor; what Kalshi reveals is counted")
-ok(R["found_one_pct"] == 50 and R["found_any_pct"] == 50 and R["chance_pct"] == 50 and r.ids[C[:16]][1:3] == [2, 1], "found, and by chance, against Kalshi's own word")
+ok(K.num(K.HIDDEN[:16]) not in {**r.ids, **r.who} and R["hidden_bet"] == 2 and R["hidden_no_bet"] == 2, "the hidden are never one bettor; what Kalshi reveals is counted")
+ok(R["found_one_pct"] == 50 and R["found_any_pct"] == 50 and R["chance_pct"] == 50 and W(r, C)[0] == 1, "found, and by chance, against Kalshi's own word")
 r.settle(t + 500)
 ok(not r.trades and not r.closed and not r.open, "nothing is held past its minute")
 
 r.last = t
 r.save()
 q = K.Recorder(path)
-ok(q.ids == r.ids and q.n == r.n and q.started == r.started and q.last == t and q.combos == r.combos, "a restart carries on")
-ok(q.db.execute("SELECT count(*), sum(how='one') FROM bets").fetchone() == (9, 6), "each bet is kept, with how it was matched")
-q.full = True
-bet(q, "KXMVE-Z", t, 1, 0.5)
+ok(q.ids == r.ids and q.who == r.who and q.n == r.n and q.started == r.started and q.last == t, "a restart carries on")
+ok(not q.db.execute("SELECT 1 FROM kept").fetchone() and not any(w[4] for w in q.who.values()), "small bettors are added up, and their bets not kept")
+t += 100
+for i, (k_, p_) in enumerate(((1900, 0.5), (2000, 0.5), (4, 0.5), (1900, 0.5))):   # C: $950, then $1,000 (big), then $2; B: $950, more than $1,000 with its others
+    ask(q, C if i < 3 else B, f"KXMVE-B{i}", t, contracts_fp=f"{k_}.00")
+    bet(q, f"KXMVE-B{i}", t + 1, k_, p_)
 q.settle(t + 50)
-ok(not q.new_bets and q.n["bets"] == 10, "past its size on the disk it goes on counting and keeps no more bets")
+ok([x[4] for x in q.new_bets] == ["KXMVE-B1", "KXMVE-B2"] and not W(q, B)[4] and W(q, C)[4], "from a single $1,000 bet on, an ID's bets are kept, small ones too; many small ones do not make one big")
+q.full = True
+q.settle(t)
+bet(q, "KXMVE-B1", t, 1, 0.5)
+q.settle(t + 50)
+ok(len(q.new_bets) == 2 and q.n["bets"] == r.n["bets"] + 5, "past its size on the disk it goes on counting and keeps no more bets")
+K.TALLY_MAX = 2
+q.who[K.num(C[:16])][3] = 0
+q.save()
+ok(K.num(A[:16]) not in q.who and W(q, C)[4] and q.n["quiet"] == 2 and q.db.execute("SELECT count(*) FROM tally").fetchone()[0] == 1, "too many IDs: the small ones go, a big one long quiet stays")
+K.TALLY_MAX = 400000
+# one ID in 16 is timed
+z = K.Recorder(os.path.join(D, "timed.db"))
+for i in range(64):
+    ask(z, f"{i:016x}" + "0" * 48, "KXMVE-1", T0, contracts_fp="1.00")
+ok(len(z.ids) == 4 and z.report()["ids"] == 64 and K.hexed(K.num("f" * 16)) == "f" * 16 and K.hexed(K.num("0" * 16)) == "0" * 16, "one ID in 16 is timed, and stands for 16")
+# the first version's file
+import sqlite3  # noqa: E402
+v1 = os.path.join(D, "v1.db")
+d = sqlite3.connect(v1)
+d.executescript("""CREATE TABLE state(k TEXT PRIMARY KEY, v TEXT); INSERT INTO state VALUES('n','{"requests":7}'),('started','5');
+  CREATE TABLE ids(id TEXT PRIMARY KEY, req INTEGER, won INTEGER, bets INTEGER, usd REAL, first INTEGER, last INTEGER, bfirst INTEGER, blast INTEGER, hours TEXT);
+  CREATE TABLE combos(n INTEGER PRIMARY KEY, ticker TEXT UNIQUE);
+  CREATE TABLE bets(ts INTEGER, combo INTEGER, k REAL, price REAL, how TEXT, id TEXT, dt INTEGER, fill REAL, hid INTEGER);
+  INSERT INTO ids VALUES('00000000000000a0',9,0,0,0,1,2,0,0,'3'),('00000000000000a1',9,0,2,30.5,1,2,3,4,'1'),('00000000000000a2',9,0,0,0,1,2,0,0,'1');""")
+d.commit()
+d.close()
+o = K.Recorder(v1)
+ok(o.n["requests"] == 7 and o.started == 5 and [K.hexed(i) for i in o.ids] == ["00000000000000a0"] and list(o.ids.values()) == [[9, 1, 2, 3]] and o.who == {K.num("00000000000000a1"): [2, 30.5, 3, 4, 0]}, "the first version's file is carried over")
 
 
 PA, PB = "rfq_user_0000000000000000_1", "rfq_user_0000000000000000_2"
@@ -122,8 +155,58 @@ ev("rfqTrade", {"trade": {"tradeId": "t1", "symbol": "caoc-x", "price": "0.4000"
 ev("rfqTrade", {"trade": {"tradeId": "t2", "symbol": "caoc-y", "price": "0.4000", "qtyDecimal": "50.0000", "aggressorSide": "SIDE_SELL", "executedTime": iso(now + 3)}})
 u.settle(now + 40)
 R = u.report()
-ok((R["requests"], R["ids"], R["bets"], R["bets_one_pct"], R["bettors"], R["sold"]) == (2, 2, 1, 100, 1, 1) and u.ids[K.key_of(PA)][2] == 1, "Polymarket: a bet to its ID, two IDs that begin alike told apart, a seller and a single market left out")
-ok(u.db.execute("SELECT 1 FROM bets").fetchone() is None and u.new_bets[0][6] == -6500, "its times are read to the fraction")
+ok((R["requests"], R["bets"], R["bets_one_pct"], R["bettors"], R["sold"]) == (2, 1, 100, 1, 1) and u.who[K.num(K.key_of(PA))][0] == 1, "Polymarket: a bet to its ID, two IDs that begin alike told apart, a seller and a single market left out")
+ok(u.n["near_later"] == 1 and K.PolyConn.at("2027-01-01T00:00:01.25Z") % 1 == 0.25, "its times are read to the fraction")
+
+
+# 6. (made with the page's own check, scripts/bettors_check.js, reading the same files: MAKE=dir writes them)
+def book_of(path_, now):
+    K.BIG_BET = 1   # (all four are big)
+    x = K.Recorder(path_)
+    x.started, x.last, x.me = now - 7200, now, ME
+    L1, L2, L3 = [{"market_ticker": "KXNBAGAME-27JAN01LALBOS-BOS", "side": "yes"}, {"market_ticker": "KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25", "side": "yes"}], [{"market_ticker": "KXNBAGAME-27JAN01LALBOS-BOS", "side": "yes"}, {"market_ticker": "KXNFLGAME-27JAN03DALNYG-DAL", "side": "no"}], [{"market_ticker": "KXNFLGAME-27JAN03DALNYG-DAL", "side": "yes"}, {"market_ticker": "KXNBAPTS-27JAN01LALBOS-LALLDONCIC77-30", "side": "yes"}]
+    at = now - 600
+    for w, tk, legs, k_, p_ in ((A, "KXMVE-W", L1, 100, 0.25), (A, "KXMVE-P", L3, 40, 0.5), (B, "KXMVE-X", L2, 10, 0.5), (ME, "KXMVE-W2", L1, 20, 0.3)):
+        ask(x, w, tk, at, contracts_fp=f"{k_}.00", mve_selected_legs=legs)
+        bet(x, tk, at + 1, k_, p_)
+        at += 60
+        x.settle(at)
+    x.settle(now + 60)
+    x.save()
+    # how the legs ended, as Legs reads them off Kalshi's markets
+    ms = {"KXNBAGAME-27JAN01LALBOS-BOS": ("Boston", 1), "KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25": ("Jayson Tatum: 25+", 1), "KXNFLGAME-27JAN03DALNYG-DAL": ("Dallas", None), "KXNBAPTS-27JAN01LALBOS-LALLDONCIC77-30": ("Luka Doncic: 30+", None)}
+    g = K.Legs(x, threading.Event())
+    g.stop.wait = lambda s=0: False
+    asked = []
+    g.markets = lambda ts: asked.append(ts) or {t: {"yes_sub_title": ms[t][0], "occurrence_datetime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + (5 if ms[t][1] is None else -3) * 3600)), "status": "active" if ms[t][1] is None else "finalized", "result": "" if ms[t][1] is None else "yes"} for t in ts if t in ms}
+    g.once()
+    g.once()
+    x.db.commit()
+    return x, asked
+
+
+if os.environ.get("MAKE"):
+    os.environ["NBA_DATA_DIR"] = os.environ["MAKE"]
+    book_of(K.db_path("kalshi"), int(time.time()))
+    sys.exit(0)
+now = int(time.time())
+x, asked = book_of(K.db_path("kalshi"), now)
+ok(len(asked) == 1 and len(asked[0]) == 4, "four legs of four bets are asked about once, and again only when they can have ended")
+j = K.bettors()
+by = {r_["id"]: r_ for r_ in j["rows"]}
+a = by[K.key_of(A)]
+cost = 25 + 100 * 0.07 * 0.25 * 0.75
+ok((a["bets"], a["settled"], a["won"], a["open"]) == (2, 1, 1, 1) and abs(a["profit"] - (100 - cost)) < 0.02 and abs(a["open_usd"] - (20 + 40 * 0.07 * 0.25)) < 0.02, "a won bet's profit after the fee, and one pending")
+ok(by[K.key_of(ME)]["me"] and not a["me"] and by[K.key_of(B)]["open"] == 1, "our own is marked; a bet with a leg to come is pending")
+w = K.who("kalshi", K.key_of(A))["bets"]
+ok([b["v"] for b in w] == [None, 1.0] and [L["won"] for L in w[1]["L"]] == [1.0, 1.0] and w[1]["L"][1]["title"] == "Jayson Tatum: 25+", "one ID's bets, the newest first, each leg with how it ended")
+n0 = K.totals(x.db, "kalshi")
+x.fold()
+x.db.commit()
+n1 = K.totals(x.db, "kalshi")
+ok({i: {k: v for k, v in t.items() if k != "last"} for i, t in n0.items()} == {i: {k: v for k, v in t.items() if k != "last"} for i, t in n1.items()} and x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2, "short of room, the settled bets go and every total stays")
+S_ = {1: 1.0, 2: 0.0, 3: None, 4: 0.5}
+ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), ("2,-1", 1), ("1,4", 0), (None, 0), ("1,-1,3", 0))] == [None, 0.0, 1.0, 1.0, 0.0, 0.5, None, 0.0], "a No turned round, a miss allowed, a void in part, lost before the rest are in")
 
 
 class Fake(FakeKalshi):
@@ -163,7 +246,7 @@ env = dict({k: v for k, v in os.environ.items() if not k.startswith("POLYMARKET"
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=90)
 j = json.load(open(os.path.join(E2, "combo_ids.json")))["kalshi"]
 ok(p.returncode == 0 and "the test is over" in p.stderr and fake.stats["bad_sig"] == 0, "signed in, and over at its hours")
-ok(j["requests"] == 2 and j["ids"] == 1 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["requests"] == 1, "a bet matched off the live channels; our own ID is known and is not a bettor")
+ok(j["requests"] == 2 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["ids_we_had"] == 1, "a bet matched off the live channels; our own ID is known and is not a bettor")
 ok(len(fake.got) == 3 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi three subscribes and nothing else")
 ok("PRIVATE" not in p.stderr and A[:16] not in p.stderr and all(len(x) < 300 for x in p.stderr.splitlines()), "no key and no ID in the log, and no line cut")
 env["COMBO_IDS_HOURS"] = ""

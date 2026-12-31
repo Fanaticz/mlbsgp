@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-31 session (Bettors: tap an ID to see its bets)
+
+(Max, 12-31: "Then let me click into a id and see what they have bet/pending. Etc.")
+
+- `public/bettors.html`, linked at the top of the Parlays tab: every anonymous ID with a bet given to it on Kalshi and Polymarket, with its bets, dollars, profit, return and what is pending, by any column; All, 5+ or 20+ bets.
+  A tap opens one ID: its pending and settled bets, each leg as a bettor says it, won, lost, LIVE or when it starts. Our own ID says You.
+- `server.js /api/bettors` reads it off `combo_ids.py --list` (once a minute at most) and `--who <book> <id>`, behind both passcodes.
+- `combo_ids.py` keeps each bet's legs off its request and asks how each leg ended (`Legs`: Kalshi 400 a minute, 40 a request; Polymarket 25 a minute). A combo's result is its legs'. Only bets that fit one ID are on a record.
+  Profit is after the book's fee and as if nobody sold early: the trades don't say who sold.
+- Whose bets are kept: IDs with one single bet of $1,000 or more, from that bet on, smaller ones after it too (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys"; `COMBO_IDS_BIG_BET`). Live, the first two
+  minutes had 280,000 requests and 4,400 bets a minute on Kalshi from 54,000 IDs, which would have filled the file within hours. The rest are counted and added up, not kept; how long an ID lasts is timed on one in 16.
+  Short of room, the oldest settled bets become totals (`fold`). The first version's file is carried over (`from_first`): its counts and sums, not its few minutes of single bets, which had no legs.
+- The matching's test: 13 hidden bets revealed, 5 matched to the right request alone. Up to 60 misses a book are now logged with sizes and seconds (no ID, no market), and how many ties a tighter window would break.
+- `COMBO_IDS_HOURS` is 168 on Railway now, since the page needs the recorder on; the test's numbers are read after a day.
+
+**Checked.** `scripts/bettors_check.js` (new, the page drawn at phone size), `scripts/combo_ids_check.py`, `scripts/parlay_check.js` and `scripts/checks.py` for these files. **Not checked.** The page on the live app; a
+Polymarket leg's words and result here are `poly_combos.py`'s and `scan_polymarket.py`'s own readers, not tried again.
+
 ## 2026-12-31 session (Parlay bettors: a one-day test of the anonymous IDs, Kalshi and Polymarket)
 
 (Max, 12-31: "Are you able to see who bet these?", then of a one-day test that saves the IDs: "Yes. Let's see how close we can get it", and "And poly. Both")

@@ -4,6 +4,8 @@ these?", then "Yes. Let's see how close we can get it" and "And poly. Both").
 
   python3 combo_ids.py --stream   # as server.js runs it, for COMBO_IDS_HOURS from its first start, then never again
   python3 combo_ids.py --report   # what it has so far, off its files
+  python3 combo_ids.py --list     # every big bettor: bets, dollars, profit, pending (the Bettors page, server.js /api/bettors)
+  python3 combo_ids.py --who kalshi 43fc3733603f4830   # one ID's bets, each with its legs and how they ended
 
 Whoever wants a combo's price sends a request, and the book passes it on to others signed in, with an anonymous ID of the sender: Kalshi's
 "communications" channel (rfq_created, rfq_deleted: creator_id), Polymarket US's SUBSCRIPTION_TYPE_RFQ (rfqCreated, rfqClosed:
@@ -15,11 +17,19 @@ when a hidden request ends in a bet, Kalshi's docs say everybody else is sent th
 ends without one. So for those Kalshi itself says which became bets: how many of them it finds ("found"), and how many of those that did
 not have a bet of their size beside them all the same ("by chance"). Polymarket has no such thing, so its matches are not proven.
 
-It reads one REST page a book (our own ID: the same all day or not) and sends nothing but "subscribe": no request, quote or order is in
+The Bettors page (Max, 12-31: "Then let me click into a id and see what they have bet/pending"): each bet's legs are kept off its request, and
+Legs asks how each leg ended, not each combo (a day has far fewer legs than combos). A bet's result is its legs': lost once more of them are than it allows.
+A bettor who sold before the end is not seen selling, so the profit is as if it was held.
+
+What is kept (12-31, the first two minutes: 280,000 requests and 4,400 bets a minute on Kalshi, 54,000 IDs): every bet is counted and added to its ID's
+total ("tally"), but only a big bettor's bets are kept with their legs ("kept"): anyone from a single bet of COMBO_IDS_BIG_BET ($1,000)
+on, the smaller bets after it too, so a record is whole; and us. How long an ID lasts is measured on one ID in 16, picked by the ID itself ("seen").
+
+It reads our own ID (the same all day or not) and the legs' markets, and sends nothing but "subscribe": no request, quote or order is in
 this file. IDs stay as the book sends them: nothing here looks for a name.
 
-Kept in combo_ids_<book>.db (NBA_DATA_DIR), so a redeploy carries on; the minutes it was not listening are counted ("missed"). It stops keeping a
-book's bets at COMBO_IDS_MB (100), and goes on counting. The report is combo_ids.json in novig.live_dir() and, every ten minutes, in the log.
+Kept in combo_ids_<book>.db (NBA_DATA_DIR), so a redeploy carries on; the minutes it was not listening are counted ("missed"). Near COMBO_IDS_MB (100)
+the oldest settled bets become one line of totals an ID ("old"); past it no more bets are kept, and it goes on counting. The report is combo_ids.json in novig.live_dir() and, every ten minutes, in the log.
 """
 import base64
 import collections
@@ -52,9 +62,13 @@ def _env(k, d):
 
 HOURS, MAX_MB, SHARDS = _env("COMBO_IDS_HOURS", 0), _env("COMBO_IDS_MB", 100), max(1, int(_env("COMBO_IDS_SHARDS", 2)))
 NEAR_S = {"kalshi": 5.0, "poly": 10.0}      # a request closed this near a bet (Polymarket closes one when a quote is picked, before the maker's last look)
-WAIT_S, KEEP_S = 15.0, 60.0                # a bet is matched this long after it; bets and requests are forgotten after
-OPEN_MAX = 400000                          # requests held open at most (one never closed is forgotten, the oldest first)
+WAIT_S, KEEP_S = 15.0, 40.0                # a bet is matched this long after it; bets and requests are forgotten after
+LEGS_MAX = 150000                          # markets whose legs are remembered until a bet on them
+BIG_BET = _env("COMBO_IDS_BIG_BET", 1000)     # (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys")
+SAMPLE, TALLY_MAX = 16, 400000             # one ID in so many is timed; the IDs whose dollars are added up at most (the longest quiet go first)
+OPEN_MAX = 100000                          # hidden requests held open at most (one never closed is forgotten, the oldest first)
 FEE = 0.07
+LEGS_A_MIN = {"kalshi": 400, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
 def _poly():
@@ -72,6 +86,15 @@ def f(x):
 def key_of(cid):
     """An ID as kept here: Kalshi's own first 16 characters (it is a hash), a hash of any other (Polymarket's may begin alike)."""
     return cid[:16] if len(cid) == 64 else hashlib.sha256(cid.encode()).hexdigest()[:16]
+
+
+def num(key):
+    """An ID's 16 characters as the whole number SQLite keeps in 8 bytes, and hexed() back."""
+    return int(key, 16) - (1 << 63)
+
+
+def hexed(n):
+    return f"{n + (1 << 63):016x}"
 
 
 def size_of(req, k, usd, fee):
@@ -97,30 +120,54 @@ class Recorder:
         self.path = path
         self.db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
           CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT);
-          CREATE TABLE IF NOT EXISTS ids(id TEXT PRIMARY KEY, req INTEGER, won INTEGER, bets INTEGER, usd REAL, first INTEGER, last INTEGER, bfirst INTEGER, blast INTEGER, hours TEXT);
-          CREATE TABLE IF NOT EXISTS combos(n INTEGER PRIMARY KEY, ticker TEXT UNIQUE);
-          CREATE TABLE IF NOT EXISTS bets(ts INTEGER, combo INTEGER, k REAL, price REAL, how TEXT, id TEXT, dt INTEGER, fill REAL, hid INTEGER);""")
+          CREATE TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY, req INTEGER, first INTEGER, last INTEGER, hours TEXT);
+          CREATE TABLE IF NOT EXISTS tally(id INTEGER PRIMARY KEY, bets INTEGER, usd REAL, first INTEGER, last INTEGER, big INTEGER);
+          CREATE TABLE IF NOT EXISTS kept(id INTEGER, ts INTEGER, k REAL, price REAL, ticker TEXT, legs TEXT, misses INTEGER);
+          CREATE INDEX IF NOT EXISTS kept_id ON kept(id);
+          CREATE INDEX IF NOT EXISTS kept_bare ON kept(ticker) WHERE legs IS NULL;
+          CREATE TABLE IF NOT EXISTS old(id INTEGER PRIMARY KEY, bets INTEGER, won INTEGER, risked REAL, profit REAL);
+          CREATE TABLE IF NOT EXISTS legs(n INTEGER PRIMARY KEY, tk TEXT UNIQUE, title TEXT, no TEXT, lg TEXT, start INTEGER, settle REAL, due INTEGER DEFAULT 0);
+          CREATE INDEX IF NOT EXISTS legs_due ON legs(due) WHERE settle IS NULL;""")
+        self.from_first()
+        self.legs = {t: n for n, t in self.db.execute("SELECT n, tk FROM legs")}
+        # (kept.legs: a combo's legs by their number in "legs", "-" before a No, as "12,-45"; misses: how many may lose while it still pays)
+        self.legs_of, self.new_legs = collections.OrderedDict(), []   # an open request's market -> (its legs, misses)
         st = dict(self.db.execute("SELECT k, v FROM state"))
         self.n = collections.Counter(json.loads(st.get("n", "{}")))
         self.started = float(st.get("started") or 0) or time.time()
         self.last = float(st.get("last") or 0)
-        # id: [requests, hidden ones Kalshi says became bets, bets matched, their $, first and last request, first and last bet, hours seen (a bit each)]
-        self.ids = {r[0]: list(r[1:9]) + [int(r[9])] for r in self.db.execute("SELECT * FROM ids")}
-        self.combos = {t: n for n, t in self.db.execute("SELECT n, ticker FROM combos")}
-        self.open, self.dirty, self.new_bets, self.new_combos = collections.OrderedDict(), set(), [], []
-        self.closed, self.trades = {}, {}      # market -> the last minute's
+        # an ID's number: [requests, first, last, the hours seen (a bit each)] for one in SAMPLE and the big; [bets, $, first, last, big] for all with a bet
+        self.ids = {r[0]: [r[1], r[2], r[3], int(r[4])] for r in self.db.execute("SELECT * FROM seen")}
+        self.who = {r[0]: list(r[1:]) for r in self.db.execute("SELECT * FROM tally")}
+        self.open, self.dirty, self.fresh, self.new_bets = collections.OrderedDict(), set(), set(), []   # (dirty: of ids; fresh: of who)
+        self.closed, self.trades, self.told = {}, {}, []      # market -> the last minute's; the closes Kalshi says are, or are not, a bet
+        self.pruned = 0
         self.up, self.full, self.said, self.me = {}, False, "", st.get("me") or ""
-        self.odd = 0
 
     # -- what Kalshi sends
-    def seen(self, i, t):
+    def from_first(self):
+        """The first day's first file, which kept every ID and every bet: what is still used of it is moved, the rest goes."""
+        if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='ids'").fetchone():
+            return
+        for i, req, _won, bets, usd, first, last, b1, b2, hours in self.db.execute("SELECT * FROM ids").fetchall():
+            if num(i) % SAMPLE == 0:
+                self.db.execute("INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)", (num(i), req, first, last, hours))
+            if bets:
+                self.db.execute("INSERT OR REPLACE INTO tally VALUES(?,?,?,?,?,0)", (num(i), bets, usd, b1, b2))
+        self.db.commit()
+        self.db.executescript("DROP TABLE ids; DROP TABLE bets; DROP TABLE combos; DELETE FROM legs; VACUUM;")
+
+    def seen(self, key, t):
+        i = num(key)
+        if i % SAMPLE and not (i in self.who and self.who[i][4]):
+            return
         r = self.ids.get(i)
         if r is None:
-            r = self.ids[i] = [0, 0, 0, 0.0, int(t), int(t), 0, 0, 0]
-        r[5] = int(t)
-        r[8] |= 1 << max(0, int((t - self.started) // 3600))
+            r = self.ids[i] = [0, int(t), int(t), 0]
+        r[0] += 1
+        r[2] = int(t)
+        r[3] |= 1 << max(0, int((t - self.started) // 3600))
         self.dirty.add(i)
-        return r
 
     def created(self, m, t):
         tk = str(m.get("market_ticker") or "")
@@ -137,10 +184,21 @@ class Recorder:
             elif not cid:
                 self.n["no_id"] += 1
             else:
-                self.seen(key_of(cid), t)[0] += 1
-            self.open[m["id"]] = hid
+                self.seen(key_of(cid), t)
+            if hid:
+                self.open[m["id"]] = True
+            self.heard(tk, m)
             if len(self.open) > OPEN_MAX:
                 self.open.popitem(last=False)
+
+    def heard(self, tk, m):
+        """A market's legs, kept until a bet on it."""
+        if m.get("mve_selected_legs"):
+            if tk not in self.legs_of:
+                self.legs_of[tk] = (tuple(sys.intern(("-" if x.get("side") == "no" else "") + str(x.get("market_ticker"))) for x in m["mve_selected_legs"]), int(m.get("allowed_leg_misses") or 0))
+            self.legs_of.move_to_end(tk)
+            if len(self.legs_of) > LEGS_MAX:
+                self.legs_of.popitem(last=False)
 
     def deleted(self, m, t):
         tk = str(m.get("market_ticker") or "")
@@ -148,7 +206,7 @@ class Recorder:
             return
         cid = str(m.get("creator_id") or "")
         with self.lock:
-            hid = self.open.pop(m.get("id"), None)   # None: made before we listened
+            hid = self.open.pop(m.get("id"), None)   # None: not hidden, or made before we listened
             if not cid:
                 return
             # Kalshi's own word on a hidden one: its placeholder, no bet; its real ID, a bet.
@@ -156,9 +214,10 @@ class Recorder:
             self.n["closed"] += 1
             if sure is not None:
                 self.n["hidden_bet" if sure else "hidden_no_bet"] += 1
-            if sure == 1:
-                self.seen(key_of(cid), t)[1] += 1
-            self.closed.setdefault(tk, []).append({"t": t, "id": key_of(cid), "sure": sure, "k": f(m.get("contracts_fp")), "usd": f(m.get("target_cost_dollars")), "done": False, "got": False})
+            c = {"t": t, "id": key_of(cid), "sure": sure, "k": f(m.get("contracts_fp")), "usd": f(m.get("target_cost_dollars")), "got": False}
+            self.closed.setdefault(tk, []).append(c)
+            if sure is not None:
+                self.told.append((tk, c))
 
     def trade(self, m, t):
         tk = str(m.get("market_ticker") or "")
@@ -180,18 +239,27 @@ class Recorder:
                     if not x["done"] and now - x["t"] >= WAIT_S:
                         x["done"] = True
                         self.match(tk, x, ts, cs)
-            for tk in list(self.closed):
+            wait = []
+            for tk, c in self.told:
+                if now - c["t"] < WAIT_S + 2 * self.near:   # (after every bet near it is matched)
+                    wait.append((tk, c))
+                    continue
                 ts = self.trades.get(tk, ())
-                for c in self.closed[tk]:
-                    if not c["done"] and now - c["t"] >= WAIT_S + 2 * self.near:   # (after every bet near it is matched)
-                        c["done"] = True
-                        if c["sure"] is not None:
-                            near = any(abs(x["t"] - c["t"]) <= self.near and fits(self.part(c, x, ts)) for x in ts)
-                            if c["sure"]:
-                                self.n["found_one"] += c["got"]
-                                self.n["found_any"] += near
-                            else:
-                                self.n["chance"] += near
+                near = any(abs(x["t"] - c["t"]) <= self.near and fits(self.part(c, x, ts)) for x in ts)
+                if c["sure"]:
+                    self.n["found_one"] += c["got"]
+                    self.n["found_any"] += near
+                    if not c["got"] and self.n["told"] < 60:   # (why, for a look: sizes and seconds, no ID and no market)
+                        self.n["told"] += 1
+                        cs = self.closed.get(tk, ())
+                        log(f"{self.book} hidden bet not found: asked {c['k']:g} contracts ${c['usd']:g}; bets (s, contracts, $, fee) " + str([(round(x["t"] - c["t"], 2), x["k"], round(x["usd"], 2), round(x["fee"], 2)) for x in ts][:4])
+                            + f" of {len(ts)}; other requests that fit " + str(sum(1 for o in cs if o is not c and any(abs(o["t"] - x["t"]) <= self.near and fits(self.part(o, x, ts)) for x in ts))))
+                else:
+                    self.n["chance"] += near
+            self.told = wait
+            if now - self.pruned < 5 and now >= self.pruned:
+                return
+            self.pruned = now
             for d in (self.trades, self.closed):
                 for tk in list(d):
                     d[tk] = [x for x in d[tk] if now - x["t"] < KEEP_S]
@@ -212,66 +280,124 @@ class Recorder:
         near = [(c, self.part(c, x, ts)) for c in cs if c["sure"] != 0 and abs(c["t"] - x["t"]) <= self.near]
         good = [(c, r) for c, r in near if fits(r)]
         who = {c["id"] for c, _ in good}
+        if len(who) > 1:   # (would a second or less, not NEAR_S, have told them apart?)
+            self.n["many_1s"] += len({c["id"] for c, _ in good if abs(c["t"] - x["t"]) <= 1}) == 1
+            self.n["many_02s"] += len({c["id"] for c, _ in good if abs(c["t"] - x["t"]) <= 0.2}) == 1
         how = "one" if len(who) == 1 else "many" if who else "size" if near else "none"
         self.n["bets"] += 1
         self.n["bets_" + how] += 1
         self.n["usd"] += x["usd"]
         self.n["usd_" + how] += x["usd"]
-        c, r = min(good or near or [(None, 0)], key=lambda cr: abs(cr[0]["t"] - x["t"]) if cr[0] else 0)
-        if how == "one":
-            d = abs(c["t"] - x["t"])
-            self.n["near_1s" if d < 1 else "near_3s" if d < 3 else "near_later"] += 1
-            for y, _ in good:
-                y["got"] = True
-            i = self.seen(c["id"], x["t"])
-            i[2] += 1
-            i[3] += x["usd"]
-            i[6] = i[6] or int(x["t"])
-            i[7] = int(x["t"])
-        if not self.full:
-            if tk not in self.combos:
-                self.combos[tk] = len(self.combos) + 1
-                self.new_combos.append((self.combos[tk], tk))
-            self.new_bets.append((int(x["t"]), self.combos[tk], x["k"], x["p"], how, c["id"] if c else None, int((c["t"] - x["t"]) * 1000) if c else None, round(r, 4), c["sure"] if c else None))
+        if how != "one":
+            return
+        d = min(abs(c["t"] - x["t"]) for c, _ in good)
+        self.n["near_1s" if d < 1 else "near_3s" if d < 3 else "near_later"] += 1
+        for y, _ in good:
+            y["got"] = True
+        i = num(good[0][0]["id"])
+        w = self.who.get(i)
+        if w is None:
+            w = self.who[i] = [0, 0.0, int(x["t"]), 0, 0]
+        w[0] += 1
+        w[1] += x["usd"]
+        w[3] = int(x["t"])
+        if not w[4] and (x["usd"] >= BIG_BET or good[0][0]["id"] == (key_of(self.me) if self.me else "")):
+            w[4] = 1
+        self.fresh.add(i)
+        if w[4]:
+            self.n["big_bets"] += 1
+            if not self.full:
+                legs = self.legs_of.get(tk)
+                self.n["no_legs"] += not legs
+                self.new_bets.append((i, int(x["t"]), x["k"], x["p"], tk, *self.by_number(*(legs or ((), 0)))))
+
+    def by_number(self, legs, misses):
+        """Legs as "kept" has them, each new one given its number."""
+        out = []
+        for x in legs:
+            t = x.lstrip("-")
+            if t not in self.legs:
+                self.legs[t] = len(self.legs) + 1
+                self.new_legs.append((self.legs[t], t))
+            out.append(("-" if x[0] == "-" else "") + str(self.legs[t]))
+        return ",".join(out) or None, misses
 
     # -- kept, and said
     def save(self):
         with self.lock:
-            ids = [(i, *self.ids[i][:8], str(self.ids[i][8])) for i in self.dirty]
-            bets, combos, self.new_bets, self.new_combos, self.dirty = self.new_bets, self.new_combos, [], [], set()
+            ids = [(i, *self.ids[i][:3], str(self.ids[i][3])) for i in self.dirty]
+            who = [(i, *self.who[i]) for i in self.fresh]
+            bets, legs = self.new_bets, self.new_legs
+            self.new_bets, self.new_legs, self.dirty, self.fresh = [], [], set(), set()
             state = {"n": json.dumps(self.n), "started": self.started, "last": self.last, "me": self.me}
+            gone = []
+            if len(self.who) > TALLY_MAX:
+                gone = sorted((i for i, r in self.who.items() if not r[4]), key=lambda i: self.who[i][3])[:len(self.who) - TALLY_MAX * 7 // 8]
+                self.n["quiet"] += len(gone)
+                for i in gone:
+                    del self.who[i]
             with self.db:
-                self.db.executemany("INSERT OR REPLACE INTO ids VALUES(?,?,?,?,?,?,?,?,?,?)", ids)
-                self.db.executemany("INSERT INTO combos VALUES(?,?)", combos)
-                self.db.executemany("INSERT INTO bets VALUES(?,?,?,?,?,?,?,?,?)", bets)
+                self.db.executemany("INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)", ids)
+                self.db.executemany("INSERT OR REPLACE INTO tally VALUES(?,?,?,?,?,?)", who)
+                self.db.executemany("DELETE FROM tally WHERE id=?", ((i,) for i in gone))
+                self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
+                self.db.executemany("INSERT INTO kept VALUES(?,?,?,?,?,?,?)", bets)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
-            if not self.full and self.db.execute("PRAGMA page_count").fetchone()[0] * self.db.execute("PRAGMA page_size").fetchone()[0] > MAX_MB * 1e6:
-                self.full = True
+            if self.mb() > 0.85 * MAX_MB:
+                self.fold()
+            self.full = self.mb() > MAX_MB
+
+    def mb(self):
+        q = lambda k: self.db.execute("PRAGMA " + k).fetchone()[0]   # noqa: E731
+        return (q("page_count") - q("freelist_count")) * q("page_size") / 1e6
+
+    def fold(self, most=20000):
+        """The oldest settled bets, made one line of totals an ID."""
+        settle, by, gone = dict(self.db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, []
+        for row, i, k, p, legs, misses in self.db.execute("SELECT rowid, id, k, price, legs, misses FROM kept ORDER BY rowid"):
+            v = ended(legs, misses, settle)
+            if v is None:
+                continue
+            cost, r = k * p + fee_of(self.book, k, p), by.setdefault(i, [0, 0, 0.0, 0.0])
+            for j, a in enumerate((1, v > 0, cost, k * v - cost)):
+                r[j] += a
+            gone.append((row,))
+            if len(gone) >= most:
+                break
+        with self.db:
+            self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items()])
+            self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
 
     def report(self):
         with self.lock:
-            n, ids = self.n, self.ids
-            mine = ids.get(key_of(self.me)) if self.me else None
-            others = [r for i, r in ids.items() if i != key_of(self.me)]
-            old = [r for r in others if r[4] < time.time() - 6 * 3600]
-            b = [r for r in others if r[2]]
-            top = sorted(others, key=lambda r: -r[0])
+            n, me = self.n, num(key_of(self.me)) if self.me else None
+            ids = [r for i, r in self.ids.items() if i % SAMPLE == 0 and i != me]
+            old, mine = [r for r in ids if r[1] < time.time() - 6 * 3600], self.ids.get(me)
+            b = [r for i, r in self.who.items() if i != me]
             pc = lambda a, d: round(100 * a / d, 1) if d else None   # noqa: E731
             return {
                 "hours": round((time.time() - self.started) / 3600, 2), "missed_min": round(n["missed_s"] / 60, 1), "gaps": n["gaps"], "up": sum(self.up.values()), "why": self.said,
                 "requests": n["requests"], "hidden_pct": pc(n["hidden"], n["requests"]), "in_batch": n["in_batch"], "no_id": n["no_id"],
-                "ids": len(others), "ids_2_hours": sum(bin(r[8]).count("1") > 1 for r in others), "ids_old_6h": len(old), "ids_back_6h_later": sum(r[5] - r[4] >= 6 * 3600 for r in old),
-                "top10_req_pct": pc(sum(r[0] for r in top[:10]), n["requests"]),
+                "ids": len(ids) * SAMPLE, "ids_timed": len(ids), "ids_2_hours_pct": pc(sum(bin(r[3]).count("1") > 1 for r in ids), len(ids)), "ids_old_6h": len(old), "back_6h_later_pct": pc(sum(r[2] - r[1] >= 6 * 3600 for r in old), len(old)),
                 "bets": n["bets"], "usd": round(n["usd"]), "sold": n["sold"], **{"bets_" + h + "_pct": pc(n["bets_" + h], n["bets"]) for h in ("one", "many", "size", "none")},
                 **{"usd_" + h + "_pct": pc(n["usd_" + h], n["usd"]) for h in ("one", "many", "size", "none")},
                 "near_1s_pct": pc(n["near_1s"], n["bets_one"]), "near_3s_pct": pc(n["near_1s"] + n["near_3s"], n["bets_one"]),
+                "many_1s_pct": pc(n["many_1s"], n["bets_many"]), "many_02s_pct": pc(n["many_02s"], n["bets_many"]),
                 "hidden_bet": n["hidden_bet"], "found_one_pct": pc(n["found_one"], n["hidden_bet"]), "found_any_pct": pc(n["found_any"], n["hidden_bet"]),
                 "hidden_no_bet": n["hidden_no_bet"], "chance_pct": pc(n["chance"], n["hidden_no_bet"]),
-                "bettors": len(b), "bettors_5": sum(r[2] >= 5 for r in b), "bettors_20": sum(r[2] >= 20 for r in b), "bettors_6h_apart": sum(r[7] - r[6] >= 6 * 3600 for r in b),
-                "usd_in_bettors_5_pct": pc(sum(r[3] for r in b if r[2] >= 5), n["usd"]),
-                "ours": None if not self.me else {"requests": mine[0] if mine else 0, "hours_seen": bin(mine[8]).count("1") if mine else 0, "ids_we_had": n["our_ids"]},
-                "full": self.full, "mb": round(os.path.getsize(self.path) / 1e6, 1),
+                "bettors": len(b) + n["quiet"], "bettors_5": sum(r[0] >= 5 for r in b), "bettors_20": sum(r[0] >= 20 for r in b), "bettors_6h_apart": sum(r[3] - r[2] >= 6 * 3600 for r in b),
+                "usd_in_bettors_5_pct": pc(sum(r[1] for r in b if r[0] >= 5), n["usd"]), "big": sum(r[4] for r in b), "big_bets": n["big_bets"], "big_usd_pct": pc(sum(r[1] for r in b if r[4]), n["usd"]), "no_legs": n["no_legs"],
+                "ours": None if not self.me else {"requests": mine[0] if mine else 0, "hours_seen": bin(mine[3]).count("1") if mine else 0, "ids_we_had": n["our_ids"]},
+                "full": self.full, "mb": round(self.mb(), 1), "memory_mb": memory_mb(),
             }
+
+
+def memory_mb():
+    try:
+        with open("/proc/self/statm") as fh:
+            return round(int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e6)
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 class Conn(threading.Thread):
@@ -373,7 +499,8 @@ class PolyConn(Conn):
         for kind, end in (("rfqCreated", "createdTime"), ("rfqClosed", "updatedTime")):
             q = (ev.get(kind) or {}).get("rfq")
             if q:
-                m = {"id": q.get("id"), "market_ticker": q.get("symbol"), "creator_id": q.get("rfqCreatorUserId"), "contracts_fp": q.get("qtyDecimal"), "target_cost_dollars": q.get("cashOrderQty")}
+                m = {"id": q.get("id"), "market_ticker": q.get("symbol"), "creator_id": q.get("rfqCreatorUserId"), "contracts_fp": q.get("qtyDecimal"), "target_cost_dollars": q.get("cashOrderQty"),
+                     "mve_selected_legs": [{"market_ticker": x.get("symbol"), "side": "no" if x.get("side") == "SIDE_SELL" else "yes"} for x in q.get("comboLegs") or []]}
                 (self.rec.created if kind == "rfqCreated" else self.rec.deleted)(m, self.at(q.get(end)))
         t = (ev.get("rfqTrade") or {}).get("trade")
         if t:
@@ -387,6 +514,192 @@ class PolyConn(Conn):
             return _poly()._ms(when) / 1000 + (float("0." + m.group(1)) if m else 0)
         except (TypeError, ValueError, AttributeError):
             return time.time()
+
+
+class Legs(threading.Thread):
+    """What each leg of a kept bet is, when its game starts and how it ended: LEGS_A_MIN a minute at most, a leg again only when it can have ended."""
+
+    def __init__(self, rec, stop):
+        super().__init__(daemon=True)
+        self.rec, self.stop = rec, stop
+
+    def run(self):
+        while not self.stop.wait(60):
+            try:
+                self.once()
+            except (Exception, SystemExit) as e:  # noqa: BLE001  (a refused read: again in a minute)
+                log(f"{self.rec.book} legs: {type(e).__name__}: {str(e)[:120]}")
+
+    def once(self):
+        rec, now = self.rec, time.time()
+        with rec.lock:
+            due = [t for t, in rec.db.execute("SELECT tk FROM legs WHERE settle IS NULL AND due<=? ORDER BY due LIMIT ?", (now, LEGS_A_MIN[rec.book]))]
+            bare = [t for t, in rec.db.execute("SELECT DISTINCT ticker FROM kept WHERE legs IS NULL LIMIT 200")] if rec.book == "kalshi" else []
+        got = []
+        if rec.book == "kalshi":
+            for i in range(0, len(due), 40):
+                got += self.kalshi(due[i:i + 40])
+            if bare:   # (bet before its request was heard, as at a restart)
+                ms = {}
+                for i in range(0, len(bare), 40):
+                    ms.update(self.markets(bare[i:i + 40]))
+                with rec.lock:
+                    for t in bare:
+                        x = [("-" if L.get("side") == "no" else "") + L["market_ticker"] for L in (ms.get(t) or {}).get("mve_selected_legs") or []]
+                        a, m = rec.by_number(x, int((ms.get(t) or {}).get("allowed_leg_misses") or 0))
+                        rec.db.execute("UPDATE kept SET legs=?, misses=? WHERE ticker=? AND legs IS NULL", (a or "", m, t))
+                    rec.db.commit()
+        else:
+            for t in due:
+                if self.stop.is_set():
+                    return
+                got.append(self.poly(t))
+        with rec.lock, rec.db:
+            rec.db.executemany("UPDATE legs SET title=coalesce(?,title), no=coalesce(?,no), lg=coalesce(?,lg), start=coalesce(?,start), settle=?, due=? WHERE tk=?", got)
+
+    @staticmethod
+    def due(start):
+        now = time.time()
+        return int(start + 2 * 3600 if start and start > now - 3600 else now + 1200)
+
+    def markets(self, tickers):
+        import kalshi_api
+        out = {}
+        for path in ("/markets", "/historical/markets"):   # (an old settled one is only in the second)
+            left = [t for t in tickers if t not in out]
+            if left and not self.stop.wait(1):
+                st, d = kalshi_api._call("GET", path, query={"tickers": ",".join(left), "limit": 100})
+                if st != 200:
+                    raise OSError(f"{path} answered {st}")
+                out.update((m["ticker"], m) for m in d.get("markets") or [])
+        return out
+
+    def kalshi(self, tickers):
+        ms, out = self.markets(tickers), []
+        for t in tickers:
+            m, start = ms.get(t) or {}, None
+            if m.get("occurrence_datetime"):   # (about three hours after the start, as every Kalshi board has it)
+                start = int(_poly()._ms(m["occurrence_datetime"]) / 1000) - 3 * 3600
+            v = None
+            if m.get("status") == "finalized":   # (before it a result can still change)
+                v = f(m["settlement_value_dollars"]) if m.get("settlement_value_dollars") else {"yes": 1.0, "no": 0.0}.get(m.get("result"))
+            out.append((m.get("yes_sub_title") or m.get("title"), None, None, start, v, self.due(start), t))
+        return out
+
+    def poly(self, slug):
+        import poly_combos
+        P, (title, start) = _poly(), self.rec.db.execute("SELECT title, start FROM legs WHERE tk=?", (slug,)).fetchone()
+        self.stop.wait(1)
+        if title is None:
+            m = P.market(slug)
+            j = poly_combos.leg_info(m) if m else {}
+            start = int(j["starts"] / 1000) if j.get("starts") else None
+            if start and start > time.time() - 3600 or not j:
+                return (j.get("yes"), j.get("no"), j.get("lg"), start, None, self.due(start), slug)
+            title = j.get("yes")
+            return (title, j.get("no"), j.get("lg"), start, P._settled_at(slug), self.due(start), slug)
+        return (None, None, None, None, P._settled_at(slug), self.due(start), slug)
+
+
+# -- the Bettors page: read off the files, beside the running recorder
+def reading(book):
+    db = sqlite3.connect(f"file:{urllib.parse.quote(db_path(book))}?mode=ro", uri=True, timeout=10)
+    return db
+
+
+def ended(legs, misses, settle):
+    """What a contract of the combo pays, off its legs: None while it is open, 0 once more legs lost than it allows, else 1 (or the legs' part, one voided)."""
+    if not legs:
+        return None
+    v, lost, wait = 1.0, 0, False
+    for x in legs.split(","):
+        s = settle.get(int(x.lstrip("-")))
+        if s is None:
+            wait = True
+            continue
+        s = 1 - s if x[0] == "-" else s
+        if s <= 0.01:
+            lost += 1
+        else:
+            v *= s
+    return 0.0 if lost > (misses or 0) else None if wait else v
+
+
+def fee_of(book, k, p):
+    return k * (FEE * p * (1 - p) if book == "kalshi" else _poly().fee(p))
+
+
+KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last")
+
+
+def totals(db, book, one=None):
+    """{an ID's number: its KEYS}, for all with a kept bet or for one ("risked" is what its settled bets cost, "pays" what its open ones would)."""
+    settle, seen, by = dict(db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, {}
+    q, a = (" WHERE id=?", (one,)) if one is not None else ("", ())
+    for i, k, p, ts, legs, misses in db.execute("SELECT id, k, price, ts, legs, misses FROM kept" + q, a):
+        r = by.get(i)
+        if r is None:
+            r = by[i] = [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0]
+        if (legs, misses) not in seen:
+            seen[legs, misses] = ended(legs, misses, settle)
+        cost, v = k * p + fee_of(book, k, p), seen[legs, misses]
+        r[0] += 1
+        r[1] += cost
+        r[9] = max(r[9], ts)
+        if v is None:
+            r[6] += 1
+            r[7] += cost
+            r[8] += k
+        else:
+            r[2] += 1
+            r[3] += v > 0
+            r[4] += cost
+            r[5] += k * v - cost
+    for i, bets, won, risked, profit in db.execute("SELECT * FROM old" + q, a):
+        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0])
+        for j, x in ((0, bets), (1, risked), (2, bets), (3, won), (4, risked), (5, profit)):
+            r[j] += x
+    return {i: dict(zip(KEYS, (round(x, 2) for x in r))) for i, r in by.items()}
+
+
+def bettors():
+    """Every big bettor, both books: [{book, id, me, *KEYS}], the 300 with the most of any one of them."""
+    rows, info = [], {}
+    for book in ("kalshi", "poly"):
+        if not os.path.exists(db_path(book)):
+            continue
+        db = reading(book)
+        st = dict(db.execute("SELECT k, v FROM state"))
+        me = key_of(st["me"]) if st.get("me") else ""
+        n = collections.Counter(json.loads(st.get("n") or "{}"))
+        info[book] = {"started": int(float(st.get("started") or 0)), "last": int(float(st.get("last") or 0)), "bets": n["bets"], "matched": n["bets_one"], "requests": n["requests"]}
+        rows += [dict(r, book=book, id=hexed(i), me=hexed(i) == me) for i, r in totals(db, book).items()]
+    keep = {}
+    for g in (lambda r: r["bets"], lambda r: r["staked"], lambda r: r["profit"], lambda r: -r["profit"], lambda r: r["open_usd"], lambda r: r["last"], lambda r: r["me"]):
+        for r in sorted(rows, key=g, reverse=True)[:300]:
+            keep[r["book"], r["id"]] = r
+    for least in (5, 20):   # (the page's "5+ bets" and "20+ bets" lists are full too)
+        for g in (lambda r: r["profit"], lambda r: r["profit"] / r["risked"] if r["risked"] else -9):
+            for r in sorted((r for r in rows if r["bets"] >= least), key=g, reverse=True)[:300]:
+                keep[r["book"], r["id"]] = r
+    return {"at": int(time.time()), "ids": len(rows), "big_bet": BIG_BET, "books": info, "rows": list(keep.values())}
+
+
+def who(book, i):
+    """One ID: its totals, and its bets, the newest 400: [{ts, t, k, price, cost, v, misses, L: [{tk, no, title, no_title, lg, start, settle}]}]."""
+    if not os.path.exists(db_path(book)):
+        return {"bets": [], "tot": None}
+    db, out, i = reading(book), [], num(i)
+    for ts, t, k, p, legs, misses in db.execute("SELECT ts, ticker, k, price, legs, misses FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400", (i,)):
+        L, settle = [], {}
+        for x in (legs or "").split(",") if legs else []:
+            n = int(x.lstrip("-"))
+            tk, title, no, lg, start, s = db.execute("SELECT tk, title, no, lg, start, settle FROM legs WHERE n=?", (n,)).fetchone() or ("", None, None, None, None, None)
+            settle[n] = s
+            L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start, "won": None if s is None else 1 - s if x[0] == "-" else s})
+        out.append({"ts": ts, "t": t, "k": k, "price": p, "cost": round(k * p + fee_of(book, k, p), 2), "v": ended(legs, misses, settle), "misses": misses or 0, "L": L})
+    r = db.execute("SELECT req, first, last FROM seen WHERE id=?", (i,)).fetchone() or (0, 0, 0)
+    return {"requests": r[0], "first": r[1], "last": r[2], "tot": totals(db, book, i).get(i), "bets": out}
 
 
 def log(s):
@@ -458,6 +771,7 @@ def stream():
         else:
             mine = [PolyConn(rec, key, "poly", {}, stop)]
         rec.want = len(mine)
+        mine.append(Legs(rec, stop))
         conns += mine
     if not recs:
         return 2
@@ -502,6 +816,13 @@ def main():
         return stream()
     if "--report" in sys.argv:
         print(json.dumps({b: Recorder(db_path(b), b).report() for b in ("kalshi", "poly") if os.path.exists(db_path(b))}, indent=1))
+        return 0
+    if "--list" in sys.argv:
+        print(json.dumps(bettors(), separators=(",", ":")))
+        return 0
+    if "--who" in sys.argv:
+        book, i = sys.argv[sys.argv.index("--who") + 1:][:2]
+        print(json.dumps(who(book, i), separators=(",", ":")))
         return 0
     print(__doc__)
     return 2

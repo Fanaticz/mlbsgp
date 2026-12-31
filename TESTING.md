@@ -93,6 +93,7 @@ node scripts/underdog_check.js       # ALL UNDERDOG CHECKS PASS
 node scripts/parlay_check.js         # ALL PARLAY CHECKS PASS (the tracker itself is run only where bun is installed: BUN=path)
 python3 scripts/poly_combos_check.py  # ALL POLY COMBOS CHECKS PASS
 python3 scripts/combo_ids_check.py  # ALL COMBO IDS CHECKS PASS
+node scripts/bettors_check.js        # ALL BETTORS CHECKS PASS
 
 # ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's
 # price asked once and nothing else read (every other call stood in for and counted); the legs and joint as they came,

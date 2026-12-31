@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// The Bettors page: server.js /api/bettors, public/bettors.html, off files combo_ids.py's own check makes (MAKE=dir). No network, no real key.
+//   1. Behind both passcodes; a made-up ID is turned away. 2. The list, its sort and least bets. 3. One ID's pending and settled bets, the legs as a
+//   bettor says them, Back. 4. Nothing off the side of a phone.
+// SHOT=/tmp/x saves pictures. Expected final line: "ALL BETTORS CHECKS PASS"
+const { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const ROOT = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bettors-')), PY = process.env.PYTHON || 'python3';
+const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1; throw new Error(m); } console.log('ok   ' + m); }, sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  execFileSync(PY, [path.join(__dirname, 'combo_ids_check.py')], { env: Object.assign({}, process.env, { MAKE: dir }), stdio: ['ignore', 'ignore', 'inherit'] });
+  // the server's Python: combo_ids.py for real, any other script nothing
+  const stub = path.join(dir, 'py'); fs.writeFileSync(stub, `#!/bin/sh\ncase "$1" in *combo_ids.py) exec ${PY} "$@";; esac\nexit 0\n`, { mode: 0o755 });
+  const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`, SCAN = 'scan-pass-1234', OWNER = 'owner-pass-1234', both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  const env = { PATH: process.env.PATH, HOME: dir, PORT: String(port), PYTHON: stub, NBA_DATA_DIR: dir, INJURY_REPORT: '0', LEG_REFRESH: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_LIVE: '0' };
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch (_) { await sleep(200); } }
+    const get = async (q, h) => { const r = await fetch(base + '/api/bettors' + q, { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; };
+    ok([401, 403, 423].includes((await get('', { 'X-Scan-Key': SCAN })).s), '1. the scanner passcode alone is turned away');
+    ok((await get('?book=kalshi&id=../../etc', both)).s === 400 && (await get('?book=x&id=' + 'a'.repeat(16), both)).s === 400, '1. a made-up ID is turned away');
+    const l = await get('', both); ok(l.s === 200 && l.j.rows.length === 3, '2. three IDs');
+    let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
+    if (!chromium) console.log('(no Playwright here: the page is not drawn)');
+    else {
+      const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage(), errs = []; pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => { errs.push(e.message); console.log('page error: ' + e.message); });
+      await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
+      const text = q => pg.$$eval(q, x => x.map(e => e.textContent.trim())), wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
+      await pg.goto(base + '/bettors.html'); await pg.waitForSelector('tr.r');
+      ok((await text('.who')).join() === '#aaaaaa,You,#bbbbbb' && (await text('tr.r td:nth-child(4)')).join() === '+$74,+$14,—', `2. most bet first, our own marked, the profit after the fee (${await text('.who')}; ${await text('tr.r td:nth-child(4)')})`);
+      ok(/4 of 4 bets matched/.test((await text('#say'))[0]) && await wide(), '2. how many bets were matched is said'); await shot('1');
+      await pg.click('[data-k="open_usd"]'); await pg.click('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
+      await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
+      await pg.click('[data-id="kalshi/aaaaaaaaaaaaaaaa"]'); await pg.waitForSelector('.bet');
+      ok((await text('.bet .lg span:first-child')).join('|') === 'Cowboys ML|Luka Doncic 30+ PTS' && /\$21 at 1\.93xpays \$40/.test((await text('.nums'))[0]), `3. one pending, its legs as a bettor says them (${await text('.bet .lg span:first-child')}; ${await text('.nums')})`); await shot('2');
+      await pg.click('[data-v="done"]'); ok((await text('.bet .lg b')).join() === 'won,won' && /\+\$74/.test((await text('.nums'))[0]) && await wide(), '3. one settled, each leg won'); await shot('3');
+      await pg.goBack(); await pg.waitForSelector('tr.r'); ok((await text('tr.r')).length === 3, '3. Back is the list');
+      await pg.goto(base + '/parlays.html'); await pg.click('.hlinks a'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()), '3. the Parlays tab links to it');
+      ok(!errs.length, `4. no page error (${errs})`);
+      await br.close();
+    }
+    console.log('ALL BETTORS CHECKS PASS');
+  } finally { srv.kill('SIGKILL'); }
+})().catch(e => { console.log(e.message); process.exit(1); });
