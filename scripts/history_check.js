@@ -11,7 +11,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'history-check-')), PORT = 20000 + Math.floor(Math.random() * 12000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'history-check-')), PORT = require('./_port')(), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
   fs.chmodSync(STUB, 0o755);
   let PG = '', pgAdmin = null, pgName = '';
   if (process.env.HIST_PG) {

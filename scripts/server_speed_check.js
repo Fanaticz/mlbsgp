@@ -144,7 +144,7 @@ async function server() {
   fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(moves));
   const row0 = boards['kalshinfl:0'].rows[0], k0 = F.legKey('nfl', row0.legs[0], row0, 0), p0 = moves[k0][F.keySide(k0, row0.legs[0])];
   const tri = items.filter(it => it.row.legs.length === 3 && Array.isArray(it.row.rs)).length;
-  const port = 20000 + Math.floor(Math.random() * 12000);
+  const port = require('./_port')();
   let srv = boot(dir, port), plain = null;
   try {
     await up(port);

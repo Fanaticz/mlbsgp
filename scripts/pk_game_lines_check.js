@@ -142,7 +142,7 @@ const pk = http.createServer((req, res) => {
   send(200, []);
 });
 
-let PORT = 20000 + Math.floor(Math.random() * 12000);
+let PORT = require('./_port')();
 function boot(sid, extra) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-game-lines-'));
   const files = { 'novig_scan_boards.json': BOARDS, 'pikkit_session.json': { sid, at: now, backfilled: now, lgv: 5, books: {}, leagues: {} }, 'pikkit_limits.json': { hold: 0, cap: 900, capAt: now, n429: 0, at429: 0, sent: [] } };

@@ -10,7 +10,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
   execFileSync(PY, [path.join(__dirname, 'combo_ids_check.py')], { env: Object.assign({}, process.env, { MAKE: dir }), stdio: ['ignore', 'ignore', 'inherit'] });
   // the server's Python: combo_ids.py for real, any other script nothing
   const stub = path.join(dir, 'py'); fs.writeFileSync(stub, `#!/bin/sh\ncase "$1" in *combo_ids.py) exec ${PY} "$@";; esac\nexit 0\n`, { mode: 0o755 });
-  const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`, SCAN = 'scan-pass-1234', OWNER = 'owner-pass-1234', both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  const port = require('./_port')(), base = `http://127.0.0.1:${port}`, SCAN = 'scan-pass-1234', OWNER = 'owner-pass-1234', both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
   const env = { PATH: process.env.PATH, HOME: dir, PORT: String(port), PYTHON: stub, NBA_DATA_DIR: dir, INJURY_REPORT: '0', LEG_REFRESH: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_LIVE: '0' };
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' });
   try {

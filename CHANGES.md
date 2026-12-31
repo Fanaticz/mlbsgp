@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-31 session (Checks: no two on one port)
+
+(Max, 12-31: "Check failed", with GitHub's mail)
+
+- The run of 10337a6 (Bettors: tap an ID) failed on `bestbook_check.js` and `book_prices_check.js`, so it was not deployed. Nothing was wrong with the page. Every check that starts a server took a random port from the same
+  20000 to 32000, four checks run at once, and these two start several servers on ports in a row: they landed on each other's, and each read the other's server. Made to overlap by hand, the two fail with the same lines.
+- `scripts/_port.js` (new) gives a check its port, and `checks.py` gives each of the checks it runs side by side a range of its own (`CHECK_PORTS`). Every check that took a random port uses it. Run by hand, the range is the whole one, as before.
+  This takes the place of 3e129ea's twenty ports by process number, which kept those two apart but not the others.
+
+**Checked.** `scripts/checks.py`, four at once: all 73 checks this touches pass, the two that failed among them. **Not checked.** The app itself is not touched.
+
 ## 2026-12-31 session (Underdog out of the app)
 
 (Max, 12-31: "Remove all the [Underdog] stuff from the app. But keep it on Claude", then "I have project for this. I want it taken out of the app")

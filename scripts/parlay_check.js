@@ -139,7 +139,7 @@ const kalshi = http.createServer((q, s) => {
   let reads = 0, up = true;
   const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
-  const port = 20000 + Math.floor(Math.random() * 12000), base = `http://127.0.0.1:${port}`;
+  const port = require('./_port')(), base = `http://127.0.0.1:${port}`;
   const srvEnv = Object.assign(env0(), { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
     PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
   let srv2 = null; const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: srvEnv });

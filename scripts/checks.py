@@ -16,6 +16,7 @@ fail for want of the machine, not for a fault. Nothing is run twice to make it p
 """
 import argparse
 import os
+import queue
 import re
 import signal
 import subprocess
@@ -124,12 +125,13 @@ def pick(base):
     return why
 
 
-def run(c):
+def run(c, ports="20000-32000"):
     t = time.time()
     cmd = [sys.executable if c.endswith(".py") else "node", os.path.join("scripts", c)]
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
         # its own process group: a check that hangs takes the server or browser it started with it
-        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
+                             env={**os.environ, "CHECK_PORTS": ports})
         try:
             code = p.wait(timeout=LIMIT_S)
         except subprocess.TimeoutExpired:
@@ -170,8 +172,20 @@ def main():
             keep = [x for x in lines[:-40] if re.match(r"\s*(FAIL|not ok|✗|Traceback)", x)]
             print("\n".join("     " + x[:400] for x in [f"exit {code}"] + keep + lines[-40:]), flush=True)
 
+    # each check running side by side has its own ports (scripts/_port.js), given back when it is done
+    wide, free = 12000 // a.jobs, queue.Queue()
+    for k in range(a.jobs):
+        free.put(f"{20000 + k * wide}-{20000 + (k + 1) * wide}")
+
+    def beside(c):
+        ports = free.get()
+        try:
+            return run(c, ports)
+        finally:
+            free.put(ports)
+
     with ThreadPoolExecutor(a.jobs) as ex:
-        for r in ex.map(run, [c for c in names if c not in ALONE]):
+        for r in ex.map(beside, [c for c in names if c not in ALONE]):
             said(r)
     for c in names:
         if c in ALONE:

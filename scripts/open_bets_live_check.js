@@ -48,7 +48,7 @@ function boot(dir, extra) {
   fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({ 'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] },
     'cbb:0': { started: now, finished: now, total: 1, done: 1, rows: [ncbb] }, 'pxcbb:0': { started: now, finished: now, total: 1, done: 1, rows: [pcbb] } }));
   fs.writeFileSync(path.join(dir, 'moves.json'), JSON.stringify(MOVE));
-  const port = 20000 + Math.floor(Math.random() * 12000);
+  const port = require('./_port')();
   const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'),
     STUB_SECS: '1', STUB_LEGFV: path.join(dir, 'moves.json'), STUB_LEGSECS: '0.5', STUB_REVIEW: '1', LEG_REFRESH_S: '1',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: '', KALSHI_PRIVATE_KEY: '', KALSHI_VAULT_KEY: '',

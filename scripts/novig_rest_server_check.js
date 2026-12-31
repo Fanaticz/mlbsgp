@@ -5,7 +5,7 @@
 // A stand-in for scan.py; no network, no key. Last line: ALL NOVIG REST SERVER CHECKS PASS
 const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
-const ROOT = path.join(__dirname, '..'), PORT = 7000 + Math.floor(Math.random() * 2000), SCAN = 'scanpass-123';
+const ROOT = path.join(__dirname, '..'), PORT = require('./_port')(), SCAN = 'scanpass-123';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };

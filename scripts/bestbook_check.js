@@ -115,7 +115,7 @@ const BOARDS = {
   'kalshipolynfl:0': board([row('Josh Allen + Khalil Shakir', 'BUF', [leg(39, 'int', 0.5, 'over', 0.52, 'Allen 1+ interceptions', { pl: 'Josh Allen' }), leg(40, 'long', 19.5, 'under', 0.52, 'Shakir under 20 longest reception', { pl: 'Khalil Shakir' })], { game: 'BUF @ DEN' })]),
   'soccer:0': board([row('Arsenal @ Lens', 'Arsenal @ Lens', [leg(7, 'win', 0, 'over', 0.6, 'Arsenal win', { sharp: true, src: 'pinnacle' }), leg(8, 'tot', 2.5, 'over', 0.49, 'Over 2.5', { sharp: false })], { kind: 'goals' })]) };
 const PK = { 'victorwembanyama': { at: now - 60e3, lg: 'nba', names: { fd: 'FD' }, lines: { pts: { 24.5: { fd: [0.45, 0.6] } }, reb: { 10.5: { fd: [0.5, 0.55] } } } } };
-let PORT = 20000 + (process.pid % 600) * 20;   // (its own twenty: a random start met book_prices_check.js's beside it on GitHub, 12-31)
+let PORT = require('./_port')();
 async function boot(extra) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestbook-'));
   for (const [f, v] of Object.entries({ 'novig_scan_boards.json': BOARDS, 'pikkit_lines.json': PK, 'pikkit_session.json': { sid: 'sid-1', at: now, backfilled: now, lgv: 5, books: {}, leagues: {} } })) fs.writeFileSync(path.join(dir, f), JSON.stringify(v));

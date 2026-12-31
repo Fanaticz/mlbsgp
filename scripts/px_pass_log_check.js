@@ -8,7 +8,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-const PORT = 3000 + Math.floor(Math.random() * 2000) + 4000, SCAN = 'scanpass-123', TAB = 'tabkey-12345';
+const PORT = require('./_port')(), SCAN = 'scanpass-123', TAB = 'tabkey-12345';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };

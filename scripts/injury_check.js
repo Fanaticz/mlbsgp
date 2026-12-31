@@ -14,7 +14,7 @@ const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'injury-')), state = path.join(dir, 'state');
 fs.mkdirSync(state);
 const LOG = path.join(dir, 'stub.log'), CTL = path.join(dir, 'ctl.json'), PRE = path.join(dir, 'pre.js');
-const PORT = 20000 + Math.floor(Math.random() * 12000);
+const PORT = require('./_port')();
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
