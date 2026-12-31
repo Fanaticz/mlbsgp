@@ -117,6 +117,7 @@ const kalshi = http.createServer((q, s) => {
     ok(near(fair(c('a,p1,p2', 'yes A,yes Jamal Murray: 15+,yes Jamal Murray: 20+'), L, none).p, 0.3), "6. a player's 15+ and 20+ are the 20+");
     ok(near(fair(c('p2,q', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+'), L, r5).p, LF.joint(0.5, 0.5, 0.5)) && asked.join() === `nba|jamal murray|pts|19.5|${day}#over,nba|nikola jokic|ast|9.5|${day}#over`, `6. two legs of one game at the boards' r, asked as the boards key them (${asked})`);
     ok(near(fair(c('p2,q,c', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+,yes Denver'), L, r5).p, LF.triSafe([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])), '6. three legs of one game');
+    const PT = 'KXNBAPTSPROT-26DEC31LALNOP-LALLDONCIC77-30'; ok(/player protection/.test(fair(c('a,' + PT, ''), Object.assign({ [PT]: L.b }, L), none).why), '6. player protection: another bet than the plain one, so no fair of ours');
     ok(/no board has/.test(fair(c('p2,c', 'yes Jamal Murray: 20+,yes Denver'), L, none).why) && /1 of its 2 legs has no fair/.test(fair(c('a,z', ''), L, none).why) && /missed/.test(fair(c('a,b', '', { misses: 1 }), L, none).why) && /not read/.test(fair(c('', ''), L, none).why),
       '6. no r, a leg with no fair, a leg that may miss, legs not read: no fair, and why');
   }
@@ -167,7 +168,7 @@ const kalshi = http.createServer((q, s) => {
       const wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), text = q => pg.$$eval(q, x => x.map(e => e.textContent)), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
-      ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PMNBACeltics/Lakers u192.5NBA' && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
+      ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PM ProtectedNBACeltics/Lakers u192.5NBA' && (await pg.$$('.prot')).length === 1 && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
       ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '46.8x,841x,4.73x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
       ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+14%', `4. FV as a multiplier, and EV% against the average odds after Kalshi\'s fee (${await col(6)}; ${await col(7)})`);
       await tap('ev'); const e1 = (await col(7))[0]; await tap('ev'); ok(e1 === '+14%' && (await col(7))[0] === '+14%', '4. by EV%: one with none is last either way');
@@ -183,7 +184,7 @@ const kalshi = http.createServer((q, s) => {
       await pg.click('#live'); ok((await pg.$$('tr.r')).length === 2 && !/LIVE/.test((await text('.when')).join()) && await wide(), '4. Hide live'); await shot('8');
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await pg.$$('tr.r')).length === 2 && await pg.$('#live.on'), '4. it stays hidden'); await pg.click('#live');
       const more = (await text('.lg'))[1]; await pg.click('[data-t="KXMVEX-M-1"]');
-      ok((await pg.$$('.lg[aria-expanded="true"] span')).length === 75 && /\+ 71 more/.test(more) && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
+      ok((await pg.$$('.lg[aria-expanded="true"] > span')).length === 75 && /\+ 71 more/.test(more) && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
       await pg.click('[data-v="log"]');
       ok(/1 of 2/.test((await text('.tot'))[0]) && /−5%/.test((await text('.tot'))[0]) && /HIT.*LOST/s.test((await col(2)).join()) && await wide(), '4. Results: the losers beside the winners, the return'); await shot('3');
       await tap('hit'); await tap('hit'); ok(/LOST/.test((await col(2))[0]), '4. Results sort too');

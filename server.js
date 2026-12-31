@@ -3506,7 +3506,7 @@ function nvBetLeg(book, x) {
   const m = book === 'poly' && !said && /^[a-z]+-([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)-\d{4}/.exec(x.tk);
   const own = book !== 'poly' ? (x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, tk, games)[0] : PARLAY_LEGS.unread(tk, games))
     : said ? { text: said, lg: x.lg || '' } : m ? { text: `${m[2]}/${m[3]}`.toUpperCase() + ', name loading', lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' };
-  return { text: own.text, lg: own.lg };
+  return own.prot ? { text: own.text, lg: own.lg, prot: true } : { text: own.text, lg: own.lg };
 }
 // Following the sharp ones (Max, 12-31: "Follow sharp bettors"): bettorViews.js, off bettor_fv.py: their open bets at our fair, the legs several agree on, each bettor's
 // score, who is followed and the phone alert when one bets. Every minute while combo_ids.py is on; BETTOR_FV=0 turns it off, and the page is the list alone.
@@ -3602,9 +3602,14 @@ app.post('/api/bettors/copy', (req, res) => {
 });
 // GET /api/bettors/mine -> { bets: [{ book, t, legs, usd, pays }], err: { kalshi, poly } }: the parlays the caller's own account holds, for "You have $100 at 1.88x" on every parlay listed
 // (Max, 12-31: "If I have a bet, indicate it already with how much"; public/utils/mybets.js). The account's positions, so a bet made in the book's own app is in it. usd is after the fee.
+// The read key (PAPER_READ_KEY, x-paper-key) opens this and GET /api/bettors as the owner sees them, so Claude can look at the page with real bets (Max, 12-31: "Yes"). Views alone:
+// following and Copy bet are POSTs of their own, and take the passcodes only.
+const nvPageKey = req => { const k = req.get('x-paper-key'); return PAPER_READ_KEY.length >= 16 && !!k && nvSame(k, PAPER_READ_KEY); };
 app.get('/api/bettors/mine', async (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  const acct = nvKalshiAuth(req, res);
+  const look = nvPageKey(req);
+  res.set('Cache-Control', 'no-store');
+  if (!look && !nvBetsAuth(req, res)) return;
+  const acct = look ? KA.owner : nvKalshiAuth(req, res);
   if (!acct) return;
   const mem = !acct.owner, poly = mem ? KA.hasPoly(acct) : nvPolyKeyed(), ttl = nvPosTtl(req);
   const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
@@ -3614,13 +3619,17 @@ app.get('/api/bettors/mine', async (req, res) => {
 app.get('/api/bettors', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
-  const sc = nvCheck(req, 'scan');
-  if (!sc.ok) return nvDeny(res, sc);
-  const kc = nvCheck(req, 'kalshi');
-  if (!kc.ok) return nvDeny(res, kc);
+  let owner = nvPageKey(req);
+  if (!owner) {
+    const sc = nvCheck(req, 'scan');
+    if (!sc.ok) return nvDeny(res, sc);
+    const kc = nvCheck(req, 'kalshi');
+    if (!kc.ok) return nvDeny(res, kc);
+    owner = kc.acct.owner;
+  }
   const { book, id, combo } = req.query, B = NV_BETTORS;
   try {
-    if (req.query.view === 'open') return res.json(Object.assign({ on: nvBetViewOn() }, NV_BETVIEW.view(kc.acct.owner)));
+    if (req.query.view === 'open') return res.json(Object.assign({ on: nvBetViewOn() }, NV_BETVIEW.view(owner)));
     if (combo !== undefined) {   // who bet one parlay, for the Parlays tab (Max, 12-31: "If i click this, let me go see the bettors profile")
       if (!['kalshi', 'poly'].includes(book) || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,150}$/.test(combo)) return res.status(400).json({ error: 'No such parlay.' });
       return res.json(await nvBettorsRun(['--combo', book, combo]));
@@ -3632,10 +3641,10 @@ app.get('/api/bettors', async (req, res) => {
       for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       if (nvBetViewOn()) for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = NV_BETVIEW.copy(book, b.t); if (!c.no) b.copy = { fv: c.fv }; }
-      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: kc.acct.owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
+      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     if (!B.j || Date.now() - B.at > 60000) await (B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })));
-    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: NV_BETVIEW.scoreOf(r.book + '/' + r.id) })), follows: kc.acct.owner ? NV_BETVIEW.follows() : null }));
+    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: NV_BETVIEW.scoreOf(r.book + '/' + r.id) })), follows: owner ? NV_BETVIEW.follows() : null }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.get('/api/parlays', async (req, res) => {

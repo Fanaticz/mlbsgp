@@ -10,6 +10,18 @@ const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const isKalshiCombo = t => /^KXMVE[A-Z0-9-]+$/.test(t || "");
 const kalshiCombo = t => (PHONE && /-[A-Z0-9]+$/.test(t) ? "https://kalshi.com/s/m/" + t.replace(/-([A-Z0-9]+)$/, "/$1") : "https://kalshi.com/combos?marketTicker=" + t);
 
+// A leg bought with Kalshi's player protection says so: another market than the plain one, at other odds (Max, 12-31, of one parlay on the list at 1.89x and at 1.81x: "Why twice")
+const protTag = x => (x && x.prot ? ' <em class="prot">Protected</em>' : "");
+// A parlay's legs onto the phone's clipboard, a line each, for building it in a book's app that no link of ours opens it in. Says on the button how it went.
+async function copyLegs(btn, legs) {
+  const text = legs.map(x => x.text + (x.lg ? " (" + x.lg + ")" : "") + (x.prot ? ", protected" : "")).join("\n"), was = btn.textContent; let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch (_) {
+    const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;top:0;opacity:0"; document.body.appendChild(a); a.select();
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; } a.remove(); btn.focus();
+  }
+  btn.textContent = ok ? "Copied" : "Could not copy"; setTimeout(() => { btn.textContent = was; }, 1600);
+}
+
 // On screen: the browser's tab is visible and, inside the site's tab bar (index.html), this page's frame is the one
 // displayed. A page reads its board only while it is (Max, 12-13, a full NFL slate: "Very slow this morning"): Compare,
 // Synth and the Scanner page went on reading after their tab was left, Compare its whole list every 4 seconds through a

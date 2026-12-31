@@ -66,21 +66,21 @@ function create(o) {
   function view(mine) {
     const old = now() - S.fvAt > FV_OLD_MS, open = S.open.filter(notStarted), bets = [], legs = new Map();
     for (const c of open) {
-      const H = holders(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map(x => ({ text: x.text, lg: x.lg })), start: c.start, misses: c.misses, fv: old ? null : c.fv || null, why: old ? 'the live prices are not being read' : c.why };
+      const H = holders(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map(x => ({ text: x.text, lg: x.lg, prot: x.prot })), start: c.start, misses: c.misses, fv: old ? null : c.fv || null, why: old ? 'the live prices are not being read' : c.why };
       const l = o.last(c.t);
       for (const h of H) if (h.paid >= S.big || (mine && F[c.book + '/' + h.id]))
         bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1 }));
-      for (const x of new Map(c.L.filter(named).map(x => [x.text + '|' + x.lg, x])).values()) {   // (the same words are the same leg, on either book)
-        const day = x.start ? new Date((x.start - 10 * 3600) * 1000).toISOString().slice(0, 10) : '', key = [x.text, x.lg, day].join('|');
-        const g = legs.get(key) || legs.set(key, { text: x.text, lg: x.lg, start: x.start, p: null, tks: new Set(), who: new Map(), top: [] }).get(key);
-        g.tks.add(x.tk); if (!old && S.legs[x.tk]) g.p = S.legs[x.tk].p;
+      for (const x of new Map(c.L.filter(named).map(x => [[x.text, x.lg, !!x.prot].join('|'), x])).values()) {   // (the same words are the same leg, on either book; one with Kalshi's player protection is a leg of its own)
+        const day = x.start ? new Date((x.start - 10 * 3600) * 1000).toISOString().slice(0, 10) : '', key = [x.text, x.lg, day, !!x.prot].join('|');
+        const g = legs.get(key) || legs.set(key, { text: x.text, lg: x.lg, prot: x.prot, start: x.start, p: null, tks: new Set(), who: new Map(), top: [] }).get(key);
+        g.tks.add(x.tk); if (!old && !x.prot && S.legs[x.tk]) g.p = S.legs[x.tk].p;
         for (const h of H) { const k = c.book + '/' + h.id; g.who.set(k, (g.who.get(k) || 0) + h.paid); }
         g.top.push(...H.map(h => ({ book: c.book, t: c.t, id: h.id, me: h.me, paid: Math.round(h.paid), x: h.k / h.paid, n: c.L.length })));
       }
     }
     const side = new Map();   // a market's side -> who is on it, for how many are against a leg
     for (const g of legs.values()) for (const t of g.tks) side.set(t, new Set([...(side.get(t) || []), ...g.who.keys()]));
-    const agree = [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, start: g.start, p: g.p, tks: [...g.tks], n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
+    const agree = [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, prot: g.prot, start: g.start, p: g.p, tks: [...g.tks], n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
     bets.sort((a, b) => b.ts - a.ts);
@@ -109,7 +109,7 @@ function create(o) {
       if (!F[k] || h.me || h.paid < ALERT_USD || h.ts < t - ALERT_S || h.ts * 1000 < F[k] || !notStarted(c) || !c.L.every(named)) continue;
       const ev = c.fv && now() - S.fvAt < FV_OLD_MS ? c.fv * h.k / h.paid - 1 : null;
       await o.tell(['bettor', k, c.t].join('|'), { title: `${name(h.id)} bet ${usd(h.paid)} at ${xOf(h.k / h.paid)}`, topic: 'bettor' + h.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
-        body: (ev === null ? 'No FV' : `FV ${xOf(1 / c.fv)}, EV ${ev >= 0 ? '+' : ''}${(100 * ev).toFixed(1)}% at their odds`) + (h.strong === 0 ? ', weak match' : '') + '\n' + c.L.map(x => x.text).join(' · ').slice(0, 160) });
+        body: (ev === null ? 'No FV' : `FV ${xOf(1 / c.fv)}, EV ${ev >= 0 ? '+' : ''}${(100 * ev).toFixed(1)}% at their odds`) + (h.strong === 0 ? ', weak match' : '') + '\n' + c.L.map(x => x.text + (x.prot ? ' (protected)' : '')).join(' · ').slice(0, 160) });
     }
   }
 

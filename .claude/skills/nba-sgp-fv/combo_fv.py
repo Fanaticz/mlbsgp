@@ -8,6 +8,7 @@ A leg is its Kalshi market, "-" before a No (parlay-tracker/tracker.ts writes th
 board uses, off the live feeds: a player's prop by leg_refresh.price_prop (each exchange's book on it), a game line by
 leg_refresh.price_line, with the other exchanges' books where a board holds the same line (leg_watch.json), else Kalshi's own.
 A leg bought with Kalshi's player protection (KXNBAPTSPROT-...) is priced as the plain one, a little under its worth.
+comboFair.js gives a parlay with one no FV for that reason (12-31).
 A Polymarket leg is its market there, "-" before a sell, with what poly_combos.py knows of it in "poly" ({leg: {"sport", "game", "starts",
 "player", "stat", "line"}}): a prop by its player, stat and line, a game line as Kalshi's.
 Only what the feeds hold is read: no request is made, and Novig's catalog is left to the boards. A leg with no

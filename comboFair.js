@@ -8,6 +8,7 @@
 //     fair. Multiplied out they would read far off, mostly too long.
 'use strict';
 const LF = require('./legFair.js');
+const PROT = /^-?KX[A-Z0-9]+PROT-/;
 // a leg as the boards key it (legFair.js legKey), a player by his name in Kalshi's title: the feed's index has it run together ("jamalmurray")
 const idOf = (L, who) => { const k = L.key ? L.key : L.player && who ? LF.legKey(L.sport, { stat: L.stat, line: L.line, pl: who }, { starts: L.starts }, 0) : ''; return k ? k + '#' + (L.key ? 'x' : L.side) : ''; };
 
@@ -17,6 +18,8 @@ function comboFair(c, legs, rOf, whys) {   // whys: combo_fv.py's "why", a leg's
   if (c.misses) return { why: 'it pays with a leg missed' };
   const out = tk.filter(t => !legs[t]), none = out.length, said_ = [...new Set(out.map(t => (whys || {})[t]).filter(Boolean))];
   if (none) return { why: `${none} of its ${tk.length} legs ${none > 1 ? 'have' : 'has'} no fair (${said_.join('; ') || 'a game on now, a sport we don\'t price, or no tight book'})` };
+  // (Kalshi's player protection, a market of its own, KXNBAPTSPROT-...: pays in more cases than the plain leg our fair is for, so its FV read long and its EV% low; Max, 12-31: "Why twice")
+  if (tk.some(t => PROT.test(t))) return { why: 'it has Kalshi\'s player protection, which pays in more cases than the plain bet our FV is for' };
   const said = String(c.title || '').split(/,(?=(?:yes|no) )/), games = new Map();
   for (let i = 0; i < tk.length; i++) {
     const t = tk[i], L = Object.assign({ who: c.who ? c.who[i] : ((said.length === tk.length && /^(?:yes|no) (.+?)(?:: \d+\+)?$/.exec(said[i])) || [])[1] }, legs[t]), G = games.get(L.game) || games.set(L.game, new Map()).get(L.game);

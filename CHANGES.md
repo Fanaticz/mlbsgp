@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-31 session (Parlays and Bettors: Protected, which book, Copy legs)
+
+(Max, 12-31, of Gilgeous-Alexander 35+ PRA with Dončić 30+ points on the Parlays tab at 1.89x and at 1.81x: "Why twice"; and of Open Polymarket on a bettor's page: "Not working")
+
+- A leg with Kalshi's player protection says **Protected** beside it, on the Parlays tab, Big bets, Same legs, a bettor's page and in a phone alert (`fmt.js protTag`; `server.js nvBetLeg` and `bettorViews.js` pass `prot` on). It is a market of its own (KXNBAPRAPROT-... beside KXNBAPRA-...), so a parlay with one is another parlay at shorter odds, and the two looked the same. Same legs keeps the two apart.
+- A parlay with one has **no FV and no EV%**, and says why when opened (`comboFair.js`). We priced it as the plain bet, but it pays its pregame price where the player is out for good by halftime, so it is worth more than that and its EV% read too low. New bets on one get no edge in a bettor's score either; edges kept before this stay.
+- The same legs on both books: each row says **On Kalshi** or **On Polymarket** (`parlays.html table`). Only then: Max did not want the book on every row.
+- **Copy legs** takes the place of Open Polymarket (`fmt.js copyLegs`; also on the Parlays tab beside its first game's link). That button went to the app's front page, with no legs. Polymarket's docs name no link that opens a combo. A public tracker's page says the app shares one as `polymarket.us/combos/<token>`; whether a combo's own symbol works there is not known, so it is not used.
+- "Asked for 0 prices" is gone from a bettor's page: requests are counted for a sample of IDs only, so most read 0.
+- The app's read key (`PAPER_READ_KEY`) opens the Bettors page's reads, `GET /api/bettors` and `/api/bettors/mine` (`server.js nvPageKey`), so Claude can look at it with real bets (Max, 12-31, asked if it may: "Yes"). Views alone: following, a price and a bet are POSTs and still take the passcodes.
+- **Open on Kalshi** is as it was: the app's own share address, which opened a combo with its legs on Max's phone (12-23, "It works!").
+- **Checked:** `parlay_check.js`, `bettor_views_check.js` (the tag, both books, Copy legs onto the clipboard, at phone size), `checks.py` (all it picked passed, before the read key's lines; the two checks of these pages again after). The two parlays on Kalshi's own API: KXMVECROSSCATEGORY-S2026X2XVWDO6NJQAD5JJ-... on the two plain legs, last at 52.6¢, and ...S2026FGB6EIC7RKCLEAEK-... on both legs' protected markets, at 54.6¢. **Not checked:** Copy legs on a real iPhone.
+
 ## 2026-12-31 session (Bettors and Parlays: the bet you already have)
 
 (Max, 12-31: "If I have a bet, indicate it already with how much")

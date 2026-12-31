@@ -34,7 +34,8 @@
   .when b { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; line-height:16px; letter-spacing:.04em; } .when b.over { background:var(--line); color:var(--txt); }
   tr.nums td.on { font-weight:700; } tr.open td { border-bottom:0; } td.legs { border-bottom:1px solid var(--line); }
   .up { color:var(--pos); } .dn { color:var(--neg); }
-  .legs { padding:0 14px 14px; }
+  .legs { padding:0 14px 14px; } .legs .tbtn { margin-right:8px; }
+  .lg span span { display:block; } .prot { margin-left:4px; padding:1px 5px; border-radius:4px; background:var(--line); color:var(--txt); font-size:11px; font-style:normal; font-weight:600; white-space:nowrap; vertical-align:1px; }
   .legs p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
   .tot { display:grid; margin:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px 14px; padding:12px; }
   .tot b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .tot span { color:var(--muted); font-size:12px; }
@@ -107,13 +108,15 @@ const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.co
 const SHOWN = 4;   // the legs shown before a tap
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
+  const twin = {}, sameAs = r => legsOf(D.combos[r.t]).map(x => x.text + x.lg + !!x.prot).sort().join("|");   // (the same legs on both books: the row says which, Max, 12-31: "Why twice")
+  for (const r of rows) { const b = D.combos[r.t].book === "poly" ? "Polymarket" : "Kalshi"; (twin[sameAs(r)] = twin[sameAs(r)] || new Set()).add(b); }
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
-      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${c.settle === undefined ? YOU.line(c.book, r.t, c.tk) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Polymarket has no page for a combo that we know of: its first leg's game ("asc-nba-mil-atl-2026-12-31-pos-3pt5"), as scan_polymarket.game_url
@@ -138,10 +141,10 @@ async function askWho(t, book) {
 }
 function legs(t, c, L) {
   return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
-    (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
+    (L.some(x => x.prot) ? `<p>A Protected leg pays its price from before the game if the player leaves at halftime or earlier and is short of the mark. It is another bet than the plain one, at shorter odds.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +
     (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") + whoBet(t, c) +
-    (c.book === "poly" ? `<a class="tbtn" href="${esc(polyGame(c))}" target="_blank" rel="noopener">${bookLogo("polymarket", "bk")}Open the first game on Polymarket</a>` : `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">${bookLogo("kalshi", "bk")}Open on Kalshi</a>`);
+    (c.book === "poly" ? `<a class="tbtn" href="${esc(polyGame(c))}" target="_blank" rel="noopener">${bookLogo("polymarket", "bk")}Open the first game on Polymarket</a><button type="button" class="tbtn" data-legs="${esc(t)}">Copy legs</button>` : `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">${bookLogo("kalshi", "bk")}Open on Kalshi</a>`);
 }
 const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => oddsOf(r.usd, r.pays, D.combos[r.t]), r => r.pays / paid(r.usd, r.pays, D.combos[r.t])];
 const fvOf = r => D.combos[r.t].fv, evOf = r => fvOf(r) ? fvOf(r) * r.pays / paid(r.usd, r.pays, D.combos[r.t]) - 1 : null;
@@ -218,6 +221,7 @@ $("bar").onclick = e => {
   keep(); draw(); scrollTo(0, 0);
 };
 $("list").onclick = e => {
+  const cl = e.target.closest("[data-legs]"); if (cl) return copyLegs(cl, legsOf(D.combos[cl.dataset.legs]));
   if (e.target.closest("a.bettor")) { try { sessionStorage.setItem("parlaysAt", JSON.stringify({ open: [...OPEN], y: scrollY })); } catch (_) {} return; }   // (Back finds the parlay open)
   // a heading: the most first, the least first at a second tap
   const s = e.target.closest("[data-k]");
