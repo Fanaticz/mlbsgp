@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-31 session (Parlays: Kalshi's fee counted, new bets sooner)
+
+(Max, 12-31, with his own $99.98 slip on a parlay the tab had at 1 bet: "Just placed. Why is it not 2 bets now?")
+
+- The bet was counted; the tab was behind. The tracker reads trades 20 seconds late and every 45, `server.js nvParlayRead` read the tracker every 50 and the page asked every 58, so a bet took up to three
+  minutes to show. Now 20, 18 and 20, about a minute in all (`POLL_SECONDS=20` is set on the tracker in Railway). The line on top says the time bets are counted up to.
+- **Odds and EV% left out Kalshi's fee.** The trades are before it. His slip: 155.40 contracts at 62.7c are $97.44, and he paid $99.98, so 1.55x, not 1.59x, and against 1.65x about -6%, not -3.7%. `parlays.html paid`
+  adds 7% of price x (1 - price) a contract, as `scan_kalshi.py` does for every Kalshi board. $ and Biggest are still before the fee, and Results says so.
+
+**Checked.** `parlay_check.js`, and `scripts/checks.py` for these files; the fee against his slip, to the cent. **Not checked.** A parlay bought at many prices has its fee taken at the average one, a hair high.
+
 ## 2026-12-31 session (Parlays: FV waits for the live prices)
 
 (Max, 12-31, with a picture of the tab a minute after the FV push, a dash on every parlay: "No EV?")

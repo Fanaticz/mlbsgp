@@ -3,7 +3,7 @@
 <title>Parlays</title>
 <!-- The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?"; "Just add a tab or something"): the Kalshi
      parlays people are buying, most bought and most dollars, and how every one that got big ended, the losers too. Off the
-     tracker (parlay-tracker/tracker.ts) by way of server.js /api/parlays, read once a minute while the tab is on screen.
+     tracker (parlay-tracker/tracker.ts) by way of server.js /api/parlays, read every 20 seconds while the tab is on screen.
      FV is ours (server.js nvParlayFv), EV% that against the average odds paid. Shown only: nothing here bets. -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
@@ -77,6 +77,9 @@ const centsOf = p => (100 * p).toFixed(p < 0.01 ? 2 : p < 0.1 ? 1 : 0) + "¢";
 // The odds the dollars were bought at, as what $1 comes back as (Max, 12-31, of "-170": "Change -170 to 1.70x or whatever"): "1.59x", "45.2x", "1,152x".
 // What it all pays over what was put in, so a big buy counts for more
 const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" : (x >= 100 ? n0(Math.round(x)) : x.toFixed(x >= 10 ? 1 : 2)) + "x"; };
+// What was paid with Kalshi's fee, 7% of price x (1 - price) a contract (as scan_kalshi.py has it): the trades are before it. Max's own
+// slip, 12-31: 155.40 contracts at 62.7c were $97.44, and Kalshi charged $99.98
+const paid = (usd, pays) => usd * (1 + 0.07 * (1 - usd / pays)), oddsOf = (usd, pays) => avgOf(paid(usd, pays), pays);
 const legsOf = c => parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
 
 const SHOWN = 4;   // the legs shown before a tap
@@ -94,12 +97,12 @@ function table(cols, rows) {
 function legs(t, c, L) {
   return (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
-    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${avgOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${avgOf(c.price, 1)}${c.fv ? ", EV " + evText(c.fv / c.price - 1) : ""}).</p>` +
+    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1) - 1) : ""}).</p>` +
     (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") +
     `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">Open on Kalshi</a>`;
 }
-const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => avgOf(r.usd, r.pays), r => r.pays / r.usd];
-const fvOf = r => D.combos[r.t].fv, evOf = r => fvOf(r) ? fvOf(r) * r.pays / r.usd - 1 : null;
+const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => oddsOf(r.usd, r.pays), r => r.pays / paid(r.usd, r.pays)];
+const fvOf = r => D.combos[r.t].fv, evOf = r => fvOf(r) ? fvOf(r) * r.pays / paid(r.usd, r.pays) - 1 : null;
 const evText = v => `<span class="${v >= 0 ? "up" : "dn"}">${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(Math.abs(v) >= 0.1 ? 0 : 1)}%</span>`;
 const NONE = () => D.fvWait ? "…" : "—";   // ("…": the live prices are still coming in, as after a restart)
 const FV = ["fv", "FV", r => fvOf(r) ? avgOf(fvOf(r), 1) : NONE(), r => fvOf(r) ? 1 / fvOf(r) : null], EV = ["ev", "EV%", r => evOf(r) == null ? NONE() : evText(evOf(r)), evOf];
@@ -120,7 +123,7 @@ function draw() {
     // the 40 with the most bets and the 40 with the most dollars, each once
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
-    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. Odds are the average people got, FV is our fair right now, and EV% is one against the other.${D.fvWait ? " FV is loading." : ""}`;
+    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. Odds are the average people got after Kalshi's fee, FV is our fair right now, and EV% is one against the other. Counted up to ${new Date(D.through * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.${D.fvWait ? " FV is loading." : ""}`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else if (V === "log") {
     const T = D.total;
@@ -169,9 +172,9 @@ $("list").onclick = e => {
   const s = e.target.closest("[data-k]");
   if (s) { const k = s.dataset.k, was = SORT[V]; SORT[V] = [k, was[0] === k ? -was[1] : -1]; keep(); draw(); const b = $("list").querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
   const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); };
-// Once a minute, and only while it is on screen (a frame of a hidden tab has no height).
+// Every 20 seconds, and only while it is on screen (a frame of a hidden tab has no height).
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
-setInterval(() => { if (seen() && Date.now() - AT > (D && D.fvWait ? 12000 : 58000)) load(); }, 3000);
+setInterval(() => { if (seen() && Date.now() - AT > (D && D.fvWait ? 12000 : 20000)) load(); }, 3000);
 draw(); load();
 </script>
 </body></html>

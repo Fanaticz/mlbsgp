@@ -3417,14 +3417,14 @@ app.get('/api/nba/underdog', (req, res) => {
 // The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?", then "Just add a tab or something"):
 // the Kalshi combos people are buying, off the tracker (parlay-tracker/tracker.ts, a Railway function of its own: it reads
 // every trade on Kalshi, which from this server's address would take from the live feeds' reads). PARLAY_URL is its
-// address; unset, the tab says so and nothing runs. Its answer is read once a minute at most and passed on as it came.
+// address; unset, the tab says so and nothing runs. Its answer is read every 18 seconds at most (a minute with nobody looking) and passed on as it came.
 // Behind both passcodes. Its alerts go to the phones that have alerts on (nvParlayPush), PARLAY_PUSH_HOUR (4) an hour at
 // most; PARLAY_PUSH=0 stops them. Shown only: no price, fair or bet reads it.
 // Each open parlay goes out with our fair on it (nvParlayFv; Max, 12-31: "Can we add FV and EV% if we can").
 const NV_PARLAY_URL = String(process.env.PARLAY_URL || '').trim().replace(/\/+$/, '');
 const NV_PARLAY = { at: 0, text: null, j: null, err: '', reading: null };
 function nvParlayRead() {
-  if (Date.now() - NV_PARLAY.at < 50 * 1000) return Promise.resolve();
+  if (Date.now() - NV_PARLAY.at < 18 * 1000) return Promise.resolve();
   return NV_PARLAY.reading || (NV_PARLAY.reading = (async () => {
     try {
       const r = await fetch(NV_PARLAY_URL + '/data', { signal: AbortSignal.timeout(15000) });
@@ -3463,7 +3463,9 @@ function nvParlayFvPut() {
   if (!j || !j.lists) return;
   if (!F.legs) { j.fvWait = process.env.PARLAY_FV !== '0'; NV_PARLAY.text = JSON.stringify(j); return; }   // (none read yet: the page says "…")
   delete j.fvWait;
-  const old = Date.now() - F.at > 360000, items = old ? [] : nvLegItems(Date.now()), kept = new Map();
+  const old = Date.now() - F.at > 360000, items = old ? [] : nvLegItems(Date.now());
+  if (F.rsAt !== F.at) { F.rsAt = F.at; F.rs = new Map(); }   // (the r's are looked up once a run of the fairs)
+  const kept = F.rs;
   const rOf = (sport, a, b) => { const k = a + ' ' + b; if (!kept.has(k)) { const R = LEG_FAIR.pairR(items, sport, a, b); kept.set(k, R ? R.r : null); } return kept.get(k); };
   const open = new Set(Object.values(j.lists).flatMap(l => l.map(r => r[0])));
   F.n = 0; F.of = open.size; F.whys = {};

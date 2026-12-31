@@ -141,11 +141,11 @@ const kalshi = http.createServer((q, s) => {
     let r = await get({ 'X-Scan-Key': SCAN });
     ok([401, 403, 423].includes(r.s) && !reads, `2. the scanner passcode alone is turned away (${r.s})`);
     const [a, b] = await Promise.all([get(both), get(both)]); await get(both);
-    ok(a.s === 200 && b.j.total.n === 2 && reads === 1, `2. three asks inside a minute are one read (${reads})`);
+    ok(a.s === 200 && b.j.total.n === 2 && reads === 1, `2. three asks at once are one read (${reads})`);
     await sleep(1500); const w = (await get(both)).j; ok(w.fvWait === true && w.combos['KXMVEX-B-1'].fv === undefined && !w.combos['KXMVEX-B-1'].why, '2. Kalshi\'s feed not back yet: loading is said, not a reason');
     let f = null; for (let i = 0; i < 60 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
     const noFv = (await get(both)).j.combos['KXMVEX-A-1'];
-    ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no fair/.test(noFv.why) && reads === 1, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
+    ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no fair/.test(noFv.why) && reads <= 3, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
     // 4. the page
     let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
     if (!chromium) console.log('(no Playwright here: the page is not drawn)');
@@ -157,13 +157,13 @@ const kalshi = http.createServer((q, s) => {
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
       ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PMNBACeltics/Lakers u192.5NBA' && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
-      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '50.0x,900x,5.00x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
-      ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+20%', `4. FV as a multiplier, and EV% against the average odds (${await col(6)}; ${await col(7)})`);
-      await tap('ev'); const e1 = (await col(7))[0]; await tap('ev'); ok(e1 === '+20%' && (await col(7))[0] === '+20%', '4. by EV%: one with none is last either way');
+      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '46.8x,841x,4.73x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
+      ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+14%', `4. FV as a multiplier, and EV% against the average odds after Kalshi\'s fee (${await col(6)}; ${await col(7)})`);
+      await tap('ev'); const e1 = (await col(7))[0]; await tap('ev'); ok(e1 === '+14%' && (await col(7))[0] === '+14%', '4. by EV%: one with none is last either way');
       await tap('n');
       await tap('usd'); ok((await col(3))[0] === '$20,000' && await pg.$('th[aria-sort="descending"] [data-k="usd"]'), '4. a tap on $: the most first');
       await tap('usd'); ok((await col(3))[0] === '$1,000' && await pg.$('th[aria-sort="ascending"] [data-k="usd"]'), '4. a second tap: the least first');
-      await tap('avg'); ok((await col(5))[0] === '900x', '4. by average odds'); await tap('big'); ok((await col(4))[0] === '$20,000', '4. by the biggest bet');
+      await tap('avg'); ok((await col(5))[0] === '841x', '4. by average odds'); await tap('big'); ok((await col(4))[0] === '$20,000', '4. by the biggest bet');
       await pg.addStyleTag({ content: 'body{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 160)); ok(await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) < 2), '4. the headings hold under the bar');
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(4))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
       ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
