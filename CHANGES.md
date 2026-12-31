@@ -8,6 +8,12 @@
   `bettor_fv.py` now counts each ended parlay once, a line a bettor and day (`results`, table `res`).
 - Its own file had no cap. A bet over 4 days old goes into a line a bettor and day too (`roll`, table `day`), sooner past 60 MB. No score moves; a bet that old no longer shows its FV on its bettor's page.
 - **Checked:** `bettor_fv_check.py` (every score the same before and after both files let the old bets go), 100,000 kept bets read in 0.8 s and scored in 1.3 s, `checks.py`. **Not checked:** a real month: the 4 to 5 days are worked out from the first half hour, at a football evening's rate.
+## 2026-12-31 session (Bettors: room for a month)
+
+- For the recorder to run 30 days and not 7. Past 85 of its 100 MB a book, `combo_ids.py fold` makes the oldest settled bets a line of totals an ID. It now leaves a bet whose legs were read as settled in the last ten minutes, so `bettor_fv.py` has counted it, and drops the
+  legs no bet has any more (nothing did). A new leg's number is never an old one's (`last_leg`). The log's report says how many legs are kept (`legs`).
+
+**Checked.** `combo_ids_check.py`, `checks.py` for these files. **Not checked.** A real file at its limit: none is near it (3.5 MB of 100 after two hours).
 
 ## 2026-12-31 session (Bettors: following the sharp ones)
 
