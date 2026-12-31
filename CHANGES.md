@@ -37,6 +37,11 @@
 - The matching's test: 13 hidden bets revealed, 5 matched to the right request alone. Up to 60 misses a book are now logged with sizes and seconds (no ID, no market), and how many ties a tighter window would break.
 - `bestbook_check.js` and `book_prices_check.js` failed on GitHub side by side and held the deploy; both pass here, together too. Each started its servers from a random port in one range, so two run at once could meet, the likely cause.
   Each now has twenty ports of its own, by its process number.
+- Polymarket's connection went quiet within 20 minutes of its start, still up with heartbeats alone (the same 417,874 requests at 21:14 and 21:24 UTC). Heartbeats are now answered, as its docs ask, and a connection with no request or trade
+  in two minutes is made again (`QUIET_S`), its minutes counted as missed. `pikkit_sync_check.js` failed once on GitHub reading the session's file half written: it reads it again.
+- (Max, 12-31: "Why can't we match more??") The first 80 bets a book with no size to fit, 40 that fit several IDs and 40 matched to a sender Kalshi reveals are logged (`eg`): sizes, dollars and seconds, no ID and no market. The rule is changed off them, not here.
+- (Max, 12-31: "Let's fix the rounding. Mine does that. I ask for $100 and get $99.84") A request in dollars filled in whole contracts is matched when one more contract would pass the dollars (`size_of`); before, 2% over and 3% under was the
+  limit, which $5 at 30 cents misses. How much that finds is read off the log after, not known here.
 - `COMBO_IDS_HOURS` is 168 on Railway now, since the page needs the recorder on; the test's numbers are read after a day.
 
 **Checked.** `scripts/bettors_check.js` (new, the page drawn at phone size), `scripts/combo_ids_check.py`, `scripts/parlay_check.js` and `scripts/checks.py` for these files. **Not checked.** The page on the live app; a

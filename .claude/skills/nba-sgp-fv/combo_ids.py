@@ -25,7 +25,7 @@ What is kept (12-31, the first two minutes: 280,000 requests and 4,400 bets a mi
 total ("tally"), but only a big bettor's bets are kept with their legs ("kept"): anyone from a single bet of COMBO_IDS_BIG_BET ($1,000)
 on, the smaller bets after it too, so a record is whole; and us. How long an ID lasts is measured on one ID in 16, picked by the ID itself ("seen").
 
-It reads our own ID (the same all day or not) and the legs' markets, and sends nothing but "subscribe": no request, quote or order is in
+It reads our own ID (the same all day or not) and the legs' markets, and sends nothing but "subscribe" and the answer to a heartbeat: no request, quote or order is in
 this file. IDs stay as the book sends them: nothing here looks for a name.
 
 Kept in combo_ids_<book>.db (NBA_DATA_DIR), so a redeploy carries on; the minutes it was not listening are counted ("missed"). Near COMBO_IDS_MB (100)
@@ -62,6 +62,7 @@ def _env(k, d):
 
 HOURS, MAX_MB, SHARDS = _env("COMBO_IDS_HOURS", 0), _env("COMBO_IDS_MB", 100), max(1, int(_env("COMBO_IDS_SHARDS", 2)))
 NEAR_S = {"kalshi": 5.0, "poly": 10.0}      # a request closed this near a bet (Polymarket closes one when a quote is picked, before the maker's last look)
+QUIET_S = 120.0                            # a connection up this long with no request or trade on it is made again (12-31: Polymarket's went on with heartbeats alone)
 WAIT_S, KEEP_S = 15.0, 40.0                # a bet is matched this long after it; bets and requests are forgotten after
 LEGS_MAX = 150000                          # markets whose legs are remembered until a bet on them
 BIG_BET = _env("COMBO_IDS_BIG_BET", 1000)     # (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys")
@@ -99,10 +100,13 @@ def hexed(n):
 
 def size_of(req, k, usd, fee):
     """What part of a request a bet of k contracts fills: 1.0 is all of it. A request is for contracts, or for dollars with
-    Kalshi's fee in them or (target_cost_excludes_fees) not: the nearer of the two to 1."""
+    Kalshi's fee in them or (target_cost_excludes_fees) not: the nearer of the two to 1. Whole contracts that one more would take past
+    the dollars are all of it too (Max, 12-31: "Let's fix the rounding. Mine does that. I ask for $100 and get $99.84")."""
     if req["k"]:
         return k / req["k"]
     if req["usd"]:
+        if k >= 1 and abs(k - round(k)) < 1e-6 and any(k * c <= req["usd"] + 0.01 < (k + 1) * c for c in ((usd + fee) / k, usd / k)):
+            return 1.0
         return min((usd + fee) / req["usd"], usd / req["usd"], key=lambda r: abs(r - 1))
     return 0.0
 
@@ -288,6 +292,12 @@ class Recorder:
         self.n["bets_" + how] += 1
         self.n["usd"] += x["usd"]
         self.n["usd_" + how] += x["usd"]
+        if how == "size" and self.n["eg_size"] < 80 or how == "many" and self.n["eg_many"] < 40 or how == "one" and any(c["sure"] for c, _ in good) and self.n["eg_found"] < 40:
+            what = "found" if how == "one" else how
+            self.n["eg_" + what] += 1
+            asks = sorted(cs, key=lambda c: abs(c["t"] - x["t"]))
+            log(f"eg {self.book} {what}: bet {x['k']:g} at {x['p']:g} = ${x['usd']:.2f} fee {x['fee']:.2f}, bets here {len(ts)}, asks here {len(asks)} (s, contracts, $, sure): "
+                + " ".join(f"({c['t'] - x['t']:.2f},{c['k']:g},{c['usd']:g},{'' if c['sure'] is None else c['sure']})" for c in asks[:6]))
         if how != "one":
             return
         d = min(abs(c["t"] - x["t"]) for c, _ in good)
@@ -408,7 +418,7 @@ class Conn(threading.Thread):
         self.rec, self.kid, self.sign, self.channel, self.params, self.stop = rec, key[0], key[1], channel, params, stop
         self.name_ = channel + (f" {params['shard_key']}" if params else "")
 
-    url = KALSHI_URL
+    url, ws, heard = KALSHI_URL, None, 0.0
 
     def headers(self):
         ts = str(now_ms())
@@ -417,11 +427,15 @@ class Conn(threading.Thread):
 
     def session(self):
         ws = WS(self.url, self.headers())
-        self.seq, quiet = None, 0
+        self.seq, self.ws, self.heard, quiet = None, ws, time.time(), 0
         try:
             self.subscribe(ws)
             while not self.stop.is_set():
-                raw = ws.recv(timeout=20)
+                raw, gone = ws.recv(timeout=20), time.time() - self.heard
+                if gone > QUIET_S:
+                    with self.rec.lock:
+                        self.rec.n["missed_s"] += gone
+                    raise Closed(f"no request or trade in {gone:.0f} s")
                 if raw is None:
                     quiet += 1
                     if quiet >= 15:
@@ -451,6 +465,8 @@ class Conn(threading.Thread):
                 with self.rec.lock:
                     self.rec.n["gaps"] += 1
             self.seq = s
+        if m:
+            self.heard = time.time()
         t = f(m.get("ts_ms") or j.get("sending_ts_ms")) / 1000 or time.time()
         if typ == "rfq_created":
             self.rec.created(m, t)
@@ -481,7 +497,7 @@ class Conn(threading.Thread):
 
 class PolyConn(Conn):
     """Polymarket US's private websocket with the RFQ subscription on it, its events put in Kalshi's words."""
-    url = POLY_URL
+    url, beats = POLY_URL, 0.0
 
     def headers(self):
         import poly_live
@@ -494,8 +510,18 @@ class PolyConn(Conn):
 
     def take(self, j):
         if j.get("error"):
+            if self.beats and time.time() - self.beats < 5:   # (as poly_live.py: it does not want the answer)
+                self.beats = None
+                return
             raise Closed(f"Polymarket said {str(j['error'])[:160]}")
+        if "heartbeat" in j:   # ("Clients should respond to heartbeats")
+            if self.beats is not None and self.ws:
+                self.beats = time.time()
+                self.ws.send_json({"heartbeat": {}})
+            return
         ev = j.get("rfqEvent") or {}
+        if ev:
+            self.heard = time.time()
         for kind, end in (("rfqCreated", "createdTime"), ("rfqClosed", "updatedTime")):
             q = (ev.get(kind) or {}).get("rfq")
             if q:

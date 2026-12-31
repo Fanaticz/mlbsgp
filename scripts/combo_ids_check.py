@@ -69,6 +69,8 @@ r.settle(T0 + 30)
 ok(r.n["bets"] == r.n["bets_one"] == 5 and W(r, A)[0] == 2 and W(r, B)[0] == 3, "by contracts, by dollars with the fee in and on top, and in two parts")
 ok(abs(W(r, B)[1] - (20 + 18 + 12.4)) < 1e-6, "an ID's dollars are its bets'")
 
+z_ = lambda ask_, k_, p_: K.fits(K.size_of({"k": 0, "usd": ask_}, k_, k_ * p_, k_ * 0.07 * p_ * (1 - p_)))   # noqa: E731
+ok([z_(*q_) for q_ in ((100, 155.4, 0.627), (5, 16, 0.30), (5, 15, 0.30), (5, 14, 0.30), (5, 15.6, 0.30), (5, 13, 0.30))] == [True, True, True, False, True, False], "whole contracts, rounded down with the fee in or on top, are all of the dollars asked; one fewer is not")
 t = T0 + 100
 for w in (A, B):
     ask(r, w, "KXMVE-5", t, contracts_fp="10.00")
@@ -157,6 +159,33 @@ u.settle(now + 40)
 R = u.report()
 ok((R["requests"], R["bets"], R["bets_one_pct"], R["bettors"], R["sold"]) == (2, 1, 100, 1, 1) and u.who[K.num(K.key_of(PA))][0] == 1, "Polymarket: a bet to its ID, two IDs that begin alike told apart, a seller and a single market left out")
 ok(u.n["near_later"] == 1 and K.PolyConn.at("2027-01-01T00:00:01.25Z") % 1 == 0.25, "its times are read to the fraction")
+
+
+class Socket:   # Polymarket's, with heartbeats alone
+    sent = []
+
+    def __init__(self, *_):
+        pass
+
+    def send_json(self, m):
+        self.sent.append(m)
+
+    def recv(self, timeout):
+        c.heard -= 50
+        return '{"heartbeat":{}}'
+
+    def close(self):
+        pass
+
+
+was, K.WS, c.stop, c.headers = K.WS, Socket, threading.Event(), dict
+try:
+    c.session()
+    said = ""
+except K.Closed as e:
+    said = str(e)
+K.WS = was
+ok(said.startswith("no request or trade in 1") and Socket.sent[1:] == [{"heartbeat": {}}] * 2 and u.n["missed_s"] > 120 and not u.up["poly"], "heartbeats are answered; a connection with nothing else on it is made again, its minutes counted as missed")
 
 
 # 6. (made with the page's own check, scripts/bettors_check.js, reading the same files: MAKE=dir writes them)

@@ -91,7 +91,9 @@ async function call(p, method, url) {
 const pxBets = async p => ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.book === 'prophetx' && b.src === 'pikkit');
 const pxBet = async p => (await pxBets(p)).find(b => b.pnl === 299.3);
 const stop = (p, keep) => { if (p) { p.kill('SIGKILL'); if (!keep) require('./_rmdir')(p.dir); } };
-const session = p => JSON.parse(fs.readFileSync(path.join(p.dir, 'pikkit_session.json'), 'utf8'));
+const session = p => {   // (read while the server is writing it, it is cut short: read again)
+  for (let i = 0; ; i++) try { return JSON.parse(fs.readFileSync(path.join(p.dir, 'pikkit_session.json'), 'utf8')); } catch (e) { if (i >= 20) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+};
 const port0 = require('./_port')();
 
 (async () => {
