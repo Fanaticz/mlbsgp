@@ -3445,7 +3445,8 @@ app.get('/api/parlays', async (req, res) => {
   if (!NV_PARLAY.text) return res.status(502).json({ error: 'The parlay tracker did not answer: ' + NV_PARLAY.err });
   res.type('json').send(NV_PARLAY.text);   // (its own "through" says how old it is)
 });
-const NV_PARLAY_WHY = { buys: 'Crowd parlay', usd: 'Big money parlay', one: 'One huge parlay buy' };
+const PARLAY_LEGS = require('./public/utils/parlaylegs.js');   // a leg as the page has it: "Lakers -3.5"
+const NV_PARLAY_WHY = { buys: 'Crowd parlay', usd: 'Big money parlay', one: 'One huge parlay bet' };
 async function nvParlayPush() {
   await nvParlayRead();
   const j = NV_PARLAY.j, usd = v => '$' + Math.round(Number(v) || 0).toLocaleString('en-US');
@@ -3453,9 +3454,9 @@ async function nvParlayPush() {
   for (const a of j.alerts) {
     const c = (j.combos || {})[a.t];
     if (!c || c.settle !== undefined || !(a.ts * 1000 > Date.now() - 15 * 60000) || !NV_PARLAY_WHY[a.kind]) continue;
-    const what = a.kind === 'buys' ? Number(a.value).toLocaleString('en-US') + ' buys in an hour' : usd(a.value) + (a.kind === 'usd' ? ' in an hour' : ' at once');
+    const what = a.kind === 'buys' ? Number(a.value).toLocaleString('en-US') + ' bets in an hour' : usd(a.value) + (a.kind === 'usd' ? ' in an hour' : ' at once');
     await NV_PUSH.tell(`${a.t}|${a.kind}|${a.level}`, { title: `${NV_PARLAY_WHY[a.kind]}: ${what}`, topic: 'parlay' + a.kind, url: '/?sport=parlays',
-      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${String(c.title || a.t).replace(/(^|,)yes /g, '$1').replace(/,(?=\S)/g, ', ').slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
+      body: `${c.legs || '?'} legs at ${(100 * c.price).toFixed(c.price < 0.1 ? 1 : 0)}¢ · ${(PARLAY_LEGS(c.title, c.tk).map(l => l.text).join(' · ') || a.t).slice(0, 140)}` }, Math.max(1, Number(process.env.PARLAY_PUSH_HOUR) || 4));
   }
 }
 if (NV_PARLAY_URL && String(process.env.PARLAY_PUSH || '').trim() !== '0')

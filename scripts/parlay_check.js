@@ -25,7 +25,7 @@ tr('KXMVEX-LATE-1', 200, 40000, 0.97);                                          
 tr('KXMVEX-SOLD-1', 200, 100000, 0.5, 'no');                                       // a seller
 tr('KXNBAGAME-1', 200, 100000, 0.5);                                               // not a parlay
 tr('KXMVEX-SMALL-1', 200, 10, 0.1);
-const mk = (ticker, n, title) => ({ ticker, status: 'active', result: '', yes_sub_title: title, allowed_leg_misses: 0, mve_selected_legs: Array(n).fill({}) });
+const mk = (ticker, n, title) => ({ ticker, status: 'active', result: '', yes_sub_title: title, allowed_leg_misses: 0, mve_selected_legs: title.split(/,(?=(?:yes|no) )/).map((x, i) => ({ market_ticker: 'KXLEG-' + i, side: x.split(' ')[0] })) });
 const M = { a: mk('KXMVEX-CROWD-1', 3, 'yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5'), b: mk('KXMVEX-WHALE-1', 2, 'yes Cincinnati,yes Over 3.5 goals scored'), c: mk('KXMVEX-LATE-1', 2, 'yes Texas,yes Iowa') };
 let slow = 2, broken = false, gone = null;
 const kalshi = http.createServer((q, s) => {
@@ -71,15 +71,29 @@ const kalshi = http.createServer((q, s) => {
     ok(D.gaps === 1 && D.combos['KXMVEX-CROWD-1'].n >= 1600, '1. a long stop is said as a gap');
   }
   // what the page and the route are given: made here, so they are checked with or without bun
-  const C = (title, x) => Object.assign({ title, legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000 }, x);
+  const C = (title, x) => Object.assign({ title, tk: '', legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000 }, x);
   const G = { at: T, through: T, started: T - 7200, gaps: 0, error: '', bars: { buys: 1500, usd: 25000, one: 15000, logBuys: 100, logUsd: 2500 }, total: { n: 2, won: 1, usd: 42000, paid: 40000, open: 7 },
-    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5'), 'KXMVEX-B-1': C('yes Cincinnati,yes Over 3.5 goals scored', { price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
+    combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Over 3.5 goals scored', { price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000 }),
       'KXMVEX-W-1': C('yes Texas,yes Iowa', { settle: 1, settled: T - 60, usd: 38800, pays: 40000 }), 'KXMVEX-L-1': C('yes Utah,yes Miami', { settle: 0, settled: T - 90 }),
       'KXMVEX-M-1': C(Array.from({ length: 75 }, (_, i) => `yes A Rather Long Player Name ${i}: 1+`).join(',')) },
     lists: {}, settled: ['KXMVEX-W-1', 'KXMVEX-L-1'], won: ['KXMVEX-W-1'],
     alerts: [{ t: 'KXMVEX-B-1', kind: 'one', level: 0, ts: T - 60, value: 20000 }, { t: 'KXMVEX-A-1', kind: 'buys', level: 0, ts: T - 60, value: 1600 }, { t: 'KXMVEX-M-1', kind: 'buys', level: 0, ts: T - 7200, value: 1700 }] };
-  for (const h of [1, 6, 24]) { G.lists['n' + h] = [['KXMVEX-A-1', 1600, 3200, 160000, 2], ['KXMVEX-M-1', 900, 1000, 900000, 5], ['KXMVEX-B-1', 1, 20000, 100000, 20000]]; G.lists['usd' + h] = [G.lists['n' + h][2], G.lists['n' + h][0]]; }
+  for (const h of [1, 4, 12, 24]) { G.lists['n' + h] = [['KXMVEX-A-1', 1600, 3200, 160000, 2], ['KXMVEX-M-1', 900, 1000, 900000, 5], ['KXMVEX-B-1', 1, 20000, 100000, 20000]]; G.lists['usd' + h] = [G.lists['n' + h][2], G.lists['n' + h][0]]; }
   if (D && D.combos) ok(Object.keys(G).every(k => k in D) && Object.keys(D.combos['KXMVEX-WHALE-1']).join() === Object.keys(G.combos['KXMVEX-B-1']).join() , '1. the tracker\'s answer has the shape the page is checked with');
+
+  // 5. a leg's words, off Kalshi's title and its market (public/utils/parlaylegs.js), each as Kalshi had it 12-31
+  {
+    const legs = require(path.join(ROOT, 'public', 'utils', 'parlaylegs.js')), bad = [];
+    const W = [['yes Los Angeles L wins by over 3.5 points', 'KXNBASPREAD-26DEC31LALNOP-LAL4', 'Lakers -3.5'], ['no Denver wins by over 13.5 points', '-KXNBASPREAD-26DEC31DENMIN-DEN14', 'Timberwolves +13.5'],
+      ['no Georgia wins by over 17.5 points', '-KXNCAAFSPREAD-27JAN01BYUUGA-UGA18', '+17.5 vs Georgia'], ['yes Jamal Murray: 1+', 'KXNBA3PTPROT-26DEC31DENMIN-DENJMURRAY27-1', 'Jamal Murray 1+ 3PM'],
+      ['no CJ McCollum: 6+', '-KXNBAAST-26DEC31MILATL-ATLCMCCOLLUM3-6', 'CJ McCollum U5.5 AST'], ['yes UCLA', 'KXNCAAFGAME-26DEC31SMUUCLA-UCLA', 'UCLA ML'], ['no Al-Fayha', '-KXSAUDIPLGAME-26DEC31ITTFAY-FAY', 'Al-Fayha not to win'],
+      ['no Los Angeles C', '-KXNBAGAME-26DEC31LACCLE-LAC', 'Cavaliers ML'], ['yes Brooklyn', 'KXNBA1H-26DEC31BKNSAC-BKN', 'Nets 1H ML'], ['no Cleveland over 135.5 points', '-KXNBATEAMTOTAL-26DEC31LACCLE-CLE136', 'Cavaliers TT u135.5'],
+      ['no Over 66.5 points', '-KXNFLTOTAL-27JAN02KCLAC-67', 'KC-LAC u66.5'], ['no Tie', '-KXNFL1Q-26DEC31BALCIN-TIE', 'No 1Q tie (BAL-CIN)'], ['yes Nikola Jokić', 'KXNBA2DPROT-26DEC31DENMIN-DENNJOKIC15', 'Nikola Jokić double-double'],
+      ['no Target Price: $50,633.05', '-KXBTC15M-26DEC311015-15', 'BTC below $50,633.05'], ['no Something new', '-KXNEWTHING-1-A', 'No: Something new'], ['yes Boston', '', 'Boston'], ['no Boston', 'KXNBAGAME-26DEC31BOSLAL-BOS', 'No: Boston']];
+    for (const [t, k, w] of W) { const g = legs(t, k)[0].text; if (g !== w) bad.push(`${t}: ${g}, not ${w}`); }
+    ok(!bad.length, `5. ${W.length} kinds of leg read as said: ${bad.join('; ') || 'Lakers -3.5'}`);
+    ok(legs('yes A,yes B', 'KXNBAGAME-26DEC31BOSLAL-BOS').map(l => l.text).join() === 'A,B', "5. markets that don't match the legs are not used");
+  }
 
   // 3. the phones (pushAlerts.js tell)
   {
@@ -115,19 +129,25 @@ const kalshi = http.createServer((q, s) => {
       pg.on('pageerror', e => errs.push(e.message));
       await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
       const wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), text = q => pg.$$eval(q, x => x.map(e => e.textContent)), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
-      await pg.goto(base + '/parlays.html'); await pg.waitForSelector('.card');
-      ok((await text('.t'))[0] === 'Boston, <b>Bad</b> Name: 1+, No: Over 192.5' && !(await pg.$('.t b')) && /1,600/.test((await text('.v'))[0]), `4. most bought first, a leg in Kalshi's words, a name is text (${(await text('.t'))[0]})`);
-      ok(/last 2\.0h/.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
+      const col = n => text(`tr.r td:nth-child(${n})`), tap = k => pg.click(`[data-k="${k}"]`);
+      await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
+      ok((await text('.nm'))[0] === 'Celtics ML · <b>Bad</b> Name 1+ 3PM · BOS-LAL u192.5' && !(await pg.$('.nm b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.nm'))[0]})`);
+      ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(4)).join() === '+4900,+89900,+400' && (await col(5)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(4)})`);
+      await tap('usd'); ok((await col(3))[0] === '$20,000' && await pg.$('th[aria-sort="descending"] [data-k="usd"]'), '4. a tap on $: the most first');
+      await tap('usd'); ok((await col(3))[0] === '$1,000' && await pg.$('th[aria-sort="ascending"] [data-k="usd"]'), '4. a second tap: the least first');
+      await tap('avg'); ok((await col(4))[0] === '+89900', '4. by average odds'); await tap('big'); ok((await col(5))[0] === '$20,000', '4. by the biggest bet');
+      await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(5))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
+      ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
+      await pg.click('[data-h="4"]'); ok((await pg.$$('#hours button')).length === 4 && (await pg.$$('tr.r')).length === 3, '4. 1, 4, 12 and 24 hours, a parlay in both lists once');
       await pg.click('[data-t="KXMVEX-M-1"]');
       ok((await pg.$$('.legs li')).length === 75 && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
-      await pg.click('[data-v="usd"]');
-      ok(/\$20,000/.test((await text('.v'))[0]) && /mostly one buy/.test((await text('.s'))[0]), '4. Big $'); await shot('2');
       await pg.click('[data-v="log"]');
-      ok(/1 of 2/.test((await text('.tot'))[0]) && /−5%/.test((await text('.tot'))[0]) && /HIT.*LOST/s.test((await text('.v')).join()) && await wide(), '4. Results: the losers beside the winners, the return'); await shot('3');
-      await pg.click('[data-w="won"]'); ok((await pg.$$('.ch')).length === 1, '4. Biggest hits');
-      await pg.click('[data-v="alerts"]'); ok((await pg.$$('.ch')).length === 3 && await wide(), '4. Alerts'); await shot('4');
+      ok(/1 of 2/.test((await text('.tot'))[0]) && /−5%/.test((await text('.tot'))[0]) && /HIT.*LOST/s.test((await col(2)).join()) && await wide(), '4. Results: the losers beside the winners, the return'); await shot('3');
+      await tap('hit'); await tap('hit'); ok(/LOST/.test((await col(2))[0]), '4. Results sort too');
+      await pg.click('[data-w="won"]'); ok((await pg.$$('tr.r')).length === 1, '4. Biggest hits');
+      await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 3 && await wide(), '4. Alerts'); await shot('4');
       await pg.goto(base + '/?sport=parlays');
-      const fr = await (await pg.waitForSelector('#parlaysFrame')).contentFrame(); await fr.waitForSelector('.card');
+      const fr = await (await pg.waitForSelector('#parlaysFrame')).contentFrame(); await fr.waitForSelector('tr.r');
       ok(await pg.$eval('#page-parlays', e => e.classList.contains('active')) && await pg.$eval('#sportBtnParlays', e => e.style.display !== 'none'), '4. its tab opens, in the ☰ menu');
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();

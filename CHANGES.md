@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-31 session (Parlays: a table you can sort, with average odds)
+
+(Max, 12-31, with a picture of the tab: "Make it sortable or something. Columns vs just wall of text"; "Will it show $, average odds, and number of bets? Last hours, 4 hours, etc.";
+of a line on a card: "What does mostly one buy mean?")
+
+- `public/parlays.html table()`: Open, Results and Alerts are tables now, not cards. Open has Bets, $, Avg odds and Biggest bet; a tap on a heading sorts by it, a second tap
+  turns it round, and the sort is kept. It lists the 40 with the most bets and the 40 with the most dollars together, so Popular and Big $ are one tab. A tap on a parlay still opens its legs, what it pays and the link.
+- **Biggest bet** is the dollars of the largest one. It takes the place of "mostly one buy" (one bet was half the dollars or more) and "a crowd".
+- **Avg odds** (`avgOf`): what the bets pay over what they cost, so a big bet counts for more.
+- **The legs as a bettor says them** (Max: "What does 1+ mean? And just say Lakers -3.5 vs whetever this is"): `public/utils/parlaylegs.js`, new, for the page and the phone
+  alerts. Kalshi's title for a leg has no stat and no league ("Jamal Murray: 1+", "Los Angeles L wins by over 3.5 points"); its market does, so the tracker now keeps the legs' markets
+  (`tk`). "Jamal Murray 1+ 3PM", "Lakers -3.5", "KC-LAC u66.5", "Cavaliers TT u135.5"; a No is turned round to the bet it is. A kind it does not know stays in Kalshi's words.
+- The hours are 1, 4, 12 and 24 (they were 1, 6 and 24): there and in `parlay-tracker/tracker.ts publish`.
+
+**Checked.** `parlay_check.js` (the columns, each sort, 17 kinds of leg, the page at phone size), and `scripts/checks.py` for these files. The legs' words against the live tracker's 1,780 legs
+with a market kept: none fell back to Kalshi's words.
+**Not checked.** The table on a real phone. Nothing here touches a price, a fair or a bet.
+
 ## 2026-12-31 session (the Parlays tab: what people are buying on Kalshi)
 
 (Max, 12-31, with a post on X of a 60-leg Kalshi parlay that paid 5,000 people $1.85m: "How can we find popular parlays or big $ parlays?"; then, of where to put it: "Just add a tab or something")

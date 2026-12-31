@@ -12,18 +12,21 @@
   #say { padding:9px 14px 2px; color:var(--muted); font-size:12.5px; max-width:760px; }
   #say b { color:var(--txt); } .err { color:var(--neg); }
   #list { max-width:776px; }
-  .card { margin:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  .ch { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; width:100%; padding:10px 12px; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-  .ch .t { font-size:15px; font-weight:600; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
-  .ch .v { text-align:right; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .ch .v small { display:block; color:var(--muted); font-size:11.5px; font-weight:500; }
-  .ch .s { grid-column:1 / -1; color:var(--muted); font-size:12.5px; }
-  .ch .s b { color:var(--txt); font-weight:600; }
+  /* the table (Max, 12-31: "Make it sortable or something. Columns vs just wall of text") */
+  table { width:100%; border-collapse:collapse; margin-top:8px; font-variant-numeric:tabular-nums; }
+  th { padding:0 0 6px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px; font-weight:600; text-align:right; vertical-align:bottom; }
+  th button { display:flex; align-items:flex-end; justify-content:flex-end; width:100%; min-height:40px; padding:6px 5px 0; background:none; border:0; color:inherit; font:inherit; text-align:right; cursor:pointer; }
+  th:first-child, td:first-child { text-align:left; padding-left:12px; } th:last-child button, td:last-child { padding-right:12px; }
+  th[aria-sort] { color:var(--txt); }
+  td { padding:9px 5px; border-bottom:1px solid var(--line); text-align:right; vertical-align:top; white-space:nowrap; }
+  td:first-child { white-space:normal; } tr.r { cursor:pointer; } td small { display:block; color:var(--muted); font-size:11.5px; }
+  .nm { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; font-weight:600; text-align:left; cursor:pointer; }
+  td.on { font-weight:700; } td.legs { white-space:normal; text-align:left; }
   .up { color:var(--pos); } .dn { color:var(--neg); }
-  .legs { border-top:1px solid var(--line); background:var(--row); padding:8px 12px 10px; }
-  .legs ol { margin:0 0 10px; padding-left:26px; } .legs li { padding:2px 0; overflow-wrap:anywhere; }
+  .legs { background:var(--row); padding:8px 12px 10px; }
+  .legs ol { margin:0 0 10px; padding-left:26px; } .legs li { padding:2px 0; overflow-wrap:anywhere; } .legs i { color:var(--muted); font-style:normal; font-size:11.5px; }
   .legs p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
-  .tot { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px 14px; padding:12px; }
+  .tot { display:grid; margin:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px 14px; padding:12px; }
   .tot b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .tot span { color:var(--muted); font-size:12px; }
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
   .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
@@ -33,8 +36,8 @@
 <body>
 <header class="pghead"><h1>Parlays</h1><div class="sub">What people are buying on Kalshi</div></header>
 <div class="tbar" id="bar">
-  <div class="toggle" id="tabs"><button type="button" data-v="n">Popular</button><button type="button" data-v="usd">Big $</button><button type="button" data-v="log">Results</button><button type="button" data-v="alerts">Alerts</button></div>
-  <div class="toggle" id="hours"><button type="button" data-h="1">1h</button><button type="button" data-h="6">6h</button><button type="button" data-h="24">24h</button></div>
+  <div class="toggle" id="tabs"><button type="button" data-v="open">Open</button><button type="button" data-v="log">Results</button><button type="button" data-v="alerts">Alerts</button></div>
+  <div class="toggle" id="hours"><button type="button" data-h="1">1h</button><button type="button" data-h="4">4h</button><button type="button" data-h="12">12h</button><button type="button" data-h="24">24h</button></div>
   <div class="toggle" id="which"><button type="button" data-w="settled">Latest</button><button type="button" data-w="won">Biggest hits</button></div>
 </div>
 <div id="say">Loading…</div>
@@ -48,60 +51,73 @@
 </form>
 <script src="utils/legtext.js"></script>
 <script src="utils/teamnames.js"></script>
+<script src="utils/parlaylegs.js"></script>
 <script src="utils/fmt.js"></script>
 <script>
 "use strict";
-// (esc, kalshiCombo: utils/fmt.js)
+// (esc, amx, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
-let KEY = "", KKEY = "", D = null, ERR = "", V = "n", H = 24, W = "settled";
+let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled";
+const SORT = { open: ["n", -1], log: ["", -1], alerts: ["", -1] };   // each table's sort: the column, and -1 for the most first ("" is as the tracker lists it, the newest first)
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("parlaysView") || "{}");
-  if (["n", "usd", "log", "alerts"].includes(s.v)) V = s.v; if ([1, 6, 24].includes(s.h)) H = s.h;
+  if (["open", "log", "alerts"].includes(s.v)) V = s.v;
+  if (["n", "usd", "avg", "big"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
 const n0 = v => Number(v || 0).toLocaleString("en-US");
 const agoOf = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
 const centsOf = p => (100 * p).toFixed(p < 0.01 ? 2 : p < 0.1 ? 1 : 0) + "¢";
-const times = p => (p > 0 ? (1 / p >= 100 ? n0(Math.round(1 / p)) : (1 / p).toFixed(1)) + "x" : "");
-// Kalshi's own words, a leg each: "yes Boston,no Over 192.5" is "Boston" and "No: Over 192.5"
-const legsOf = c => c.title ? c.title.split(/,(?=(?:yes|no) )/).map(s => s.replace(/^yes /, "").replace(/^no /, "No: ")) : [];
-const who = (n, usd, big) => usd > 0 && big / usd >= 0.5 ? "mostly one buy" : n >= 100 && big / usd < 0.1 ? "a crowd" : "";
+// The odds the dollars were bought at: what it all pays over what was put in, so a big buy counts for more (amx: utils/fmt.js)
+const avgOf = (usd, pays) => usd > 0 ? amx(pays / usd) : "—";
+const legsOf = c => parlayLegs(c.title, c.tk);   // (utils/parlaylegs.js: "Lakers -3.5")
 
-function card(t, value, under, line) {
-  const c = D.combos[t], L = legsOf(c), open = OPEN.has(t);
-  return `<div class="card"><button type="button" class="ch" data-t="${esc(t)}" aria-expanded="${open}"><span class="t">${esc(L.length ? L.join(", ") : t)}</span><span class="v">${value}<small>${under}</small></span>` +
-    `<span class="s"><b>${c.legs || L.length || "?"} legs</b> · ${line}</span></button>` +
-    (open ? `<div class="legs">${L.length ? `<ol>${L.map(x => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}${c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : ""}` +
-      `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} buys, ${cash(c.usd)} in, pays ${cash(c.pays)} if it hits. Biggest buy ${cash(c.big)}.</p>` +
-      `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">Open on Kalshi</a></div>` : "") + `</div>`;
+// A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
+function table(cols, rows) {
+  const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
+  if (by) rows = rows.slice().sort((a, b) => d * (by[3](a) - by[3](b)));
+  return `<table><thead><tr><th scope="col">Parlay</th>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
+      return `<tr class="r" data-t="${esc(r.t)}"><td><button type="button" class="nm" aria-expanded="${open}">${esc(L.length ? L.map(x => x.text).join(" · ") : r.t)}</button><small>${c.legs || L.length || "?"} legs</small></td>${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+        (open ? `<tr><td class="legs" colspan="${cols.length + 1}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
+function legs(t, c, L) {
+  return (L.length ? `<ol>${L.map(x => `<li>${esc(x.text)}${x.lg ? ` <i>${esc(x.lg)}</i>` : ""}</li>`).join("")}</ol>` : "") + (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
+    (L.some(x => x.prot) ? `<p>${L.filter(x => x.prot).length} of the legs have Kalshi's player protection on.</p>` : "") +
+    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${avgOf(c.usd, c.pays)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)}.</p>` +
+    `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">Open on Kalshi</a>`;
+}
+const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Avg odds", r => avgOf(r.usd, r.pays), r => r.pays / r.usd];
+const BIG = ["big", "Biggest bet", r => cash(r.big), r => r.big];
 const ended = c => c.settle === undefined ? "" : c.settle > 0 ? `<span class="up">HIT</span>` : `<span class="dn">LOST</span>`;
 
 function draw() {
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === V);
   for (const b of $("hours").children) b.classList.toggle("on", Number(b.dataset.h) === H);
   for (const b of $("which").children) b.classList.toggle("on", b.dataset.w === W);
-  $("hours").style.display = V === "n" || V === "usd" ? "" : "none"; $("which").style.display = V === "log" ? "" : "none";
+  $("hours").style.display = V === "open" ? "" : "none"; $("which").style.display = V === "log" ? "" : "none";
   const bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
   if (!D || !D.lists) { $("say").innerHTML = bad || (D ? "The tracker just started. It reads the last few hours first." : "Loading…"); $("list").innerHTML = ""; return; }
   const late = Date.now() / 1000 - D.through, h = Math.min(H, (D.through - D.started) / 3600);
   const old = late > 600 ? ` <span class="err">Kalshi's trades are read up to ${agoOf(D.through)} ago${D.error ? ": " + esc(D.error) : ""}.</span>` : "";
   let say = "", list = "";
-  if (V === "n" || V === "usd") {
-    const rows = D.lists[V + H] || [];
-    say = `Open parlays by <b>${V === "n" ? "number of buys" : "dollars bought"}</b>, last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}. Kalshi doesn't say who buys, so one person buying twice counts twice.`;
-    list = rows.map(([t, n, usd, pays, big]) => { const c = D.combos[t], w = who(n, usd, big);
-      return card(t, V === "n" ? n0(n) : cash(usd), V === "n" ? "buys" : n0(n) + (n === 1 ? " buy" : " buys"), `${centsOf(c.price)}, pays ${times(c.price)}${V === "n" ? ` · ${cash(usd)} in` : ""} · ${cash(pays)} if it hits${w ? " · " + w : ""}`); }).join("");
+  if (V === "open") {
+    // the 40 with the most bets and the 40 with the most dollars, each once
+    const rows = new Map();
+    for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
+    say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: the parlays with the most bets and the most dollars. Tap a heading to sort, a parlay for its legs. One person betting twice counts as two bets.`;
+    list = rows.size ? table([BETS, USD, AVG, BIG], [...rows.values()]) : "";
   } else if (V === "log") {
     const T = D.total;
-    say = `Every parlay that got to ${n0(D.bars.logBuys)} buys or ${cash(D.bars.logUsd)}, logged before it ended. Since ${new Date(D.started * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}. ${n0(T.open)} still open. Before fees, and as if nobody sold early.`;
-    list = (T.n ? `<div class="card tot"><div><b>${n0(T.won)} of ${n0(T.n)}</b><span>hit</span></div><div><b>${cash(T.usd)}</b><span>bought</span></div><div><b>${cash(T.paid)}</b><span>paid back</span></div><div><b class="${T.paid >= T.usd ? "up" : "dn"}">${T.paid >= T.usd ? "+" : "−"}${Math.abs(100 * (T.paid / T.usd - 1)).toFixed(0)}%</b><span>return</span></div></div>` : "") +
-      (D[W] || []).map(t => { const c = D.combos[t]; return card(t, ended(c), c.settle > 0 ? "paid " + cash(c.pays * c.settle) : cash(c.usd) + " gone", `${n0(c.n)} buys · ${cash(c.usd)} in · ended ${agoOf(c.settled)} ago`); }).join("");
+    say = `Every parlay that got to ${n0(D.bars.logBuys)} bets or ${cash(D.bars.logUsd)}, logged before it ended. Since ${new Date(D.started * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}. ${n0(T.open)} still open. Before fees, and as if nobody sold early.`;
+    list = (T.n ? `<div class="tot"><div><b>${n0(T.won)} of ${n0(T.n)}</b><span>hit</span></div><div><b>${cash(T.usd)}</b><span>bought</span></div><div><b>${cash(T.paid)}</b><span>paid back</span></div><div><b class="${T.paid >= T.usd ? "up" : "dn"}">${T.paid >= T.usd ? "+" : "−"}${Math.abs(100 * (T.paid / T.usd - 1)).toFixed(0)}%</b><span>return</span></div></div>` : "") +
+      ((D[W] || []).length ? table([["hit", "Result", r => ended(r.c) + `<small>${agoOf(r.c.settled)} ago</small>`, r => r.c.settle], BETS, USD, AVG], D[W].map(t => Object.assign({ t, c: D.combos[t] }, D.combos[t]))) : "");
   } else {
-    say = `A parlay is here once it has ${n0(D.bars.buys)} buys or ${cash(D.bars.usd)} in an hour, or one buy of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
-    list = D.alerts.map(a => { const c = D.combos[a.t]; return card(a.t, a.kind === "buys" ? n0(a.value) : cash(a.value), a.kind === "buys" ? "buys in an hour" : a.kind === "usd" ? "in an hour" : "one buy", `${agoOf(a.ts)} ago · ${centsOf(c.price)} now${c.settle === undefined ? "" : " · " + ended(c)}`); }).join("");
+    say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
+    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? "one bet" : "in an hour"}</small>`], USD, AVG,
+      ["ts", "When", a => agoOf(a.ts) + (a.c.settle === undefined ? "" : `<small>${ended(a.c)}</small>`), a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
   }
   $("say").innerHTML = bad + say + (D.gaps ? ` ${D.gaps} stretch${D.gaps > 1 ? "es" : ""} missed while it was down.` : "") + old;
   $("list").innerHTML = list || `<div class="empty">${V === "alerts" ? "None yet." : V === "log" ? "None has ended yet." : "None in this time."}</div>`;
@@ -128,13 +144,17 @@ $("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   load();
 };
+const keep = () => { try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H, k: SORT.open[0], d: SORT.open[1] })); } catch (_) {} };
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.v) V = b.dataset.v; if (b.dataset.h) H = Number(b.dataset.h); if (b.dataset.w) W = b.dataset.w;
-  try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H })); } catch (_) {}
-  draw(); scrollTo(0, 0);
+  keep(); draw(); scrollTo(0, 0);
 };
-$("list").onclick = e => { const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); };
+$("list").onclick = e => {
+  // a heading: the most first, the least first at a second tap
+  const s = e.target.closest("[data-k]");
+  if (s) { const k = s.dataset.k, was = SORT[V]; SORT[V] = [k, was[0] === k ? -was[1] : -1]; keep(); draw(); const b = $("list").querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
+  const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); };
 // Once a minute, and only while it is on screen (a frame of a hidden tab has no height).
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
 setInterval(() => { if (seen() && Date.now() - AT > 58000) load(); }, 3000);

@@ -32,6 +32,8 @@ CREATE INDEX IF NOT EXISTS combos_last ON combos(last_ts);
 CREATE TABLE IF NOT EXISTS buckets(id INTEGER, b INTEGER, n INTEGER, k REAL, usd REAL, big REAL, an INTEGER, ausd REAL, abig REAL, PRIMARY KEY(id, b)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts INTEGER, value REAL, PRIMARY KEY(id, kind, level));
 CREATE TABLE IF NOT EXISTS gaps(a INTEGER, b INTEGER);`);
+// tk: the legs' own markets, "-" before a No: "KXNBA3PT-...-1,-KXNBAGAME-...-LAL". Kalshi's title of a leg leaves out its stat and its league.
+if (!db.query("SELECT 1 FROM pragma_table_info('combos') WHERE name='tk'").get()) db.exec("ALTER TABLE combos ADD COLUMN tk TEXT");
 const now = () => Math.floor(Date.now() / 1000);
 const all = (q: string, ...a: any[]) => db.query(q).all(...a) as any[];
 const one = (q: string, ...a: any[]) => db.query(q).get(...a) as any;
@@ -111,14 +113,14 @@ async function lookUp(tickers: string[]) {
         got.add(m.ticker);
         // "finalized" only: before it a result can still be disputed or changed.
         const v = m.status !== "finalized" ? null : m.settlement_value_dollars ? Number(m.settlement_value_dollars) : m.result === "yes" ? 1 : m.result === "no" ? 0 : null;
-        run("UPDATE combos SET title=?, legs=?, misses=?, status=?, checked_ts=?, settle=?, settled_ts=? WHERE ticker=?", m.yes_sub_title || m.title || "", m.mve_selected_legs?.length ?? null,
+        run("UPDATE combos SET title=?, tk=?, legs=?, misses=?, status=?, checked_ts=?, settle=?, settled_ts=? WHERE ticker=?", m.yes_sub_title || m.title || "", (m.mve_selected_legs ?? []).map((l: any) => (l.side === "no" ? "-" : "") + l.market_ticker).join(), m.mve_selected_legs?.length ?? null,
           m.allowed_leg_misses ?? null, m.status, now(), v, v === null ? null : Math.floor(Date.parse(m.settlement_ts) / 1000) || now(), m.ticker);
       }
     }
     for (const t of batch) if (!got.has(t)) run("UPDATE combos SET checked_ts=? WHERE ticker=?", now(), t);
   }
 }
-const names = () => lookUp(all("SELECT ticker FROM combos WHERE logged_ts IS NOT NULL AND title IS NULL AND checked_ts<? ORDER BY usd DESC LIMIT 400", now() - 600).map(r => r.ticker));
+const names = () => lookUp(all("SELECT ticker FROM combos WHERE logged_ts IS NOT NULL AND tk IS NULL AND checked_ts<? ORDER BY usd DESC LIMIT 400", now() - 600).map(r => r.ticker));
 const results = () => lookUp(all("SELECT ticker FROM combos WHERE logged_ts IS NOT NULL AND settle IS NULL AND checked_ts<? ORDER BY checked_ts LIMIT 2000", now() - 600).map(r => r.ticker));
 
 async function alerts() {
@@ -148,9 +150,9 @@ function prune() {
 let out = JSON.stringify({ starting: true });
 function publish() {
   const combos: Record<string, any> = {};
-  const put = (c: any) => { combos[c.ticker] ??= { title: c.title || "", legs: c.legs, misses: c.misses || 0, price: c.price, n: c.n, usd: Math.round(c.usd), pays: Math.round(c.k), big: Math.round(c.big), first: c.first_ts, ...(c.settle === null ? {} : { settle: c.settle, settled: c.settled_ts }) }; return c.ticker; };
+  const put = (c: any) => { combos[c.ticker] ??= { title: c.title || "", tk: c.tk || "", legs: c.legs, misses: c.misses || 0, price: c.price, n: c.n, usd: Math.round(c.usd), pays: Math.round(c.k), big: Math.round(c.big), first: c.first_ts, ...(c.settle === null ? {} : { settle: c.settle, settled: c.settled_ts }) }; return c.ticker; };
   const lists: any = {};
-  for (const h of [1, 6, 24]) for (const by of ["n", "usd"]) lists[by + h] = all(`SELECT c.*, w.wn, w.wusd, w.wk, w.wbig FROM (SELECT b.id, sum(b.n) wn, sum(b.usd) wusd, sum(b.k) wk, max(b.big) wbig FROM buckets b JOIN combos x ON x.id=b.id
+  for (const h of [1, 4, 12, 24]) for (const by of ["n", "usd"]) lists[by + h] = all(`SELECT c.*, w.wn, w.wusd, w.wk, w.wbig FROM (SELECT b.id, sum(b.n) wn, sum(b.usd) wusd, sum(b.k) wk, max(b.big) wbig FROM buckets b JOIN combos x ON x.id=b.id
     WHERE x.logged_ts IS NOT NULL AND x.settle IS NULL AND x.last_ts>=?1 AND b.b>=?1 GROUP BY b.id ORDER BY w${by} DESC LIMIT 40) w JOIN combos c ON c.id=w.id ORDER BY w.w${by} DESC`, now() - h * 3600)
     .map(c => [put(c), c.wn, Math.round(c.wusd), Math.round(c.wk), Math.round(c.wbig)]);
   const S = "FROM combos WHERE logged_ts IS NOT NULL AND settle IS NOT NULL";
