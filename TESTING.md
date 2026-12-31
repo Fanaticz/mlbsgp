@@ -88,8 +88,6 @@ node scripts/leg_refresh_e2e.js
 node scripts/live_fv_check.js        # ALL LIVE FV CHECKS PASS
 node scripts/fv_trend_check.js      # ALL FV TREND CHECKS PASS
 node scripts/pair_fv_check.js        # ALL PAIR FV CHECKS PASS
-python3 scripts/underdog_check.py    # underdog_check.py: ALL PASS
-node scripts/underdog_check.js       # ALL UNDERDOG CHECKS PASS
 node scripts/parlay_check.js         # ALL PARLAY CHECKS PASS (the tracker itself is run only where bun is installed: BUN=path)
 python3 scripts/poly_combos_check.py  # ALL POLY COMBOS CHECKS PASS
 python3 scripts/combo_ids_check.py  # ALL COMBO IDS CHECKS PASS

@@ -1,49 +1,42 @@
 ---
 name: underdog-boost
-description: Finds the best Underdog Fantasy pick'em slip for a boost Max has, one pick a game (never an SGP), at the app's live fair values. Triggers on an Underdog boost or promo screenshot, "underdog", "underdog play", "best underdog slip", "I have a 50% boost on underdog", "pays 50x", "no sweat entry", "bonus entry".
+description: Finds the best Underdog Fantasy pick'em slip for a boost Max has, one pick a game (never an SGP), with the Unjuiced MCP. Triggers on an Underdog boost or promo screenshot, "underdog play", "best underdog slip", "I have a 50% boost on underdog", "pays 50x", "no sweat entry", "bonus entry".
 ---
 
 # Underdog boost finder
 
 Max says or shows what boost he has on Underdog; you give him the best slip for it (Max, 12-30: "I basically want to tell
-it what boost I have, it does the matching to our FVs, and it gives me the best [p]lay. These will be non SGPs"). It was a
-tab in the app for a day and lives here now (Max, 12-31: "keep it on Claude"). It runs only when Max asks.
+it what boost I have, it does the matching to our FVs, and it gives me the best [p]lay. These will be non SGPs"). It is on
+Claude, not in the app, and reads Underdog's lines from the Unjuiced MCP (Max, 12-31: "keep it on Claude"; "We have an mcp
+in Claude"). Never read Underdog's own site. If Unjuiced is not connected, say so and stop.
 
 ## Each run
 
-1. `git pull` on `main`.
-2. Read the boost's terms: what it does, its percent or its "pays", how many picks it needs, the most he can enter,
-   which sport, when it expires. If it is not clear what it does to the payout, ask. Do not guess.
-
-   | The boost | Flags |
-   | --- | --- |
-   | A profit boost of 50% | `--boost profit --pct 50` |
-   | "5 picks pays 50x" | `--boost fixed --x 50 --picks 5` |
-   | No sweat (the entry back in credit if it loses) | `--boost nosweat` |
-   | A bonus entry | `--boost free` |
-   | None | `--boost none` |
-
-3. Run each once:
+1. Read the boost's terms: percent, or what it pays; how many picks; standard or flex; the most he can enter; which
+   sports; when it expires. If it is not clear whether a percent is on the profit or the whole payout, ask.
+2. `dfs_promos`, platform `underdog`, reference `sharp`, only the terms given in `promo`: `profit_boost_pct` 50 for a 50%
+   profit boost; for "3 picks pays 10x", `format_id` `ud-3p` and `payouts` [{hits 3, multiplier 10}]. No boost: leave
+   `promo` out. It has no field for a no sweat or a bonus entry: rank with no `promo` and say so.
+3. `dfs_slip_ev` at once on the best slip's exact leg ids, same format, reference and promo. Post what this one says.
+4. Check each leg against the app's own fair, where it has one (from the repo's folder; the key's day is the game's, ET):
 
    ```bash
-   python3 .claude/skills/underdog-boost/underdog.py --app https://big4bot.up.railway.app --out <scratchpad>/ud.json
-   node .claude/skills/underdog-boost/ud_print.js <scratchpad>/ud.json --boost profit --pct 50 --bet 25
+   python3 -c "
+   import sys; sys.path.insert(0, '.claude/skills/nba-sgp-fv')
+   import wide
+   f, why = wide.app_fairs('https://big4bot.up.railway.app', 'nba'); print(why or len(f))
+   print(f.get('nba|' + wide.app_key('Karl-Anthony Towns') + '|tpm|1.5|2026-12-31'))"
    ```
 
-   Also: `--min` and `--max` picks (2 and 6), `--type standard|flex|both`, `--sport nba|nfl|nhl`, `--credit` (cents a
-   dollar of bonus credit is worth, 70), `--long` (picks under 25%, left out otherwise).
-4. Post the best slip's table as it prints, with its EV, how often it hits, what it pays and what Underdog should show
-   before the boost. Then one line each for the other numbers of picks.
-5. If Max says a line has moved or a pick is gone, run `ud_print.js` again on the same file with `--leave "Full Name"`. A new
-   boost needs no new read either. Read Underdog again only when he asks or the file is over 5 minutes old.
+   Stats: pts, reb, ast, tpm, pra; yds (receiving), rec, ryds, pyds, ptd, td; g, ast, pts. Each side is its own fair:
+   never 1 less the other. No fair for that side: say "not on the app".
+5. Post a table: player, Higher or Lower and the line, the game, Unjuiced's fair and whose it is, the app's fair, the time
+   of the prices. Under it: how often it hits, what it pays, the EV in cash and the EV at face value.
 
 ## Rules
 
-- Every fair is the app's live one. If the script says the app was not read, say so and stop. `--own-books` prices the
-  rest off Novig's books alone: only if Max asks, and say which picks those are.
-- Underdog's terms rule out automated reading; Max was told and asked for it. One read a run, never on a timer or a
-  schedule. If it refuses, say so and stop: do not try another address or pose as its app.
-- Read only. Never place an entry. Max puts it in by hand.
-- If Underdog shows less than "should show", or a pick is marked "far off ours", he should check that pick first.
-- What a boost adds is paid in bonus credit, counted at 70 cents a dollar. The most a slip can pay is not in the maths.
+- Say both EVs. What a boost adds is paid in bonus credit, not cash: `cash_ev_pct` is without it, `ev_pct` counts it in full.
+- If the app's fair is under Unjuiced's by 3 points or more on a leg, say so and offer the next slip.
+- Unjuiced's prices can be 45 minutes old: Max checks each line and the final payout in Underdog before he enters.
+- Only when Max asks, never on a timer. Never place an entry.
 - Full player names and the game, always. No key or passcode in any message.

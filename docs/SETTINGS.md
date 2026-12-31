@@ -129,7 +129,6 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 ## Pikkit and the other books' prices
 
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
-- `UNDERDOG_URL`: where the underdog-boost skill's `underdog.py` reads Underdog's board, if its address moves. Unset, the one in the file. It needs no key. The app does not read it.
 - `COMBO_IDS_HOURS`: how long `combo_ids.py` listens to Kalshi's and Polymarket's price requests (the Bettors page), from its first start; it then ends for good. Unset, off.
   `COMBO_IDS_BIG_BET` (1000): an ID's bets are kept from its first single bet of so many dollars. `COMBO_IDS_MB` (100) is where each book's file stops keeping bets; `COMBO_IDS_SHARDS` (2) the connections Kalshi's requests are split across.
 - `PARLAY_URL`: the parlay tracker's address (`parlay-tracker/tracker.ts`), for the Parlays tab and its phone alerts. Unset, the tab says so and nothing runs.
