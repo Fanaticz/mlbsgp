@@ -768,18 +768,14 @@ function moneyLine(n, cs, every, force) {   // (force: the Newest feed's, its be
 }
 // The card's bets no slip on it is (moneyLine), by card; drawn after its slips (offLine).
 const OFFBETS = new Map(), OFF_MAX = 30;   // (every one of them: Max, 12-23, "can we always show the open bets I have with that group/player under it?"; it was the largest six)
-function offLine(n) {
+function offLine(n, c) {   // (c: a slip of the card, for its teams' names)
   const off = OFFBETS.get(n) || [];
   if (!off.length || isShut(n)) return "";
   // drawn as a slip's row (Max, 12-15: "Why are these not consistent", his Spurs bet a full row and his Nuggets bet a plain
-  // line): its legs, the fair value My bets last gave it (l[5]), the price he got on the book he bet, the EV at that price
-  return off.map((l, i) => { const p = l[5], x = l[1], ev = p > 0 && x > 1 ? p * x - 1 : null, bk = BKEY(l[2]);
-    return `<div class="row slip grid offbet has${i === off.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip here is now: not built, or no price kept for it. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(legShow(String(n).includes(" + ") ? legText(lastNames(l[3])) : legTextOn(l[3], n)))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(l[0])}</b>${x > 1 ? " at " + esc(amx(x)) : ""} · ${esc(l[2])}</small></div>` +
-      `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
-      priceCellHtml({}, x > 1 ? (window.bookLogo && bk ? window.bookLogo(bk, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
-      `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
-      `<div class="c csz"><b>—</b></div><div class="c cage">—</div><div class="chev"></div></div>`; }).join("");   // (the card's last slip row keeps its own foot: .last)
+  // line; utils/slipview.js offRow, the book tabs' too): its legs, the fair value My bets last gave it (l[5]), the price he
+  // got on the book he bet, the EV at that price
+  return off.map((l, i) => offRow({ t: String(n).includes(" + ") ? legText(lastNames(l[3])) : legTextOn(l[3], n), c, lg: spOf(c), p: l[5], x: l[1], usd: l[0],
+    at: amx(l[1]), book: l[2], key: BKEY(l[2]), min: MINEV, last: i === off.length - 1 })).join("");   // (the card's last slip row keeps its own foot: .last)
 }
 // a book's name on a bet line ("Novig", "ProphetX") as its key
 const BKEY = nm => ({ novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" })[String(nm || "").toLowerCase()] || "";
@@ -1176,7 +1172,7 @@ function render1() {
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? gameHtml(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n, h, spOf(h)) : esc(rowGame(h) && n === rowGame(h) ? gameNick(cs.find(c => c.team_names) || h, spOf(h)) : n === h.player ? gameFull(cs.find(c => c.team_names) || h) : pairOne ? h.player : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${(rowGame(h) && n === rowGame(h)) || (n === h.player && gameRow(h)) ? esc(sub) : gameHtml(sub, cs.find(c => c.game) || h, spOf(h))}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? (sub || LCARD.has(n) ? " · " : "") + tip(h.starts) + warnDay(h.starts, spOf(h)) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(d.slips.length ? d.slips : d.below, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-      belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n);   // (utils/slipview.js)
+      belowFold(n, d.slips, d.below, slipRow, { open: !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev }) + offLine(n, d.slips[0] || d.below[0]);   // (utils/slipview.js)
   };
   // (a card with no slip at Min EV: only while the name filter finds it. The line at the foot that showed them, "1
   // player below min EV hidden: … · Show", is gone: Max, 12-10)

@@ -22,6 +22,22 @@ function slipSub(pre, age, keep, old, post) {
 const priceCellHtml = (c, price, o) => `<div class="px ${price ? (o.play ? "top" : "plain") : "none"}${o.old ? " old" : ""}" title="${esc(o.title || "")}"><b>${price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>`;
 // The EV: a play's in green (a pill on a phone, text on a PC); under Min EV in text, red under fair, grey above it.
 const evHtml = (c, play) => play ? `<span class="evb pos">${pct(c.ev)}</span>` : `<span class="evt ${c.ev < 0 ? "neg" : "lo"}">${pct(c.ev)}</span>`;
+// A bet of his that no slip on the card is (offLine, Compare's and the book tabs'), drawn as the slips over it are (Max, 12-31, a
+// bet in one bold run-on line, its price nowhere on a phone and its EV under the prices: "[Show] the taken bets in same
+// formats"): one leg a line, fair, the price he got in the price box (green where it is a play at that price), its EV, and
+// his dollars where a slip has its bet size. o: { t (its legs), c (a slip of the card, for its teams' names), lg, p (its fair
+// chance now), x (the price he got), usd, at (that price in words), book, key (the book's), min (Min EV), last }
+// (kept by what it says: a redraw asks for the same rows again)
+const OFFROWS = new Map();
+const offRow = o => { const k = JSON.stringify([o.t, (o.c || {}).team_names, (o.c || {}).board, (o.c || {}).game, (o.c || {}).player, o.lg, o.p, o.x, o.usd, o.at, o.book, o.key, o.min, !!o.last]); let h = OFFROWS.get(k);
+  if (h === undefined) { if (OFFROWS.size > 5000) OFFROWS.clear(); OFFROWS.set(k, h = offRow0(o)); } return h; };
+const offRow0 = o => { const p = o.p > 0 && o.p < 1 ? o.p : 0, ev = p && o.x > 1 ? p * o.x - 1 : null, play = ev != null && ev > 0 && isPlayable({ ev }, o.min);
+  return `<div class="row slip grid offbet has${o.last ? " last" : ""}" title="A bet of yours on this card that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
+    `<div class="cbet"><span class="slab">${slipHtml(o.t, o.c, o.lg)}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(o.usd)}</b>${o.x > 1 ? " at " + esc(o.at) : ""} · ${esc(o.book)}</small></div>` +
+    `<div class="c cfair"><b>${p ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
+    priceCellHtml({}, o.x > 1 ? (window.bookLogo && o.key ? window.bookLogo(o.key, "vlg") : "") + axc(o.x) : "", { play, title: "The price you got" }) +
+    `<div class="c cev">${ev != null ? evHtml({ ev }, play) : "<b>—</b>"}<small>your price</small></div>` +
+    `<div class="c csz" title="What you have in on it"><b>$${Math.round(o.usd).toLocaleString()}</b><small>in</small></div><div class="c cage">—</div><div class="chev"></div></div>`; };
 // The PRICED column (a PC): "20m", amber when stale.
 const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${!c.at ? "—" : ago(now - c.at * 1000)}</div>`;
 // Expected log bankroll growth, in dollars, of a stake of qk units at price x with fair chance p: bankroll x

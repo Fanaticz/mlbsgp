@@ -88,7 +88,7 @@ const srv = http.createServer((req, res) => {
   await page.waitForTimeout(800);
   const o1 = await offOf(page);
   console.log('     Kalshi tab, under the cards: ' + JSON.stringify(o1));
-  ok(o1.off.length === 1 && /CLE -3\.5/.test(o1.off[0]) && /44\.5/.test(o1.off[0]) && /\$30/.test(o1.off[0]) && /Kalshi/.test(o1.off[0]), 'Kalshi tab: the game\'s bet no slip is, listed under its card, with its dollars and book');
+  ok(o1.off.length === 1 && /CLE (Browns )?-3\.5/.test(o1.off[0]) && /44\.5/.test(o1.off[0]) && /\$30/.test(o1.off[0]) && /Kalshi/.test(o1.off[0]), 'Kalshi tab: the game\'s bet no slip is, listed under its card, with its dollars and book');
   ok(!o1.off.some(t => /\$250|Bijan|\$80/.test(t)), 'Kalshi tab: not the bet that is the card\'s own slip, not a player\'s bet');
   ok(o1.ring === 0, 'Kalshi tab: no ring in a card\'s header');
   const hd = pg => pg.evaluate(() => { const c = [...document.querySelectorAll('.pc')].find(e => e.querySelector('b').textContent === 'Falcons @ Browns');
@@ -116,7 +116,7 @@ const srv = http.createServer((req, res) => {
     ok(/\$(20|300) /.test(m2) && !/No bets/.test(m2), 'Compare: the game card adds up the $20 on ATL\'s slip ($300 with the game\'s other bets)');
     const o2 = await offOf(p2);
     console.log('     Compare, under the cards: ' + JSON.stringify(o2));
-    ok(o2.off.length === 1 && /CLE -3\.5/.test(o2.off[0]) && /\$30/.test(o2.off[0]), 'Compare: the same bet under the game\'s card, once');
+    ok(o2.off.length === 1 && /CLE (Browns )?-3\.5/.test(o2.off[0]) && /\$30/.test(o2.off[0]), 'Compare: the same bet under the game\'s card, once');
     ok(o2.ring === 0, 'Compare: no ring');
     const h2 = await hd(p2);
     console.log('     Compare header, the list read: ' + h2);

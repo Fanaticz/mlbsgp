@@ -291,6 +291,10 @@
     .pc .pev small { font-size:9.5px; }
     /* a slip (its sizes are Compare's, utils/rows.css) */
     .row.slip { padding:7px 8px; }
+    /* a slip's one price, a play's or not, as on Compare (rows.css shows a phone only the green box: a row without one had
+       its EV under the prices; Max, 12-31, a taken bet: "same formats") */
+    #rows .grid > .px { display:block; }
+    .px .logo.vlg { width:12px; height:12px; margin-right:3px; vertical-align:-1px; }
     .slip .px a.nv { white-space:normal; }
     .slip .px a.nv small.axx { display:block; }
     .slip .nvmore, .slip .kmsg { font-size:11px; }
@@ -1275,24 +1279,18 @@ function lineBets(L, every, card) {
     put(c => (b.key && b.key === c.key) || sameLegs(b.label, c, c.player), b, b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
   return off;
 }
-function offLine(off, who) {
+function offLine(off, who, head) {
   if (!off.length) return "";
-  // (the card's player's name off each leg, then the slips' order: utils/legtext.js legTextOn; Max, 12-16: "Worded weird")
-  // (on a pair's card, each bet's own way round: placeBets' who)
-  const legs = (b, w) => legShow(String(window.legTextOn(b.label || "", w || who) || b.label || ""));
-  // drawn as a slip's row, as Compare draws it (Max, 12-15: "Why are these not consistent"): its legs, the fair value My bets
-  // last gave it (the server's file, p; a note of this device's by its id, FILEP), the price he got on the book he bet, the
-  // EV at that price. It can't be opened or swiped. Every one of them (Max, 12-23: "For plays that are on the board, can we
-  // always show the open bets I have with that group/player under it?"; it was the largest six).
+  // Drawn as a slip's row, Compare's too (utils/slipview.js offRow): its legs with the card's player's name off each, in the
+  // slips' order (utils/legtext.js legTextOn; Max, 12-16: "Worded weird"; on a pair's card, each bet's own way round:
+  // placeBets' who), the fair value My bets last gave it (the server's file, p; a note of this device's by its id, FILEP),
+  // the price he got, the EV at that price. It can't be opened or swiped. Every one of them (Max, 12-23: "For plays that are
+  // on the board, can we always show the open bets I have with that group/player under it?"; it was the largest six).
   const BKEY = { novig: "novig", prophetx: "prophetx", kalshi: "kalshi", polymarket: "polymarket" };
+  const own = (head && head.book) || "novig";   // (this tab's own book needs no logo by its price, as on its slips)
   return off.sort((a, b) => b[1] - a[1]).map((e, i, all) => { const [b, v, x, bk] = e;
-    const p = b.p > 0 ? b.p : FILEP.get(String(b.id)) || 0, ev = p > 0 && x > 1 ? p * x - 1 : null, key = BKEY[String(bk || "").toLowerCase()] || "";
-    return `<div class="row slip grid offbet has${i === all.length - 1 ? " last" : ""}" title="A bet of yours on this card that no slip on the board is now: not built, or not priced since. The fair value is My bets' last; the price is the one you got.">` +
-      `<div class="cbet"><span class="slab">${esc(legs(b, e.who))}</span><small class="csub">not on the board now</small><small class="mine">In: <b>${usd(v)}</b>${x > 1 ? " at " + esc(ax(x).split(" · ")[0]) : ""} · ${esc(bk)}</small></div>` +
-      `<div class="c cfair"><b>${p > 0 && p < 1 ? am(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : "—"}</b><small>fair</small></div>` +
-      priceCellHtml({}, x > 1 ? (window.bookLogo && key ? window.bookLogo(key, "vlg") : "") + axc(x) : "", { play: false, title: "The price you got" }) +
-      `<div class="c cev">${ev != null ? evHtml({ ev }, false) : "<b>—</b>"}<small>your price</small></div>` +
-      `<div class="c csz"><b>—</b></div><div class="c cage">—</div><div class="chev"></div></div>`; }).join("");
+    return offRow({ t: String(window.legTextOn(b.label || "", e.who || who) || b.label || ""), c: head, lg: LEAGUE, p: b.p > 0 ? b.p : FILEP.get(String(b.id)) || 0, x, usd: v,
+      at: ax(x).split(" · ")[0], book: bk, key: [BKEY[String(bk || "").toLowerCase()]].find(k => k && k !== own) || "", min: MINEV, last: i === all.length - 1 }); }).join("");
 }
 // Is a bet on this slip itself, read as placeBets puts each bet on a card's slip: a note on its key or of the same
 // legs, a tracker's bet of the same legs, an account's holding. A Novig or ProphetX card lists such a slip under its
@@ -1458,7 +1456,7 @@ function ncard(head, slips, card, below, grp) {
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)) + (isShut(card) ? "" : offLine(off, head.player));
+      cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room, slipOn(c)), last, lo)) + (isShut(card) ? "" : offLine(off, head.player, head));
   }
   const k = ncardMoney(G.head, G.slips, gEvery), cap = k.cap;
   const more = gameExtra(G.head, gEvery);   // the game's bets no slip of the card is: in the header too
@@ -1476,7 +1474,7 @@ function ncard(head, slips, card, below, grp) {
     `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
-    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player));
+    cardBody(card, slips, below, (c, last, lo) => nslip(c, k.sideOn(c), last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player, head));
 }
 // A slip's columns, Compare's (Max, 12-8: "Things just aren't consistent", then "keep it like compare"; before, 12-1:
 // redesign the columns to be easier, like Vulture's table): the bet with the r under it, fair, the price in Compare's
@@ -1956,7 +1954,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
       `<div class="p1"><span class="pwho">${lineWho(L, head)}${feedTag(G, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
-      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(off, head.player));
+      cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(off, head.player, head));
   }
   const first = G.slips.find(c => c.ev > 0 && kbetStake(c) > 0);
   const m = kcardMoney(G.head, G.slips, gEvery, first);
@@ -1976,7 +1974,7 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
     `<div class="p1"><span class="pwho"><b>${cardTitle(head, every)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}${feedTag(G, head)}<small>${cardUnder(head)}${head.starts ? (cardSub(head) ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 || flag ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
-    cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player));
+    cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo)) + (isShut(card) ? "" : offLine(gameCard(head) ? gameOffs(head, every) : off, head.player, head));
 }
 // A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
 // line (L.nv, what the pass asks Novig's price with), so the link opens Novig with the slip built, as a Novig

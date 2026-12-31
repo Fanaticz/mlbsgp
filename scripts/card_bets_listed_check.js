@@ -89,6 +89,13 @@ const srv = http.createServer((req, res) => {
         const FIT = [['58+ rec yards', '$25'], ['16+ rec yards', '$26'], ['280+ pass yards', '$27'], ['Chiefs -1.5', '$28']];
         ok(/nfl/.test(lg) && FIT.every(([t, d]) => has(false, t, d)), `${lg}: each two-player Novig bet is on its own slip: ` + JSON.stringify(rows));
         ok(rows.filter(r => r.startsWith('OFF ')).length === 1 && has(true, '67+ rec yards', '$29'), `${lg}: only the bet on another line has a row of its own`);
+        // and that row is drawn as the slips over it are (Max, 12-31: "[Show] the taken bets in same formats")
+        const same = await page.evaluate(() => { const o = document.querySelector('.offbet'), s = o && o.previousElementSibling; if (!s) return null;
+          const at = (r, q) => { const e = r.querySelector(q), b = e && e.getBoundingClientRect(); return b && b.width ? Math.round(b.left) + '-' + Math.round(b.right) : 'none'; };
+          const f = r => ({ cols: ['.cfair', '.px', '.cev', '.csz'].map(q => at(r, q)).join(' '), font: getComputedStyle(r.querySelector('.leg1')).fontSize });
+          return { o: f(o), s: f(s), legs: o.querySelectorAll('.leg1').length, px: o.querySelector('.px').innerText.replace(/\s+/g, ' '), top: o.querySelector('.px').classList.contains('top'), sz: o.querySelector('.csz').innerText.replace(/\s+/g, ' ') }; });
+        ok(same && same.legs === 3 && same.o.cols === same.s.cols && !/none/.test(same.o.cols) && same.o.font === same.s.font && /\+322 4\.2\dx/.test(same.px) && same.top && same.sz === '$29 in',
+          `${lg}: the taken bet's row: a leg a line, its numbers under the slips' own: ` + JSON.stringify(same));
       }
       if (!/nhl|nfl/.test(league)) {
         ok(/\$299\.92/.test(p2), `${lg}: the header counts all three: ` + p2);

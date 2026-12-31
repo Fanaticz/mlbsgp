@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-31 session (a taken bet drawn as a slip)
+
+(Max, 12-31, Kenneth Walker III's card on the Novig NFL tab, his $25 at +395 on a line the board no longer has: "[Show] the taken bets in same formats")
+
+- **Why it looked off.** The row of a bet no slip is had its legs in one run-on line, in a bigger letter. On a phone its price was not drawn at all, so its EV sat under the prices.
+- **Now** one row for the book tabs and Compare (`utils/slipview.js offRow`; `offLine` on both pages): a leg a line, fair, the price he got in the price box with its multiplier (green where it is
+  Min EV or better at that price), its EV, "your price" under it, and his dollars where a slip has its bet size. "not on the board now" and the green "In:" line stay. A team's line says the team in full, as slips do.
+- **Any slip under Min EV on a book tab** had the same missing price on a phone; it is drawn now, as on Compare.
+- **Setting a slip's legs small enough to fit** (`utils/fmt.js fitLegs`) is kept by the slip and its width, so a redraw does not measure them all again, and the smallest ones are measured together. With 78 bets a
+  card (the speed check's made-up list) the new rows hung the page before this.
+- No price, fair, r, EV or stake changes.
+
+**Checked.** `kalshi_tab_speed_check.js`, `leg_fit_check.js`, `swap_bets_check.js`, `leg_cap_check.js` (the last two worded for the new row). `compare_speed_check.js` misses its 150 ms line for folded cards by about 50 ms on this session's machine, with and
+without this change. `card_bets_listed_check.js` (the taken row's columns and letter size against the slip over it, on the four books' NFL tabs), with pictures at phone size; `compare_file_bet_check.js`, `game_card_check.js`; `scripts/checks.py` for these files.
+**Not checked.** Max's own board (his passcode), or an iPhone's own letters.
+
 ## 2026-12-31 session (Novig's CFB and CBB boards back: moneylines with no line)
 
 (Max, 12-31, the Novig CFB tab: "CFB: KeyError: 'strike'", all 450 slips hidden as over an hour old)

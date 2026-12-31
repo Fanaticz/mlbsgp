@@ -256,21 +256,34 @@ const slipHtml = (t, c, lg) => slipWords(t, c, lg).split(", ").map(x => `<span c
 // and last has its letters set closer. Still never broken onto two lines ("Don't ever break up a leg").
 const legWide = e => { const r = document.createRange(); r.selectNodeContents(e);   // (scrollWidth is in whole px: a leg cut by half a px read as fitting)
   return Math.max(r.getBoundingClientRect().width, e.scrollWidth > e.clientWidth ? e.scrollWidth : 0); };
+// Each slip's answer is kept by its words, its width and its letters, so a redraw sets the same slip at once and measures
+// only a new one (12-31: 80 bets a card made every redraw measure thousands of legs again). Dropped when a font comes in.
+const FITS = new Map();
+if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => FITS.clear());
 const fitLegs = () => { const els = [...document.querySelectorAll(".leg1:not([data-fit])")].filter(e => e.clientWidth > 0);
   // (every leg of the slip the size of its widest, so a row's legs are one size)
   let ps = [...new Set(els.map(e => e.parentNode))]; const low = new Map();
+  const was = ps.map(p => { const ls = [...p.querySelectorAll(".leg1")]; return { p, ls, k: ls.map(e => e.textContent).join("\n") + "|" + ls[0].clientWidth + "|" + getComputedStyle(ls[0]).fontSize + "|" + ls[0].style.cssText }; });
+  const news = [];
+  was.forEach(x => { const f = FITS.get(x.k); if (!f) return news.push(x);
+    x.ls.forEach((e, i) => { if (e.style.cssText !== f[i][0]) e.style.cssText = f[i][0]; if (e.textContent !== f[i][1]) e.textContent = f[i][1]; }); });
+  ps = news.map(x => x.p);
   for (let i = 0; ps.length && i < 12; i++) {
     const need = ps.map(p => { const ls = [...p.querySelectorAll(".leg1")].filter(e => e.clientWidth > 0);
       const k = Math.min(1, ...ls.map(e => { const w = legWide(e), b = e.getBoundingClientRect().width; return w > b + 0.05 ? (b - 0.5) / w : 1; }));
       return { p, ls, k, f: ls.length ? parseFloat(getComputedStyle(ls[0]).fontSize) || 12 : 12 }; }).filter(x => x.k < 1);
     ps = [];
+    // (how far over each of the smallest is, read before any is written: one at a time, thousands of too-wide legs hung the page)
+    need.forEach(x => { if (x.f <= (low.get(x.p) || 9.5) && (low.get(x.p) || 9.5) <= 8.5) x.over = x.ls.map(e => [legWide(e) - e.getBoundingClientRect().width, parseFloat(getComputedStyle(e).letterSpacing) || 0]); });
     need.forEach(x => { const min = low.get(x.p) || 9.5;
       if (x.f > min) { const f = Math.max(min, Math.floor(x.f * x.k * 10) / 10); x.ls.forEach(e => { e.style.fontSize = (f < x.f ? f : x.f - 0.1) + "px"; }); }
-      else if (min > 8.5) { low.set(x.p, 8.5); x.ls.forEach(e => { e.textContent = e.textContent.replace(/\byards\b/g, "yds"); }); }
-      else { x.ls.forEach(e => { const over = legWide(e) - e.getBoundingClientRect().width; if (over <= 0) return;   // the last of it: its letters closer, 0.7px at most
-        e.style.letterSpacing = (parseFloat(getComputedStyle(e).letterSpacing) || 0) - Math.min(0.7, (over + 1) / e.textContent.length) + "px"; }); return; }
+      else if (min > 8.5) { low.set(x.p, 8.5); x.ls.forEach(e => { if (/\byards\b/.test(e.textContent)) e.textContent = e.textContent.replace(/\byards\b/g, "yds"); }); }
+      else { x.ls.forEach((e, n) => { const [over, sp] = x.over[n]; if (over <= 0) return;   // the last of it: its letters closer, 0.7px at most
+        e.style.letterSpacing = sp - Math.min(0.7, (over + 1) / e.textContent.length) + "px"; }); return; }
       ps.push(x.p); });
   }
+  if (FITS.size > 5000) FITS.clear();
+  news.forEach(x => FITS.set(x.k, x.ls.map(e => [e.style.cssText, e.textContent])));
   els.forEach(e => e.setAttribute("data-fit", "1")); };
 if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") { let due = 0;
   const go = () => { if (due) return; due = requestAnimationFrame(() => { due = 0; try { fitLegs(); } catch (e) {} }); };

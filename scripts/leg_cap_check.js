@@ -91,7 +91,7 @@ const fmtSrc = fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8');
 ok(!/LEG_CAP|capRoom|capLeft|capSub|legRoom|leg cap`|Leg full|cl\.full/.test(scan + best + fmtSrc), 'no leg cap on any page (Max, 12-23: "Remove the $500 leg cap")');
 ok(!/GAME_CAP|gameCap|gameRoom|game cap"|cl\.game|Game full/.test(scan + best + fmtSrc), 'no game cap on any page');
 ok(!/gameMeter/.test(scan + best + fmtSrc), 'no game ring on any page (Max, 12-21: "Remove game total circle and that stuff. I don\'t like it")');
-ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head\.player\)/g) || []).length === 2 && /gameOff\(gh, spOf\(gh\), every \|\| cs/.test(best), 'a game\'s bets no slip is, under its card: the four book tabs and Compare');
+ok((scan.match(/offLine\(gameCard\(head\) \? gameOffs\(head, every\) : off, head\.player, head\)/g) || []).length === 2 && /gameOff\(gh, spOf\(gh\), every \|\| cs/.test(best), 'a game\'s bets no slip is, under its card: the four book tabs and Compare');
 ok(!/mateTag|Mate GTD/.test(scan + best + fs.readFileSync(path.join(root, 'public/utils/fmt.js'), 'utf8')), 'no Mate GTD tag on any page (Max, 12-20: "Remove teammate tag on the actual app. It\'s ugly")');
 ok(/legs: nvLegsOn\(games, nvPosFairNow\(\), nvKHeldShare\(\), nvPosHeld\(\)\), games, canon: BOX\.CANON/.test(src), 'the notes answer carries the legs and the stat names');
 
