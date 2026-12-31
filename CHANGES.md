@@ -1,17 +1,14 @@
 # Changes
 
-## 2026-12-31 session (Underdog out of the app, kept on Claude)
+## 2026-12-31 session (Underdog out of the app)
 
-(Max, 12-31: "Remove all the [Underdog] stuff from the app. But keep it on Claude")
+(Max, 12-31: "Remove all the [Underdog] stuff from the app. But keep it on Claude", then "I have project for this. I want it taken out of the app")
 
-- **Out of the app**: the UNDERDOG tab in the ☰ menu (`index.html`), its page (`underdog.html`), `/api/nba/underdog` (`server.js NV_UD`) and its stand-in in `kalshi_group_stub.py`. An old `?sport=underdog` bookmark opens Compare.
-  The server no longer reads Underdog. "Underdog" on the boards is the team not favoured: those builds are untouched.
-- **On Claude**: `.claude/skills/underdog-boost/SKILL.md`, off the Unjuiced MCP (Max, 12-31: "We have an mcp in Claude"): it has Underdog's lines, a sharp fair, and ranks the slips with the boost in. Each leg is then set beside the app's own fair.
-- So our own reader and slip maths went too (`underdog.py`, `utils/udslip.js`, their two checks, `UNDERDOG_URL`). Commit 75195cc has them.
+- **Gone**: the UNDERDOG tab in the ☰ menu (`index.html`), its page (`underdog.html`), `/api/nba/underdog` (`server.js NV_UD`), the reader and the slip maths (`underdog.py`, `utils/udslip.js`), their two checks, the stand-in in
+  `kalshi_group_stub.py` and `UNDERDOG_URL`. The server no longer reads Underdog. Commit 75195cc has it all. Max's own Claude project does this now, off the Unjuiced MCP.
+- An old `?sport=underdog` bookmark opens Compare. "Underdog" on the boards is the team not favoured: those builds are untouched.
 
-**Checked.** `scripts/checks.py` for the app's files: all 99 passed with the tab, page and route out; the closest ones again after the reader was deleted. The skill's steps on the live MCP, 12-31, a 50% profit boost: a 3-pick
-came back from `dfs_promos`, `dfs_slip_ev` gave the same EV (+3.8% cash, +47.7% at face value), and Karl-Anthony Towns under 1.5 threes was 54.6% on Pinnacle, 54.2% on the app.
-**Not checked.** A slip against Underdog's own entry screen; a "pays 50x" boost, a no sweat or a bonus entry on the MCP.
+**Checked.** `scripts/checks.py` for these files: all 99 passed with the tab, page and route out; the closest ones again after the reader was deleted and `main` merged in. **Not checked.** The live app before the push.
 
 ## 2026-12-31 session (Bettors: tap an ID to see its bets)
 
