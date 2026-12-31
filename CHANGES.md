@@ -4,7 +4,7 @@
 
 (Max, 12-31: "Can we add poly to this as well??", then, of following Polymarket's best wallets: "No, just want poly combos added")
 
-- **Polymarket US parlays on the Parlays tab**, in the same lists, Results, alerts, FV and EV%. Each parlay says its book, and Both / Kalshi / Poly picks one. Polymarket US names nobody on a trade, as Kalshi doesn't.
+- **Polymarket US parlays on the Parlays tab**, in the same lists, Results, alerts, FV and EV%. One list, the book's logo on each parlay (Max: "Don't do 2 different tabs. Just 1 with logo"). Polymarket US names nobody on a trade, as Kalshi doesn't.
 - `poly_combos.py`, new: Polymarket's own list of fills (`GET /v1/rfqs/trades`, a limit of its own, one a second), added up by parlay as `parlay-tracker/tracker.ts` adds Kalshi's: 10-minute
   counts for a day, everything from 100 bets or $2,500 kept with how it ended. Its legs are read once each. It runs in the app because the key is here, makes way for a Fetch PM, and only reads.
   A fill whose taker sold is not counted as a bet. It starts a minute after the server, with the last 3 hours; kept in `poly_combos.db`, so a redeploy loses nothing.

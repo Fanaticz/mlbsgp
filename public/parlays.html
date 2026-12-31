@@ -22,7 +22,8 @@
   th[aria-sort] { color:var(--txt); }
   table:has([data-k="ev"]) th:first-child { width:13%; } table:has([data-k="ev"]) th:nth-child(5) { width:15%; }   /* (six columns on a phone: the dollars get the room) */
   tr.r { cursor:pointer; } tr.r td { padding:12px 14px 0; }
-  .bk { color:var(--muted); font-size:12px; line-height:18px; padding-bottom:2px; } .bk .logo { width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:5px; }
+  /* the book's logo beside the legs (Max, 12-31, of a Both / Kalshi / Poly switch: "Don't do 2 different tabs. Just 1 with logo") */
+  tr.r td { position:relative; } .bk { position:absolute; left:14px; top:14px; width:18px; height:18px; border-radius:5px; } .bk + .lg { padding-left:27px; }
   .lg { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
   .lg span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
   .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { color:var(--muted); font-size:13px; }
@@ -44,7 +45,6 @@
 <div class="tbar" id="bar">
   <div class="toggle" id="tabs"><button type="button" data-v="open">Open</button><button type="button" data-v="log">Results</button><button type="button" data-v="alerts">Alerts</button></div>
   <div class="toggle" id="hours"><button type="button" data-h="1">1h</button><button type="button" data-h="4">4h</button><button type="button" data-h="12">12h</button><button type="button" data-h="24">24h</button></div>
-  <div class="toggle" id="books"><button type="button" data-b="">Both</button><button type="button" data-b="kalshi">Kalshi</button><button type="button" data-b="poly">Poly</button></div>
   <div class="toggle" id="which"><button type="button" data-w="settled">Latest</button><button type="button" data-w="won">Biggest hits</button></div>
 </div>
 <div id="say">Loading…</div>
@@ -65,13 +65,13 @@
 "use strict";
 // (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
-let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled", B = "";   // (B: the book shown, "" both)
+let KEY = "", KKEY = "", D = null, ERR = "", V = "open", H = 24, W = "settled";
 const SORT = { open: ["n", -1], log: ["", -1], alerts: ["", -1] };   // each table's sort: the column, and -1 for the most first ("" is as the tracker lists it, the newest first)
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("parlaysView") || "{}");
   if (["open", "log", "alerts"].includes(s.v)) V = s.v;
-  if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h; if (["kalshi", "poly"].includes(s.b)) B = s.b;
+  if (["n", "usd", "avg", "big", "fv", "ev"].includes(s.k)) SORT.open = [s.k, s.d === 1 ? 1 : -1]; if ([1, 4, 12, 24].includes(s.h)) H = s.h;
 } catch (_) {}
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
@@ -86,7 +86,6 @@ const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" :
 // Polymarket's is its combo curve at the API's rate (scan_polymarket.py fee), what Max's own bets there pay; the app charges some people more
 const curve = p => 0.0695 + 0.06 * (1 - p) ** 3 + 0.6 * p ** 8;
 const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays) : 0.07) * (1 - usd / pays)), oddsOf = (usd, pays, c) => avgOf(paid(usd, pays, c), pays);
-const bookOf = c => c.book === "poly" ? "poly" : "kalshi", mine = t => !B || bookOf(D.combos[t]) === B;
 const legsOf = c => c.L || parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
 
 const SHOWN = 4;   // the legs shown before a tap
@@ -95,9 +94,9 @@ function table(cols, rows) {
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
-    rows.filter(r => mine(r.t)).map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
+    rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
       const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
-      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}">${D.poly ? `<div class="bk">${bookLogo(bookOf(c), "vlg")}${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}<button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
+      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}">${bookLogo(c.book === "poly" ? "polymarket" : "kalshi", "bk")}<button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span>${esc(x.text)}<i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
         `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button></td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
@@ -122,8 +121,6 @@ function draw() {
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === V);
   for (const b of $("hours").children) b.classList.toggle("on", Number(b.dataset.h) === H);
   for (const b of $("which").children) b.classList.toggle("on", b.dataset.w === W);
-  for (const b of $("books").children) b.classList.toggle("on", b.dataset.b === B);
-  $("books").style.display = D && D.poly ? "" : "none"; if (D && !D.poly) B = "";
   $("hours").style.display = V === "open" ? "" : "none"; $("which").style.display = V === "log" ? "" : "none";
   const bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
   if (!D || !D.lists) { $("say").innerHTML = bad || (D ? "The tracker just started. It reads the last few hours first." : "Loading…"); $("list").innerHTML = ""; return; }
@@ -135,20 +132,20 @@ function draw() {
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of D.lists[by + H] || []) rows.set(t, { t, n, usd, pays, big });
     say = `Last ${h < H - 0.1 ? h.toFixed(1) + "h (all it has so far)" : H + "h"}: tap a heading to sort. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other. Counted up to ${new Date(D.through * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.${D.fvWait ? " FV is loading." : ""}`;
-    list = [...rows.keys()].some(mine) ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
+    list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else if (V === "log") {
-    const T = (B && D.totals && D.totals[B]) || D.total;
+    const T = D.total;
     say = `Every parlay that got to ${n0(D.bars.logBuys)} bets or ${cash(D.bars.logUsd)}, logged before it ended. Since ${new Date(D.started * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}. ${n0(T.open)} still open. Before fees, and as if nobody sold early.`;
     list = (T.n ? `<div class="tot"><div><b>${n0(T.won)} of ${n0(T.n)}</b><span>hit</span></div><div><b>${cash(T.usd)}</b><span>bought</span></div><div><b>${cash(T.paid)}</b><span>paid back</span></div><div><b class="${T.paid >= T.usd ? "up" : "dn"}">${T.paid >= T.usd ? "+" : "−"}${Math.abs(100 * (T.paid / T.usd - 1)).toFixed(0)}%</b><span>return</span></div></div>` : "") +
-      ((D[W] || []).some(mine) ? table([["hit", "Result", r => ended(r.c) + `<small> ${agoOf(r.c.settled)} ago</small>`, r => r.c.settle], BETS, USD, AVG], D[W].map(t => Object.assign({ t, c: D.combos[t] }, D.combos[t]))) : "");
+      ((D[W] || []).length ? table([["hit", "Result", r => ended(r.c) + `<small> ${agoOf(r.c.settled)} ago</small>`, r => r.c.settle], BETS, USD, AVG], D[W].map(t => Object.assign({ t, c: D.combos[t] }, D.combos[t]))) : "");
   } else {
     say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
-    list = D.alerts.some(a => mine(a.t)) ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : "/hr"}</small>`], USD, AVG,
+    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : "/hr"}</small>`], USD, AVG,
       ["ts", "When", a => agoOf(a.ts) + (a.c.settle === undefined ? "" : `<small> ${ended(a.c)}</small>`), a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
   }
   // (Polymarket's count is a process of its own: said when it is behind, or still reading its first hours)
   const P = D.poly, pl = P && P.through ? Date.now() / 1000 - P.through : 0;
-  if (P && B !== "kalshi") say += !P.through ? " Polymarket's parlays are being read for the first time." : pl > 600 ? ` <span class="err">Polymarket's are read up to ${agoOf(P.through)} ago${P.error ? ": " + esc(P.error) : ""}.</span>`
+  if (P) say += !P.through ? " Polymarket's parlays are being read for the first time." : pl > 600 ? ` <span class="err">Polymarket's are read up to ${agoOf(P.through)} ago${P.error ? ": " + esc(P.error) : ""}.</span>`
     : V === "open" && P.through - P.started < H * 3600 - 360 ? ` Polymarket's go back ${((P.through - P.started) / 3600).toFixed(1)}h so far.` : "";
   $("say").innerHTML = bad + say + (D.gaps ? ` ${D.gaps} stretch${D.gaps > 1 ? "es" : ""} missed while it was down.` : "") + old;
   document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px");   // (the headings hold under the bar)
@@ -176,10 +173,10 @@ $("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   load();
 };
-const keep = () => { try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H, b: B, k: SORT.open[0], d: SORT.open[1] })); } catch (_) {} };
+const keep = () => { try { localStorage.setItem("parlaysView", JSON.stringify({ v: V, h: H, k: SORT.open[0], d: SORT.open[1] })); } catch (_) {} };
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.v) V = b.dataset.v; if (b.dataset.b !== undefined) B = b.dataset.b; if (b.dataset.h) H = Number(b.dataset.h); if (b.dataset.w) W = b.dataset.w;
+  if (b.dataset.v) V = b.dataset.v; if (b.dataset.h) H = Number(b.dataset.h); if (b.dataset.w) W = b.dataset.w;
   keep(); draw(); scrollTo(0, 0);
 };
 $("list").onclick = e => {

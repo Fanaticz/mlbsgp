@@ -3448,7 +3448,6 @@ function nvParlayPoly(j) {
   const by = (l, m, f, n) => (l || []).concat(m || []).sort((a, b) => f(b) - f(a)).slice(0, n), c = t => j.combos[t];
   j.settled = by(j.settled, p.settled, t => c(t).settled, 150); j.won = by(j.won, p.won, t => c(t).pays * c(t).settle, 40); j.alerts = by(j.alerts, p.alerts, a => a.ts, 90);
   j.gaps = (j.gaps || 0) + (p.gaps || 0);
-  j.totals = { kalshi: j.total, poly: p.total };
   if (j.total) j.total = Object.fromEntries(Object.keys(j.total).map(k => [k, j.total[k] + (p.total[k] || 0)]));
   return j;
 }

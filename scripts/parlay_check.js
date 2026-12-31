@@ -196,20 +196,19 @@ const kalshi = http.createServer((q, s) => {
       srv2.stdout.on('data', c => { said += c; }); srv2.stderr.on('data', c => { said += c; });
       for (let i = 0; i < 100; i++) { try { await fetch(at2); break; } catch (_) { await sleep(200); } }
       const j = await (await fetch(at2 + '/api/parlays', { headers: both })).json();
-      ok(j.combos['crossd-a'] && j.combos['KXMVEX-A-1'] && j.lists.n1.length === 4 && j.total.n === 3 && j.total.usd === 42500 && j.totals.poly.n === 1 && j.settled[0] === 'caoc-l' && j.settled.length === 3 && j.alerts.map(x => x.t).join() === 'KXMVEX-B-1,KXMVEX-A-1,crossd-a,KXMVEX-M-1', `7. the two together, the newest first (${j.alerts.map(x => x.t)})`);
+      ok(j.combos['crossd-a'] && j.combos['KXMVEX-A-1'] && j.lists.n1.length === 4 && j.total.n === 3 && j.total.usd === 42500 && j.settled[0] === 'caoc-l' && j.settled.length === 3 && j.alerts.map(x => x.t).join() === 'KXMVEX-B-1,KXMVEX-A-1,crossd-a,KXMVEX-M-1', `7. the two together, the newest first (${j.alerts.map(x => x.t)})`);
       ok(!r.j || !(await get(both)).j.poly, '7. with no Polymarket key: Kalshi\'s alone');
       if (chromium) {
         const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage(), errs = []; pg.setDefaultTimeout(8000); pg.on('pageerror', e => errs.push(e.message));
         await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
         await pg.goto(at2 + '/parlays.html'); await pg.waitForSelector('tr.r');
         const text = q => pg.$$eval(q, x => x.map(e => e.textContent));
-        ok((await text('.bk')).join() === 'Kalshi,Kalshi,Polymarket,Kalshi', `7. each says its book (${await text('.bk')})`); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
-        await pg.click('[data-b="poly"]');
-        ok((await text('.lg')).join() === 'Bucks +3.5NBADyson Daniels 2+ ASTNBA' && (await text('tr.nums td:nth-child(4)')).join() === '3.73x', `7. Poly alone, its odds after its own fee (${await text('tr.nums td:nth-child(4)')})`);
+        ok((await pg.$$eval('.bk', x => x.map(e => e.alt))).join() === 'Kalshi,Kalshi,Polymarket,Kalshi' && !(await pg.$('[data-b]')), '7. one list, the logo of its book on each'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
+        ok((await text('.lg'))[2] === 'Bucks +3.5NBADyson Daniels 2+ ASTNBA' && (await text('tr.nums td:nth-child(4)'))[2] === '3.73x', `7. its legs, its odds after its own fee (${await text('tr.nums td:nth-child(4)')})`);
         await pg.click('[data-t="crossd-a"]');
         ok((await pg.$eval('.legs a', e => e.href)) === 'https://polymarket.us/sports/nba/nba-mil-atl-2026-12-31' && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '7. a tap: its first game on Polymarket'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
-        await pg.click('[data-v="log"]'); ok(/0 of 1/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 1, '7. Results: the book\'s own total');
-        await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 1, '7. Alerts'); await pg.click('[data-b="kalshi"]'); ok((await pg.$$('tr.r')).length === 3 && !errs.length, `7. Kalshi alone, no page error (${errs})`);
+        await pg.click('[data-v="log"]'); ok(/1 of 3/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 3, '7. Results: the two together');
+        await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 4 && !errs.length, `7. Alerts, no page error (${errs})`);
         await br.close();
       }
     }
