@@ -12,6 +12,7 @@
 - Whose bets are kept: IDs with one single bet of $1,000 or more, from that bet on, smaller ones after it too (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys"; `COMBO_IDS_BIG_BET`). Live, the first two
   minutes had 280,000 requests and 4,400 bets a minute on Kalshi from 54,000 IDs, which would have filled the file within hours. The rest are counted and added up, not kept; how long an ID lasts is timed on one in 16.
   Short of room, the oldest settled bets become totals (`fold`). The first version's file is carried over (`from_first`): its counts and sums, not its few minutes of single bets, which had no legs.
+- The log has the eight biggest a book with each report (`top`), by the first six of the ID (Max, 12-31: "report what you have found so far").
 - The matching's test: 13 hidden bets revealed, 5 matched to the right request alone. Up to 60 misses a book are now logged with sizes and seconds (no ID, no market), and how many ties a tighter window would break.
 - `COMBO_IDS_HOURS` is 168 on Railway now, since the page needs the recorder on; the test's numbers are read after a day.
 

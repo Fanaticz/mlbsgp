@@ -713,6 +713,19 @@ def say(book, r):
         log(f"report {book} " + json.dumps(dict(items[i:i + 9]), separators=(",", ":")))
 
 
+def top(rec, most=8):
+    """The biggest bettors so far in the log, by the first six of their ID as the page has them, each with its biggest bet."""
+    with rec.lock:
+        T = totals(rec.db, rec.book)
+        for i, t in sorted(T.items(), key=lambda x: -x[1]["staked"])[:most]:
+            k, p, legs = rec.db.execute("SELECT k, price, legs FROM kept WHERE id=? ORDER BY k*price DESC LIMIT 1", (i,)).fetchone() or (0, 0, None)
+            L = []
+            for x in (legs or "").split(",") if legs else []:
+                r = rec.db.execute("SELECT title, no, tk FROM legs WHERE n=?", (int(x.lstrip("-")),)).fetchone() or ("?", None, "?")
+                L.append(((r[1] or "No " + str(r[0] or r[2])) if x[0] == "-" else str(r[0] or r[2]))[:34])
+            log((f"top {rec.book} #{hexed(i)[:6]}: {t['bets']} bets ${t['staked']:.0f}, {t['settled']} settled {t['profit']:+.0f}; biggest ${k * p:.0f} at {p:.3f}, {len(L)} legs: " + " | ".join(L))[:255])
+
+
 def put(recs, done):
     p = os.path.join(novig.live_dir(), "combo_ids.json")
     with open(p + ".tmp", "w") as fh:
@@ -801,6 +814,7 @@ def stream():
             told = now
             for rec in recs:
                 say(rec.book, rec.report())
+                top(rec)
         if done:
             log("done: the test is over")
             stop.set()

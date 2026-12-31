@@ -200,6 +200,11 @@ ok((a["bets"], a["settled"], a["won"], a["open"]) == (2, 1, 1, 1) and abs(a["pro
 ok(by[K.key_of(ME)]["me"] and not a["me"] and by[K.key_of(B)]["open"] == 1, "our own is marked; a bet with a leg to come is pending")
 w = K.who("kalshi", K.key_of(A))["bets"]
 ok([b["v"] for b in w] == [None, 1.0] and [L["won"] for L in w[1]["L"]] == [1.0, 1.0] and w[1]["L"][1]["title"] == "Jayson Tatum: 25+", "one ID's bets, the newest first, each leg with how it ended")
+lines, was = [], K.log
+K.log = lines.append
+K.top(x)
+K.log = was
+ok(len(lines) == 3 and lines[0].startswith("top kalshi #aaaaaa: 2 bets $47") and lines[0].endswith("2 legs: Boston | Jayson Tatum: 25+") and max(map(len, lines)) < 256, "the biggest so far, said in the log")
 n0 = K.totals(x.db, "kalshi")
 x.fold()
 x.db.commit()
