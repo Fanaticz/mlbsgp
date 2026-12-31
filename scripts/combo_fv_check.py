@@ -7,6 +7,7 @@ FV and EV% if we can"). No network, no key: the feeds are files in a temp NOVIG_
   3. A game line no board holds is Kalshi's own book; one a board holds has the other exchanges' books too.
   4. Left out: a game that started, a sport the feeds don't watch, a wide book, a thin college line.
   7. A Polymarket leg: a prop at the same fair as Kalshi's, a line off Polymarket's own book or a board's, a sell leg its other side.
+  8. While Novig's feed fills after a restart: a leg whose Novig market is in is priced, one whose is not waits.
   6. "ready" only with most of Kalshi's markets on its feed.
   5. Novig's catalog is never read, and the boards' own files (leg_watch.json, leg_fv.json) are not written.
 Expected final line: "ALL COMBO FV CHECKS PASS"
@@ -69,6 +70,23 @@ L = b["legs"]
 ok(L[PM]["p"] == L[P]["p"] and near(L["-" + PM]["p"], a["legs"]["-" + P]["p"]) and L["-" + PM]["side"] == "under", f"7. a Polymarket prop: the same leg, the same fair ({L[PM]['p']})")
 ok(L["pm-lal"].get("key") == KEY and near(L["pm-lal"]["p"], a["legs"][HELD]["p"]) and near(L["-pm-lal"]["p"], worst(.44, .46)), "7. a line a board holds, and a sell leg off Polymarket's own book turned round")
 ok(set(L) == {P, PM, "-" + PM, "pm-lal", "-pm-lal"} and L[PM]["game"] == L["pm-lal"]["game"] and b["ready"] and not b["errors"], f"7. a started game and soccer left out ({b['errors']})")
+# Novig's feed part way back: his market is listed and not in yet, then in
+def lv(live):
+    mk = {"marketId": "m1", "marketType": novig.ALL_TYPES["pts"], "description": "Jamal Murray 19.5 POINTS", "strike": "19.5", "startsTs": LATER, "volume": 0, "eventId": "e",
+          "outcomes": [{"outcomeId": "o", "name": "Over 19.5"}, {"outcomeId": "u", "name": "Under 19.5"}]}
+    other = dict(mk, marketId="m2", description="Nikola Jokic 25.5 POINTS", strike="25.5")
+    return ({"m": {k: [0, {"o": ["0.50", 900], "u": ["0.48", 900]}] for k in live}}, {"leagues": {"NBA": [mk, other]}})
+
+
+was = novig.live_catalog, novig._live_load
+novig.live_catalog = lambda q: None
+novig._live_load = lambda: lv(["m2"])
+c = combo_fv.run([P, ML])
+ok(P not in c["legs"] and c["why"][P] == combo_fv.HELD and ML in c["legs"] and not c["novig"], "8. Novig lists his line and its feed does not hold it yet: held, not priced without it")
+novig._live_load = lambda: lv(["m1"])
+c = combo_fv.run([P, ML])
+ok(P in c["legs"] and c["legs"][P]["p"] > L[P]["p"] + 0.01 and c["novig"] and not c["errors"], f"8. it is in, the rest of the stat not: priced ({c['legs'].get(P)}, {c['errors']})")
+novig.live_catalog, novig._live_load = was
 live = json.load(open(os.path.join(D, "kalshi_live.json")))
 json.dump(dict(live, m={P: KM[P]}), open(os.path.join(D, "kalshi_live.json"), "w"))
 ok(not combo_fv.run([P, ML])["ready"], "6. one connection of the feed back after a restart, the rest not: not ready")

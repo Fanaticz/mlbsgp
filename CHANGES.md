@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-31 session (Parlays: FV sooner after a restart, the logo when opened)
+
+(Max, 12-31: "Put logo when I expand. I don't care where bet came from. Also got an error")
+
+- The book's logo is on the button inside an opened parlay, not on the list (`parlays.html`).
+- **The error** was Polymarket's 429 from before the last push, still in its file for the minute until `poly_combos.py` starts. Its read an hour behind is a plain line now ("catching up, read to 10:31 AM"), no code and
+  not red; the reason is in the log.
+- **FV after a restart.** Novig's feed takes some 4 minutes to hold every market, and `combo_fv.py` priced a stat's props only once all of that stat was in. `combo_fv.Feed` now serves the markets that are in, and holds only a leg
+  whose own Novig market is listed and not in. The page no longer waits for all of them: what has a fair shows, the rest are asked again every 15 seconds. (This morning's wait for Novig left "…" on every parlay for 4 minutes.)
+
+**Checked.** `combo_fv_check.py` (8 is new), `parlay_check.js`, and `scripts/checks.py` for these files. **Not checked.** The live app before the push.
+
 ## 2026-12-31 session (Parlays: Polymarket's reads slowed, FV after a restart)
 
 (Max, 12-31, of Wembanyama 25+ and 10+ on the tab: "Moved?"; of its odds beside Kalshi's: "I want what people paid average. Weighted average. But just making sure it's correct with fees out and stuff")

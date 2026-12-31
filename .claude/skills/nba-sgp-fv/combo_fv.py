@@ -50,7 +50,7 @@ def board_lines(book="kalshi"):
     return out
 
 
-def poly_leg(leg, pm, lines, runs, t0, budget, errors):
+def poly_leg(leg, pm, lines, runs, t0, budget, errors, feed):
     """(row, price read, chance) of one Polymarket leg, by the same two rules; (None, None, None) where there is none."""
     no, slug, sport, st = leg.startswith("-"), leg.lstrip("-"), pm.get("sport"), pm.get("starts")
     if sport not in OURS.values() or not st or st <= t0 * 1000:
@@ -60,7 +60,7 @@ def poly_leg(leg, pm, lines, runs, t0, budget, errors):
         if pm.get("player"):
             who, stat, line = novig.norm(pm["player"]), pm["stat"], float(pm["line"])
             r = runs.setdefault((sport, stat), lr.Run(novig.MAX_SPREAD, t0 + budget))
-            got = lr.price_prop({"_key": slug, "sport": sport, "player": who, "stat": stat, "line": line, "starts": st}, r,
+            got = feed.prop({"_key": slug, "sport": sport, "player": who, "stat": stat, "line": line, "starts": st}, r,
                                 {stat} | (set(lr.price.DD_PARTS) if stat == "dd" else set()))
             row.update(player=who, stat=stat, line=line, side="under" if no else "over")
             return row, got, got and got[0].get("under" if no else "over")
@@ -94,12 +94,52 @@ def why_none(ours, starts, t0, held=False):
     return "no tight book on it"
 
 
+class Feed:
+    """Novig's props off its feed alone, in novig.http_catalog's place. After a restart the feed takes minutes to hold every market of a stat,
+    and until then novig.catalog reads the stat over the network. Here the markets it holds already are served, and the ones it lists but
+    does not hold yet are kept in "out": a leg on one waits, it is not priced off the other exchanges alone."""
+
+    def __init__(self):
+        self.out = set()   # (league, stat, player, line)
+
+    def catalog(self, query):
+        lv, types = novig._live_load(), set(str(query.get("marketType") or "").split(","))
+        league = str(query.get("league") or "")
+        items = [m for m in ((lv[1].get("leagues") or {}).get(league) or []) if m.get("marketType") in types] if lv else []
+        if not lv or not types <= set(novig.STAT) or types - {m["marketType"] for m in items}:   # (a line, or a stat with nothing listed: not told)
+            return lr._live_only(query)
+        live, now, got = lv[0].get("m") or {}, time.time() * 1000, []
+        for m in items:
+            if m.get("startsTs") and m["startsTs"] <= now:
+                continue
+            if m["marketId"] in live:
+                got.append(novig._live_item(m, live[m["marketId"]]))
+            else:
+                self.out.add((league, novig.STAT[m["marketType"]], self.name(novig.player_name(m)), float(m["strike"])))
+        return got
+
+    @staticmethod
+    def name(who):
+        k = novig.norm(who)
+        return scan.NHL_ALIAS.get(k, k)
+
+    def prop(self, leg, run, stats):
+        """leg_refresh.price_prop's answer; None, and the leg held, while Novig's own market on the line (for a double-double, one of his 10+ too) is not in."""
+        got = lr.price_prop(leg, run, stats)
+        lg, who = lr.LEAGUE.get(leg["sport"]), self.name(leg["player"])
+        if (lg, leg["stat"], who, leg["line"]) in self.out or (leg["stat"] == "dd" and any((lg, s, who, 9.5) in self.out for s in stats)):
+            run.held.add(leg["_key"])
+            return None
+        return got
+
+
 def run(asked, budget=25.0, poly=None):
     t0 = time.time()
     novig.live_snap()
     live_books.snap()
     nv = bool(novig._live_load())
-    http, novig.http_catalog = novig.http_catalog, lr._live_only
+    feed = Feed()
+    http, novig.http_catalog = novig.http_catalog, feed.catalog
     out, errors, whys = {}, [], {}
     try:
         b = live_books._live("kalshi") or {}
@@ -120,7 +160,7 @@ def run(asked, budget=25.0, poly=None):
                 break
             pm = (poly or {}).get(leg)
             if pm:
-                row, got, p = poly_leg(leg, pm, plines, runs, t0, budget, errors)
+                row, got, p = poly_leg(leg, pm, plines, runs, t0, budget, errors, feed)
                 if p and 0 < p < 1:
                     out[leg] = dict(row, p=p)
                 else:
@@ -138,7 +178,7 @@ def run(asked, budget=25.0, poly=None):
                     sp, who, stat, line = props[t]
                     want = {stat} | (set(lr.price.DD_PARTS) if stat == "dd" else set())
                     r = runs.setdefault((sp, stat), lr.Run(novig.MAX_SPREAD, t0 + budget))   # (a stat at a time: one Novig's feed lacks leaves the others priced)
-                    got = lr.price_prop({"_key": t, "sport": sp, "player": who, "stat": stat, "line": line, "starts": st}, r, want)
+                    got = feed.prop({"_key": t, "sport": sp, "player": who, "stat": stat, "line": line, "starts": st}, r, want)
                     p = got and got[0].get("under" if no else "over")
                     row.update(player=who, stat=stat, line=line, side="under" if no else "over")
                 else:

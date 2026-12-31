@@ -203,9 +203,9 @@ const kalshi = http.createServer((q, s) => {
         await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
         await pg.goto(at2 + '/parlays.html'); await pg.waitForSelector('tr.r');
         const text = q => pg.$$eval(q, x => x.map(e => e.textContent));
-        ok((await pg.$$eval('.bk', x => x.map(e => e.alt))).join() === 'Kalshi,Kalshi,Polymarket,Kalshi' && !(await pg.$('[data-b]')), '7. one list, the logo of its book on each'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
+        ok(!(await pg.$('.bk')) && !(await pg.$('[data-b]')), '7. one list, no logo until one is opened'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '5.png' });
         ok((await text('.lg'))[2] === 'Bucks +3.5NBADyson Daniels 2+ ASTNBA' && (await text('tr.nums td:nth-child(4)'))[2] === '3.73x', `7. its legs, its odds after its own fee (${await text('tr.nums td:nth-child(4)')})`);
-        await pg.click('[data-t="crossd-a"]');
+        await pg.click('[data-t="crossd-a"]'); ok((await pg.$$eval('.legs a .bk', x => x.map(e => e.alt))).join() === 'Polymarket', '7. opened: its book\'s logo');
         ok((await pg.$eval('.legs a', e => e.href)) === 'https://polymarket.us/sports/nba/nba-mil-atl-2026-12-31' && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '7. a tap: its first game on Polymarket'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
         await pg.click('[data-v="log"]'); ok(/1 of 3/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 3, '7. Results: the two together');
         await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 4 && !errs.length, `7. Alerts, no page error (${errs})`);

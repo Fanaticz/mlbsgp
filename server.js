@@ -3481,10 +3481,10 @@ function nvParlayFv() {
     const r = a.r;
     if (!r || !r.legs) return console.log('[parlays] fairs not read: ' + (a.start || (a.timeout ? 'over a minute' : a.err) || 'no answer').slice(0, 200));
     // (a restart: Kalshi's feed is not back yet. The last read stands, and it is asked again in 10 seconds, for 3 minutes at most)
-    // (Novig's feed is back after Kalshi's, and no prop has a fair until it is: waited for in the first ten minutes. 12-31, a minute after a
-    // restart: 22 of 95 parlays with a fair, 45 before it, and none on Max's Wembanyama 25+ and 10+)
-    if ((!r.ready || (r.novig === false && process.uptime() < 600)) && (F.waits || 0) < 18) { F.ran = 0; F.waits = (F.waits || 0) + 1; if (F.waits % 6 === 1) console.log('[parlays] fairs: waiting for ' + (r.ready ? 'Novig' : 'Kalshi') + '\'s live prices'); return void setTimeout(nvParlayFv, 10000).unref(); }
+    if (!r.ready && (F.waits || 0) < 18) { F.ran = 0; F.waits = (F.waits || 0) + 1; if (F.waits % 6 === 1) console.log('[parlays] fairs: waiting for Kalshi\'s live prices'); return void setTimeout(nvParlayFv, 10000).unref(); }
     if (F.waits) F.said = 0;
+    // (Novig's feed takes some minutes after a restart to hold every prop: what has a fair is shown, the rest asked again in 15 seconds)
+    if (r.novig === false && process.uptime() < 1200) { F.ran = 0; setTimeout(nvParlayFv, 15000).unref(); }
     F.waits = 0; F.legs = r.legs; F.why = r.why || {}; F.at = Number(r.at) * 1000;
     try { nvParlayFvPut(); } catch (e) { console.log('[parlays] fairs not put: ' + e.message); }
     if (now - F.said > (process.uptime() < 1200 ? 300000 : 1800000)) { F.said = now; console.log(`[parlays] fairs: ${Object.keys(r.legs).length} of ${r.asked} legs, ${F.n} of ${F.of} parlays, ${r.seconds} s; without: ${JSON.stringify(F.whys)}; legs: ${JSON.stringify(nvTally(Object.entries(r.why || {}).map(([t, w]) => w === 'no tight book on it' || /^Novig/.test(w) ? w + ' ' + t.replace(/^-/, '').split('-')[0] : w)))}` + (r.errors.length ? ': ' + r.errors.join('; ').slice(0, 300) : '')); }
