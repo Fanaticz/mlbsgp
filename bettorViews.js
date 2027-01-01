@@ -123,17 +123,17 @@ function create(o) {
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
     bets.sort((a, b) => b.ts - a.ts);
-    const sent = bets.filter((b, i) => i < 400 || b.paid >= 5000).slice(0, 800);   // (the newest, and the $5k+ and $10k+ steps' whole)
+    let n = 0, nb = 0; const sent = bets.filter(b => (b.bot ? ++nb <= 200 : ++n <= 400) || b.paid >= 5000).slice(0, 1000);   // (the newest, a bot's counted apart as the page hides them, and the $5k+ and $10k+ steps' whole)
     return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: sent, more: bets.length - sent.length, legs: agree, follows: mine ? Object.keys(F) : null };
   }
 
   // The live parlays of a Kalshi bettor's b dollars or more, for liveFair.js: the ones opened on the page first, then those of
-  // $5,000 or more, then the rest, the newest first: one order whatever step is on screen, so a phone on $1k+ and one on $5k+ share a read (1-1: each took the other's away).
+  // $5,000 or more, then the rest, then the ones only bots hold (hidden on the page), the newest first: one order whatever step is on screen, so a phone on $1k+ and one on $5k+ share a read (1-1: each took the other's away).
   function liveOnes(b, first) {
     const out = [];
     for (const c of S.open) if (c.book === 'kalshi' && !notStarted(c)) {
       const H = holders(c).filter(h => h.paid >= b || first.includes(c.t)); if (!H.length) continue;
-      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.some(h => h.paid >= 5000) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
+      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.every(h => (S.scores['kalshi/' + h.id] || {}).bot) ? -1e12 : H.some(h => h.paid >= 5000) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
     }
     return out.sort((x, y) => y.at - x.at).slice(0, 400);
   }
