@@ -1,5 +1,19 @@
 # Changes
 
+## 2027-01-01 session (what the big bettors ask a price for)
+
+(Max, 1-1, asked whether to save each bettor's price requests: "Yes. I want to make track everything possible about them". Until now a request was only counted.)
+
+- `combo_ids.py`: what anyone with a $1,000+ bet asks a price for is saved, bet or not: the legs, the dollars or contracts of each time, how often, from when to when, and how long
+  the longest stood open. One row a parlay and half hour, in a file of its own, `combo_asks_<book>.db` (about 220 bytes a row; 60 MB for Kalshi and 20 for Polymarket, `COMBO_ASKS_MB`,
+  then the oldest go). Somebody's requests of $250 or more in the hour before their first $1,000 bet are saved with it. 400 rows a day an ID, for the bots.
+- Each bet also keeps how many makers filled it, the seconds its request was open, and whether the sender was hidden until it was a bet.
+- `--who` gives `asks` (the newest 100; `bet`: they bet it, `out`: they held it already, so most likely a cash-out was priced), `asked`, `asks_since`, and `before`: the bets and dollars
+  before their first $1,000 bet, which are counted but whose legs were never kept. **Not on the page yet**: that part is the page's own session's.
+- Not to be had: the odds they were offered (only they and the maker see them), straight bets (no ID on them), and the requests of a hidden sender that did not become a bet.
+- **Checked:** `combo_ids_check.py` (11 new: grouped and sized, the hour before, a sale priced, hidden, the caps, a restart), a file of the version before opened by this one, and 60,000 made-up
+  requests: 11 microseconds each, 7 before. **Not checked** before the deploy: the live feeds, and how fast the file really grows.
+
 ## 2027-01-01 session (ROI on the list of bettors)
 
 (Max, 1-1, of the list of bettors: "Also, can we add ROI".)

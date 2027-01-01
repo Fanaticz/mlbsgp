@@ -123,7 +123,7 @@ ask(q, C, "KXMVE-B9", t, contracts_fp="100.00")                            # bes
 ask(q, B, "KXMVE-B9", t, contracts_fp="10.00")
 bet(q, "KXMVE-B9", t + 0.98, 60, 0.5)
 q.settle(t + 60)
-ok([x[7:] for x in q.new_bets] == [(0, 1.0, 0.0), (0, 1.0, 0.0), (1, 0.6, 0.02)], "how sure each is: the others in its moment, the part it filled, the seconds between")
+ok([x[7:10] for x in q.new_bets] == [(0, 1.0, 0.0), (0, 1.0, 0.0), (1, 0.6, 0.02)], "how sure each is: the others in its moment, the part it filled, the seconds between")
 q.new_bets.pop()
 z_ = K.Recorder(os.path.join(D, "part.db"))                                # a small part of what was asked; and a sure thing
 ask(z_, A, "KXMVE-P", t, 1.0, target_cost_dollars="5.00")
@@ -279,6 +279,10 @@ n0 = K.totals(x.db, "kalshi")
 x.fold()
 ok(x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 5, "a bet just settled is not folded yet: the scores count it first")
 x.db.execute("UPDATE legs SET due=? WHERE settle IS NOT NULL", (now,))
+x.fold()
+ok(len(x.legs) == 4, "a leg is kept while a price asked about it is")
+x.adb.execute("DELETE FROM ask")
+x.adb.commit()
 x.fold()
 x.db.commit()
 ok(len(x.legs) == x.db.execute("SELECT count(*) FROM legs").fetchone()[0] == 3 and x.by_number(["KXNEW-1"], 0)[0] == "5", "nor are legs kept that no bet has any more; a new leg never gets an old one's number")
@@ -529,6 +533,50 @@ rl.save()
 ok(rl.n["look_wrong"] == 1 and rl.n["looked_up"] == 2 and not rl.db.execute("SELECT 1 FROM kept WHERE ticker='KXMVE-L8'").fetchone() and K.Recorder(rl.path).n["look_wrong"] == 1, "one wrong answer on a known bet, and no bet is looked up again, a restart included")
 K.log = was_log
 ok(set(asked9) == {"/communications/rfqs", "/markets/trades"} and not any(x[:16] in line for line in said9 for x in (A, B, C)) and all(len(x) < 280 for x in said9), "it read Kalshi's closed requests and trades, and no ID is in its log")
+# 10. What a kept bettor asked a price for (Max, 1-1: "I want to make track everything possible about them")
+K.BIG_BET = 1000
+ap = os.path.join(D, "combo_ids_kalshi.db")
+for x_ in (ap, K.asks_path(ap)):
+    for e_ in ("", "-wal", "-shm"):
+        if os.path.exists(x_ + e_):
+            os.remove(x_ + e_)
+ra, ta = K.Recorder(ap), int(time.time()) - 900
+legs_ = lambda *tks: [{"market_ticker": x.lstrip("-"), "side": "no" if x[0] == "-" else "yes"} for x in tks]   # noqa: E731
+ask(ra, A, "KXMVE-A1", ta, after=20, target_cost_dollars="5000.0000", mve_selected_legs=legs_("KXNFLGAME-26DEC31BALCIN-CIN", "-KXNFLTOTAL-26DEC31BALCIN-45"))   # before anything of theirs was big
+ask(ra, A, "KXMVE-A2", ta + 5, target_cost_dollars="20.0000")                              # (a small one then is not remembered)
+ask(ra, B, "KXMVE-A3", ta + 6, target_cost_dollars="9000.0000")                            # somebody who never bets
+ask(ra, A, "KXMVE-A4", ta + 30, after=8, contracts_fp="4000.00", mve_selected_legs=legs_("KXNBAGAME-26DEC31LALNOP-LAL", "KXNFLGAME-26DEC31BALCIN-CIN"))
+bet(ra, "KXMVE-A4", ta + 37.99, 2500, 0.5)                                                 # their first of $1,000, by two makers
+bet(ra, "KXMVE-A4", ta + 37.99, 1500, 0.5)
+ra.settle(ta + 60)
+for j_ in range(3):                                                                       # now a small one counts, asked again and again at two sizes
+    ask(ra, A, "KXMVE-A5", ta + 100 + 10 * j_, after=5, target_cost_dollars=("50.0000", "50.0000", "75.5000")[j_], mve_selected_legs=legs_("KXNBAGAME-26DEC31LALNOP-LAL", "KXNHLGAME-26DEC31NYRDAL-DAL"))
+ask(ra, A, "KXMVE-A4", ta + 200, contracts_fp="4000.00")                                   # what they hold, priced again: to sell
+ask(ra, A, "KXMVE-A6", ta + 300, after=2, shown=K.HIDDEN, contracts_fp="100.00", mve_selected_legs=legs_("KXNBAGAME-26DEC31LALNOP-LAL"))   # hidden until it was a bet
+bet(ra, "KXMVE-A6", ta + 301.99, 100, 0.5)
+ra.settle(ta + 400)
+ra.save()
+wa = K.who("kalshi", A[:16])
+got = {x["t"][-2:]: x for x in wa["asks"]}
+ok(set(got) == {"A1", "A4", "A5"} and wa["asked"] == 3 and wa["asks_since"] == ta, f"each parlay asked about is kept, from the hour before the first $1,000 bet on too; a small one from before is not, nor one of somebody who never bet big ({sorted(got)})")
+ok((got["A5"]["n"], got["A5"]["sizes"], got["A5"]["first"], got["A5"]["last"], got["A5"]["secs"], got["A5"]["bet"]) == (3, [["usd", 50, 2], ["usd", 75.5, 1]], ta + 100, ta + 120, 5, False), f"asked again and again is one row: how often, each size, from when to when ({got['A5']})")
+ok([(x["tk"], x["no"]) for x in got["A1"]["L"]] == [("KXNFLGAME-26DEC31BALCIN-CIN", False), ("KXNFLTOTAL-26DEC31BALCIN-45", True)] and got["A1"]["secs"] == 20 and not got["A1"]["bet"] and got["A4"]["bet"] and not got["A4"]["out"], "its legs, and whether they bet it")
+ok([(b_["t"][-2:], b_["fills"], b_["held"], b_["hid"]) for b_ in wa["bets"]] == [("A6", 1, 2, 1), ("A4", 2, 8, 0)], f"each bet: the makers' parts, the seconds its request was open, and whether the sender hid ({[(b_['t'], b_['fills'], b_['held'], b_['hid']) for b_ in wa['bets']]})")
+ask(ra, A, "KXMVE-A4", ta + 200 + K.ASK_GAP + 60, contracts_fp="4000.00")
+ra.save()
+last_ = [x for x in K.who("kalshi", A[:16])["asks"] if x["t"] == "KXMVE-A4"]
+ok([(x["n"], x["out"], x["bet"]) for x in last_] == [(1, True, False), (2, False, True)], "half an hour on it is a new row, and one they held by then is a sale priced")
+ok([(x[0], x[1]) for x in ra.db.execute("SELECT tk, asked FROM legs ORDER BY tk")] == [("KXNBAGAME-26DEC31LALNOP-LAL", 0), ("KXNFLGAME-26DEC31BALCIN-CIN", 0), ("KXNFLTOTAL-26DEC31BALCIN-45", 1), ("KXNHLGAME-26DEC31NYRDAL-DAL", 1)], "a leg nobody bet is read after the bets' own")
+K.ASKS_A_DAY = ra.ask_day[1][K.num(A[:16])] + 1
+for j_ in range(3):
+    ask(ra, A, f"KXMVE-Z{j_}", ta + 800, contracts_fp="1.00")
+ra.save()
+rb = K.Recorder(ap)
+ok(ra.n["asks_over"] == 2 and rb.report()["asked"] == 5 and rb.ask_day[1][K.num(A[:16])] >= 4 and (K.num(A[:16]), "KXMVE-Z0") in rb.asks, "a bot has so many rows a day, and a restart carries on")
+rb.adb.executemany("INSERT INTO ask VALUES(?,?,?,0,?,?,1,'[]',0)", [(7, f"KXMVE-{'x' * 200}{j_}", "", j_, j_) for j_ in range(4000)])
+K.ASKS_MB["kalshi"] = 0.5
+rb.save()
+ok(rb.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2 and rb.adb.execute("SELECT min(last) FROM ask").fetchone()[0] >= 500, "past their own size the oldest requests go, and no bet")
 import re  # noqa: E402
 src = open(os.path.join(SKILL, "combo_ids.py")).read()
 ok(set(re.findall(r'\b_?call\(\s*"(\w+)"', src)) == {"GET"} and "send_json" in src and len(re.findall(r'"cmd":', src)) == 1, "every call in the file is a GET, and the one thing said on a websocket is subscribe")

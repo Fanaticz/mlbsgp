@@ -33,6 +33,12 @@ What is kept (12-31, the first two minutes: 280,000 requests and 4,400 bets a mi
 total ("tally"), but only a big bettor's bets are kept with their legs ("kept"): anyone from a single bet of COMBO_IDS_BIG_BET ($1,000)
 on, the smaller bets after it too, so a record is whole; and us. How long an ID lasts is measured on one ID in 16, picked by the ID itself ("seen").
 
+What a big bettor asks a price for is kept too, bet or not (Max, 1-1: "I want to make track everything possible about them"): one row a parlay and half
+hour in combo_asks_<book>.db ("ask"): its legs, how often it was asked, the dollars or contracts of each time, and how long the longest stood open. The hour
+before somebody's first $1,000 bet as well, for requests of $250 or 500 contracts on. The odds they were offered go only to them and the maker, so those are
+not here. Past COMBO_ASKS_MB the oldest go. One who sent a request hidden is nobody's until it is a bet. And a bet has the makers' parts of it ("fills"), the
+seconds its request stood open ("held") and whether its sender was hidden until it was one ("hid").
+
 Each of Kalshi's connections is read by a process of its own (--read), which does nothing else (Max, 12-31: "Could we put in 2 readers?"). In one process with
 the matching a reader got under 2,000 messages a second whenever anything else ran, where Kalshi sent 4,000, and Kalshi cut it off ("Subscription buffer
 overflow"): that night about 20 bets of $1,000+ came while nobody listened. A bet of $1,000+ with no request heard is looked up after (Lookup).
@@ -97,6 +103,12 @@ READ_MAX = 100000                          # messages a reader holds for us at m
 READ_S = 30.0                              # a reader silent this long (it sends a mark every second) is ended and started again
 PROVED, LOOK_S = 20, 300                   # a looked-up ID is used once so many known bets came back right and none wrong; a request is that many seconds before its bet at most
 LOOK_NEAR = 2.0                            # and, where Kalshi's list says when a request was last changed (its close), that is within so many seconds of the bet
+# The price requests of the bettors kept (Max, 1-1: "I want to make track everything possible about them"), in a file of their own, combo_asks_<book>.db: one row a parlay they asked
+# about, asked again within ASK_GAP seconds the same row. Past ASKS_MB the oldest go; a bot has ASKS_A_DAY rows a day. Somebody's larger requests are remembered for an hour, so that
+# the ones before their first $1,000 bet are there too.
+ASKS_MB = {"kalshi": _env("COMBO_ASKS_MB", 60), "poly": _env("COMBO_ASKS_MB", 60) / 3}
+ASK_GAP, ASKS_A_DAY, EARLY_S, EARLY_MAX, EARLY_USD, EARLY_K = 1800, 400, 3600, 40000, 250, 500
+MADE_MAX = 60000                           # requests whose moment is remembered until they close
 LEGS_A_MIN = {"kalshi": 800, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
@@ -202,6 +214,21 @@ class Recorder:
                                          (NEAR_SURE, time.time() - NEXT_S[1])).fetchall():
             self.wait.setdefault(tk, {})[i] = ts
         self.up, self.full, self.said, self.me = {}, False, "", st.get("me") or ""
+        if not any(c[1] == "fills" for c in self.db.execute("PRAGMA table_info(kept)")):   # (the makers' parts it was filled in, the seconds its request was open, and whether the sender hid until it was a bet)
+            self.db.executescript("ALTER TABLE kept ADD COLUMN fills INTEGER; ALTER TABLE kept ADD COLUMN held REAL; ALTER TABLE kept ADD COLUMN hid INTEGER;")
+        if not any(c[1] == "asked" for c in self.db.execute("PRAGMA table_info(legs)")):   # (1: a leg only asked about, no bet on it)
+            self.db.executescript("ALTER TABLE legs ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;")
+        self.only_asked, self.bet_on = {n for n, in self.db.execute("SELECT n FROM legs WHERE asked=1")}, []
+        self.asks_path = asks_path(path)
+        self.adb = sqlite3.connect(self.asks_path, check_same_thread=False)
+        self.adb.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+          CREATE TABLE IF NOT EXISTS ask(id INTEGER, ticker TEXT, legs TEXT, misses INTEGER, first INTEGER, last INTEGER, n INTEGER, sizes TEXT, secs REAL, PRIMARY KEY(id, ticker, first)) WITHOUT ROWID;
+          CREATE INDEX IF NOT EXISTS ask_last ON ask(last);""")
+        now = time.time()
+        self.asks, self.asked_, self.ask_done, self.early, self.made = {}, set(), [], collections.OrderedDict(), collections.OrderedDict()   # (id, market) -> its row now; those to save; an ID not kept yet -> {market: row}; request -> when
+        for i, tk, legs, misses, first, last, n, sizes, secs_ in self.adb.execute("SELECT * FROM ask WHERE last>?", (now - ASK_GAP,)):
+            self.asks[i, tk] = {"first": first, "last": last, "n": n, "sizes": json.loads(sizes), "secs": secs_, "legs": legs, "misses": misses}
+        self.ask_day = [int(now // 86400), collections.Counter({i: n for i, n in self.adb.execute("SELECT id, count(*) FROM ask WHERE first>=? GROUP BY id", (now // 86400 * 86400,))})]
 
     # -- what Kalshi sends
     def from_first(self):
@@ -246,9 +273,97 @@ class Recorder:
                 self.seen(key_of(cid), t)
             if hid:
                 self.open[m["id"]] = True
+                self.made[m["id"]] = (t, None, tk)   # (whose it is shows if it ends in a bet)
             self.heard(tk, m)
+            if cid and not hid:
+                self.ask(num(key_of(cid)), tk, m, t)
             if len(self.open) > OPEN_MAX:
                 self.open.popitem(last=False)
+
+    def ask(self, i, tk, m, t):
+        """A request by somebody whose bets are kept, or a larger one of anybody's: when, how big, how often."""
+        k, usd, w = f(m.get("contracts_fp")), f(m.get("target_cost_dollars")), self.who.get(i)
+        big = bool(w and w[4])
+        if not big and usd < EARLY_USD and k < EARLY_K:
+            return
+        self.made[m["id"]] = (t, i, tk)
+        if len(self.made) > MADE_MAX:
+            self.made.popitem(last=False)
+        if big:
+            r = self.asks.get((i, tk))
+            if r is None or t - r["last"] > ASK_GAP:
+                if r is not None and (i, tk) in self.asked_:   # (the time before, not saved yet)
+                    self.ask_done.append((i, tk, r))
+                day = int(t // 86400)
+                if day != self.ask_day[0]:
+                    self.ask_day = [day, collections.Counter()]
+                if self.ask_day[1][i] >= ASKS_A_DAY:
+                    self.n["asks_over"] += 1
+                    return
+                self.ask_day[1][i] += 1
+                r = self.asks[i, tk] = {"first": int(t), "last": t, "n": 0, "sizes": [], "secs": 0.0, "legs": None, "misses": 0}
+            self.asked_.add((i, tk))
+        else:
+            E = self.early.get(i)
+            if E is None:
+                E = self.early[i] = {}
+                if len(self.early) > EARLY_MAX:
+                    self.early.popitem(last=False)
+            self.early.move_to_end(i)
+            r = E.get(tk)
+            if r is None or t - r["last"] > ASK_GAP:
+                if r is None and len(E) >= 40:
+                    del E[min(E, key=lambda x: E[x]["last"])]
+                r = E[tk] = {"first": int(t), "last": t, "n": 0, "sizes": [], "secs": 0.0, "legs": None, "misses": 0}
+        r["last"] = max(t, r["last"])
+        r["n"] += 1
+        size = ["k", k] if k else ["usd", round(usd, 2)]
+        had = next((x for x in r["sizes"] if x[:2] == size), None)
+        if had:
+            had[2] += 1
+        elif len(r["sizes"]) < 8:
+            r["sizes"].append(size + [1])
+        elif size[1] > min(x[1] for x in r["sizes"]):   # (the eight largest)
+            r["sizes"][min(range(8), key=lambda j: r["sizes"][j][1])] = size + [1]
+        if r["legs"] is None and tk in self.legs_of:
+            r["of"] = self.legs_of[tk]   # (numbered once it is saved: a leg gets a number only if somebody kept asked for it)
+
+    def now_big(self, i):
+        """Their first $1,000 bet: what they asked for in the hour before it is kept too."""
+        day = self.ask_day[1]
+        for tk, r in (self.early.pop(i, None) or {}).items():
+            if time.time() - r["last"] <= EARLY_S and (i, tk) not in self.asks and day[i] < ASKS_A_DAY:
+                day[i] += 1
+                self.asks[i, tk] = r
+                self.asked_.add((i, tk))
+
+    def ask_rows(self):
+        """The requests to save, their legs numbered: before the bets' file is saved, which has the numbers."""
+        rows = []
+        for i, tk, r in self.ask_done + [(i, tk, self.asks[i, tk]) for i, tk in self.asked_]:
+            if r["legs"] is None and r.get("of"):
+                r["legs"], r["misses"] = self.by_number(*r.pop("of"), asked=True)
+            rows.append((i, tk, r["legs"], r["misses"], r["first"], int(r["last"]), r["n"], json.dumps(r["sizes"], separators=(",", ":")), round(r["secs"], 1)))
+        self.ask_done, self.asked_ = [], set()
+        return rows
+
+    def save_asks(self, rows):
+        with self.adb:
+            self.adb.executemany("INSERT OR REPLACE INTO ask VALUES(?,?,?,?,?,?,?,?,?)", rows)
+            if self.asks_mb() > ASKS_MB[self.book]:
+                self.adb.execute("DELETE FROM ask WHERE last<=(SELECT last FROM ask ORDER BY last LIMIT 1 OFFSET (SELECT count(*)/8 FROM ask))")
+        old = time.time() - ASK_GAP
+        for key in [key for key, r in self.asks.items() if r["last"] < old and key not in self.asked_]:
+            del self.asks[key]
+        while self.early:
+            i, E = next(iter(self.early.items()))
+            if max(r["last"] for r in E.values()) > time.time() - EARLY_S:
+                break
+            del self.early[i]
+
+    def asks_mb(self):
+        q = lambda k: self.adb.execute("PRAGMA " + k).fetchone()[0]   # noqa: E731
+        return (q("page_count") - q("freelist_count")) * q("page_size") / 1e6
 
     def heard(self, tk, m):
         """A market's legs, kept until a bet on it."""
@@ -266,13 +381,18 @@ class Recorder:
         cid = str(m.get("creator_id") or "")
         with self.lock:
             hid = self.open.pop(m.get("id"), None)   # None: not hidden, or made before we listened
+            made = self.made.pop(m.get("id"), None)
+            if made:
+                r = self.asks.get(made[1:]) or self.early.get(made[1], {}).get(tk)
+                if r:   # (the longest one of theirs was open)
+                    r["secs"] = max(r["secs"], t - made[0])
             if not cid:
                 return
             # Kalshi's own word on a hidden one: its placeholder, no bet; its real ID, a bet.
             sure = 0 if cid == HIDDEN else 1 if hid else None
             if sure is not None:
                 self.n["hidden_bet" if sure else "hidden_no_bet"] += 1
-            c = {"t": t, "id": key_of(cid), "sure": sure, "k": f(m.get("contracts_fp")), "usd": f(m.get("target_cost_dollars")), "got": False}
+            c = {"t": t, "id": key_of(cid), "sure": sure, "k": f(m.get("contracts_fp")), "usd": f(m.get("target_cost_dollars")), "got": False, "held": round(t - made[0], 1) if made else None}
             self.closed.setdefault(tk, []).append(c)
             if sure is not None:
                 self.told.append((tk, c))
@@ -388,6 +508,8 @@ class Recorder:
             w[1] += x["usd"]
             w[3] = int(x["t"])
             if big or c["id"] == (key_of(self.me) if self.me else ""):
+                if not w[4]:
+                    self.now_big(i)
                 w[4] = 1
         self.fresh.add(i)
         if w[4]:
@@ -398,9 +520,9 @@ class Recorder:
                 legs = self.legs_of.get(tk)
                 self.n["no_legs"] += not legs
                 self.new_bets.append((i, int(x["t"]), -x["k"] if x["sell"] else x["k"], x["usd"] / x["k"] if x["k"] else 0, tk, *self.by_number(*(legs or ((), 0))),
-                                      others, round(self.could(c, x), 4), round(c["t"] - x["t"], 3)))
+                                      others, round(self.could(c, x), 4), round(c["t"] - x["t"], 3), x["fills"], c["held"], 1 if c["sure"] else 0))
 
-    def by_number(self, legs, misses):
+    def by_number(self, legs, misses, asked=False):
         """Legs as "kept" has them, each new one given its number."""
         out = []
         for x in legs:
@@ -408,7 +530,12 @@ class Recorder:
             if t not in self.legs:
                 self.last_leg += 1
                 self.legs[t] = self.last_leg
-                self.new_legs.append((self.legs[t], t))
+                self.new_legs.append((self.legs[t], t, int(asked)))
+                if asked:
+                    self.only_asked.add(self.legs[t])
+            elif not asked and self.legs[t] in self.only_asked:   # (nobody had bet it: read after the bets' legs until now)
+                self.only_asked.discard(self.legs[t])
+                self.bet_on.append(self.legs[t])
             out.append(("-" if x[0] == "-" else "") + str(self.legs[t]))
         return ",".join(out) or None, misses
 
@@ -416,22 +543,26 @@ class Recorder:
         """A big bet no request was heard for, now looked up (Lookup): theirs, and off the list of those given to nobody."""
         i = num(key)
         with self.lock:
+            if not (self.who.get(i) or [0] * 5)[4]:
+                self.now_big(i)
             w = self.who.setdefault(i, [0, 0.0, int(x["t"]), 0, 0])
             w[:] = [w[0] + 1, w[1] + x["usd"], min(w[2], int(x["t"])), max(w[3], int(x["t"])), 1]
             self.fresh.add(i)
             self.n["looked_up"] += 1
             self.n["big_bets"] += 1
-            self.new_bets.append((i, int(x["t"]), x["k"], x["usd"] / x["k"], tk, None, 0, None, 1.0, None))   # (its legs are read off its market: Legs)
+            self.new_bets.append((i, int(x["t"]), x["k"], x["usd"] / x["k"], tk, None, 0, None, 1.0, None, None, None, None))   # (its legs are read off its market: Legs)
             self.db.execute("DELETE FROM lost WHERE rowid=?", (row,))
             self.db.commit()
 
     # -- kept, and said
     def save(self):
         with self.lock:
+            asks = self.ask_rows()
             ids = [(i, *self.ids[i][:3], str(self.ids[i][3])) for i in self.dirty]
             who = [(i, *self.who[i]) for i in self.fresh]
             bets, legs, lost, self.new_lost, nexts, self.new_next = self.new_bets, self.new_legs, self.new_lost, [], self.new_next, []
             self.new_bets, self.new_legs, self.dirty, self.fresh = [], [], set(), set()
+            bet_on, self.bet_on = self.bet_on, []
             state = {"n": json.dumps(self.n), "started": self.started, "last": self.last, "me": self.me}
             gone = []
             if len(self.who) > TALLY_MAX:
@@ -443,11 +574,13 @@ class Recorder:
                 self.db.executemany("INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)", ids)
                 self.db.executemany("INSERT OR REPLACE INTO tally VALUES(?,?,?,?,?,?)", who)
                 self.db.executemany("DELETE FROM tally WHERE id=?", ((i,) for i in gone))
-                self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
-                self.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt) VALUES(?,?,?,?,?,?,?,?,?,?)", bets)
+                self.db.executemany("INSERT INTO legs(n,tk,asked) VALUES(?,?,?)", legs)
+                self.db.executemany("UPDATE legs SET asked=0 WHERE n=?", ((n,) for n in bet_on))
+                self.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt,fills,held,hid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", bets)
                 self.db.executemany("INSERT OR IGNORE INTO next VALUES(?,?,?,?,?,?)", nexts)
                 self.db.executemany("INSERT INTO lost(ts,ticker,usd,how) VALUES(?,?,?,?)", lost)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
+            self.save_asks(asks)   # (after the legs' numbers are on the disk: a number is never another leg's)
             if self.mb() > 0.85 * MAX_MB:
                 self.fold()
             self.full = self.mb() > MAX_MB
@@ -489,10 +622,12 @@ class Recorder:
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
             self.db.execute("DELETE FROM next WHERE NOT EXISTS (SELECT 1 FROM kept WHERE kept.ticker=next.ticker AND kept.id=next.id)")
             used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
+            used |= {int(x.lstrip("-")) for legs, in self.adb.execute("SELECT DISTINCT legs FROM ask WHERE legs<>''") for x in legs.split(",")}
             idle = [(n, t) for t, n in self.legs.items() if n in settle and n not in used]
             self.db.executemany("DELETE FROM legs WHERE n=?", ((n,) for n, _ in idle))
-            for _, t in idle:
+            for n, t in idle:
                 del self.legs[t]
+                self.only_asked.discard(n)
 
     def report(self):
         with self.lock:
@@ -514,7 +649,7 @@ class Recorder:
                 "usd_in_bettors_5_pct": pc(sum(r[1] for r in b if r[0] >= 5), n["usd"]), "big": sum(r[4] for r in b), "big_bets": n["big_bets"], "big_usd_pct": pc(sum(r[1] for r in b if r[4]), n["usd"]), "no_legs": n["no_legs"],
                 "ours": None if not self.me else {"requests": mine[0] if mine else 0, "hours_seen": bin(mine[3]).count("1") if mine else 0, "ids_we_had": n["our_ids"]},
                 "legs": len(self.legs), "no_name": self.db.execute("SELECT count(*) FROM legs WHERE title IS NULL").fetchone()[0],   # (legs the page can't yet call by their title)
-                "full": self.full, "mb": round(self.mb(), 1), "memory_mb": memory_mb(),
+                "full": self.full, "mb": round(self.mb(), 1), "asks_mb": round(self.asks_mb(), 1), "asked": self.adb.execute("SELECT count(*) FROM ask").fetchone()[0], "asks_over": n["asks_over"], "memory_mb": memory_mb(),
             }
 
 
@@ -924,7 +1059,7 @@ class Legs(threading.Thread):
     def once(self):
         rec, now = self.rec, time.time()
         with rec.lock:
-            due = [t for t, in rec.db.execute("SELECT tk FROM legs WHERE settle IS NULL AND due<=? ORDER BY title IS NOT NULL, due LIMIT ?", (now, LEGS_A_MIN[rec.book] // 4))]
+            due = [t for t, in rec.db.execute("SELECT tk FROM legs WHERE settle IS NULL AND due<=? ORDER BY asked, title IS NOT NULL, due LIMIT ?", (now, LEGS_A_MIN[rec.book] // 4))]
             bare = [t for t, in rec.db.execute("SELECT DISTINCT ticker FROM kept WHERE legs IS NULL LIMIT 200")] if rec.book == "kalshi" else []
         got = []
         if rec.book == "kalshi":
@@ -1098,6 +1233,30 @@ def bettors():
     return {"at": int(time.time()), "ids": len(rows), "big_bet": BIG_BET, "books": info, "rows": list(keep.values())}
 
 
+def asks_of(db, book, i, legs_as, most=100):
+    """What one ID asked a price for, the newest first: asks: [{t, first, last, n (times asked), sizes: [["usd" or "k", how much, times]], secs (the longest one was open),
+    bet (they bet it, from ten seconds before the first request on), out (they held it when they first asked: a cash-out priced, most likely), v, L}], asked: how many rows are kept in all, asks_since: when this began;
+    before: {bets, usd, first}, their bets before the first of $1,000, which are only counted (None once their old bets are folded up)."""
+    path, r = asks_path(db_path(book)), {"asks": [], "asked": 0, "asks_since": 0, "before": None}
+    w, k = db.execute("SELECT bets, usd, first FROM tally WHERE id=?", (i,)).fetchone(), db.execute("SELECT count(*), coalesce(sum(k*price),0) FROM kept WHERE id=? AND k>0", (i,)).fetchone()
+    if w and not db.execute("SELECT 1 FROM old WHERE id=?", (i,)).fetchone():
+        r["before"] = {"bets": max(0, w[0] - k[0]), "usd": round(max(0.0, w[1] - k[1]), 2) if w[0] > k[0] else 0, "first": w[2]}
+    if not os.path.exists(path):
+        return r
+    a = sqlite3.connect(f"file:{urllib.parse.quote(path)}?mode=ro", uri=True, timeout=10)
+    try:
+        r["asked"], r["asks_since"] = a.execute("SELECT count(*) FROM ask WHERE id=?", (i,)).fetchone()[0], a.execute("SELECT min(first) FROM ask").fetchone()[0] or 0
+        rows = a.execute("SELECT ticker, legs, misses, first, last, n, sizes, secs FROM ask WHERE id=? ORDER BY last DESC LIMIT ?", (i, most)).fetchall()
+    finally:
+        a.close()
+    for t, legs, misses, first, last, n, sizes, held in rows:
+        bets = db.execute("SELECT ts, k FROM kept WHERE id=? AND ticker=?", (i, t)).fetchall()
+        L, settle = legs_as(legs)
+        r["asks"].append({"t": t, "first": first, "last": last, "n": n, "sizes": json.loads(sizes), "secs": held, "bet": any(x > 0 and first - 10 <= ts <= last + 60 for ts, x in bets),
+                          "out": sum(x for ts, x in bets if ts < first - 1) > 0.01, "v": ended(legs, misses, settle), "misses": misses or 0, "L": [dict(x) for x in L]})
+    return r
+
+
 def who(book, i):
     """One ID: its totals, and its bets, the newest 400 and the rest of those parlays (one is shown whole, what was sold of it beside what was bought): [{ts, t, k, price, cost, v, misses, L: [{tk, no, title, no_title, lg, start, settle}]}]."""
     if not os.path.exists(db_path(book)):
@@ -1110,22 +1269,31 @@ def who(book, i):
         if g and g.group(1) not in starts:
             starts[g.group(1)] = (db.execute("SELECT start FROM legs WHERE start IS NOT NULL AND instr(tk, ?) LIMIT 1", ("-" + g.group(1),)).fetchone() or (None,))[0]
         return starts[g.group(1)] if g else None
-    for ts, t, k, p, legs, misses, others, part, dt in db.execute("""SELECT ts, ticker, k, price, legs, misses, others, part, dt FROM kept WHERE id=? AND (rowid IN (SELECT rowid FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400)
+    L_of = {}
+
+    def legs_as(legs):
+        """A parlay's legs as the page has them, and how each ended."""
+        if legs not in L_of:
+            L, settle = [], {}
+            for x in (legs or "").split(",") if legs else []:
+                n = int(x.lstrip("-"))
+                tk, title, no, lg, start, s = db.execute("SELECT tk, title, no, lg, start, settle FROM legs WHERE n=?", (n,)).fetchone() or ("", None, None, None, None, None)
+                settle[n] = s
+                L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start or start_of(tk), "won": None if s is None else 1 - s if x[0] == "-" else s})
+            L_of[legs] = L, settle
+        return L_of[legs]
+    extra = "fills, held, hid" if any(c[1] == "fills" for c in db.execute("PRAGMA table_info(kept)")) else "NULL, NULL, NULL"
+    for ts, t, k, p, legs, misses, others, part, dt, fills, held, hid in db.execute(f"""SELECT ts, ticker, k, price, legs, misses, others, part, dt, {extra} FROM kept WHERE id=? AND (rowid IN (SELECT rowid FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400)
                                                                OR ticker IN (SELECT ticker FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400)) ORDER BY ts DESC LIMIT 2000""", (i, i, i)):
-        L, settle = [], {}
-        for x in (legs or "").split(",") if legs else []:
-            n = int(x.lstrip("-"))
-            tk, title, no, lg, start, s = db.execute("SELECT tk, title, no, lg, start, settle FROM legs WHERE n=?", (n,)).fetchone() or ("", None, None, None, None, None)
-            settle[n] = s
-            L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start or start_of(tk), "won": None if s is None else 1 - s if x[0] == "-" else s})
-        out.append({"ts": ts, "t": t, "k": k, "price": p, "cost": round(k * p + fee_of(book, abs(k), p), 2), "v": ended(legs, misses, settle), "misses": misses or 0, "others": others, "part": part, "dt": dt, "L": L})
+        L, settle = legs_as(legs)
+        out.append({"ts": ts, "t": t, "k": k, "price": p, "cost": round(k * p + fee_of(book, abs(k), p), 2), "v": ended(legs, misses, settle), "misses": misses or 0, "others": others, "part": part, "dt": dt, "fills": fills, "held": held, "hid": hid, "L": [dict(x) for x in L]})
     net = collections.defaultdict(float)
     for b in out:
         net[b["t"]] += b["k"]
     for b in out:
         b["sold"] = b["k"] > 0 and net[b["t"]] <= 0.01 * b["k"]
     r = db.execute("SELECT req, first, last FROM seen WHERE id=?", (i,)).fetchone() or (0, 0, 0)
-    return {"requests": r[0], "first": r[1], "last": r[2], "tot": totals(db, book, i).get(i), "bets": out}
+    return {"requests": r[0], "first": r[1], "last": r[2], "tot": totals(db, book, i).get(i), "bets": out, **asks_of(db, book, i, legs_as)}
 
 
 def combo(book, tk):
@@ -1198,6 +1366,12 @@ def behind(conns, up, now):
     """Seconds the matching is behind what the books have sent: the slowest reader's, of those listening. A bet is matched WAIT_S after it by that clock,
     so a request still waiting in a reader is there when its bet is looked at."""
     return max([now - c.taken for c in conns if c.taken and up.get(c.name_)] + [0.0])
+
+
+def asks_path(path):
+    """The file of the price requests, beside the bets' own."""
+    d, name = os.path.split(path)
+    return os.path.join(d, name.replace("combo_ids", "combo_asks") if "combo_ids" in name else "asks_" + name)
 
 
 def db_path(book):
