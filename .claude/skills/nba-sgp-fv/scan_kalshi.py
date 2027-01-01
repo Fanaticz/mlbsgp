@@ -2620,13 +2620,19 @@ def main():
         return b
 
     def nhl_all(b):
-        """The Kalshi NHL board: the teammates' slips, then the game lines' (nhlline_candidates; --no-nhl-lines: not)."""
+        """The Kalshi NHL board: the teammates' slips, then the game lines' (nhlline_candidates; --no-nhl-lines: not),
+        then a skater's own (nhl_own_candidates)."""
         cs, d = nhl_candidates(b)
         if b.nhl_lines:
             try:
                 cs = cs + nhlline_candidates(b)
             except (SystemExit, Exception) as e:  # noqa: BLE001  the teammates' slips still go
                 print(f"NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        # a skater's 1+ goal or assist with his own 2+ points (builds.nhl_own_candidates; Max, 1-1)
+        try:
+            cs = cs + nhl_own_candidates(b)
+        except (SystemExit, Exception) as e:  # noqa: BLE001  the other slips still go
+            print(f"NHL skaters' own slips were not built ({type(e).__name__}: {e})", file=sys.stderr)
         return cs, d
 
     def build(b):

@@ -46,6 +46,10 @@ node scripts/line_key_check.js
 # (scan.nhl_share_r), and the shift charts' shares (nhl_fetch_correlations.py). No network. Expected final line: "PASS"
 python3 scripts/nhl_tonight_check.py
 
+# Kalshi NHL, a skater's own legs (builds.nhl_own_candidates: 1+ goal or 1+ assist with his 2+ points, his own r at
+# those lines, no --nhl-two on this build). No network. Expected final line: "PASS"
+python3 scripts/nhl_own_check.py
+
 # NHL goalie saves (scan.nhl_saves_candidates, scan_prophetx.px_nhl_saves_candidates): the sides that go together, the
 # line r, opposing skaters' shots only, ProphetX's ids. Stand-in catalogs, the real nhl_line_correlations.json, no network.
 # Expected final line: "PASS"

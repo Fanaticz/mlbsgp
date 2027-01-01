@@ -57,7 +57,7 @@ __all__ = [
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team",
     "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_FEED_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
-    "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
+    "nhlline_candidates", "NHL_OWN_KINDS", "NHL_OWN_GOAL", "nhl_own_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_longs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
     "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "NHL_LINE_DROP", "NFL_STACKLINE_OFF", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
@@ -3154,6 +3154,70 @@ def nhlline_candidates(a):
     out.sort(key=lambda c: -c["j"] * c["legs_x"])
     print(f"NHL game lines: {len(games)} Kalshi games, {n_game} slips of a game's lines, {n_mine} of a skater with a line", file=sys.stderr)
     return out[:a.nhl_line_max] if a.nhl_line_max else out
+
+
+# One skater's own legs as a Kalshi combo (Max, 1-1, sending Bertuzzi 1+ goals with 2+ points at 9.22x on Kalshi beside
+# the sportsbooks' +480 for the same slip: "Add build To hockey"; the sender's note: "works with assists too"). A goal
+# is a point, so the two go together at about +0.69 (an assist and 2+ points: +0.75); Kalshi's makers priced it nearer
+# unrelated legs. (stat, line) + (stat, line), in nhl_correlations.json's order.
+NHL_OWN_KINDS = ((("g", 0.5), ("pts", 1.5)), (("ast", 0.5), ("pts", 1.5)))
+# ... and only the scorers: a skater whose 1+ goal is this fair value or shorter, American (Max, 1-1: "Do just guys who
+# goals are under 300 FV or something. Don't need to search every player"). +300 is a 25% goal. 0: every skater.
+NHL_OWN_GOAL = 300.0
+
+
+def nhl_own_candidates(a):
+    """The Kalshi NHL board's third build, kind "own": a skater's 1+ goal, or 1+ assist, with his own 2+ points, Yes +
+    Yes (NHL_OWN_KINDS), at his own r at those lines (nhl_correlations.json: 40+ games, shrunk toward his position's;
+    scan.nhl_r, the Novig board's) where it is --min-r or more. Legs priced as nhl_candidates prices them (pick_leg).
+    The 2+ points leg is not held to --nhl-two here: that rule keeps a teammates slip to the high scorers, and it
+    would leave this build a handful of skaters a night (Bertuzzi's 2+ points was about 19%). --nhl-max-fair is
+    kept. Only a skater whose 1+ goal is NHL_OWN_GOAL (+300) or shorter, his assist slip too: no goal leg, no slip.
+    Most lift over unrelated legs first."""
+    d = json.load(open(scan.NHL_DATA))
+    find = scan.nhl_find(d)
+    board = NHL_READ.get("board") or BOOK.kalshi_props(a.before, NHL_SERIES)
+    markets = NHL_READ.get("markets")
+    if markets is None:
+        try:
+            markets = novig.fetch("NHL", tuple(NHL_SERIES.values()))
+        except (SystemExit, Exception):  # noqa: BLE001
+            markets = []
+    min_r, out, n_sk = getattr(a, "min_r", None) or 0, [], 0
+    for nm, info in board.items():
+        p = find(info["name"])   # through NHL_ALIAS
+        if not p:   # not in the data (under 40 games), or two skaters of that name
+            continue
+        rows = novig_game(scan.nhl_ladder(markets, info["name"])[1], info) if markets else {}
+        legs = {}   # no name in a leg's text: both are his, and the row names him
+        for stat, line in sorted({k for kind in NHL_OWN_KINDS for k in kind}):
+            k = [k for k in info["stats"].get(stat, []) if k["line"] == line]
+            L = pick_leg(stat, k, rows.get(stat, []), a) if k else None
+            if L:
+                L.update(yes=True, text=f"{int(line + 0.5)}+ {NHL_WORD[stat]}{'s' if line > 1 else ''}", pl=p["name"])
+                legs[stat, line] = L
+        goal = legs.get(("g", 0.5))
+        if NHL_OWN_GOAL and not (goal and goal["p"] >= 100 / (NHL_OWN_GOAL + 100) - 1e-9):
+            continue   # not a scorer tonight (or his goal has no price)
+        n_sk += 1
+        for (x, lx), (y, ly) in NHL_OWN_KINDS:
+            if (x, lx) not in legs or (y, ly) not in legs:
+                continue
+            r, n = scan.nhl_r(d, p, x, lx, y, ly)
+            if r is None or r < min_r:
+                continue
+            L1, L2 = legs[x, lx], legs[y, ly]
+            j = sgp.joint(r, L1["p"], L2["p"])
+            out.append({"key": ",".join(f"{L['id']}:yes" for L in (L1, L2)), "tier": 1, "player": p["name"], "id": p["athlete_id"],
+                        "team": p.get("team_abbr") or "", "starts": info["starts"], "legs": [dict(L1), dict(L2)], "kind": "own",
+                        "label": f"{L1['text']} · {L2['text']}", "r": r, "j": j, "forced": False, "games": n, "role": not n,
+                        "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": info["game"],
+                        "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
+    if getattr(a, "nhl_max_fair", None):
+        out = [c for c in out if c["j"] >= 100 / (a.nhl_max_fair + 100) - 1e-9]
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    print(f"NHL a skater's own: {n_sk} skaters with a goal at +{NHL_OWN_GOAL:g} or shorter, {len(out)} slips", file=sys.stderr)
+    return out
 
 
 LINE_SERIES = {"KXNBASPREAD": "cover", "KXNBATOTAL": "tot", "KXNBATEAMTOTAL": "tt", "KXNBA1HSPREAD": "h1cover",
