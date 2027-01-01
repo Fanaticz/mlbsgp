@@ -7,6 +7,7 @@ these?", then "Yes. Let's see how close we can get it" and "And poly. Both").
   python3 combo_ids.py --list     # every big bettor: bets, dollars, profit, pending (the Bettors page, server.js /api/bettors)
   python3 combo_ids.py --who kalshi 43fc3733603f4830   # one ID's bets, each with its legs and how they ended
   python3 combo_ids.py --combo kalshi KXMVE...   # who bet one parlay (the Parlays tab, a parlay tapped open)
+  python3 combo_ids.py --read communications '{"shard_factor":4,"shard_key":0}'   # one of Kalshi's connections, read and passed on: --stream starts its own
 
 Whoever wants a combo's price sends a request, and the book passes it on to others signed in, with an anonymous ID of the sender: Kalshi's
 "communications" channel (rfq_created, rfq_deleted: creator_id), Polymarket US's SUBSCRIPTION_TYPE_RFQ (rfqCreated, rfqClosed:
@@ -32,7 +33,11 @@ What is kept (12-31, the first two minutes: 280,000 requests and 4,400 bets a mi
 total ("tally"), but only a big bettor's bets are kept with their legs ("kept"): anyone from a single bet of COMBO_IDS_BIG_BET ($1,000)
 on, the smaller bets after it too, so a record is whole; and us. How long an ID lasts is measured on one ID in 16, picked by the ID itself ("seen").
 
-It reads our own ID (the same all day or not) and the legs' markets, and sends nothing but "subscribe" and the answer to a heartbeat: no request, quote or order is in
+Each of Kalshi's connections is read by a process of its own (--read), which does nothing else (Max, 12-31: "Could we put in 2 readers?"). In one process with
+the matching a reader got under 2,000 messages a second whenever anything else ran, where Kalshi sent 4,000, and Kalshi cut it off ("Subscription buffer
+overflow"): that night about 20 bets of $1,000+ came while nobody listened. A bet of $1,000+ with no request heard is looked up after (Lookup).
+
+It reads our own ID (the same all day or not), the legs' markets, and the closed requests and trades of a big bet's parlay, and sends nothing but "subscribe" and the answer to a heartbeat: no request, quote or order is in
 this file. IDs stay as the book sends them: nothing here looks for a name.
 
 Kept in combo_ids_<book>.db (NBA_DATA_DIR), so a redeploy carries on; the minutes it was not listening are counted ("missed"). Near COMBO_IDS_MB (100)
@@ -44,7 +49,9 @@ import hashlib
 import json
 import os
 import re
+import select
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -67,7 +74,7 @@ def _env(k, d):
         return float(d)
 
 
-HOURS, MAX_MB, SHARDS = _env("COMBO_IDS_HOURS", 0), _env("COMBO_IDS_MB", 100), max(1, int(_env("COMBO_IDS_SHARDS", 2)))
+HOURS, MAX_MB, SHARDS = _env("COMBO_IDS_HOURS", 0), _env("COMBO_IDS_MB", 100), max(1, int(_env("COMBO_IDS_SHARDS", 4)))
 # a request's close less its bet's time, in seconds, and the least part of a request a bet can be there: where a bet's own is (the next
 # only when the one before has nobody). Kalshi closes it 0.006 to 0.016 s after the bet, however little of it was filled (12-31: $0.95 of
 # $5, by its own word), so there the moment says it, not the size.
@@ -86,12 +93,22 @@ NEAR_SURE = 0.95                           # a bet at this price or more (1.05x 
 SAMPLE, TALLY_MAX = 16, 400000             # one ID in so many is timed; the IDs whose dollars are added up at most (the longest quiet go first)
 OPEN_MAX = 100000                          # hidden requests held open at most (one never closed is forgotten, the oldest first)
 FEE = 0.07
+READ_MAX = 100000                          # messages a reader holds for us at most; past it we are too far behind, and it starts again
+READ_S = 30.0                              # a reader silent this long (it sends a mark every second) is ended and started again
+PROVED, LOOK_S = 20, 300                   # a looked-up ID is used once so many known bets came back right and none wrong; a request is that many seconds before its bet at most
+LOOK_NEAR = 2.0                            # and, where Kalshi's list says when a request was last changed (its close), that is within so many seconds of the bet
 LEGS_A_MIN = {"kalshi": 800, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
 def _poly():
     import scan_polymarket
     return scan_polymarket
+
+
+def secs(s):
+    """An ISO time as seconds, with its fraction."""
+    m = re.search(r"\.(\d+)", s)
+    return _poly()._ms(s) / 1000 + (float("0." + m.group(1)) if m else 0.0)
 
 
 def f(x):
@@ -178,6 +195,8 @@ class Recorder:
         self.pruned = 0
         self.db.execute("INSERT OR IGNORE INTO state VALUES('next_from',?)", (str(time.time()),))   # (no buy after theirs was looked for before this)
         self.db.commit()
+        if not any(c[1] == "tries" for c in self.db.execute("PRAGMA table_info(lost)")):   # (how often Lookup has asked about it)
+            self.db.executescript("ALTER TABLE lost ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;")
         self.wait, self.new_next, self.swept = {}, [], 0.0   # a parlay -> {who bought it in the last half hour: when first}; what the next one paid
         for i, tk, ts in self.db.execute("SELECT id, ticker, min(ts) FROM kept WHERE k>0 AND price<? GROUP BY id, ticker HAVING min(ts)>? AND NOT EXISTS (SELECT 1 FROM next WHERE next.id=kept.id AND next.ticker=kept.ticker)",
                                          (NEAR_SURE, time.time() - NEXT_S[1])).fetchall():
@@ -393,6 +412,19 @@ class Recorder:
             out.append(("-" if x[0] == "-" else "") + str(self.legs[t]))
         return ",".join(out) or None, misses
 
+    def found(self, row, tk, x, key):
+        """A big bet no request was heard for, now looked up (Lookup): theirs, and off the list of those given to nobody."""
+        i = num(key)
+        with self.lock:
+            w = self.who.setdefault(i, [0, 0.0, int(x["t"]), 0, 0])
+            w[:] = [w[0] + 1, w[1] + x["usd"], min(w[2], int(x["t"])), max(w[3], int(x["t"])), 1]
+            self.fresh.add(i)
+            self.n["looked_up"] += 1
+            self.n["big_bets"] += 1
+            self.new_bets.append((i, int(x["t"]), x["k"], x["usd"] / x["k"], tk, None, 0, None, 1.0, None))   # (its legs are read off its market: Legs)
+            self.db.execute("DELETE FROM lost WHERE rowid=?", (row,))
+            self.db.commit()
+
     # -- kept, and said
     def save(self):
         with self.lock:
@@ -414,7 +446,7 @@ class Recorder:
                 self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
                 self.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt) VALUES(?,?,?,?,?,?,?,?,?,?)", bets)
                 self.db.executemany("INSERT OR IGNORE INTO next VALUES(?,?,?,?,?,?)", nexts)
-                self.db.executemany("INSERT INTO lost VALUES(?,?,?,?)", lost)
+                self.db.executemany("INSERT INTO lost(ts,ticker,usd,how) VALUES(?,?,?,?)", lost)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
             if self.mb() > 0.85 * MAX_MB:
                 self.fold()
@@ -502,14 +534,42 @@ class Conn(threading.Thread):
         self.rec, self.kid, self.sign, self.channel, self.params, self.stop = rec, key[0], key[1], channel, params, stop
         self.name_ = channel + (f" {params['shard_key']}" if params else "")
 
-    url, ws, heard = KALSHI_URL, None, 0.0
-
-    def headers(self):
-        ts = str(now_ms())
-        path = urllib.parse.urlsplit(self.url).path or "/"
-        return {"KALSHI-ACCESS-KEY": self.kid, "KALSHI-ACCESS-TIMESTAMP": ts, "KALSHI-ACCESS-SIGNATURE": base64.b64encode(self.sign((ts + "GET" + path).encode())).decode()}
+    url, ws, heard, taken = KALSHI_URL, None, 0.0, None   # taken: all that was sent up to then has been taken (None: read here, nothing waits)
 
     def session(self):
+        """A reader process's lines (read_on), each what Kalshi sent, until it ends."""
+        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--read", self.channel, json.dumps(self.params)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0)
+        self.seq, self.taken, rest = None, time.time(), b""
+        try:
+            try:
+                import fcntl
+                fcntl.fcntl(p.stdout, getattr(fcntl, "F_SETPIPE_SZ", 1031), 1 << 20)   # (many messages a read)
+            except (ImportError, OSError):
+                pass
+            while not self.stop.is_set():
+                if not select.select([p.stdout], [], [], READ_S)[0]:   # (it sends a mark every second)
+                    raise Closed(f"the reader said nothing in {READ_S:.0f} s")
+                got = p.stdout.read(1 << 20)
+                if not got:
+                    raise Closed("the reader ended")
+                *lines, rest = (rest + got).split(b"\n")
+                for x in lines:
+                    j = json.loads(x)
+                    if j.get("type") == "read_to":     # (all it had up to then is passed on)
+                        self.taken = j["t"]
+                    elif j.get("type") == "read_end":
+                        with self.rec.lock:
+                            self.rec.n["missed_s"] += j.get("quiet") or 0
+                        raise UpgradeRefused(j["code"], j["why"]) if j.get("code") else Closed(j["why"])
+                    else:
+                        self.take(j)
+        finally:
+            self.rec.up[self.name_] = 0
+            p.kill()
+            p.stdout.close()
+            p.wait()
+
+    def listen(self):
         ws = WS(self.url, self.headers())
         self.seq, self.ws, self.heard, quiet = None, ws, time.time(), 0
         try:
@@ -533,7 +593,7 @@ class Conn(threading.Thread):
             ws.close()
 
     def subscribe(self, ws):
-        ws.send_json({"id": 1, "cmd": "subscribe", "params": {"channels": [self.channel], **self.params}})
+        raise NotImplementedError
 
     def take(self, j):
         typ, m = j.get("type"), j.get("msg") if isinstance(j.get("msg"), dict) else {}
@@ -560,7 +620,7 @@ class Conn(threading.Thread):
             self.rec.trade(m, t)
 
     def run(self):
-        wait = 5.0
+        wait = 1.0   # (bets go by while it waits: 12-31, 5 s and doubling lost a minute and a half)
         while not self.stop.is_set():
             t0 = time.time()
             try:
@@ -572,9 +632,9 @@ class Conn(threading.Thread):
                 self.rec.said = f"{type(e).__name__}: {e}".replace("Novig", self.rec.book)[:200]
             if self.stop.is_set():
                 return
+            if time.time() - t0 > 30 + wait:   # (it lasted: the next wait is short again. A refused one never lasts)
+                wait = 1.0
             log(f"{self.name_}: {self.rec.said}; again in {wait:.0f} s")
-            if time.time() - t0 > 120:
-                wait = 5.0
             self.stop.wait(wait)
             wait = min(300.0, wait * 2)
 
@@ -582,6 +642,9 @@ class Conn(threading.Thread):
 class PolyConn(Conn):
     """Polymarket US's private websocket with the RFQ subscription on it, its events put in Kalshi's words."""
     url, beats = POLY_URL, 0.0
+
+    def session(self):   # (a tenth of Kalshi's: read here)
+        self.listen()
 
     def headers(self):
         import poly_live
@@ -624,6 +687,181 @@ class PolyConn(Conn):
             return _poly()._ms(when) / 1000 + (float("0." + m.group(1)) if m else 0)
         except (TypeError, ValueError, AttributeError):
             return time.time()
+
+
+def read_on(channel, params):
+    """--read: one of Kalshi's connections, each message a line on stdout as it came. Reading never waits for the matching: what it has not taken yet is held here."""
+    import kalshi_api
+    try:
+        os.nice(-10)   # (ahead of the matching, where the container lets it)
+    except OSError:
+        pass
+    held, more, over, end = collections.deque(), threading.Event(), threading.Event(), {"type": "read_end", "why": ""}
+
+    def pass_on():
+        out, told = sys.stdout.buffer, 0.0
+        while True:
+            more.wait(0.2)
+            more.clear()
+            now, last = time.time(), over.is_set()
+            n = len(held)
+            lines = [held.popleft() for _ in range(n)]
+            if now - told >= 1:
+                told = now
+                lines.append(b'{"type":"read_to","t":%.3f}' % now)
+            if last:
+                lines.append(json.dumps(end).encode())
+            try:
+                if lines:
+                    out.write(b"\n".join(lines) + b"\n")
+                    out.flush()
+            except OSError:   # (nobody reads it any more)
+                os._exit(0)
+            if last:
+                return
+    t = threading.Thread(target=pass_on, daemon=True)
+    t.start()
+    ws, heard = None, time.time()
+    try:
+        kid, sign = kalshi_api._signer()
+        ts = str(now_ms())
+        sig = base64.b64encode(sign((ts + "GET" + (urllib.parse.urlsplit(KALSHI_URL).path or "/")).encode())).decode()
+        ws = WS(KALSHI_URL, {"KALSHI-ACCESS-KEY": kid, "KALSHI-ACCESS-TIMESTAMP": ts, "KALSHI-ACCESS-SIGNATURE": sig})
+        ws.send_json({"id": 1, "cmd": "subscribe", "params": {"channels": [channel], **params}})
+        while True:
+            raw = ws.recv(timeout=20)
+            if raw is None:
+                if time.time() - heard > QUIET_S:
+                    end["quiet"] = time.time() - heard
+                    raise Closed(f"no message in {end['quiet']:.0f} s")
+                ws.send(b"", 0x9)
+                continue
+            heard = time.time()
+            held.append((raw.encode() if isinstance(raw, str) else raw).replace(b"\n", b" "))
+            if len(held) > READ_MAX:
+                raise Closed(f"{READ_MAX} messages behind")
+            if not more.is_set():
+                more.set()
+    except UpgradeRefused as e:
+        end.update(code=e.code, why=str(e)[:160])
+    except (Exception, SystemExit) as e:  # noqa: BLE001  (said, and the recorder starts another)
+        end["why"] = (str(e) if isinstance(e, Closed) else f"{type(e).__name__}: {e}")[:160]   # (the recorder says "Closed:" before it)
+    over.set()
+    more.set()
+    t.join(20)
+    return 0
+
+
+class Lookup(threading.Thread):
+    """Who made the request behind a $1,000+ bet that came while none was heard (Max, 12-31, of a $27,220 one: "No wallet"). Kalshi lists a market's closed requests, each
+    with its sender's ID. Only an ID that is alone is used: one sender, shown, with a request for the whole bet made in the LOOK_S seconds before it and (where the list
+    says when it was closed) closed at the bet. And only once the same look-up has given PROVED bets whose sender is known, and not one wrong: a wrong one stops it for good,
+    restarts too (the counts are kept). Whatever is not sure stays with no bettor. It only reads."""
+
+    def __init__(self, rec, stop):
+        super().__init__(daemon=True)
+        self.rec, self.stop = rec, stop
+
+    def run(self):
+        if self.stop.wait(60):
+            return
+        try:
+            self.list_lost()
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            log(f"lost: {type(e).__name__}: {str(e)[:120]}")
+        while not self.stop.wait(20):
+            try:
+                self.once()
+            except (Exception, SystemExit) as e:  # noqa: BLE001  (a refused read: again later)
+                log(f"look up: {type(e).__name__}: {str(e)[:120]}")
+                self.stop.wait(120)
+
+    def list_lost(self, most=40):
+        """The big bets given to nobody in the last 12 hours, the biggest first, in the log: what, when (UTC) and why."""
+        with self.rec.lock:
+            rows = self.rec.db.execute("SELECT ts, ticker, usd, how FROM lost WHERE ts>? ORDER BY usd DESC LIMIT ?", (time.time() - 12 * 3600, most)).fetchall()
+        ms = Legs(self.rec, self.stop).markets(list({r[1] for r in rows})) if rows else {}
+        for ts, tk, usd, how in rows:
+            log(f"lost ${usd:.0f} {time.strftime('%H:%M:%S', time.gmtime(ts))} {how}: {str((ms.get(tk) or {}).get('yes_sub_title') or (ms.get(tk) or {}).get('title') or tk)[:190]}")
+
+    def once(self):
+        n = self.rec.n
+        with self.rec.lock:
+            known = [] if n["look_right"] + n["look_wrong"] >= PROVED and time.time() < getattr(self, "again", 0) else self.rec.db.execute(
+                "SELECT id, ts, k, price, ticker FROM kept WHERE k*price>=? AND price<? AND others=0 AND part>=0.97 AND dt IS NOT NULL AND ts<? ORDER BY random() LIMIT 1", (BIG_BET, NEAR_SURE, time.time() - 60)).fetchall()
+            lost = self.rec.db.execute("SELECT rowid, ts, usd, ticker FROM lost WHERE how='none' AND tries<3 AND ts<? ORDER BY tries, usd DESC LIMIT 1", (time.time() - 60,)).fetchall()
+        for i, ts, k, p, tk in known:
+            self.again = time.time() + 600   # (once proved, one more every ten minutes)
+            how, key, seen = self.ask(tk, {"t": ts + 0.5, "k": k, "usd": k * p, "fee": fee_of("kalshi", k, p)})   # (its second is kept: the middle of it)
+            what = how if how != "one" else "right" if key == hexed(i) else "wrong"
+            with self.rec.lock:
+                n["look_" + what] += 1
+            log(f"look up of a known bet, {(time.time() - ts) / 60:.0f} min old: {what}, {seen} requests; so far {n['look_right']} right, {n['look_wrong']} wrong, {n['look_many']} many, {n['look_none']} none")
+        if n["look_right"] < PROVED or n["look_wrong"]:
+            return
+        for row, ts, usd, tk in lost:
+            x = self.trade(tk, ts, usd)
+            how, key, seen = self.ask(tk, x) if x else ("no trade", None, 0)
+            log(f"look up of ${usd:.0f} at {time.strftime('%H:%M:%S', time.gmtime(ts))}: {how}, {seen} requests")
+            if how == "one":
+                self.rec.found(row, tk, x, key)
+            else:
+                with self.rec.lock:
+                    self.rec.db.execute("UPDATE lost SET tries=tries+1 WHERE rowid=?", (row,))
+                    self.rec.db.commit()
+
+    def get(self, path, query):
+        import kalshi_api
+        if self.stop.wait(1):
+            raise OSError("stopping")
+        st, d = kalshi_api._call("GET", path, query=query)
+        if st != 200:
+            raise OSError(f"{path} answered {st}")
+        return d
+
+    def trade(self, tk, ts, usd):
+        """The bet itself, off the market's trades: its moment, contracts and fee (the list has its second and dollars)."""
+        fills = sorted((secs(t["created_time"]), f(t.get("count_fp")), f(t.get("yes_price_dollars"))) for t in self.get("/markets/trades", {"ticker": tk, "min_ts": ts - 1, "max_ts": ts + 2, "limit": 1000}).get("trades") or []
+                       if t.get("taker_outcome_side", t.get("taker_side")) != "no")
+        by = []
+        for t, k, p in fills:
+            if not by or t - by[-1]["t"] > SAME_S:
+                by.append({"t": t, "k": 0.0, "usd": 0.0, "fee": 0.0})
+            by[-1]["k"] += k
+            by[-1]["usd"] += k * p
+            by[-1]["fee"] += k * FEE * p * (1 - p)
+        return next((x for x in by if abs(x["usd"] - usd) < 0.02), None)
+
+    def ask(self, tk, x):
+        """(how, the ID, the requests seen): "one" sender it can be, "many", or "none". Anything it cannot read counts against an answer, never for one."""
+        rs, cur = [], None
+        for _ in range(5):
+            d = self.get("/communications/rfqs", {"market_ticker": tk, "status": "closed", "limit": 100, **({"cursor": cur} if cur else {})})
+            rs += d.get("rfqs") or []
+            cur = d.get("cursor")
+            if not cur:
+                break
+        else:
+            return "many", None, len(rs)   # (not all of them read: somebody else could be there)
+        who = set()
+        for r in rs:
+            if r.get("market_ticker") != tk:
+                continue
+            part = size_of({"k": f(r.get("contracts_fp")), "usd": f(r.get("target_cost_dollars"))}, x["k"], x["usd"], x["fee"])
+            if not FITS["kalshi"][0] <= part <= FITS["kalshi"][1]:
+                continue
+            try:
+                t = secs(r["created_ts"])
+                end = secs(r["updated_ts"]) if r.get("updated_ts") else None
+            except (KeyError, TypeError, ValueError, AttributeError):   # (its size fits and its time can't be read: it could be the one)
+                who.add("?")
+                continue
+            if -LOOK_S <= t - x["t"] <= 1 and (end is None or abs(end - x["t"]) <= LOOK_NEAR):
+                who.add(str(r.get("creator_id") or HIDDEN))
+        if len(who) != 1 or "?" in who:
+            return "many" if who else "none", None, len(rs)
+        w = who.pop()
+        return ("none", None, len(rs)) if w == HIDDEN else ("one", key_of(w), len(rs))
 
 
 class Legs(threading.Thread):
@@ -848,7 +1086,7 @@ def who(book, i):
 
 
 def combo(book, tk):
-    """Who bet one parlay, the most dollars first: {since, big_bet, bettors: [{id, me, bets, usd (before the fee), ts, sold}], lost: [{ts, usd, how}] (big bets given to nobody)}."""
+    """Who bet one parlay, the most dollars first: {since, big_bet, bettors: [{id, me, bets, usd (before the fee), ts, sold}], last: when this was written, lost: [{ts, usd, how}] (big bets given to nobody)}."""
     if not os.path.exists(db_path(book)):
         return {"since": 0, "big_bet": BIG_BET, "bettors": [], "lost": []}
     db, by = reading(book), {}
@@ -859,7 +1097,7 @@ def combo(book, tk):
             r["bets"], r["usd"], r["ts"] = r["bets"] + 1, round(r["usd"] + k * p, 2), max(r["ts"], ts)
         else:
             r["sold"] = round(r["sold"] - k * p, 2)
-    return {"since": int(float(st.get("since") or 0)), "big_bet": BIG_BET, "bettors": sorted((r for r in by.values() if r["bets"]), key=lambda r: -r["usd"]),
+    return {"since": int(float(st.get("since") or 0)), "last": int(float(st.get("last") or 0)), "big_bet": BIG_BET, "bettors": sorted((r for r in by.values() if r["bets"]), key=lambda r: -r["usd"]),
             "lost": [{"ts": ts, "usd": usd, "how": how} for ts, usd, how in db.execute("SELECT ts, usd, how FROM lost WHERE ticker=? ORDER BY usd DESC LIMIT 20", (tk,))]}
 
 
@@ -913,6 +1151,12 @@ def our_id(rec):
             rec.me = got
 
 
+def behind(conns, up, now):
+    """Seconds the matching is behind what the books have sent: the slowest reader's, of those listening. A bet is matched WAIT_S after it by that clock,
+    so a request still waiting in a reader is there when its bet is looked at."""
+    return max([now - c.taken for c in conns if c.taken and up.get(c.name_)] + [0.0])
+
+
 def db_path(book):
     return os.path.join(os.environ.get("NBA_DATA_DIR") or novig.live_dir(), f"combo_ids_{book}.db")
 
@@ -945,7 +1189,10 @@ def stream():
         else:
             mine = [PolyConn(rec, key, "poly", {}, stop)]
         rec.want = len(mine)
+        rec.conns = list(mine)
         mine.append(Legs(rec, stop))
+        if book == "kalshi":
+            mine.append(Lookup(rec, stop))
         conns += mine
     if not recs:
         return 2
@@ -955,22 +1202,24 @@ def stream():
     log(f"listening for {HOURS:g} hours from the first start, {(now - first) / 3600:.1f} gone; sends no request, quote or order")
     for c in conns:
         c.start()
-    tick, saved, told = now, now, now - 480   # (the first report two minutes in)
+    tick, saved, said, told = now, now, now, now - 480   # (the first report two minutes in)
     while not stop.wait(1):
         now = time.time()
         for rec in recs:
-            rec.settle(now)
+            rec.settle(now - behind(rec.conns, rec.up, now))
             with rec.lock:
                 if sum(rec.up.values()) < rec.want:
                     rec.n["missed_s"] += now - tick
                 rec.last = now
         tick = now
         done = now - first >= HOURS * 3600
-        if now - saved >= 60 or done:
+        if now - saved >= 20 or done:   # (a bettor shows on the Parlays tab once this is done: 12-31, "No $1,000+ bettor" on a bet a minute old)
             for rec in recs:
                 rec.save()
             saved = now
-            put(recs, done)
+            if now - said >= 60 or done:
+                said = now
+                put(recs, done)
         if now - told >= 600 or done:
             told = now
             for rec in recs:
@@ -989,6 +1238,9 @@ def stream():
 def main():
     if "--stream" in sys.argv:
         return stream()
+    if "--read" in sys.argv:
+        channel, params = sys.argv[sys.argv.index("--read") + 1:][:2]
+        return read_on(channel, json.loads(params))
     if "--report" in sys.argv:
         print(json.dumps({b: Recorder(db_path(b), b).report() for b in ("kalshi", "poly") if os.path.exists(db_path(b))}, indent=1))
         return 0

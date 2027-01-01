@@ -9,6 +9,10 @@
   5. Polymarket's events are read as Kalshi's are, off its docs' own shapes.
   6. The Bettors page's two lists: a bet's legs off its request, how it ended off theirs, its profit after the fee, and what is pending.
   7. Run as server.js runs it: signed in, only "subscribe" sent, our own ID known, over at its hours.
+  8. A reader of its own (--read): it goes on reading while nobody takes its lines, loses none, marks how far it is, passes on Kalshi's "buffer overflow", and ends
+     when its parent does. The matching waits for the slowest reader; a Polymarket connection, read in the recorder, holds it back by nothing.
+  9. Lookup, against a stand-in for Kalshi's list of closed requests: nothing is used before it has proved itself on bets whose sender is known; then only a sender
+     who is alone, shown, and whose request closed at the bet; one wrong answer stops it. It only GETs.
 Expected final line: "ALL COMBO IDS CHECKS PASS"
 """
 import json
@@ -308,13 +312,14 @@ ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), (
 
 class Fake(FakeKalshi):
     """Kalshi's two channels: a subscribe is answered, and on "communications" one bet is played out."""
-    got = []
+    got, at = [], []
 
     def command(self, conn, msg):
         self.got.append(msg)
         ch = msg["params"]["channels"][0]
         self.send(conn, {"id": msg["id"], "type": "subscribed", "msg": {"channel": ch, "sid": 1}})
-        now = int(time.time() * 1000)
+        self.at.append(int(time.time() * 1000))
+        now = self.at[0]   # (Kalshi's own clock on both: each connection has a reader of its own, and they do not start in the same moment)
         n = [0]
 
         def out(typ, m, at):
@@ -339,14 +344,174 @@ fake = Fake({}, "kid", pub)
 port = fake.start()
 E2 = tempfile.mkdtemp(prefix="combo-ids-")
 env = dict({k: v for k, v in os.environ.items() if not k.startswith("POLYMARKET")}, NOVIG_LIVE_DIR=E2, NBA_DATA_DIR=E2, KALSHI_KEY_ID="kid", KALSHI_PRIVATE_KEY=priv, KALSHI_HOST=f"http://127.0.0.1:{port}",
-           KALSHI_WS_URL=f"ws://127.0.0.1:{port}/trade-api/ws/v2", COMBO_IDS_HOURS=str(20 / 3600))
+           KALSHI_WS_URL=f"ws://127.0.0.1:{port}/trade-api/ws/v2", COMBO_IDS_HOURS=str(30 / 3600))   # (a bet is matched 15 s after it, and five readers start first)
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=90)
 j = json.load(open(os.path.join(E2, "combo_ids.json")))["kalshi"]
 ok(p.returncode == 0 and "the test is over" in p.stderr and fake.stats["bad_sig"] == 0, "signed in, and over at its hours")
-ok(j["requests"] == 2 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["ids_we_had"] == 1, "a bet matched off the live channels; our own ID is known and is not a bettor")
-ok(len(fake.got) == 3 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi three subscribes and nothing else")
+ok(j["requests"] == 2 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["ids_we_had"] == 1, f"a bet matched off the live channels; our own ID is known and is not a bettor ({ {k: j[k] for k in ('requests', 'bets', 'bettors', 'bets_one_pct', 'up', 'why')} }; {[x for x in p.stderr.splitlines() if 'eg ' not in x][-12:]})")
+ok(len(fake.got) == 5 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi five subscribes and nothing else")
 ok("PRIVATE" not in p.stderr and A[:16] not in p.stderr and all(len(x) < 300 for x in p.stderr.splitlines()), "no key and no ID in the log, and no line cut")
 env["COMBO_IDS_HOURS"] = ""
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=30)
 ok(p.returncode == 0 and "nothing to do" in p.stderr, "off unless COMBO_IDS_HOURS is set")
+
+
+# 8. a reader of its own
+class Flood(FakeKalshi):
+    """3,000 requests at once, then Kalshi's end of a subscription read too slowly."""
+    N = 3000
+
+    def command(self, conn, msg):
+        self.send(conn, {"id": msg["id"], "type": "subscribed", "msg": {"channel": msg["params"]["channels"][0], "sid": 1}})
+        at = int(time.time() * 1000)
+        for i in range(self.N):
+            self.send(conn, {"type": "rfq_created", "sid": 1, "seq": i + 1, "msg": {"id": f"f{i}", "creator_id": A, "market_ticker": "KXMVE-F", "contracts_fp": "1.00", "ts_ms": at}})
+        self.send(conn, {"type": "error", "sid": 1, "seq": self.N + 1, "msg": {"code": 25, "msg": "Subscription buffer overflow"}})
+
+
+flood = Flood({}, "kid", pub)
+env8 = dict(env, KALSHI_WS_URL=f"ws://127.0.0.1:{flood.start()}/trade-api/ws/v2")
+rd = subprocess.Popen([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--read", "communications", "{}"], env=env8, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+time.sleep(4)   # (nobody takes its lines: the stand-in drops a connection that leaves a ping unanswered 3 s, so it is still reading)
+got, t0 = b"", time.time()
+while b'"code": 25' not in got and b'"code":25' not in got and time.time() - t0 < 20:
+    got += rd.stdout.read(1 << 20)
+lines = [json.loads(x) for x in got.split(b"\n") if x]
+reqs, marks = [x for x in lines if x.get("type") == "rfq_created"], [x["t"] for x in lines if x.get("type") == "read_to"]
+ok([x["seq"] for x in reqs] == list(range(1, Flood.N + 1)) and lines[0].get("type") == "subscribed", f"a reader nobody listened to for 4 s held every message, in order ({len(reqs)} of {Flood.N})")
+ok(marks and marks == sorted(marks) and abs(marks[-1] - time.time()) < 6 and lines[-1].get("type") in ("error", "read_to"), "it marks how far it has passed on, and passes Kalshi's own end on as it came")
+rd.stdout.close()
+try:
+    ended = rd.wait(6) is not None
+except subprocess.TimeoutExpired:
+    ended = False
+    rd.kill()
+ok(ended and b"PRIVATE" not in rd.stderr.read(), "with nobody to take its lines it ends")
+os.environ.update({k: env8[k] for k in ("KALSHI_KEY_ID", "KALSHI_PRIVATE_KEY", "KALSHI_HOST", "KALSHI_WS_URL")})
+r8 = K.Recorder(os.path.join(D, "read.db"))
+c8, was_log, said8 = K.Conn(r8, ("kid", None), "communications", {}, threading.Event()), K.log, []
+K.log = said8.append
+err = []
+
+
+def run8():
+    try:
+        c8.session()
+    except K.Closed as e:
+        err.append(str(e))
+
+
+with r8.lock:   # (the matching busy for three seconds: nothing is taken, and nothing is lost)
+    th = threading.Thread(target=run8, daemon=True)
+    th.start()
+    time.sleep(3)
+    ok(r8.n["requests"] == 0, "while the recorder is busy nothing is taken")
+th.join(30)
+ok(r8.n["requests"] == Flood.N and err and "buffer overflow" in err[0] and not r8.up["communications"] and c8.taken > time.time() - 30, f"then every request is, and Kalshi's end is heard after them ({r8.n['requests']}; {err})")
+K.log = was_log
+# the matching waits for the slowest reader
+r9 = K.Recorder(os.path.join(D, "wait.db"))
+t9 = time.time() - 30
+ka, kb, pc = K.Conn(r9, ("kid", None), "communications", {"shard_factor": 2, "shard_key": 0}, None), K.Conn(r9, ("kid", None), "communications", {"shard_factor": 2, "shard_key": 1}, None), K.PolyConn(r9, ("kid", None), "poly", {}, None)
+ka.taken, kb.taken = t9 + 30, t9 - 1   # (the second reader's lines are taken only to a second before the bet)
+ok(pc.taken is None and K.behind([pc], {"poly": 1}, t9 + 30) == 0, "a Polymarket connection, read here, holds the matching back by nothing")
+ok(abs(K.behind([ka, kb], {"communications 0": 1, "communications 1": 1}, t9 + 30) - 31) < 1e-6 and K.behind([ka, kb], {"communications 0": 1, "communications 1": 0}, t9 + 30) == 0, "the matching is as far behind as the slowest reader listening; one that is down is not waited for")
+bet(r9, "KXMVE-9", t9, 100, 0.25)
+r9.settle(t9 + 30 - K.behind([ka, kb], {"communications 0": 1, "communications 1": 1}, t9 + 30))
+ok(r9.n["bets"] == 0, "a bet whose request may still be with a slow reader is not matched yet")
+seq[0] += 1
+r9.created({"id": f"r{seq[0]}", "market_ticker": "KXMVE-9", "creator_id": A, "contracts_fp": "100.00"}, t9 - 1)
+r9.deleted({"id": f"r{seq[0]}", "market_ticker": "KXMVE-9", "creator_id": A, "contracts_fp": "100.00"}, t9 + 0.01)
+kb.taken = t9 + 30
+r9.settle(t9 + 30 - K.behind([ka, kb], {"communications 0": 1, "communications 1": 1}, t9 + 30))
+ok(r9.n["bets_one"] == 1 and W(r9, A)[0] == 1, "and is once it has come")
+
+# 9. Lookup
+K.BIG_BET, K.PROVED = 1000, 3
+iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + (".%06dZ" % round((t % 1) * 1e6))   # noqa: E731
+ok(abs(K.secs(iso(1798763931.25)) - 1798763931.25) < 1e-5 and K.secs("2027-01-01T00:38:51Z") == 1798763931, "a time is read with its fraction")
+rl = K.Recorder(os.path.join(D, "look.db"))
+tl = int(time.time()) - 900 + 0.25
+RFQ, TRADES, asked9 = {}, {}, []
+
+
+def rfq(tk, who_, t, k=None, usd=None, made=5.0, closed=0.01, **more):
+    RFQ.setdefault(tk, []).append(dict({"id": "x", "creator_id": who_, "market_ticker": tk, "contracts_fp": f"{k or 0:.2f}", "target_cost_dollars": f"{usd or 0:.4f}", "status": "closed",
+                                        "created_ts": iso(t - made), "updated_ts": iso(t + closed)}, **more))
+
+
+for i in range(3):                                   # three bets heard live, each its sender's alone
+    ask(rl, A, f"KXMVE-K{i}", tl + i - 1, contracts_fp="4000.00")
+    bet(rl, f"KXMVE-K{i}", tl + i - 0.01, 4000, 0.5)
+    rfq(f"KXMVE-K{i}", A, tl + i - 0.01, k=4000)
+    rfq(f"KXMVE-K{i}", B, tl + i - 0.01, k=10)       # (and somebody's small one on the same parlay)
+LOST = {"L1": 10000, "L2": 8000, "L3": 7000, "L4": 6000, "L5": 5000, "L6": 4000, "L7": 3600}
+for j_, (name, k_) in enumerate(LOST.items()):        # seven big bets with no request heard
+    tk, t = "KXMVE-" + name, tl + 10 + j_
+    if name == "L7":                                 # (filled by two makers in the same moment)
+        bet(rl, tk, t, k_ / 2, 0.5)
+        bet(rl, tk, t + 0.002, k_ / 2, 0.5)
+        TRADES[tk] = [{"created_time": iso(t + d), "count_fp": f"{k_ / 2:.2f}", "yes_price_dollars": "0.5000", "taker_side": "yes"} for d in (0, 0.002)]
+    else:
+        bet(rl, tk, t, k_, 0.5)
+        TRADES[tk] = [{"created_time": iso(t), "count_fp": f"{k_:.2f}", "yes_price_dollars": "0.5000", "taker_side": "yes"},
+                      {"created_time": iso(t + 0.5), "count_fp": "7.00", "yes_price_dollars": "0.5000", "taker_side": "yes"}, {"created_time": iso(t), "count_fp": f"{k_:.2f}", "yes_price_dollars": "0.5000", "taker_side": "no"}]
+rl.settle(tl + 60)
+rl.save()
+t_of = {("KXMVE-" + n_): tl + 10 + j_ for j_, n_ in enumerate(LOST)}
+rfq("KXMVE-L1", B, t_of["KXMVE-L1"], k=10000)                                   # one sender, closed at the bet
+rfq("KXMVE-L1", B, t_of["KXMVE-L1"], k=10000, made=40, closed=-30)              # (the same one's earlier ask, and somebody's of another size)
+rfq("KXMVE-L1", C, t_of["KXMVE-L1"], k=300)
+rfq("KXMVE-L2", B, t_of["KXMVE-L2"], k=8000)                                    # two it could be
+rfq("KXMVE-L2", C, t_of["KXMVE-L2"], usd=4000 + 8000 * 0.07 * 0.25)
+rfq("KXMVE-L3", K.HIDDEN, t_of["KXMVE-L3"], k=7000)                             # a hidden one
+rfq("KXMVE-L4", B, t_of["KXMVE-L4"], k=6000, closed=60)                         # made in time, closed a minute after the bet: not this bet's
+rfq("KXMVE-L5", B, t_of["KXMVE-L5"], k=5000, created_ts="soon")                 # its time can't be read
+rfq("KXMVE-L6", B, t_of["KXMVE-L6"], k=4000)                                    # more pages than are read
+rfq("KXMVE-L7", C, t_of["KXMVE-L7"], k=3600)
+
+
+def get9(path_, q):
+    asked9.append(path_)
+    if path_ == "/markets/trades":
+        return {"trades": TRADES.get(q["ticker"], [])}
+    return {"rfqs": RFQ.get(q["market_ticker"], []), "cursor": "more" if q["market_ticker"] == "KXMVE-L6" else ""}
+
+
+lk, said9 = K.Lookup(rl, threading.Event()), []
+lk.get, K.log = get9, said9.append
+lk.once()
+lk.once()
+n_lost = lambda: rl.db.execute("SELECT count(*), sum(tries) FROM lost").fetchone()   # noqa: E731
+ok(rl.n["look_right"] == 2 and n_lost() == (7, 0) and "/markets/trades" not in asked9 and not rl.n["looked_up"], "before it has proved itself on bets whose sender is known, no lost bet is even asked about")
+for _ in range(8):
+    lk.once()
+rl.save()
+kept9 = {tk: (K.hexed(i), k_, legs) for i, k_, legs, tk in rl.db.execute("SELECT id, k, legs, ticker FROM kept WHERE ticker LIKE 'KXMVE-L%'")}
+ok(rl.n["look_right"] == 3 and rl.n["look_wrong"] == 0 and kept9 == {"KXMVE-L1": (B[:16], 10000.0, None), "KXMVE-L7": (C[:16], 3600.0, None)} and rl.n["looked_up"] == 2 and W(rl, B)[4] == 1,
+   f"proved, a bet goes to a sender who is alone and whose request closed at it; a bet in two parts is one ({kept9})")
+left = dict(rl.db.execute("SELECT ticker, tries FROM lost"))
+ok(set(left) == {"KXMVE-" + n_ for n_ in ("L2", "L3", "L4", "L5", "L6")} and all(v >= 1 for v in left.values()),   # (the two looked up are off the list)
+   f"two it could be, a hidden one, one closed at another moment, one whose time can't be read, a list not read to its end: each stays with no bettor ({left})")
+for _ in range(12):
+    lk.once()
+ok(max(rl.db.execute("SELECT max(tries) FROM lost").fetchone()) == 3 and rl.n["looked_up"] == 2, "a bet is asked about three times at most")
+for i in range(3):                                   # Kalshi's list names somebody else for a bet we know: the look-up is not to be believed
+    RFQ[f"KXMVE-K{i}"] = []
+    rfq(f"KXMVE-K{i}", C, tl + i - 0.01, k=4000)
+bet(rl, "KXMVE-L8", tl + 30, 9000, 0.5)
+rl.settle(tl + 90)
+rl.save()
+TRADES["KXMVE-L8"] = [{"created_time": iso(tl + 30), "count_fp": "9000.00", "yes_price_dollars": "0.5000", "taker_side": "yes"}]
+rfq("KXMVE-L8", B, tl + 30, k=9000)
+lk.again = 0
+lk.once()
+lk.once()
+rl.save()
+ok(rl.n["look_wrong"] == 1 and rl.n["looked_up"] == 2 and not rl.db.execute("SELECT 1 FROM kept WHERE ticker='KXMVE-L8'").fetchone() and K.Recorder(rl.path).n["look_wrong"] == 1, "one wrong answer on a known bet, and no bet is looked up again, a restart included")
+K.log = was_log
+ok(set(asked9) == {"/communications/rfqs", "/markets/trades"} and not any(x[:16] in line for line in said9 for x in (A, B, C)) and all(len(x) < 280 for x in said9), "it read Kalshi's closed requests and trades, and no ID is in its log")
+import re  # noqa: E402
+src = open(os.path.join(SKILL, "combo_ids.py")).read()
+ok(set(re.findall(r'\b_?call\(\s*"(\w+)"', src)) == {"GET"} and "send_json" in src and len(re.findall(r'"cmd":', src)) == 1, "every call in the file is a GET, and the one thing said on a websocket is subscribe")
 print("ALL COMBO IDS CHECKS PASS")

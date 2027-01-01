@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The Bettors page: server.js /api/bettors, public/bettors.html, off files combo_ids.py's own check makes (MAKE=dir). No network, no real key.
 //   1. Behind both passcodes; a made-up ID is turned away. 2. The list, its sort and least bets. 3. One ID's pending and settled bets, the legs as a
-//   bettor says them, Back. 4. Nothing off the side of a phone. 5. A parlay's bettors on the Parlays tab, to one and back.
+//   bettor says them, Back. 4. Nothing off the side of a phone. 5. A parlay's bettors on the Parlays tab, to one and back; why a big bet has no bettor, and
+//   a bet of the last minute still being matched (only while the recorder runs).
 // SHOT=/tmp/x saves pictures. Expected final line: "ALL BETTORS CHECKS PASS"
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bettors-')), PY = process.env.PYTHON || 'python3';
@@ -45,10 +46,18 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       await pg.goto(base + '/parlays.html'); await pg.click('.hlinks a'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()), '3. the Parlays tab links to it');
       // 5. a parlay tapped open on the Parlays tab, its bettor tapped, and back
       const now = Date.now() / 1000, c = { title: 'yes Boston,yes Jayson Tatum: 25+', tk: 'KXNBAGAME-27JAN01LALBOS-BOS,KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25', n: 2, usd: 1525, pays: 3100, price: 0.5, first: now - 9000, last: now - 600, st: [now + 9000] };
-      const row = [['KXMVE-W', 2, 1525, 3100, 1500]], lists = {}; for (const h of [1, 4, 12, 24]) lists['n' + h] = lists['usd' + h] = row;
-      await pg.route('**/api/parlays', r => r.fulfill({ json: { lists, combos: { 'KXMVE-W': c }, games: {}, through: now, started: now - 90000, bars: {}, alerts: [], total: {} } }));
+      const row = [['KXMVE-W', 2, 1525, 3100, 1500], ['KXMVE-F', 1, 900, 1800, 900], ['KXMVE-S', 1, 800, 1600, 800]], lists = {}; for (const h of [1, 4, 12, 24]) lists['n' + h] = lists['usd' + h] = row;
+      const c2 = (tk, last) => Object.assign({}, c, { tk, n: 1, last });   // two more: each with a bet five seconds ago, the recorder running for the first and stopped an hour for the second
+      const made = { 'KXMVE-F': { since: now - 9000, last: now, big_bet: 1000, bettors: [], lost: [{ ts: now - 300, usd: 2000, how: 'many' }, { ts: now - 200, usd: 1200, how: 'size' }] }, 'KXMVE-S': { since: now - 9000, last: now - 3600, big_bet: 1000, bettors: [], lost: [] } };
+      await pg.route(u => /combo=KXMVE-[FS]/.test(u.search), r => r.fulfill({ json: made[new URL(r.request().url()).searchParams.get('combo')] }));
+      await pg.route('**/api/parlays', r => r.fulfill({ json: { lists, combos: { 'KXMVE-W': c, 'KXMVE-F': c2('KXNBAGAME-27JAN01LALBOS-LAL', now - 5), 'KXMVE-S': c2('KXNBAGAME-27JAN01DENMIN-DEN', now - 5) }, games: {}, through: now, started: now - 90000, bars: {}, alerts: [], total: {} } }));
       await pg.goto(base + '/parlays.html'); await pg.click('tr.r .lg'); await pg.waitForSelector('a.bettor');
-      ok((await text('a.bettor')).join() === '#aaaaaa$25, sold $13, 10m agoProfile ›' && /1 bet of \$1,000\+ \(\$1,500\) could not be matched/.test((await text('td.legs'))[0]) && await wide(), `5. who bet a parlay (${await text('td.legs')})`); await shot('4');
+      ok((await text('a.bettor')).join() === '#aaaaaa$25, sold $13, 10m agoProfile ›' && /1 bet of \$1,000\+ \(\$1,500\) has no bettor: we heard no request for it, as in a gap in the book's feed\./.test((await text('td.legs'))[0]) && !/still being matched/.test((await text('td.legs'))[0]) && await wide(), `5. who bet a parlay, and why a big bet on it has no bettor (${await text('td.legs')})`); await shot('4');
+      await pg.click('tr.r[data-t="KXMVE-F"] .lg'); await pg.waitForFunction(() => /2 bets of/.test(document.body.textContent));
+      const all = (await text('td.legs')).join(' ');
+      ok(/2 bets of \$1,000\+ \(\$2,000, \$1,200\) have no bettor: more than one bettor asked for that price at the same moment; the request at that moment was for another size\./.test(all) && /A bet from the last minute is still being matched: one of \$1,000\+ shows its bettor here in a moment\./.test(all) && await wide(), `5. each reason a big bet has no bettor, and a bet five seconds old still being matched (${all})`);
+      await pg.click('tr.r[data-t="KXMVE-F"] .lg'); await pg.click('tr.r[data-t="KXMVE-S"] .lg'); await pg.waitForFunction(() => /No \$1,000\+ bettor on it/.test(document.body.textContent));
+      ok(((await text('td.legs')).join(' ').match(/still being matched/g) || []).length === 0, '5. with the recorder stopped nothing is said to be still matching'); await pg.click('tr.r[data-t="KXMVE-S"] .lg');
       await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa☆' && (await text('#back'))[0] === 'Back to the parlay', '5. its bettor opens');
       await pg.click('#back'); await pg.waitForSelector('a.bettor'); ok(/parlays/.test(pg.url()), '5. and back, the parlay still open');
       ok(!errs.length, `4. no page error (${errs})`);
