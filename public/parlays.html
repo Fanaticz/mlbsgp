@@ -31,7 +31,7 @@
   .legs .tbtn { display:inline-flex; align-items:center; gap:7px; } .bk { width:18px; height:18px; border-radius:5px; }
   .lg { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
   .lg span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
-  .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { color:var(--muted); font-size:13px; }
+  .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { display:block; color:var(--muted); font-size:13px; }
   tr.nums td { padding:6px 3px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
   tr.nums td:first-child { text-align:left; padding-left:14px; } tr.nums td:last-child { padding-right:14px; } tr.nums small { color:var(--muted); font-size:12px; }
   @media (max-width:430px) { #hours button { padding:6px 8px; } #live { padding:0 8px; } }   /* (Hide live on the same line on a phone) */
@@ -44,6 +44,7 @@
   .legs p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
   .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
+  .have { color:var(--pos); font-size:12px; font-style:normal; font-weight:600; white-space:nowrap; }
   .you { padding-top:3px; color:var(--pos); font-size:13px; font-weight:600; }
   .empty { padding:24px 16px; color:var(--muted); }
   .bettor { display:flex; align-items:center; gap:10px; min-height:44px; margin:0 0 6px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--txt); text-decoration:none; font-size:14px; }
@@ -121,9 +122,9 @@ function table(cols, rows) {
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
-      const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN);
-      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
+      const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
+      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map((x, i) => `<span><span>${esc(x.text)}${protTag(x)}${have.one(i)}</span><i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
+        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs${have.rest(few.length)}</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page

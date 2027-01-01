@@ -2,7 +2,7 @@
 // Off the account's own positions on Kalshi and Polymarket (server.js /api/bettors/mine), so a bet made in the book's own app counts. The same parlay is the same ticker, or
 // the same legs on the same sides on that book. A read that failed says so, and never reads as "nothing held".
 // The same legs held in another version (with or without Kalshi's player protection) or on the other book are said too, and which (Max, 12-31, of a parlay he had with nothing said on it).
-// myBets(headers, changed) -> { load(fresh), line(book, ticker, legs, L), leg(tks), some(book, ticker, legs, L), bad() }; L: the legs' words, [{ text, lg }], in the order of legs. legs: "KX...-LAL,-KX...-DAL", a "-" before a No. One bought with Kalshi's player protection pays otherwise: its own ticker alone.
+// myBets(headers, changed) -> { load(fresh), line(book, ticker, legs, L), leg(tks), each(book, ticker, legs, L), some(book, ticker, legs, L), bad() }; L: the legs' words, [{ text, lg }], in the order of legs. legs: "KX...-LAL,-KX...-DAL", a "-" before a No. One bought with Kalshi's player protection pays otherwise: its own ticker alone.
 "use strict";
 function myBets(headers, changed) {
   let J = null, busy = null, at = 0, failed = false;
@@ -14,7 +14,8 @@ function myBets(headers, changed) {
   const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   const day = tk => { const k = /-(\d\d)([A-Z]{3})(\d\d)/.exec(tk), p = /-\d\d(\d\d)-(\d\d)-(\d\d)/.exec(tk); return k ? k[1] + String(MON.indexOf(k[2]) + 1).padStart(2, "0") + k[3] : p ? p[1] + p[2] + p[3] : ""; };
   const total = s => { const m = /^([^/]+)\/(.+?) ((?:\d\w )?[ou][\d.]+)$/.exec(s); return m ? [m[1], m[2]].sort().join("/") + " " + m[3] : s; };   // (the two teams of a total, either way round)
-  const wordsOf = (L, legs) => { const T = Array.isArray(legs) ? legs : String(legs || "").split(","); if (!L || !L.length || L.length !== T.length) return ""; const w = L.map((x, i) => x.text && !/loading$/i.test(x.text) && day(T[i]) ? [total(x.text), x.lg, day(T[i])].join("|") : ""); return w.every(Boolean) ? w.sort().join("\n") : ""; };
+  const word = (x, tk) => x && x.text && !/loading$/i.test(x.text) && day(tk) ? [total(x.text), x.lg, day(tk)].join("|") : "";   // (one leg)
+  const wordsOf = (L, legs) => { const T = Array.isArray(legs) ? legs : String(legs || "").split(","); if (!L || !L.length || L.length !== T.length) return ""; const w = L.map((x, i) => word(x, T[i])); return w.every(Boolean) ? w.sort().join("\n") : ""; };
   const plain = tk => tk.replace(/^(-?KX[A-Z0-9]+)PROT-/, "$1-");   // (a leg held counts with or without the protection: Max, 12-31, "I think match even without protection")
   const twins = (book, t, legs, L) => { const k = key(legs), w = wordsOf(L, legs); return J && w ? J.bets.filter(b => b.w === w && !same(b, book, t, k)) : []; };
   async function load(fresh) {
@@ -34,6 +35,16 @@ function myBets(headers, changed) {
   const held = (book, t, legs) => { const k = key(legs), l = J ? J.bets.filter(b => same(b, book, t, k)) : []; return l.length ? sum(l) : null; };
   return {
     load, held,
+    // The legs of a parlay we have in some other parlay, each beside its leg (Max, 1-1: "Let's make it clear if I have one leg"): one(i) is leg i's mark, rest(n) the words for the legs
+    // past the first n, when they are not shown. A leg is the same by its ticker, or by its words and day on the other book. A parlay held itself says so in line(), and its legs say nothing.
+    each(book, t, legs, L) {
+      const T = Array.isArray(legs) ? legs : String(legs || "").split(","), on = T.map(() => 0);
+      if (J && !held(book, t, legs) && !twins(book, t, legs, L).length) T.forEach((tk, i) => {
+        const p = plain(tk), w = word((L || [])[i], tk);
+        if (tk) on[i] = J.bets.reduce((a, b) => a + (b.book === bk(book) && b.legs.some(x => plain(x) === p) || w && b.legs.some((x, n) => word((b.L || [])[n], x) === w) ? b.usd : 0), 0);
+      });
+      return { one: i => on[i] ? ` <em class="have">You have ${usd(on[i])}</em>` : "", rest: n => { const k = on.slice(n).filter(Boolean).length; return k ? `, <em class="have">you have ${k}</em>` : ""; } };
+    },
     line(book, t, legs, L) {
       const h = held(book, t, legs), out = h ? [`You have ${usd(h.usd)} at ${xOf(h.pays / h.usd)}`] : [], by = {}, prot = /(^|,)-?KX[A-Z0-9]+PROT-/.test(String(legs || ""));
       for (const b of twins(book, t, legs, L)) { const how = (b.book !== bk(book) ? " on " + (b.book === "poly" ? "Polymarket" : "Kalshi") : "") + (b.prot ? " with player protection" : prot ? " without player protection" : ""); (by[how] = by[how] || []).push(b); }

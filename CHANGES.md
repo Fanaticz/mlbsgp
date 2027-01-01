@@ -1,5 +1,24 @@
 # Changes
 
+## 2027-01-01 session (A leg we already have is marked beside it)
+
+(Max, 1-1, of Big bets, where two of his four legs were in parlays with nothing said on them: "Let's make it clear if I have one leg".)
+
+- A leg he has in another parlay says "You have $200" in green beside that leg: in Big bets, under Pending on a bettor's page and on the Parlays tab (`public/utils/mybets.js each`). Legs folded away are counted: "+ 2 more legs, you have 1".
+- The dollars are all his open parlays with that leg, on either book, with or without player protection. Two legs of one $200 parlay each say $200.
+- A parlay he holds itself still says so under its legs, and its legs say nothing more.
+- **Checked:** `bettor_views_check.js` (15), and the live app's bets at phone size. **Not checked:** the Parlays tab with real bets (it needs the passcodes).
+
+## 2027-01-01 session (Big bets: the other side is named, a bot is called a bot)
+
+(Max, 1-1, of the label on a bot's $8 parlays and on one of two rows with the same legs: "Has both sides seems confusing here".)
+
+- The "Has both sides" label is gone. It read as if the parlay had both sides, it did not say of what, and a bot had it on nearly every row.
+- A bot (40 or more bets within an hour) says "bot" by its name in Big bets and nothing more; opened, the row says what it has on the other side. On its own page that is said once on top: in how many of its pending parlays.
+- Anybody else's row names the other bet: "Also has the other side: $6,118, on Ravens ML", in Big bets and under Pending on their page (`public/bettors.html other`, `bettorViews.js` "bot").
+- Nothing is taken out of a list or a score, as before.
+- **Checked:** `bettor_views_check.js` (14), `live_fair_check.js` (3), and both pages with tonight's bets at phone size.
+
 ## 2027-01-01 session (Big bets: one live read for everybody)
 
 - Two phones on Big bets at different steps ($1k+ and $5k+) took turns reading Kalshi for their own list, and each lost its live FV while the other's read stood. The list read is now one, $5,000 and up first, then the newest smaller ones (`bettorViews.js liveOnes`, `server.js /api/bettors?view=live`). Seen on the live app minutes after the live FV went up.

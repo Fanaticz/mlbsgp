@@ -107,7 +107,7 @@ function create(o) {
       const H = holders(c), live = !notStarted(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map((x, i) => ({ text: x.text, lg: x.lg, prot: x.prot, start: x.start, won: wonOf(c.legs[i]) })), live, start: c.start, misses: c.misses, fv: old || live ? null : c.fv || null, why: live ? LIVE_WHY : old ? 'the live prices are not being read' : c.why };
       const l = o.last(c.t);
       for (const h of H) if (h.paid >= S.big || (mine && F[c.book + '/' + h.id]))
-        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined }));
+        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined, bot: (S.scores[c.book + '/' + h.id] || {}).bot ? true : undefined }));
       if (live) continue;   // (Same legs: parlays with every game still to come)
       for (const x of new Map(c.L.filter(named).map(x => [[x.text, x.lg, !!x.prot].join('|'), x])).values()) {   // (the same words are the same leg, on either book; one with Kalshi's player protection is a leg of its own)
         const day = x.start ? new Date((x.start - 10 * 3600) * 1000).toISOString().slice(0, 10) : '', key = [x.text, x.lg, day, !!x.prot].join('|');
