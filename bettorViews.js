@@ -137,9 +137,10 @@ function create(o) {
       if (s.me || !(mine || same || (BIG && s.paid >= BIG)) || !(s.sold > 0 && s.k > 0 && s.paid > 0)) continue;
       const L = s.legs.map(x => Object.assign(o.legText(s.book, x), { now: legNow(x, t) }));
       if (!L.every(named)) continue;
+      let score = []; try { score = (o.score ? await o.score(s.legs, s.ts) : []) || []; } catch (_) {}   // (each started game's score at that minute: gameScore.js)
       const share = s.left <= 0.01 * s.k ? 'All' : Math.min(99, Math.max(1, Math.round(100 * s.sold / s.k))) + '%', got = s.back / s.sold, cost = s.paid / s.k, cents = p => (100 * p).toFixed(p < 0.1 ? 1 : 0) + '¢';
       await o.tell(['out', k, s.t, s.ts].join('|'), { title: `${name(s.id)} cashed out ${usd(s.back)}${same ? ' of a parlay we hold' : ''}`, topic: 'out' + s.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
-        body: `${share} of ${usd(s.paid)} at ${xOf(s.k / s.paid)}. Paid ${cents(cost)} a contract, sold at ${cents(got)}: ${got >= cost ? '+' : '-'}${Math.abs(100 * (got / cost - 1)).toFixed(0)}%.\n` + L.map(x => `${x.text} ${x.now}`).join(' · ').slice(0, 200) });
+        body: `${share} of ${usd(s.paid)} at ${xOf(s.k / s.paid)}. Paid ${cents(cost)} a contract, sold at ${cents(got)}: ${got >= cost ? '+' : '-'}${Math.abs(100 * (got / cost - 1)).toFixed(0)}%.\n` + (score.length ? score.join(' · ') + '\n' : '') + L.map(x => `${x.text} ${x.now}`).join(' · ').slice(0, 200) });
     }
   }
 

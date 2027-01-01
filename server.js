@@ -3522,6 +3522,7 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   tell: (key, msg) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8)),
   bigAlert: process.env.BETTOR_BIG_ALERT === undefined || process.env.BETTOR_BIG_ALERT === '' ? 10000 : Number(process.env.BETTOR_BIG_ALERT) || 0,   // (dollars: anybody's bet from here up is told; 0 for none)
   held: () => nvBetViewHeld(),
+  score: (legs, ts) => require('./gameScore').at(legs, ts),   // (the score of each started game when they cashed out: ESPN's play-by-play)
 });
 // The parlays the owner's own account holds, each its legs sorted and joined, for the alert when a bettor cashes out of the same one. As they were last read (a Bets page, a bet, or
 // here every five minutes): nothing is asked of a book more often for this.
@@ -3668,6 +3669,9 @@ app.get('/api/bettors', async (req, res) => {
       for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.L.some(x => x.start && x.start * 1000 <= Date.now()) ? 'a game in it has started' : b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv }; }
+      // The score when they cashed out (Max, 1-1: "what was the score or something"): the newest twelve cash-outs, and the page does not wait on ESPN past four seconds.
+      { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
+        await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }
       return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     if (!B.j || Date.now() - B.at > 60000) await (B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })));

@@ -15,7 +15,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
   const bet = (id, ts, paid, k) => ({ id, me: false, ts, k: k || paid * 2, paid, strong: 1 });
   const parlay = (t, start, bets) => ({ book: 'kalshi', t, misses: 0, start, bets, legs: [{ tk: 'KXNBAGAME-1-LAL', title: 'Lakers', no: false, start }] });
   const list = [parlay('NEW', T + 3600, [bet(A, T - 60, 300), bet(B, T - 60, 5000)]), parlay('SMALL', T + 3600, [bet(A, T - 60, 100)]), parlay('OLD', T + 3600, [bet(A, T - 3600, 900)]), parlay('ON', T - 5, [bet(A, T - 60, 900)])];
-  const V = require('../bettorViews.js').create({ file: path.join(dir, 'f.json'), log: () => {}, ask: async (s, a) => s === 'combo_fv.py' ? { ready: true, legs: { x: 1 }, why: {} } : a[0] === '--open' ? { at: T, big_bet: 1000, parlays: JSON.parse(JSON.stringify(list)), poly: {} } : a[0] === '--sales' ? (asked.push(Number(a[1])), JSON.parse(JSON.stringify(SALES))) : {}, held: async () => ['-KXNFLGAME-1-DAL,KXNBAGAME-1-LAL'],
+  const V = require('../bettorViews.js').create({ file: path.join(dir, 'f.json'), log: () => {}, ask: async (s, a) => s === 'combo_fv.py' ? { ready: true, legs: { x: 1 }, why: {} } : a[0] === '--open' ? { at: T, big_bet: 1000, parlays: JSON.parse(JSON.stringify(list)), poly: {} } : a[0] === '--sales' ? (asked.push(Number(a[1])), JSON.parse(JSON.stringify(SALES))) : {}, held: async () => ['-KXNFLGAME-1-DAL,KXNBAGAME-1-LAL'], score: async (legs, ts) => { if (legs.length === 3) return ['DAL 7, LAL 10, Q2 4:11']; if (legs[0].tk === 'KXNFLGAME-1-DAL') throw new Error('ESPN is down'); return []; },
     fair: () => ({ p: 0.55 }), rOf: () => () => null, legText: () => ({ text: 'Lakers ML', lg: 'NBA' }), last: () => null, tell: async (k, m) => { told.push([k, m]); } });
   await V.tick(); ok(!told.length, '1. nobody followed, nothing told');
   V.follow('kalshi', A, true); V.S.open = []; const F = JSON.parse(fs.readFileSync(path.join(dir, 'f.json'))); ok(F['kalshi/' + A] > 0, '1. a follow is kept in its file');
@@ -34,11 +34,37 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
   SALES = [sale(A, 'S1', 500, two.concat(sleg('KXNHLGAME-1-X', false, T + 600, null))), sale(B, 'S2', 500, [sleg('KXNBAGAME-9-X', false, T + 600, null)]), sale(B, 'S3', 500, [two[1], two[0]], { sold: 250, back: 100, left: 750 }), sale(C, 'S4', 12000, two, { k: 24000, sold: 24000, back: 3000 }), sale(C, 'S5', 50000, two, { me: true }), sale(B, 'S6', 500, two, { legs: [sleg('KXNBAGAME-1-LAL', false, T - 600, 0)] })];
   told.length = 0; await V.tick(); const outs = told.filter(x => /^out\|/.test(x[0]));
   ok(outs.map(x => x[0]).join() === `out|kalshi/${A}|S1|${soon},out|kalshi/${B}|S3|${soon},out|kalshi/${C}|S4|${soon}` && asked.length && asked[asked.length - 1] <= soon && asked[asked.length - 1] > T - 400, `1. a cash-out is told for someone followed, a parlay we hold and a $10,000 bet; not a small stranger's, and not ours (${outs.map(x => x[0])})`);
-  ok(outs[0][1].title === '#aaaaaa cashed out $800' && /^All of \$500 at 2\.00x\. Paid 50¢ a contract, sold at 80¢: \+60%\.\nLakers ML won · Lakers ML started · Lakers ML not started$/.test(outs[0][1].body), `1. what it cost and went for, and where each leg stood (${JSON.stringify(outs[0][1])})`);
-  ok(outs[1][1].title === '#bbbbbb cashed out $100 of a parlay we hold' && /^25% of \$500/.test(outs[1][1].body) && /sold at 40¢: -20%/.test(outs[1][1].body) && /sold at 13¢: -75%/.test(outs[2][1].body) && outs.every(x => x[1].topic.length <= 32), `1. a part sold, the same legs in another order, and one sold at a loss (${outs[1][1].body}; ${outs[2][1].body})`);
+  ok(outs[0][1].title === '#aaaaaa cashed out $800' && /^All of \$500 at 2\.00x\. Paid 50¢ a contract, sold at 80¢: \+60%\.\nDAL 7, LAL 10, Q2 4:11\nLakers ML won · Lakers ML started · Lakers ML not started$/.test(outs[0][1].body), `1. what it cost and went for, and where each leg stood (${JSON.stringify(outs[0][1])})`);
+  ok(outs[1][1].title === '#bbbbbb cashed out $100 of a parlay we hold' && /^25% of \$500/.test(outs[1][1].body) && /sold at 40¢: -20%/.test(outs[1][1].body) && /sold at 13¢: -75%/.test(outs[2][1].body) && outs.every(x => x[1].topic.length <= 32), `1. a part sold, the same legs in another order (told with no score when ESPN fails), and one sold at a loss (${outs[1][1].body}; ${outs[2][1].body})`);
   const V0 = require('../bettorViews.js').create({ bigAlert: 0, log: () => {}, ask: async (s_, a) => s_ === 'combo_fv.py' ? { ready: true, legs: { x: 1 }, why: {} } : a[0] === '--open' ? { at: T, big_bet: 1000, parlays: JSON.parse(JSON.stringify(list)), poly: {} } : a[0] === '--sales' ? JSON.parse(JSON.stringify(SALES)) : {},
     fair: () => ({ p: 0.55 }), rOf: () => () => null, legText: () => ({ text: 'Lakers ML', lg: 'NBA' }), last: () => null, tell: async (k, m) => { told.push([k, m]); } });
   told.length = 0; await V0.tick(); ok(!told.length && V0.view(true).alertAt === 0, '1. BETTOR_BIG_ALERT=0 and nobody followed: nothing told');
+  // 1b. the score of a leg's game at a past minute (gameScore.js), off a stand-in for ESPN
+  {
+    const GS = require('../gameScore.js'), t0 = Date.parse('2026-12-31T20:00:00Z') / 1000, iso = t => new Date(t * 1000).toISOString(), urls = [];
+    const ev = (id, away, home) => ({ id, competitions: [{ competitors: [{ homeAway: 'home', team: { abbreviation: home } }, { homeAway: 'away', team: { abbreviation: away } }] }] });
+    const play = (t, a, h, n, c) => ({ wallclock: iso(t), awayScore: a, homeScore: h, period: { number: n }, clock: { displayValue: c } });
+    let over = false, down = false;
+    const S = GS.make({ get: async u => {
+      urls.push(u); if (down) throw new Error('ESPN answered 503');
+      if (/scoreboard/.test(u)) return /nfl/.test(u) ? { events: [ev('1', 'BAL', 'CIN'), ev('2', 'KC', 'DEN')] } : /nba/.test(u) ? { events: [ev('3', 'GS', 'NO'), ev('4', 'NY', 'NO')] } : { events: [] };
+      if (/event=1$/.test(u)) return { header: { competitions: [{ status: { type: { completed: over } } }] }, drives: { previous: [{ plays: [play(t0 + 60, 0, 0, 1, '15:00'), play(t0 + 600, 0, 7, 1, '4:11')] }], current: { plays: [play(t0 + 1200, 3, 7, 2, '9:30')] } } };
+      if (/event=3$/.test(u)) return { plays: [play(t0 + 100, 2, 0, 1, '11:40'), play(t0 + 50, 0, 0, 1, '12:00')] };
+      return {};
+    } });
+    ok(JSON.stringify(GS.gameOf('-KXNFLGAME-26DEC31BALCIN-BAL')) === '{"lg":"nfl","ymd":"20261231","teams":"BALCIN"}' && GS.gameOf('KXNBA3PT-26DEC31DENMIN-DENJMURRAY27-3').teams === 'DENMIN' && !GS.gameOf('KXMVE-1') && !GS.gameOf('aec-nba-lal-nop') && !GS.gameOf(''), '1b. a Kalshi ticker names its league, day and teams; another names none');
+    ok(GS.pair('GSWNOP', 'GS', 'NO') && GS.pair('BALCIN', 'CIN', 'BAL') && !GS.pair('BALCIN', 'BAL', 'DEN') && !GS.pair('CONNBUT', 'CONN', 'BTLR'), '1b. the two teams by abbreviation, one beginning with the other; not a half fit');
+    const nfl = [{ tk: '-KXNFLGAME-26DEC31BALCIN-BAL' }, { tk: 'KXNFLTOTAL-26DEC31BALCIN-44' }];
+    ok(JSON.stringify(await S.at(nfl, t0 + 700)) === '["BAL 0, CIN 7, Q1 4:11"]' && JSON.stringify(await S.at(nfl, t0 + 5000)) === '["BAL 3, CIN 7, Q2 9:30"]', `1b. the last play at or before the minute, one line a game (${await S.at(nfl, t0 + 700)})`);
+    ok(!(await S.at(nfl, t0)).length, '1b. not started by then: no line');
+    ok(JSON.stringify(await S.at([{ tk: 'KXNBAGAME-26DEC31GSWNOP-GSW' }], t0 + 75)) === '["GS 0, NO 0, Q1 12:00"]', '1b. plays out of order are put in order');
+    ok(!(await S.at([{ tk: 'KXNBAGAME-26DEC31NYKNOP-NYK' }, { tk: 'KXNHLGAME-26DEC31PITOTT-PIT' }, { tk: 'KXMVE-9' }], t0 + 700)).length, '1b. a game with no plays, one not on the scoreboard and a leg that names none: no line');
+    ok(!(await S.at([{ tk: 'KXNBAGAME-26DEC31NONO-NO' }], t0 + 700)).length, '1b. two games fit: no guess');
+    const n = urls.length; await S.at(nfl, t0 + 700); ok(urls.length === n, '1b. asked again within the half minute: ESPN is not');
+    over = true; const S2 = GS.make({ get: async u => /scoreboard/.test(u) ? { events: [ev('1', 'BAL', 'CIN')] } : { header: { competitions: [{ status: { type: { completed: true } } }] }, plays: [play(t0 + 60, 0, 0, 1, '15:00'), play(t0 + 9000, 10, 17, 4, '0:00')] } });
+    ok(JSON.stringify(await S2.at(nfl, t0 + 9999)) === '["BAL 10, CIN 17, final"]' && JSON.stringify(await S2.at(nfl, t0 + 100)) === '["BAL 0, CIN 0, Q1 15:00"]', '1b. over by then: final; earlier in a game now over: the score then');
+    down = true; const S3 = GS.make({ get: async () => { throw new Error('ESPN answered 503'); } }); ok(!(await S3.at(nfl, t0 + 700)).length, '1b. ESPN down: no line, no throw');
+  }
   SALES = [];
 
   execFileSync(PY, [path.join(__dirname, 'bettor_fv_check.py')], { env: Object.assign({}, process.env, { MAKE: dir }), stdio: ['ignore', 'ignore', 'inherit'] });
