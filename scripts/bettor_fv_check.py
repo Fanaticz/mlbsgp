@@ -72,6 +72,10 @@ ok([c["t"] for c in o["parlays"]] == ["KXMVE-2", "KXMVE-5", "KXMVE-1", "caec-1"]
 ok([(x["no"], x["title"]) for x in o["parlays"][1]["legs"]] == [(True, "Los Angeles L"), (True, "Dallas")] and o["parlays"][0]["start"] == NOW + 5 * H, "1. its legs, a No among them, and the first start")
 ok(o["poly"]["aec-nba-lal-bos-2027-01-01"] == {"sport": "nba", "game": "nba-lal-bos-2027-01-01", "starts": (NOW + 5 * H) * 1000}, "1. a Polymarket game line off its name")
 
+so = B.sales(NOW - 100)
+ok(len(so) == 1 and (so[0]["id"], so[0]["t"], so[0]["sold"], so[0]["k"], so[0]["left"]) == (E_, "KXMVE-4", 3000, 3000, 0) and abs(so[0]["back"] - (1500 - 52.5)) < 0.01 and abs(so[0]["paid"] - 1552.5) < 0.01
+   and [x["title"] for x in so[0]["legs"]] == ["Dallas", "Luka Doncic: 30+"] and B.sales(NOW - 10) == [], f"1. a cash-out since a moment: what was sold and got back after the fee, beside what it cost; none before it ({so})")
+
 s = B.put({"at": NOW, "fv": {"kalshi|KXMVE-1": 0.45, "kalshi|KXMVE-2": 0.36, "kalshi|KXMVE-6": 0.9, "poly|caec-1": 0.5}})
 cost = 2000 + 5000 * 0.07 * 0.4 * 0.6
 a = s["kalshi/" + A]

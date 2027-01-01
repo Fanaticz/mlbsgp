@@ -3520,7 +3520,17 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   legText: nvBetLeg,
   last: t => { const c = NV_PARLAY.j && NV_PARLAY.j.combos && NV_PARLAY.j.combos[t]; return c && c.price && c.last ? { price: c.price, last: c.last } : null; },
   tell: (key, msg) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8)),
+  bigAlert: process.env.BETTOR_BIG_ALERT === undefined || process.env.BETTOR_BIG_ALERT === '' ? 10000 : Number(process.env.BETTOR_BIG_ALERT) || 0,   // (dollars: anybody's bet from here up is told; 0 for none)
+  held: () => nvBetViewHeld(),
 });
+// The parlays the owner's own account holds, each its legs sorted and joined, for the alert when a bettor cashes out of the same one. As they were last read (a Bets page, a bet, or
+// here every five minutes): nothing is asked of a book more often for this.
+async function nvBetViewHeld() {
+  const keyOf = h => (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).sort().join(','), out = [];
+  try { if (nvBookKeyed('kalshi')) { await nvKposRead(null, 5 * 60000); out.push(...(NV_KPOS.list || []).filter(h => h.contracts > 0 && (h.legs || []).length).map(keyOf)); } } catch (_) {}
+  try { if (nvPolyKeyed()) { await nvPposRead(5 * 60000); out.push(...(NV_PPOS.list || []).filter(h => h.contracts > 0 && (h.legs || []).length).map(keyOf)); } } catch (_) {}
+  return out;
+}
 const nvBetViewOn = () => Number(process.env.COMBO_IDS_HOURS) > 0 && process.env.BETTOR_FV !== '0';
 if (nvBetViewOn()) { setTimeout(NV_BETVIEW.tick, Number(process.env.BETTOR_FV_FIRST_MS) || 100000).unref(); setInterval(NV_BETVIEW.tick, 60 * 1000).unref(); }
 app.post('/api/bettors/follow', (req, res) => {

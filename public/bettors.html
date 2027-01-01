@@ -56,6 +56,7 @@
   <div class="toggle" id="mode"><button type="button" data-m="all">Bettors</button><button type="button" data-m="bets">Big bets</button><button type="button" data-m="legs">Same legs</button></div>
   <button type="button" class="tbtn" id="mine" aria-pressed="false">Following</button>
   <button type="button" class="tbtn" id="bots" aria-pressed="false">Hide bots</button>
+  <div class="toggle" id="atleast"><button type="button" data-b="1000">$1k+</button><button type="button" data-b="5000">$5k+</button><button type="button" data-b="10000">$10k+</button></div>
   <div class="toggle" id="least"><button type="button" data-n="1">All</button><button type="button" data-n="5">5+ bets</button><button type="button" data-n="20">20+ bets</button></div>
   <div class="toggle" id="tabs"><button type="button" data-v="open">Pending</button><button type="button" data-v="done">Settled</button></div>
 </div>
@@ -77,12 +78,12 @@
 // (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
 const FROM = /parlays\.html/.test(document.referrer) && location.hash;   // (opened off a parlay: back to it)
-let KEY = "", KKEY = "", D = null, ONE = null, ERR = "", LEAST = 1, SORT = ["staked", -1], V = "open", LEFT = 0, M = "all", MINE = false, NOBOT = true, O = null;
-const SORTS = { bets: ["ev", -1], legs: ["n", -1] }, WIDE = new Set();   // (WIDE: the rows tapped open)
+let KEY = "", KKEY = "", D = null, ONE = null, ERR = "", LEAST = 1, SORT = ["staked", -1], V = "open", LEFT = 0, M = "all", MINE = false, NOBOT = true, O = null, BIG = 1000;   // (BIG: the least bet Big bets lists. Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k")
+const SORTS = { bets: ["ts", -1], legs: ["n", -1] }, WIDE = new Set();   // (WIDE: the rows tapped open)
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("bettorsView") || "{}");
-  if ([1, 5, 20].includes(s.n)) LEAST = s.n; if (["bets", "staked", "profit", "edge", "open_usd"].includes(s.k)) SORT = [s.k, s.d === 1 ? 1 : -1]; if (["bets", "legs"].includes(s.m)) M = s.m; NOBOT = s.bots !== true;
+  if ([1, 5, 20].includes(s.n)) LEAST = s.n; if (["bets", "staked", "profit", "edge", "open_usd"].includes(s.k)) SORT = [s.k, s.d === 1 ? 1 : -1]; if (["bets", "legs"].includes(s.m)) M = s.m; NOBOT = s.bots !== true; if ([1000, 5000, 10000].includes(s.b)) BIG = s.b;
 } catch (_) {}
 const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none" && !CP.typing()) draw(); });   // (utils/mybets.js: what we hold)
 const at = () => { const m = /^#(kalshi|poly)\/([0-9a-f]{16})$/.exec(location.hash); return m && { book: m[1], id: m[2] }; };   // the ID on screen
@@ -106,6 +107,7 @@ function draw() {
   $("mode").style.display = me ? "none" : ""; $("mine").style.display = me || !follows() ? "none" : ""; $("mine").classList.toggle("on", MINE); $("mine").setAttribute("aria-pressed", MINE);
   for (const b of $("mode").children) b.classList.toggle("on", b.dataset.m === M);
   $("bots").style.display = me || M !== "all" ? "none" : ""; $("bots").classList.toggle("on", NOBOT); $("bots").setAttribute("aria-pressed", NOBOT);
+  $("atleast").style.display = me || M !== "bets" ? "none" : ""; for (const b of $("atleast").children) b.classList.toggle("on", Number(b.dataset.b) === BIG);
   $("least").style.display = me || M !== "all" ? "none" : ""; $("tabs").style.display = me ? "" : "none";
   const off = me && FROM === location.hash;
   $("back").textContent = off ? "Back to the parlay" : me ? "All bettors" : "Back to Parlays"; $("back").setAttribute("href", me && !off ? "#" : "parlays.html");
@@ -144,16 +146,18 @@ function lists(bad) {
   const B = M === "bets", cols = B ? BCOLS : LCOLS, [k, d] = SORTS[M], by = cols.find(c => c[0] === k) || cols[0];
   let rows = (B ? O.bets : O.legs).filter(r => !r.start || r.start > Date.now() / 1000);
   if (MINE) rows = rows.filter(r => B ? isMine(r.book + "/" + r.id) : r.top.some(x => isMine(x.book + "/" + x.id)));
+  const least = Math.max(BIG, O.big || 0);   // (who you follow is listed under the first step whatever the bet; from $5k up the bet decides)
+  if (B) rows = rows.filter(r => r.paid >= least || (least <= (O.big || 0) && isMine(r.book + "/" + r.id)));
   rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); }).slice(0, 150);
   $("say").innerHTML = bad + (!O.on ? "This is off on the server." : !O.at ? "The server just started. The first read takes about two minutes." : B
-    ? `Parlays with ${cash(O.big)} or more on them from one bettor${follows() ? ", and all from who you follow" : ""}, no game started. EV% is what they paid against our FV now. You may not get the same odds: check them on the book.${!O.fvAt ? " FV is loading." : ""}`
+    ? `Parlays with ${cash(least)} or more on them from one bettor${follows() && least <= (O.big || 0) ? ", and all from who you follow" : ""}, no game started, the newest first: tap a column to sort by it. EV% is what they paid against our FV now. You may not get the same odds: check them on the book.${O.alertAt ? ` A phone with alerts on is told of each bet of ${cash(O.alertAt)} or more, and when one of those, someone you follow, or a bettor in a parlay we hold cashes out.` : ""}${!O.fvAt ? " FV is loading." : ""}`
     : "Legs that two or more big bettors have in parlays with no game started. Against is how many have the other side. One person can have more than one ID, so this is a lead, not proof.");
   const key = r => B ? [r.book, r.id, r.t].join("|") : [r.text, r.lg, r.start, !!r.prot].join("|");
   $("list").innerHTML = rows.length ? `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""} style="width:auto"><button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button></th>`).join("")}</tr></thead><tbody>` + rows.map(r => {
     const w = WIDE.has(key(r)), L = B ? r.L : [r], few = w || L.length <= 5 ? L : L.slice(0, 4);
     return `<tr class="lg" data-w="${esc(key(r))}"><td colspan="${cols.length}"><button type="button" class="legs" aria-expanded="${w}">${few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}</i></span>`).join("")}${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${B ? `<span class="by">${nameOf(r.id, r.me)}${isMine(r.book + "/" + r.id) ? " ★" : ""}${r.strong === 0 ? ", weak match" : ""}</span>${YOU.line(r.book, r.t, r.lk, r.L)}` : YOU.leg(r.tks)}</td></tr>` +
       `<tr class="nums${w ? " open" : ""}" data-w="${esc(key(r))}">${cols.map(c => `<td${c === by ? ' class="on"' : ""} style="width:auto">${c[2](r)}</td>`).join("")}</tr>` + (w ? `<tr><td class="more" colspan="${cols.length}">${B ? betMore(r) : legMore(r)}</td></tr>` : ""); }).join("") + "</tbody></table>"
-    : O.at ? `<div class="empty">${MINE ? "Nothing open from who you follow." : B ? "No big bets with every game still to start." : "No leg has two of them yet."}</div>` : "";
+    : O.at ? `<div class="empty">${MINE ? "Nothing open from who you follow." : B ? `No bets of ${cash(least)} or more with every game still to start.` : "No leg has two of them yet."}</div>` : "";
 }
 // a long parlay shows its first four legs until it is tapped, as the Parlays tab
 const OPEN = new Set(), keyOf = b => b.ts + "/" + b.t + "/" + b.k, few = b => OPEN.has(keyOf(b)) || b.L.length <= 5 ? b.L : b.L.slice(0, 4);
@@ -177,7 +181,9 @@ function entries(B) {
       strong: buys.some(b => b.strong === 0) ? 0 : 1, sure: buys.some(b => b.price >= 0.95), copy: m.copy, nocopy: m.nocopy };
   }).sort((a, b) => b.at - a.at);
 }
-const cashed = b => !b.k || !b.sold ? "" : `<div class="cash">Cashed out ${b.left ? `${Math.min(99, Math.max(1, Math.round(100 * b.sold / b.k)))}% of it` : "all of it"} for ${cash(b.back)}${b.soldAt ? ", " + agoOf(b.soldAt) : ""}${!b.left ? "." : b.v === null ? `. The rest pays ${cash(b.left)}.` : b.v > 0 ? `. The rest won ${cash(b.left * b.v)}.` : ". The rest lost."}</div>`;
+// what a contract went for beside what it cost: the market's chance of the parlay when they sold, the nearest thing to why (Max, 1-1: "Trying to understand why they cashed out")
+const soldFor = b => !(b.sold > 0 && b.k > 0 && b.cost > 0) ? "" : `, at ${centsOf(b.back / b.sold)} a contract after the fee (paid ${centsOf(b.cost / b.k)})`;
+const cashed = b => !b.k || !b.sold ? "" : `<div class="cash">Cashed out ${b.left ? `${Math.min(99, Math.max(1, Math.round(100 * b.sold / b.k)))}% of it` : "all of it"} for ${cash(b.back)}${b.soldAt ? ", " + agoOf(b.soldAt) : ""}${soldFor(b)}${!b.left ? "." : b.v === null ? `. The rest pays ${cash(b.left)}.` : b.v > 0 ? `. The rest won ${cash(b.left * b.v)}.` : ". The rest lost."}</div>`;
 // The record by sport and by odds: the count beside each, and no color on one of under 30
 const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><thead><tr><th scope="col">${h}</th><th scope="col">Ended</th><th scope="col">Won</th><th scope="col">Expected</th><th scope="col">Return</th></tr></thead><tbody>${rows.map(([k, n, w, x, ret]) => `<tr${n < 30 ? ' class="few"' : ""}><td>${esc(k)}</td><td>${n0(n)}</td><td>${n0(w)}</td><td>${x.toFixed(1)}</td><td>${n < 30 ? `${ret >= 0 ? "+" : "−"}${Math.abs(100 * ret).toFixed(0)}%` : pctOf(ret)}</td></tr>`).join("")}</tbody></table>`;
 const splits = S => !S || !S.sp || !S.sp.length ? "" : `<div class="sec"><h2>Record by sport and odds</h2>${split("Sport", S.sp)}${split("Odds", S.od)}<p>Parlays whose games are all over. Expected is how many should win at the odds they got, and Return is for the same stake on each, with what they cashed out at the price they got. A gray row has under 30, too few to go by.</p></div>`;
@@ -232,10 +238,10 @@ $("lock").onsubmit = e => {
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.m) { M = b.dataset.m; if (M !== "all") load(); } if (b.id === "mine") MINE = !MINE; if (b.id === "bots") NOBOT = !NOBOT;
-  if (b.dataset.n) LEAST = Number(b.dataset.n); if (b.dataset.v) V = b.dataset.v;
+  if (b.dataset.b) BIG = Number(b.dataset.b); if (b.dataset.n) LEAST = Number(b.dataset.n); if (b.dataset.v) V = b.dataset.v;
   keep(); draw(); scrollTo(0, 0);
 };
-const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ m: M, n: LEAST, k: SORT[0], d: SORT[1], bots: !NOBOT })); } catch (_) {} };
+const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ m: M, n: LEAST, k: SORT[0], d: SORT[1], bots: !NOBOT, b: BIG })); } catch (_) {} };
 $("list").onclick = e => {
   const m = e.target.closest("[data-more]");
   if (m) { const k = m.dataset.more; if (!OPEN.delete(k)) OPEN.add(k); draw(); return; }

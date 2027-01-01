@@ -2,6 +2,7 @@
 """Our fair value kept beside each bet of the Bettors page, to tell a sharp bettor from a lucky one (Max, 12-31: "Think about what I'm trying to do.
 Follow sharp bettors"; all 25 of the agents he had asked said to score a bettor on beating our fair, not on profit).
 
+  python3 bettor_fv.py --sales 1798763900           # what each of them cashed out of a parlay since then, with what it had cost
   python3 bettor_fv.py --open                      # every parlay of theirs with no game started, its bets, and what its legs are
   echo '{"at": 1798757000, "fv": {"kalshi|KXMVE-1": 0.41}}' | python3 bettor_fv.py --put   # those fairs kept; prints every bettor's score
   python3 bettor_fv.py --marks kalshi 43fc3733603f4830   # one bettor's bets with the fairs kept on them
@@ -194,6 +195,36 @@ def open_ones():
             poly = poly_info(sorted({x["tk"] for c in got for x in c["legs"]}), at)
         out += got
     return {"at": int(now), "big_bet": K.BIG_BET, "parlays": out, "poly": poly}
+
+
+def sales(since):
+    """[{book, id, me, t, ts, sold, back, k, paid, left, misses, legs: [{tk, no, title, no_title, lg, start, settle}]}]: what each big bettor cashed out of a parlay from `since` on
+    (Max, 1-1: "If I take that bet when he took it, a notification that he cashed out would be great info"). sold contracts for back dollars after the fee, of the k bought for paid;
+    left is what they still hold. One whose buy was not seen is left out: what it cost is not known."""
+    out = []
+    for book in BOOKS:
+        bets, legs, _ = kept(book)
+        me = ""
+        if bets:
+            r = K.reading(book).execute("SELECT v FROM state WHERE k='me'").fetchone()
+            me = K.key_of(r[0]) if r and r[0] else ""
+        by = {}
+        for b in bets:
+            r = by.setdefault((b["id"], b["t"]), {"k": 0.0, "paid": 0.0, "all": 0.0, "sold": 0.0, "back": 0.0, "ts": 0, "legs": b["legs"], "misses": b["misses"]})
+            if b["k"] > 0:
+                if not b["sure"]:
+                    r["k"], r["paid"] = r["k"] + b["k"], r["paid"] + b["paid"]
+                r["legs"] = r["legs"] or b["legs"]
+                continue
+            r["all"] -= b["k"]
+            if b["ts"] >= since:
+                r["sold"], r["back"], r["ts"] = r["sold"] - b["k"], r["back"] - b["paid"], max(r["ts"], b["ts"])
+        for (i, t), r in by.items():
+            if r["sold"] > 0 and r["k"] > 0 and r["legs"]:
+                L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(r["legs"])]
+                out.append({"book": book, "id": i, "me": i == me, "t": t, "ts": r["ts"], "sold": round(r["sold"], 2), "back": round(r["back"], 2), "k": round(r["k"], 2), "paid": round(r["paid"], 2),
+                            "left": round(max(0.0, r["k"] - r["all"]), 2), "misses": r["misses"], "legs": L})
+    return sorted(out, key=lambda x: x["ts"])
 
 
 def put(said, now=None):
@@ -503,6 +534,8 @@ def marks(book, i):
 if __name__ == "__main__":
     if "--open" in sys.argv:
         r = open_ones()
+    elif "--sales" in sys.argv:
+        r = sales(float(sys.argv[sys.argv.index("--sales") + 1]))
     elif "--put" in sys.argv:
         r = put(json.load(sys.stdin))
     elif "--marks" in sys.argv:
