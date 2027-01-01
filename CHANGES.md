@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-01 session (Parlays: no Results tab)
+
+(Max, 1-1, of the Results tab's "HIT 8m ago" beside "2h ago": "Why does it say 8m but then 2h?", then "I don't care to look at plays as they hit". Asked what to do with the tab, he picked "Remove the Results tab".)
+
+- The Results tab is gone, its Latest and its Biggest hits both. The row is five tabs: Parlays, Alerts, Bettors, Big bets, Same legs (`public/utils/ptabs.js`; `public/parlays.html`: the `log` view, `#which` and `W` taken out). A phone left on Results, or an address with `?v=log`, opens Parlays.
+- Nothing else reads differently: an alert's row still says HIT or LOST once its parlay has ended, and the tracker still logs how each big parlay ended (`/api/parlays` gives it as before), so the tab can come back.
+- The two times he asked about were two things: "HIT 8m ago" was when the parlay ended, "2h ago" when it was first bet.
+- **Not live yet:** on branch `claude/optimistic-tesla-iku83r`, for the next push (he chose "With the next batch").
+- **Checked:** `python3 scripts/checks.py`. `parlay_check.js` (4): five tabs, no Results tab or picker, `?v=log` is not taken, a phone left on Results opens Parlays. `bettors_check.js` (6) and `bettor_views_check.js` (11): the five tabs; the Alerts tab asks for `parlays.html?v=alerts`. A picture of the page inside the app looked at.
+- **Not checked:** a real phone.
+
 ## 2027-01-01 session (Bettors: the score when they cashed out)
 
 (Max, 1-1, of a bettor who cashed out $16,018: "Info when they cashed out (what was the score or something) would be interesting"; "Trying to understand why they cashed out".)

@@ -59,7 +59,7 @@
   .tbtn.sm { height:28px; padding:0 9px; font-size:11.5px; }
 }
 
-/* The Parlays section (parlays.html, bettors.html; utils/ptabs.js): its six views as one row of tabs (.ptabs), in the header on a wide screen and at the bottom of a phone's,
+/* The Parlays section (parlays.html, bettors.html; utils/ptabs.js): its five views as one row of tabs (.ptabs), in the header on a wide screen and at the bottom of a phone's,
    above the app's own bar. The words about a list (#say.help) show only while the header's "?" (#help) is on; what must be seen (an error, a list still loading) is #note. */
 .ptabs { display:inline-flex; height:36px; margin-left:auto; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .ptabs button { background:transparent; color:var(--muted); border:0; padding:0 14px; font:inherit; font-size:13.5px; cursor:pointer; white-space:nowrap; }
