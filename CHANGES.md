@@ -1,5 +1,21 @@
 # Changes
 
+## 2027-01-01 session (Kalshi NHL: a skater's own goal or assist with 2+ points)
+
+(Max, 1-1, sending Kalshi's combo "Tyler Bertuzzi: 1+ goals · 2+ points" at 9.22x beside Pikkit's sportsbook prices for the same slip, +480 at best, and the sender's note "if you want another hockey build, works with assists too": "Add build To hockey".)
+
+- **The build** (`builds.nhl_own_candidates`, `NHL_OWN_KINDS`; kind `own`): on the Kalshi NHL board's pass, a skater's 1+ goal with his own 2+ points, and his 1+ assist with his 2+ points, Yes + Yes.
+  A goal is a point, so they go together: +0.68 for a forward's goal, +0.75 for his assist. Each slip is priced at the skater's own r at those lines (`nhl_correlations.json`, `scan.nhl_r`, as Novig's own-pairs build), at `--min-r` (0.25) or more,
+  the legs priced as the board's others (`pick_leg`). `scan_kalshi.py nhl_all` runs it after the teammates and the game lines; if it fails the others still go.
+- **Bertuzzi's slip by the file**: his r is +0.69 (111 games). With the goal at 31% and 2+ points at 19% the fair is about 7.2x, so 9.22x is about +28%. Those two leg chances are read off the screenshot's sportsbook prices, not off the exchanges' books: the board will price its own.
+- **The scorers only** (Max, 1-1, while it was being built: "Do just guys who goals are under 300 FV or something. Don't need to search every player"): a skater is in the build only where his 1+ goal is +300 or shorter, 25% (`builds.NHL_OWN_GOAL`; 0: every skater). His assist slip goes by the same test. A skater whose goal has no price has no slip.
+- **No `--nhl-two` on this build.** That rule (a 2+ points leg at 25% or more) keeps a teammates slip to the high scorers. Here it would leave a handful of skaters a night, and not Bertuzzi (Max, 12-8: "no floor should ever take out a full build"). `--nhl-max-fair` (+1000) and the legs' 15% to 85% band stay, so a skater whose 2+ points is under 15% has no slip.
+- **Kalshi only.** Novig's board has this pair and it is off there since 12-15 (593 slips, none at +3%: Novig prices them together). ProphetX's NHL pass runs the teammates builder alone and is not changed; whether ProphetX takes a skater's two legs in one parlay is not known.
+- **The page**: "Own: goal or assist + 2+ points" in the Kalshi NHL tab's build list (`public/nba_scan.html PAIR_OPTS.kalshinhl`).
+- **Is the r right for legs this close?** Priced at each skater's shrunk r and his own rates, the copula gives 0.976 of the games where the goal and 2+ points both hit (3,801 against 3,895) and 0.983 for the assist (5,249 against 5,341): 588 skaters, 56,720 games, the games the r's are fitted on. A little under, so the fair errs long. Row in `docs/RESEARCH.md`.
+- **Checked:** `scripts/nhl_own_check.py` (new, row in `docs/CHECKS.md`: the two slips at his own r, keyed as a combo, a goal longer than +300 out and +300 in, a 2+ points leg under `--nhl-two` asked, `--min-r`, `--nhl-max-fair`, no price no slip), and `python3 scripts/checks.py`: all 205 pass. `builders_snapshot_check.py` was rewritten with `--update`: Kalshi NHL's fixture night gains 15 `own` slips (7 skaters of TB @ EDM), none gone, nothing else moved.
+  **Not checked:** Kalshi's live book and quotes (this session can't reach them): that Kalshi's combo takes every skater's pair as it took Bertuzzi's, how many slips a night the build makes, and what they pay. The first `[builds]` lines will say.
+
 ## 2027-01-01 session (what the big bettors ask a price for)
 
 (Max, 1-1, asked whether to save each bettor's price requests: "Yes. I want to make track everything possible about them". Until now a request was only counted.)
