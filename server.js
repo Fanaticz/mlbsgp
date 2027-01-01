@@ -630,6 +630,8 @@ function nvCutOff() {
 for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { nvCutOff(); if (NV_SAVE_T) nvSaveBoardsNow(true); try { nvPkLinesFlush(); } catch (_) { /* nothing waiting */ } process.exit(0); });
 // The server held up for over a second is said in the log, with how long, so a slow spell shows when it happened.
 (() => { let last = Date.now(); setInterval(() => { const now = Date.now(), lag = now - last - 500; last = now; if (lag > 1000) console.log(`[lag] the server was held ${lag} ms`); }, 500).unref(); })();
+// And by what: the functions it was in, read by a second thread while it is held (lagWatch.js). LAG_WATCH=0 turns it off.
+if (process.env.LAG_WATCH !== '0') { try { require('./lagWatch.js')(); } catch (e) { console.log('[lag] no watch: ' + e.message); } }
 try {
   const saved = JSON.parse(require('fs').readFileSync(NV_SCAN_FILE, 'utf8'));
   for (const [k, b] of Object.entries(saved)) {

@@ -1,5 +1,13 @@
 # Changes
 
+## 2027-01-01 session (what holds the server)
+
+About twenty times since last night's fix the log said the server was held for 1 to 2 seconds, and not by what.
+
+- `lagWatch.js`: a second thread sees the server stand still for 0.7 seconds, reads which functions it is in and says it ("[lag] held 785 ms so far, in: ..."). Names and lines only, no values.
+  Nothing is attached until then. `LAG_WATCH=0` turns it off. This finds the cause; it fixes nothing by itself.
+- **Checked:** `lag_watch_check.js`, on Node 22 and on 20 (Railway's). **Not checked:** the live server.
+
 ## 2027-01-01 session (what the big bettors ask a price for)
 
 (Max, 1-1, asked whether to save each bettor's price requests: "Yes. I want to make track everything possible about them". Until now a request was only counted.)
