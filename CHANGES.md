@@ -31,6 +31,23 @@
 - It is now what the next person really paid: the first buy of the same parlay by another ID, 30 seconds to 30 minutes after theirs, $50 or more, before its games (`combo_ids.py` "next"; `bettor_fv.py nexts`). The page says how many of the bettor's parlays had one (about a quarter of 28 looked at on Kalshi, 12-31), and that those lean to popular parlays. Only strong matches of $100 or more count, from this deploy on.
 - **Checked:** `combo_ids_check.py`, `bettor_fv_check.py`, `bettor_views_check.js`, `bettors_check.js`, `copy_bet_check.py`, and `checks.py`. `parlay_check.js` took "Bought only if" for a bet done, one run in three, and stopped the last deploy; it waits for the buy itself now (six runs at once, all passed). **Not checked:** the live feed (the log's "were bought by another soon after" says how many).
 
+## 2026-12-31 session (Parlays: big bets with no bettor)
+
+Max, 12-31, of a $27,220 Bengals parlay: "No wallet"; then "Could we put in 2 readers? Or something."
+
+- **Why**: Kalshi cut both of `combo_ids.py`'s request connections four times from 6:38 to 6:41 PM ("Subscription buffer overflow": read too slowly), and each wait to
+  reconnect was twice the last. Bets in that gap had no request to match. About 20 of $1,000+ were lost (99.4% matched before it, 97.1% after). The readers were threads beside the matching: in
+  a bench on this machine one took 20,000 messages a second alone and under 2,000 with one other thread busy, where Kalshi sent about 4,000. Likely the cause; which work was busy then is not known.
+- **Each of Kalshi's connections is now a process of its own** (`--read`, `read_on`), which only reads and passes on; four for the requests (`COMBO_IDS_SHARDS`, 2 before) and one for the trades. Bets are
+  matched up to where the slowest one's messages are taken (`Conn.taken`). A lost connection is made again after 1 s, not 5.
+- **`Lookup`**: a $1,000+ bet with no request heard is looked up in Kalshi's own list of closed requests. An ID is used only when it is the one shown sender with a request for the whole bet in the five
+  minutes before it, and only after 20 bets whose sender is known came back right with none wrong. It only reads. The last 12 hours' big bets with no bettor are put in the log a minute after a start.
+- **The Parlays tab says why** a big bet has no bettor (`parlays.html whoBet`), and that one from the last minute is still being matched: it said "No $1,000+ bettor on it" of a $4,851 bet matched
+  but not yet written. Written every 20 s, not 60.
+
+Checked: `combo_ids_check.py` (the look-up's rules; a reader keeps reading 30,000 messages while nobody takes them, and passes all on in order), `parlay_check.js`, `checks.py`.
+Not checked: Kalshi's list of closed requests for real (how long it keeps them, whether it shows the sender), and the readers on the live server.
+
 ## 2026-12-31 session (Bettors: if you'd copied them, record by sport and odds, Hide bots)
 
 (Max, 12-31: "Keep adding features like this... Follow sharp bettors", then "Anything else to add???", and told these were next)

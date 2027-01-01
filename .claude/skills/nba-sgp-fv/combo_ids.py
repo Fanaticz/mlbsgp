@@ -525,12 +525,12 @@ class Conn(threading.Thread):
         self.rec, self.kid, self.sign, self.channel, self.params, self.stop = rec, key[0], key[1], channel, params, stop
         self.name_ = channel + (f" {params['shard_key']}" if params else "")
 
-    url, ws, heard, at = KALSHI_URL, None, 0.0, None   # at: all that was sent up to then has been taken (None: read here, nothing waits)
+    url, ws, heard, taken = KALSHI_URL, None, 0.0, None   # taken: all that was sent up to then has been taken (None: read here, nothing waits)
 
     def session(self):
         """A reader process's lines (read_on), each what Kalshi sent, until it ends."""
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--read", self.channel, json.dumps(self.params)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0)
-        self.seq, self.at, rest, end = None, time.time(), b"", {}
+        self.seq, self.taken, rest = None, time.time(), b""
         try:
             try:
                 import fcntl
@@ -545,9 +545,8 @@ class Conn(threading.Thread):
                 for x in lines:
                     j = json.loads(x)
                     if j.get("type") == "read_to":     # (all it had up to then is passed on)
-                        self.at = j["t"]
+                        self.taken = j["t"]
                     elif j.get("type") == "read_end":
-                        end = j
                         with self.rec.lock:
                             self.rec.n["missed_s"] += j.get("quiet") or 0
                         raise UpgradeRefused(j["code"], j["why"]) if j.get("code") else Closed(j["why"])
@@ -776,7 +775,7 @@ class Lookup(threading.Thread):
     def once(self):
         n = self.rec.n
         with self.rec.lock:
-            known = [] if n["look_right"] + n["look_wrong"] >= PROVED and time.time() < getattr(self, "again", 0) else self.rec.db.execute(
+            known = [] if (n["look_right"] + n["look_wrong"] >= PROVED or n["look_none"] + n["look_many"] > 60) and time.time() < getattr(self, "again", 0) else self.rec.db.execute(
                 "SELECT id, ts, k, price, ticker FROM kept WHERE k*price>=? AND price<? AND others=0 AND part>=0.97 AND dt IS NOT NULL AND ts<? ORDER BY random() LIMIT 1", (BIG_BET, NEAR_SURE, time.time() - 60)).fetchall()
             lost = self.rec.db.execute("SELECT rowid, ts, usd, ticker FROM lost WHERE how='none' AND tries<3 AND ts<? ORDER BY tries, usd DESC LIMIT 1", (time.time() - 60,)).fetchall()
         for i, ts, k, p, tk in known:
@@ -810,7 +809,7 @@ class Lookup(threading.Thread):
 
     def trade(self, tk, ts, usd):
         """The bet itself, off the market's trades: its moment, contracts and fee (the list has its second and dollars)."""
-        fills = sorted((_poly()._ms(t["created_time"]) / 1000, f(t.get("count_fp")), f(t.get("yes_price_dollars"))) for t in self.get("/markets/trades", {"ticker": tk, "min_ts": ts - 1, "max_ts": ts + 2, "limit": 1000}).get("trades") or []
+        fills = sorted((PolyConn.at(t["created_time"]), f(t.get("count_fp")), f(t.get("yes_price_dollars"))) for t in self.get("/markets/trades", {"ticker": tk, "min_ts": ts - 1, "max_ts": ts + 2, "limit": 1000}).get("trades") or []
                        if t.get("taker_outcome_side", t.get("taker_side")) != "no")
         by = []
         for t, k, p in fills:
@@ -834,10 +833,7 @@ class Lookup(threading.Thread):
             return "many", None, len(rs)   # (not all of them read: somebody else could be there)
         who = set()
         for r in rs:
-            try:
-                t = _poly()._ms(r["created_ts"]) / 1000
-            except (KeyError, TypeError, ValueError):
-                continue
+            t = PolyConn.at(r.get("created_ts"))   # (one that can't be read is "now", after the bet: left out)
             part = size_of({"k": f(r.get("contracts_fp")), "usd": f(r.get("target_cost_dollars"))}, x["k"], x["usd"], x["fee"])
             if r.get("market_ticker") == tk and -LOOK_S <= t - x["t"] <= 0 and FITS["kalshi"][0] <= part <= FITS["kalshi"][1]:
                 who.add(str(r.get("creator_id") or HIDDEN))
@@ -1183,7 +1179,7 @@ def stream():
     while not stop.wait(1):
         now = time.time()
         for rec in recs:
-            rec.settle(now - max([now - c.at for c in rec.conns if c.at and rec.up.get(c.name_)] + [0]))   # (to where the slowest reader's messages are taken)
+            rec.settle(now - max([now - c.taken for c in rec.conns if c.taken and rec.up.get(c.name_)] + [0]))   # (to where the slowest reader's messages are taken)
             with rec.lock:
                 if sum(rec.up.values()) < rec.want:
                     rec.n["missed_s"] += now - tick

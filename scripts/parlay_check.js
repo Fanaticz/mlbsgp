@@ -171,6 +171,9 @@ const kalshi = http.createServer((q, s) => {
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
       ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PM ProtectedNBACeltics/Lakers u192.5NBA' && (await pg.$$('.prot')).length === 1 && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
+      const nobody = (how, ago) => pg.evaluate(([how, ago]) => { const t = Date.now() / 1000; WHO.zz = { at: Date.now(), j: { since: t - 9000, last: t, big_bet: 1000, bettors: [], lost: how ? [{ ts: t, usd: 27220, how }] : [] } }; return whoBet('zz', { book: 'kalshi', first: t - 900, last: t - ago }); }, [how, ago]);
+      const nb = [await nobody('none', 600), await nobody('many', 600), await nobody('size', 600), await nobody('', 5), await nobody('', 600)];
+      ok(/\$27,220\) has no bettor: we heard no request/.test(nb[0]) && /more than one bettor/.test(nb[1]) && /another size/.test(nb[2]) && /still being matched/.test(nb[3]) && !/No \$1,000/.test(nb[3]) && /No \$1,000\+ bettor/.test(nb[4]), `4. a big bet with no bettor says why, and one just in that it is being matched (${nb[0]})`);
       ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '46.8x,841x,4.73x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
       ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+14%', `4. FV as a multiplier, and EV% against the average odds after Kalshi\'s fee (${await col(6)}; ${await col(7)})`);
       await tap('ev'); const e1 = (await col(7))[0]; await tap('ev'); ok(e1 === '+14%' && (await col(7))[0] === '+14%', '4. by EV%: one with none is last either way');

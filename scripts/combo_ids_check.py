@@ -8,6 +8,7 @@
   4. A restart carries on: the counts, the IDs and the minutes missed.
   5. Polymarket's events are read as Kalshi's are, off its docs' own shapes.
   6. The Bettors page's two lists: a bet's legs off its request, how it ended off theirs, its profit after the fee, and what is pending.
+  8. A $1,000+ bet with no request heard: looked up, given to an ID only when it is alone and the look-up has proved right; a reader keeps reading while nobody takes its messages.
   7. Run as server.js runs it: signed in, only "subscribe" sent, our own ID known, over at its hours.
 Expected final line: "ALL COMBO IDS CHECKS PASS"
 """
@@ -305,6 +306,39 @@ ok(list(K.Recorder(os.path.join(D, "next.db")).wait) == ["KXMVE-W"], "a restart 
 S_ = {1: 1.0, 2: 0.0, 3: None, 4: 0.5}
 ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), ("2,-1", 1), ("1,4", 0), (None, 0), ("1,-1,3", 0))] == [None, 0.0, 1.0, 1.0, 0.0, 0.5, None, 0.0], "a No turned round, a miss allowed, a void in part, lost before the rest are in")
 
+# a big bet with no request heard, looked up after: one shown sender with a request for all of it just before, and only once proved
+l_ = K.Recorder(os.path.join(D, "look.db"))
+TL = int(time.time()) - 500
+stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + f".{int(round(t % 1 * 1000)):03d}Z"   # noqa: E731
+rq = lambda who, t, **size: dict({"market_ticker": "KXMVE-Z", "creator_id": who, "created_ts": stamp(t)}, **size)   # noqa: E731
+L_ = K.Lookup(l_, threading.Event())
+rfqs, fills = [], [{"created_time": stamp(TL + 0.4), "count_fp": "3000.00", "yes_price_dollars": "0.5000", "taker_outcome_side": "yes"}, {"created_time": stamp(TL + 0.402), "count_fp": "1000.00", "yes_price_dollars": "0.5000", "taker_outcome_side": "yes"},
+                   {"created_time": stamp(TL + 0.7), "count_fp": "4000.00", "yes_price_dollars": "0.5000", "taker_outcome_side": "no"}]
+L_.get = lambda path, q: {"trades": fills} if path == "/markets/trades" else {"rfqs": rfqs}
+bt = L_.trade("KXMVE-Z", TL, 2000)
+ok(bt and (bt["k"], bt["usd"], round(bt["fee"], 2)) == (4000, 2000, 70) and abs(bt["t"] - TL - 0.4) < 0.002 and L_.trade("KXMVE-Z", TL, 1999) is None, "a missed bet read back off the market's trades: its two fills as one, a sale left out")
+whole = {"contracts_fp": "4000.00"}
+for who, want, what in (([rq(A, TL - 5, **whole), rq(A, TL - 9, **whole), rq(B, TL - 5, contracts_fp="100.00")], "one", "one sender, asked twice, another for another size"), ([rq(A, TL - 5, **whole), rq(B, TL - 60, **whole)], "many", "two who could be it"),
+                        ([rq(A, TL - 5, **whole), rq(K.HIDDEN, TL - 5, **whole)], "many", "a hidden one beside it"), ([rq(K.HIDDEN, TL - 5, **whole)], "none", "a hidden one alone"), ([rq(A, TL + 2, **whole), rq(A, TL - 900, **whole)], "none", "made after the bet, or long before"), ([], "none", "none listed")):
+    rfqs[:] = who
+    ok(L_.ask("KXMVE-Z", bt)[0] == want, f"looked up, {what}: {want}")
+rfqs[:] = [rq(A, TL - 5, **whole)]
+l_.db.execute("INSERT INTO lost(ts,ticker,usd,how) VALUES(?,'KXMVE-Z',2000,'none')", (TL,))
+l_.db.execute("INSERT INTO kept(id,ts,k,price,ticker,misses,others,part,dt) VALUES(?,?,4000,0.5,'KXMVE-Z',0,0,1.0,0.01)", (K.num(A[:16]), TL))
+l_.db.commit()
+left = lambda: l_.db.execute("SELECT count(*) FROM lost").fetchone()[0]   # noqa: E731
+was, K.log = K.log, lambda *_: None
+L_.once()
+ok(l_.n["look_right"] == 1 and left() == 1, "one known bet right is not proof yet: nobody is given the missed one")
+l_.n.update(look_right=K.PROVED, look_wrong=1)
+L_.once()
+ok(left() == 1, "one wrong, and the look-up is never used")
+l_.n["look_wrong"] = 0
+L_.once()
+K.log = was
+l_.save()
+ok(left() == 0 and l_.db.execute("SELECT id, k, price, legs, others FROM kept WHERE dt IS NULL").fetchall() == [(K.num(A[:16]), 4000.0, 0.5, None, None)] and l_.who[K.num(A[:16])][4] == 1, "proved, the missed bet is theirs and off the list")
+
 
 class Fake(FakeKalshi):
     """Kalshi's two channels: a subscribe is answered, and on "communications" one bet is played out."""
@@ -314,7 +348,7 @@ class Fake(FakeKalshi):
         self.got.append(msg)
         ch = msg["params"]["channels"][0]
         self.send(conn, {"id": msg["id"], "type": "subscribed", "msg": {"channel": ch, "sid": 1}})
-        now = int(time.time() * 1000)
+        now = self.now = getattr(self, "now", 0) or int(time.time() * 1000)   # (one moment for every connection: each is a process, started apart)
         n = [0]
 
         def out(typ, m, at):
@@ -322,6 +356,10 @@ class Fake(FakeKalshi):
             self.send(conn, {"type": typ, "sid": 1, "seq": n[0], "sending_ts_ms": at, "msg": m})
         if ch == "trade":
             out("trade", {"market_ticker": "KXMVE-1", "count_fp": "10.00", "yes_price_dollars": "0.5000", "taker_outcome_side": "yes", "ts_ms": now}, now)
+        elif msg["params"].get("shard_key") == 77:   # (far more than the pipes between hold)
+            for i in range(30000):
+                out("rfq_created", {"id": str(i), "pad": "x" * 600}, now)
+            self.sent_all = time.time()
         elif msg["params"].get("shard_key") == 0:
             for i, who in ((1, A), (2, ME)):
                 m = {"id": f"q{i}", "creator_id": who, "market_ticker": f"KXMVE-{i}", "contracts_fp": "10.00"}
@@ -339,13 +377,26 @@ fake = Fake({}, "kid", pub)
 port = fake.start()
 E2 = tempfile.mkdtemp(prefix="combo-ids-")
 env = dict({k: v for k, v in os.environ.items() if not k.startswith("POLYMARKET")}, NOVIG_LIVE_DIR=E2, NBA_DATA_DIR=E2, KALSHI_KEY_ID="kid", KALSHI_PRIVATE_KEY=priv, KALSHI_HOST=f"http://127.0.0.1:{port}",
-           KALSHI_WS_URL=f"ws://127.0.0.1:{port}/trade-api/ws/v2", COMBO_IDS_HOURS=str(20 / 3600))
+           KALSHI_WS_URL=f"ws://127.0.0.1:{port}/trade-api/ws/v2", COMBO_IDS_HOURS=str(25 / 3600))
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=90)
 j = json.load(open(os.path.join(E2, "combo_ids.json")))["kalshi"]
 ok(p.returncode == 0 and "the test is over" in p.stderr and fake.stats["bad_sig"] == 0, "signed in, and over at its hours")
 ok(j["requests"] == 2 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["ids_we_had"] == 1, "a bet matched off the live channels; our own ID is known and is not a bettor")
 ok(len(fake.got) == 5 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi five subscribes and nothing else")
 ok("PRIVATE" not in p.stderr and A[:16] not in p.stderr and all(len(x) < 300 for x in p.stderr.splitlines()), "no key and no ID in the log, and no line cut")
+p = subprocess.Popen([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--read", "communications", '{"shard_factor":99,"shard_key":77}'], env=env, stdout=subprocess.PIPE)
+for _ in range(300):
+    if getattr(fake, "sent_all", 0):
+        break
+    time.sleep(0.1)
+ok(getattr(fake, "sent_all", 0), "a reader goes on reading Kalshi while nobody takes its messages")
+seqs = []
+while len(seqs) < 30000:
+    j = json.loads(p.stdout.readline())
+    if j.get("type") == "rfq_created":
+        seqs.append(j["seq"])
+p.kill()
+ok(seqs == list(range(1, 30001)), "and passes every one on, in order")
 env["COMBO_IDS_HOURS"] = ""
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=30)
 ok(p.returncode == 0 and "nothing to do" in p.stderr, "off unless COMBO_IDS_HOURS is set")
