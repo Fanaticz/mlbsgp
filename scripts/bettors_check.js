@@ -39,6 +39,8 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       ok(last.b <= tabs.t && await pg.evaluate(() => document.documentElement.scrollHeight - document.querySelector('tr.r:last-child').getBoundingClientRect().bottom - scrollY >= document.getElementById('ptabs').offsetHeight), '6. the last row is clear of the tabs, also at the end of a long list');
       await pg.click('#help'); ok(await seen('#say') && /Listed from a first single bet of/.test((await text('#say'))[0]) && await wide(), '6. "?" shows the words about the list'); await shot('help');
       await pg.click('#help'); ok(!(await seen('#say')), '6. and a second tap hides them');
+      await pg.click('[data-k="roi"]'); { const roi = await pg.$$eval('tr.r td:nth-child(5)', x => x.map(e => e.textContent)), pr = await pg.$$eval('tr.r td:nth-child(4)', x => x.map(e => e.textContent)), n = x => x === '—' ? -1e9 : Number(x.replace('−', '-').replace('%', ''));
+        ok(roi.some(x => /%$/.test(x)) && roi.every((x, i) => (!i || n(roi[i - 1]) >= n(x)) && (x === '—') === (pr[i] === '—') && (x === '—' || x[0] === pr[i][0])) && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `2. ROI, the best first, none where no bet is over (${roi})`); }
       await pg.click('[data-k="open_usd"]'); await pg.click('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
       await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
       await pg.click('[data-id="kalshi/aaaaaaaaaaaaaaaa"]'); await pg.waitForSelector('.bet');

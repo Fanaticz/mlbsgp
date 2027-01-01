@@ -1,5 +1,14 @@
 # Changes
 
+## 2027-01-01 session (ROI on the list of bettors)
+
+(Max, 1-1, of the list of bettors: "Also, can we add ROI".)
+
+- A ROI column, to sort by: profit over what was paid for the bets that are over, cash-outs in, open ones not. None while no bet is over (`public/bettors.html COLS`). "return" on a bettor's page is the same number and is called ROI too.
+- On a phone seven columns ran into each other, so Bets is left out there: "5 of 13 won" is under the name, and "6 bets, 8m" where none is over.
+- Sorted by ROI the top is bettors with one lucky parlay: 5+ bets and 20+ bets are there for that, and "?" says so.
+- **Checked:** `bettors_check.js` (2), and the live list with the page's new files at phone size.
+
 ## 2027-01-01 session (A restart costs the bettor recorder 15 seconds, not 100)
 
 (The project chat's ask for Max, 1-1: see whether the recorder can keep running through an app restart, so a push costs no bets.)
