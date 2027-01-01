@@ -80,6 +80,8 @@ QUIET_S = 120.0                            # a connection up this long with no r
 WAIT_S, KEEP_S = 15.0, 40.0                # a bet is matched this long after it; bets and requests are forgotten after
 LEGS_MAX = 150000                          # markets whose legs are remembered until a bet on them
 BIG_BET = _env("COMBO_IDS_BIG_BET", 1000)     # (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys")
+# The next person's buy of the same parlay after one of theirs, for "If you'd copied them" (bettor_fv.py): from the seconds it takes to tap a bet in, to half an hour on, and not a tiny one
+NEXT_S, NEXT_USD = (30, 1800), 50
 NEAR_SURE = 0.95                           # a bet at this price or more (1.05x or shorter) counts in no total and makes nobody big (12-31: $2,500 at 1.00x, 15 times, on games already over)
 SAMPLE, TALLY_MAX = 16, 400000             # one ID in so many is timed; the IDs whose dollars are added up at most (the longest quiet go first)
 OPEN_MAX = 100000                          # hidden requests held open at most (one never closed is forgotten, the oldest first)
@@ -140,6 +142,7 @@ class Recorder:
           CREATE TABLE IF NOT EXISTS kept(id INTEGER, ts INTEGER, k REAL, price REAL, ticker TEXT, legs TEXT, misses INTEGER);
           CREATE INDEX IF NOT EXISTS kept_id ON kept(id);
           CREATE INDEX IF NOT EXISTS kept_ticker ON kept(ticker);
+          CREATE TABLE IF NOT EXISTS next(id INTEGER, ticker TEXT, ts INTEGER, at INTEGER, k REAL, price REAL, PRIMARY KEY(id, ticker)) WITHOUT ROWID;
           CREATE TABLE IF NOT EXISTS lost(ts INTEGER, ticker TEXT, usd REAL, how TEXT);
           CREATE INDEX IF NOT EXISTS lost_ticker ON lost(ticker);
           CREATE TABLE IF NOT EXISTS old(id INTEGER PRIMARY KEY, bets INTEGER, won INTEGER, risked REAL, profit REAL);
@@ -171,6 +174,12 @@ class Recorder:
         self.open, self.dirty, self.fresh, self.new_bets = collections.OrderedDict(), set(), set(), []   # (dirty: of ids; fresh: of who)
         self.closed, self.trades, self.told = {}, {}, []      # market -> the last minute's; the closes Kalshi says are, or are not, a bet
         self.pruned = 0
+        self.db.execute("INSERT OR IGNORE INTO state VALUES('next_from',?)", (str(time.time()),))   # (no buy after theirs was looked for before this)
+        self.db.commit()
+        self.wait, self.new_next, self.swept = {}, [], 0.0   # a parlay -> {who bought it in the last half hour: when first}; what the next one paid
+        for i, tk, ts in self.db.execute("SELECT id, ticker, min(ts) FROM kept WHERE k>0 AND price<? GROUP BY id, ticker HAVING min(ts)>? AND NOT EXISTS (SELECT 1 FROM next WHERE next.id=kept.id AND next.ticker=kept.ticker)",
+                                         (NEAR_SURE, time.time() - NEXT_S[1])).fetchall():
+            self.wait.setdefault(tk, {})[i] = ts
         self.up, self.full, self.said, self.me = {}, False, "", st.get("me") or ""
 
     # -- what Kalshi sends
@@ -291,6 +300,9 @@ class Recorder:
             if now - self.pruned < 5 and now >= self.pruned:
                 return
             self.pruned = now
+            if now - self.swept > 300:
+                self.swept = now
+                self.wait = {tk: W for tk, W in self.wait.items() if any(ts and now - ts < NEXT_S[1] + 60 for ts in W.values())}
             for d in (self.trades, self.closed):
                 for tk in list(d):
                     d[tk] = [x for x in d[tk] if now - x["t"] < KEEP_S]
@@ -341,6 +353,10 @@ class Recorder:
         c["got"], x["id"] = True, c["id"]
         self.n["dt %.3f" % (c["t"] - x["t"]) if self.book == "kalshi" else "dt %.1f" % (c["t"] - x["t"])] += 1
         i = num(c["id"])
+        for j, ts in list(self.wait.get(tk, {}).items()) if not x["sell"] and x["usd"] >= NEXT_USD else ():
+            if ts and j != i and NEXT_S[0] <= x["t"] - ts <= NEXT_S[1]:
+                self.new_next.append((j, tk, ts, int(x["t"]), x["k"], x["usd"] / x["k"]))
+                self.wait[tk][j] = None   # (theirs has its one)
         w = self.who.get(i)
         if x["sell"] and not (w and w[4]):   # (a sale is of use only beside the bets kept)
             return
@@ -356,6 +372,8 @@ class Recorder:
         if w[4]:
             self.n["big_bets"] += not x["sell"]
             if not self.full:
+                if not x["sell"] and x["usd"] < NEAR_SURE * x["k"]:
+                    self.wait.setdefault(tk, {}).setdefault(i, int(x["t"]))
                 legs = self.legs_of.get(tk)
                 self.n["no_legs"] += not legs
                 self.new_bets.append((i, int(x["t"]), -x["k"] if x["sell"] else x["k"], x["usd"] / x["k"] if x["k"] else 0, tk, *self.by_number(*(legs or ((), 0))),
@@ -378,7 +396,7 @@ class Recorder:
         with self.lock:
             ids = [(i, *self.ids[i][:3], str(self.ids[i][3])) for i in self.dirty]
             who = [(i, *self.who[i]) for i in self.fresh]
-            bets, legs, lost, self.new_lost = self.new_bets, self.new_legs, self.new_lost, []
+            bets, legs, lost, self.new_lost, nexts, self.new_next = self.new_bets, self.new_legs, self.new_lost, [], self.new_next, []
             self.new_bets, self.new_legs, self.dirty, self.fresh = [], [], set(), set()
             state = {"n": json.dumps(self.n), "started": self.started, "last": self.last, "me": self.me}
             gone = []
@@ -393,6 +411,7 @@ class Recorder:
                 self.db.executemany("DELETE FROM tally WHERE id=?", ((i,) for i in gone))
                 self.db.executemany("INSERT INTO legs(n,tk) VALUES(?,?)", legs)
                 self.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt) VALUES(?,?,?,?,?,?,?,?,?,?)", bets)
+                self.db.executemany("INSERT OR IGNORE INTO next VALUES(?,?,?,?,?,?)", nexts)
                 self.db.executemany("INSERT INTO lost VALUES(?,?,?,?)", lost)
                 self.db.executemany("INSERT OR REPLACE INTO state VALUES(?,?)", [(k, str(v)) for k, v in state.items()])
             if self.mb() > 0.85 * MAX_MB:
@@ -422,6 +441,7 @@ class Recorder:
         with self.db:
             self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
+            self.db.execute("DELETE FROM next WHERE NOT EXISTS (SELECT 1 FROM kept WHERE kept.ticker=next.ticker AND kept.id=next.id)")
             used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
             idle = [(n, t) for t, n in self.legs.items() if n in settle and n not in used]
             self.db.executemany("DELETE FROM legs WHERE n=?", ((n,) for n, _ in idle))

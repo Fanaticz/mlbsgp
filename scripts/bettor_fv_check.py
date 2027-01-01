@@ -7,7 +7,7 @@
      A near certain bet (95c or more) is in none of it.
   4. The recorder starting again takes the old rule's bets with it; a file of before the match columns is read, its bets in no score.
   5. Old bets are made one line a bettor and day, and no score moves, whether this file or combo_ids.py lets them go.
-  6. The record by sport and by odds. 7. What copying them would have paid, at the price quoted to us. 8. A bot by its pace.
+  6. The record by sport and by odds. 7. What copying them would have paid, at what the next person paid. 8. A bot by its pace.
 MAKE=dir writes the files scripts/bettor_views_check.js reads. Expected final line: "ALL BETTOR FV CHECKS PASS"
 """
 import json
@@ -134,15 +134,24 @@ ins(p, A, NOW - 40, 3000, 0.45, "caec-2", "1")
 p.db.commit()
 B.put({"at": NOW, "fv": {"poly|caec-2": 0.5}}, now=NOW)
 
-# what copying them would have paid: 2.10x quoted where they got more, one no maker priced, then the first one ends a winner
-B.put({"at": NOW, "fv": {}, "asked": [{"book": "kalshi", "id": A, "t": "KXMVE-1", "ts": NOW - 60, "at": NOW, "x": 2.1, "fv": 0.5, "theirs": 2.4}, {"book": "kalshi", "id": E_, "t": "KXMVE-5", "ts": NOW - 70, "at": NOW, "x": None, "fv": 0.5, "theirs": 1.9},
-      {"book": "kalshi", "id": A, "t": "KXMVE-NONE", "ts": NOW, "at": NOW, "x": 3, "fv": None, "theirs": 3}]})
-c, none = B.scores()["kalshi/" + A]["copy"], B.scores()["kalshi/" + E_]["copy"]
-ok(c == {"asked": 1, "priced": 1, "odds": round(2.1 / 2.4 - 1, 4), "evn": 1, "ev": 0.05, "done": 0, "ret": None} and none["asked"] == 1 and none["priced"] == 0 and none["odds"] is None, f"7. a price quoted to us, one with none, and one of no bet left out ({c})")
+# what copying them would have paid: somebody bought the same parlay four minutes later at shorter odds; nobody a second; a third's next buy came with a game on; then the first ends a winner
+ok(not any("copy" in x for x in B.scores().values()), "7. nothing is said of a bet from before the next buys were looked for")
+T1 = NOW - 2 * H
+k.db.execute("UPDATE state SET v=? WHERE k='next_from'", (str(T1 - 10),))
+for j, (t, n, o) in enumerate((("KXMVE-C1", 1000, 0), ("KXMVE-C2", 1000, 0), ("KXMVE-C3", 1000, 0), ("KXMVE-C4", 100, 0), ("KXMVE-C5", 1000, 2))):   # (C4: $40. C5: a weak match)
+    ins(k, "7" * 16, T1, n, 0.4, t, "1,2" if j != 2 else "1,4", o)
+k.db.executemany("INSERT INTO next VALUES(?,?,?,?,?,?)", [(K.num("7" * 16), "KXMVE-C1", T1, T1 + 240, 500, 0.45), (K.num("7" * 16), "KXMVE-C3", T1, NOW - H + 60, 500, 0.3)])
+ins(k, "7" * 16, NOW - 300, 1000, 0.4, "KXMVE-C6", "1,2")   # (its half hour is not over)
+k.db.commit()
+B.put({"at": T1 + 60, "fv": {"kalshi|KXMVE-C1": 0.5}}, now=NOW)
+x_, th = 1 / (0.45 + K.fee_of("kalshi", 1, 0.45)), 1 / (0.4 + K.fee_of("kalshi", 1, 0.4))
+c = B.scores()["kalshi/" + "7" * 16]["copy"]
+ok(c == {"asked": 3, "priced": 1, "odds": round(x_ / th - 1, 4), "evn": 1, "ev": round(0.5 * x_ - 1, 4), "done": 0, "ret": None}, f"7. one of three bought by another soon after, before its games; a small one, a weak match and one still waiting are left out ({c})")
 k.db.execute("UPDATE legs SET settle=1 WHERE n IN (1, 2)")
 k.db.commit()
-c = B.scores()["kalshi/" + A]["copy"]
-ok(c["done"] == 1 and c["ret"] == 1.1 and c["asked"] == 1 and B.mine().execute("SELECT count(*) FROM ask WHERE id=?", (A,)).fetchone()[0] == 0 and B.scores()["kalshi/" + A]["copy"] == c, f"7. it ends: a flat stake at our price, not theirs, counted once ({c})")
+c = B.scores()["kalshi/" + "7" * 16]["copy"]
+B.put({"at": NOW, "fv": {}}, now=NOW)
+ok(c["done"] == 1 and c["ret"] == round(x_ - 1, 4) and c["asked"] == 3 and B.scores()["kalshi/" + "7" * 16]["copy"] == c, f"7. it ends: a flat stake at the next person's odds, counted once ({c})")
 k.db.execute("UPDATE legs SET settle=NULL WHERE n IN (1, 2)")
 k.db.commit()
 # 40 bets within an hour is a bot, 39 is not, and it stays one once the bets are gone

@@ -7,7 +7,6 @@
 The books' own code does both: scan_kalshi.py or scan_polymarket.py ask() for the price, their place() to buy, as the boards' Bet button does (one request, the
 best answer taken only at min_x or better, the position read before and after). What differs: the legs are not read again here, as the server priced them in the last minute, and
 exactly the stake confirmed is bought or nothing (place's second try at a smaller size is off). server.js /api/bettors/copy is the only caller of --buy, which needs a price just shown.
---price is also run by bettorViews.js asks(), with "t", the parlay itself, to see what copying a bettor would have paid.
 stdout: {"x", "makers", "fv", "ev", "qk"} for a price, {"bet": {...}} for a buy, or {"error"}. "fv" may be missing (no fair on it): then so are "ev" and "qk".
 """
 import argparse
@@ -67,11 +66,6 @@ def price(said):
     c, why = row_of(book, said)
     if why:
         return {"error": why}
-    if said.get("t"):   # (the bettor's own parlay, there already: it is not made again, and uses up none of the week's new ones)
-        if book == "kalshi":
-            S.combos()[S.combo_key(c)] = [said["t"], time.time()]
-        else:
-            S.remember(S.leg_key(c["legs"]), said["t"])
     p, why = S.ask(c, args(stake))
     if not p:
         return {"error": why}

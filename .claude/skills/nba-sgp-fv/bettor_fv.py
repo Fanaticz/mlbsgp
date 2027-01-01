@@ -13,7 +13,8 @@ combo_ids.py's files are only read. Kept in a file of its own, bettor_fv.db, as 
   day    both, once older than KEEP_DAYS (or the file is over MAX_MB): one line a bettor and day, all the score needs of them
   res    the ended parlays, a line a bettor and day too, as combo_ids.py folds its oldest bets into totals; "done" is which it has counted of those still there.
          Each line has the day's parlays by sport ("sp") and by odds ("od") too, and what copying them made ("cp", "cq")
-  ask    what the book quoted us for a bettor's parlay a minute or three after their bet (bettorViews.js asks()), until the parlay ends
+  copied what the next person paid for a bettor's parlay, half a minute to half an hour after their first bet on it (combo_ids.py's "next"), or that nobody bought it then. Real bets of
+         others alone: no book is asked for a price (Kalshi's Rule 5.3 has requests made only for a bet that is meant)
   peak   the most bets an ID made within an hour: BOT_HOUR or more is a bot, for good, as combo_ids.py lets old bets go
 The volume is a gigabyte and holds Max's own bets too, so this file stays small. A bet of a parlay we have no fair on (a game on already, a sport we don't price) is in no score: the score says how many it is off.
 
@@ -44,6 +45,7 @@ SHARP, PROMISING = {"n": 50, "games": 30, "days": 14, "se": 2.0}, {"n": 20, "gam
 WINNING = {"n": 200, "days": 14, "se": 3.0}
 BOOKS = ("kalshi", "poly")
 KEEP_DAYS, MAX_MB = 4, 60
+COPY_USD = 100
 BOT_HOUR = 40   # (its rate and not its total: a keen person gets to hundreds in a month)
 BANDS = ((1.5, "Under 1.5x"), (2, "1.5x to 2x"), (4, "2x to 4x"), (10, "4x to 10x"), (1e9, "10x and up"))
 SPORTS = (("NBA", r"NBA"), ("NFL", r"NFL"), ("NHL", r"NHL"), ("MLB", r"MLB"), ("CBB", r"NCAAMB|CBB"), ("CFB", r"NCAAF|CFB"), ("WCBB", r"NCAAWB|WCBB"), ("Tennis", r"ATP|WTA|ITF"),
@@ -58,7 +60,8 @@ def mine():
       CREATE TABLE IF NOT EXISTS day(book TEXT, id TEXT, day TEXT, j TEXT, PRIMARY KEY(book, id, day)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS res(book TEXT, id TEXT, day TEXT, j TEXT, PRIMARY KEY(book, id, day)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS done(book TEXT, h INTEGER, PRIMARY KEY(book, h)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS ask(book TEXT, id TEXT, t TEXT, ts INTEGER, at INTEGER, x REAL, fv REAL, theirs REAL, legs TEXT, misses INTEGER, PRIMARY KEY(book, id, t)) WITHOUT ROWID;
+      DROP TABLE IF EXISTS ask;
+      CREATE TABLE IF NOT EXISTS copied(book TEXT, id TEXT, t TEXT, ts INTEGER, x REAL, fv REAL, theirs REAL, legs TEXT, misses INTEGER, over INTEGER DEFAULT 0, PRIMARY KEY(book, id, t)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS peak(book TEXT, id TEXT, n INTEGER, PRIMARY KEY(book, id)) WITHOUT ROWID;""")
     if db.execute("PRAGMA user_version").fetchone()[0] < 1:   # (12-31: the splits. What was counted before them is counted again, where combo_ids.py still has every bet)
         for book in BOOKS:
@@ -191,11 +194,8 @@ def put(said, now=None):
     fv = {tuple(k.split("|", 1)): p for k, p in (said.get("fv") or {}).items() if p and 0 < p < 1}
     for book in BOOKS:
         bets, legs, since = kept(book)
-        lg = {(b["id"], b["t"]): (b["legs"], b["misses"]) for b in bets}
         with db:
             peaks(db, book, bets)
-            db.executemany("INSERT OR IGNORE INTO ask VALUES(?,?,?,?,?,?,?,?,?,?)", [(book, a["id"], a["t"], a["ts"], a["at"], a.get("x"), a.get("fv"), a["theirs"], *lg[a["id"], a["t"]])
-                                                                                 for a in said.get("asked") or [] if a["book"] == book and lg.get((a["id"], a["t"]), ("",))[0]])
         had = {tuple(r) for r in db.execute("SELECT id, t, ts FROM bet WHERE book=?", (book,))}
         new, close = [], {}
         for b in bets:
@@ -217,11 +217,44 @@ def put(said, now=None):
             db.executemany("INSERT OR REPLACE INTO close VALUES(?,?,?,?,?)", close.values())
             if since:   # (the recorder began again: a bet of the old rule may be another's)
                 db.execute("DELETE FROM bet WHERE book=? AND ts<?", (book, int(since) - 60))
-                db.execute("DELETE FROM ask WHERE book=? AND ts<?", (book, int(since) - 60))
+                db.execute("DELETE FROM copied WHERE book=? AND ts<?", (book, int(since) - 60))
                 for t in ("day", "res"):
                     db.execute(f"DELETE FROM {t} WHERE book=? AND day<?", (book, day_of(since)))
+            nexts(db, book, bets, legs, now or time.time())
     roll(db, now or time.time())
     return scores(db, now)
+
+
+def nexts(db, book, bets, legs, now):
+    """A bettor's first bet on each parlay, from COPY_USD and a strong match: what the next person paid for it ("x", after the fee), or none once the half hour is over. One after a
+    game of it started is none too: the odds were another bet's by then."""
+    if not os.path.exists(K.db_path(book)):
+        return
+    src = K.reading(book)
+    if not src.execute("SELECT 1 FROM sqlite_master WHERE name='next'").fetchone():
+        return
+    since = K.f((src.execute("SELECT v FROM state WHERE k='next_from'").fetchone() or [0])[0]) or now
+    got = {(K.hexed(i), t, ts): (at, 1 / (p + K.fee_of(book, 1, p))) for i, t, ts, at, p in src.execute("SELECT id, ticker, ts, at, price FROM next")}
+    had, first, new = {tuple(r) for r in db.execute("SELECT id, t FROM copied WHERE book=?", (book,))}, {}, []
+    for b in bets:
+        if b["k"] > 0:
+            first.setdefault((b["id"], b["t"]), b)
+    for (i, t), b in first.items():
+        if (i, t) in had or b["ts"] < since or b["sure"] or b["strong"] != 1 or b["paid"] < COPY_USD or not b["legs"]:
+            continue
+        L = [legs.get(n) for _, n in numbers(b["legs"])]
+        starts = [x[4] for x in L if x and x[4]]
+        if len(L) < 2 or (starts and min(starts) <= b["ts"]):
+            continue
+        at, x = got.get((i, t, b["ts"]), (None, None))
+        if x is None and now < b["ts"] + K.NEXT_S[1] + 120:
+            continue
+        x = None if x is None or not starts or min(starts) <= at else x
+        fv = db.execute("SELECT fv FROM bet WHERE book=? AND id=? AND t=? AND ts=?", (book, i, t, b["ts"])).fetchone()
+        new.append((book, i, t, b["ts"], x, fv and fv[0], b["k"] / b["paid"], b["legs"], b["misses"]))
+    with db:
+        db.executemany("INSERT OR IGNORE INTO copied(book, id, t, ts, x, fv, theirs, legs, misses) VALUES(?,?,?,?,?,?,?,?,?)", new)
+        db.executemany("DELETE FROM copied WHERE book=? AND over=1 AND id=? AND t=?", [(book, *h) for h in had - set(first)])
 
 
 def day_of(ts):
@@ -297,7 +330,7 @@ def roll(db, now):
 
 
 def quoted(q, x, fv, theirs):
-    """One more ask in a line's sums: [asked, priced, our odds over theirs, those with a fair, their EV at our price]."""
+    """One more in a line's sums: [parlays, those somebody bought next, those odds over theirs, of them with a fair, the EV at those odds]."""
     q = q or [0, 0, 0.0, 0, 0.0]
     return [q[0] + 1, q[1] + bool(x), q[2] + (x / theirs - 1 if x else 0), q[3] + bool(x and fv), q[4] + (fv * x - 1 if x and fv else 0)]
 
@@ -349,9 +382,9 @@ def results(db):
                 j[by_][key] = [r[0] + 1, r[1] + (v > 0), r[2] + min(1.0, paid / k), r[3] + got / paid, r[4] + got]
             touched.add((i, d))
             new.append((book, h))
-        # what a flat stake at the price quoted to us made, held to the end whatever the bettor did
+        # what a flat stake at the next person's odds made, held to the end whatever the bettor did
         gone = []
-        for i, t, ts, x, fv, theirs, lg, misses in db.execute("SELECT id, t, ts, x, fv, theirs, legs, misses FROM ask WHERE book=?", (book,)):
+        for i, t, ts, x, fv, theirs, lg, misses in db.execute("SELECT id, t, ts, x, fv, theirs, legs, misses FROM copied WHERE book=? AND over=0", (book,)):
             v = K.ended(lg, misses, settle)
             if v is None and ts > time.time() - 30 * 86400:
                 continue
@@ -362,7 +395,7 @@ def results(db):
             touched.add((i, d))
             gone.append((book, i, t))
         with db:
-            db.executemany("DELETE FROM ask WHERE book=? AND id=? AND t=?", gone)
+            db.executemany("UPDATE copied SET over=1 WHERE book=? AND id=? AND t=?", gone)   # (kept until combo_ids.py lets the bet go, so as not to be counted again)
             db.executemany("INSERT OR REPLACE INTO res VALUES(?,?,?,?)", [(book, i, d, json.dumps(all_[book, i][d])) for i, d in touched])
             db.executemany("INSERT OR IGNORE INTO done VALUES(?,?)", new)
             db.executemany("DELETE FROM done WHERE book=? AND h=?", [(book, h) for h in had - here])
@@ -401,7 +434,7 @@ def scores(db=None, now=None):
                               "label": label(n, games, c, m, se, rest), "label2": "", "weak": sum(x.get("w", 0) for x in L.values())}
     none = {"n0": 0, "edge0": None, "n": 0, "edge": None, "games": 0, "days": 0, "label": "early", "label2": "", "weak": 0}
     ended, live = results(db), {}
-    for book, i, x, fv, theirs in db.execute("SELECT book, id, x, fv, theirs FROM ask"):
+    for book, i, x, fv, theirs in db.execute("SELECT book, id, x, fv, theirs FROM copied WHERE over=0"):
         live[book, i] = quoted(live.get((book, i)), x, fv, theirs)
     for book, i in set(ended) | set(live):
         L = ended.get((book, i)) or {}

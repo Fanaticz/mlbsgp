@@ -7,12 +7,11 @@
 'use strict';
 const fs = require('fs');
 const FV_OLD_MS = 6 * 60000, COPY_FV_MS = 3 * 60000, ALERT_USD = 250, ALERT_S = 15 * 60;
-const ASK_USD = 250, ASK_LEAST = 100, ASK_S = 4 * 60, ASKS = 6;   // (one unit; a bet of $100 or more, made in the last four minutes; at most six a minute, both books together)
 const name = id => '#' + id.slice(0, 6), usd = v => '$' + Math.round(v).toLocaleString('en-US'), xOf = x => (x >= 100 ? Math.round(x).toLocaleString('en-US') : x.toFixed(x >= 10 ? 1 : 2)) + 'x';
 
 function create(o) {
   const log = o.log || (s => console.log('[bettors] ' + s)), now = o.now || Date.now;
-  const S = { asked: [], asking: false, askedAt: new Map(), open: [], legs: {}, scores: {}, at: 0, fvAt: 0, busy: false, big: 1000, said: 0 };
+  const S = { open: [], legs: {}, scores: {}, at: 0, fvAt: 0, busy: false, big: 1000, said: 0 };
   let F = {};   // "kalshi/43fc..." -> when it was followed
   try { F = JSON.parse(fs.readFileSync(o.file, 'utf8')); } catch (_) {}
   const keepF = () => { if (!o.file) return; const t = o.file + '.tmp'; fs.writeFileSync(t, JSON.stringify(F)); fs.renameSync(t, o.file); };
@@ -42,42 +41,12 @@ function create(o) {
         for (const c of j.parlays) { const w = was.get(c.book + '|' + c.t); if (w) { c.fv = w.fv; c.why = w.why; } }
       }
       S.open = j.parlays;
-      const sent = S.asked.length, s = await o.ask('bettor_fv.py', ['--put'], { at: Math.floor(now() / 1000), fv, asked: S.asked.slice(0, sent) }, 60000);
-      if (s) { S.scores = s; S.asked.splice(0, sent); } else log('the fairs were not kept');
-      asks();
-      if (now() - S.said > 30 * 60000) { S.said = now(); log(`${j.parlays.length} open parlays of big bettors, ${Object.keys(fv).length} with a fair; ${Object.keys(S.scores).length} bettors scored, ${Object.keys(F).length} followed; copy prices ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.priced : 0), 0)} of ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.asked : 0), 0)} asked${S.askBad ? ' (last not kept: ' + String(S.askBad).slice(0, 120) + ')' : ''}; ${Object.values(S.scores).filter(s => s.bot).length} bots`); S.askBad = ''; }
+      const s = await o.ask('bettor_fv.py', ['--put'], { at: Math.floor(now() / 1000), fv }, 60000);
+      if (s) { S.scores = s; } else log('the fairs were not kept');
+      if (now() - S.said > 30 * 60000) { S.said = now(); log(`${j.parlays.length} open parlays of big bettors, ${Object.keys(fv).length} with a fair; ${Object.keys(S.scores).length} bettors scored, ${Object.keys(F).length} followed; ${Object.values(S.scores).filter(s => s.bot).length} bots; ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.priced : 0), 0)} of ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.asked : 0), 0)} of their parlays were bought by another soon after`); }
       await alerts();
     } catch (e) { log(e.message); }
     S.busy = false;
-  }
-
-  // What copying them would have paid ("If you'd copied them", 12-31): a minute or three after a bettor's first bet on a parlay, the book is asked what it pays US for $250 of it, by the
-  // same --price as Copy bet's first press. Nothing is accepted, so nothing is bought. Kept beside their bet by the next --put, no answer from any maker kept as none to be had.
-  // Bots are passed over unless followed. Off unless COPY_ASKS=1 (server.js gives no quote then): it asks from the owner's own account.
-  async function asks() {
-    if (!o.quote || S.asking) return;
-    S.asking = true;
-    try {
-      const t = now() / 1000, L = [];
-      for (const [k, at] of S.askedAt) if (t - at > 3600) S.askedAt.delete(k);
-      for (const c of S.open) {
-        if (c.misses || !c.start || c.legs.length < 2 || !notStarted(c)) continue;
-        for (const id of new Set(c.bets.map(b => b.id))) {
-          const b = c.bets.filter(x => x.id === id).sort((x, y) => x.ts - y.ts)[0], who = c.book + '/' + id, k = who + '|' + c.t;
-          if (b.strong !== 1 || b.me || b.paid < ASK_LEAST || t - b.ts > ASK_S || S.askedAt.has(k) || ((S.scores[who] || {}).bot && !F[who])) continue;
-          L.push({ c, b, k, first: F[who] ? 1 : 0 });
-        }
-      }
-      for (const { c, b, k } of L.sort((x, y) => y.first - x.first || y.b.paid - x.b.paid).slice(0, ASKS)) {
-        S.askedAt.set(k, t);
-        const r = await o.quote(c.book, { book: c.book, t: c.t, legs: c.legs.map(x => ({ tk: x.tk, no: !!x.no })), starts: c.start * 1000, stake: ASK_USD, fv: c.fv || null });
-        const none = r && r.error === 'no maker answered';
-        if (r && (r.x > 1 || none)) S.asked.push({ book: c.book, id: b.id, t: c.t, ts: b.ts, at: Math.floor(now() / 1000), x: none ? null : r.x, fv: c.fv || null, theirs: b.k / b.paid });
-        else S.askBad = (r && r.error) || 'no answer';
-        const g = S.askSaid = S.askSaid || {}; if (!g[c.book] || (!g[c.book].ok && r && r.x > 1)) { g[c.book] = { ok: !!(r && r.x > 1) }; log(`copy price on ${c.book}: ${r && r.x > 1 ? xOf(r.x) + ', they got ' + xOf(b.k / b.paid) : (r && r.error) || 'no answer'}`); }   // (the first of each book since the start, and the first that worked)
-      }
-    } catch (e) { log('asks: ' + e.message); }
-    S.asking = false;
   }
 
   // One bettor's part of a parlay: its bets added up.

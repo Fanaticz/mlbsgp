@@ -285,6 +285,18 @@ y_ = K.Recorder(os.path.join(D, "sold.db"))
 y_.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(1,?,?,?,?,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
 j_ = K.totals(y_.db, "kalshi")[1]
 ok((j_["bets"], j_["settled"], j_["won"], j_["sold"], j_["open"]) == (1, 0, 0, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
+# the next person's buy of a parlay after a kept bet: not at once, not a tiny one, not their own, not past half an hour; one alone, and a restart goes on waiting
+n_ = K.Recorder(os.path.join(D, "next.db"))
+n_.started = TN = time.time() - 300
+for who, t, k_ in ((A, 0, 4000), (B, 10, 400), (A, 60, 400), (B, 70, 20), (C, 90, 200), (B, 120, 300)):
+    bet(n_, "KXMVE-N", TN + t, k_, 0.4 + t / 1000)
+    ask(n_, who, "KXMVE-N", TN + t - 1, after=1.01, contracts_fp=f"{k_:.2f}")
+n_.settle(time.time())
+n_.save()
+ok(n_.db.execute("SELECT ticker, at - ts, k, round(price, 3) FROM next WHERE id=?", (K.num(A[:16]),)).fetchall() == [("KXMVE-N", 90, 200.0, 0.49)], f"the next person's buy is kept beside a big bettor's bet, once ({n_.db.execute('SELECT * FROM next').fetchall()})")
+n_.db.execute("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(5,?,100,0.5,'KXMVE-W',0)", (int(time.time()) - 60,))
+n_.db.commit()
+ok(list(K.Recorder(os.path.join(D, "next.db")).wait) == ["KXMVE-W"], "a restart goes on waiting for the ones with none yet")
 S_ = {1: 1.0, 2: 0.0, 3: None, 4: 0.5}
 ok([K.ended(*z, S_) for z in (("1,3", 0), ("2,3", 0), ("1,-2", 0), ("1,2", 1), ("2,-1", 1), ("1,4", 0), (None, 0), ("1,-1,3", 0))] == [None, 0.0, 1.0, 1.0, 0.0, 0.5, None, 0.0], "a No turned round, a miss allowed, a void in part, lost before the rest are in")
 

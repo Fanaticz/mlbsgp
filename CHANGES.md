@@ -1,5 +1,11 @@
 # Changes
 
+## 2027-01-01 session (Bettors: If you'd copied them, off real buys, no price asked)
+
+- No book is asked for a price to fill in "If you'd copied them", and the code that could is out, with its switch (`COPY_ASKS`). Kalshi's Rule 5.3 has requests for a quote made only "for the purpose of executing bona fide Transactions" (its CFTC filing of January 2026). It never ran.
+- It is now what the next person really paid: the first buy of the same parlay by another ID, 30 seconds to 30 minutes after theirs, $50 or more, before its games (`combo_ids.py` "next"; `bettor_fv.py nexts`). The page says how many of the bettor's parlays had one (about a quarter of 28 looked at on Kalshi, 12-31), and that those lean to popular parlays. Only strong matches of $100 or more count, from this deploy on.
+- **Checked:** `combo_ids_check.py`, `bettor_fv_check.py`, `bettor_views_check.js`, `bettors_check.js`, `copy_bet_check.py`, and `checks.py`. `parlay_check.js` took "Bought only if" for a bet done, one run in three, and stopped the last deploy; it waits for the buy itself now (six runs at once, all passed). **Not checked:** the live feed (the log's "were bought by another soon after" says how many).
+
 ## 2026-12-31 session (Bettors: if you'd copied them, record by sport and odds, Hide bots)
 
 (Max, 12-31: "Keep adding features like this... Follow sharp bettors", then "Anything else to add???", and told these were next)

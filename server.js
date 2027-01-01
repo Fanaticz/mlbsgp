@@ -3521,12 +3521,6 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   legText: nvBetLeg,
   last: t => { const c = NV_PARLAY.j && NV_PARLAY.j.combos && NV_PARLAY.j.combos[t]; return c && c.price && c.last ? { price: c.price, last: c.last } : null; },
   tell: (key, msg) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8)),
-  // what the owner's account would pay for a bettor's parlay just after their bet: a price asked and turned down, never a buy
-  quote: process.env.COPY_ASKS !== '1' ? null : (book, said) => new Promise(done => {
-    const env = book === 'poly' && !nvPolyKeyed() ? null : nvAcctEnv(KA.owner);
-    if (!env) return done(null);
-    nvPyAsk([path.join(NV_PY_DIR, 'copy_bet.py'), '--price'], { ms: 45000, input: said, env }, a => done(a.r));
-  }),
 });
 const nvBetViewOn = () => Number(process.env.COMBO_IDS_HOURS) > 0 && process.env.BETTOR_FV !== '0';
 if (nvBetViewOn()) { setTimeout(NV_BETVIEW.tick, Number(process.env.BETTOR_FV_FIRST_MS) || 100000).unref(); setInterval(NV_BETVIEW.tick, 60 * 1000).unref(); }
