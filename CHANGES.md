@@ -1,5 +1,17 @@
 # Changes
 
+## 2027-01-01 session (The app no longer freezes while a board is open during a big scan)
+
+(Max, 1-1, of the 1 to 2 second freezes: "You're job is to get this as good as possible", 12-31.)
+
+- The cause, off Railway's logs for 04:53 to 04:59 UTC: a board's own read (`/api/nba/novig-scan`), about 1.6 s each, every 4 seconds while the Kalshi NFL pass ran. Each one held the whole server, so a tap, My bets and the feeds waited behind it. The `[lag]` lines match those reads one for one.
+- A board's list, and Compare's, is now worked out in pieces of 25 ms, everything else getting its turn in between (`server.js nvPieces`, `nvScanRead`, `nvBestSteps`, `nvBestPieces`).
+- A list with a floor priced each slip twice, once for the floor and once to show it. Now once (`nvPriced`).
+- A read uses the legs' reads it began with (`req.legIdx`): the index is made again every 3 seconds, and one made in the middle of a list had its three-leg joints worked out on the server's own thread. A game's day is kept by its start (`legFair.js gameDay`).
+- No price, fair value, EV or stake changes.
+- **Checked:** the old and the new server on the same 5,250 slip NFL slate: all eight reads (Kalshi NFL with no floor, a 3% floor and a search, All, Novig NFL, Compare NFL, All and Wide) give the same rows in the same order. `server_speed_check.js`, with a new part: the longest a small request waits is 26% of a Kalshi NFL read (75% before) and 20% of a Compare read (67% before). `checks.py`: 39 pass.
+- **Not checked:** on the live server yet, which is slower than this machine and has the sportsbooks' prices on its rows.
+
 ## 2027-01-01 session (Big bets hides bots)
 
 (Max, 1-1: "Let's hide bots on the big bets tab".)
