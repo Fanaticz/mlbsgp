@@ -155,7 +155,7 @@ const NUMS = r => JSON.stringify([r.j, r.fair, r.ev, r.qk, r.wager, r.slip_x, r.
       await pg.waitForSelector('.r', { timeout: 8000 }).catch(() => {});
       await pg.click('.r:has-text("U4.5 REC")').catch(() => {});
       const det = await pg.$eval('.det', d => d.textContent).catch(() => '');
-      ok(/▲ 4\.0 pts in 30m \(was 54\.0%, −117\)/.test(det), `... Live FVs, the leg's breakdown (${det.slice(-260)})`);
+      ok(/−117 30m ago/.test(det), `... Live FVs, the leg's breakdown (${det.slice(-260)})`);
       ok(!errs.length, `... no page errors (${errs.join('; ')})`);
       await br.close();
     }

@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-01 session (legs that left out what they were)
+
+(Max, 1-1, of a bettor's parlay that read Georgia, Georgia, Georgia, Georgia, Georgia ML: "What is this", then "Fix but fine until tonight". It was Georgia to win each quarter, and the game.)
+
+- `polyLeg.js` `whole`: Polymarket words some markets without what they are, and the market's name has it. A quarter's or half's winner: "Georgia 3Q ML". One team's points, which read as the whole game's
+  total ("BYU/Georgia o33.5"): "Georgia TT o33.5". The first touchdown: "Jayden Daniels first TD".
+- `public/utils/parlaylegs.js` `special`: Kalshi's that are a name or a number alone: first TD, a team's first TD, first goal, first to 10 points, corners, a goal in the first 10 minutes, overtime, rain. Soccer's first half winner said the half twice; "BTTS" of a half did not say the half.
+- Names only. Copy bet was right all along: it buys by the markets the recorder kept, never by these words. So was the FV, which goes by the market too.
+- **Checked:** `parlay_check.js` (5, 13 new) and `bettor_views_check.js` (17, 11 new), worded as the books had them in 5,700 live legs of 1-1 on both books. **Not checked:** table tennis "Set 3 Winner" still does not say whose.
+
 ## 2027-01-01 session (what a bettor asked a price for, on their page)
 
 (Max, 1-1, of saving each bettor's price requests: "Yes. I want to make track everything possible about them". The saving is the entry below; this is the page.)
@@ -9,7 +19,6 @@
   "Just asked" (under 3 minutes old: a bet may still come) are plain.
 - The words behind "?" say that we never see the odds they were offered, and that "No bet" means we saw none. They also say how many smaller bets came before the first $1,000 one (`before`).
 - `server.js` `/api/bettors?book=&id=`: the legs of `asks` get a bettor's words too.
-- `polyLeg.js`: Polymarket's first half winner came as "Iowa", so a parlay read "Iowa" beside "Notre Dame ML". It is "Iowa 1H ML" now, on every page, a quarter's too.
 - **Checked:** `bettors_check.js` (3, two new) and `bettor_views_check.js` (16, a new line); and, at phone size in Chrome, the real requests of four bettors from the first minutes of saving
   (three on Kalshi, one on Polymarket), read from the live app. **Not checked:** an iPhone, and a cash-out being priced: none had come yet.
 
@@ -21,6 +30,34 @@ About twenty times since last night's fix the log said the server was held for 1
   Nothing is attached until then. `LAG_WATCH=0` turns it off. This finds the cause; it fixes nothing by itself.
 - The bettors' price requests came at about 20 MB a day on Kalshi (3.2 MB in the first 50 minutes), so 60 MB was three days of them: `COMBO_ASKS_MB` is 150 now, a week or so.
 - **Checked:** `lag_watch_check.js`, on Node 22 and on 20 (Railway's). **Not checked:** the live server.
+## 2027-01-01 session (Live FVs in American odds)
+
+(Max, 1-1, a screenshot of Derrick White's legs on Live FVs: "Can we show this in American odds? It's all really confusing to me ha".)
+
+- `public/live_fv.html`: every price is American odds; no cents, no percents. A book's cell is its bid, its ask under it in bold (the odds he would bet at), then the size. The leg opened: Bid, Ask, At $1k and
+  the fair in American odds. The "Wide" column is gone: a book left out for a bid and ask over 5c apart says "wide" in the Weight column.
+- A fair that moved says what it was ("was +153", "+154 30m ago") in place of "▼2.2" and "▼ 1.9 pts": green where the leg is likelier now, red where less. Nothing is said where the odds round to the same number.
+- Pick 2's bar: the percents beside the legs' and the pair's odds are gone. The line over the table is reworded.
+- Shown only: no fair, weight, rule or sort changed ("Moved most" still sorts by the chance).
+- `scripts/compare_speed_check.js`: takes the quickest of its seven redraws, not the middle one. It read 151 ms on GitHub's busy machine against a limit of 150 and held up this deploy; Compare was not touched. The limits are the same.
+- **Checked:** `live_fv_check.js`, `fv_trend_check.js` (both now look for the odds), `pair_fv_check.js`, and `checks.py` for the files changed; the page looked at with made-up legs at 390 and 900 wide, long odds (+1900) included.
+  **Not checked:** an iPhone itself.
+
+## 2027-01-01 session (A held Kalshi game-line bet in words, with a fair)
+
+(Max, 1-1, the 76ers card on the Kalshi NBA tab, his $99.97 bet reading "Philadelphia wins by 12+ PTS / 61+ PTS" with no fair and no EV: "Weird match".)
+
+- The bet was PHI -11.5 with the **1Q** Over 60.5. It is on his Kalshi account but not in our ledger, and no board had a slip of those two markets (the board had 1Q 58.5 with PHI -11.5).
+  Such a bet was listed by Kalshi's own title, which names no quarter, and priced by nothing: the twin rule for a bet no board has (`nvTwinRow`, 12-15) was for players' props only.
+  The Bet button logged no such buy that day, so it was most likely bought in Kalshi's app. That is a guess.
+- `server.js nvKline`, `nvKlineWords`: a Kalshi game-line market read off its ticker, every league, Yes and No: moneyline, spread, total, team total, full game, half or quarter. "PHI -11.5 · Over 60.5 1Q".
+- `nvLineTwin`, `nvLineTwinAt`: the same game's slip of the same markets, teams and sides at other numbers, the nearest. Each leg is priced on the bet's own market (`nvXtraFair`: a board's read, else
+  Kalshi's book), and the slip's joint is moved to those legs at the same correlation, as a refresh moves any slip. No such slip, or a leg with no tight book: in words, no fair. No rule for a board's price changed.
+- Used by My bets (`nvOpenBets`), which gives every card on every tab its fair, and by each game's list of bets (`nvPosBets`).
+- `nvKposWords`: a player's leg beside a game line ("no Daniss Jenkins: 25+,yes San Antonio wins by over 9.5 points") is in words too. Game lines alone still go to the pages' slip matching as Kalshi
+  words them: "Over 58.5 1Q" names no game and would match another game's slip.
+- **Checked:** `held_line_bet_check.js` (new: 22 markets, the twin, and a real server.js with a made-up account), `card_money_match_check.js` (its app-made bet is now worded off the tickers), and `checks.py` for the files changed.
+  **Not checked:** his real bet on the live account, which can't be read from here.
 
 ## 2027-01-01 session (what the big bettors ask a price for)
 

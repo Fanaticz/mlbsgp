@@ -63,7 +63,8 @@ const srv = http.createServer((req, res) => {
     ok(lazy.n === 30 && lazy.more === '80 more cards', `first draw: 30 of the 110 cards, "${lazy.more}" at the foot`);
     ok(await page.$$eval('#rows .row.slip:not(.offbet)', e => e.length) === 0, 'every card comes up folded (Max, 12-12: "populate it auto folded")');
     await page.evaluate(() => { LAZY.n = 1000; OPEN_ALL = true; render(); });   // (every card open, for the heavy redraw)
-    const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 7; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[3]); });
+    // the quickest of seven redraws: a busy machine only ever adds time (1-1: the middle one read 151 on GitHub, limit 150, and held up a deploy)
+    const time = () => page.evaluate(() => { const a = []; for (let i = 0; i < 7; i++) { const t0 = performance.now(); render(); document.body.offsetHeight; a.push(performance.now() - t0); } return Math.round(a.sort((x, y) => x - y)[0]); });
     const money = () => page.$$eval('#rows .p2', es => es.map(e => e.dataset.n + ': ' + e.textContent).join('\n'));
 
     // every card open: the bets counted are the same with each name counted once a redraw as counted fresh each time

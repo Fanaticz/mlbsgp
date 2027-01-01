@@ -24,7 +24,7 @@ const k0 = src.indexOf('const NV_KSTAT = '), k1 = src.indexOf('\n', src.indexOf(
 ok(a > 0 && b > a && c0 > 0 && c1 > c0 && k0 > 0, 'the functions found in server.js');
 const BOARDS = new Map();
 const ctx = { NV_BOARDS: BOARDS, nvKalshi: l => String(l).startsWith('kalshi'), nvPoly: l => String(l).startsWith('kalshipoly'),
-  NV_PY_LEAGUE: l => (/nba/.test(l) ? 'nba' : l), Object, Map, Set, Number, String, Array, Math };
+  NV_PY_LEAGUE: l => (/nba/.test(l) ? 'nba' : l), nvKLeague: id => (/^KXNBA/.test(id) ? 'nba' : 'other'), Object, Map, Set, Number, String, Array, Math };
 vm.createContext(ctx);
 vm.runInContext(src.slice(k0, k1) + '\n' + src.slice(a, b) + '\n' + src.slice(c0, c1) +
   '\nthis.nvKposWords = nvKposWords; this.nvTwinRow = nvTwinRow; this.nvKposWant = nvKposWant; this.nvPposWant = nvPposWant; this.nvPosOut = nvPosOut;', ctx);
@@ -37,7 +37,7 @@ ok(ctx.nvKposWords({ title: 'yes Alperen Sengun,yes Alperen Sengun: 8+,yes Alper
 ok(ctx.nvKposWords({ title: 'yes Victor Wembanyama: 4+,yes Victor Wembanyama: 30+', legs: [{ id: 'KXNBABLK-26DEC23SASBKN-SASVWEMBANYAMA1-4', side: 'yes' }, { id: 'KXNBAPTS-26DEC23SASBKN-SASVWEMBANYAMA1-30', side: 'yes' }] }) === 'Victor Wembanyama 4+ blocks · Victor Wembanyama 30+ points', 'blocks: in words');
 const words = ctx.nvKposWords(KPOS);
 ok(words === 'Jamal Murray under 6 assists · Nikola Jokić 10+ assists · Jamal Murray 25+ points · Nikola Jokić under 25 points', 'Kalshi\'s title in words: ' + words);
-ok(ctx.nvKposWords({ title: 'no IND Pacers over 116.5 points, no Over 232.5 points', legs: [{ id: 'KXNBATOTAL-X-1', side: 'no' }, { id: 'KXNBATOTAL-X-2', side: 'no' }] }) === '', 'a game-line combo: left as Kalshi words it');
+ok(ctx.nvKposWords({ title: 'no IND Pacers over 116.5 points, no Over 232.5 points', legs: [{ id: 'KXNBATOTAL-X-1', side: 'no' }, { id: 'KXNBATOTAL-X-2', side: 'no' }] }) === '', 'a game-line combo: left as Kalshi words it (its words name no game: held_line_bet_check.js)');
 // the board's swap slip, Murray's way round, at Jokić 8+ assists
 const kl = (s, code, n, yes, p, stat) => ({ id: id(s, code, n), yes, side: yes ? 'over' : 'under', stat, line: n - 0.5, p, text: (yes ? n + '+ ' : 'under ' + n + ' ') + (s === 'AST' ? 'assists' : 'points'), nv: 'nv-x' });
 const TWIN = { key: 'twin', book: 'kalshi', build: 'swap', player: 'Jamal Murray + Nikola Jokic', at: 1000, j: 0.1, rs4: [0.19, 0.23, 0, 0, 0.19, 0],
