@@ -3481,10 +3481,9 @@ function nvParlayFvPut() {
   if (!j || !j.lists) return;
   if (!F.legs) { j.fvWait = process.env.PARLAY_FV !== '0'; NV_PARLAY.text = JSON.stringify(j); return; }   // (none read yet: the page says "…")
   delete j.fvWait;
-  const old = Date.now() - F.at > 360000, items = old ? [] : nvLegItems(Date.now());
-  if (F.rsAt !== F.at) { F.rsAt = F.at; F.rs = new Map(); }   // (the r's are looked up once a run of the fairs)
-  const kept = F.rs;
-  const rOf = (sport, a, b) => { const k = a + ' ' + b; if (!kept.has(k)) { const R = LEG_FAIR.pairR(items, sport, a, b); kept.set(k, R ? R.r : null); } return kept.get(k); };
+  const old = Date.now() - F.at > 360000;
+  if (!old && F.rsAt !== F.at) { F.rsAt = F.at; F.rs = LEG_FAIR.pairRs(nvLegItems(Date.now())); }   // (the r's are looked up once a run of the fairs)
+  const rOf = F.rs;
   const open = new Set(Object.values(j.lists).flatMap(l => l.map(r => r[0])));
   F.n = 0; F.of = open.size; F.whys = {};
   for (const t of open) {
@@ -3517,7 +3516,7 @@ const NV_BETVIEW = require('./bettorViews.js').create({
     done(a.r);
   })),
   fair: (c, legs, rOf, whys) => COMBO_FAIR(c, legs, rOf, whys),
-  rOf: () => { const items = nvLegItems(Date.now()), kept = new Map(); return (sport, a, b) => { const k = sport + ' ' + a + ' ' + b; if (!kept.has(k)) { const R = LEG_FAIR.pairR(items, sport, a, b); kept.set(k, R ? R.r : null); } return kept.get(k); }; },
+  rOf: () => LEG_FAIR.pairRs(nvLegItems(Date.now())),
   legText: nvBetLeg,
   last: t => { const c = NV_PARLAY.j && NV_PARLAY.j.combos && NV_PARLAY.j.combos[t]; return c && c.price && c.last ? { price: c.price, last: c.last } : null; },
   tell: (key, msg) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8)),

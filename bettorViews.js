@@ -18,6 +18,7 @@ function create(o) {
 
   const whoOf = x => (/^(.+?): \d+\+$/.exec(x.title || '') || [])[1] || '';
 
+  const breathe = () => new Promise(done => setImmediate(done));   // (thousands of parlays: the pages, the prices and the Bet buttons are answered in between)
   async function tick() {
     if (S.busy) return;
     S.busy = true;
@@ -25,13 +26,15 @@ function create(o) {
       const j = await o.ask('bettor_fv.py', ['--open'], undefined, 60000);
       if (!j || !j.parlays) throw new Error('the open bets could not be read');
       S.big = j.big_bet; S.at = now();
-      for (const c of j.parlays) { c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
+      let n = 0;
+      for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
       const asked = [...new Set(j.parlays.flatMap(c => c.tk.split(',')))], poly = {};
       for (const t of asked) { const p = j.poly[t.replace(/^-/, '')]; if (p) poly[t] = p; }
       const r = asked.length ? await o.ask('combo_fv.py', [], { legs: asked, poly }, 60000) : { ready: true, legs: {}, why: {}, at: now() / 1000 };
       const fv = {}, rOf = o.rOf();
       if (r && r.legs && r.ready) {   // (just after a restart the live prices are not in: a leg with none then says nothing)
         for (const c of j.parlays) {
+          if (++n % 50 === 0) await breathe();
           const f = o.fair({ tk: c.tk, legs: c.legs.length, misses: c.misses, who: c.L.map(x => x.who) }, r.legs, rOf, r.why);
           if (f.p) { c.fv = f.p; fv[c.book + '|' + c.t] = f.p; } else c.why = f.why;
         }

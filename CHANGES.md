@@ -1,5 +1,12 @@
 # Changes
 
+## 2027-01-01 session (The server froze ten seconds a minute)
+
+- Railway's "[lag] the server was held" went from 1.3 s a minute at 22:40 UTC (12-31) to 10 to 17 s at 01:00: no page, price or Bet press was answered meanwhile. Found by the thread that built `combo_ids.py`. It was the Bettors page's pass (`bettorViews.js tick`): for each pair of legs of one game it asked `legFair.pairR`, which reads every row of every board, about 40 ms a pair, and the answers were thrown away each minute. It grew with the big bettors' open parlays (4,023).
+- `legFair.js pairRs`: the boards' rows are indexed once a pass and `pairR` reads only the rows with both legs. The same r to the last digit. The Parlays tab's fairs (`server.js nvParlayFvPut`) use it too. The pass also lets the server answer between every 50 parlays.
+- It goes out at once with the two entries below, which were waiting for the night: one restart, not two.
+- **Checked:** 25,000 made-up rows: 41 ms a pair before; now 62 ms for the index and 0.1 ms a pair, 300 of 300 the same. `pair_fv_check.js` (every pair of 300 random rows, both ways), `bettor_views_check.js`, `parlay_check.js`, `checks.py`. **Not checked:** the lag lines on the live app until it is up.
+
 ## 2027-01-01 session (Bettors: a parlay is one entry, with what was cashed out of it)
 
 (Max, 1-1, with a screenshot of one parlay as three rows, "Sold for $9,673", "+$34" and "+$12,578": "What happening here")

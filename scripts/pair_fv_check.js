@@ -83,6 +83,15 @@ async function get(p, url, keys = true) {
   ok(R === null, '... a forced slip is passed over');
   R = LF.pairR(items, 'nfl', YDS + '#under', CAR + '#under');
   ok(R === null, '... no slip with the two: null');
+  // many at once (pairRs: the rows indexed once, 1-1): the same as one at a time, for random rows and every pair of their legs
+  {
+    const rnd = n => Math.floor(Math.random() * n), st = ['pts', 'reb', 'ast'], starts = Date.now() + 36e5, leg = () => rnd(6) ? { stat: st[rnd(3)], line: rnd(3) + 0.5, p: 0.3 + rnd(40) / 100, pl: 'Player N' + rnd(3), side: rnd(2) ? 'over' : 'under' } : { stat: 'spread', line: 1, p: 0.5, nv: '00000000-0000-4000-8000-00000000000' + rnd(3) };
+    const many = Array.from({ length: 300 }, (_, i) => { const legs = Array.from({ length: 2 + (rnd(4) === 0) }, leg); return { league: 'nba', sport: 'nba', wide: !rnd(20), row: { label: 's' + i, at: rnd(50), starts, forced: !rnd(20) || undefined, j: legs.reduce((a, L) => a * L.p, 1) * 1.1, legs, rs: legs.length === 3 ? [0.1, 0.2, 0.3] : undefined } }; });
+    const ids = [...new Set(many.flatMap(x => x.row.legs.map((L, i) => LF.legKey('nba', L, x.row, i))))].filter(Boolean).flatMap(k => k.includes('|o|') ? [k + '#x'] : [k + '#over', k + '#under']);
+    const f = LF.pairRs(many); let n = 0, got = 0, bad = 0;
+    for (const a of ids) for (const b of ids) { const r = LF.pairR(many, 'nba', a, b), q = f('nba', a, b); n++; if (r) got++; if (q !== (r ? r.r : null)) bad++; }
+    ok(got > 200 && !bad && f('nfl', ids[0], ids[1]) === null, `pairRs: ${n} pairs, ${got} with an r, each the same as pairR's (${bad} not)`);
+  }
 
   // 2. price.py's r, read the way server.js nvPairPyR reads it
   try {

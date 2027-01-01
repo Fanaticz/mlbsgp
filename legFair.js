@@ -461,11 +461,12 @@ function reprice(sport, row, idx, opt) {
 //   "other line": the same two players' same two stats at other lines, the nearest lines first, signed the same way.
 // The newest row of the first kind found. null where no row has them. A forced row (one leg implied by the other),
 // a double-double three-leg row and a row with no joint are passed over: their joints are not a copula's.
+const PROP = k => !k.includes('|o|');
+const STEM = k => { const p = k.split('|'); return p.slice(0, 3).join('|') + '|' + (p[4] || ''); };   // sport|player|stat, and the game's day
 function pairR(items, sport, a, b) {
   const [ka, sa] = String(a).split('#'), [kb, sb] = String(b).split('#');
   if (!ka || !kb || ka === kb) return null;
-  const prop = k => !k.includes('|o|');
-  const stem = k => { const p = k.split('|'); return p.slice(0, 3).join('|') + '|' + (p[4] || ''); };   // sport|player|stat, and the game's day
+  const prop = PROP, stem = STEM;
   const lineOf = k => Number(k.split('|')[3]);
   const sgn = (x, y) => (x === y ? 1 : -1);
   let best = null;
@@ -503,4 +504,25 @@ function pairR(items, sport, a, b) {
   return { r: best.r, from: ['slip', 'flipped', 'other line'][best.tier], label: best.label, board: best.board };
 }
 
-module.exports = { legAt, gameDay, pairR, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };
+// pairR for many pairs at once: rOf(sport, a, b) -> its r or null. pairR reads every row of every board; a thousand pairs that way held the server ten seconds and more each
+// minute (1-1). The rows are put by the two things they join once, and pairR reads only those, in the same order: the same answer.
+function pairRs(items) {
+  const by = new Map(), kept = new Map(), of = k => (PROP(k) ? STEM(k) : k), two = (a, b) => (a < b ? a + ' & ' + b : b + ' & ' + a);
+  for (const it of items) {
+    const { sport, row, wide } = it;
+    if (wide || !row || !Array.isArray(row.legs) || row.forced || row.legs.length < 2 || row.legs.length > 3) continue;
+    const ks = row.legs.map((L, i) => (L && L.from == null ? legKey(sport, L, row, i) : '')), done = new Set();
+    for (let x = 0; x < ks.length; x++) for (let y = x + 1; y < ks.length; y++) {
+      if (!ks[x] || !ks[y]) continue;
+      const k = two(of(ks[x]), of(ks[y]));
+      if (!done.has(k)) { done.add(k); (by.get(k) || by.set(k, []).get(k)).push(it); }
+    }
+  }
+  return (sport, a, b) => {
+    const k = sport + ' ' + a + ' ' + b;
+    if (!kept.has(k)) { const R = pairR(by.get(two(of(String(a).split('#')[0]), of(String(b).split('#')[0]))) || [], sport, a, b); kept.set(k, R ? R.r : null); }
+    return kept.get(k);
+  };
+}
+
+module.exports = { legAt, gameDay, pairR, pairRs, build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, triWanted, triPut, moveJoint, IMPLIED };
