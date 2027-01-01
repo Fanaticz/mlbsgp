@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-01 session (Bettors: Settled, easier to read)
+
+(Max, 1-1, of two screens of a bettor's Settled list: "This is very confusing".)
+
+- What was wrong: the result sat under three lines of words; five of eight rows said "We did not see what they paid, so it is not counted"; legs were marked LIVE on parlays that were over; a leg whose game had ended and was not graded said "started".
+- Each settled parlay now says how it ended and what it made on top ("Cashed out  +$16,598", "Lost  -$6,993"), then "Bet $16,960 at 1.99x, got back $33,558" and when, then the legs (`public/bettors.html settledBet`). The score when they cashed out stays in sight. The cents a contract, our FV, a weak match and Open on Kalshi are under **Details**.
+- A leg with no result says "game not over" or "no result yet" in gray, never LIVE.
+- Cash-outs of bets we never saw go in are one line at the end, "5 more cash-outs, $141,559", until it is tapped. They are in no total, as before.
+- Pending is as it was. No number was changed, only where it is said.
+- **Checked:** `bettors_check.js` (3), and that bettor's real page at phone size. **Not checked:** a phone.
+
 ## 2027-01-01 session (Big bets: a live FV, and "Has both sides")
 
 (Max, 1-1: "I can take live bets"; and of bettors on both sides of a game: "I don't mind keeping the bets. I can see who bet it".)

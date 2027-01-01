@@ -48,6 +48,7 @@
  .legs span span { display:block; } .prot { margin-left:4px; padding:1px 5px; border-radius:4px; background:var(--line); color:var(--txt); font-size:11px; font-style:normal; font-weight:600; white-space:nowrap; vertical-align:1px; }
  .you { padding-top:3px; color:var(--pos); font-size:13px; font-weight:600; white-space:normal; }
   .sec { padding:14px 14px 4px; border-bottom:1px solid var(--line); } .sec h2 { margin:0 0 6px; font-size:15px; } .sec p { margin:6px 0 10px; color:var(--muted); font-size:12.5px; } .tot.in { margin:0; grid-template-columns:repeat(3,1fr); }
+  .bet .res { display:flex; justify-content:space-between; gap:12px; font-size:16px; line-height:22px; font-variant-numeric:tabular-nums; } .bet .io { display:flex; justify-content:space-between; gap:12px; padding:1px 0 7px; color:var(--muted); font-size:13px; } .bet .io span { flex:none; } .bet .sc { padding-top:5px; } .bet.over .more { padding:6px 0 0; }
   .cash { padding-top:3px; font-size:13px; }
   .split { margin:0 0 6px; } .split th { position:static; padding:6px 3px; } .split td { padding:7px 3px; } .split th:first-child, .split td:first-child { padding-left:0; width:34%; } .split th:last-child, .split td:last-child { padding-right:0; } .split .few td { color:var(--muted); }
   .empty { padding:24px 16px; color:var(--muted); }
@@ -230,6 +231,25 @@ const cashed = b => !b.k || !b.sold ? "" : `<div class="cash">Cashed out ${b.lef
 const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><thead><tr><th scope="col">${h}</th><th scope="col">Ended</th><th scope="col">Won</th><th scope="col">Expected</th><th scope="col">Return</th></tr></thead><tbody>${rows.map(([k, n, w, x, ret]) => `<tr${n < 30 ? ' class="few"' : ""}><td>${esc(k)}</td><td>${n0(n)}</td><td>${n0(w)}</td><td>${x.toFixed(1)}</td><td>${n < 30 ? `${ret >= 0 ? "+" : "−"}${Math.abs(100 * ret).toFixed(0)}%` : pctOf(ret)}</td></tr>`).join("")}</tbody></table>`;
 const splits = S => !S || !S.sp || !S.sp.length ? "" : `<div class="sec"><h2>Record by sport and odds</h2>${split("Sport", S.sp)}${split("Odds", S.od)}<p>Parlays whose games are all over. Expected is how many should win at the odds they got, and Return is for the same stake on each, with what they cashed out at the price they got. A gray row has under 30, too few to go by.</p></div>`;
 const legEnd = x => x.won != null ? (x.won <= 0.01 ? '<b class="dn">lost</b>' : x.won >= 0.99 ? '<b class="up">won</b>' : "void") : x.start && x.start < Date.now() / 1000 ? (x.start > Date.now() / 1000 - 4 * 3600 ? '<span class="live">LIVE</span>' : "started") : x.start ? new Date(x.start * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+// A settled entry (Max, 1-1, of legs marked LIVE under Settled, "We did not see what they paid" on row after row, and the result below three lines of words: "This is very confusing"): how it
+// ended and what it made on top, what went in and came back under it, then the legs. The prices, our FV and the book's link are a tap away. A leg not graded says so quietly: for an
+// entry that is over it no longer matters, so never LIVE.
+const ended = b => { const part = b.sold > 0 && b.left ? `, ${Math.min(99, Math.max(1, Math.round(100 * b.sold / b.k)))}% cashed out first` : "";
+  return b.sold > 0 && !b.left ? "Cashed out" : (b.v <= 0.01 ? "Lost" : b.v >= 0.99 ? "Won" : "Partly paid") + part; };
+const legDone = x => x.won != null ? legEnd(x) : x.start && x.start < Date.now() / 1000 ? (x.start > Date.now() / 1000 - 4 * 3600 ? "game not over" : "no result yet") : "not started";
+function settledBet(b, me) {
+  const on = OPEN.has(keyOf(b)), got = b.back + (b.left || 0) * (b.v || 0), L = on || b.L.length <= 5 ? b.L : b.L.slice(0, 4), score = b.scoreThen && b.scoreThen.length ? b.scoreThen : null, kal = me.book === "kalshi" ? `<a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : "";
+  const legs = b.L.length ? L.map(x => `<div class="lg"><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)} ${legDone(x)}</i></div>`).join("") : '<div class="lg"><span>Legs not read yet</span></div>', rest = b.L.length - L.length;
+  const why = [b.sold > 0 ? `Sold at ${centsOf(b.back / b.sold)} a contract after the fee${b.k ? `, paid ${centsOf(b.cost / b.k)}` : ""}` : "", b.fv0 ? `FV when they bet ${oddsOf(1 / b.fv0)}, edge ${pct1(b.edge0)}` : "", b.fv1 ? `FV at the start ${oddsOf(1 / b.fv1)}, edge ${pct1(b.fv1 * b.k / b.cost - 1)}` : "",
+    b.n > 1 ? `In ${n0(b.n)} bets` : "", b.strong === 0 ? "Weak match: this could be someone else's bet" : "", b.misses ? `Still pays with ${b.misses} missed` : "", b.sure ? "Near certain, so not counted" : ""].filter(Boolean);
+  return `<div class="bet over"><div class="res"><b>${b.k ? ended(b) : "Cashed out"}</b><b>${b.k ? pl(b.made) : cash(b.back)}</b></div>` +
+    `<div class="io">${b.k ? `Bet ${cash(b.cost)} at ${oddsOf(b.k / b.cost)}${got >= 0.5 ? `, got back ${cash(got)}` : ""}` : "We missed the bet, so no profit is known"}<span>${agoOf(b.soldAt && !b.left ? b.soldAt : b.ts)}</span></div>${legs}` +
+    (score ? `<div class="at sc">Score when they cashed out: ${esc(score.join("; "))}</div>` : "") +
+    `<button type="button" class="more" data-more="${esc(keyOf(b))}" aria-expanded="${on}">${on ? "Less" : rest ? `+ ${rest} more legs and details` : "Details"}</button>${on ? `<div class="at">${why.length ? why.join(". ") + ". " : ""}${kal}</div>` : ""}</div>`;
+}
+// Cash-outs of a bet we never saw go in (from before the recorder began, or not matched): nothing says what they made, so they are one line at the end until it is tapped
+let PAST = false;
+const unseen = (l, me) => !l.length ? "" : `<div class="bet"><div class="res"><b>${n0(l.length)} more cash-out${l.length > 1 ? "s" : ""}, ${cash(l.reduce((a, b) => a + b.back, 0))}</b></div><div class="io">We missed ${l.length > 1 ? "these bets" : "this bet"} going in, so we can't say what ${l.length > 1 ? "they" : "it"} made. Not in the totals.</div><button type="button" class="more" id="past" aria-expanded="${PAST}">${PAST ? "Hide" : "Show"}</button></div>` + (PAST ? l.map(b => settledBet(b, me)).join("") : "");
 function one(me, bad) {
   const r = D && D.rows.find(x => x.book === me.book && x.id === me.id);
   $("h").innerHTML = `${nameOf(me.id, r && r.me)}${star(me.book + "/" + me.id)}`; $("sub").textContent = (me.book === "poly" ? "Polymarket" : "Kalshi") + " bettor";
@@ -245,7 +265,7 @@ function one(me, bad) {
     `<div id="proof">${tags(S)} ${!S || S.label === "early" ? `Beating the price takes 50 parlays checked at the start, 30 games and 14 days. ${S && S.n ? `This one has ${n0(S.n)}, ${n0(S.games)} and ${n0(S.days)}.` : "None checked yet."}` : ""} ${S && S.weak ? `${n0(S.weak)} bet${S.weak > 1 ? "s" : ""} not counted: the match is weak or not known.` : ""}${S && S.bot ? ` A bot, by its pace: ${n0(S.bot)} bets within an hour.` : ""}</div>`;
   $("list").innerHTML = `<div class="tot"><div><b>${n0(T.open)}</b><span>pending</span></div><div><b>${cash(T.open_usd)}</b><span>at stake</span></div><div><b>${cash(T.pays)}</b><span>pays if all hit</span></div>` +
     `<div><b>${n0(T.won)} of ${n0(T.settled)}</b><span>bets won${T.sold ? `, ${n0(T.sold)} cashed out` : ""}</span></div><div><b>${T.risked ? pl(T.profit, money) : "—"}</b><span>profit</span></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><span>return</span></div></div>` + read + copied(S && S.copy) + (V === "done" ? splits(S) : "") +
-    (list.length ? list.map(b => `<div class="bet">${b.L.length ? few(b).map(x => `<div class="lg"><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)} ${legEnd(x)}</i></div>`).join("") + (few(b).length < b.L.length || OPEN.has(keyOf(b)) ? `<button type="button" class="more" data-more="${esc(keyOf(b))}" aria-expanded="${OPEN.has(keyOf(b))}">${OPEN.has(keyOf(b)) ? "Show fewer legs" : `+ ${b.L.length - few(b).length} more legs`}</button>` : "") : '<div class="lg"><span>Legs not read yet</span></div>'}` +
+    (V === "done" && list.length ? list.filter(b => b.k).map(b => settledBet(b, me)).join("") + unseen(list.filter(b => !b.k), me) : list.length ? list.map(b => `<div class="bet">${b.L.length ? few(b).map(x => `<div class="lg"><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)} ${legEnd(x)}</i></div>`).join("") + (few(b).length < b.L.length || OPEN.has(keyOf(b)) ? `<button type="button" class="more" data-more="${esc(keyOf(b))}" aria-expanded="${OPEN.has(keyOf(b))}">${OPEN.has(keyOf(b)) ? "Show fewer legs" : `+ ${b.L.length - few(b).length} more legs`}</button>` : "") : '<div class="lg"><span>Legs not read yet</span></div>'}` +
       `<div class="nums"><span>${b.k ? `${cash(b.cost)} at ${oddsOf(b.k / b.cost)}` : `Cashed out for ${cash(b.back)}`}</span><span>${!b.k ? `${n0(Math.round(b.sold))} contracts` : b.made === null ? `pays ${cash(b.left)}` : pl(b.made)}</span></div>${cashed(b)}${!b.over ? YOU.line(me.book, b.t, b.lk, b.L) : ""}<div class="at">${b.k ? `Bet ${agoOf(b.ts)}${b.n > 1 ? `, in ${n0(b.n)} bets` : ""}` : `Cashed out ${agoOf(b.soldAt)}. We did not see what they paid, so it is not counted`}${b.fv0 ? `. FV then ${oddsOf(1 / b.fv0)}, edge ${pct1(b.edge0)}` : ""}${b.fv1 ? `. FV at the start ${oddsOf(1 / b.fv1)}, edge ${pct1(b.fv1 * b.k / b.cost - 1)}` : ""}${b.strong === 0 ? ". Weak match" : ""}${b.both ? ` ${BOTH}` : ""}${b.misses ? `. Still pays with ${b.misses} missed` : ""}${b.sure ? ". Near certain, so not counted" : ""}${!b.over && (b.copy || b.nocopy) ? "" : me.book === "kalshi" ? `. <a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""}</div>${b.over ? "" : b.copy ? `${b.copy.fv ? `<div class="at">Our FV now ${oddsOf(1 / b.copy.fv)}, EV ${pct1(b.copy.fv * b.k / b.cost - 1)} at their odds</div>` : ""}${copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L, "", b.copy.live)}` : b.nocopy ? copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L, b.nocopy) : ""}</div>`).join("")
       : `<div class="empty">${V === "open" ? "Nothing pending." : "Nothing settled yet."}</div>`);
 }
@@ -289,6 +309,7 @@ if (WANT) keep();
 $("list").onclick = e => {
   const m = e.target.closest("[data-more]");
   if (m) { const k = m.dataset.more; if (!OPEN.delete(k)) OPEN.add(k); draw(); return; }
+  if (e.target.closest("#past")) { PAST = !PAST; draw(); return; }
   if (CP.tap(e)) return;
   const s = e.target.closest("[data-k]");
   if (s && M !== "all" && !at()) { const was = SORTS[M]; SORTS[M] = [s.dataset.k, was[0] === s.dataset.k ? -was[1] : -1]; draw(); return; }
@@ -308,7 +329,7 @@ $("h").onclick = async e => {
   } catch (x) { ERR = "Not saved: " + x.message + "."; }
   draw();
 };
-onhashchange = () => { ERR = ""; draw(); scrollTo(0, at() ? 0 : LEFT); load(); };
+onhashchange = () => { ERR = ""; PAST = false; draw(); scrollTo(0, at() ? 0 : LEFT); load(); };
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
 setInterval(() => { if (seen() && Date.now() - AT > 60000) load(); }, 5000);
 setInterval(() => { if (!seen() || at() || M !== "bets" || HIDE || !O || !document.querySelector("[data-lf]")) return; if (Date.now() - LFAT >= 10000) loadLive(); else paintLive(); }, 1000);
