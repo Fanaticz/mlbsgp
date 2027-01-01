@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-01 session (The same parlay reads the same on both books)
+
+(Max, 1-1, of Texas, Notre Dame and Georgia on Polymarket beside the same three on Kalshi: "Same bet. Different order", then "3 say ML. Add all that detail".)
+
+- Polymarket sells a playoff bowl twice: the game, and "Peach Bowl Winner". The second said "Georgia" with no ML and had no FV. In the five days before the game it is "Georgia ML" (`polyLeg.js bowl`); earlier, when a team may not get there, "Georgia wins Peach Bowl".
+- Its FV is that team's moneyline in the game (`combo_fv.py bowl_game`), and it counts as that game, so a spread in the same game is not taken for another game. Shown only: no board, stake or r reads it.
+- Being the same words, "You have $150 at 2.21x on Polymarket" now shows on Kalshi's row of the same legs, and the other way round.
+- One order of legs on both books, by league and then by name, in Big bets, on a bettor's page and on the Parlays tab.
+- Each Big bets row says its book: "Polymarket #80668a".
+- **Checked:** `combo_fv_check.py` (9), `bettor_views_check.js` (17). The whole set for the files changed passed; `parlay_check.js` and `bettors_check.js` now expect the new order of legs. Polymarket's own rules for both markets read by hand for the three 1-1 bowls: the same winner, a longer wait for a postponed game (two weeks against 48 hours). **Not checked:** a semifinal.
+
 ## 2027-01-01 session (Big bets hides bots)
 
 (Max, 1-1: "Let's hide bots on the big bets tab".)

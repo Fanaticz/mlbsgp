@@ -3429,6 +3429,7 @@ function nvParlayPoly(j) {
   if (!p || !p.lists) { j.poly = { through: 0, started: 0, error: '' }; return j; }
   NV_POLYCOMBOS.legs = p.legs || {};
   j.poly = { through: p.through, started: p.started, error: p.error || '' };
+  for (const c of Object.values(p.combos)) { const T = String(c.tk || '').split(','); if (c.L && c.L.length === T.length) c.L = c.L.map((x, i) => Object.assign({}, x, { text: POLY_LEG.bowl(T[i], x.text) })); }
   Object.assign(j.combos, p.combos);
   for (const k of Object.keys(j.lists)) j.lists[k] = j.lists[k].concat(p.lists[k] || []);
   const by = (l, m, f, n) => (l || []).concat(m || []).sort((a, b) => f(b) - f(a)).slice(0, n), c = t => j.combos[t];
@@ -3500,11 +3501,12 @@ const NV_BETTORS = { at: 0, j: null, reading: null };
 const nvBettorsRun = args => new Promise((done, fail) => nvPyFile([path.join(NV_PY_DIR, 'combo_ids.py')].concat(args), { maxBuffer: 64 << 20, timeout: 60000 },
   (e, out) => { const j = e ? null : nvJsonLast(out); if (j) done(j); else fail(new Error(e && e.killed ? 'it took over a minute' : 'the bettors could not be read')); if (e) console.log('[bettors] ' + String(e.message).slice(-200)); }));
 // A leg as the Bettors page says it. One whose title is not read yet: what its ticker says and never the ticker (Max, 12-31: "Fix this")
+const POLY_LEG = require('./polyLeg.js');   // a bowl's winner is that team's ML; the legs in one order on both books
 function nvBetLeg(book, x) {
   const said = x.no ? x.no_title : x.title, tk = (x.no ? '-' : '') + x.tk, games = (NV_PARLAY.j && NV_PARLAY.j.games) || {};
   const m = book === 'poly' && !said && /^[a-z]+-([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)-\d{4}/.exec(x.tk);
   const own = book !== 'poly' ? (x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, tk, games)[0] : PARLAY_LEGS.unread(tk, games))
-    : said ? { text: said, lg: x.lg || '' } : m ? { text: `${m[2]}/${m[3]}`.toUpperCase() + ', name loading', lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' };
+    : said ? { text: POLY_LEG.bowl(tk, said), lg: x.lg || '' } : m ? { text: `${m[2]}/${m[3]}`.toUpperCase() + ', name loading', lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' };
   return own.prot ? { text: own.text, lg: own.lg, prot: true } : { text: own.text, lg: own.lg };
 }
 // Following the sharp ones (Max, 12-31: "Follow sharp bettors"): bettorViews.js, off bettor_fv.py: their open bets at our fair, the legs several agree on, each bettor's
@@ -3650,7 +3652,7 @@ app.get('/api/bettors/mine', async (req, res) => {
   const mem = !acct.owner, poly = mem ? KA.hasPoly(acct) : nvPolyKeyed(), ttl = nvPosTtl(req);
   const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
   const out = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot),
-    L: book === 'poly' ? (h.legs || []).map(L => ({ text: L.said || '', lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
+    L: book === 'poly' ? (h.legs || []).map(L => ({ text: POLY_LEG.bowl(L.id, L.said || ''), lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
   res.json({ bets: out('kalshi', K.list).concat(P ? out('poly', P.list) : []), err: { kalshi: !!K.error, poly: !!(P && P.error) } });
 });
 const nvLean = s => { if (!s) return s; const { sp, od, copy, ...x } = s; return x; };   // (the list has no use for the splits)
@@ -3680,7 +3682,7 @@ app.get('/api/bettors', async (req, res) => {
       if (!['kalshi', 'poly'].includes(book) || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'No such bettor.' });
       const [j, marks] = await Promise.all([nvBettorsRun(['--who', book, id]), nvBetViewOn() ? new Promise(done => nvPyAsk([path.join(NV_PY_DIR, 'bettor_fv.py'), '--marks', book, id], { input: {}, ms: 60000 }, a => done(a.r || []))) : []]);
       const mark = new Map(marks.map(m => [m.t + '|' + m.ts, m]));
-      for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
+      for (const b of j.bets) { const L = POLY_LEG.inOrder(b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won, tk: (x.no ? '-' : '') + x.tk }))); b.lk = L.map(x => x.tk).join(','); b.L = L.map(({ tk, ...x }) => x); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv, live: !!c.live }; }
       { const both = NV_BETVIEW.bothSides(), paid = {}; for (const b of j.bets) if (b.k > 0) paid[b.t] = (paid[b.t] || 0) + b.cost;   // (the other side of a leg held too: a label, as in Big bets)

@@ -9,7 +9,7 @@
 // o.last(t) -> { price, last } of a parlay's newest sale, or null; o.tell(key, msg); o.file: where the follows are kept; o.bigAlert: dollars (10,000; 0 for none);
 // o.held() -> a promise of the parlays our own account holds, each its legs sorted and joined ("-" before a No).
 'use strict';
-const fs = require('fs');
+const fs = require('fs'), { inOrder } = require('./polyLeg.js');
 const FV_OLD_MS = 6 * 60000, COPY_FV_MS = 3 * 60000, ALERT_USD = 250, ALERT_S = 15 * 60, SALE_S = 5 * 60;
 const name = id => '#' + id.slice(0, 6), usd = v => '$' + Math.round(v).toLocaleString('en-US'), xOf = x => (x >= 100 ? Math.round(x).toLocaleString('en-US') : x.toFixed(x >= 10 ? 1 : 2)) + 'x';
 
@@ -32,7 +32,7 @@ function create(o) {
       if (!j || !j.parlays) throw new Error('the open bets could not be read');
       S.big = j.big_bet; S.at = now();
       let n = 0;
-      for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
+      for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); { const T = inOrder(c.legs.map(x => [x, o.legText(c.book, x)]), x => x[1]); c.legs = T.map(x => x[0]); } c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
       const asked = [...new Set(j.parlays.filter(notStarted).flatMap(c => c.tk.split(',')))], poly = {};   // (a live one gets no fair, so its legs are not asked about)
       for (const t of asked) { const p = j.poly[t.replace(/^-/, '')]; if (p) poly[t] = p; }
       const r = asked.length ? await o.ask('combo_fv.py', [], { legs: asked, poly }, 60000) : { ready: true, legs: {}, why: {}, at: now() / 1000 };

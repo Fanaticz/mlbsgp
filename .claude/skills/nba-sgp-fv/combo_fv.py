@@ -51,11 +51,30 @@ def board_lines(book="kalshi"):
     return out
 
 
+BOWL = re.compile(r"^tec-cfb-(?:cotton|peach|rose|sugar|fiesta|orange)-(\d{4}-\d\d-\d\d)-([a-z0-9]+)$")
+
+
+def bowl_game(slug, markets):
+    """(the game's own moneyline market, is this team its Yes, the game) of a playoff bowl's "Peach Bowl Winner" market (tec-cfb-peach-2027-01-01-ga -> aec-cfb-byu-ga-2027-01-01,
+    False): the same outcome, sold twice by Polymarket, and the game's is the deep one the feed holds (Max, 1-1: "Same bet"). None until that game is listed, or for another market."""
+    g = BOWL.match(slug)
+    if not g:
+        return None
+    for t in markets:
+        m = re.match(r"^aec-(cfb-([a-z0-9]+)-([a-z0-9]+)-" + g.group(1) + r")(?:-v\d+)?$", t)
+        if m and g.group(2) in m.groups()[1:]:
+            return t, m.group(2) == g.group(2), m.group(1)
+    return None
+
+
 def poly_leg(leg, pm, lines, runs, t0, budget, errors, feed):
     """(row, price read, chance) of one Polymarket leg, by the same two rules; (None, None, None) where there is none."""
     no, slug, sport, st = leg.startswith("-"), leg.lstrip("-"), pm.get("sport"), pm.get("starts")
     if sport not in OURS.values() or not st or st <= t0 * 1000:
         return None, None, None
+    game = bowl_game(slug, (live_books._live("polymarket") or {}).get("m") or {})
+    if game:
+        slug, pm, no = game[0], dict(pm, game=game[2]), no == game[1]   # (its game's name too, so a spread in it is not taken for another game's)
     row = {"sport": sport, "game": sport + "|" + str(pm.get("game")), "starts": st}
     try:
         if pm.get("player"):

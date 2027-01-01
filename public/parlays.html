@@ -105,7 +105,14 @@ const avgOf = (usd, pays) => { const x = pays / usd; return !(usd > 0) ? "—" :
 // Polymarket's is its combo curve at the API's rate (scan_polymarket.py fee), what Max's own bets there pay; the app charges some people more
 const curve = p => 0.0695 + 0.06 * (1 - p) ** 3 + 0.6 * p ** 8;
 const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays) : 0.07) * (1 - usd / pays)), oddsOf = (usd, pays, c) => avgOf(paid(usd, pays, c), pays);
-const legsOf = c => c.L || parlayLegs(c.title, c.tk, D.games);   // (utils/parlaylegs.js: "Lakers -3.5")
+// (utils/parlaylegs.js: "Lakers -3.5".) Once a parlay its legs are put by league, then by name, its tickers with them: one order on both books (Max, 1-1: "Same bet. Different order"; polyLeg.js inOrder)
+const legsOf = c => {
+  if (!c.put) {
+    const L = c.L || parlayLegs(c.title, c.tk, D.games), T = String(c.tk || "").split(","), say = x => (x[0].lg || "") + "|" + (x[0].text || ""); c.put = L;
+    if (L.length === T.length) { const P = L.map((x, i) => [x, T[i]]).sort((a, b) => say(a) < say(b) ? -1 : say(a) > say(b) ? 1 : 0); c.put = P.map(x => x[0]); c.tk = P.map(x => x[1]).join(","); }
+  }
+  return c.put;
+};
 
 // A parlay with a game started (Max, 12-31, of one bought mid-game: "This game is live. Is this old"): LIVE for four hours from a leg's start, then STARTED
 // until it ends. "st" is its games' starts. Beside it, how long ago its last bet came in.
