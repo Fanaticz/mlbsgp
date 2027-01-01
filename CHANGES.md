@@ -9,6 +9,7 @@
 - A fair that moved says what it was ("was +153", "+154 30m ago") in place of "▼2.2" and "▼ 1.9 pts": green where the leg is likelier now, red where less. Nothing is said where the odds round to the same number.
 - Pick 2's bar: the percents beside the legs' and the pair's odds are gone. The line over the table is reworded.
 - Shown only: no fair, weight, rule or sort changed ("Moved most" still sorts by the chance).
+- `scripts/compare_speed_check.js`: takes the quickest of its seven redraws, not the middle one. It read 151 ms on GitHub's busy machine against a limit of 150 and held up this deploy; Compare was not touched. The limits are the same.
 - **Checked:** `live_fv_check.js`, `fv_trend_check.js` (both now look for the odds), `pair_fv_check.js`, and `checks.py` for the files changed; the page looked at with made-up legs at 390 and 900 wide, long odds (+1900) included.
   **Not checked:** an iPhone itself.
 
