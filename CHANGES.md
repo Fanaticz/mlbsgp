@@ -2,7 +2,7 @@
 
 ## 2027-01-01 session (A restart costs the bettor recorder 15 seconds, not 100)
 
-(Max, 1-1, through the project chat: see whether the recorder "could keep running through an app restart, so a push costs no bets".)
+(The project chat's ask for Max, 1-1: see whether the recorder can keep running through an app restart, so a push costs no bets.)
 
 - The recorder of bettors waited 90 seconds after every restart before it listened, behind the feeds, so each push lost about 100 seconds of bets (05:31:07 to 05:32:47 UTC on the last one). It now waits 8 (`server.js nvComboIdsStart`).
 - The $1,000+ Kalshi bets made in what is left are read off Kalshi's public list of trades a minute after the start, and each goes through the look-up a missed big bet already has: a bettor only when one alone can have made it (`combo_ids.py Lookup.catch_up`). Half an hour back at most, and a bet that was heard is not taken twice.
@@ -12,7 +12,7 @@
 
 ## 2027-01-01 session (The app no longer freezes while a board is open during a big scan)
 
-(Max, 1-1, of the 1 to 2 second freezes: "You're job is to get this as good as possible", 12-31.)
+(The project chat's ask for Max, 1-1: keep after the 1 to 2 second freezes until the cause is found.)
 
 - The cause, off Railway's logs for 04:53 to 04:59 UTC: a board's own read (`/api/nba/novig-scan`), about 1.6 s each, every 4 seconds while the Kalshi NFL pass ran. Each one held the whole server, so a tap, My bets and the feeds waited behind it. The `[lag]` lines match those reads one for one.
 - A board's list, and Compare's, is now worked out in pieces of 25 ms, everything else getting its turn in between (`server.js nvPieces`, `nvScanRead`, `nvBestSteps`, `nvBestPieces`).

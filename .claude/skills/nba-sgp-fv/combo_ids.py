@@ -786,7 +786,7 @@ class Lookup(threading.Thread):
 
     def catch_up(self, a, b, pages=120):
         """The $1,000+ bets made while the recorder was not running (an app restart), off Kalshi's public list of trades: each put with the bets no request
-        was heard for, so its bettor is looked up as theirs are (Max, 1-1: a push should cost no bets). Half an hour back at most."""
+        was heard for, so its bettor is looked up as theirs are (1-1: a push should cost no bets). Half an hour back at most."""
         if not a or b - a < 1:
             return 0
         a, by, cur, n = max(a, b - 1800), {}, None, 0
