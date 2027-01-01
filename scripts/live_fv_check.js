@@ -6,7 +6,7 @@
 //   2. One line a leg and side, with how many slips it is on: Likely's U4.5 receptions on both boards counted twice.
 //   3. A refreshed leg: its live fair, its books (an Under's turned to its own side), its sources, the pass's fair.
 //   4. A leg the refresh didn't price: the boards' own fair, not live, no books.
-//   5. The page draws one card for the game, the leg's books in cents, and its breakdown on a tap.
+//   5. The page draws one card for the game, the leg's books in American odds, and its breakdown on a tap.
 //   6. Nothing on the boards changes (the page is read only).
 // Expected final line: "ALL LIVE FV CHECKS PASS"
 'use strict';
@@ -142,8 +142,8 @@ async function get(p, url, keys = true) {
       const sub = await pg.$eval('.card .sub', e => e.textContent).catch(() => '');
       ok(cards.length === 2 && cards[0] === 'Isaiah Likely' && /BAL/.test(sub) && /Ravens @ Steelers/.test(sub), `5. by player (the first look): one card for Likely, his team and game under his name (${cards}; ${sub})`);
       const row = await pg.$$eval('.r', rs => rs.map(r => r.textContent));
-      ok(row.length === 4 && row.some(t => /^U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /57·59/.test(t) && /56·60/.test(t) && /~55·70/.test(t)),
-         `... the leg in Novig's words off its stat and line, its books in cents, the wide one marked ~ (${row[0]})`);
+      ok(row.length === 4 && row.some(t => /^U4\.5 REC/.test(t) && /on 2 slips/.test(t) && /−133−144/.test(t) && /−127−150/.test(t) && /~−122−233/.test(t) && !/[½%]|\d·\d/.test(t)),
+         `... the leg in Novig's words off its stat and line, its books in American odds (bid, ask), no cents or percents, the wide one marked ~ (${row[0]})`);
       ok(row.some(t => /^U2\.5 CAR/.test(t)) && row.some(t => /^U50\.5 rec yards/.test(t)), '... every leg worded off its stat, line and side');
       await pg.selectOption('#sort', 'stat');
       cards = await pg.$$eval('.card h3', hs => hs.map(h => h.textContent));
@@ -154,7 +154,8 @@ async function get(p, url, keys = true) {
       await pg.selectOption('#sort', 'player');
       await pg.click('.r:has-text("U4.5 REC")');
       const det = await pg.$eval('.det', d => d.textContent).catch(() => '');
-      ok(/Kalshi/.test(det) && /60%/.test(det) && /Fair \(Under\)/.test(det) && /On slips/.test(det), `... a tap opens its books in full and its slips`);
+      ok(/Kalshi/.test(det) && /60%/.test(det) && /Fair \(Under\)/.test(det) && /On slips/.test(det) && /−130\/−147/.test(det) && /wideFair/.test(det) && /was −127 when/.test(det),
+         `... a tap opens its books in full, in American odds, what its fair was, and its slips (${det})`);
       ok(!errs.length, `... no page errors (${errs.join('; ')})`);
       if (process.env.LIVE_FV_SHOT) await pg.screenshot({ path: process.env.LIVE_FV_SHOT, fullPage: true });
       await b.close();

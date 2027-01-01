@@ -3,7 +3,7 @@
 <title>Live FVs</title>
 <!-- The Live FVs tab (Max, 12-15: "Do 1", after the mockup): every leg on a sport's boards, its fair value now, the books
      it came from and each book's own book on it, as the minute refresh read them (server.js nvLiveFv,
-     /api/nba/live-fv). One card a game, a table of its legs; a leg tapped shows its books in full and its slips.
+     /api/nba/live-fv). One card a game, a table of its legs, every price in American odds; a leg tapped shows its books in full and its slips.
      Read only: nothing here bets. Pick 2 (Max, 12-16: "Can we add something somewhere where I can select 2 legs and it
      prices out FV?"): two legs picked show their joint fair at the bottom (server.js nvPairFv, /api/nba/pair-fv). -->
 <link rel="stylesheet" href="utils/theme.css">
@@ -23,6 +23,7 @@
   .cnt .err { color:var(--neg); }
   .key { padding:6px 14px 2px; color:var(--muted); font-size:11px; }
   .key i { font-style:normal; color:var(--txt); }
+  .key .kg { background:rgba(62,207,110,.16); color:var(--txt); border-radius:4px; padding:0 4px; }
   #list { max-width:760px; }
   .card { margin:8px 8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   .chead { display:flex; flex-wrap:wrap; align-items:baseline; padding:10px 12px 8px; gap:2px 8px; }
@@ -30,8 +31,8 @@
   .chead h3 { margin:0; font-size:16px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chead .sub { color:var(--muted); font-size:12px; white-space:nowrap; }
   .chead .n { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
-  .grid { display:grid; grid-template-columns:minmax(0,1fr) 52px 52px 52px 52px 52px 28px; column-gap:4px; align-items:center; }
-  @media (max-width:560px) { .grid { grid-template-columns:minmax(0,1fr) 44px 44px 44px 44px 44px 26px; column-gap:3px; } .feeds { grid-template-columns:repeat(2,minmax(0,1fr)); } }   /* four books since 12-24 */
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 58px 52px 52px 52px 52px 28px; column-gap:4px; align-items:center; }
+  @media (max-width:560px) { .grid { grid-template-columns:minmax(0,1fr) 57px 42px 42px 42px 42px 26px; column-gap:3px; } .feeds { grid-template-columns:repeat(2,minmax(0,1fr)); } }   /* four books since 12-24 */
   .th { padding:5px 10px 5px 12px; border-top:1px solid var(--line); background:var(--row); color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; }
   .th > div { text-align:center; } .th > div:first-child { text-align:left; } .th > div:nth-child(2), .th > div:last-child { text-align:right; }
   .th .logo { width:15px; height:15px; }
@@ -41,18 +42,20 @@
   .leg span { color:var(--muted); font-size:11px; }
   .fv { text-align:right; font-variant-numeric:tabular-nums; }
   .fv b { display:block; font-size:13.5px; }
-  .fv span { display:block; color:var(--muted); font-size:11px; }
+  .fv span { display:block; color:var(--muted); font-size:10.5px; letter-spacing:-.02em; white-space:nowrap; }
+  .fv span span { display:inline; } .fv span .up { color:var(--pos); } .fv span .dn { color:var(--neg); }
   .bk { text-align:center; font-variant-numeric:tabular-nums; border-radius:6px; padding:2px 0; min-width:0; }
   .bk { overflow:hidden; }
-  .bk b { display:block; font-weight:600; font-size:12px; letter-spacing:-.01em; }
-  .bk b.sm { font-size:10px; letter-spacing:-.03em; }   /* a half cent: "36½·41½" in its cell on a phone (Max, 12-15: "Doesn't fit"); past it, bid over ask */
+  .bk i, .bk b { display:block; font-style:normal; font-weight:500; font-size:12px; line-height:1.35; letter-spacing:-.01em; }   /* the bid, and under it the ask: what you would bet at */
+  .bk b { font-weight:700; }
+  .bk i.sm { font-size:10.5px; line-height:16px; letter-spacing:-.03em; }   /* "~+9900" in its cell on a phone */
   .bk span { color:var(--muted); font-size:10.5px; }
   .bk.in { background:rgba(62,207,110,.10); }
-  .bk.out b { color:var(--muted); font-weight:500; }
+  .bk.out i, .bk.out b { color:var(--muted); font-weight:500; }
   .bk.none { color:#5d6878; }
   /* a book priced off the top of its book, not walked to $1,000 (Novig's off its catalog: its live feed does not hold the market; 12-19) */
   .tp { font-style:normal; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:.02em; color:var(--accent); border:1px solid currentColor; border-radius:3px; padding:0 2px; margin-left:3px; vertical-align:1px; }
-  .bk .tp { margin-left:2px; padding:0 1px; border:0; }
+  .bk span .tp { display:block; margin-left:0; line-height:1.2; padding:0 1px; border:0; }
   .age { text-align:right; font-variant-numeric:tabular-nums; font-size:11.5px; color:var(--pos); }
   .age.old { color:var(--accent); font-weight:600; }
   .up { color:var(--pos); } .dn { color:var(--neg); }
@@ -108,7 +111,7 @@
   </select>
   <button type="button" class="tbtn" id="pickBtn" title="Tap two legs to price them together">Pick 2</button>
 </div>
-<div class="key">Each book: <i>bid·ask</i> on the leg's side in cents, what is on its thinner side under it. Green: in the fair. <i>~</i> wider than 5c, not counted. <i class="tp">top</i> priced off the top of its book, not walked to $1k.</div>
+<div class="key">Each book: its bid, then its <i><b>ask</b></i> in bold (the odds you would bet at), then how much is offered on its smaller side. <span class="kg">Green</span> counts in the fair. <i>~</i> bid and ask too far apart to count. <i class="tp">top</i> only its best price is known.</div>
 <div id="list"></div>
 <div id="pair" style="display:none"></div>
 <form class="lock" id="lock" style="display:none">
@@ -142,9 +145,9 @@ try { const v = JSON.parse(localStorage.getItem("liveFv") || "{}"); if (["nba", 
 const save = () => { try { localStorage.setItem("liveFv", JSON.stringify({ sport: SPORT, sort: SORT })); } catch (_) {} };
 
 const odds = p => { if (!(p > 0 && p < 1)) return "—"; const a = p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p); return (a > 0 ? "+" : "−") + Math.abs(a); };
-// cents, a half as ½ ("36½·41½" fits its cell on a phone where "36.5·41.5" ran into the next: Max, 12-15)
-const c100 = x => { const c = 100 * x, r = Math.round(c), h = Math.round(c * 2) / 2;
-  return Math.abs(c - r) < 0.05 ? String(r) : Math.abs(c - h) < 0.05 ? Math.floor(h) + "½" : c.toFixed(1); };
+// Every price on the page is American odds (Max, 1-1: "Can we show this in American odds? It's all really confusing to
+// me"); it was cents and percents. A fair that moved shows what it was, green where the leg is likelier now, red where less.
+const wasOdds = (p, was) => `<span class="${p > was ? "up" : "dn"}" title="${p > was ? "More" : "Less"} likely now">${odds(was)}</span>`;
 const size = n => n == null ? "size ?" : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
 const nowS = () => S ? S.now + (Date.now() - GOT) / 1000 : Date.now() / 1000;
 const secs = s => s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
@@ -183,27 +186,27 @@ const isTop = b => !!b && b[7] === false;
 const topTag = b => isTop(b) ? `<i class="tp" title="${TOP_TIP}">top</i>` : "";
 function bookCell(b) {
   if (!b) return `<div class="bk none">—</div>`;
-  const w = b[1] - b[0], counted = b[5] != null, t = `${!counted && w > 0.05 + 1e-9 ? "~" : ""}${c100(b[0])}·${c100(b[1])}`;
-  return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Wider than 5c: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}${isTop(b) ? " · " + TOP_TIP : ""}">` +
-    `<b${t.length > 5 && /[½.]/.test(t) ? ' class="sm"' : ""}>${t.replace("·", "·<wbr>")}</b><span>${size(b[4])}${topTag(b)}</span></div>`;
+  const w = b[1] - b[0], counted = b[5] != null, t = !counted && w > 0.05 + 1e-9 ? "~" : "";
+  return `<div class="bk ${counted ? "in" : "out"}" title="${counted ? `${Math.round(b[5] * 100)}% of the fair's weight` : w > 0.05 + 1e-9 ? "Bid and ask too far apart: not in the fair" : "Not in the fair (no size known, or a deeper book prices it)"}${isTop(b) ? " · " + TOP_TIP : ""}">` +
+    `<i${(t + odds(b[0])).length > 5 ? ' class="sm"' : ""}>${t}${odds(b[0])}</i><b>${odds(b[1])}</b><span>${size(b[4])}${topTag(b)}</span></div>`;
 }
 
 function detail(x) {
   const rows = BOOKS.filter(n => x.books[n]).map(n => {
     const b = x.books[n];
-    return `<tr class="${b[5] == null ? "out" : ""}"><td>${bookLogo(n)} ${BN[n]}</td><td>${c100(b[0])}</td><td>${c100(b[1])}</td><td>${c100(b[1] - b[0])}c</td><td>${size(b[4])}</td>` +
-      `<td>${c100(b[2])}·${c100(b[3])}${topTag(b)}</td><td>${b[5] == null ? "out" : Math.round(b[5] * 100) + "%"}</td></tr>`;
+    return `<tr class="${b[5] == null ? "out" : ""}"><td>${bookLogo(n)} ${BN[n]}</td><td>${odds(b[0])}</td><td>${odds(b[1])}</td><td>${size(b[4])}</td>` +
+      `<td>${odds(b[2])}/${odds(b[3])}${topTag(b)}</td><td>${b[5] == null ? (b[1] - b[0] > 0.05 + 1e-9 ? "wide" : "out") : Math.round(b[5] * 100) + "%"}</td></tr>`;
   }).join("");
   const side = x.side === "x" ? "Fair" : x.side === "under" ? "Fair (Under)" : "Fair (Over)";
   let h = `<div class="det">`;
-  if (rows) h += `<table><tr><th>Book</th><th>Bid</th><th>Ask</th><th>Wide</th><th>Size</th><th title="Each side walked to $1,000 of a taker's stake: the prices the fair is worked from">At $1k</th><th>Weight</th></tr>${rows}` +
-    `<tr class="tot"><td>${side}</td><td></td><td></td><td></td><td></td><td>${x.p != null ? (100 * x.p).toFixed(1) : "—"}</td><td>${odds(x.p)}</td></tr></table>`;
+  if (rows) h += `<table><tr><th>Book</th><th>Bid</th><th>Ask</th><th>Size</th><th title="Each side walked to $1,000 of a taker's stake: the prices the fair is worked from">At $1k</th><th>Weight</th></tr>${rows}` +
+    `<tr class="tot"><td>${side}</td><td></td><td></td><td></td><td>${odds(x.p)}</td><td></td></tr></table>`;
   else h += `<p>${x.live ? "No book on this leg was kept on the last read." : "Not read by the live refresh: its fair is the boards' own."}</p>`;
   const m = moved(x), bits = [];
   if (x.read) bits.push(`Read <b>${secs(nowS() - x.read)} ago</b>${x.live ? "" : " (a board's pass)"}`);
-  if (x.pass) bits.push(`${m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span> since` : "same as"} the pass priced it (${(100 * x.pass.p).toFixed(1)}%, ${ago(1000 * (nowS() - x.pass.at), "ago")}${x.pass.board && window.BOARD_NAMES && BOARD_NAMES[x.pass.board] ? `, ${esc(BOARD_NAMES[x.pass.board])}` : ""})`);
+  if (x.pass) bits.push(`${m != null && odds(x.p) !== odds(x.pass.p) ? `was ${wasOdds(x.p, x.pass.p)}` : "same as"} when ${esc(x.pass.board && window.BOARD_NAMES && BOARD_NAMES[x.pass.board] || "the board")} priced it, ${ago(1000 * (nowS() - x.pass.at), "ago")}`);
   // which way it is moving (server.js nvLegTrend: only a leg that moved 1.5 points or more in 30 minutes, as a slip's page says it)
-  if (x.tr && x.p != null) bits.push(`<span class="${x.p > x.tr.p ? "up" : "dn"}">${x.p > x.tr.p ? "▲" : "▼"} ${(100 * Math.abs(x.p - x.tr.p)).toFixed(1)} pts</span> in ${x.tr.m}m (was ${(100 * x.tr.p).toFixed(1)}%, ${odds(x.tr.p)})`);
+  if (x.tr && x.p != null) bits.push(`${wasOdds(x.p, x.tr.p)} ${x.tr.m}m ago`);
   if (bits.length) h += `<p>${bits.join(" · ")}</p>`;
   if (x.top.length) h += `<p>On slips: ${x.top.map(t => `${esc(typeof legText === "function" ? legShow(legText(t.label)) : t.label)} (<span class="${t.ev >= 0 ? "up" : "dn"}">${pct(t.ev)}</span>)`).join(", ")}${x.slips > x.top.length ? ` · ${x.slips - x.top.length} more` : ""}</p>`;
   h += `<div class="pk"><button type="button" class="tbtn sm" data-pick="${esc(legId(x))}">${PICK.includes(legId(x)) ? "Unpick" : "Pick for 2-leg FV"}</button></div>`;
@@ -212,11 +215,11 @@ function detail(x) {
 
 function legRow(x, mine) {
   const st = isStale(x), m = moved(x);
-  const mv = m != null && Math.abs(m) >= 0.0005 ? `<span class="${m > 0 ? "up" : "dn"}">${m > 0 ? "▲" : "▼"}${(100 * Math.abs(m)).toFixed(1)}</span>` : "";
+  const mv = m != null && odds(x.p) !== odds(x.pass.p) ? `was ${wasOdds(x.p, x.pass.p)}` : "";
   const age = x.read ? secs(Math.max(0, nowS() - x.read)) : "—";
   const sub = [mine ? "" : x.team, x.side === "x" && !mine ? "game line" : "", `on ${x.slips} slip${x.slips === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return `<div class="grid r${st ? " stale" : ""}${PICK.includes(legId(x)) ? " picked" : ""}" data-id="${esc(legId(x))}"><div class="leg"><b>${esc(mine ? legShort(x) : legName(x))}</b><span>${esc(sub)}</span></div>` +
-    `<div class="fv"><b>${st && x.p != null ? "~" : ""}${odds(x.p)}</b><span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span><span>${mv}</span></div>` +
+    `<div class="fv"><b>${st && x.p != null ? "~" : ""}${odds(x.p)}</b><span>${mv}</span></div>` +
     BOOKS.map(n => bookCell(x.books[n])).join("") +
     `<div class="age${st ? " old" : ""}" title="${x.live ? "When a book last read this leg" : "No live read: the boards' own price, this old"}">${age}</div>` +
     (OPEN.has(legId(x)) ? detail(x) : "") + `</div>`;
@@ -310,7 +313,7 @@ function pairDraw() {
     const x = id && legOf(id);
     if (!id) return `<div class="pl empty"><span class="nm">Leg ${n}: tap a leg${PICKING ? "" : " (Pick 2 on)"}</span></div>`;
     if (!x) return `<div class="pl"><span class="nm">${esc(id)} (no longer listed)</span><button class="x" data-unpick="${esc(id)}">✕</button></div>`;
-    return `<div class="pl"><span class="nm">${esc(legName(x))}</span><span class="od">${odds(x.p)}<span>${x.p != null ? (100 * x.p).toFixed(1) + "%" : ""}</span></span><button class="x" data-unpick="${esc(id)}" title="Unpick">✕</button></div>`;
+    return `<div class="pl"><span class="nm">${esc(legName(x))}</span><span class="od">${odds(x.p)}</span><button class="x" data-unpick="${esc(id)}" title="Unpick">✕</button></div>`;
   };
   let h = `<div class="ph">2-leg fair value<button type="button" class="tbtn sm" id="pairClear">Clear</button><button type="button" class="tbtn sm" id="pairDone">${PICKING ? "Done picking" : "Pick"}</button></div>` +
     legLine(PICK[0], 1) + legLine(PICK[1], 2);
@@ -322,7 +325,7 @@ function pairDraw() {
     if (P.error) h += `<span class="how dn">${esc(P.error)}</span>`;
     else if (P.j == null) h += `<span class="how">No r for these two on the boards or in the game logs: type one.</span>`;
     else {
-      h += `<span class="res"><b>${odds(P.j)}</b> <span>${(100 * P.j).toFixed(1)}% · ${P.fair_x.toFixed(2)}x · indep. ${odds(P.indep)}</span></span>`;
+      h += `<span class="res"><b>${odds(P.j)}</b> <span>${P.fair_x.toFixed(2)}x · indep. ${odds(P.indep)}</span></span>`;
       if (P.ev != null) h += `<span class="res"><b class="${P.ev >= 0 ? "up" : "dn"}">${P.ev >= 0 ? "+" : ""}${(100 * P.ev).toFixed(1)}%</b> <span>EV · QK $${Math.round(P.wager).toLocaleString()} (${P.qk.toFixed(2)}u)</span></span>`;
       h += `<span class="how">${esc(R_FROM[P.from] || "")}${P.from !== "typed" && P.from !== "other game" ? ` ${P.r >= 0 ? "+" : ""}${P.r.toFixed(3)}` : ""}${P.label && P.from !== "typed" ? `: ${esc(typeof legText === "function" && P.from !== "game logs" ? legText(P.label) : P.label)}` : ""}${P.board && window.BOARD_NAMES && BOARD_NAMES[P.board] ? ` (${esc(BOARD_NAMES[P.board])})` : ""}</span>`;
     }

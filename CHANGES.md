@@ -1,5 +1,17 @@
 # Changes
 
+## 2027-01-01 session (Live FVs in American odds)
+
+(Max, 1-1, a screenshot of Derrick White's legs on Live FVs: "Can we show this in American odds? It's all really confusing to me ha".)
+
+- `public/live_fv.html`: every price is American odds; no cents, no percents. A book's cell is its bid, its ask under it in bold (the odds he would bet at), then the size. The leg opened: Bid, Ask, At $1k and
+  the fair in American odds. The "Wide" column is gone: a book left out for a bid and ask over 5c apart says "wide" in the Weight column.
+- A fair that moved says what it was ("was +153", "+154 30m ago") in place of "▼2.2" and "▼ 1.9 pts": green where the leg is likelier now, red where less. Nothing is said where the odds round to the same number.
+- Pick 2's bar: the percents beside the legs' and the pair's odds are gone. The line over the table is reworded.
+- Shown only: no fair, weight, rule or sort changed ("Moved most" still sorts by the chance).
+- **Checked:** `live_fv_check.js`, `fv_trend_check.js` (both now look for the odds), `pair_fv_check.js`, and `checks.py` for the files changed; the page looked at with made-up legs at 390 and 900 wide, long odds (+1900) included.
+  **Not checked:** an iPhone itself.
+
 ## 2027-01-01 session (A held Kalshi game-line bet in words, with a fair)
 
 (Max, 1-1, the 76ers card on the Kalshi NBA tab, his $99.97 bet reading "Philadelphia wins by 12+ PTS / 61+ PTS" with no fair and no EV: "Weird match".)
