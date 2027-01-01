@@ -5,7 +5,7 @@
 (Max, 1-1, with a screenshot of one parlay as three rows, "Sold for $9,673", "+$34" and "+$12,578": "What happening here")
 
 - That bettor bought 18,112 contracts for $5,500, sold 13,584 for $9,673 before the end and kept 4,528 that won: $8,701 made. Each buy was listed as if nothing was sold. The totals on top were right.
-- A parlay is now one entry on a bettor's page (`bettors.html entries`, `cashed`): what was bet and at what odds, in how many bets, "Cashed out 75% of it for $9,673. The rest won $4,528.", and what it all made. One still on says what the rest pays.
+- A parlay is now one entry on a bettor's page (`bettors.html entries`, `cashed`): what was bet and at what odds, in how many bets, "Cashed out 75% of it for $9,673. The rest won $4,528.", and what it all made. One still on says what the rest pays. One whose buy was never seen says so, and that it is not counted.
 - The record by sport and odds, "won vs what their odds said", and the "Winning" label left out every parlay with a sale (`bettor_fv.py results`). They now count: won is whether the parlay hit, the money is what was really made. "Won" in the totals is the same (`combo_ids.py totals`, `ended_as`).
 - When `combo_ids.py fold` makes old bets one line, a parlay goes whole. One cashed out became a loss there, and a sale of something never seen bought counted as money made. "old" has a "sold" count.
 - **Checked:** `combo_ids_check.py`, `bettor_fv_check.py` (section 10, this very parlay), `bettors_check.js`, `bettor_views_check.js`, `checks.py`, and that bettor's page at phone size with the live bets. **Not checked:** the records on the live app after the recount.
