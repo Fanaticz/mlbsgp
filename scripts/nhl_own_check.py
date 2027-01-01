@@ -43,8 +43,11 @@ def props(before, series):
             for nm, st in ((P["name"], ("g", "ast", "pts")), ("Nobody Inthedata", ("g", "ast", "pts")))}
 
 
+WIDTH = {}
+
+
 def pick(stat, k, rows, a):
-    return {"p": PRICE[stat, k[0]["line"]], "width": 0.02, "id": k[0]["ticker"], "stat": stat, "line": k[0]["line"]}
+    return {"p": PRICE[stat, k[0]["line"]], "width": WIDTH.get((stat, k[0]["line"]), 0.02), "id": k[0]["ticker"], "stat": stat, "line": k[0]["line"]}
 
 
 def no_novig(*_a, **_k):
@@ -74,6 +77,12 @@ PRICE["g", 0.5] = 0.24
 ok(builds.nhl_own_candidates(A) == [], "his goal longer than +300 (24%): no slip, the assist one neither (Max, 1-1)")
 PRICE["g", 0.5] = 0.25
 ok(len(builds.nhl_own_candidates(A)) == 2, "his goal at +300: both slips")
+WIDTH["pts", 1.5] = 0.04
+ok(builds.nhl_own_candidates(A) == [], "his 2+ points off a book 4c wide: no slip, no combo asked (Max, 1-1)")
+WIDTH["pts", 1.5] = 0.03
+ok(len(builds.nhl_own_candidates(A)) == 2, "3c wide: both slips")
+WIDTH.update({("pts", 1.5): 0.02, ("g", 0.5): 0.05})
+ok(len(builds.nhl_own_candidates(A)) == 2, "the goal leg is held to the board's own limit, not this one")
 PRICE["pts", 1.5] = None
 _pick = pick
 builds.pick_leg = lambda stat, k, rows, a: None if PRICE[stat, k[0]["line"]] is None else _pick(stat, k, rows, a)

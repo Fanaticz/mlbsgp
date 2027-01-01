@@ -57,7 +57,7 @@ __all__ = [
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team",
     "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_FEED_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
-    "nhlline_candidates", "NHL_OWN_KINDS", "NHL_OWN_GOAL", "nhl_own_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
+    "nhlline_candidates", "NHL_OWN_KINDS", "NHL_OWN_GOAL", "NHL_OWN_TIGHT", "nhl_own_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_longs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
     "nba_star_lines", "nba_top_two", "NBA_GAME_SHAPES", "NBA_SHAPE_DROP", "NHL_LINE_DROP", "NFL_STACKLINE_OFF", "nba_shape_legs", "nba_shapes", "nba_game_shapes", "STOCK_WITH",
@@ -3164,6 +3164,10 @@ NHL_OWN_KINDS = ((("g", 0.5), ("pts", 1.5)), (("ast", 0.5), ("pts", 1.5)))
 # ... and only the scorers: a skater whose 1+ goal is this fair value or shorter, American (Max, 1-1: "Do just guys who
 # goals are under 300 FV or something. Don't need to search every player"). +300 is a 25% goal. 0: every skater.
 NHL_OWN_GOAL = 300.0
+# ... and only where his 2+ points is tight: the book its fair value is read from is this wide at most, a chance (Max,
+# 1-1: "I think only asking for players whose 2+ points is tight is important. Don't waste combo ask"). The board's
+# own limit is 5c, which on a 19% leg is a quarter of its price either way. 0: the board's limit alone.
+NHL_OWN_TIGHT = 0.03
 
 
 def nhl_own_candidates(a):
@@ -3172,7 +3176,8 @@ def nhl_own_candidates(a):
     scan.nhl_r, the Novig board's) where it is --min-r or more. Legs priced as nhl_candidates prices them (pick_leg).
     The 2+ points leg is not held to --nhl-two here: that rule keeps a teammates slip to the high scorers, and it
     would leave this build a handful of skaters a night (Bertuzzi's 2+ points was about 19%). --nhl-max-fair is
-    kept. Only a skater whose 1+ goal is NHL_OWN_GOAL (+300) or shorter, his assist slip too: no goal leg, no slip.
+    kept. Only a skater whose 1+ goal is NHL_OWN_GOAL (+300) or shorter and whose 2+ points is read off a book
+    NHL_OWN_TIGHT (3c) wide at most, his assist slip too: no goal leg, no slip.
     Most lift over unrelated legs first."""
     d = json.load(open(scan.NHL_DATA))
     find = scan.nhl_find(d)
@@ -3199,6 +3204,9 @@ def nhl_own_candidates(a):
         goal = legs.get(("g", 0.5))
         if NHL_OWN_GOAL and not (goal and goal["p"] >= 100 / (NHL_OWN_GOAL + 100) - 1e-9):
             continue   # not a scorer tonight (or his goal has no price)
+        two = legs.get(("pts", 1.5))
+        if NHL_OWN_TIGHT and not (two and two["width"] <= NHL_OWN_TIGHT + 1e-9):
+            continue   # his 2+ points has no tight book: the slip's fair value would be a guess, and a combo asked for it
         n_sk += 1
         for (x, lx), (y, ly) in NHL_OWN_KINDS:
             if (x, lx) not in legs or (y, ly) not in legs:
@@ -3216,7 +3224,7 @@ def nhl_own_candidates(a):
     if getattr(a, "nhl_max_fair", None):
         out = [c for c in out if c["j"] >= 100 / (a.nhl_max_fair + 100) - 1e-9]
     out.sort(key=lambda c: -c["j"] * c["legs_x"])
-    print(f"NHL a skater's own: {n_sk} skaters with a goal at +{NHL_OWN_GOAL:g} or shorter, {len(out)} slips", file=sys.stderr)
+    print(f"NHL a skater's own: {n_sk} skaters with a goal at +{NHL_OWN_GOAL:g} or shorter and 2+ points {NHL_OWN_TIGHT * 100:g}c wide or less, {len(out)} slips", file=sys.stderr)
     return out
 
 
