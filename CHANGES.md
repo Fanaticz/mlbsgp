@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-01 session (what a bettor asked a price for, on their page)
+
+(Max, 1-1, of saving each bettor's price requests: "Yes. I want to make track everything possible about them". The saving is the entry below; this is the page.)
+
+- `public/bettors.html` `askedList`: a bettor's page has a third list beside Pending and Settled, **Asked**: the newest 100 parlays they asked a price for, the legs in the same words as a bet's, the sizes
+  asked, when, how often and how long it stood open. "No bet" is in the accent colour, and the "No bet only" button leaves just those. "Bet it", "Likely pricing a cash-out" (they held it already) and
+  "Just asked" (under 3 minutes old: a bet may still come) are plain.
+- The words behind "?" say that we never see the odds they were offered, and that "No bet" means we saw none. They also say how many smaller bets came before the first $1,000 one (`before`).
+- `server.js` `/api/bettors?book=&id=`: the legs of `asks` get a bettor's words too.
+- **Checked:** REALCHECK
+
 ## 2027-01-01 session (what the big bettors ask a price for)
 
 (Max, 1-1, asked whether to save each bettor's price requests: "Yes. I want to make track everything possible about them". Until now a request was only counted.)
