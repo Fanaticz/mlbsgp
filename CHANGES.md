@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-01 session (A restart costs the bettor recorder 15 seconds, not 100)
+
+(Max, 1-1, through the project chat: see whether the recorder "could keep running through an app restart, so a push costs no bets".)
+
+- The recorder of bettors waited 90 seconds after every restart before it listened, behind the feeds, so each push lost about 100 seconds of bets (05:31:07 to 05:32:47 UTC on the last one). It now waits 8 (`server.js nvComboIdsStart`).
+- The $1,000+ Kalshi bets made in what is left are read off Kalshi's public list of trades a minute after the start, and each goes through the look-up a missed big bet already has: a bettor only when one alone can have made it (`combo_ids.py Lookup.catch_up`). Half an hour back at most, and a bet that was heard is not taken twice.
+- Smaller bets in those seconds are still not given to anybody, and Polymarket has no such list, so its are not read back.
+- **Checked:** `combo_ids_check.py`, with two new parts. `checks.py`: 26 pass.
+- **Not checked:** on the live app, nor how many of a restart's big bets the look-up can place (30 of 51 known ones so far tonight, none wrong).
+
 ## 2027-01-01 session (The app no longer freezes while a board is open during a big scan)
 
 (Max, 1-1, of the 1 to 2 second freezes: "You're job is to get this as good as possible", 12-31.)

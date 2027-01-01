@@ -3450,7 +3450,7 @@ function nvComboIdsStart() {
   try { const r = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, 'combo_ids.json'), 'utf8')); if (r.done && r.until >= h) return; } catch (_) {}
   nvFeedRun(F, path.join(NV_PY_DIR, 'combo_ids.py'), Object.assign({}, process.env, { PYTHONUNBUFFERED: '1', NV_HOLD_FILE }), nvComboIdsStart);
 }
-setTimeout(nvComboIdsStart, 90000);   // (after the feeds)
+setTimeout(nvComboIdsStart, 8000);   // (soon: bets made before it listens are heard by nobody. It was 90 s, after the feeds, and a restart cost 100 s of bets: 1-1)
 process.on('exit', () => { if (NV_COMBO_IDS.proc) try { NV_COMBO_IDS.proc.kill('SIGTERM'); } catch (_) {} });
 function nvParlayPoly(j) {
   if (!nvPolyCombosOn() || !j.lists || !j.combos) return j;

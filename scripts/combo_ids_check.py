@@ -496,6 +496,24 @@ ok(set(left) == {"KXMVE-" + n_ for n_ in ("L2", "L3", "L4", "L5", "L6")} and all
 for _ in range(12):
     lk.once()
 ok(max(rl.db.execute("SELECT max(tries) FROM lost").fetchone()) == 3 and rl.n["looked_up"] == 2, "a bet is asked about three times at most")
+# a restart: the big bets made while nothing was heard, off Kalshi's list of trades
+rg = K.Recorder(os.path.join(D, "gap.db"))
+ask(rg, A, "KXMVE-G0", tl + 99, contracts_fp="4000.00")
+bet(rg, "KXMVE-G0", tl + 99.99, 4000, 0.5)           # (heard, a moment before the stop)
+rg.settle(tl + 150)
+rg.save()
+one9 = lambda tk, t, k_, p_=0.5, side="yes": {"ticker": tk, "created_time": iso(t), "count_fp": f"{k_:.2f}", "yes_price_dollars": f"{p_:.4f}", "taker_side": side}   # noqa: E731
+GAP = [[one9("KXMVE-G0", tl + 99.99, 4000), one9("KXMVE-G1", tl + 110, 1500), one9("KXMVE-G1", tl + 110.002, 1500), one9("KXMVE-G2", tl + 111, 100), one9("KXNFLGAME-X", tl + 112, 90000)],
+       [one9("KXMVE-G3", tl + 113, 5000, side="no"), one9("KXMVE-G4", tl + 114, 5000, 0.99), one9("KXMVE-G5", tl + 115, 2500)]]
+asked_g = []
+lg = K.Lookup(rg, threading.Event(), tl + 100)
+lg.get = lambda path_, q: asked_g.append(q) or {"trades": GAP[1 if q.get("cursor") else 0], "cursor": "" if q.get("cursor") else "p2"}
+n_g = lg.catch_up(tl + 100, tl + 120)
+rg.save()
+ok(n_g == 2 and sorted(rg.db.execute("SELECT ticker, ts, usd, how, tries FROM lost")) == [("KXMVE-G1", int(tl + 110), 1500, "none", 0), ("KXMVE-G5", int(tl + 115), 1250, "none", 0)]
+   and asked_g[0]["min_ts"] == int(tl + 100) - 1 and asked_g[0]["max_ts"] == int(tl + 120) + 1,
+   "a restart: each parlay bet of $1,000 or more made while nothing was heard is put to be looked up, one in two parts as one; not one that was heard, a small one, a sale, one all but won or a bet on one game")
+ok(lg.catch_up(tl + 100, tl + 120) == 0 and lg.catch_up(0, tl) == 0 and lg.catch_up(tl - 9000, tl + 120) is not None and asked_g[-1]["min_ts"] == int(tl + 120 - 1800) - 1, "read again, none twice; a first start reads nothing; half an hour back at most")
 for i in range(3):                                   # Kalshi's list names somebody else for a bet we know: the look-up is not to be believed
     RFQ[f"KXMVE-K{i}"] = []
     rfq(f"KXMVE-K{i}", C, tl + i - 0.01, k=4000)

@@ -758,13 +758,21 @@ class Lookup(threading.Thread):
     says when it was closed) closed at the bet. And only once the same look-up has given PROVED bets whose sender is known, and not one wrong: a wrong one stops it for good,
     restarts too (the counts are kept). Whatever is not sure stays with no bettor. It only reads."""
 
-    def __init__(self, rec, stop):
+    def __init__(self, rec, stop, since=0):   # (since: what was saved before this start goes up to here)
         super().__init__(daemon=True)
-        self.rec, self.stop = rec, stop
+        self.rec, self.stop, self.since = rec, stop, since
 
     def run(self):
         if self.stop.wait(60):
             return
+        for _ in range(3):
+            try:
+                self.catch_up(self.since, getattr(self.rec, "whole", 0) or time.time())
+                break
+            except (Exception, SystemExit) as e:  # noqa: BLE001
+                log(f"catch up: {type(e).__name__}: {str(e)[:120]}")
+                if self.stop.wait(60):
+                    return
         try:
             self.list_lost()
         except (Exception, SystemExit) as e:  # noqa: BLE001
@@ -775,6 +783,41 @@ class Lookup(threading.Thread):
             except (Exception, SystemExit) as e:  # noqa: BLE001  (a refused read: again later)
                 log(f"look up: {type(e).__name__}: {str(e)[:120]}")
                 self.stop.wait(120)
+
+    def catch_up(self, a, b, pages=120):
+        """The $1,000+ bets made while the recorder was not running (an app restart), off Kalshi's public list of trades: each put with the bets no request
+        was heard for, so its bettor is looked up as theirs are (Max, 1-1: a push should cost no bets). Half an hour back at most."""
+        if not a or b - a < 1:
+            return 0
+        a, by, cur, n = max(a, b - 1800), {}, None, 0
+        for _ in range(pages):
+            d = self.get("/markets/trades", {"min_ts": int(a) - 1, "max_ts": int(b) + 1, "limit": 1000, **({"cursor": cur} if cur else {})})
+            for t in d.get("trades") or []:
+                tk = str(t.get("ticker") or "")
+                if tk.startswith(self.rec.prefix) and t.get("taker_outcome_side", t.get("taker_side")) != "no":
+                    by.setdefault(tk, []).append((secs(t["created_time"]), f(t.get("count_fp")), f(t.get("yes_price_dollars"))))
+            cur = d.get("cursor")
+            if not cur:
+                break
+        for tk, fills in by.items():
+            one = []
+            for t, k, p in sorted(fills):
+                if not one or t - one[-1][0] > SAME_S:
+                    one.append([t, 0.0, 0.0])
+                one[-1][1], one[-1][2] = one[-1][1] + k, one[-1][2] + k * p
+            for t, k, usd in one:
+                if usd < BIG_BET or usd >= NEAR_SURE * k:
+                    continue
+                with self.rec.lock:   # (not one that was heard, at either end; what waits to be saved is looked at too)
+                    db = self.rec.db
+                    if (db.execute("SELECT 1 FROM kept WHERE ticker=? AND abs(ts-?)<=2 AND abs(k*price-?)<0.05", (tk, t, usd)).fetchone()
+                            or db.execute("SELECT 1 FROM lost WHERE ticker=? AND abs(ts-?)<=2 AND abs(usd-?)<0.05", (tk, t, usd)).fetchone()
+                            or any(x[4] == tk and abs(x[1] - t) <= 2 for x in self.rec.new_bets) or any(x[1] == tk and abs(x[0] - t) <= 2 for x in self.rec.new_lost)):
+                        continue
+                    self.rec.new_lost.append((int(t), tk, usd, "none"))
+                    n += 1
+        log(f"catch up: {b - a:.0f} s not heard, {n} bets of ${BIG_BET:g} or more in it, to be looked up" + ("; not all of it was read" if cur else ""))
+        return n
 
     def list_lost(self, most=40):
         """The big bets given to nobody in the last 12 hours, the biggest first, in the log: what, when (UTC) and why."""
@@ -1192,7 +1235,7 @@ def stream():
         rec.conns = list(mine)
         mine.append(Legs(rec, stop))
         if book == "kalshi":
-            mine.append(Lookup(rec, stop))
+            mine.append(Lookup(rec, stop, rec.last))
         conns += mine
     if not recs:
         return 2
@@ -1210,6 +1253,8 @@ def stream():
             with rec.lock:
                 if sum(rec.up.values()) < rec.want:
                     rec.n["missed_s"] += now - tick
+                elif not getattr(rec, "whole", 0):
+                    rec.whole = now   # (every connection heard from here: Lookup.catch_up)
                 rec.last = now
         tick = now
         done = now - first >= HOURS * 3600
