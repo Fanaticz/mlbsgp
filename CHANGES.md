@@ -5,11 +5,21 @@
 (Max, 1-1, of saving each bettor's price requests: "Yes. I want to make track everything possible about them". The saving is the entry below; this is the page.)
 
 - `public/bettors.html` `askedList`: a bettor's page has a third list beside Pending and Settled, **Asked**: the newest 100 parlays they asked a price for, the legs in the same words as a bet's, the sizes
-  asked, when, how often and how long it stood open. "No bet" is in the accent colour, and the "No bet only" button leaves just those. "Bet it", "Likely pricing a cash-out" (they held it already) and
+  asked, when, and how long they looked. How many requests is left out: the book's app asks again every couple of seconds while a price is on the screen (31 in 106 seconds on a live one). "No bet" is in the accent colour, and the "No bet only" button leaves just those. "Bet it", "Likely pricing a cash-out" (they held it already) and
   "Just asked" (under 3 minutes old: a bet may still come) are plain.
 - The words behind "?" say that we never see the odds they were offered, and that "No bet" means we saw none. They also say how many smaller bets came before the first $1,000 one (`before`).
 - `server.js` `/api/bettors?book=&id=`: the legs of `asks` get a bettor's words too.
-- **Checked:** REALCHECK
+- `polyLeg.js`: Polymarket's first half winner came as "Iowa", so a parlay read "Iowa" beside "Notre Dame ML". It is "Iowa 1H ML" now, on every page, a quarter's too.
+- **Checked:** `bettors_check.js` (3, two new) and `bettor_views_check.js` (16, a new line); and, at phone size in Chrome, the real requests of four bettors from the first minutes of saving
+  (three on Kalshi, one on Polymarket), read from the live app. **Not checked:** an iPhone, and a cash-out being priced: none had come yet.
+
+## 2027-01-01 session (what holds the server)
+
+About twenty times since last night's fix the log said the server was held for 1 to 2 seconds, and not by what.
+
+- `lagWatch.js`: a second thread sees the server stand still for 0.7 seconds, reads which functions it is in and says it ("[lag] held 785 ms so far, in: ..."). Names and lines only, no values.
+  Nothing is attached until then. `LAG_WATCH=0` turns it off. This finds the cause; it fixes nothing by itself.
+- **Checked:** `lag_watch_check.js`, on Node 22 and on 20 (Railway's). **Not checked:** the live server.
 
 ## 2027-01-01 session (what the big bettors ask a price for)
 

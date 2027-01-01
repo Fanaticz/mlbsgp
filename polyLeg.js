@@ -4,7 +4,11 @@
 // inOrder(rows, of): the same legs in the same order on either book: by league, then by name. of(row) -> { text, lg }.
 'use strict';
 const BOWL = /^-?tec-cfb-(cotton|peach|rose|sugar|fiesta|orange)-(\d{4}-\d\d-\d\d)-[a-z0-9]+$/;
+// The winner of a half or a quarter (atc-cfb-iowa-nd-2027-01-01-winner-1h-iowa) comes as the team alone too: "Iowa" beside "Notre Dame ML" read as the game (1-1). It is "Iowa 1H ML".
+const PART = /^-?atc-.*-\d{4}-\d\d-\d\d-winner-([1-4][hqp]|[hqp][1-4])-/;
 function bowl(tk, text, now = Date.now()) {
+  const p = PART.exec(String(tk || ''));
+  if (p && text && !/ (ML|[1-4][HQP])$/.test(text)) { const w = p[1].toUpperCase().replace(/^([HQP])(\d)$/, '$2$1'); return /^No: /.test(text) ? `${text.slice(4)} not to win ${w}` : `${text} ${w} ML`; }
   const m = BOWL.exec(String(tk || ''));
   if (!m || !text || / (ML|Bowl|to win)$/.test(text)) return text;
   const no = /^No: /.test(text), team = text.replace(/^No: /, '');

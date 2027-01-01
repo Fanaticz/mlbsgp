@@ -42,6 +42,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
     fair: () => ({ p: 0.55 }), rOf: () => () => null, legText: () => ({ text: 'Lakers ML', lg: 'NBA' }), last: () => null, tell: async (k, m) => { told.push([k, m]); } });
   told.length = 0; await V0.tick(); ok(!told.length && V0.view(true).alertAt === 0, '1. BETTOR_BIG_ALERT=0 and nobody followed: nothing told');
   { const { bowl, inOrder } = require('../polyLeg.js'), d = Date.parse('2026-12-31T20:00:00Z'), say = (t, x) => bowl(t, x, d);
+    { const t = 'atc-cfb-iowa-nd-2027-01-01-winner-1h-iowa'; ok(say(t, 'Iowa') === 'Iowa 1H ML' && say('-' + t, 'No: Iowa') === 'Iowa not to win 1H' && say(t, 'Iowa 1H ML') === 'Iowa 1H ML' && say('atc-epl-ars-che-2027-01-01-ars', 'Arsenal ML') === 'Arsenal ML', '16. the winner of a half is not the game\'s'); }
     ok(say('tec-cfb-peach-2027-01-01-ga', 'Georgia') === 'Georgia ML' && say('-tec-cfb-peach-2027-01-01-ga', 'No: Georgia') === 'Georgia not to win' && say('tec-cfb-fiesta-2027-01-14-tx', 'Texas') === 'Texas wins Fiesta Bowl' && say('aec-cfb-byu-ga-2027-01-01', 'BYU ML') === 'BYU ML' && say('tec-nba-champ-2027-06-30-lal', 'Lakers') === 'Lakers', "17. a bowl's winner is that team's ML once the teams are set");
     ok(inOrder([{ text: 'Texas ML', lg: 'CFB' }, { text: 'Lakers ML', lg: 'NBA' }, { text: 'Georgia ML', lg: 'CFB' }]).map(x => x.text).join() === 'Georgia ML,Texas ML,Lakers ML', '17. one order of legs, by league and name'); }
   // 1b. the score of a leg's game at a past minute (gameScore.js), off a stand-in for ESPN
