@@ -344,7 +344,7 @@ p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stre
 j = json.load(open(os.path.join(E2, "combo_ids.json")))["kalshi"]
 ok(p.returncode == 0 and "the test is over" in p.stderr and fake.stats["bad_sig"] == 0, "signed in, and over at its hours")
 ok(j["requests"] == 2 and j["bettors"] == 1 and j["bets_one_pct"] == 100 and j["ours"]["ids_we_had"] == 1, "a bet matched off the live channels; our own ID is known and is not a bettor")
-ok(len(fake.got) == 3 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi three subscribes and nothing else")
+ok(len(fake.got) == 5 and all(m["cmd"] == "subscribe" for m in fake.got), "it sent Kalshi five subscribes and nothing else")
 ok("PRIVATE" not in p.stderr and A[:16] not in p.stderr and all(len(x) < 300 for x in p.stderr.splitlines()), "no key and no ID in the log, and no line cut")
 env["COMBO_IDS_HOURS"] = ""
 p = subprocess.run([sys.executable, os.path.join(SKILL, "combo_ids.py"), "--stream"], env=env, stderr=subprocess.PIPE, text=True, timeout=30)

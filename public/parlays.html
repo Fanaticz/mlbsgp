@@ -126,14 +126,17 @@ function table(cols, rows) {
         (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
+const NOBODY = { none: "we heard no request for it, as in a gap in the book's feed", many: "more than one bettor asked for that price at the same moment", size: "the request at that moment was for another size" };
 function whoBet(t, c) {
   const w = WHO[t], book = c.book === "poly" ? "poly" : "kalshi", j = w && w.j;
   if (!w || Date.now() - w.at > 60000) askWho(t, book);
   if (!j) return `<p>${w && w.err ? "Bettors could not be read." : "Looking for its bettors…"}</p>`;
-  const from = new Date(j.since * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }), big = cash(j.big_bet), n = j.lost.length;
+  const from = new Date(j.since * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }), big = cash(j.big_bet), n = j.lost.length, fresh = j.last && c.last > j.last - 25;   // (a bet is matched 15 s on and written within 20 more)
+  if (fresh && Date.now() - w.at > 10000) askWho(t, book);
   return j.bettors.map(b => `<a class="bettor" href="bettors.html#${book}/${b.id}"><b>${b.me ? "You" : "#" + b.id.slice(0, 6)}</b><span>${cash(b.usd)}${b.bets > 1 ? ` in ${n0(b.bets)} bets` : ""}${b.sold ? `, sold ${cash(b.sold)}` : ""}, ${agoOf(b.ts)} ago</span><i>Profile ›</i></a>`).join("") +
-    (n ? `<p>${n0(n)} bet${n > 1 ? "s" : ""} of ${big}+ (${j.lost.slice(0, 3).map(x => cash(x.usd)).join(", ")}${n > 3 ? "…" : ""}) could not be matched to one bettor.</p>` : "") +
-    (!j.bettors.length && !n ? `<p>No ${big}+ bettor on it${c.first < j.since ? ` since ${from}, when bettors were first tracked` : ""}.</p>` : "");
+    (n ? `<p>${n0(n)} bet${n > 1 ? "s" : ""} of ${big}+ (${j.lost.slice(0, 3).map(x => cash(x.usd)).join(", ")}${n > 3 ? "…" : ""}) ha${n > 1 ? "ve" : "s"} no bettor: ${[...new Set(j.lost.map(x => NOBODY[x.how] || NOBODY.none))].join("; ")}.</p>` : "") +
+    (fresh ? `<p>A bet from the last minute is still being matched to its bettor.</p>` : "") +
+    (!j.bettors.length && !n && !fresh ? `<p>No ${big}+ bettor on it${c.first < j.since ? ` since ${from}, when bettors were first tracked` : ""}.</p>` : "");
 }
 async function askWho(t, book) {
   const w = WHO[t] = Object.assign(WHO[t] || {}, { at: Date.now() });
