@@ -53,7 +53,7 @@ function create(o) {
 
   // What copying them would have paid ("If you'd copied them", 12-31): a minute or three after a bettor's first bet on a parlay, the book is asked what it pays US for $250 of it, by the
   // same --price as Copy bet's first press. Nothing is accepted, so nothing is bought. Kept beside their bet by the next --put, no answer from any maker kept as none to be had.
-  // Bots are passed over unless followed. COPY_ASKS=0 turns it off (server.js gives no quote then).
+  // Bots are passed over unless followed. Off unless COPY_ASKS=1 (server.js gives no quote then): it asks from the owner's own account.
   async function asks() {
     if (!o.quote || S.asking) return;
     S.asking = true;
