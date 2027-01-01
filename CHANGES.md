@@ -5,6 +5,7 @@
 (Max, 1-1, of the list of bettors: "Also, can we add ROI".)
 
 - A ROI column, to sort by: profit over what was paid for the bets that are over, cash-outs in, open ones not. None while no bet is over (`public/bettors.html COLS`). "return" on a bettor's page is the same number and is called ROI too.
+- The first try hid Bets with CSS. Safari kept its place and the widths slid one column over (Max, 1-1, a wide gap before Edge, Open run into it: "Weird spacing"). Now a phone's table is drawn without it, each column with a width of its own (`SLIM`). Safari itself can't be run here: **not checked** on an iPhone.
 - On a phone seven columns ran into each other, so Bets is left out there: "5 of 13 won" is under the name, and "6 bets, 8m" where none is over.
 - Sorted by ROI the top is bettors with one lucky parlay: 5+ bets and 20+ bets are there for that, and "?" says so.
 - **Checked:** `bettors_check.js` (2), and the live list with the page's new files at phone size.
