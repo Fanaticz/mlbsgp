@@ -4,7 +4,8 @@
 //      by hand, a seller and a plain market left out, pages, a 429, nothing counted twice, alerts once, losers and winners logged.
 //   2. The route: both passcodes; one read a minute; the tracker down is said, and its last answer still given.
 //   3. A phone gets an alert once, never an old one, never more than the hour's share.
-//   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it).
+//   4. The page at phone size, off what the tracker made in 1 (or a kept copy of it). Its layout (Max, 1-1: "more tabs at the bottom. We don't need all the
+//      words at the top"): the section's six tabs at the bottom of the screen, a one-line header, the words behind "?", the filters of the view on screen alone.
 //   5. A leg's words. 6. A parlay's fair off its legs' (comboFair.js); the legs' own: combo_fv_check.py.
 //   8. Copy bet on this tab, both books: a price, then one buy; the kinds not sold here say why.
 //   7. Polymarket's beside Kalshi's (poly_combos.py's file; the count itself: poly_combos_check.py).
@@ -170,6 +171,17 @@ const kalshi = http.createServer((q, s) => {
       const wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), text = q => pg.$$eval(q, x => x.map(e => e.textContent)), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
       const col = n => text(`tr.nums td:nth-child(${n - 1})`), tap = k => pg.click(`[data-k="${k}"]`);
       await pg.goto(base + '/parlays.html'); await pg.waitForSelector('tr.r');
+      // the layout: the tab row, the header, the words behind "?"
+      const seen = q => pg.$eval(q, e => { const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0; }), tab = k => pg.click(`#ptabs [data-tab="${k}"]`), on = () => text('#ptabs button.on');
+      const box = q => pg.$eval(q, e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height }; });
+      ok((await text('#ptabs button')).join() === 'Parlays,Results,Alerts,Bettors,Big bets,Same legs' && (await on()).join() === 'Parlays' && await pg.$('#ptabs [data-tab="open"][aria-current="page"]'), `4. the six tabs, the one on screen marked (${await text('#ptabs button')}; ${await on()})`);
+      const tb = await box('#ptabs'); ok(Math.abs(tb.bottom - 844) < 1 && tb.left === 0 && tb.right === 390 && await pg.$eval('#ptabs', e => getComputedStyle(e).position === 'fixed') && await wide(), `4. the tab row is at the bottom of the screen, nothing off the side (${JSON.stringify(tb)})`);
+      const hd = await box('.pghead'), h1 = await box('.pghead h1'), sb = await box('#sub'), hp = await box('#help');
+      ok(hd.h < 50 && Math.abs((h1.top + h1.bottom) - (sb.top + sb.bottom)) < 8 && Math.abs((h1.top + h1.bottom) - (hp.top + hp.bottom)) < 8 && hp.right <= 390 && /^Last 2\.0h, all so far, to \d+:\d\d/.test((await text('#sub'))[0]) && !(await pg.$('.hlinks')) && !(await pg.$('#tabs')), `4. the header is one line: the name, a few words, "?" (${hd.h}px; ${await text('#sub')})`);
+      ok(!(await seen('#say')) && (await text('#say'))[0].length > 80 && !(await seen('#note')) && (await box('#list')).top - (await box('#bar')).bottom < 10, `4. no words above the list: the explaining is hidden, and nothing is said when nothing is wrong (${await text('#note')}; ${(await box('#list')).top} ${(await box('#bar')).bottom})`);
+      await pg.click('#help'); ok(await seen('#say') && /EV% is one against the other/.test((await text('#say'))[0]) && await pg.$('#help[aria-expanded="true"]') && await wide(), '4. "?" shows the words'); await shot('10');
+      await pg.click('#help'); ok(!(await seen('#say')) && await pg.$('#help[aria-expanded="false"]'), '4. and a second tap puts them away');
+      await pg.evaluate(() => scrollTo(0, 1e6)); const last = await pg.$$eval('tr.nums', x => x[x.length - 1].getBoundingClientRect().bottom); ok(last <= (await box('#ptabs')).top + 1, `4. the last row is clear of the tab row (${last} ${(await box('#ptabs')).top})`); await pg.evaluate(() => scrollTo(0, 0));
       ok((await text('.lg'))[0] === 'Celtics MLNBA<b>Bad</b> Name 1+ 3PM ProtectedNBACeltics/Lakers u192.5NBA' && (await pg.$$('.prot')).length === 1 && !(await pg.$('.lg b')) && (await col(2)).join() === '1,600,900,1', `4. most bets first, the legs as a bettor says them, a name is text (${(await text('.lg'))[0]})`);
       ok((await col(3)).join() === '$3,200,$1,000,$20,000' && (await col(5)).join() === '46.8x,841x,4.73x' && (await col(4)).join() === '$2,$5,$20,000', `4. the dollars, the average odds and the biggest bet in columns (${await col(5)})`);
       ok((await col(6)).join() === '—,—,4.17x' && (await col(7)).join() === '—,—,+14%', `4. FV as a multiplier, and EV% against the average odds after Kalshi\'s fee (${await col(6)}; ${await col(7)})`);
@@ -178,23 +190,40 @@ const kalshi = http.createServer((q, s) => {
       await tap('usd'); ok((await col(3))[0] === '$20,000' && await pg.$('th[aria-sort="descending"] [data-k="usd"]'), '4. a tap on $: the most first');
       await tap('usd'); ok((await col(3))[0] === '$1,000' && await pg.$('th[aria-sort="ascending"] [data-k="usd"]'), '4. a second tap: the least first');
       await tap('avg'); ok((await col(5))[0] === '841x', '4. by average odds'); await tap('big'); ok((await col(4))[0] === '$20,000', '4. by the biggest bet');
-      await pg.addStyleTag({ content: 'body{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 160)); ok(await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) < 2), '4. the headings hold under the bar');
+      await pg.addStyleTag({ content: 'body.has-ptabs{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 160)); ok(await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) < 2), '4. the headings hold under the bar');
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await col(4))[0] === '$20,000', '4. the sort is kept'); await shot('2'); await tap('n');
-      ok(/last 2\.0h/i.test((await text('#say'))[0]), '4. it says when it has less than the hours asked');
+      ok(/last 2\.0h, all so far/i.test((await text('#sub'))[0]), '4. it says when it has less than the hours asked');
       await pg.click('[data-h="4"]'); ok((await pg.$$('#hours button')).length === 4 && (await pg.$$('tr.r')).length === 3, '4. 1, 4, 12 and 24 hours, a parlay in both lists once');
       ok((await text('.when')).join('|') === 'last bet 11m ago|last bet 11m ago|LIVElast bet 11m ago', `4. LIVE where a game has started, and how long ago the last bet was (${await text('.when')})`); await shot('7');
       await pg.click('#live'); ok((await pg.$$('tr.r')).length === 2 && !/LIVE/.test((await text('.when')).join()) && await wide(), '4. Hide live'); await shot('8');
+      ok(await seen('#hours') && await seen('#live') && !(await seen('#which')) && (await pg.$$('#bar button')).length === 7, '4. the filters of Parlays: the hours and Hide live, no more');
       await pg.reload(); await pg.waitForSelector('tr.r'); ok((await pg.$$('tr.r')).length === 2 && await pg.$('#live.on'), '4. it stays hidden'); await pg.click('#live');
       const more = (await text('.lg'))[1]; await pg.click('[data-t="KXMVEX-M-1"]');
       ok((await pg.$$('.lg[aria-expanded="true"] > span')).length === 75 && /\+ 71 more/.test(more) && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
-      await pg.click('[data-v="log"]');
+      await tab('log'); ok((await on()).join() === 'Results' && await seen('#which') && !(await seen('#hours')) && !(await seen('#live')) && /^Since \w+ \d+, \d+ still open$/.test((await text('#sub'))[0]), `4. the Results tab: its own filter, its own few words (${await text('#sub')})`);
       ok(/1 of 2/.test((await text('.tot'))[0]) && /−5%/.test((await text('.tot'))[0]) && /HIT.*LOST/s.test((await col(2)).join()) && await wide(), '4. Results: the losers beside the winners, the return'); await shot('3');
       await tap('hit'); await tap('hit'); ok(/LOST/.test((await col(2))[0]), '4. Results sort too');
       await pg.click('[data-w="won"]'); ok((await pg.$$('tr.r')).length === 1, '4. Biggest hits');
-      await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 3 && await wide(), '4. Alerts'); await shot('4');
+      await tab('alerts'); ok((await pg.$$('tr.r')).length === 3 && await wide() && (await on()).join() === 'Alerts', '4. Alerts'); await shot('4');
+      await pg.addStyleTag({ content: 'body.has-ptabs{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 300));
+      ok(!(await seen('#bar')) && await pg.evaluate(() => Math.abs(document.querySelector('th').getBoundingClientRect().top) < 2), '4. Alerts has no filter: no bar, and the headings hold at the top');
+      await pg.click('#help'); ok(/bell sends these to your phone/.test((await text('#say'))[0]) && await seen('#say'), '4. its words are behind "?" too'); await pg.click('#help');
+      await pg.reload(); await pg.waitForSelector('tr.r'); ok((await on()).join() === 'Alerts' && !(await seen('#say')), '4. the view is kept, the words are not left open');
+      await pg.goto(base + '/parlays.html?v=log'); await pg.waitForSelector('.tot'); ok((await on()).join() === 'Results' && !/[?&]v=/.test(pg.url()), `4. parlays.html?v=log opens Results, over the view kept (${pg.url()})`);
+      await pg.goto(base + '/parlays.html?v=nope'); await pg.waitForSelector('tr.r'); ok((await on()).join() === 'Results', '4. a view it does not have is not taken');
+      await tab('open'); await pg.waitForSelector('#hours button.on'); ok((await on()).join() === 'Parlays' && (await pg.$$('tr.r')).length === 3, '4. and back to Parlays');
+      // (what must be seen is said in #note, with no tap)
+      await pg.route('**/api/parlays', r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the tracker is not answering"}' })); await pg.reload(); await pg.waitForFunction(() => /not answering/.test(document.getElementById('note').textContent));
+      ok(await seen('#note .err') && !(await seen('#say')) && await wide(), `4. an error is said above the list with no tap (${await text('#note')})`); await pg.unroute('**/api/parlays');
+      const [went] = await Promise.all([pg.waitForRequest(q => q.isNavigationRequest()), tab('all')]); ok(/\/bettors\.html\?m=all$/.test(went.url()), `4. the Bettors tab goes to bettors.html?m=all (${went.url()})`);   // (the page asked for: bettors.html takes ?m= off its address once read)
       await pg.goto(base + '/?sport=parlays');
       const fr = await (await pg.waitForSelector('#parlaysFrame')).contentFrame(); await fr.waitForSelector('tr.r');
       ok(await pg.$eval('#page-parlays', e => e.classList.contains('active')) && await pg.$eval('#sportBtnParlays', e => e.style.display !== 'none'), '4. its tab opens, in the ☰ menu');
+      // inside the app the section's row of tabs is whole, just above the app's own bar, neither over the other
+      await pg.waitForFunction(() => document.documentElement.classList.contains('frame-fit'));
+      const inApp = await pg.evaluate(() => { const f = document.getElementById('parlaysFrame'), r = f.getBoundingClientRect(), t = f.contentDocument.getElementById('ptabs').getBoundingClientRect(), b = document.getElementById('sportBar').getBoundingClientRect(); return { tabs: r.top + t.bottom, top: r.top + t.top, bar: b.top, h: t.height }; });
+      ok(inApp.h >= 44 && inApp.tabs <= inApp.bar + 1 && inApp.bar - inApp.tabs < 12, `4. in the app the tabs sit on the app's bar (${JSON.stringify(inApp)})`);
+      if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + 'app.png' });
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();
     }
@@ -228,8 +257,8 @@ const kalshi = http.createServer((q, s) => {
         await pg.click('[data-t="KXMVEX-B-1"]'); ok(/Can't bet here: a game in it has started/.test((await text('.cant')).join()) && !(await pg.$('[data-copy$="KXMVEX-B-1"]')), `8. one with a game on: no button, and why (${await text('.cant')})`);
         const nos = await Promise.all(['KXMVEX-B-1', 'caoc-l', 'KXMVEX-NONE-1'].map(t => cp({ book: t[0] === 'K' ? 'kalshi' : 'poly', t }))); ok(nos.every(x => x.s === 409) && /started/.test(nos[0].j.error) && /ended/.test(nos[1].j.error) && calls().length === 4, `8. the server says no to it too, and asks no book (${nos.map(x => x.j.error)})`);
         ok((await cp({ book: 'kalshi', t: 'crossd-a' })).s === 409 && calls().length === 4, '8. nor to one said to be on the other book'); if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT + '6.png' });
-        await pg.click('[data-v="log"]'); ok(/1 of 3/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 3, '7. Results: the two together');
-        await pg.click('[data-v="alerts"]'); ok((await pg.$$('tr.r')).length === 4 && !errs.length, `7. Alerts, no page error (${errs})`);
+        await pg.click('#ptabs [data-tab="log"]'); ok(/1 of 3/.test((await text('.tot'))[0]) && (await pg.$$('tr.r')).length === 3, '7. Results: the two together');
+        await pg.click('#ptabs [data-tab="alerts"]'); ok((await pg.$$('tr.r')).length === 4 && !errs.length, `7. Alerts, no page error (${errs})`);
         await br.close();
       }
     }

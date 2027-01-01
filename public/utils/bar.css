@@ -59,6 +59,27 @@
   .tbtn.sm { height:28px; padding:0 9px; font-size:11.5px; }
 }
 
+/* The Parlays section (parlays.html, bettors.html; utils/ptabs.js): its six views as one row of tabs (.ptabs), in the header on a wide screen and at the bottom of a phone's,
+   above the app's own bar. The words about a list (#say.help) show only while the header's "?" (#help) is on; what must be seen (an error, a list still loading) is #note. */
+.ptabs { display:inline-flex; height:36px; margin-left:auto; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.ptabs button { background:transparent; color:var(--muted); border:0; padding:0 14px; font:inherit; font-size:13.5px; cursor:pointer; white-space:nowrap; }
+.ptabs button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
+#say.help { display:none; padding:8px 24px 10px; color:var(--muted); font-size:12.5px; line-height:1.45; max-width:860px; border-bottom:1px solid var(--line); }
+body.helping #say.help { display:block; }
+#note { padding:8px 24px; color:var(--muted); font-size:12.5px; } #note:empty { display:none; } #note .err { color:var(--neg); }
+#help { flex:none; width:28px; padding:0; border-radius:50%; font-weight:600; }
+/* Its header is one line on both pages: the name, what the list is of (.sub, cut short where it does not fit), "?", then a bettor's page's way back. */
+body.has-ptabs .pghead { flex-wrap:nowrap; } body.has-ptabs .pghead h1 { flex:none; white-space:nowrap; }
+body.has-ptabs .pghead .sub { flex:1 1 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.has-ptabs .pghead .hlinks { margin-left:0; }
+#say.help, #note { padding-left:14px; padding-right:14px; }   /* (in line with the rows) */
+@media (max-width:760px) {
+  .ptabs { position:fixed; left:0; right:0; bottom:0; z-index:40; height:50px; margin:0; border-width:1px 0 0; border-radius:0; background:var(--bg); }
+  .ptabs button { flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; line-height:1.15; white-space:normal; border-top:2px solid transparent; }
+  .ptabs button.on { background:none; color:var(--accent); border-top-color:var(--accent); }
+  body.has-ptabs { padding-bottom:58px; }
+}
+
 /* A status chip's tooltip, shown on a tap (utils/fmt.js tapTips): a phone shows no tooltips. */
 .taptip { position:absolute; z-index:50; max-width:min(420px, calc(100vw - 12px)); padding:7px 10px; border:1px solid var(--line);
   border-radius:8px; background:var(--panel); color:var(--txt); font-size:12.5px; line-height:1.35; white-space:pre-wrap;

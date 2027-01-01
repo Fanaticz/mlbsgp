@@ -3,6 +3,8 @@
 //   1. Behind both passcodes; a made-up ID is turned away. 2. The list, its sort and least bets. 3. One ID's pending and settled bets, the legs as a
 //   bettor says them, Back. 4. Nothing off the side of a phone. 5. A parlay's bettors on the Parlays tab, to one and back; why a big bet has no bettor, and
 //   a bet of the last minute still being matched (only while the recorder runs).
+//   6. The layout it shares with the Parlays page (Max, 1-1: "more tabs at the bottom. We don't need all the words at the top"): six tabs at the bottom of a phone, the one on
+//   screen marked and none on one bettor's page; no paragraph above the list until "?" is tapped; the table's header right under the toolbar; the last row clear of the tabs.
 // SHOT=/tmp/x saves pictures. Expected final line: "ALL BETTORS CHECKS PASS"
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bettors-')), PY = process.env.PYTHON || 'python3';
@@ -26,14 +28,22 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       const br = await chromium.launch(), pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage(), errs = []; pg.setDefaultTimeout(8000);
       pg.on('pageerror', e => { errs.push(e.message); console.log('page error: ' + e.message); });
       await pg.addInitScript(([k, kk]) => { localStorage.setItem('nbaScanKey', k); localStorage.setItem('nbaScanKalshiKey', kk); }, [SCAN, OWNER]);
-      const text = q => pg.$$eval(q, x => x.map(e => e.textContent.trim())), wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
+      const text = q => pg.$$eval(q, x => x.map(e => e.textContent.trim())), wide = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), seen = q => pg.$eval(q, e => !!(e.offsetWidth || e.offsetHeight) && getComputedStyle(e).visibility !== 'hidden'), tabOn = () => pg.$$eval('#ptabs .on', x => x.map(e => e.dataset.tab).join()), shot = n => process.env.SHOT ? pg.screenshot({ path: process.env.SHOT + n + '.png' }) : null;
       await pg.goto(base + '/bettors.html'); await pg.waitForSelector('tr.r');
       ok((await text('.who')).join() === '#aaaaaa,You,#bbbbbb' && (await text('tr.r td:nth-child(4)')).join() === '+$61,+$13,—', `2. most bet first, our own marked, the profit after the fee (${await text('.who')}; ${await text('tr.r td:nth-child(4)')})`);
-      ok(/4 of 5 bets matched/.test((await text('#say'))[0]) && await wide(), '2. how many bets were matched is said'); await shot('1');
+      ok((await text('#sub'))[0] === '4 of 5 bets matched' && /4 of 5 bets matched to one ID/.test((await text('#say'))[0]) && await seen('#sub') && await wide(), `2. how many bets were matched is said, in the header's one line (${await text('#sub')})`); await shot('1');
+      const box = q => pg.$eval(q, e => { const r = e.getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), w: Math.round(r.width) }; }), vh = await pg.evaluate(() => innerHeight);
+      const tabs = await box('#ptabs'), head = await box('.pghead'), bar = await box('#bar'), th = await box('#list th'), last = await box('tr.r:last-child');
+      ok((await text('#ptabs [data-tab]')).join() === 'Parlays,Results,Alerts,Bettors,Big bets,Same legs' && await tabOn() === 'all' && tabs.b === vh && tabs.l === 0 && tabs.w === 390, `6. six tabs along the bottom of a phone, Bettors marked (${await text('#ptabs [data-tab]')}; ${JSON.stringify(tabs)})`);
+      ok(!(await pg.$('#mode, [data-m]')) && head.b - head.t <= 48 && (await text('#note'))[0] === '' && !(await seen('#note')) && !(await seen('#say')) && th.t >= bar.b && th.t - bar.b <= 8 && await pg.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--barh').trim() === document.getElementById('bar').offsetHeight + 'px'), `6. a one-line header, the toolbar, then the rows: no paragraph above them (header ${head.b - head.t}px, the table ${th.t - bar.b}px under the toolbar)`);
+      ok(last.b <= tabs.t && await pg.evaluate(() => document.documentElement.scrollHeight - document.querySelector('tr.r:last-child').getBoundingClientRect().bottom - scrollY >= document.getElementById('ptabs').offsetHeight), '6. the last row is clear of the tabs, also at the end of a long list');
+      await pg.click('#help'); ok(await seen('#say') && /Listed from a first single bet of/.test((await text('#say'))[0]) && await wide(), '6. "?" shows the words about the list'); await shot('help');
+      await pg.click('#help'); ok(!(await seen('#say')), '6. and a second tap hides them');
       await pg.click('[data-k="open_usd"]'); await pg.click('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
       await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
       await pg.click('[data-id="kalshi/aaaaaaaaaaaaaaaa"]'); await pg.waitForSelector('.bet');
       ok((await text('.bet .lg span:first-child')).join('|') === 'Cowboys ML|Luka Doncic 30+ PTS' && /\$21 at 1\.93xpays \$40/.test((await text('.nums'))[0]), `3. one pending, its legs as a bettor says them (${await text('.bet .lg span:first-child')}; ${await text('.nums')})`); await shot('2');
+      ok(await tabOn() === '' && (await text('#back'))[0] === 'All bettors' && await seen('#back') && !(await seen('#say')) && !(await seen('#note')) && (await box('.tot')).t >= (await box('#bar')).b && (await box('.tot')).t - (await box('#bar')).b <= 12 && (await text('#sub'))[0] === 'Kalshi bettor' && (await box('.pghead')).b - (await box('.pghead')).t <= 48 && await wide(), `6. one bettor's page: no tab marked, All bettors to go back in a one-line header, its numbers right under the toolbar (${await text('#sub')})`);
       await pg.click('[data-v="done"]'); ok((await text('.bet .lg b')).join() === 'won,won' && (await text('.nums')).length === 1 && /^\$26 at 3\.8\dx\+\$61$/.test((await text('.nums'))[0]) && /^Cashed out 25% of it for \$12, .* ago, at 48¢ a contract after the fee \(paid 26¢\)\. The rest won \$75\.$/.test((await text('.cash'))[0]) && await wide(), `3. one settled, each leg won, and the part of it cashed out: one entry, what it all made (${await text('.nums')}; ${await text('.cash')})`); await shot('3');
       await pg.goBack(); await pg.waitForSelector('tr.r'); ok((await text('tr.r')).length === 3, '3. Back is the list');
       // eight legs with no title read yet, and a parlay sold out for less (Max, 12-31, of "KXNBASPREAD-26DEC31DENMIN-MIN13" and "0 of 1 won, -14%": "Fix this")
@@ -42,8 +52,9 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       const legs8 = await text('.bet .lg span:first-child');
       ok(legs4.join('|') === 'Timberwolves -12.5|Nets ML|C. Lamb 6+ REC|Blues +1.5' && legs8.slice(4).join('|') === 'Cowboys/Giants o50.5|Cowboys -3.5|Name loading|N. Jokic 25+ PTS' && (await text('.more'))[0] === 'Show fewer legs' && await wide(), `3. a leg not read yet is said off its ticker; four legs until it is tapped (${legs4}; ${legs8.slice(4)})`);
       ok((await text('.tot')).join().includes('1 of 1bets won, 1 cashed out') && (await text('.bet .lg i')).some(t => /^NFL \w{3} /.test(t)), `3. sold out early is not a loss (${await text('.tot')}; ${await text('.bet .lg i')})`); await shot('5');
-      await pg.goBack(); await pg.waitForSelector('tr.r');
-      await pg.goto(base + '/parlays.html'); await pg.click('.hlinks a'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()), '3. the Parlays tab links to it');
+      await pg.click('#ptabs [data-tab="all"]'); await pg.waitForSelector('tr.r'); ok(await tabOn() === 'all' && !/#./.test(pg.url()) && !(await seen('#back')), '6. the Bettors tab leaves a bettor\'s page for the list');
+      const [asked] = await Promise.all([pg.waitForRequest(r => /\/parlays\.html/.test(r.url())), pg.click('#ptabs [data-tab="open"]')]); ok(/\/parlays\.html\?v=open$/.test(asked.url()), `6. the Parlays tab opens parlays.html?v=open (${asked.url()})`);
+      await pg.goto(base + '/parlays.html'); await pg.click('#ptabs [data-tab="all"]'); await pg.waitForSelector('tr.r'); ok(/bettors/.test(pg.url()) && await tabOn() === 'all', '3. the Parlays page\'s Bettors tab opens it');
       // 5. a parlay tapped open on the Parlays tab, its bettor tapped, and back
       const now = Date.now() / 1000, c = { title: 'yes Boston,yes Jayson Tatum: 25+', tk: 'KXNBAGAME-27JAN01LALBOS-BOS,KXNBAPTS-27JAN01LALBOS-BOSJTATUM0-25', n: 2, usd: 1525, pays: 3100, price: 0.5, first: now - 9000, last: now - 600, st: [now + 9000] };
       const row = [['KXMVE-W', 2, 1525, 3100, 1500], ['KXMVE-F', 1, 900, 1800, 900], ['KXMVE-S', 1, 800, 1600, 800]], lists = {}; for (const h of [1, 4, 12, 24]) lists['n' + h] = lists['usd' + h] = row;
@@ -58,7 +69,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       ok(/2 bets of \$1,000\+ \(\$2,000, \$1,200\) have no bettor: more than one bettor asked for that price at the same moment; the request at that moment was for another size\./.test(all) && /A bet from the last minute is still being matched: one of \$1,000\+ shows its bettor here in a moment\./.test(all) && await wide(), `5. each reason a big bet has no bettor, and a bet five seconds old still being matched (${all})`);
       await pg.click('tr.r[data-t="KXMVE-F"] .lg'); await pg.click('tr.r[data-t="KXMVE-S"] .lg'); await pg.waitForFunction(() => /No \$1,000\+ bettor on it/.test(document.body.textContent));
       ok(((await text('td.legs')).join(' ').match(/still being matched/g) || []).length === 0, '5. with the recorder stopped nothing is said to be still matching'); await pg.click('tr.r[data-t="KXMVE-S"] .lg');
-      await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa☆' && (await text('#back'))[0] === 'Back to the parlay', '5. its bettor opens');
+      await pg.click('a.bettor'); await pg.waitForSelector('.bet'); ok((await text('#h'))[0] === '#aaaaaa☆' && (await text('#back'))[0] === 'Back to the parlay' && (await box('.pghead')).b - (await box('.pghead')).t <= 48 && await wide(), '5. its bettor opens, the header still one line'); await shot('6');
       await pg.click('#back'); await pg.waitForSelector('a.bettor'); ok(/parlays/.test(pg.url()), '5. and back, the parlay still open');
       ok(!errs.length, `4. no page error (${errs})`);
       await br.close();

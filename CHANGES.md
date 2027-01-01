@@ -1,5 +1,19 @@
 # Changes
 
+## 2027-01-01 session (Parlays and Bettors: one section, six tabs at the bottom, no paragraph on top)
+
+(Max, 1-1, of the Parlays page and the Bettors page: "Make these consistent. Rethink all of how we show it. And then make it more tabs at the bottom. We don't need all the words at the top. Look at our scanner board. More like that". Asked where the tabs go, he picked one page with its own row of tabs.)
+
+- **One row of six tabs**: Parlays, Results, Alerts (`parlays.html`), Bettors, Big bets, Same legs (`bettors.html`). On a phone it is at the bottom of the screen, just above the app's own bar; on a wide screen it is in the header. New `public/utils/ptabs.js` (`parlayTabs`, `parlayTabs.want`) draws it on both pages; a tab of the other file opens it at that view (`parlays.html?v=log`, `bettors.html?m=bets`). The Open / Results / Alerts and Bettors / Big bets / Same legs pickers, and the "Bettors" and "Back to Parlays" links, are gone. "Open" is now named "Parlays".
+- **The header is one line**, as the scanner board's: the name, a few words of what the list is (`#sub`: "Last 4h, to 7:52 PM", "920,670 of 949,773 bets matched", "Parlays of $10,000+, newest first"), and a "?".
+- **The words are behind the "?"** (`#help` shows `#say`). What must be seen with no tap is one short line (`#note`): an error, "Loading…", a count that is late, "6 bots hidden", an empty list's sentence.
+- **The toolbar** holds only the filters of the view on screen, and is not drawn when there are none (Alerts).
+- One bettor's page: no tab is marked, a tab leaves it, and "All bettors" / "Back to the parlay" stay as they were.
+- Styles in `public/utils/bar.css` (`.ptabs`, `#say.help`, `#note`, `#help`, the one-line header). Rows, sorts, Copy bet, the star and the data are unchanged.
+- Done by two agents, one page each, on the shared file written first; the lead read both diffs and moved the header rules into `bar.css` so the pages match.
+- **Checked:** `python3 scripts/checks.py`. New in `parlay_check.js` (4), `bettors_check.js` (6), `bettor_views_check.js` (11) at 390 px: the six tabs and the one marked; the row at the bottom edge and nothing off the side; the header on one line; no paragraph until "?" and one after; only the view's filters; the headings stuck under the toolbar, or at the top with none; the last row clear of the tabs; `?v=` and `?m=` open their view over the one remembered; each page's tab for the other asks for the right address; a tab leaves a bettor's page; "2 bots hidden" with no tap; an error with no tap; inside the app the row sits on the app's bar, neither over the other. Pictures of each looked at.
+- **Not checked:** a real phone (the saved iPhone app puts its bar 14px higher; the frame follows it, not seen); a wide screen by eye; the empty-list and late-count lines on the new layout.
+
 ## 2027-01-01 session (Bettors: a $10k+ feed by time, alerts for those bets and for cash-outs)
 
 (Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k would be great. And also notifications for those"; of a bettor who cashed out $16,018: "Info when they cashed out (what was the score or something) would be interesting"; then "Trying to understand why they cashed out. If I take that bet when he took it, a notification that he cashed out would be great info")
