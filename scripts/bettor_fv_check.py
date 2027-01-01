@@ -168,6 +168,16 @@ k.db.commit()
 s1 = B.scores()["kalshi/" + L8]["done"]
 s2, s3 = (B.scores(now=NOW + 5 * H + B.OVER_S + 60)["kalshi/" + L8]["done"] for _ in range(2))
 ok((s1, s2, s3) == (1, 2, 2) and not B.mine().execute("SELECT count(*) FROM hold").fetchone()[0], f"9. it is once they would be over, one time, though its bet is gone ({s1}, {s2}, {s3})")
+# three quarters cashed out at 72.6c and the rest won, as on Max's screenshot of 1-1; all of one cashed out ahead and then lost
+L0 = "6" * 16
+k.db.execute("INSERT INTO legs(n,tk,start,settle) VALUES(61,'KXNCAAFGAME-27JAN01AAABBB-AAA',?,1),(62,'KXNBAGAME-27JAN01CCCDDD-CCC',?,0)", (NOW - 9 * H, NOW - 9 * H))
+for t, n, p_, lg_ in (("KXMVE-S1", 18112, 0.29, "61"), ("KXMVE-S1", -13584, 0.726, "61"), ("KXMVE-S2", 1000, 0.4, "62"), ("KXMVE-S2", -1000, 0.6, "62")):
+    ins(k, L0, NOW - 8 * H, n, p_, t, lg_)
+k.db.commit()
+s = B.scores()["kalshi/" + L0]
+fee = lambda n, p_: K.fee_of("kalshi", n, p_)   # noqa: E731
+made = [13584 * 0.726 - fee(13584, 0.726) + 4528 - 18112 * 0.29 - fee(18112, 0.29), 600 - fee(1000, 0.6) - 400 - fee(1000, 0.4)]
+ok(s["done"] == 2 and s["won"] == 1 and abs(s["profit"] - sum(made)) < 1, f"10. cashed out early counts at what it really made, won or lost by the parlay ({s['done']}, {s['won']}, {s['profit']} for {sum(made):.0f})")
 # 40 bets within an hour is a bot, 39 is not, and it stays one once the bets are gone
 db_ = B.mine()
 B.peaks(db_, "kalshi", [{"id": "f" * 16, "k": 1, "ts": NOW - 90 * j} for j in range(60)] + [{"id": "9" * 16, "k": 1, "ts": NOW - 92 * j} for j in range(39)] + [{"id": "9" * 16, "k": -1, "ts": NOW} for _ in range(9)])

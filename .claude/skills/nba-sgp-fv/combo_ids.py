@@ -145,13 +145,15 @@ class Recorder:
           CREATE TABLE IF NOT EXISTS next(id INTEGER, ticker TEXT, ts INTEGER, at INTEGER, k REAL, price REAL, PRIMARY KEY(id, ticker)) WITHOUT ROWID;
           CREATE TABLE IF NOT EXISTS lost(ts INTEGER, ticker TEXT, usd REAL, how TEXT);
           CREATE INDEX IF NOT EXISTS lost_ticker ON lost(ticker);
-          CREATE TABLE IF NOT EXISTS old(id INTEGER PRIMARY KEY, bets INTEGER, won INTEGER, risked REAL, profit REAL);
+          CREATE TABLE IF NOT EXISTS old(id INTEGER PRIMARY KEY, bets INTEGER, won INTEGER, risked REAL, profit REAL, sold INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS legs(n INTEGER PRIMARY KEY, tk TEXT UNIQUE, title TEXT, no TEXT, lg TEXT, start INTEGER, settle REAL, due INTEGER DEFAULT 0);
           CREATE INDEX IF NOT EXISTS legs_due ON legs(due) WHERE settle IS NULL;""")
         self.from_first()
         # how sure a kept bet's ID is: the other IDs with a request closed in its moment, the part of the request it filled, the seconds between the two
         if not any(c[1] == "others" for c in self.db.execute("PRAGMA table_info(kept)")):
             self.db.executescript("ALTER TABLE kept ADD COLUMN others INTEGER; ALTER TABLE kept ADD COLUMN part REAL; ALTER TABLE kept ADD COLUMN dt REAL;")
+        if not any(c[1] == "sold" for c in self.db.execute("PRAGMA table_info(old)")):   # (the bets cashed out before the end: neither won nor lost)
+            self.db.executescript("ALTER TABLE old ADD COLUMN sold INTEGER NOT NULL DEFAULT 0;")
         # the first hour's rule was wrong too often to build on: its bets and counts go (the IDs' own times, "seen", stay)
         if not self.db.execute("SELECT 1 FROM state WHERE k='rule'").fetchone():
             self.db.executescript("DELETE FROM tally; DELETE FROM kept; DELETE FROM old; DELETE FROM legs; INSERT INTO state VALUES('rule','2');")
@@ -426,20 +428,32 @@ class Recorder:
         """The oldest settled bets, made one line of totals an ID; and the legs no bet has any more. A leg read as settled in the last ten minutes
         is not yet (its "due" is 20 minutes after it was read): bettor_fv.py counts the ended ones first, once a minute."""
         settle, by, gone = dict(self.db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL AND due<=?", (time.time() + 600,))), {}, []
-        for row, i, k, p, legs, misses in self.db.execute("SELECT rowid, id, k, price, legs, misses FROM kept ORDER BY rowid"):
-            v = ended(legs, misses, settle)
-            if v is None:
-                continue
-            cost, r = k * p + fee_of(self.book, abs(k), p), by.setdefault(i, [0, 0, 0.0, 0.0])
+        held, seen = {}, {}   # (a parlay goes whole, its sales with its buys, so that what was cashed out counts as "totals" has it)
+        for row, i, tk, k, p, legs, misses in self.db.execute("SELECT rowid, id, ticker, k, price, legs, misses FROM kept ORDER BY rowid"):
+            h = held.get((i, tk))
+            if not h:
+                if len(gone) >= most:
+                    continue
+                if (legs, misses) not in seen:
+                    seen[legs, misses] = ended(legs, misses, settle)
+                if seen[legs, misses] is None:
+                    continue
+                h = held[i, tk] = [0.0, 0.0, 0.0, 0.0, 0, seen[legs, misses]]
             gone.append((row,))
             if k > 0 and p >= NEAR_SURE:
                 continue
-            for j, a in enumerate((k > 0, k > 0 and v > 0, cost if k > 0 else 0, k * v - cost)):
-                r[j] += a
-            if len(gone) >= most:
-                break
+            j = 0 if k > 0 else 1
+            h[j] += abs(k)
+            h[2 + j] += abs(k) * p + (1, -1)[j] * fee_of(self.book, abs(k), p)
+            h[4] += k > 0
+        for (i, _), (bought, sold, paid, back, bets, v) in held.items():
+            if bets:
+                out, got = ended_as(bought, sold, paid, back, v)
+                r = by.setdefault(i, [0, 0, 0.0, 0.0, 0])
+                for j, a in enumerate((0 if out else bets, 0 if out else bets * (v > 0), paid, got, bets if out else 0)):
+                    r[j] += a
         with self.db:
-            self.db.executemany("INSERT INTO old VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit", [(i, *r) for i, r in by.items() if any(r)])
+            self.db.executemany("INSERT INTO old(id,bets,won,risked,profit,sold) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit, sold=sold+excluded.sold", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
             self.db.execute("DELETE FROM next WHERE NOT EXISTS (SELECT 1 FROM kept WHERE kept.ticker=next.ticker AND kept.id=next.id)")
             used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
@@ -728,6 +742,14 @@ def fee_of(book, k, p):
 KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last", "sold")
 
 
+def ended_as(bought, sold, paid, back, v):
+    """(Was it all cashed out before the end, what it made): a parlay's contracts bought and sold, the $ for each after the fee, and what one paid at the end. Sold more than bought: the rest was from before we looked."""
+    if sold > bought:
+        back, sold = back * bought / sold, bought
+    left = bought - sold
+    return left <= 0.01 * bought, back + left * (v or 0) - paid
+
+
 def totals(db, book, one=None):
     """{an ID's number: its KEYS}, for all with a kept bet or for one ("settled" and "won" are the bets that ran to the end, "sold" those sold out before it; "risked" is what both cost, "pays" what its open ones would)."""
     settle, seen, by = dict(db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, {}
@@ -749,28 +771,25 @@ def totals(db, book, one=None):
         r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
         if (legs, misses) not in seen:
             seen[legs, misses] = ended(legs, misses, settle)
-        if sold > bought:   # (some of it was from before)
-            back, sold = back * bought / sold, bought
-        v, left = seen[legs, misses], bought - sold
+        v, (out, got) = seen[legs, misses], ended_as(bought, sold, paid, back, seen[legs, misses])
         r[0] += bets
         r[1] += paid
         r[9] = max(r[9], ts)
-        if v is None and left > 0.01 * bought:
+        if v is None and not out:
             r[6] += bets
-            r[7] += max(0, paid - back)
-            r[8] += left
+            r[7] += max(0, -got)   # (what it cost, less what was cashed out)
+            r[8] += bought - sold
         else:
-            got = back + left * (v or 0) - paid
-            if left <= 0.01 * bought:
+            if out:
                 r[10] += bets
             else:
                 r[2] += bets
-                r[3] += bets * (got > 0)
+                r[3] += bets * (v > 0)   # (the parlay hit, whatever was sold of it; what it made is "profit")
             r[4] += paid
             r[5] += got
-    for i, bets, won, risked, profit in db.execute("SELECT * FROM old" + q, a):
+    for i, bets, won, risked, profit, *out in db.execute("SELECT * FROM old" + q, a):   # ("out" is not there in a file from before it was counted)
         r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
-        for j, x in ((0, bets), (1, risked), (2, bets), (3, won), (4, risked), (5, profit)):
+        for j, x in ((0, bets + sum(out)), (1, risked), (2, bets), (3, won), (4, risked), (5, profit), (10, sum(out))):
             r[j] += x
     return {i: dict(zip(KEYS, (round(x, 2) for x in r))) for i, r in by.items()}
 
@@ -799,7 +818,7 @@ def bettors():
 
 
 def who(book, i):
-    """One ID: its totals, and its bets, the newest 400: [{ts, t, k, price, cost, v, misses, L: [{tk, no, title, no_title, lg, start, settle}]}]."""
+    """One ID: its totals, and its bets, the newest 400 and the rest of those parlays (one is shown whole, what was sold of it beside what was bought): [{ts, t, k, price, cost, v, misses, L: [{tk, no, title, no_title, lg, start, settle}]}]."""
     if not os.path.exists(db_path(book)):
         return {"bets": [], "tot": None}
     db, out, i, starts = reading(book), [], num(i), {}
@@ -810,7 +829,8 @@ def who(book, i):
         if g and g.group(1) not in starts:
             starts[g.group(1)] = (db.execute("SELECT start FROM legs WHERE start IS NOT NULL AND instr(tk, ?) LIMIT 1", ("-" + g.group(1),)).fetchone() or (None,))[0]
         return starts[g.group(1)] if g else None
-    for ts, t, k, p, legs, misses, others, part, dt in db.execute("SELECT ts, ticker, k, price, legs, misses, others, part, dt FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400", (i,)):
+    for ts, t, k, p, legs, misses, others, part, dt in db.execute("""SELECT ts, ticker, k, price, legs, misses, others, part, dt FROM kept WHERE id=? AND (rowid IN (SELECT rowid FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400)
+                                                               OR ticker IN (SELECT ticker FROM kept WHERE id=? ORDER BY ts DESC LIMIT 400)) ORDER BY ts DESC LIMIT 2000""", (i, i, i)):
         L, settle = [], {}
         for x in (legs or "").split(",") if legs else []:
             n = int(x.lstrip("-"))

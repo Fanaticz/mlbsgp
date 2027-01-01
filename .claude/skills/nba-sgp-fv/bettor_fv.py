@@ -370,31 +370,36 @@ def results(db, now=None):
         for b in bets:
             if b["k"] > 0 and b["sure"]:
                 continue
-            r = by.setdefault((b["id"], b["t"]), [0.0, 0.0, 0.0, b])
+            r = by.setdefault((b["id"], b["t"]), [0.0, 0.0, 0.0, 0.0, b])
             r[0 if b["k"] > 0 else 2] += abs(b["k"])
-            if b["k"] > 0:
-                r[1] += b["paid"]
-        for (i, t), (k, paid, sold, b) in by.items():
+            r[1 if b["k"] > 0 else 3] += abs(b["paid"])
+            if b["k"] > 0 and not (r[4]["k"] > 0):   # (its day is its first bet's)
+                r[4] = b
+        for (i, t), (k, paid, sold, back, b) in by.items():
             h = int.from_bytes(hashlib.blake2b(f"{i}|{t}".encode(), digest_size=8).digest(), "big") >> 1
             if h in had:
                 here.add(h)
                 continue
-            if not k or sold:   # (one sold early did not end at its odds)
+            if not k:
                 continue
             if t not in seen:
                 seen[t] = K.ended(b["legs"], b["misses"], settle)
             v = seen[t]
             if v is None:
                 continue
-            d, got = day_of(b["ts"]), k * v - paid
+            # (cashed out, all of it or some: "won" is whether the parlay hit, as its odds are about that, and the money is what was really made. Left out, as they were, the ones sold
+            #  while ahead were missing from the record. More sold than bought is from before we looked: that part's price is not known)
+            if sold > k:
+                back, sold = back * k / sold, k
+            d = day_of(b["ts"])
             tks = [(legs.get(n) or ("",))[0] for _, n in numbers(b["legs"])]
-            held.append((book, h, i, d, due_of(b["legs"], legs, now), json.dumps([k, paid, v, sport_of(book, tks)])))
+            held.append((book, h, i, d, due_of(b["legs"], legs, now), json.dumps([k, paid, v, sport_of(book, tks), round(back + (k - sold) * v - paid, 4)])))
             new.append((book, h))
         due = [(h, i, d, *json.loads(j)) for h, i, d, _, j in db.execute("SELECT h, id, day, due, j FROM hold WHERE book=? AND due<=?", (book, int(now)))]
         due += [(h, i, d, *json.loads(j)) for _, h, i, d, at, j in held if at <= now]
         held = [x for x in held if x[4] > now]
-        for _, i, d, k, paid, v, sport in due:
-            j, got = all_.setdefault((book, i), {}).setdefault(d, {}), k * v - paid
+        for _, i, d, k, paid, v, sport, got in due:
+            j = all_.setdefault((book, i), {}).setdefault(d, {})
             j["r"] = add(j.get("r"), (1, got / paid, [got / paid]))
             j["won"], j["exp"] = j.get("won", 0) + (v > 0), j.get("exp", 0) + min(1.0, paid / k)
             j["profit"], j["best"] = j.get("profit", 0) + got, max(j.get("best", 0), got)

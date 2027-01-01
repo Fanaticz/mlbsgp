@@ -285,6 +285,11 @@ y_ = K.Recorder(os.path.join(D, "sold.db"))
 y_.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(1,?,?,?,?,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
 j_ = K.totals(y_.db, "kalshi")[1]
 ok((j_["bets"], j_["settled"], j_["won"], j_["sold"], j_["open"]) == (1, 0, 0, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
+y_.db.execute("INSERT INTO legs(n,tk,settle,due) VALUES(1,'X',0,0)")
+y_.db.execute("UPDATE kept SET legs='1'")
+y_.fold()
+j2 = K.totals(y_.db, "kalshi")[1]
+ok({k: v for k, v in j2.items() if k != "last"} == {k: v for k, v in j_.items() if k != "last"} and not y_.db.execute("SELECT count(*) FROM kept").fetchone()[0], f"and still is once its bets are made one line: not a loss, and the unseen sale in no total ({j2})")
 # the next person's buy of a parlay after a kept bet: not at once, not a tiny one, not their own, not past half an hour; one alone, and a restart goes on waiting
 n_ = K.Recorder(os.path.join(D, "next.db"))
 n_.started = TN = time.time() - 300
