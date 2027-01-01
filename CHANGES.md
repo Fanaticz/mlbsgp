@@ -6,8 +6,8 @@
 
 - Big bets leaves out bots' bets (40 or more bets within an hour), and one line says how many. "Hide bots" in the toolbar shows them again, remembered on that phone apart from the same button on the list of bettors. A bot he follows stays (`public/bettors.html NOBOT2`).
 - Bots no longer use up the 400 newest bets the page is sent, and a live parlay only bots hold is read last for the live FV (`bettorViews.js view, liveOnes`).
-- The phone alerts for a $10,000 bet still include bots.
-- **Checked:** `bettor_views_check.js` (16), `live_fair_check.js` (3), and tonight's bets at phone size.
+- The phone alerts leave bots out too, a $10,000 bet and a cash-out alike (also of a parlay we hold), unless he follows the bot (Max, 1-1: "Yeah, leave out bots pushes"; `bettorViews.js isBot`). After a restart a stranger's alert waits until the scores have been read once, which say who is a bot.
+- **Checked:** `bettor_views_check.js` (1, 16), `live_fair_check.js` (3), and tonight's bets at phone size.
 
 ## 2027-01-01 session (A leg we already have is marked beside it)
 

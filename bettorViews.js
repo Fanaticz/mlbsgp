@@ -51,7 +51,7 @@ function create(o) {
       }
       S.open = j.parlays;
       const s = await o.ask('bettor_fv.py', ['--put'], { at: Math.floor(now() / 1000), fv }, 60000);
-      if (s) { S.scores = s; } else log('the fairs were not kept');
+      if (s) { S.scores = s; S.scored = true; } else log('the fairs were not kept');
       if (now() - S.said > 30 * 60000) { S.said = now(); log(`${j.parlays.length} open parlays of big bettors, ${Object.keys(fv).length} with a fair; ${Object.keys(S.scores).length} bettors scored, ${Object.keys(F).length} followed; ${Object.values(S.scores).filter(s => s.bot).length} bots; ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.priced : 0), 0)} of ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.asked : 0), 0)} of their parlays were bought by another soon after`); }
       await alerts();
       await cashOuts();
@@ -153,12 +153,14 @@ function create(o) {
   }
 
   // A followed bettor's new bets, to the phones with alerts on: a parlay once, from ALERT_USD. And anybody's of BIG dollars or more, after the followed ones: the phones take only
-  // so many an hour, and the followed come first.
+  // so many an hour, and the followed come first. No bot's, here or in a cash-out, unless it is followed (Max, 1-1: "Yeah, leave out bots pushes"); so none of a stranger's until the scores,
+  // which say who is a bot, have been read once.
+  const isBot = k => !S.scored || !!(S.scores[k] || {}).bot;
   async function alerts() {
     const t = now() / 1000, big = [];
     for (const c of S.open) for (const h of holders(c)) {
       const k = c.book + '/' + h.id, mine = F[k] && h.paid >= ALERT_USD && h.ts * 1000 >= F[k];
-      if (!(mine || (BIG && h.paid >= BIG)) || h.me || h.ts < t - ALERT_S || !notStarted(c) || !c.L.every(named)) continue;
+      if (!(mine || (BIG && h.paid >= BIG && !isBot(k))) || h.me || h.ts < t - ALERT_S || !notStarted(c) || !c.L.every(named)) continue;
       const ev = c.fv && now() - S.fvAt < FV_OLD_MS ? c.fv * h.k / h.paid - 1 : null;
       const msg = { title: `${name(h.id)} bet ${usd(h.paid)} at ${xOf(h.k / h.paid)}`, topic: 'bettor' + h.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
         body: (ev === null ? 'No FV' : `FV ${xOf(1 / c.fv)}, EV ${ev >= 0 ? '+' : ''}${(100 * ev).toFixed(1)}% at their odds`) + (h.strong === 0 ? ', weak match' : '') + '\n' + c.L.map(x => x.text + (x.prot ? ' (protected)' : '')).join(' · ').slice(0, 160) };
@@ -176,7 +178,7 @@ function create(o) {
     let held = new Set(); try { held = new Set((o.held ? await o.held() : []) || []); } catch (_) {}
     for (const s of j) {
       const k = s.book + '/' + s.id, same = held.has(s.legs.map(x => (x.no ? '-' : '') + x.tk).sort().join(',')), mine = F[k] && s.ts * 1000 >= F[k];
-      if (s.me || !(mine || same || (BIG && s.paid >= BIG)) || !(s.sold > 0 && s.k > 0 && s.paid > 0)) continue;
+      if (s.me || !(mine || (!isBot(k) && (same || (BIG && s.paid >= BIG)))) || !(s.sold > 0 && s.k > 0 && s.paid > 0)) continue;
       const L = s.legs.map(x => Object.assign(o.legText(s.book, x), { now: legNow(x, t) }));
       if (!L.every(named)) continue;
       let score = []; try { score = (o.score ? await o.score(s.legs, s.ts) : []) || []; } catch (_) {}   // (each started game's score at that minute: gameScore.js)
