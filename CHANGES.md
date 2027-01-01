@@ -1,5 +1,13 @@
 # Changes
 
+## 2027-01-01 session (Bettors: a loser is counted when its games are over, as a winner is)
+
+- A bettor's record, its splits, "won vs what their odds said", the "Winning" label and "If you'd copied them" counted a parlay lost at its first missed leg at once, and a winner only after its last game. So every record began as nearly all losers: on the live page 9 of 612 "Mixed" parlays had won where the odds said 72. A lost one now waits until the last of its games would be over, 3.5 hours after the start (`bettor_fv.py` "hold", `due_of`), also once `combo_ids.py` has let the bet go. What was counted before is counted again.
+- The Profit and "N of N won" on the list are `combo_ids.py`'s, real money settled so far, and are left as they are; the list says they look too low at first.
+- "Can't bet here" on a bettor's bets says which it is: a game has started, it is all but certain, or it came in a minute ago.
+- The 40 an hour of Hide bots on real data: 6,346, 1,375, 367, 86, 62 and 40, then 26 and 14. It stays at 40.
+- **Checked:** `bettor_fv_check.py` (section 9), `bettor_views_check.js`, `bettors_check.js`, and `checks.py`. **Not checked:** the live numbers after the recount.
+
 ## 2027-01-01 session (Bettors: If you'd copied them, off real buys, no price asked)
 
 - No book is asked for a price to fill in "If you'd copied them", and the code that could is out, with its switch (`COPY_ASKS`). Kalshi's Rule 5.3 has requests for a quote made only "for the purpose of executing bona fide Transactions" (its CFTC filing of January 2026). It never ran.

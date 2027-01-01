@@ -154,6 +154,20 @@ B.put({"at": NOW, "fv": {}}, now=NOW)
 ok(c["done"] == 1 and c["ret"] == round(x_ - 1, 4) and c["asked"] == 3 and B.scores()["kalshi/" + "7" * 16]["copy"] == c, f"7. it ends: a flat stake at the next person's odds, counted once ({c})")
 k.db.execute("UPDATE legs SET settle=NULL WHERE n IN (1, 2)")
 k.db.commit()
+# a parlay lost at its first miss waits for its other games, as a winner does, whether or not combo_ids.py still has it by then; so does its copied price
+L8 = "8" * 16
+ins(k, L8, NOW - 600, 1000, 0.4, "KXMVE-L", "1,3")
+ins(k, L8, NOW - 600, 1000, 0.4, "KXMVE-L2", "1")
+k.db.execute("UPDATE legs SET settle=0 WHERE n=1")
+k.db.commit()
+s = B.scores()["kalshi/" + L8]
+ok(s["done"] == 1 and s["won"] == 0 and B.mine().execute("SELECT count(*) FROM hold WHERE id=?", (L8,)).fetchone()[0] == 1, f"9. one lost with a game to come is not counted yet, one with none is ({s['done']})")
+k.db.execute("DELETE FROM kept WHERE id=?", (K.num(L8),))
+k.db.execute("UPDATE legs SET settle=NULL WHERE n=1")
+k.db.commit()
+s1 = B.scores()["kalshi/" + L8]["done"]
+s2, s3 = (B.scores(now=NOW + 5 * H + B.OVER_S + 60)["kalshi/" + L8]["done"] for _ in range(2))
+ok((s1, s2, s3) == (1, 2, 2) and not B.mine().execute("SELECT count(*) FROM hold").fetchone()[0], f"9. it is once they would be over, one time, though its bet is gone ({s1}, {s2}, {s3})")
 # 40 bets within an hour is a bot, 39 is not, and it stays one once the bets are gone
 db_ = B.mine()
 B.peaks(db_, "kalshi", [{"id": "f" * 16, "k": 1, "ts": NOW - 90 * j} for j in range(60)] + [{"id": "9" * 16, "k": 1, "ts": NOW - 92 * j} for j in range(39)] + [{"id": "9" * 16, "k": -1, "ts": NOW} for _ in range(9)])

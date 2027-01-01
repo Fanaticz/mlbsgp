@@ -91,7 +91,7 @@ function create(o) {
   // sport. The legs are the recorder's own, never the page's.
   function copy(book, t) {
     const c = S.open.find(c => c.book === book && c.t === t);
-    if (!c) return { no: 'it is not on the list of open parlays (a game in it has started, it is all but certain, or the list is not read yet)' };
+    if (!c) return { no: 'it is not on the list of open parlays just now' };
     if (!notStarted(c)) return { no: 'a game in it has started' };
     if (!c.start) return { no: 'the start of one of its games is not known' };
     if (c.misses) return { no: 'it pays with a leg missed, and only the book sells that kind' };
