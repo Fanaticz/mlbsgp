@@ -1,5 +1,10 @@
 # Changes
 
+## 2027-01-01 session (Big bets: one live read for everybody)
+
+- Two phones on Big bets at different steps ($1k+ and $5k+) took turns reading Kalshi for their own list, and each lost its live FV while the other's read stood. The list read is now one, $5,000 and up first, then the newest smaller ones (`bettorViews.js liveOnes`, `server.js /api/bettors?view=live`). Seen on the live app minutes after the live FV went up.
+- **Checked:** `live_fair_check.js` (3), `bettor_views_check.js`.
+
 ## 2027-01-01 session (Bettors: Settled, easier to read)
 
 (Max, 1-1, of two screens of a bettor's Settled list: "This is very confusing".)

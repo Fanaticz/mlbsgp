@@ -3670,7 +3670,7 @@ app.get('/api/bettors', async (req, res) => {
     if (req.query.view === 'open') return res.json(Object.assign({ on: nvBetViewOn() }, NV_BETVIEW.view(owner)));
     if (req.query.view === 'live') {
       if (!nvBetViewOn() || process.env.WHALE_LIVE_FV === '0') return res.json({ off: true, fv: {}, why: {} });
-      return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(Math.max(1000, Number(req.query.b) || 0), String(req.query.w || '').split(',').slice(0, 20))));
+      return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(1000, String(req.query.w || '').split(',').slice(0, 20))));
     }
     if (combo !== undefined) {   // who bet one parlay, for the Parlays tab (Max, 12-31: "If i click this, let me go see the bettors profile")
       if (!['kalshi', 'poly'].includes(book) || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,150}$/.test(combo)) return res.status(400).json({ error: 'No such parlay.' });

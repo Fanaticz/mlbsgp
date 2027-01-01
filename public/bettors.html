@@ -165,7 +165,7 @@ async function loadLive() {
   LFBUSY = true; LFAT = Date.now();
   try {
     const open = [...WIDE].map(k => k.split("|")).filter(k => k[0] === "kalshi" && k[2]).map(k => k[2]).slice(-20);
-    const r = await fetch(`/api/bettors?view=live&b=${BIG}${open.length ? "&w=" + encodeURIComponent(open.join(",")) : ""}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } }), j = await r.json();
+    const r = await fetch(`/api/bettors?view=live${open.length ? "&w=" + encodeURIComponent(open.join(",")) : ""}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } }), j = await r.json();
     if (r.ok) LF = Object.assign(j, { t0: Date.now() - ((j.now || 0) - (j.at || 0)) });
   } catch (_) { /* the last one stands until it is too old */ }
   LFBUSY = false; paintLive();

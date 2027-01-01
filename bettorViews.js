@@ -127,12 +127,13 @@ function create(o) {
     return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: sent, more: bets.length - sent.length, legs: agree, follows: mine ? Object.keys(F) : null };
   }
 
-  // The live parlays of a Kalshi bettor's b dollars or more, for liveFair.js: the ones opened on the page first, then the newest.
+  // The live parlays of a Kalshi bettor's b dollars or more, for liveFair.js: the ones opened on the page first, then those of
+  // $5,000 or more, then the rest, the newest first: one order whatever step is on screen, so a phone on $1k+ and one on $5k+ share a read (1-1: each took the other's away).
   function liveOnes(b, first) {
     const out = [];
     for (const c of S.open) if (c.book === 'kalshi' && !notStarted(c)) {
       const H = holders(c).filter(h => h.paid >= b || first.includes(c.t)); if (!H.length) continue;
-      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
+      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.some(h => h.paid >= 5000) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
     }
     return out.sort((x, y) => y.at - x.at).slice(0, 400);
   }
