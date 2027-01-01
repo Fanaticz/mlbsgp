@@ -1,5 +1,21 @@
 # Changes
 
+## 2027-01-01 session (A held Kalshi game-line bet in words, with a fair)
+
+(Max, 1-1, the 76ers card on the Kalshi NBA tab, his $99.97 bet reading "Philadelphia wins by 12+ PTS / 61+ PTS" with no fair and no EV: "Weird match".)
+
+- The bet was PHI -11.5 with the **1Q** Over 60.5. It is on his Kalshi account but not in our ledger, and no board had a slip of those two markets (the board had 1Q 58.5 with PHI -11.5).
+  Such a bet was listed by Kalshi's own title, which names no quarter, and priced by nothing: the twin rule for a bet no board has (`nvTwinRow`, 12-15) was for players' props only.
+  The Bet button logged no such buy that day, so it was most likely bought in Kalshi's app. That is a guess.
+- `server.js nvKline`, `nvKlineWords`: a Kalshi game-line market read off its ticker, every league, Yes and No: moneyline, spread, total, team total, full game, half or quarter. "PHI -11.5 · Over 60.5 1Q".
+- `nvLineTwin`, `nvLineTwinAt`: the same game's slip of the same markets, teams and sides at other numbers, the nearest. Each leg is priced on the bet's own market (`nvXtraFair`: a board's read, else
+  Kalshi's book), and the slip's joint is moved to those legs at the same correlation, as a refresh moves any slip. No such slip, or a leg with no tight book: in words, no fair. No rule for a board's price changed.
+- Used by My bets (`nvOpenBets`), which gives every card on every tab its fair, and by each game's list of bets (`nvPosBets`).
+- `nvKposWords`: a player's leg beside a game line ("no Daniss Jenkins: 25+,yes San Antonio wins by over 9.5 points") is in words too. Game lines alone still go to the pages' slip matching as Kalshi
+  words them: "Over 58.5 1Q" names no game and would match another game's slip.
+- **Checked:** `held_line_bet_check.js` (new: 22 markets, the twin, and a real server.js with a made-up account), `card_money_match_check.js` (its app-made bet is now worded off the tickers), and `checks.py` for the files changed.
+  **Not checked:** his real bet on the live account, which can't be read from here.
+
 ## 2027-01-01 session (what the big bettors ask a price for)
 
 (Max, 1-1, asked whether to save each bettor's price requests: "Yes. I want to make track everything possible about them". Until now a request was only counted.)

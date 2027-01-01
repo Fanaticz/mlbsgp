@@ -41,7 +41,7 @@ const deps = { BOX, nvLb: () => LB, nvGameName: (b, r) => (/ @ /.test(r.game || 
   nvLbAcct: () => ({ owner: true }), nvKposOf: () => KP, BET_WORDS: {}, NV_PPOS: { at: 0, list: [] }, NV_PPOS_M: new Map(), NV_BOARDS: BOARDS, nvKposOnSlip: h => h, nvLegKey,
   nvRowLegKey: r => (r.book === 'kalshi' ? nvLegKey(r.legs.map(l => ({ id: l.id, side: l.yes === false ? 'no' : 'yes' }))) : ''), nvPolyLegKey: () => '', nvPoly: l => String(l).startsWith('kalshipoly'), nvKalshi: l => String(l).startsWith('kalshi'),
   NV_PY_LEAGUE: l => (/nba/.test(l) ? 'nba' : l), nvKevent: l => String((l && l.id) || '').split('-')[1] || '', NV_KSTAT: { KXNBAPTS: 'points' }, nvKLeague: id => (/^KXNBA/.test(id) ? 'nba' : 'other'), nvKlegWords: l => l.id };
-const SV = new Function(...Object.keys(deps), cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') + cut('const nvLegOnText', 'const nvAmerOf') +
+const SV = new Function(...Object.keys(deps), cut('const NV_ALIAS = {', 'const nvLegSide') + cut('const nvLegSide', 'const NV_SIGS') + cut('const nvLegOnText', 'const nvAmerOf') + cut('// A Kalshi game-line market as', '// A player combo nvKposWords') +
   '; return { nvLegsOn, nvPosHeld, nvKHeldShare };')(...Object.values(deps));
 const list = () => { const g = []; const legs = SV.nvLegsOn(g, null, SV.nvKHeldShare(), SV.nvPosHeld()); return { g, legs }; };
 const led = (t, r, stake, contracts, at) => ({ id: 'kb:' + t, via: 'button', book: 'kalshi', board: r.board, lg: 'nba', ticker: t, stake, contracts, x: contracts / stake, at, starts, player: r.player, label: r.label, key: r.key, row: r, legs: r.legs });
@@ -50,7 +50,7 @@ const of = (o, t) => (o.g.find(x => x.t.includes(t)) || { bets: [], usd: 0 });
 console.log("1. the server's list: the accounts' combos, the ledger's words");
 let o = list();
 ok(of(o, 'LAC').bets.length === 2 && of(o, 'LAC').usd === 299.94, 'no board has the app-made bet: listed off Kalshi’s words under its game, $299.94', of(o, 'LAC'));
-ok(of(o, 'LAC').bets.some(b => b.tk === 'KXMVE-B' && b.usd === 199.94 && b.gm === 1 && /LAC TT o113.5 · Total o227.5/.test(b.l)), 'its dollars with the fee, its legs, its ticker', of(o, 'LAC').bets);
+ok(of(o, 'LAC').bets.some(b => b.tk === 'KXMVE-B' && b.usd === 199.94 && b.gm === 1 && b.l === 'LAC team total Over 112.5 · Over 226.5'), 'its dollars with the fee, its legs off their tickers (half a point under the number: nvKline), its ticker', of(o, 'LAC').bets);
 BOARDS.set('kalshinba3:0', { rows: new Map([GL, OLD, PEL, PEL2].map(r => [r.key, r])) });
 o = list();
 ok(of(o, 'LAC').bets.some(b => b.tk === 'KXMVE-B' && b.key === OLD.key && b.ks === 'lk:tot|227.5|over\nlk:tt|LAC|113.5|over' && b.pl === 'GSW @ LAC'), 'on a board, however old: the slip’s key, legs and name', of(o, 'LAC').bets);
