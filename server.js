@@ -502,7 +502,7 @@ function nvViewEnd(league, wide, B) {
   return { finished: X.finished || 0, stopped: X.stopped || 0, total: X.total || 0, done: X.done || 0 };
 }
 // A row as served, marked tight where it is the tight board's on a wide read (nvViewRows).
-const nvViewServe = (league, v, all) => (v.tight ? Object.assign({}, nvServe(league, v.r, all), { tight: true }) : nvServe(league, v.r, all));
+const nvViewServe = (league, v, all, P) => (v.tight ? Object.assign({}, nvServe(league, v.r, all, P), { tight: true }) : nvServe(league, v.r, all, P));
 // Rows a pass took off a board (the board emptied at its start, a slip with no price this time, one not priced
 // again), kept 30 minutes by board and key: a member of the Kalshi group still reading the list from before another
 // member's Fetch (the page keeps it until they tap Show) can still bet on a row or refresh it. Memory only.
@@ -1267,10 +1267,10 @@ function nvLegTrend(id, p, nowS) {
   return was != null && Math.abs(p - was) >= NV_TREND_LEG ? { p: was, m: NV_TREND_LEG_S / 60 } : null;
 }
 // A row at its legs' newest reads (the row itself where none is newer). opt: legFair.reprice's (stamp: the Bet's).
-function nvLegFresh(league, row, opt) {
+function nvLegFresh(league, row, opt, idx) {   // idx: a board read's own (req.legIdx), else the newest
   const sport = nvLegSport(league);
   if (!sport || !row) return row;
-  try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
+  try { return LEG_FAIR.reprice(sport, row, idx || nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
 // A row just priced, at its legs' newest reads, for what is decided or written down once off it: the alerts,
 // the database's reading, the fair value a bet is matched to. A pass reads its legs at its start and asks for
@@ -1422,7 +1422,11 @@ function nvTriWarm() {
   return mine;
 }
 // The routes that read a whole board wait for them; a timer (the alerts, the leg refresh) does not, and works out what it finds missing.
-app.use(['/api/nba/novig-scan', '/api/nba/best', '/api/nba/synth'], (req, res, next) => { nvTriWarm().then(() => next(), () => next()); });
+app.use(['/api/nba/novig-scan', '/api/nba/best', '/api/nba/synth'], (req, res, next) => {
+  const kept = nvTriWarm(), idx = NV_TRI.off ? null : NV_TRI.idx;
+  const go = () => { req.legIdx = idx; next(); };   // (the reads whose joints are kept: novig-scan prices its whole list at these, nvPriced)
+  kept.then(go, go);
+});
 // ... and they are started as soon as a refresh of the legs is in (nvLegRefresh's close), before a page asks.
 // A slip as a bet process gets it: at its legs' newest reads, without the page's notes on what moved. A leg the live
 // refresh read since the row's own read carries that read's time as read_at, so the Bet's hold (HELD_S, where no book
@@ -1652,9 +1656,14 @@ function nvLegNotes(league, row) {
   return any ? Object.assign({}, row, { legs }) : row;
 }
 // A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), which way its fair is moving (nvTrend: shown only), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
-function nvServe(league, row, all) {
-  const pre = nvSeenCap(league, nvFlag(league, row));
-  const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvTrend(league, pre, nvLegFresh(league, pre))))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+// nvPriced: the row at its newest price and its legs' newest reads, the first step of nvServe. A list with a floor works it
+// out to hold the floor to it and hands it on (P), so a slip is not priced twice a read (1-1).
+// idx: the legs' reads this board read began with (req.legIdx). The index is made again every 3 seconds, and one made
+// while a list was being worked out had its three-leg joints not kept yet, a millisecond each on the server's thread.
+function nvPriced(league, row, idx) { const pre = nvSeenCap(league, nvFlag(league, row)); return { pre, fresh: nvLegFresh(league, pre, null, idx) }; }
+function nvServe(league, row, all, P) {
+  const { pre, fresh } = P || nvPriced(league, row);
+  const f = nvLineTag(league, nvLegNotes(league, nvLegBooks(league, nvTrend(league, pre, fresh)))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
   // game: a player's game, "CAR @ KC" (Max, 12-12: "Always show game. CAR panthers @ KC Chiefs"), for the card's line
   // under his name (nvGameName: Novig's games as last read, else the row's own Kalshi or Polymarket game code)
   const gm = nvServeGame(league, row);
@@ -3083,7 +3092,16 @@ function nvGameRows(list, q) {
   for (const o of hits) out.add(o.r);
   return out;
 }
-app.get('/api/nba/novig-scan', (req, res) => {
+// A long list is worked out in pieces of 25 ms, everything else the server does getting its turn in between (1-1: with a
+// board open through a big pass, each of its reads held the server 1 to 2 seconds, every 4 seconds, "[lag]" in the log;
+// taps, the feeds and the bets going in all waited). const w = pause(); if (w) await w;
+const NV_PIECE_MS = 25;
+function nvPieces() {
+  let t = performance.now();
+  return () => (performance.now() - t < NV_PIECE_MS ? null : new Promise(go => setImmediate(() => { t = performance.now(); go(); })));
+}
+app.get('/api/nba/novig-scan', (req, res, next) => { nvScanRead(req, res).catch(next); });
+async function nvScanRead(req, res) {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
   const sc = nvCheck(req, 'scan');
@@ -3146,7 +3164,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     // own rule (utils/fmt.js slipHit); this only keeps the answer small. Every row of that game is sent too (nvGameRows;
     // 12-12: "Always show game").
     const q = String(req.query.q || '').trim().toLowerCase().slice(0, 80);
-    const boards = [], rows = [];
+    const boards = [], rows = [], pause = nvPieces();
     let out = 0;
     // A slip with an open bet on it is sent under the floor too: the page lists it under its card's plays (Max, 12-15, the
     // All tab's Wembanyama card with $500 in and neither slip he bet on it: "Again. Not showing plays under player").
@@ -3166,6 +3184,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
       const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k) || {};
       let priced = 0;
       for (const v of nvViewRows(league, wide)) {   // (a wide read: the tight board's rows too)
+        const w = pause(); if (w) await w;
         const r = v.r;
         if (r.starts && r.starts <= now) continue;
         if (nvLong(league, r)) continue;
@@ -3176,7 +3195,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
         // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3). And at the newest price kept for
         // its legs, as nvServe gives it (nvSeenCap): a slip its pass stored at +1% and a Rescan since at +5.4% was on the
         // NHL tab and not on All (Max, 12-15: "Why is hockey play not on newest tab", Kings @ Red Wings team totals).
-        if ((game && game.has(r)) || (bets && bets.has(r.key)) || nvLegFresh(league, nvSeenCap(league, r)).ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll), { board: league }));
+        const P = nvPriced(league, r, req.legIdx);
+        if ((game && game.has(r)) || (bets && bets.has(r.key)) || P.fresh.ev >= floor) rows.push(Object.assign({}, nvViewServe(league, v, booksAll, P), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       const scanning = !!R && (R.key === k || (R.keys || []).includes(k));
@@ -3210,7 +3230,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
   const view = nvViewRows(league, wide);   // (a wide read: the tight board's rows too)
-  const shown = view.filter(v => !nvLong(league, v.r) && !nvOut(league, v.r)).map(v => nvViewServe(league, v, booksAll));
+  const shown = [], pause = nvPieces();
+  for (const v of view) { const w = pause(); if (w) await w; if (!nvLong(league, v.r) && !nvOut(league, v.r)) shown.push(nvViewServe(league, v, booksAll, nvPriced(league, v.r, req.legIdx))); }
   res.json({
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, ...(mine ? { finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done } : nvViewEnd(league, wide, B)), players: B.players, data: B.data,
@@ -3221,7 +3242,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     ...(nvKalshi(league) ? { tab: nvTabState(league, wide, acct) } : {}),
     ...(kalshiOk ? nvGroupBits([key], RUN, acct, stopRefused, ownerOnly) : {}),
   });
-});
+}
 // The Compare board (Max, 12-3: "an aggregate board where all of them feed to ... 4 columns, highlights the best
 // ... a button that starts the scan for all of them"). One sport's slips from every book's boards: Novig's, Kalshi's,
 // Polymarket's and ProphetX's. A slip on several boards (the same legs: nvSigs) is one line, with each book's last
@@ -3309,7 +3330,14 @@ app.post('/api/nba/clear-rows', (req, res) => {
 });
 // Every live row of a sport's Compare boards, one line a slip, each with every book's price (Compare's list; also what
 // the NHL lines' caps are worked out from: nvLineCaps). out: rows of a player out; old: slips with no price under NV_BEST_OLD_H.
-function nvBestRows(sport, wide, now, q) {
+// nvBestSteps is the work, stopping after each slip; nvBestRows does it in one go, nvBestPieces with the server's other
+// work let in between (nvPieces; idx: the legs' reads the page's read began with, nvPriced).
+function nvBestRows(sport, wide, now, q) { const G = nvBestSteps(sport, wide, now, q); let s = G.next(); while (!s.done) s = G.next(); return s.value; }
+async function nvBestPieces(sport, wide, now, q, idx) {
+  const G = nvBestSteps(sport, wide, now, q, idx), pause = nvPieces();
+  for (;;) { const s = G.next(); if (s.done) return s.value; const w = pause(); if (w) await w; }
+}
+function* nvBestSteps(sport, wide, now, q, idx) {
   const sp = NV_BEST[sport];
   const groups = [], bySig = new Map();
   let out = 0, old = 0;
@@ -3319,6 +3347,7 @@ function nvBestRows(sport, wide, now, q) {
   // board's row on a wide read is marked tight, so its Fetch PM, Bet and Discord ask on the board it is kept on.
   for (const league of nvBestBoards(sp)) {
     for (const v of nvViewRows(league, wide)) {
+      yield;
       const r = v.r;
       if (r.starts && r.starts <= now) continue;
       if (nvLong(league, r)) continue;
@@ -3336,7 +3365,9 @@ function nvBestRows(sport, wide, now, q) {
   const baseOf = g => g.rows.find(o => nvBook4(o.league) === 'novig') || g.rows[0];
   const bets = nvBetRowKeys();
   const game = q ? nvGameRows(groups.map(baseOf), q) : null;
-  const rows = groups.map(g => {
+  const rows = [];
+  for (const g of groups) {
+    yield;
     // the fair value: the Novig board's row's where there is one (the Novig scanner's model), else the first's
     const base = baseOf(g);
     const books = {};
@@ -3365,10 +3396,9 @@ function nvBestRows(sport, wide, now, q) {
     // Clemson @ South Carolina with $250 in and no slip of his listed: "Doesn't show bets I have on this game")
     if (!(game && game.has(base.r)) && !g.rows.some(o => bets.has(o.r.key))) for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
     nvSeenBooks(nvSigs(base.league, base.r), books);   // a Bet's own price held over the scans' (nvSeenCap)
-    if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
-    const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, wide: !!base.wide, books, boards: g.rows.map(o => o.league) });
-    return row;
-  }).filter(Boolean);
+    if (!Object.values(books).some(e => e.x > 1)) { old++; continue; }
+    rows.push(Object.assign({}, nvServe(base.league, base.r, true, nvPriced(base.league, base.r, idx)), { board: base.league, wide: !!base.wide, books, boards: g.rows.map(o => o.league) }));
+  }
   return { rows, out, old };
 }
 // The Live FVs tab's read (nvLiveFv): behind both passcodes, as Compare.
@@ -3858,11 +3888,11 @@ function nvBestStatus(sp, wide, runs) {
 // rows in one list, each row with its sport (the page draws each by its own). Read only, as the book tabs' All: no
 // Fetch or Clear all here, those stay on each sport's tab. A book's chip is its chips across the sports put together:
 // pricing if it prices any of them, its newest pass.
-function nvBestAll(wide, now, q) {
+async function nvBestAll(wide, now, q, idx) {
   let rows = [], out = 0, old = 0;
   const per = new Map();
   for (const sport of Object.keys(NV_BEST)) {
-    const sp = NV_BEST[sport], got = nvBestRows(sport, wide, now, q);
+    const sp = NV_BEST[sport], got = await nvBestPieces(sport, wide, now, q, idx);
     for (const r of got.rows) r.sport = sport;
     rows = rows.concat(got.rows); out += got.out; old += got.old;
     for (const s of nvBestStatus(sp, wide, nvBestRuns(sp, wide))) { if (!per.has(s.book)) per.set(s.book, []); per.get(s.book).push(s); }
@@ -3875,7 +3905,8 @@ function nvBestAll(wide, now, q) {
   });
   return { rows, out, old, status, books: NV_BOOKS4.filter(b => per.has(b)) };
 }
-app.get('/api/nba/best', (req, res) => {
+app.get('/api/nba/best', (req, res, next) => { nvBestRead(req, res).catch(next); });
+async function nvBestRead(req, res) {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
   const sc = nvCheck(req, 'scan');
@@ -3886,7 +3917,7 @@ app.get('/api/nba/best', (req, res) => {
   const wide0 = req.query.wide === '1';
   if (req.query.sport === 'all') {   // Compare's All tab: every sport, read only (nvBestAll)
     nvOutRefresh();
-    const A = nvBestAll(wide0, Date.now(), String(req.query.q || '').trim().toLowerCase().slice(0, 80));
+    const A = await nvBestAll(wide0, Date.now(), String(req.query.q || '').trim().toLowerCase().slice(0, 80), req.legIdx);
     return res.json({ now: Date.now(), sport: 'all', wide: wide0, books: A.books, rows: A.rows, out: A.out, old: A.old, oldH: NV_BEST_OLD_H, status: A.status, started: [], rescan: nvRescanState(), late: nvLateNow() });
   }
   const sport = NV_BEST[req.query.sport] ? req.query.sport : 'nba', sp = NV_BEST[sport], wide = req.query.wide === '1', now = Date.now();
@@ -3921,10 +3952,10 @@ app.get('/api/nba/best', (req, res) => {
     if (has('prophetx') && !runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
     nvSaveBoards();
   }
-  const { rows, out, old } = nvBestRows(sport, wide, now, String(req.query.q || '').trim().toLowerCase().slice(0, 80));
+  const { rows, out, old } = await nvBestPieces(sport, wide, now, String(req.query.q || '').trim().toLowerCase().slice(0, 80), req.legIdx);
   const status = nvBestStatus(sp, wide, runs);
   res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, old, oldH: NV_BEST_OLD_H, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
-});
+}
 // Synth (Max, 12-7: "Make a synth tab. Would need 2 columns with the 2 bets and then a 3rd showing the focused single vs
 // FV of it ... It doesn't have to be the same book"): two slips the same but for one leg, Over on one and Under on the
 // other, bet together as the legs they share (synth.js has the arithmetic). Each piece's price is its best book's, from

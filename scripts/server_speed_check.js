@@ -170,6 +170,18 @@ async function server() {
     const held = (srv.out.match(/\[lag\] the server was held \d+ ms/g) || []);
     ok(!held.length, `the server was never held a second (${held.length ? held.slice(0, 3).join(', ') : 'no [lag] line'})`);
     ok(!/\[tri\] (the worker stopped|no worker)/.test(srv.out), 'the three-leg joints were worked out on the worker threads');
+    // a list is worked out in pieces (nvPieces, 1-1): the longest a small request waits while one is read, as a share of
+    // the read itself (so a slow machine does not matter), the middle of seven reads
+    for (const [name, url] of [['the Kalshi NFL tab', KTAB.replace('min=-100', 'min=8')], ['Compare NFL', CMP]]) {
+      const share = [], most = [];
+      for (let i = 0; i < 7; i++) {
+        let done = false, worst = 0;
+        const big = get(port, url).then(r => { done = true; return r.ms; });
+        while (!done) { const r = await get(port, '/healthz'); worst = Math.max(worst, r.ms); }
+        share.push(worst / (await big)); most.push(worst);
+      }
+      ok(q(share, 0.5) < 0.5, `small requests get through while ${name} is worked out: the longest waits ${Math.round(q(share, 0.5) * 100)}% of the read, ${ms(q(most, 0.5))} (under 50%)`);
+    }
     const withW = shownOf((await get(port, KTAB)).t), cmpW = shownOf((await get(port, CMP)).t);
     srv.kill('SIGKILL'); srv = null;
     await sleep(500);

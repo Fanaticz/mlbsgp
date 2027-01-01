@@ -95,9 +95,13 @@ function exMarket(L) {
 // Without it a player's same line in two games on the boards at once (tomorrow's NBA props beside tonight's, next
 // week's NFL beside this week's) was one key, so one game's read priced the other's leg (found 12-22: 16 NBA keys on two
 // games at that moment). A game line's key is its own market already. A row with no start: no day, as before.
+// (kept by start: every leg of every slip asks, on every read of a board, and a slate has a few dozen starts)
+const DAY_MEMO = memo(5000);
 function gameDay(starts) {
   const st = Number(starts) || 0;
-  return st > 0 ? new Date(st - 5 * 3600000).toISOString().slice(0, 10) : '';
+  if (!(st > 0)) return '';
+  const v = DAY_MEMO.get(st);
+  return v !== undefined ? v : DAY_MEMO.set(st, new Date(st - 5 * 3600000).toISOString().slice(0, 10));
 }
 function legKey(sport, L, row, i) {
   const st = String(L.stat || ''), ln = Number(L.line);
