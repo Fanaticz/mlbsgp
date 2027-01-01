@@ -42,6 +42,11 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
     fair: () => ({ p: 0.55 }), rOf: () => () => null, legText: () => ({ text: 'Lakers ML', lg: 'NBA' }), last: () => null, tell: async (k, m) => { told.push([k, m]); } });
   told.length = 0; await V0.tick(); ok(!told.length && V0.view(true).alertAt === 0, '1. BETTOR_BIG_ALERT=0 and nobody followed: nothing told');
   { const { bowl, inOrder } = require('../polyLeg.js'), d = Date.parse('2026-12-31T20:00:00Z'), say = (t, x) => bowl(t, x, d);
+    { // "You have" goes by the words too: a quarter held is not the half, and a team's own total is not the game's
+      const Q = ['1q', '1h'].map(p => `atc-cfb-byu-ga-2027-01-01-winner-${p}-ga`), TT = 'tsc-cfb-byu-ga-2027-01-01-tt-ga-33pt5', was = global.fetch, L = (t, x) => [{ text: say(t, x), lg: 'CFB' }];
+      global.fetch = async () => ({ ok: true, json: async () => ({ err: {}, bets: [{ book: 'poly', t: 'a', legs: [Q[0]], L: L(Q[0], 'Georgia'), usd: 100, pays: 300 }, { book: 'kalshi', t: 'b', legs: ['KXNCAAFTOTAL-27JAN01BYUUGA-34'], L: [{ text: 'BYU/Georgia o33.5', lg: 'CFB' }], usd: 50, pays: 90 }] }) });
+      const you = require('../public/utils/mybets.js')(() => ({}), () => {}); await you.load(); global.fetch = was;
+      const has = (t, x) => you.each('poly', 'z', t + ',x', L(t, x).concat({ text: '', lg: '' })).one(0); ok(/\$100/.test(has(Q[0], 'Georgia')) && !has(Q[1], 'Georgia') && !has(TT, 'BYU/Georgia o33.5'), '17. "You have" on a quarter is not on the half, nor a game total on one team\'s'); }
     // (Max, 1-1, of four legs that each said "Georgia": "What is this")
     { const bad = [['atc-cfb-byu-ga-2027-01-01-winner-3q-ga', 'Georgia', 'Georgia 3Q ML'], ['-atc-cfb-iowa-nd-2027-01-01-winner-1h-iowa', 'No: Iowa', 'Iowa not to win 1H'], ['atc-nba-orl-det-2027-01-01-fh-det', 'DET Pistons', 'Pistons 1H ML'], ['atc-nfl-bal-cin-2026-12-31-winner-2h-cin', 'Cincinnati Bengals', 'Bengals 2H ML'],
       ['atc-epl-ars-ips-2027-01-02-ars', 'Arsenal ML', 'Arsenal ML'], ['tsc-cfb-byu-ga-2027-01-01-tt-ga-33pt5', 'BYU/Georgia o33.5', 'Georgia TT o33.5'], ['tsc-cfb-byu-ga-2027-01-01-total-33pt5', 'BYU/Georgia o33.5', 'BYU/Georgia o33.5'], ['-tsc-nba-orl-det-2027-01-01-tt-orl-fg-90pt5', 'Magic/Pistons u90.5', 'Magic TT u90.5'],

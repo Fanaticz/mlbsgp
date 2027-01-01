@@ -7,7 +7,9 @@
 - `polyLeg.js` `whole`: Polymarket words some markets without what they are, and the market's name has it. A quarter's or half's winner: "Georgia 3Q ML". One team's points, which read as the whole game's
   total ("BYU/Georgia o33.5"): "Georgia TT o33.5". The first touchdown: "Jayden Daniels first TD".
 - `public/utils/parlaylegs.js` `special`: Kalshi's that are a name or a number alone: first TD, a team's first TD, first goal, first to 10 points, corners, a goal in the first 10 minutes, overtime, rain. Soccer's first half winner said the half twice; "BTTS" of a half did not say the half.
-- Names only. Copy bet was right all along: it buys by the markets the recorder kept, never by these words. So was the FV, which goes by the market too.
+- Copy bet, FV, EV% and Edge were right all along: they go by the market the recorder kept, never by these words.
+- "You have" and Same legs also match by the words, so they were wrong for such legs. On the live page Max's Georgia quarters marked "You have $100" on Georgia's first half, and his $100 on Iowa's own total was not
+  marked on Polymarket's. Same legs could count different quarters, or "Goal in first 10 min" of different games, as one leg. The full names put both right.
 - **Checked:** `parlay_check.js` (5, 13 new) and `bettor_views_check.js` (17, 11 new), worded as the books had them in 5,700 live legs of 1-1 on both books. **Not checked:** table tennis "Set 3 Winner" still does not say whose.
 
 ## 2027-01-01 session (what a bettor asked a price for, on their page)
