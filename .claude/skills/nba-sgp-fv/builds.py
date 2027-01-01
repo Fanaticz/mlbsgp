@@ -3166,8 +3166,8 @@ NHL_OWN_KINDS = ((("g", 0.5), ("pts", 1.5)), (("ast", 0.5), ("pts", 1.5)))
 NHL_OWN_GOAL = 300.0
 # ... and only where his 2+ points is tight: the book its fair value is read from is this wide at most, a chance (Max,
 # 1-1: "I think only asking for players whose 2+ points is tight is important. Don't waste combo ask"). The board's
-# own limit is 5c, which on a 19% leg is a quarter of its price either way. 0: the board's limit alone.
-NHL_OWN_TIGHT = 0.03
+# first cut was 3c, my pick; Max, 1-1: "Change 2 points to 5c", the board's own limit for a book. 0: not asked.
+NHL_OWN_TIGHT = 0.05
 
 
 def nhl_own_candidates(a):
@@ -3177,7 +3177,7 @@ def nhl_own_candidates(a):
     The 2+ points leg is not held to --nhl-two here: that rule keeps a teammates slip to the high scorers, and it
     would leave this build a handful of skaters a night (Bertuzzi's 2+ points was about 19%). --nhl-max-fair is
     kept. Only a skater whose 1+ goal is NHL_OWN_GOAL (+300) or shorter and whose 2+ points is read off a book
-    NHL_OWN_TIGHT (3c) wide at most, his assist slip too: no goal leg, no slip.
+    NHL_OWN_TIGHT (5c) wide at most, his assist slip too: no goal leg, no slip.
     Most lift over unrelated legs first."""
     d = json.load(open(scan.NHL_DATA))
     find = scan.nhl_find(d)
