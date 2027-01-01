@@ -3,6 +3,7 @@
 // alert's address (public/index.html ?bettor=). Off files bettor_fv_check.py makes (MAKE=dir), the legs' fairs a stand-in's. No network, no real key.
 //   4. Copy bet: a price first, then one buy at it, off the recorder's legs, never the page's.
 //   5. "You have $100 at 1.88x" (public/utils/mybets.js, /api/bettors/mine): off the account's positions, the same ticker or the same legs and sides alone, on every list, in Copy bet and on the Parlays tab.
+//   13. The live FV (liveFair.js) in the list, its words and Copy bet, off a stand-in for Kalshi's markets.
 //   8. If you'd copied them. 9. The record by sport and odds. 10. Hide bots.
 //   11. The tabs it shares with the Parlays page (utils/ptabs.js): Big bets and Same legs are tabs at the bottom, bettors.html?m=bets opens Big bets, the words are behind "?".
 //   1. A followed bettor's new bet is told once, a small, old or started one never. 2. The lists, their sums and a leg's other side. 3. The page at phone size.
@@ -77,6 +78,12 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
     { ticker: 'KXMVE-N', contracts: 90, cost: 40, fees: 0, legs: [leg(DAL, 'no'), leg(LAL)] }, { ticker: 'KXMVE-S', contracts: -90, cost: 40, fees: 0, legs: [leg(DAL), leg(LAL)] }, { ticker: 'KXMVE-P', contracts: 70, cost: 30, fees: 0, title: 'yes Dallas,yes Los Angeles L', legs: [leg(DAL), leg(LAL, 'yes', true)] }]);
   const port = require('./_port')(), base = `http://127.0.0.1:${port}`, SCAN = 'scan-pass-1234', OWNER = 'owner-pass-1234', both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' };
   const env = { PATH: process.env.PATH, HOME: dir, PORT: String(port), PYTHON: stub, NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: dir, INJURY_REPORT: '0', LEG_REFRESH: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_LIVE: '0', COMBO_IDS_HOURS: '1', BETTOR_FV_FIRST_MS: '300', PAPER_READ_KEY: 'read-key-1234567890' };
+  let wideLive = false;
+  const kal = require('http').createServer((q, r) => {
+    const tk = (new URL(q.url, 'http://x').searchParams.get('tickers') || '').split(',').filter(Boolean);
+    r.end(JSON.stringify({ markets: tk.map(ticker => ({ ticker, status: 'active', result: '', yes_bid_dollars: wideLive ? '0.40' : '0.69', yes_ask_dollars: '0.71' })) }));
+  });
+  await new Promise(up => kal.listen(0, '127.0.0.1', up)); kal.unref(); env.KALSHI_HOST = 'http://127.0.0.1:' + kal.address().port;
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore' });
   try {
     for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch (_) { await sleep(200); } }
@@ -120,10 +127,15 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       await pg.evaluate(() => scrollTo(0, 400)); await pg.waitForTimeout(100); ok(await pg.evaluate(() => scrollY < 50 || Math.abs(document.querySelector('#list th').getBoundingClientRect().top - document.getElementById('bar').getBoundingClientRect().bottom) <= 1), '11. scrolled, the table\'s header stays right under the toolbar'); await pg.evaluate(() => scrollTo(0, 0));
       await pg.click('#help'); ok(await seen('#say') && /the newest first/.test((await text('#say'))[0]) && await wide(), '11. "?" shows the words'); await shot('bighelp'); await pg.click('#help'); ok(!(await seen('#say')), '11. and hides them');
       ok((await text('tr.nums')).length === 5 && (await text('tr.lg .live')).join() === 'LIVE' && await wide(), '12. a live one is listed, its game marked'); await shot('live');
-      await pg.click('tr.nums[data-w*="KXMVE-3"]'); ok(/No FV: a game in it has started/.test((await text('td.more'))[0]) && (await pg.$$('td.more a[href*="KXMVE-3"]')).length === 1, '12. no FV said, and Open on Kalshi is there');
+      await pg.click('tr.nums[data-w*="KXMVE-3"]'); ok((await pg.$$('td.more a[href*="KXMVE-3"]')).length === 1, '12. Open on Kalshi is there');
+      await pg.waitForFunction(() => /live, \d+s/.test((document.querySelector('[data-lf]') || {}).textContent || ''));
+      ok(/^2\.0\dxlive, \d+s$/.test((await text('[data-lf]'))[0]) && /Live FV 2\.0\dx: Kalshi's price on each leg \d+s ago, multiplied\. .*so there is no EV%/.test((await text('td.more'))[0]) && await wide(), `13. a live FV with its age (${await text('[data-lf]')}; ${await text('[data-lfw]')})`); await shot('live3');
       await pg.click('td.more [data-copy]'); ok(/LIVE A game in this parlay has started\./.test((await text('.cp .lv'))[0]), '12. Copy bet says it is live before a price');
-      await pg.click('[data-cp="price"]'); await pg.waitForSelector('[data-cp="bet"]'); ok(/Bet \$100 live at 2\.40x/.test((await text('.go'))[0]) && /good for 10 seconds/.test((await text('.cp .lv'))[0]) && await wide(), `12. and on the button (${await text('.cp')})`); await shot('live2');
+      await pg.click('#cpS'); await pg.waitForTimeout(1500); ok(await pg.evaluate(() => document.activeElement.id === 'cpS'), '13. its age ticks on, and the stake box keeps the cursor');
+      await pg.click('[data-cp="price"]'); await pg.waitForSelector('[data-cp="bet"]'); ok(/Bet \$100 live at 2\.40x/.test((await text('.go'))[0]) && /good for 10 seconds/.test((await text('.cp .lv'))[0]) && await wide(), `12. and on the button (${await text('.cp')})`);
+      ok(/live FV\+1\d%EV%/.test((await text('.cp .q'))[0]) && /Live FV is Kalshi's own price on each leg/.test((await text('.cp'))[0]), `13. the live FV and EV% beside the price (${await text('.cp .q')})`); await shot('live2');
       await pg.waitForFunction(() => !document.querySelector('[data-cp="bet"]'), null, { timeout: 15000 }); ok(/too old to bet/.test((await text('.cp'))[0]), '12. the button goes after ten seconds');
+      wideLive = true; await pg.waitForFunction(() => /too wide/.test((document.querySelector('[data-lfw]') || {}).textContent || ''), null, { timeout: 25000 }); ok((await text('[data-lf]'))[0] === '—', '13. a wide leg: a dash, and why');
       await pg.click('[data-cp="close"]'); await pg.click('tr.nums[data-w*="KXMVE-3"]'); keep2();
       await pg.click('#live'); await pg.reload(); await pg.waitForSelector('tr.nums'); ok((await pg.$eval('#live', e => e.getAttribute('aria-pressed'))) === 'true' && !(await pg.$('tr.lg .live')), '12. Hide live takes it off, and is remembered');
       ok((await text('tr.nums')).length === 4 && /%/.test((await text('tr.nums td:nth-child(5)'))[0]) && await wide(), `3. Big bets (${await text('tr.nums td:nth-child(5)')})`);

@@ -3524,6 +3524,12 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   held: () => nvBetViewHeld(),
   score: (legs, ts) => require('./gameScore').at(legs, ts),   // (the score of each started game when they cashed out: ESPN's play-by-play)
 });
+// A live FV for Big bets' parlays with a game on (liveFair.js): Kalshi's own price on each leg this moment. Asked for by the page every ten seconds while Big bets is on screen; WHALE_LIVE_FV=0 turns it off.
+const NV_WHALEFV = require('./liveFair.js').create({ devig: nvDevigWorst, log: s => console.log('[bettors] ' + s), get: async tickers => {
+  const r = await fetch((process.env.KALSHI_HOST || 'https://api.elections.kalshi.com') + '/trade-api/v2/markets?limit=1000&tickers=' + tickers.join(','), { signal: AbortSignal.timeout(6000) }), j = await r.json().catch(() => null);
+  if (!r.ok || !j || !Array.isArray(j.markets)) throw new Error('Kalshi answered ' + r.status);
+  return j.markets;
+} });
 // The parlays the owner's own account holds, each its legs sorted and joined, for the alert when a bettor cashes out of the same one. As they were last read (a Bets page, a bet, or
 // here every five minutes): nothing is asked of a book more often for this.
 async function nvBetViewHeld() {
@@ -3662,6 +3668,10 @@ app.get('/api/bettors', async (req, res) => {
   const { book, id, combo } = req.query, B = NV_BETTORS;
   try {
     if (req.query.view === 'open') return res.json(Object.assign({ on: nvBetViewOn() }, NV_BETVIEW.view(owner)));
+    if (req.query.view === 'live') {
+      if (!nvBetViewOn() || process.env.WHALE_LIVE_FV === '0') return res.json({ off: true, fv: {}, why: {} });
+      return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(Math.max(1000, Number(req.query.b) || 0), String(req.query.w || '').split(',').slice(0, 20))));
+    }
     if (combo !== undefined) {   // who bet one parlay, for the Parlays tab (Max, 12-31: "If i click this, let me go see the bettors profile")
       if (!['kalshi', 'poly'].includes(book) || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,150}$/.test(combo)) return res.status(400).json({ error: 'No such parlay.' });
       return res.json(await nvBettorsRun(['--combo', book, combo]));
@@ -3673,6 +3683,8 @@ app.get('/api/bettors', async (req, res) => {
       for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv, live: !!c.live }; }
+      { const both = NV_BETVIEW.bothSides(), paid = {}; for (const b of j.bets) if (b.k > 0) paid[b.t] = (paid[b.t] || 0) + b.cost;   // (the other side of a leg held too: a label, as in Big bets)
+        for (const b of j.bets) if (b.k > 0 && b.v === null) { const x = both(book, b.t, id, paid[b.t], b.lk); if (x) b.both = x; } }
       // The score when they cashed out (Max, 1-1: "what was the score or something"): the newest twelve cash-outs, and the page does not wait on ESPN past four seconds.
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }

@@ -1,5 +1,19 @@
 # Changes
 
+## 2027-01-01 session (Big bets: a live FV, and "Has both sides")
+
+(Max, 1-1: "I can take live bets"; and of bettors on both sides of a game: "I don't mind keeping the bets. I can see who bet it".)
+
+- **"Has both sides"**, a small label by the bettor in Big bets and on the bettor's own page: the same ID holds another open parlay with the other side of one of its legs (the market's No, or the other team of a two-way winner market), for a tenth of this bet or more. Opened in Big bets, it says how much and on what. A label alone: nothing is taken out of Big bets, Same legs or a score (`bettorViews.js bothSides`, `server.js /api/bettors`, `bettors.html`).
+  How common: of 7 IDs marked as bots 5 do it, on 763 of the 948 open parlays looked at; of 45 other IDs with 5+ bets picked at random, none (117 parlays). In Big bets at $1,000+, 4 of 348 bettors, #c4b566 most of it. Its Suns + Bengals at 2.06x with Suns + Ravens at 2.17x is the Suns at about 94.6 cents, whoever wins the other game.
+- **A live FV** in the FV column of a Kalshi parlay with a game on, with its age: "1.52x, live, 7s" (`liveFair.js`, new; `server.js NV_WHALEFV`, `/api/bettors?view=live`). It is Kalshi's own price on each leg still open, its vig out as every leg's is (worst case), multiplied. It is not our pregame FV, which is off four exchanges: those feeds drop a market when its game starts, and were left alone.
+  - Legs still open must be in different games; a leg won is out of it. Two in one game: a dash, as no board has a live r. A dash too for a leg wider than 5 cents, legs whose bids and asks multiplied are over 25% apart, player protection, a pick with a miss allowed, a title winner, and Polymarket's parlays. The opened row says which.
+  - All the legs are off one read, asked every ten seconds while Big bets is on screen: at most every 8 seconds whoever looks, 150 legs at most, none with nobody looking. At 20 seconds old it goes.
+  - No EV% beside it: the bettor's odds were for the score when they bet. In **Copy bet**, where the price is from now, it gives a live FV and EV%. Said only: what stops a buy is as before, and there is no QK.
+  - No score, alert, Same legs count, stake or board reads it.
+- **Checked:** new `live_fair_check.js`; `bettor_views_check.js` (13, a stand-in for Kalshi, at phone size); `python3 scripts/checks.py`. By hand with tonight's bets and Kalshi's real markets: 61 of 78 live Kalshi parlays of $5,000+ had one, 130 of 301 at $1,000+ (most of the rest have two legs of one game). Ten of them beside their newest sale on Kalshi, 1 second to 6 minutes old: all within 8%, seven within 5% (Suns + Bengals 63.1 cents, sold at 65.4 a second before).
+- **Not checked:** a live price asked for or a bet made; a phone. No record yet of how good the live FV is against results.
+
 ## 2027-01-01 session (Parlays: no Results tab)
 
 (Max, 1-1, of the Results tab's "HIT 8m ago" beside "2h ago": "Why does it say 8m but then 2h?", then "I don't care to look at plays as they hit". Asked what to do with the tab, he picked "Remove the Results tab".)
