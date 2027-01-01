@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bettors</title>
+<title>Whale Watcher</title>
 <!-- The Bettors page, off the Parlays tab (Max, 12-31: "Are you able to see who bet these?", "Then let me click into a id and see what they have
      bet/pending"): the anonymous IDs on Kalshi's and Polymarket's price requests, each with the parlays matched to it (combo_ids.py, by way of server.js
      /api/bettors), and one ID's bets, pending and settled. "#kalshi/43fc3733603f4830" is one ID, so Back works. Only Copy bet buys, at a press.
@@ -37,6 +37,7 @@
   .bet .nums { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 14px; padding-top:6px; font-size:14px; font-variant-numeric:tabular-nums; } .bet .at { color:var(--muted); font-size:12px; }
   .live { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; line-height:16px; }
   .legs { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; } .legs span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
+  .legs i .live { display:inline; padding:0 5px; font-size:10.5px; line-height:16px; font-weight:600; }
   .legs i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .legs .more { color:var(--muted); font-size:13px; } .by { display:block; padding-top:3px; color:var(--muted); font-size:12px; white-space:normal; }
   tr.lg td { padding:10px 14px 0; border-bottom:0; text-align:left; white-space:normal; } tr.nums { cursor:pointer; } tr.nums.open td { border-bottom:0; } tr.nums td:first-child { font-weight:inherit; }
   td.more { padding:0 14px 12px; text-align:left; white-space:normal; } td.more p { margin:0 0 8px; color:var(--muted); font-size:12.5px; } td.more .row { display:flex; justify-content:space-between; gap:10px; padding:4px 0; font-size:13px; } td.more .who { color:var(--accent); font-weight:500; }
@@ -54,10 +55,11 @@
 </style><script src="utils/scrollsync.js"></script>
 </head>
 <body>
-<header class="pghead"><h1 id="h">Bettors</h1><div class="sub" id="sub"></div><button type="button" class="tbtn sm" id="help">?</button><div class="hlinks" id="backs" style="display:none"><a id="back" href="#">All bettors</a></div></header>
+<header class="pghead"><h1 id="h">Whale Watcher</h1><div class="sub" id="sub"></div><button type="button" class="tbtn sm" id="help">?</button><div class="hlinks" id="backs" style="display:none"><a id="back" href="#">All bettors</a></div></header>
 <div class="tbar" id="bar">
   <button type="button" class="tbtn" id="mine" aria-pressed="false">Following</button>
   <button type="button" class="tbtn" id="bots" aria-pressed="false">Hide bots</button>
+  <button type="button" class="tbtn" id="live" aria-pressed="false">Hide live</button>
   <div class="toggle" id="atleast"><button type="button" data-b="1000">$1k+</button><button type="button" data-b="5000">$5k+</button><button type="button" data-b="10000">$10k+</button></div>
   <div class="toggle" id="least"><button type="button" data-n="1">All</button><button type="button" data-n="5">5+ bets</button><button type="button" data-n="20">20+ bets</button></div>
   <div class="toggle" id="tabs"><button type="button" data-v="open">Pending</button><button type="button" data-v="done">Settled</button></div>
@@ -82,12 +84,12 @@
 // (esc, kalshiCombo: utils/fmt.js)
 const $ = id => document.getElementById(id);
 const FROM = /parlays\.html/.test(document.referrer) && location.hash;   // (opened off a parlay: back to it)
-let KEY = "", KKEY = "", D = null, ONE = null, ERR = "", LEAST = 1, SORT = ["staked", -1], V = "open", LEFT = 0, M = "all", MINE = false, NOBOT = true, O = null, BIG = 1000;   // (BIG: the least bet Big bets lists. Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k")
+let KEY = "", KKEY = "", D = null, ONE = null, ERR = "", LEAST = 1, SORT = ["staked", -1], V = "open", LEFT = 0, M = "all", MINE = false, NOBOT = true, O = null, HIDE = false, BIG = 1000;   // (BIG: the least bet Big bets lists. Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k")
 const SORTS = { bets: ["ts", -1], legs: ["n", -1] }, WIDE = new Set();   // (WIDE: the rows tapped open)
 try {
   KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || "";
   const s = JSON.parse(localStorage.getItem("bettorsView") || "{}");
-  if ([1, 5, 20].includes(s.n)) LEAST = s.n; if (["bets", "staked", "profit", "edge", "open_usd"].includes(s.k)) SORT = [s.k, s.d === 1 ? 1 : -1]; if (["bets", "legs"].includes(s.m)) M = s.m; NOBOT = s.bots !== true; if ([1000, 5000, 10000].includes(s.b)) BIG = s.b;
+  if ([1, 5, 20].includes(s.n)) LEAST = s.n; if (["bets", "staked", "profit", "edge", "open_usd"].includes(s.k)) SORT = [s.k, s.d === 1 ? 1 : -1]; if (["bets", "legs"].includes(s.m)) M = s.m; NOBOT = s.bots !== true; if ([1000, 5000, 10000].includes(s.b)) BIG = s.b; HIDE = s.hide === true;
 } catch (_) {}
 let WANT = parlayTabs.want("m"); if (["all", "bets", "legs"].includes(WANT)) M = WANT; else WANT = "";   // (bettors.html?m=bets, off a tab of the Parlays page: it wins over the view remembered, and is remembered)
 const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none" && !CP.typing()) draw(); });   // (utils/mybets.js: what we hold)
@@ -114,6 +116,7 @@ function draw() {
   const me = at(), bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
   $("mine").style.display = me || !follows() ? "none" : ""; $("mine").classList.toggle("on", MINE); $("mine").setAttribute("aria-pressed", MINE);
   $("bots").style.display = me || M !== "all" ? "none" : ""; $("bots").classList.toggle("on", NOBOT); $("bots").setAttribute("aria-pressed", NOBOT);
+  $("live").style.display = me || M !== "bets" ? "none" : ""; $("live").classList.toggle("on", HIDE); $("live").setAttribute("aria-pressed", HIDE);   // (Max, 1-1: "I can take live bets. I'm fine with those showing")
   $("atleast").style.display = me || M !== "bets" ? "none" : ""; for (const b of $("atleast").children) b.classList.toggle("on", Number(b.dataset.b) === BIG);
   $("least").style.display = me || M !== "all" ? "none" : ""; $("tabs").style.display = me ? "" : "none";
   const off = me && FROM === location.hash;
@@ -123,7 +126,7 @@ function draw() {
   $("bar").style.display = [...$("bar").children].some(c => c.style.display !== "none") ? "" : "none";   // (no filter for this view: no empty strip)
   barh(); TABS.draw();
   if (me) return one(me, bad);
-  $("h").textContent = "Bettors";
+  $("h").textContent = "Whale Watcher";
   if (M !== "all") return lists(bad);
   if (!D) { $("sub").textContent = ""; $("say").innerHTML = ""; note(bad || "Loading…"); $("list").innerHTML = ""; return; }
   const bk = Object.values(D.books), from = Math.min(...bk.map(b => b.started)), bets = bk.reduce((a, b) => a + b.bets, 0), got = bk.reduce((a, b) => a + b.matched, 0);
@@ -147,32 +150,33 @@ const LCOLS = [["n", "Bettors", g => n0(g.n), g => g.n], ["usd", "$", g => short
 const goTo = (book, id, me, on) => `<button type="button" class="who" data-id="${book}/${id}">${logo(book)}${nameOf(id, me)}${isMine(book + "/" + id) ? " ★" : ""}${on ? "'s bets" : ""}</button>`;
 function betMore(b) {
   return `<div class="row">${goTo(b.book, b.id, b.me, true)}<span>pays ${cash(b.k)}</span></div><p>${b.fv ? `Good only at ${oddsOf(1 / b.fv)} or longer, going by our FV.` : `No FV: ${esc(b.why || "not read yet")}.`}${b.last ? ` The newest one sold went at ${centsOf(b.last.price)}, ${oddsOf(1 / b.last.price)} before the fee, ${agoOf(b.last.last)}.` : ""}${b.n > 1 ? ` ${n0(b.n)} bets, the last ${agoOf(b.ts)}.` : ""}${b.others ? ` ${n0(b.others)} more big bettor${b.others > 1 ? "s have" : " has"} this parlay.` : ""} ${matchOf(b.strong)}${b.misses ? ` Still pays with ${b.misses} missed.` : ""}</p>` +
-    copyBox(b.book, b.t, b.k / b.paid, b.lk, b.L);
+    copyBox(b.book, b.t, b.k / b.paid, b.lk, b.L, "", isLive(b));
 }
 // Copy bet: utils/copybet.js. x: the odds they got; no: why it is not bought from here, said where the button would be
 const CP = copyBet({ you: YOU, headers: () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), draw: () => draw(), listed: (book, t) => { const b = (at() ? (ONE && ONE.j.bets) || [] : (O && O.bets) || []).find(b => b.t === t && (b.book || (at() || {}).book) === book); return b && b.L; } });
-const copyBox = (book, t, theirs, lk, L, no) => CP.box(book, t, { theirs, lk, L, no });
+const copyBox = (book, t, theirs, lk, L, no, live) => CP.box(book, t, { theirs, lk, L, no, live });
 const centsOf = p => (100 * p).toFixed(p < 0.1 ? 1 : 0) + "¢";
 const legMore = g => g.top.map(x => `<div class="row">${goTo(x.book, x.id, x.me)}<span>${cash(x.paid)} at ${oddsOf(x.x)}, ${x.n} leg${x.n > 1 ? "s" : ""}</span></div>`).join("");
+const isLive = r => r.live || r.L.some(x => x.start && x.start <= Date.now() / 1000);
 function lists(bad) {
   const B = M === "bets", cols = B ? BCOLS : LCOLS, [k, d] = SORTS[M], by = cols.find(c => c[0] === k) || cols[0];
   if (!O) { $("sub").textContent = ""; $("say").innerHTML = ""; note(bad || "Loading…"); $("list").innerHTML = ""; return; }
-  let rows = (B ? O.bets : O.legs).filter(r => !r.start || r.start > Date.now() / 1000);
+  let rows = (B ? O.bets : O.legs).filter(r => B ? !(HIDE && isLive(r)) : !r.start || r.start > Date.now() / 1000);
   if (MINE) rows = rows.filter(r => B ? isMine(r.book + "/" + r.id) : r.top.some(x => isMine(x.book + "/" + x.id)));
   const least = Math.max(BIG, O.big || 0);   // (who you follow is listed under the first step whatever the bet; from $5k up the bet decides)
   if (B) rows = rows.filter(r => r.paid >= least || (least <= (O.big || 0) && isMine(r.book + "/" + r.id)));
   rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); }).slice(0, 150);
-  $("sub").textContent = B ? `Parlays of ${cash(least)}+${by[0] === "ts" && d < 0 ? ", newest first" : ""}` : "Legs two or more big bettors hold";
+  $("sub").textContent = B ? `${cash(least)}+${by[0] === "ts" && d < 0 ? ", newest first" : ""}` : "Legs two or more big bettors hold";
   note(bad + (!O.on ? "This is off on the server." : !O.at ? "The server just started. The first read takes about two minutes." : B && !O.fvAt ? "FV is loading." : ""));
   $("say").innerHTML = (B
-    ? `Parlays with ${cash(least)} or more on them from one bettor${follows() && least <= (O.big || 0) ? ", and all from who you follow" : ""}, no game started, the newest first: tap a column to sort by it. EV% is what they paid against our FV now. You may not get the same odds: check them on the book.${O.alertAt ? ` A phone with alerts on is told of each bet of ${cash(O.alertAt)} or more, and when one of those, someone you follow, or a bettor in a parlay we hold cashes out.` : ""}`
+    ? `Parlays with ${cash(least)} or more on them from one bettor${follows() && least <= (O.big || 0) ? ", and all from who you follow" : ""}${HIDE ? ", no game started" : ", live ones too"}, the newest first: tap a column to sort by it. EV% is what they paid against our FV now. A live one has none: our FV is for before the games. You may not get the same odds: check them on the book.${O.alertAt ? ` A phone with alerts on is told of each bet of ${cash(O.alertAt)} or more, and when one of those, someone you follow, or a bettor in a parlay we hold cashes out.` : ""}`
     : "Legs that two or more big bettors have in parlays with no game started. Against is how many have the other side. One person can have more than one ID, so this is a lead, not proof.");
   const key = r => B ? [r.book, r.id, r.t].join("|") : [r.text, r.lg, r.start, !!r.prot].join("|");
   $("list").innerHTML = rows.length ? `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""} style="width:auto"><button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button></th>`).join("")}</tr></thead><tbody>` + rows.map(r => {
     const w = WIDE.has(key(r)), L = B ? r.L : [r], few = w || L.length <= 5 ? L : L.slice(0, 4);
-    return `<tr class="lg" data-w="${esc(key(r))}"><td colspan="${cols.length}"><button type="button" class="legs" aria-expanded="${w}">${few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}</i></span>`).join("")}${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${B ? `<span class="by">${nameOf(r.id, r.me)}${isMine(r.book + "/" + r.id) ? " ★" : ""}${r.strong === 0 ? ", weak match" : ""}</span>${YOU.line(r.book, r.t, r.lk, r.L)}` : YOU.leg(r.tks)}</td></tr>` +
+    return `<tr class="lg" data-w="${esc(key(r))}"><td colspan="${cols.length}"><button type="button" class="legs" aria-expanded="${w}">${few.map(x => `<span><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)}${B && (x.won != null || (x.start && x.start <= Date.now() / 1000)) ? " " + legEnd(x) : ""}</i></span>`).join("")}${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs</span>` : ""}</button>${B ? `<span class="by">${nameOf(r.id, r.me)}${isMine(r.book + "/" + r.id) ? " ★" : ""}${r.strong === 0 ? ", weak match" : ""}</span>${YOU.line(r.book, r.t, r.lk, r.L)}` : YOU.leg(r.tks)}</td></tr>` +
       `<tr class="nums${w ? " open" : ""}" data-w="${esc(key(r))}">${cols.map(c => `<td${c === by ? ' class="on"' : ""} style="width:auto">${c[2](r)}</td>`).join("")}</tr>` + (w ? `<tr><td class="more" colspan="${cols.length}">${B ? betMore(r) : legMore(r)}</td></tr>` : ""); }).join("") + "</tbody></table>"
-    : O.at ? `<div class="empty">${MINE ? "Nothing open from who you follow." : B ? `No bets of ${cash(least)} or more with every game still to start.` : "No leg has two of them yet."}</div>` : "";
+    : O.at ? `<div class="empty">${MINE ? "Nothing open from who you follow." : B ? `No bets of ${cash(least)} or more${HIDE ? " with every game still to start" : " still open"}.` : "No leg has two of them yet."}</div>` : "";
 }
 // a long parlay shows its first four legs until it is tapped, as the Parlays tab
 const OPEN = new Set(), keyOf = b => b.ts + "/" + b.t + "/" + b.k, few = b => OPEN.has(keyOf(b)) || b.L.length <= 5 ? b.L : b.L.slice(0, 4);
@@ -219,7 +223,7 @@ function one(me, bad) {
   $("list").innerHTML = `<div class="tot"><div><b>${n0(T.open)}</b><span>pending</span></div><div><b>${cash(T.open_usd)}</b><span>at stake</span></div><div><b>${cash(T.pays)}</b><span>pays if all hit</span></div>` +
     `<div><b>${n0(T.won)} of ${n0(T.settled)}</b><span>bets won${T.sold ? `, ${n0(T.sold)} cashed out` : ""}</span></div><div><b>${T.risked ? pl(T.profit, money) : "—"}</b><span>profit</span></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><span>return</span></div></div>` + read + copied(S && S.copy) + (V === "done" ? splits(S) : "") +
     (list.length ? list.map(b => `<div class="bet">${b.L.length ? few(b).map(x => `<div class="lg"><span>${esc(x.text)}${protTag(x)}</span><i>${esc(x.lg)} ${legEnd(x)}</i></div>`).join("") + (few(b).length < b.L.length || OPEN.has(keyOf(b)) ? `<button type="button" class="more" data-more="${esc(keyOf(b))}" aria-expanded="${OPEN.has(keyOf(b))}">${OPEN.has(keyOf(b)) ? "Show fewer legs" : `+ ${b.L.length - few(b).length} more legs`}</button>` : "") : '<div class="lg"><span>Legs not read yet</span></div>'}` +
-      `<div class="nums"><span>${b.k ? `${cash(b.cost)} at ${oddsOf(b.k / b.cost)}` : `Cashed out for ${cash(b.back)}`}</span><span>${!b.k ? `${n0(Math.round(b.sold))} contracts` : b.made === null ? `pays ${cash(b.left)}` : pl(b.made)}</span></div>${cashed(b)}${!b.over ? YOU.line(me.book, b.t, b.lk, b.L) : ""}<div class="at">${b.k ? `Bet ${agoOf(b.ts)}${b.n > 1 ? `, in ${n0(b.n)} bets` : ""}` : `Cashed out ${agoOf(b.soldAt)}. We did not see what they paid, so it is not counted`}${b.fv0 ? `. FV then ${oddsOf(1 / b.fv0)}, edge ${pct1(b.edge0)}` : ""}${b.fv1 ? `. FV at the start ${oddsOf(1 / b.fv1)}, edge ${pct1(b.fv1 * b.k / b.cost - 1)}` : ""}${b.strong === 0 ? ". Weak match" : ""}${b.misses ? `. Still pays with ${b.misses} missed` : ""}${b.sure ? ". Near certain, so not counted" : ""}${!b.over && (b.copy || b.nocopy) ? "" : me.book === "kalshi" ? `. <a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""}</div>${b.over ? "" : b.copy ? `${b.copy.fv ? `<div class="at">Our FV now ${oddsOf(1 / b.copy.fv)}, EV ${pct1(b.copy.fv * b.k / b.cost - 1)} at their odds</div>` : ""}${copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L)}` : b.nocopy ? copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L, b.nocopy) : ""}</div>`).join("")
+      `<div class="nums"><span>${b.k ? `${cash(b.cost)} at ${oddsOf(b.k / b.cost)}` : `Cashed out for ${cash(b.back)}`}</span><span>${!b.k ? `${n0(Math.round(b.sold))} contracts` : b.made === null ? `pays ${cash(b.left)}` : pl(b.made)}</span></div>${cashed(b)}${!b.over ? YOU.line(me.book, b.t, b.lk, b.L) : ""}<div class="at">${b.k ? `Bet ${agoOf(b.ts)}${b.n > 1 ? `, in ${n0(b.n)} bets` : ""}` : `Cashed out ${agoOf(b.soldAt)}. We did not see what they paid, so it is not counted`}${b.fv0 ? `. FV then ${oddsOf(1 / b.fv0)}, edge ${pct1(b.edge0)}` : ""}${b.fv1 ? `. FV at the start ${oddsOf(1 / b.fv1)}, edge ${pct1(b.fv1 * b.k / b.cost - 1)}` : ""}${b.strong === 0 ? ". Weak match" : ""}${b.misses ? `. Still pays with ${b.misses} missed` : ""}${b.sure ? ". Near certain, so not counted" : ""}${!b.over && (b.copy || b.nocopy) ? "" : me.book === "kalshi" ? `. <a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""}</div>${b.over ? "" : b.copy ? `${b.copy.fv ? `<div class="at">Our FV now ${oddsOf(1 / b.copy.fv)}, EV ${pct1(b.copy.fv * b.k / b.cost - 1)} at their odds</div>` : ""}${copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L, "", b.copy.live)}` : b.nocopy ? copyBox(me.book, b.t, b.k / b.cost, b.lk, b.L, b.nocopy) : ""}</div>`).join("")
       : `<div class="empty">${V === "open" ? "Nothing pending." : "Nothing settled yet."}</div>`);
 }
 
@@ -253,11 +257,11 @@ $("lock").onsubmit = e => {
 };
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "mine") MINE = !MINE; if (b.id === "bots") NOBOT = !NOBOT;
+  if (b.id === "mine") MINE = !MINE; if (b.id === "bots") NOBOT = !NOBOT; if (b.id === "live") HIDE = !HIDE;
   if (b.dataset.b) BIG = Number(b.dataset.b); if (b.dataset.n) LEAST = Number(b.dataset.n); if (b.dataset.v) V = b.dataset.v;
   keep(); draw(); scrollTo(0, 0);
 };
-const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ m: M, n: LEAST, k: SORT[0], d: SORT[1], bots: !NOBOT, b: BIG })); } catch (_) {} };
+const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ m: M, n: LEAST, k: SORT[0], d: SORT[1], bots: !NOBOT, b: BIG, hide: HIDE })); } catch (_) {} };
 if (WANT) keep();
 $("list").onclick = e => {
   const m = e.target.closest("[data-more]");

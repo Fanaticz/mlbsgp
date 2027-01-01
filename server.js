@@ -3548,19 +3548,20 @@ app.post('/api/bettors/follow', (req, res) => {
 function nvCopyOf(book, t) {
   const own = nvBetViewOn() ? NV_BETVIEW.copy(book, t) : { no: 'it is not on the list of open parlays' };
   const c = own.no && NV_PARLAY.j && NV_PARLAY.j.combos && Object.prototype.hasOwnProperty.call(NV_PARLAY.j.combos, t) ? NV_PARLAY.j.combos[t] : null;
-  if (!c || (c.book === 'poly') !== (book === 'poly') || own.no === 'a game in it has started') return own;
+  if (!c || (c.book === 'poly') !== (book === 'poly')) return own;
   const tk = String(c.tk || '').split(',').filter(Boolean), F = NV_PARLAYFV, now = Date.now() / 1000;
   if (c.settle !== undefined) return { no: 'it has ended' };
   if (tk.length < 2 || tk.length !== c.legs) return { no: tk.length ? 'it is a single leg' : 'its legs are not read yet' };
   if (c.misses) return { no: 'it pays with a leg missed, and only the book sells that kind' };
   // (Polymarket's legs each have their start; a Kalshi game with none read is looked at again by copy_bet.py, off the leg's own market)
   const st = book === 'poly' ? tk.map(x => ((NV_POLYCOMBOS.legs || {})[x] || {}).starts / 1000) : c.st || [];
-  if (!st.length || !st.every(s => s > 0)) return { no: "a game's start time is not known yet" };
-  if (Math.min(...st) <= now) return { no: 'a game in it has started' };
+  const live = st.some(s => s <= now && s > 0);   // (a game on is fine: Max, 1-1, "I can take live bets")
+  if (!live && (!st.length || !st.every(s => s > 0))) return { no: "a game's start time is not known yet" };
   const fresh = Date.now() - F.at < 180000, L = c.L || PARLAY_LEGS(c.title, c.tk, NV_PARLAY.j.games), said = String(c.title || '').split(/,(?=(?:yes|no) )/);
   const who = tk.map((x, i) => ({ name: c.who ? c.who[i] : ((said.length === tk.length && /^(?:yes|no) (.+?): \d+\+$/.exec(said[i])) || [])[1] || '', sport: ((F.legs || {})[x] || {}).sport || String((L[i] || {}).lg || '').toLowerCase() })).filter(x => x.name);
-  return { legs: tk.map(x => ({ tk: x.replace(/^-/, ''), no: x[0] === '-' })), starts: Math.min(...st) * 1000, fv: fresh ? c.fv || null : null, why: fresh && c.fv ? '' : (fresh && c.why) || 'our FV is not fresh', text: L.map(x => x.text), who };
+  return { legs: tk.map(x => ({ tk: x.replace(/^-/, ''), no: x[0] === '-' })), live, starts: Math.min(...st.filter(s => s > 0)) * 1000, fv: fresh && !live ? c.fv || null : null, why: live ? 'a game in it has started, and our FV is for before the games' : fresh && c.fv ? '' : (fresh && c.why) || 'our FV is not fresh', text: L.map(x => x.text), who };
 }
+const NV_COPY_LIVE_MS = 10 * 1000;   // (with a game on a price is good for ten seconds; copy_bet.py --buy then also turns away one that now pays a good deal more)
 const NV_COPY_Q = new Map(), NV_COPY_MS = 90 * 1000;   // account | book | parlay | stake -> { x, ev, at }: the price last shown
 app.post('/api/bettors/copy', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
@@ -3587,22 +3588,25 @@ app.post('/api/bettors/copy', (req, res) => {
   if (c.no) return no(409, `Can't be bought from here: ${c.no}.`);
   const hurt = c.who.map(w => nvHurt(w.sport, { player: w.name, team: '', legs: [] })).find(Boolean);
   if (hurt) return no(409, `Not bet: ${hurt}. Nothing was bought.`);
-  const k = [acct.id, q.book, q.t, stake].join('|'), said = { book: q.book, legs: c.legs, starts: c.starts, stake, fv: c.fv }, argv = a => [path.join(NV_PY_DIR, 'copy_bet.py'), a];
+  const k = [acct.id, q.book, q.t, stake].join('|'), said = { book: q.book, t: q.t, live: !!c.live, legs: c.legs, starts: c.starts, stake, fv: c.fv }, argv = a => [path.join(NV_PY_DIR, 'copy_bet.py'), a];
   if (!buy) {
-    nvPyAsk(argv('--price'), { ms: 45000, input: said, env }, A => {
-      const r = A.r;
+    const score = poly ? Promise.resolve([]) : Promise.race([require('./gameScore').at(c.legs, Date.now() / 1000 + 60), new Promise(ok => setTimeout(() => ok([]), 4000))]).catch(() => []);   // (read while the book is asked; only said with a game on)
+    nvPyAsk(argv('--price'), { ms: 45000, input: said, env }, async A => {
+      const r = A.r, live = !!(r && r.live);
       if (!r || r.error || !(r.x > 1)) return no(A.r ? 409 : 502, (r && r.error) || (A.timeout ? 'No answer in 45 seconds. Nothing was bought.' : 'The price could not be asked. Nothing was bought.'));
       if (r.asked < stake - 0.005) return no(409, `${BK.name} priced only $${r.asked} of it: the account may not hold $${stake}. Try a smaller stake.`);
-      const now = Date.now();
+      const sc = live ? await score : [], now = Date.now();
       for (const [i, v] of NV_COPY_Q) if (now - v.at > NV_COPY_MS) NV_COPY_Q.delete(i);
-      NV_COPY_Q.set(k, { x: r.x, ev: r.fv ? r.ev : null, at: now });
-      res.json({ x: r.x, fv: r.fv || null, ev: r.fv ? r.ev : null, qk: r.fv ? r.qk : null, why: c.why, makers: r.makers || null, stake, first, good: NV_COPY_MS });
+      NV_COPY_Q.set(k, { x: r.x, ev: r.fv ? r.ev : null, live, at: now });
+      res.json({ x: r.x, fv: r.fv || null, ev: r.fv ? r.ev : null, qk: r.fv ? r.qk : null, why: live && !c.live ? 'a game in it has started, and our FV is for before the games' : c.why, makers: r.makers || null, stake, first, good: live ? NV_COPY_LIVE_MS : NV_COPY_MS, ...(live ? { live, score: sc } : {}) });
     });
     return;
   }
   const seen = NV_COPY_Q.get(k);
-  if (!seen || Date.now() - seen.at > NV_COPY_MS || Math.abs(seen.x - Number(q.x)) > 1e-6) return no(409, 'Not bet: that price is too old. Get the price again. Nothing was bought.');
+  if (!seen || Date.now() - seen.at > (seen.live ? NV_COPY_LIVE_MS : NV_COPY_MS) || Math.abs(seen.x - Number(q.x)) > 1e-6) return no(409, 'Not bet: that price is too old. Get the price again. Nothing was bought.');
   NV_COPY_Q.delete(k);   // one price, one buy
+  if (c.live && !seen.live) return no(409, 'Not bet: a game in it has started since that price. Get the price again. Nothing was bought.');
+  said.live = seen.live;
   if (seen.ev !== null && seen.ev >= 0 && !c.fv) return no(409, 'Not bet: our FV on it was lost since the price was shown. Get the price again. Nothing was bought.');
   const row = { legs: c.legs.map(L => ({ id: L.tk, yes: poly ? true : !L.no, sell: poly && L.no })) }, stale = () => (poly ? nvPposStale : nvKposStale)(acct);
   nvBetTurn(acct, poly ? 'polymarket' : 'kalshi', row, end => {
@@ -3668,7 +3672,7 @@ app.get('/api/bettors', async (req, res) => {
       const mark = new Map(marks.map(m => [m.t + '|' + m.ts, m]));
       for (const b of j.bets) { b.lk = b.L.map(x => (x.no ? '-' : '') + x.tk).join(','); b.L = b.L.map(x => Object.assign(nvBetLeg(book, x), { start: x.start, won: x.won })); }
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
-      for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.L.some(x => x.start && x.start * 1000 <= Date.now()) ? 'a game in it has started' : b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv }; }
+      for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv, live: !!c.live }; }
       // The score when they cashed out (Max, 1-1: "what was the score or something"): the newest twelve cash-outs, and the page does not wait on ESPN past four seconds.
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }

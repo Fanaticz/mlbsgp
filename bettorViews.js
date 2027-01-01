@@ -1,5 +1,5 @@
 // The Bettors page's lists for following sharp bettors (Max, 12-31: "Keep adding features like this. Think about what I'm trying to do. Follow sharp bettors"):
-// what the big bettors hold with no game started, each at our fair now; the legs several of them agree on; the bettors followed, and a phone alert when one bets.
+// what the big bettors hold, each at our fair now (none once a game of it is on: ours is from before the games); the legs several of them agree on; the bettors followed, and a phone alert when one bets.
 // Also a phone alert for anybody's bet of o.bigAlert dollars or more (Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k would be great. And also notifications
 // for those"), and for a cash-out by someone followed, of such a bet, or of a parlay our own account holds (Max, 1-1: "If I take that bet when he took it, a notification that he
 // cashed out would be great info").
@@ -33,13 +33,14 @@ function create(o) {
       S.big = j.big_bet; S.at = now();
       let n = 0;
       for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
-      const asked = [...new Set(j.parlays.flatMap(c => c.tk.split(',')))], poly = {};
+      const asked = [...new Set(j.parlays.filter(notStarted).flatMap(c => c.tk.split(',')))], poly = {};   // (a live one gets no fair, so its legs are not asked about)
       for (const t of asked) { const p = j.poly[t.replace(/^-/, '')]; if (p) poly[t] = p; }
       const r = asked.length ? await o.ask('combo_fv.py', [], { legs: asked, poly }, 60000) : { ready: true, legs: {}, why: {}, at: now() / 1000 };
       const fv = {}, rOf = o.rOf();
       if (r && r.legs && r.ready) {   // (just after a restart the live prices are not in: a leg with none then says nothing)
         for (const c of j.parlays) {
           if (++n % 50 === 0) await breathe();
+          if (!notStarted(c)) { c.why = LIVE_WHY; continue; }
           const f = o.fair({ tk: c.tk, legs: c.legs.length, misses: c.misses, who: c.L.map(x => x.who) }, r.legs, rOf, r.why);
           if (f.p) { c.fv = f.p; fv[c.book + '|' + c.t] = f.p; } else c.why = f.why;
         }
@@ -69,16 +70,19 @@ function create(o) {
     return [...by.values()].sort((a, b) => b.paid - a.paid);
   }
   const named = x => !/name loading$/i.test(x.text);   // (a leg not read yet is in no Same legs, and an alert waits for it)
+  const LIVE_WHY = 'a game in it has started, and our FV is for before the games';
   const notStarted = c => c.L.every(x => !(x.start && x.start * 1000 <= now()));
 
+  const wonOf = x => x.settle === null || x.settle === undefined ? null : x.no ? 1 - x.settle : x.settle;
   // What the page's lists show. mine: the owner is asking, so who is followed goes out too.
   function view(mine) {
-    const old = now() - S.fvAt > FV_OLD_MS, open = S.open.filter(notStarted), bets = [], legs = new Map();
-    for (const c of open) {
-      const H = holders(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map(x => ({ text: x.text, lg: x.lg, prot: x.prot })), start: c.start, misses: c.misses, fv: old ? null : c.fv || null, why: old ? 'the live prices are not being read' : c.why };
+    const old = now() - S.fvAt > FV_OLD_MS, bets = [], legs = new Map();
+    for (const c of S.open) {
+      const H = holders(c), live = !notStarted(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map((x, i) => ({ text: x.text, lg: x.lg, prot: x.prot, start: x.start, won: wonOf(c.legs[i]) })), live, start: c.start, misses: c.misses, fv: old || live ? null : c.fv || null, why: live ? LIVE_WHY : old ? 'the live prices are not being read' : c.why };
       const l = o.last(c.t);
       for (const h of H) if (h.paid >= S.big || (mine && F[c.book + '/' + h.id]))
         bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1 }));
+      if (live) continue;   // (Same legs: parlays with every game still to come)
       for (const x of new Map(c.L.filter(named).map(x => [[x.text, x.lg, !!x.prot].join('|'), x])).values()) {   // (the same words are the same leg, on either book; one with Kalshi's player protection is a leg of its own)
         const day = x.start ? new Date((x.start - 10 * 3600) * 1000).toISOString().slice(0, 10) : '', key = [x.text, x.lg, day, !!x.prot].join('|');
         const g = legs.get(key) || legs.set(key, { text: x.text, lg: x.lg, prot: x.prot, start: x.start, p: null, tks: new Set(), who: new Map(), top: [] }).get(key);
@@ -93,7 +97,8 @@ function create(o) {
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
     bets.sort((a, b) => b.ts - a.ts);
-    return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: bets.slice(0, 400), more: Math.max(0, bets.length - 400), legs: agree, follows: mine ? Object.keys(F) : null };
+    const sent = bets.filter((b, i) => i < 400 || b.paid >= 5000).slice(0, 800);   // (the newest, and the $5k+ and $10k+ steps' whole)
+    return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: sent, more: bets.length - sent.length, legs: agree, follows: mine ? Object.keys(F) : null };
   }
 
   // One open parlay for the Copy bet button (server.js /api/bettors/copy): { no } why it is not bought from here, or its legs, first start (ms), our fair now and its players with their
@@ -101,12 +106,12 @@ function create(o) {
   function copy(book, t) {
     const c = S.open.find(c => c.book === book && c.t === t);
     if (!c) return { no: 'it is not on the list of open parlays just now' };
-    if (!notStarted(c)) return { no: 'a game in it has started' };
-    if (!c.start) return { no: 'the start of one of its games is not known' };
+    const live = !notStarted(c);
+    if (!live && !c.start) return { no: 'the start of one of its games is not known' };
     if (c.misses) return { no: 'it pays with a leg missed, and only the book sells that kind' };
     if (c.legs.length < 2) return { no: 'it is a single leg' };
-    const fv = now() - S.fvAt < COPY_FV_MS ? c.fv || null : null;
-    return { legs: c.legs.map(x => ({ tk: x.tk, no: !!x.no })), starts: c.start * 1000, fv, why: fv ? '' : c.why || 'our FV is not fresh', text: c.L.map(x => x.text),
+    const fv = !live && now() - S.fvAt < COPY_FV_MS ? c.fv || null : null;
+    return { legs: c.legs.map(x => ({ tk: x.tk, no: !!x.no })), live, starts: (c.start || 0) * 1000, fv, why: fv ? '' : live ? LIVE_WHY : c.why || 'our FV is not fresh', text: c.L.map(x => x.text),
       who: c.L.filter(x => x.who).map(x => ({ name: x.who, sport: (S.legs[x.tk] || {}).sport || String(x.lg || '').toLowerCase() })) };
   }
 

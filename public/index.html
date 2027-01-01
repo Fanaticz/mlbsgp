@@ -105,8 +105,8 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
   <!-- Live FVs (Max, 12-15: "Do 1"): every leg's live fair and its books. In the menu, beside Synth, so the bar stays as it was. -->
   <button class="sport-btn" id="sportBtnLiveFv" style="display:none" type="button" onclick="setSport('livefv')" aria-pressed="false"><span class="sport-dot"></span>LIVE FVS</button>
-  <!-- Parlays (Max, 12-31): the Kalshi parlays people are buying, by buys and by dollars. -->
-  <button class="sport-btn" id="sportBtnParlays" style="display:none" type="button" onclick="setSport('parlays')" aria-pressed="false"><span class="sport-dot"></span>PARLAYS</button>
+  <!-- Whale Watcher (Max, 1-1: "Change the tab to Whale Watcher"), was Parlays (Max, 12-31): the Kalshi parlays people are buying, by buys and by dollars. -->
+  <button class="sport-btn" id="sportBtnParlays" style="display:none" type="button" onclick="setSport('parlays')" aria-pressed="false"><span class="sport-dot"></span>WHALE WATCHER</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <button class="sport-btn" id="sportBtnNbaTm" type="button" onclick="setSport('nbatm')" aria-pressed="false"><span class="sport-dot"></span>NBA TEAMMATES</button>
   <button class="sport-btn" id="sportBtnNfl" type="button" onclick="setSport('nfl')" aria-pressed="false"><span class="sport-dot"></span>NFL</button>
@@ -162,7 +162,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 </div>
 <!-- Parlays tab (?sport=parlays): the popular and the big-dollar Kalshi parlays (Max, 12-31). Behind the Kalshi passcode, as Live FVs is. -->
 <div id="page-parlays" class="page" style="padding:0">
-  <iframe id="parlaysFrame" title="Parlays" data-src="parlays.html"
+  <iframe id="parlaysFrame" title="Whale Watcher" data-src="parlays.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0b0e13"></iframe>
 </div>
 <!-- Scanner tab (?sport=scanctl): Auto-scan by book, and each book's slot (Max, 12-4). Behind the Kalshi passcode, as Compare is. -->

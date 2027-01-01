@@ -1,23 +1,24 @@
 // Copy bet, on a parlay wherever one is listed: the Bettors page (Max, 12-31: "Also need. Way to copy bets on bettor page") and the Parlays tab (Max, 12-31: "Just let me bet inside app").
 // Two taps, always: Get price asks the book what it pays for the stake typed, and only the Bet button then shown buys (server.js /api/bettors/copy). Nothing is ever bought by itself.
 // Needs utils/booklogos.js, utils/fmt.js (kalshiCombo, copyLegs, zeroAsk) and utils/copybet.css. The page gives: you (utils/mybets.js), headers(), draw(), listed(book, ticker) -> its legs' words.
-// box(book, ticker, { theirs: the odds they got, lk: "KX...,-KX...", L: its legs' words, no: why it can't be bought here, got: the words under those odds }) -> the buttons, and the open box; tap(e), typed(e), key(e): the list's own events.
+// box(book, ticker, { theirs: the odds they got, lk: "KX...,-KX...", L: its legs' words, no: why it can't be bought here, live: a game of it is on, got: the words under those odds }) -> the buttons, and the open box; tap(e), typed(e), key(e): the list's own events.
 "use strict";
 function copyBet(o) {
   const oddsOf = x => (x >= 100 ? Math.round(x).toLocaleString("en-US") : x.toFixed(x >= 10 ? 1 : 2)) + "x", cash = v => "$" + Math.round(v).toLocaleString("en-US"), pct1 = v => `<span class="${v >= 0 ? "up" : "dn"}">${v >= 0 ? "+" : "\u2212"}${Math.abs(100 * v).toFixed(Math.abs(v) >= 0.1 ? 0 : 1)}%</span>`;
   let C = null;
   const mark = book => bookLogo(book === "poly" ? "polymarket" : "kalshi", "bk");
   const openOn = (book, t) => book === "kalshi" ? `<a class="tbtn" href="${esc(kalshiCombo(t))}" target="_blank" rel="noopener">${mark(book)}Open on Kalshi</a>` : `<button type="button" class="tbtn" data-legs="${esc(book + "|" + t)}">${mark(book)}Copy legs</button>`;
-  function box(book, t, { theirs, lk, L, no, got }) {
+  function box(book, t, { theirs, lk, L, no, live, got }) {
     const k = book + "|" + t, on = C && C.k === k, q = on && C.q, nm = book === "poly" ? "Polymarket" : "Kalshi";
     const acts = `<div class="acts">${no ? `<span class="cant">Can't bet here: ${esc(no)}.</span>` : on ? "" : `<button type="button" class="tbtn main" data-copy="${esc(k)}" data-x="${theirs}">Copy bet</button>`}${openOn(book, t)}</div>`;
     if (!on || (no && !C.busy && !C.msg)) return acts;
     const st = C.busy ? " disabled" : "", ageOut = q && Date.now() - q.at > q.good;
     const you = o.you.bad(book), have = o.you.line(book, t, lk, L), some = o.you.some(book, t, lk, L);
-    return `<div class="cp">${have}${some || you ? `<p style="margin:0 0 8px">${some}${esc(you)}</p>` : have ? '<div style="height:8px"></div>' : ""}<div class="in"><label for="cpS">Stake $</label><input id="cpS" type="text" inputmode="decimal" autocomplete="off" value="${esc(C.stake)}"${st}><button type="button" class="tbtn" data-cp="price"${st}>${C.busy === "price" ? "Asking…" : q ? "New price" : "Get price"}</button><button type="button" class="tbtn" data-cp="close"${st}>Close</button></div>` +
+    const on_ = (q ? q.live : live) ? `<p class="lv"><b>LIVE</b> ${q && q.score && q.score.length ? `${q.score.map(esc).join(". ")}. ` : "A game in this parlay has started. "}${q ? "This price is good for 10 seconds." : "Prices move fast: one is good for 10 seconds."}</p>` : "";
+    return `<div class="cp">${on_}${have}${some || you ? `<p style="margin:0 0 8px">${some}${esc(you)}</p>` : have ? '<div style="height:8px"></div>' : ""}<div class="in"><label for="cpS">Stake $</label><input id="cpS" type="text" inputmode="decimal" autocomplete="off" value="${esc(C.stake)}"${st}><button type="button" class="tbtn" data-cp="price"${st}>${C.busy === "price" ? "Asking…" : q ? "New price" : "Get price"}</button><button type="button" class="tbtn" data-cp="close"${st}>Close</button></div>` +
       (q ? `<div class="q"><div><b>${oddsOf(q.x)}</b><span class="c">${nm} now</span></div><div><b>${oddsOf(C.x)}</b><span class="c">${got || "they got"}</span></div><div><b>${q.fv ? oddsOf(1 / q.fv) : "—"}</b><span class="c">our FV</span></div><div><b>${q.ev == null ? "—" : pct1(q.ev)}</b><span class="c">EV%</span></div></div>` +
-        (ageOut ? "<p>That price is too old to bet. Get it again.</p>" : `<button type="button" class="go" data-cp="bet"${st}>${C.busy === "bet" ? "Betting…" : `Bet ${cash2(q.stake)} at ${oddsOf(q.x)}`}</button>`) +
-        `<p>${q.ev != null && q.ev < 0 ? "By our FV this is a losing bet at these odds. " : q.fv ? `QK is ${cash(q.qk)}. ` : `No FV: ${esc(q.why || "not read")}. `}Pays ${cash(q.stake * q.x)}. Bought only if it still pays about that, up to 3% less.${q.first ? " The first Polymarket bet from here is $2, to see it land on the right side." : ""}</p>` : C.msg ? "" : `<p>This asks ${nm} what it pays for that stake now. Nothing is bought until you tap Bet.</p>`) +
+        (ageOut ? "<p>That price is too old to bet. Get it again.</p>" : `<button type="button" class="go" data-cp="bet"${st}>${C.busy === "bet" ? "Betting…" : `Bet ${cash2(q.stake)}${q.live ? " live" : ""} at ${oddsOf(q.x)}`}</button>`) +
+        `<p>${q.ev != null && q.ev < 0 ? "By our FV this is a losing bet at these odds. " : q.fv ? `QK is ${cash(q.qk)}. ` : `No FV: ${esc(q.why || "not read")}. `}Pays ${cash(q.stake * q.x)}. Bought only if it still pays about that, up to 3% less${q.live ? ", and not if it jumps, as something may have just happened in the game" : ""}.${q.first ? " The first Polymarket bet from here is $2, to see it land on the right side." : ""}</p>` : C.msg ? "" : `<p>This asks ${nm} what it pays for that stake now. Nothing is bought until you tap Bet.</p>`) +
       (C.msg ? `<p class="${C.ok ? "up" : "err"}" role="status">${esc(C.msg)}</p>` : "") + `</div>` + acts;
   }
   // (betTicket, betSend: as nba_scan.html's; a press the phone lost is asked after, never sent again)

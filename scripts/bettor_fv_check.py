@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bettor_fv.py: our fair kept beside a bettor's bets, and the score off it (Max, 12-31: "Follow sharp bettors"). No network, no real key.
 
-  1. The open list: only what is still held with no game started, a Polymarket game line priced off its name.
+  1. The open list: only what is still held and not decided, a game on or not, a Polymarket game line priced off its name.
   2. A fair is put on the bets made just before it, never on an old one; the close is the last before the start, and one read too long before it is no close.
   3. The score counts strong matches alone; "sharp" and "winning" need their number, days and margin, and are not given for three lucky ones.
      A near certain bet (95c or more) is in none of it.
@@ -68,8 +68,16 @@ if os.environ.get("MAKE"):
     sys.exit(0)
 
 o = B.open_ones()
-ok([c["t"] for c in o["parlays"]] == ["KXMVE-2", "KXMVE-5", "KXMVE-1", "caec-1"], f"1. one with a game on and one sold are left out ({[c['t'] for c in o['parlays']]})")
-ok([(x["no"], x["title"]) for x in o["parlays"][1]["legs"]] == [(True, "Los Angeles L"), (True, "Dallas")] and o["parlays"][0]["start"] == NOW + 5 * H, "1. its legs, a No among them, and the first start")
+ok([c["t"] for c in o["parlays"]] == ["KXMVE-2", "KXMVE-3", "KXMVE-5", "KXMVE-1", "caec-1"], f"1. one with a game on is listed, one sold is not ({[c['t'] for c in o['parlays']]})")
+k.db.execute("UPDATE legs SET settle=1 WHERE n=4")
+k.db.commit()
+n_ = [c["t"] for c in B.open_ones()["parlays"]]
+k.db.execute("UPDATE legs SET settle=0 WHERE n=4")
+k.db.commit()
+ok("KXMVE-3" in n_ and "KXMVE-3" not in [c["t"] for c in B.open_ones()["parlays"]], "1. it stays with a leg won, and goes once one has lost")
+k.db.execute("UPDATE legs SET settle=NULL WHERE n=4")
+k.db.commit()
+ok([(x["no"], x["title"]) for x in o["parlays"][2]["legs"]] == [(True, "Los Angeles L"), (True, "Dallas")] and o["parlays"][0]["start"] == NOW + 5 * H, "1. its legs, a No among them, and the first start")
 ok(o["poly"]["aec-nba-lal-bos-2027-01-01"] == {"sport": "nba", "game": "nba-lal-bos-2027-01-01", "starts": (NOW + 5 * H) * 1000}, "1. a Polymarket game line off its name")
 
 so = B.sales(NOW - 100)

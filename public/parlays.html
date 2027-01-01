@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Parlays</title>
+<title>Whale Watcher</title>
 <!-- The Parlays tab (Max, 12-31: "How can we find popular parlays or big $ parlays?"; "Just add a tab or something"): the Kalshi
      and Polymarket parlays people are buying, most bought and most dollars, and how every one that got big ended, the losers too. Off the
      tracker (parlay-tracker/tracker.ts) by way of server.js /api/parlays, read every 20 seconds while the tab is on screen.
@@ -51,7 +51,7 @@
 </style><script src="utils/scrollsync.js"></script>
 </head>
 <body>
-<header class="pghead"><h1>Parlays</h1><div class="sub" id="sub"></div><button type="button" class="tbtn sm" id="help">?</button></header>
+<header class="pghead"><h1>Whale Watcher</h1><div class="sub" id="sub"></div><button type="button" class="tbtn sm" id="help">?</button></header>
 <div class="tbar" id="bar">
   <div class="toggle" id="hours"><button type="button" data-h="1">1h</button><button type="button" data-h="4">4h</button><button type="button" data-h="12">12h</button><button type="button" data-h="24">24h</button></div>
   <button type="button" class="tbtn" id="live" aria-pressed="false">Hide live</button>
@@ -89,7 +89,7 @@ try {
 const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none" && !CP.typing()) draw(); });   // what we hold (Max, 12-31: "If I have a bet, indicate it already with how much"; utils/mybets.js)
 const CP = copyBet({ you: YOU, headers: () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), draw: () => draw(), listed: (book, t) => D.combos[t] && legsOf(D.combos[t]) });
 // Why a parlay is not bought from here ("" it can be): the server says no to the same ones (nvCopyOf)
-const cantBet = c => started(c) ? "a game in it has started" : c.misses ? "it pays with a leg missed, and only the book sells that kind" : !(c.st || []).length ? "a game's start time is not known yet" : (c.legs || 0) < 2 ? "it is a single leg" : "";
+const cantBet = c => c.misses ? "it pays with a leg missed, and only the book sells that kind" : !(c.st || []).length && !started(c) ? "a game's start time is not known yet" : (c.legs || 0) < 2 ? "it is a single leg" : "";
 const WHO = {};   // a parlay's bettors, by its ticker: { at, j }
 const OPEN = new Set();   // the parlays tapped open, by ticker
 const cash = v => "$" + Math.round(v).toLocaleString("en-US");
@@ -148,7 +148,7 @@ async function askWho(t, book) {
   if (OPEN.has(t)) draw();
 }
 function legs(t, c, L) {
-  return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
+  return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), live: started(c), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
     (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>A Protected leg pays its price from before the game if the player leaves at halftime or earlier and is short of the mark. It is another bet than the plain one, at shorter odds.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +

@@ -3,7 +3,7 @@
 Follow sharp bettors"; all 25 of the agents he had asked said to score a bettor on beating our fair, not on profit).
 
   python3 bettor_fv.py --sales 1798763900           # what each of them cashed out of a parlay since then, with what it had cost
-  python3 bettor_fv.py --open                      # every parlay of theirs with no game started, its bets, and what its legs are
+  python3 bettor_fv.py --open                      # every parlay of theirs not decided yet, its bets, and what its legs are
   echo '{"at": 1798757000, "fv": {"kalshi|KXMVE-1": 0.41}}' | python3 bettor_fv.py --put   # those fairs kept; prints every bettor's score
   python3 bettor_fv.py --marks kalshi 43fc3733603f4830   # one bettor's bets with the fairs kept on them
 
@@ -166,8 +166,9 @@ def poly_info(tks, legs):
 
 
 def open_ones():
-    """{at, big_bet, parlays: [{book, t, legs: [{tk, no, title, lg, start}], misses, start, bets: [{id, me, ts, k, paid, strong}]}], poly}: those with no game started and something still held."""
-    now, out, poly = time.time(), [], {}
+    """{at, big_bet, parlays: [{book, t, legs: [{tk, no, title, lg, start}], misses, start, bets: [{id, me, ts, k, paid, strong}]}], poly}: those not decided yet with something still held,
+    a game on or not (Max, 1-1, of Big bets leaving out every live one: "I can take live bets. I'm fine with those showing")."""
+    out, poly = [], {}
     for book in BOOKS:
         bets, legs, _ = kept(book)
         me = ""
@@ -183,7 +184,7 @@ def open_ones():
             c = by.get(b["t"])
             if c is None:
                 L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(b["legs"])]
-                gone = any(x["settle"] is not None or (x["start"] and x["start"] <= now) for x in L)
+                gone = K.ended(b["legs"], b["misses"], {n: legs[n][5] for _, n in numbers(b["legs"]) if n in legs and legs[n][5] is not None}) is not None
                 st = [x["start"] for x in L if x["start"]]
                 c = by[b["t"]] = None if gone else {"book": book, "t": b["t"], "misses": b["misses"], "start": min(st) if len(st) == len(L) else None, "bets": [], "legs": L}
                 by[b["t"]] = c or False
@@ -194,7 +195,7 @@ def open_ones():
             at = {x["tk"]: x["start"] for c in got for x in c["legs"] if x["start"]}
             poly = poly_info(sorted({x["tk"] for c in got for x in c["legs"]}), at)
         out += got
-    return {"at": int(now), "big_bet": K.BIG_BET, "parlays": out, "poly": poly}
+    return {"at": int(time.time()), "big_bet": K.BIG_BET, "parlays": out, "poly": poly}
 
 
 def sales(since):

@@ -11,6 +11,18 @@
 - **Checked:** `python3 scripts/checks.py`. `parlay_check.js` (4): five tabs, no Results tab or picker, `?v=log` is not taken, a phone left on Results opens Parlays. `bettors_check.js` (6) and `bettor_views_check.js` (11): the five tabs; the Alerts tab asks for `parlays.html?v=alerts`. A picture of the page inside the app looked at.
 - **Not checked:** a real phone.
 
+## 2027-01-01 session (Big bets: live parlays, and Copy bet on them; the tab is Whale Watcher)
+
+(Max, 1-1, of Big bets at $5k+ with its newest row 50 minutes old: "Does this mean there hasn't been a bet over $5k in 50m?"; "I can take live bets. I'm fine with those showing"; "Yeah. Make live links work"; "Change the tab to Whale Watcher or something", "Instead of 'parlays'")
+
+- It did not. Big bets left out every parlay with a game on. Of 14 parlays of $5,000 or more bet since 8:17 PM it listed one: 12 had a game on when bet, one was cashed out. Nothing was stuck.
+- Big bets now lists every parlay not decided yet (`bettor_fv.py open_ones`), a leg with a game on marked LIVE, won or lost. **Hide live**, off until tapped and then remembered, as on the popular list. Near certain bets stay out. Same legs and the phone alerts are as they were: no game started.
+- A live parlay has no FV and no EV%: our FV is for before the games (`bettorViews.js LIVE_WHY`).
+- **Copy bet on a live parlay**, on all the lists (`copy_bet.py`, `server.js /api/bettors/copy`, `copybet.js`). Still a price, then Bet. It says LIVE, with the score where ESPN has it (Kalshi's games), the button says "live", and the price is good for 10 seconds, not 90. It is bought at no more than 3% less, as any, and not at over 5% more either: a price that jumps means something happened in the game. A price shown before a game started does not buy after it.
+  On Kalshi a live one is priced on the market already there, its legs checked against the ones listed: a leg may be settled and closed by then, and bets do come in on such parlays (seen in Kalshi's public trades). One with a leg lost is not asked about.
+- The Parlays tab of the menu, and the name on top of its pages, is **Whale Watcher**. Its five tabs keep their names.
+- **Checked:** `copy_bet_check.py` (section 4, stand-ins for both books), `bettor_views_check.js` (section 12, at phone size), `bettor_fv_check.py`, `parlay_check.js`, `bettors_check.js`, `checks.py`. **Not checked:** a real live price or bet on either book; Open on Kalshi on a live parlay on a phone (the same address as any other, and the market is open).
+
 ## 2027-01-01 session (Bettors: the score when they cashed out)
 
 (Max, 1-1, of a bettor who cashed out $16,018: "Info when they cashed out (what was the score or something) would be interesting"; "Trying to understand why they cashed out".)
