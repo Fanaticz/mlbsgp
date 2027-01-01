@@ -6,6 +6,7 @@ About twenty times since last night's fix the log said the server was held for 1
 
 - `lagWatch.js`: a second thread sees the server stand still for 0.7 seconds, reads which functions it is in and says it ("[lag] held 785 ms so far, in: ..."). Names and lines only, no values.
   Nothing is attached until then. `LAG_WATCH=0` turns it off. This finds the cause; it fixes nothing by itself.
+- The bettors' price requests came at about 20 MB a day on Kalshi (3.2 MB in the first 50 minutes), so 60 MB was three days of them: `COMBO_ASKS_MB` is 150 now, a week or so.
 - **Checked:** `lag_watch_check.js`, on Node 22 and on 20 (Railway's). **Not checked:** the live server.
 
 ## 2027-01-01 session (what the big bettors ask a price for)
