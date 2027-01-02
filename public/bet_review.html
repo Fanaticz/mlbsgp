@@ -69,7 +69,7 @@
 //   both say a bet and its legs in the same words: utils/betsay.js
 // The open bets' EV at today's lines against when they were bet, and Pikkit's sign-in, stay on open_bets.html.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", TABLS = "trackTab", EVERY = 20000;
-let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, FAILED = {}, FORCE = false, SOONH = 0, HISTT = 0, SYNCING = false, SOON = 0, THIN = 0;
+let JUMP = false, KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, FAILED = {}, FORCE = false, SOONH = 0, HISTT = 0, SYNCING = false, SOON = 0, THIN = 0;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 try { if (sessionStorage.getItem(TABLS) === "history") TAB = "history"; } catch (_) {}
 if (/^#(today|history)$/.test(location.hash)) TAB = location.hash.slice(1);
@@ -142,9 +142,10 @@ async function loadToday() {
   if (j.priced) try { localStorage.setItem(LASTLS, JSON.stringify({ from, j })); } catch (_) {}
   say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
 }
+window.addEventListener("popstate", () => { if (JUMP) show("today"); });   // (back from "Yesterday" is Today again)
 function paintToday(j) {
   DREW.today = true;
-  TrackToday.draw($("today"), j, { tag: setTag("today"), day: d => { show("history"); TrackHistory.pick(d); }, series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
+  TrackToday.draw($("today"), j, { tag: setTag("today"), day: d => { try { history.pushState({ day: 1 }, ""); } catch (_) {} show("history"); TrackHistory.pick(d); JUMP = true; }, series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
 }
 // (an account not set up is no failure: said in plain words, not in red)
 const said = (who, e) => (/not set|not connected|no .{0,24}key|switched off/i.test(e) ? who + " is not connected." : `${who}'s history not read: ${e}`);
@@ -172,7 +173,7 @@ async function grade(id, res) {
   catch (e) { say("history", "Not saved: " + e.message, true); }
 }
 function show(t) {
-  TAB = t;
+  TAB = t; JUMP = false;
   try { sessionStorage.setItem(TABLS, t); } catch (_) {}
   if (locked()) return;
   $("lock").style.display = "none"; $("tabs").style.display = "";

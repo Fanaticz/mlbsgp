@@ -23,7 +23,8 @@ window.betSay = (function () {
   const PER = [["1H", /\b1st half\b|\bfirst half\b|\b1H\b/i], ["2H", /\b2nd half\b|\bsecond half\b|\b2H\b/i], ["1Q", /\b1st quarter\b|\b1Q\b/i], ["2Q", /\b2nd quarter\b|\b2Q\b/i], ["3Q", /\b3rd quarter\b|\b3Q\b/i], ["4Q", /\b4th quarter\b|\b4Q\b/i], ["1P", /\b1st period\b|\b1P\b/i]];
   const isNum = v => typeof v === "number" && Number.isFinite(v), cap = t => t.charAt(0).toUpperCase() + t.slice(1), low = s => /^u/i.test(s || "");
   const prop = (under, n, who, k) => `${under ? "Under" : "Over"} ${n}` + (who ? ` · ${who} ${NAME[k]}` : ` ${NAME[k]}`);
-  function leg(L) {
+  const leg = L => legOf(L).replace(/ -(?=\d)/g, " −");   // (the minus sign the prices have)
+  function legOf(L) {
     const id = /^KX/.test(L.id || "") ? L.id : /^KX[A-Z0-9]+-/.test(L.text || "") ? L.text : "", who = String(L.who || "").trim();
     let t = String(L.text || "").replace(/\s+/g, " ").trim(), k = keyOf(L.stat), no = false, per = "", m;
     if (k && who && isNum(L.line)) return prop(L.side === "under", L.line, who, k);
@@ -34,6 +35,8 @@ window.betSay = (function () {
     // Pikkit's own order: "Over 16.5 · Team Total - IOWA", "TEX -6.5 · Spread", "UGA · Moneyline"
     if ((m = /^((?:over|under) [\d.]+) · team total - (.+)$/i.exec(t)) || (m = /^((?:over|under) [\d.]+) · (.+?) team total$/i.exec(t))) t = `${m[2]} team total ${m[1]}`;
     t = t.replace(/ · (?:spread|total|puck line|run line|handicap)$/i, "").replace(/(?: ·)? moneyline\b/i, " ML").replace(/\banytime touchdown\b|^TD$/i, "1+ TD");
+    // (Kalshi's own words for a spread: "Boston wins by over 3.5 Points")
+    if ((m = /^(.+?) wins (?:the )?(?:game )?by (?:over|more than) ([\d.]+)(?: (?:points?|goals?))?$/i.exec(t))) t = `${m[1]} -${m[2]}`;
     const say = (name, n, under, w) => per + prop(under !== no, n, who || name || "", keyOf(w));
     if ((m = OU.exec(t))) return say(m[1], low(m[2]) && m[3] % 1 === 0 ? m[3] - 0.5 : Number(m[3]), low(m[2]), m[4]);   // ("under 6 assists", Kalshi's: 5 or fewer)
     if ((m = MILE.exec(t))) return say(m[1], m[2] - 0.5, false, m[3]);
@@ -47,7 +50,7 @@ window.betSay = (function () {
     if ((m = /^KX(?:NCAA|CFB|CBB)[A-Z]*SPREAD-.*-([A-Z]+)\d+$/.exec(id)) && / -\d+\.5$/.test(t) && !no) t = m[1] + t.slice(t.lastIndexOf(" "));
     return (no ? "No · " : "") + per + (t ? cap(t) : "A leg");
   }
-  const isCover = L => /cover|spread|^[mp]15$/i.test(L.stat || ""), isWin = L => /(^|\d)(ml|win)$|moneyline|winner/i.test(L.stat || ""), margin = L => isCover(L) || isWin(L) || (!L.stat && /( ML| [+-]\d+(\.\d+)?)$/.test(L.text || ""));
+  const isCover = L => /cover|spread|^[mp]15$/i.test(L.stat || ""), isWin = L => /(^|\d)(ml|win)$|moneyline|winner/i.test(L.stat || ""), margin = L => isCover(L) || isWin(L) || (!L.stat && /( ML| [+−-]\d+(\.\d+)?)$/.test(L.text || ""));
   function num(L, over) {
     if (!L || !isNum(L.v)) return "";
     if (!margin(L)) return String(L.v);
@@ -58,6 +61,7 @@ window.betSay = (function () {
     if (!L || !isNum(L.v) || /btts|draw|dd$/.test(L.stat || "")) return "";
     if (isWin(L)) return num(L, false);
     if (!isNum(L.line)) return "";
+    if (/^long$|longest/i.test(L.stat || "")) return L.side === "under" || L.v > L.line ? "" : `needs one of ${Math.floor(L.line) + 1}+`;   // (one catch, not yards added up)
     if (isCover(L)) { const d = Math.round((L.v + L.line) * 10) / 10, n = Math.floor(-d) + 1, w = /nhl|soccer/.test(lg || "") ? "goal" : "point"; return d > 0 ? "covering by " + d : `needs ${n} more ${w}${n === 1 ? "" : "s"}`; }
     if (L.side === "under") { const n = Math.ceil(L.line - L.v) - 1; return n > 0 ? n + " to spare" : n === 0 ? "none to spare" : ""; }
     return L.v > L.line ? "" : `needs ${Math.floor(L.line - L.v) + 1} more`;

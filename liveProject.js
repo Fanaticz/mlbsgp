@@ -158,10 +158,10 @@ function overtime(lg, lead, win, a, b, r) {
   const s = Math.max(0.2, t.margin * Math.pow(OTS[lg] / LEN[lg] * r, t.e) / Math.SQRT2), A = one(a * r, s), B = one(b * r, s);
   let lev = 0, sum = 0;
   A.forEach((p, i) => B.forEach((q, j) => { if (p * q < 1e-7) return; if (lead + i - j === 0) lev += p * q; else { out.push([i, j, p * q]); sum += p * q; } }));
-  // (level again: one more, its two ends)
-  const x = Math.round((a + b) / 2), on = Math.max(0, -lead), no = Math.max(0, lead);
+  // (level again: another whole one. Said to be won by 5 each time, a spread of 2.5 went from 28% to 53% as the clock ran out)
+  const on = Math.max(0, -lead), no = Math.max(0, lead);
   if (r >= 1) return out.map(([i, j, p]) => [i, j, p / sum]);
-  out.push([on + x + 4, no + x - 1, lev * win], [on + x - 1, no + x + 4, lev * (1 - win)]);
+  for (const [x, y, p] of overtime(lg, 0, win, a, b, 1)) out.push([on + x, no + y, lev * p]);
   return out;
 }
 
@@ -171,8 +171,9 @@ const lowRates = (b, mu, G) => (b === 'tot' ? [mu / 2, mu / 2] : b === 'tt' ? [m
 const lowWins = (b, cut, three) => (x, y) => (b === 'tot' ? x + y - cut : b === 'tt' ? x - cut : b === 'btts' ? (x > 0 && y > 0 ? 1 : -1) : b === 'draw' ? (x === y ? 1 : -1) : b === 'cover' ? x - y - cut : x - y || (three ? -1 : 0));
 // P(in) with x and y on the board and a, b expected to come. secs: seconds of regulation left, where hockey's late goals and overtime
 // count (null for a period, and soccer's 90 minutes): a level score adds exactly one goal, the winner's. 1 or 0 only where it is certain.
-function lowP(lg, [a, b], x, y, secs, wins) {
-  const late = lg === 'nhl' && secs !== null, k = late ? Math.min(1, Math.sqrt(secs / NET_S)) : 0, win = 0.5 + 0.7 * ((a + b > 0 ? a / (a + b) : 0.5) - 0.5), pa = [Math.exp(-a)], pb = [Math.exp(-b)];
+// part: this side's share of the goals, where none are left to come (a favourite level at the end of regulation went to an even chance)
+function lowP(lg, [a, b], x, y, secs, wins, part) {
+  const late = lg === 'nhl' && secs !== null, k = late ? Math.min(1, Math.sqrt(secs / NET_S)) : 0, win = 0.5 + 0.7 * ((a + b > 0 ? a / (a + b) : part || 0.5) - 0.5), pa = [Math.exp(-a)], pb = [Math.exp(-b)];
   for (let i = 1; i <= 18; i++) { pa[i] = pa[i - 1] * a / i; pb[i] = pb[i - 1] * b / i; }
   let yes = 0, no = 0;
   const add = (p, i, j, ot) => { const w = p > 0 ? wins(i, j, ot) : 0; if (w > 0) yes += p; else if (w < 0) no += p; };
@@ -187,7 +188,7 @@ function lowP(lg, [a, b], x, y, secs, wins) {
 function lowLeg(lg, b, at, p, line, left, share, three, full) {
   const g = at.g || {}, v = Number(at.v) || 0, G = T[lg].goals * share, secs = full && lg === 'nhl' ? LEN.nhl : null, wins = lowWins(b, b === 'cover' ? -line : line, three);
   const pre = m => lowP(lg, lowRates(b, m, G), 0, 0, secs, wins);
-  const now = r => lowP(lg, r.map(x => x * left), x, y, secs === null ? null : secs * left, wins);
+  const now = r => lowP(lg, r.map(x => x * left), x, y, secs === null ? null : secs * left, wins, r[0] / (r[0] + r[1]));
   const adds = (p, q) => Number.isFinite(p) && Number.isFinite(q) && p + q === v, them = at.them == null ? NaN : Number(at.them), me = at.me == null ? NaN : Number(at.me);
   // the two scores now (a margin's legs need only the difference; a total's with neither side known is read as one side's, so nothing is called level)
   let x = v, y = 0;

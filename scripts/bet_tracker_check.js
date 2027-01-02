@@ -70,6 +70,14 @@ async function unit() {
   ok(Date.now() - t0 < 1500 && W1.late && of(W1, 'q').legs.length === 1 && !of(W1, 'q').res && of(W1, 'r').legs[0].v === 25, 'scores that never come: that bet sent without them in time, the others scored', [Date.now() - t0, W1.late]);
   const keep = { res: 'won', pnl: 999, at: now - 3 * H, got: [{ v: 25, hit: true }] }, one = { q: B('q', { game: 'X @ post', legs: [L(25, true)] }) }, none = { place: async (lg, s) => s.legs.map(() => null), gameOf: async () => null };
   const K1 = await go(one, { live: none, kept: () => keep }), K2 = await go({ q: B('q', { game: 'X @ post', legs: [L(9, false)] }) }, { kept: () => keep }), K3 = await go(one, { live: Object.assign({ down: () => true }, live), kept: () => null });
+  {
+    // (a third review, 1-2: one leg put right, another never found)
+    const half = { place: async (lg, s) => (/gone/.test(s.game) ? s.legs.map(() => null) : live.place(lg, s)), gameOf: async (lg, s) => (/gone/.test(s.game) ? null : live.gameOf(lg, s)) };
+    const two = hit => ({ q: B('q', { lg: 'nba', game: '', label: '', starts: now - 3 * H, legs: [Object.assign(L(hit ? 25 : 9, hit), { game: 'X @ post', ev: 'a', lg: 'nba', starts: now - 3 * H }), Object.assign(L(5), { game: 'P @ gone', ev: 'b', lg: 'nba', starts: now + 20 * H })] }) }), was = { res: 'lost', pnl: -100, at: now - 3 * H, got: [{ v: 9, hit: false }, null] };
+    const R1 = await go(two(true), { live: half, kept: () => was }), R2 = await go(two(false), { live: half, kept: () => was });
+    ok(!of(R1, 'q').res && R1.scored.get('q') && !R1.scored.get('q').unread && !R1.scored.get('q').res, 'a loss kept goes when its leg is put right, with another leg not found', of(R1, 'q'));
+    ok(of(R2, 'q').res === 'lost', 'and stays while that leg is a loss');
+  }
   ok(of(K1, 'q').state === 'settled' && of(K1, 'q').res === 'won' && of(K1, 'q').byScore && of(K1, 'q').pnl === 200 && of(K1, 'q').legs[0].v === 25 && !K1.scored.has('q') && !('unread' in of(K1, 'q')), 'the scores not read: the result kept is shown, at the bet’s own price', of(K1, 'q'));
   ok(of(K2, 'q').res === 'lost' && K2.scored.get('q').res === 'lost' && !K2.scored.get('q').unread && K3.scored.get('q').unread, 'a stat corrected: the new result stands over the one kept; ESPN down: marked as not read', [...K2.scored]);
   const sp = (await go({ z: B('z', { legs: [Object.assign(L(-4), { stat: 'cover', line: 7.5 }), L(12)], game: 'X @ in' }) })).bets[0];

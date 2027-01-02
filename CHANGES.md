@@ -1,5 +1,30 @@
 # Changes
 
+## 2027-01-02 session (My bets: a last review)
+
+Max, 1-1, before bed: "Make this very polished and professional. Keep asking for independent reviews." Two more, of the
+code and of the page as a whole, on a test copy. Display only: no price, fair value or stake of a board changes.
+
+- **A loss kept by the final score goes when its leg is put right**, also where another leg of the bet can't be read
+  (tennis, a game ESPN doesn't list). It stayed "Lost" over a leg marked in, until the book's own result (`betTracker.js
+  score`: `righted`).
+- **Level as time runs out** (`liveProject.js`): a basketball spread in overtime went from 28% to 53% with no score, since
+  the next overtime was taken as won by exactly 5 (`overtime`: now another whole one); a hockey favourite fell to an even
+  chance when regulation ended level (`lowP part`).
+- **Wording** (`betsay.js`): a longest reception "needs one of 20+", not "10 more"; Kalshi's "Boston wins by over 3.5
+  Points" is "Boston −3.5", it read as a total; one minus sign everywhere.
+- **History** (`track_history.js`): a parlay over several days shows its last game's time, the day it is filed on; a book,
+  league or tag with nothing in the month offers all time, as a search did; a combo bought on Kalshi counts under Same-game
+  parlay in By kind (By board still has it apart); a leg of an account's history is named winner, spread or total, and five
+  of one kind are "5 × winner"; Won, Lost and Void are under "Change the result"; on a small phone the dates show whole.
+- **Back after "Yesterday" is Today again** (`bet_review.html JUMP`). It left the app.
+- A spread's mark on its track and chart says it is the line (`track_today.js`).
+- Left as it is: a soccer draw's live chance does not know which side was the favourite, so home, draw and away can add
+  to more or less than 100%; a college team can have Kalshi's code on its leg and ESPN's in the title (OKLA, OU).
+
+Checked: `scripts/checks.py` for the files changed; new cases in `bet_tracker_check.js` and `live_project_check.js`; the page
+at phone size on a test copy. Not checked: Max's own bets (behind the passcodes), a real live game on the page, an iPhone.
+
 ## 2027-01-02 session (My bets: a second review, by four who had not seen it)
 
 (Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews", "Ask for suggestions. Adds. Etc".) A designer, a made-up live night, a code review and a daily bettor; no price, fair value, r or stake is changed.

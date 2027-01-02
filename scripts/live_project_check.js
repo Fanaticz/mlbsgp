@@ -21,6 +21,12 @@ ok(now('nba', 'pts', 20.5, 21, 0.5, 0.5).p === 1 && now('nba', 'pts', 20.5, 21, 
 ok(now('nba', 'reb', 4.5, 5, 0.5, 0.5, { side: 'under' }).p === 0, 'an Under passed: out');
 ok(!now('nfl', 'yds', 49.5, 52, 0.5, 0.5).locked && now('nfl', 'yds', 49.5, 52, 0.5, 0.5).p > 0.95, 'yards passed: near certain, not locked (a loss takes them back)');
 
+// level at the end of a stretch: no jump in the chance with no score (an independent reviewer, 1-2)
+{
+  const lv = (lg, st, line, clock, period, ot, p0) => P.legNow(lg, { stat: st, line, side: 'over' }, { st, per: null, v: 0, line, side: 'over', hit: null, pfrac: 1, own: 'home', g: { state: 'in', lg, frac: 1, left: 0, clock, period, ot, home: 100, away: 100 } }, p0).p;
+  ok(['nba', 'wnba', 'cbb'].every(lg => [-2.5, -4.5, -6.5].every(l => near(lv(lg, 'cover', l, 0, 5, true, 0.5), lv(lg, 'cover', l, 300, 6, true, 0.5), 0.01))), 'a spread, level as an overtime ends: the chance the next one starts at');
+  ok([[0, 3, false], [300, 4, true], [0, 4, true]].every(([c, n, ot]) => lv('nhl', 'ml', null, c, n, ot, 0.75) > 0.56), 'a hockey favourite, level: still the likelier', lv('nhl', 'ml', null, 0, 3, false, 0.75));
+}
 // every stat of every league starts where it was priced, rises with its number, is a mirror on the Under, and runs out
 const STATS = { nba: [['pts', 20.5, 20], ['reb', 7.5, 7], ['ast', 5.5, 5], ['tpm', 2.5, 2], ['pra', 32.5, 30], ['stk', 1.5, 1], ['tot', 224.5, 200], ['tt', 112.5, 100]], cbb: [['tot', 145.5, 130], ['pts', 12.5, 11]],
   nfl: [['rec', 4.5, 4], ['yds', 55.5, 50], ['ryds', 60.5, 50], ['pyds', 240.5, 220], ['td', 0.5, 0], ['ptd', 1.5, 1], ['tot', 44.5, 40]], cfb: [['tot', 52.5, 45]], nhl: [['sog', 2.5, 2], ['g', 0.5, 0], ['pts', 0.5, 0], ['tot', 5.5, 5]], soccer: [['tot', 2.5, 2], ['tt', 1.5, 1]] };

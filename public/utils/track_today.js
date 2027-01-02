@@ -116,7 +116,7 @@ window.TrackToday = (function () {
     const at = x => Math.max(0, Math.min(100, 100 * (x - lo) / (hi - lo))), good = v === null || v === T ? null : L.side === "under" ? v < T : v > T;
     const a = v === null ? 0 : Math.min(at(v), at(T)), w = v === null ? 0 : Math.abs(at(v) - at(T)), pill = v === null ? 0 : Math.max(4, Math.min(96, at(v)));
     return `<div class="tt-tr"><i class="tr"></i>${w ? `<i class="sp ${good ? "g" : "r"}" style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i>` : ""}<i class="mk" style="left:${at(T).toFixed(1)}%"></i>` +
-      `${v === null ? "" : `<b style="left:${pill.toFixed(1)}%">${m ? signed(v) : v}</b>`}<span style="left:${Math.max(6, Math.min(94, at(T))).toFixed(1)}%">${m ? (T ? signed(L.line) : "tied") : T}</span></div>`;   // (the margin in words is beside or over it: betSay)
+      `${v === null ? "" : `<b style="left:${pill.toFixed(1)}%">${m ? signed(v) : v}</b>`}<span style="left:${Math.max(6, Math.min(94, at(T))).toFixed(1)}%">${m ? (T ? "line " + signed(L.line) : "tied") : T}</span></div>`;   // (the margin in words is beside or over it: betSay)
   }
   const headImg = (src, c) => (/^https:\/\/a\.espncdn\.com\//.test(src || "") ? `<img class="${c}" src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">` : "");
   function gameTop(g) {
@@ -145,7 +145,7 @@ window.TrackToday = (function () {
     const y = v => 8 + (H - B - 8) * (1 - (v - lo) / (hi - lo || 1)), f = v => v.toFixed(1), low = L.side === "under";
     let d = `M${f(x(pts[0][0]))} ${f(y(pts[0][1]))}`; for (let i = 1; i < pts.length; i++) d += `H${f(x(pts[i][0]))}V${f(y(pts[i][1]))}`;
     const e = pts[pts.length - 1], won = T !== null && (low ? e[1] < T : e[1] > T), yT = T === null ? 0 : y(T), per = s.periods || [], base = y(Math.max(lo, 0));
-    const lab = (v, t, c) => `<text x="${W - R + 7}" y="${f(Math.max(12, v + 4))}" class="${c || ""}">${esc(t)}</text>`, name = T === null ? "" : m ? (T ? signed(L.line) : "tied") : (low ? "u" : "o") + T;
+    const lab = (v, t, c) => `<text x="${W - R + 7}" y="${f(Math.max(12, v + 4))}" class="${c || ""}">${esc(t)}</text>`, name = T === null ? "" : m ? (T ? "line" : "tied") : (low ? "u" : "o") + T;
     const gT = low ? yT : 8, gH = low ? H - B - yT : yT - 8;
     return `<svg class="tt-ch" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(legName(L))}: ${e[1]} so far"><defs><clipPath id="ttg"><rect x="0" y="${f(gT - (low ? 0 : 4))}" width="${W}" height="${f(Math.max(0, gH + 4))}"/></clipPath></defs>` +
       (T === null ? "" : `<rect x="0" y="${f(gT)}" width="${W - R}" height="${f(Math.max(0, gH))}" class="win"/><path d="M0 ${f(yT)}H${W - R}" class="cut"/>`) + `<path d="M0 ${f(base)}H${W - R}" class="ax"/><path d="M${W - R} 4V${H - B}" class="ax s"/>` +

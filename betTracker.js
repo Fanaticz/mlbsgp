@@ -83,7 +83,10 @@ async function score(b, now, games, live, odds, kept) {
   let state = b.res ? 'settled' : gs.some(g => g.state === 'in') ? 'live' : main && gs.every(done) && (!lost || now - ends > 8 * 3600000) ? 'pending'
     : !main && b.starts > 0 && b.starts <= now ? (now - ends > 8 * 3600000 ? 'pending' : ends > now ? 'up' : now - ends < 4 * 3600000 ? 'live' : 'pending') : 'up';
   // whether every leg's game, and its number where that is over, was really read: where not, nothing said here stands over a result kept
-  const unread = !gs.length || parts.some(P => (live.down && P.slip.starts && live.down(P.lg, P.slip.starts)) || P.at.some(i => !own[i])) || ats.some(a => a && a.g.state === 'post' && a.v === null && typeof a.hit !== 'boolean' && !a.dnp && !a.push);
+  const blind = !gs.length || parts.some(P => (live.down && P.slip.starts && live.down(P.lg, P.slip.starts)) || P.at.some(i => !own[i])) || ats.some(a => a && a.g.state === 'post' && a.v === null && typeof a.hit !== 'boolean' && !a.dnp && !a.push);
+  // (a loss kept goes once every leg it was lost on is read again and is no loss: a box score put right, with another leg not found)
+  const out0 = kept && Array.isArray(kept.got) ? kept.got.map((q, i) => (q && q.hit === false ? i : -1)).filter(i => i >= 0) : [];
+  const righted = out0.length > 0 && out0.every(i => ats[i] && ats[i].g.state === 'post' && ats[i].hit !== false && (ats[i].v !== null || ats[i].push)), unread = blind && !righted;
   const was = unread && !b.res && kept && kept.res ? kept : null;
   // each leg's chance before the game; a leg with none kept: the rest of the slip's, split evenly
   const j0 = b.fair || b.p0, paid = b.stake > 0 && b.pays > b.stake ? b.stake / b.pays / b.dx : null;
