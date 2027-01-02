@@ -2313,6 +2313,10 @@ nvNbaRefresh();
 // moneyline · Under 224.5 at +12%: "Just don't want to miss plays like this"). kalshinbaall hid those until now.
 const NV_LEG_FLOOR = new Set(Object.keys(NV_BOARD_DEFS).filter(k => NV_BOARD_DEFS[k].sport === 'nba' && NV_BOARD_DEFS[k].book !== 'novig' && !/nba(game|line)$/.test(k)));
 const nvLong = (league, row) => NV_LEG_FLOOR.has(league) && row.kind !== 'game' && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.25 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
+// ... but one somebody has an open bet on stays (Max, 1-2, Fears' 20+ points · 4+ assists and 4+ rebounds, bet at +14% and
+// +12%: the Bet read the legs again, 20+ points had gone from 30.0% to 29.98%, and both slips left the board at once, "not on
+// the board now" in his card. "I bet them normal"). The lists read this one; alerts and Synth keep the floor as it is.
+const nvLongHid = (league, row) => nvLong(league, row) && !nvBetHeld(row);
 // A slip with a leg no book has read for NV_LEG_STALE_S (20 minutes) is not shown (Max, 12-10: "All FVs should be
 // live form websocket"): Embiid U29.5 PRA sat on Compare at -107 and +36% for hours off a pass's read, Polymarket's
 // 30+ having no No side and Novig's 29.5 book being wide, so the minute refresh found no tight book and wrote no read.
@@ -3180,7 +3184,7 @@ async function nvScanRead(req, res) {
       const list = [];
       for (const league of group || combo || NV_ALL_BOARDS) {
         if (nvKalshi(league) && !kalshiOk) continue;
-        for (const { r } of nvViewRows(league, wide)) if (!(r.starts && r.starts <= now) && !nvLong(league, r) && !nvOut(league, r)) list.push({ league, r });
+        for (const { r } of nvViewRows(league, wide)) if (!(r.starts && r.starts <= now) && !nvLongHid(league, r) && !nvOut(league, r)) list.push({ league, r });
       }
       game = nvGameRows(list, q);
     }
@@ -3192,7 +3196,7 @@ async function nvScanRead(req, res) {
         const w = pause(); if (w) await w;
         const r = v.r;
         if (r.starts && r.starts <= now) continue;
-        if (nvLong(league, r)) continue;
+        if (nvLongHid(league, r)) continue;
         if (nvOut(league, r)) { out++; continue; }
         priced++;
         // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
@@ -3236,7 +3240,7 @@ async function nvScanRead(req, res) {
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
   const view = nvViewRows(league, wide);   // (a wide read: the tight board's rows too)
   const shown = [], pause = nvPieces();
-  for (const v of view) { const w = pause(); if (w) await w; if (!nvLong(league, v.r) && !nvOut(league, v.r)) shown.push(nvViewServe(league, v, booksAll, nvPriced(league, v.r, req.legIdx))); }
+  for (const v of view) { const w = pause(); if (w) await w; if (!nvLongHid(league, v.r) && !nvOut(league, v.r)) shown.push(nvViewServe(league, v, booksAll, nvPriced(league, v.r, req.legIdx))); }
   res.json({
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, ...(mine ? { finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done } : nvViewEnd(league, wide, B)), players: B.players, data: B.data,
@@ -3355,7 +3359,7 @@ function* nvBestSteps(sport, wide, now, q, idx) {
       yield;
       const r = v.r;
       if (r.starts && r.starts <= now) continue;
-      if (nvLong(league, r)) continue;
+      if (nvLongHid(league, r)) continue;
       if (nvOut(league, r)) { out++; continue; }
       if (!(r.slip_x > 1)) continue;
       const sigs = nvSigs(league, r);
@@ -6472,6 +6476,7 @@ function nvLedgerKalshi(bet, league, row) {
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, ticker: bet.ticker, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
+  nvHeldStale();
   nvLedgerSave();
 }
 // A Polymarket Bet button buy (POST /api/nba/poly-bet), as nvLedgerKalshi keeps Kalshi's. Its result comes
@@ -6485,6 +6490,7 @@ function nvLedgerPoly(bet, league, row) {
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
   delete nvLb().ledger['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
+  nvHeldStale();
   nvLedgerSave();
 }
 // ---- The "I bet" notes on every device of a login (Max, 12-9: "can you make \"bets i flagged\" same on phone and PC?
@@ -6962,6 +6968,26 @@ function nvBetRowKeys() {
   } catch (e) { console.log('[bet-keys] ' + String(e && e.message || e).slice(0, 200)); }
   NV_BET_KEYS = { at: now, keys };
   return keys;
+}
+// Whether a board's row is a slip with an open bet on it, anyone's in the group (the boards are shared): by the slip's key, or
+// by its Kalshi markets for a bet read off the account. Kept a minute, and made again at once after a Bet (nvHeldStale).
+let NV_HELD = { at: 0, keys: new Set(), legs: new Set() };
+const nvHeldStale = () => { NV_HELD.at = 0; };
+function nvBetHeld(row) {
+  const now = Date.now();
+  if (now - NV_HELD.at >= 60000) {
+    const keys = new Set(nvBetRowKeys()), legs = new Set();
+    nvLbEach(() => { for (const b of Object.values(nvLb().ledger || {})) {
+      if (!b || b.res || !(b.stake > 0) || (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) <= now) continue;
+      if (b.key) keys.add(String(b.key));
+      if (b.row && b.row.key) keys.add(String(b.row.key));
+      if (b.book === 'kalshi' && b.legkey) legs.add(b.legkey);
+    } });
+    NV_HELD = { at: now, keys, legs };
+  }
+  if (NV_HELD.keys.has(String(row.key))) return true;
+  const k = NV_HELD.legs.size ? nvRowLegKey(row) : '';
+  return !!k && NV_HELD.legs.has(k);
 }
 // Of the bets a note may be, the nearest: by legs, the nearest in time; by game and price alone (two like bets
 // on one game: Belmont @ WKU, $100 and $50), the nearest dollars first.
