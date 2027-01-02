@@ -3603,8 +3603,23 @@ async function nvHeldAlso(legs, L) {
 const NV_BETGAMES = require('./betGames.js').create({ names: nvGameNames, board: require('./gameScore').board, ids: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'player_ids.json'), 'utf8')); } catch (_) { return {}; } })() });
 const nvBetGames = bets => { try { return NV_BETGAMES.put(bets.flatMap(b => { const T = String(b.lk || '').split(','); return T.length === (b.L || []).length ? b.L.map((leg, i) => ({ book: b.book, tk: T[i], leg })) : []; })); } catch (e) { console.log('[bettors] the legs\' games: ' + e.message); return {}; } };
 // The same on the Parlays tab: slipGames beside the parlays, and on each parlay gs, a leg's [game, side, player] in the order of its tickers (the page words the legs itself).
+// Each game's own start, off Kalshi's list of games (combo_ids.py read_games writes it every ten minutes). On the Parlays tab each leg gets its own ("ls", in the order of its tickers), and a parlay's "st" is
+// theirs where every leg is on the list: the tracker's are an hour late on a soccer total and hours early in tennis (1-2).
+const NV_KGAMES = { at: 0, g: {}, day: {} };
+function nvKalshiGames() {
+  const G = NV_KGAMES; if (Date.now() - G.at < 300000) return G;
+  G.at = Date.now();
+  fs.readFile(path.join(NV_LIVE_DIR, 'kalshi_games.json'), 'utf8', (e, t) => { try { const j = JSON.parse(t); if (Date.now() / 1000 - j.at < 6 * 3600) G.g = j.games || {}; else G.g = {}; } catch (_) { if (!e) G.g = {}; } });
+  return G;
+}
+function nvKalshiStart(tk) { const e = tk.replace(/^-/, '').split('-').slice(0, 2).join('-'), g = nvKalshiGames().g, x = g[e] || g[e.slice(e.indexOf('-') + 1)]; return x || 0; }
 function nvParlayGames(j) {
   try {
+    for (const c of Object.values(j.combos || {})) if (c.settle === undefined && c.tk) {
+      const ls = c.tk.split(',').map(t => c.book === 'poly' ? Math.floor(((NV_POLYCOMBOS.legs[t.replace(/^-/, '')] || {}).starts || 0) / 1000) : nvKalshiStart(t));
+      if (ls.some(Boolean)) c.ls = ls;
+      if (c.book !== 'poly' && ls.every(Boolean)) c.st = [...new Set(ls)].sort((a, b) => a - b);
+    }
     const all = Object.values(j.combos || {}).map(c => { const T = String(c.tk || '').split(','), L = (c.L || PARLAY_LEGS(c.title, c.tk, j.games)).map(x => ({ text: x.text, lg: x.lg })); return { c, book: c.book === 'poly' ? 'poly' : 'kalshi', lk: c.tk, L: T.length === L.length ? L : [] }; });
     j.slipGames = nvBetGames(all);
     for (const { c, L } of all) if (L.some(x => x.g || x.head)) c.gs = L.map(x => [x.g || 0, x.on || 0, x.head || 0]);

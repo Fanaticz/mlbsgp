@@ -96,6 +96,7 @@ const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays)
 const legsOf = c => {
   if (!c.put) {
     const L = c.L || parlayLegs(c.title, c.tk, D.games), T = String(c.tk || "").split(","), say = x => (x[0].lg || "") + "|" + (x[0].text || ""); c.put = L;
+    if (c.ls && c.ls.length === L.length) L.forEach((x, i) => { if (c.ls[i] && !x.start) x.start = c.ls[i]; });   // (each leg's own start: a tennis or Australian leg had no time beside it)
     if (c.gs && c.gs.length === L.length) L.forEach((x, i) => { const [g, on, head] = c.gs[i]; if (g) x.g = g; if (on) x.on = on; if (head) x.head = head; });   // (the leg's game and player, for the logos: server.js nvParlayGames)
     if (L.length === T.length) { const P = L.map((x, i) => [x, T[i]]).sort((a, b) => say(a) < say(b) ? -1 : say(a) > say(b) ? 1 : 0); c.put = P.map(x => x[0]); c.tk = P.map(x => x[1]).join(","); }
   }

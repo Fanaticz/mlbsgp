@@ -24,7 +24,7 @@ function price(c, M, devig) {
   for (const x of tk) {
     const no = x[0] === '-', m = M.get(x.replace(/^-/, ''));
     if (!m && (c.won || []).includes(x.replace(/^-/, ''))) continue;   // (won already: the recorder has it, and it is not asked about)
-    if (!m) return { why: new Set(left.map(gameOf)).size < left.length ? TWO : 'a leg\'s live price was not read' };
+    if (!m) return { why: !left.every(gameOf) ? 'a leg is not on one game' : new Set(left.map(gameOf)).size < left.length ? TWO : 'a leg\'s live price was not read' };
     if (m.result === 'yes' || m.result === 'no') { if ((m.result === 'yes') === no) return { why: 'a leg has lost' }; continue; }
     if (m.status !== 'active') return { why: 'a leg\'s market is closed just now' };
     const g = gameOf(m.ticker);

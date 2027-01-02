@@ -112,6 +112,7 @@ ASKS_MB = {"kalshi": _env("COMBO_ASKS_MB", 300), "poly": _env("COMBO_ASKS_MB", 3
 ASK_GAP, ASKS_A_DAY, EARLY_S, EARLY_MAX, EARLY_USD, EARLY_K = 1800, 400, 3600, 40000, 250, 500
 MADE_MAX = 60000                           # requests whose moment is remembered until they close
 GAMES_S, LIVE_LEG_S = 600, 420
+SOON_S, POLY_AGAIN_S = 1500, 3600   # (a set, a quarter or a table tennis match can be over 25 minutes in; a Polymarket start can move, so it is read again each hour)
 LEGS_A_MIN = {"kalshi": 800, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
@@ -223,6 +224,8 @@ class Recorder:
             self.db.executescript("ALTER TABLE legs ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;")
         if not any(c[1] == "game" for c in self.db.execute("PRAGMA table_info(legs)")):   # (who plays, in Kalshi's words: "Arizona at Iowa St.")
             self.db.executescript("ALTER TABLE legs ADD COLUMN game TEXT;")
+        if not any(c[1] == "done" for c in self.db.execute("PRAGMA table_info(old)")):   # (1-2: a record in parlays; what was folded before has only its bets counted)
+            self.db.executescript("".join(f"ALTER TABLE old ADD COLUMN {c} INTEGER NOT NULL DEFAULT 0; " for c in ("done", "hit", "out", "up")) + "UPDATE old SET done=bets, hit=won, out=sold;")
         self.only_asked, self.bet_on = {n for n, in self.db.execute("SELECT n FROM legs WHERE asked=1")}, []
         self.asks_path = asks_path(path)
         self.adb = sqlite3.connect(self.asks_path, check_same_thread=False)
@@ -622,11 +625,11 @@ class Recorder:
         for (i, _), (bought, sold, paid, back, bets, v) in held.items():
             if bets:
                 out, got = ended_as(bought, sold, paid, back, v)
-                r = by.setdefault(i, [0, 0, 0.0, 0.0, 0])
-                for j, a in enumerate((0 if out else bets, 0 if out else bets * (v > 0), paid, got, bets if out else 0)):
+                r = by.setdefault(i, [0, 0, 0.0, 0.0, 0, 0, 0, 0, 0])
+                for j, a in enumerate((0 if out else bets, 0 if out else bets * (v > 0), paid, got, bets if out else 0, not out, not out and v > 0, out, out and got > 0)):
                     r[j] += a
         with self.db:
-            self.db.executemany("INSERT INTO old(id,bets,won,risked,profit,sold) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit, sold=sold+excluded.sold", [(i, *r) for i, r in by.items() if any(r)])
+            self.db.executemany("INSERT INTO old(id,bets,won,risked,profit,sold,done,hit,out,up) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit, sold=sold+excluded.sold, done=done+excluded.done, hit=hit+excluded.hit, out=out+excluded.out, up=up+excluded.up", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
             self.db.execute("DELETE FROM next WHERE NOT EXISTS (SELECT 1 FROM kept WHERE kept.ticker=next.ticker AND kept.id=next.id)")
             used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
@@ -1059,6 +1062,8 @@ class Legs(threading.Thread):
         self.games, self.games_at = {}, 0.0   # an event, or its day and teams alone -> (the start, who plays)
 
     def run(self):
+        with self.rec.lock, self.rec.db:   # (those kept before this rule. Polymarket's all now, over the first minutes: their starts were read once)
+            self.rec.db.execute("UPDATE legs SET due=min(due, start+?) WHERE settle IS NULL AND start IS NOT NULL", (SOON_S if self.rec.book == "kalshi" else -10 ** 9,))
         while not self.stop.wait(15):
             try:
                 if self.rec.book == "kalshi" and time.time() - self.games_at > GAMES_S:
@@ -1098,16 +1103,16 @@ class Legs(threading.Thread):
     @staticmethod
     def due(start, wait=1200):
         now = time.time()
-        return int(start + 2 * 3600 if start and start > now - 3600 else now + wait)
+        return int(start + SOON_S if start and start + SOON_S > now + wait else now + wait)
 
     def read_games(self):
         """Every game's own start and teams, off Kalshi's list of them (/milestones: four reads for the next days, every GAMES_S), put on the legs still open. A market's own
         occurrence_datetime is no start: it is four hours after it on a soccer total, hours before it on a tennis match, and stays where it was when the NFL moves a game (1-2: 49ers-Eagles
         listed at 7:20 PM for 3:25). A No on a college spread names one team alone, so the other comes from here too."""
         import kalshi_api
-        now, cur, got, same = time.time(), "", {}, {}
-        for _ in range(10):
-            q = {"limit": 500, "category": "Sports", "minimum_start_date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 12 * 3600))}
+        now, cur, got, same, first = time.time(), "", {}, {}, not self.games   # (the first read goes three days back, for the names on bets already over)
+        for _ in range(20 if first else 10):
+            q = {"limit": 500, "category": "Sports", "minimum_start_date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - (72 if first else 12) * 3600))}
             st, d = kalshi_api._call("GET", "/milestones", query=dict(q, cursor=cur) if cur else q)
             if st != 200:
                 raise OSError(f"/milestones answered {st}")
@@ -1129,6 +1134,15 @@ class Legs(threading.Thread):
                 if g and g != (start, game):
                     new.append((*g, min(due or 0, self.due(g[0])), n))
             self.rec.db.executemany("UPDATE legs SET start=?, game=?, due=? WHERE n=?", new)
+            if first:
+                self.rec.db.executemany("UPDATE legs SET game=? WHERE n=?", [(g[1], n) for n, g in ((n, self.game_of(tk)) for n, tk in self.rec.db.execute("SELECT n, tk FROM legs WHERE settle IS NOT NULL AND game IS NULL").fetchall()) if g])
+        try:   # for the Parlays tab (server.js nvKalshiGames): each leg's own start
+            tmp = os.path.join(os.path.dirname(db_path("kalshi")), "kalshi_games.json")
+            with open(tmp + ".tmp", "w") as f:
+                json.dump({"at": int(now), "games": {e: v[0] for e, v in got.items()}}, f)
+            os.replace(tmp + ".tmp", tmp)
+        except OSError as e:
+            log(f"the games' list was not saved: {e}")
 
     def game_of(self, tk):
         e = "-".join(tk.split("-")[:2])
@@ -1166,17 +1180,14 @@ class Legs(threading.Thread):
 
     def poly(self, slug):
         import poly_combos
-        P, (title, start) = _poly(), self.rec.db.execute("SELECT title, start FROM legs WHERE tk=?", (slug,)).fetchone()
+        # Its market is read each time, for its start: Texas-Wake Forest moved a day, and a parlay on it said LIVE the evening before (1-2).
+        P, (start,) = _poly(), self.rec.db.execute("SELECT start FROM legs WHERE tk=?", (slug,)).fetchone()
         self.stop.wait(1)
-        if title is None:
-            m = P.market(slug)
-            j = poly_combos.leg_info(m) if m else {}
-            start = int(j["starts"] / 1000) if j.get("starts") else None
-            if start and start > time.time() - 3600 or not j:
-                return (j.get("yes"), j.get("no"), j.get("lg"), start, None, self.due(start), slug)
-            title = j.get("yes")
-            return (title, j.get("no"), j.get("lg"), start, P._settled_at(slug), self.due(start), slug)
-        return (None, None, None, None, P._settled_at(slug), self.due(start), slug)
+        m = P.market(slug)
+        j = poly_combos.leg_info(m) if m else {}
+        start, now = int(j["starts"] / 1000) if j.get("starts") else start, time.time()
+        v = P._settled_at(slug) if not (start and start > now) and (j or start) else None
+        return (j.get("yes"), j.get("no"), j.get("lg"), start, v, self.due(start) if v is not None else min(self.due(start, LIVE_LEG_S), int(now + POLY_AGAIN_S)), slug)
 
 
 # -- the Bettors page: read off the files, beside the running recorder
@@ -1211,7 +1222,7 @@ def fee_of(book, k, p):
     return k * (FEE * p * (1 - p) if book == "kalshi" else _poly().fee(p))
 
 
-KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last", "sold")
+KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_usd", "pays", "last", "sold", "done", "hit", "out", "up", "live")
 
 
 def ended_as(bought, sold, paid, back, v):
@@ -1224,7 +1235,9 @@ def ended_as(bought, sold, paid, back, v):
 
 
 def totals(db, book, one=None):
-    """{an ID's number: its KEYS}, for all with a kept bet or for one ("settled" and "won" are the bets that ran to the end, "sold" those sold out before it; "risked" is what both cost, "pays" what its open ones would)."""
+    """{an ID's number: its KEYS}, for all with a kept bet or for one ("settled" and "won" are the bets that ran to the end, "sold" those sold out before it; "risked" is what both cost, "pays" what its open ones would).
+    The last five count parlays, as the page says them (1-2: "1 of 18 won" was two parlays, one of them bought in 17 pieces; "0 of 11 won" was up $30,500 on cash-outs): "done" ran to the end and "hit" won, "out" were
+    cashed out and "up" of those made money, "live" are open."""
     settle, seen, by = dict(db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, {}
     q, a = (" WHERE id=?", (one,)) if one is not None else ("", ())
     held = {}   # (an ID, a market): [bought, sold, contracts and $ after the fee; bets; the last; legs, misses]
@@ -1241,7 +1254,7 @@ def totals(db, book, one=None):
     for (i, _), (bought, sold, paid, back, bets, ts, legs, misses) in held.items():
         if not bets:   # (bought before it was kept, or a bet against the parlay: what it made is not known)
             continue
-        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
+        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0])
         if (legs, misses) not in seen:
             seen[legs, misses] = ended(legs, misses, settle)
         v, (out, got) = seen[legs, misses], ended_as(bought, sold, paid, back, seen[legs, misses])
@@ -1252,17 +1265,24 @@ def totals(db, book, one=None):
             r[6] += bets
             r[7] += max(0, -got)   # (what it cost, less what was cashed out)
             r[8] += bought - sold
+            r[15] += 1
         else:
             if out:
                 r[10] += bets
+                r[13] += 1
+                r[14] += got > 0
             else:
                 r[2] += bets
+                r[11] += 1
+                r[12] += v > 0
                 r[3] += bets * (v > 0)   # (the parlay hit, whatever was sold of it; what it made is "profit")
             r[4] += paid
             r[5] += got
-    for i, bets, won, risked, profit, *out in db.execute("SELECT * FROM old" + q, a):   # ("out" is not there in a file from before it was counted)
-        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0])
-        for j, x in ((0, bets + sum(out)), (1, risked), (2, bets), (3, won), (4, risked), (5, profit), (10, sum(out))):
+    for i, bets, won, risked, profit, *more in db.execute("SELECT * FROM old" + q, a):   # ("more" is short in a file from before those were counted)
+        sold = more[0] if more else 0
+        done, hit, out, up = more[1:] if len(more) > 1 else (bets, won, sold, 0)
+        r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0])
+        for j, x in ((0, bets + sold), (1, risked), (2, bets), (3, won), (4, risked), (5, profit), (10, sold), (11, done), (12, hit), (13, out), (14, up)):
             r[j] += x
     return {i: dict(zip(KEYS, (round(x, 2) for x in r))) for i, r in by.items()}
 
@@ -1283,9 +1303,9 @@ def bettors():
     for g in (lambda r: r["bets"], lambda r: r["staked"], lambda r: r["profit"], lambda r: -r["profit"], lambda r: r["open_usd"], lambda r: r["last"], lambda r: r["me"]):
         for r in sorted(rows, key=g, reverse=True)[:300]:
             keep[r["book"], r["id"]] = r
-    for least in (5, 20):   # (the page's "5+ bets" and "20+ bets" lists are full too)
+    for least in (5, 20):   # (the page's "5+ done" and "20+ done" lists are full too)
         for g in (lambda r: r["profit"], lambda r: r["profit"] / r["risked"] if r["risked"] else -9):
-            for r in sorted((r for r in rows if r["bets"] >= least), key=g, reverse=True)[:300]:
+            for r in sorted((r for r in rows if r["done"] + r["out"] >= least), key=g, reverse=True)[:300]:
                 keep[r["book"], r["id"]] = r
     return {"at": int(time.time()), "ids": len(rows), "big_bet": BIG_BET, "books": info, "rows": list(keep.values())}
 

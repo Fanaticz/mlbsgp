@@ -302,6 +302,10 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
         r = self.db.execute("SELECT * FROM legs WHERE slug=?", (slug,)).fetchone()
         if not r or r["settle"] is not None:
             return r and r["settle"]
+        if time.time() - (r["ts"] or 0) > 3600:   # (its start can move: Texas-Wake Forest did, by a day, 1-2)
+            m = self.look(P.market, slug)
+            self.db.execute("UPDATE legs SET j=?, ts=? WHERE slug=?", (json.dumps(leg_info(m)) if m else r["j"], time.time(), slug))
+            r = self.db.execute("SELECT * FROM legs WHERE slug=?", (slug,)).fetchone()
         if (json.loads(r["j"]).get("starts") or 0) / 1000 > time.time() - 1800 or r["checked"] > time.time() - 600:
             return None
         v = self.look(P._settled_at, slug)

@@ -70,6 +70,7 @@ function create(o) {
       const learn = (j, n) => { if (!G.n[j] && n.toUpperCase() !== G.pair[j] && !/minutes/.test(n)) G.n[j] = n; };   // (a code is no name)
       if (said && p.on) learn(p.on === 'a' ? 0 : 1, said);
       if (two) { learn(0, two[1]); learn(1, two[2]); }
+      if (rows[i].leg.lg === 'A-League') G.n = G.n.map(n => n === 'Newcastle' ? 'Newcastle Jets' : n);   // (not Newcastle United, whose crest it had: 1-2)
     });
     P.forEach((p, i) => {
       const L = rows[i].leg, who = (PLAYER.exec(L.text || '') || [])[1], ids = p && o.ids && o.ids[p.lg], id = who && ids && ids[word(who)];
