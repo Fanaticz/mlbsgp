@@ -47,7 +47,7 @@ It reads our own ID (the same all day or not), the legs' markets, and the closed
 this file. IDs stay as the book sends them: nothing here looks for a name.
 
 Kept in combo_ids_<book>.db (NBA_DATA_DIR), so a redeploy carries on; the minutes it was not listening are counted ("missed"). Near COMBO_IDS_MB (100)
-the oldest settled bets become one line of totals an ID ("old"); past it no more bets are kept, and it goes on counting. The report is combo_ids.json in novig.live_dir() and, every ten minutes, in the log.
+the oldest settled bets become one line of totals an ID ("old"), and after COMBO_IDS_DAYS (3) any settled bet does; past it no more bets are kept, and it goes on counting. The report is combo_ids.json in novig.live_dir() and, every ten minutes, in the log.
 """
 import base64
 import collections
@@ -92,6 +92,8 @@ SAME_S = 0.004                             # trades of one market this close are
 QUIET_S = 120.0                            # a connection up this long with no request or trade on it is made again (12-31: Polymarket's went on with heartbeats alone)
 WAIT_S, KEEP_S = 15.0, 40.0                # a bet is matched this long after it; bets and requests are forgotten after
 LEGS_MAX = 150000                          # markets whose legs are remembered until a bet on them
+# A bettor's ended bets are kept 3 days, then they are one line of totals (Max, 1-2: "Actually keep 3 days. I like that."). One not decided yet is kept however old. 0: only when short of room.
+KEEP_DAYS = _env("COMBO_IDS_DAYS", 3)
 BIG_BET = _env("COMBO_IDS_BIG_BET", 1000)     # (Max, 12-31: "Keep over $1k single bet. I don't care about $100 guys")
 # The next person's buy of the same parlay after one of theirs, for "If you'd copied them" (bettor_fv.py): from the seconds it takes to tap a bet in, to half an hour on, and not a tiny one
 NEXT_S, NEXT_USD = (30, 1800), 50
@@ -583,21 +585,24 @@ class Recorder:
             self.save_asks(asks)   # (after the legs' numbers are on the disk: a number is never another leg's)
             if self.mb() > 0.85 * MAX_MB:
                 self.fold()
+            elif KEEP_DAYS and time.time() - getattr(self, "aged", 0) > 3600:   # (once an hour, and at start)
+                self.aged = time.time()
+                self.fold(before=self.aged - KEEP_DAYS * 86400)
             self.full = self.mb() > MAX_MB
 
     def mb(self):
         q = lambda k: self.db.execute("PRAGMA " + k).fetchone()[0]   # noqa: E731
         return (q("page_count") - q("freelist_count")) * q("page_size") / 1e6
 
-    def fold(self, most=20000):
-        """The oldest settled bets, made one line of totals an ID; and the legs no bet has any more. A leg read as settled in the last ten minutes
+    def fold(self, most=20000, before=None):
+        """The oldest settled bets, made one line of totals an ID (with "before", only the parlays first bet before then); and the legs no bet has any more. A leg read as settled in the last ten minutes
         is not yet (its "due" is 20 minutes after it was read): bettor_fv.py counts the ended ones first, once a minute."""
         settle, by, gone = dict(self.db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL AND due<=?", (time.time() + 600,))), {}, []
         held, seen = {}, {}   # (a parlay goes whole, its sales with its buys, so that what was cashed out counts as "totals" has it)
-        for row, i, tk, k, p, legs, misses in self.db.execute("SELECT rowid, id, ticker, k, price, legs, misses FROM kept ORDER BY rowid"):
+        for row, i, tk, k, p, legs, misses, ts in self.db.execute("SELECT rowid, id, ticker, k, price, legs, misses, ts FROM kept ORDER BY rowid"):
             h = held.get((i, tk))
             if not h:
-                if len(gone) >= most:
+                if len(gone) >= most or (before is not None and ts >= before):
                     continue
                 if (legs, misses) not in seen:
                     seen[legs, misses] = ended(legs, misses, settle)

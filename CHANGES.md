@@ -15,6 +15,20 @@
 - The type is small (Max, 1-2: "Maybe make font smaller"), and opening Filters adds a row under the first one: no button moves or goes (Max: "Don't like how Buttons go away").
 - **Checked:** `bet_slip_check.js` (new), `bettor_views_check.js`, `bettors_check.js`, `parlay_check.js`, and `checks.py` for the files changed (61 pass). Looked at on a phone-size screen with the live app's bets.
   **Not checked:** ESPN's live scores and the players' pictures (ESPN can't be reached from where this was built; a stand-in was used), an iPhone. A side with no name known shows the book's code and no logo.
+
+## 2027-01-02 session (Bettors: a settled bet is kept 3 days)
+
+(Max, 1-2, of the bettors' history, after "Maybe just keep open bets and then last 10 bets? And then just a running P&L?": "Actually keep 3 days. I like that.")
+
+- `combo_ids.py`: a settled parlay first bet over 3 days ago becomes its bettor's one line of totals (`fold(before=)`, asked by `save()` once an hour and at start; `COMBO_IDS_DAYS`, 3; 0 is as before, only when short of room). A parlay goes whole, its later buys and sales with it. One not decided yet is kept however old, and the totals (bets, won, profit) stay as they were.
+- `bettor_fv.py`: `KEEP_DAYS` 4 to 3, so our fair on a bet is kept as long as the bet. The scores read the day lines and do not move.
+- The price requests (`combo_asks_<book>.db`) are left as they were, by size only (1-1: "track everything possible about them").
+- `docs/SETTINGS.md`: `COMBO_IDS_DAYS`.
+
+**Checked.** `combo_ids_check.py` (a settled bet newer than the cut stays, an older one goes and every total is the same), `bettor_fv_check.py`, and `python3 scripts/checks.py`: all 16 pass.
+
+**Not checked.** The live files: the first fold after this deploy takes up to 20,000 old bets at once, and how long that takes on Railway is not known. A bettor's page on the live site after it.
+
 ## 2027-01-02 session (No button goes away under All)
 
 (Max, 1-1, 11:32 PM Central: "Don’t like how Buttons go away")
@@ -29,7 +43,6 @@
 
 - The `/data` volume peaked at 768 MB of 946 MB at 05:15 UTC. It was not the 12-23 leak: the hourly sweep found 2 left-over files, 3.8 MB. The bettor recorders grew it, about 470 MB on 12-30 to 625 MB on 1-2: `combo_asks_kalshi.db` 32 MB and about 2.7 MB an hour more (its cap 150), `combo_ids_kalshi.db` 67 MB and a 33 MB `-wal` (cap 100), `poly_combos.db` 84 MB and a 20 MB `-wal`, `bettor_fv.db` 21 MB (cap 60). Their caps add up to about 550 MB, the lists and boards hold about 350 MB, and the disk swings 100 to 150 MB above that between the hourly `[state]` lines. That does not fit in 1 GB.
 - The volume `mlbsgp-data` was grown from 1 GB to 5 GB on Railway (Max allowed it). Railway took the app down for it and started it again, about two minutes; the first `[state]` line after says 639.9 MB of 4679.1 MB. A volume cannot be made smaller again. No code changed: comments that say the volume is a gigabyte (`bettor_fv.py`, the 12-31 entry below) are from before this.
-- (Max, 1-2, of the bettors' history: "Maybe just keep open bets and then last 10 bets? And then just a running P&L?") Not done: with 5 GB nothing needs to go, and the files already let old bets go into totals at their caps.
 
 **Checked.** Railway's `railway.volume.usage` for the ten days, the `[state]` lines before and after, and the environment's own list (5000 MB, the service's deploy SUCCESS). No script ran: no file of the app changed.
 
