@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
+
+- `public/bettors.html`, Bettors: a row a bettor, as the slips (`.br`): the grade, the name, "6 of 14 won · $449k bet", and the profit and ROI at the right. It was a table of seven columns that ran together on a phone. Every sort
+  stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
+- A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
+- `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
+- **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
+
 ## 2027-01-02 session (Bettors: a letter grade, A+ to F)
 
 (Max, 1-1, 11:35 PM Central: "And think of a good way to grade bettors? A+ though F.", "I'm not concerned with prices they get. I only care if they make money", "ROI% $$$$ Whale status. Etc." Shown the method and the

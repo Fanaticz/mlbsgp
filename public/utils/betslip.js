@@ -20,6 +20,7 @@ window.BetSlip = (function () {
     for (const x of L) { const g = games && games[x.g]; add(face(x.head) || (g ? x.on ? logo(g.lg, g[x.on]) : "" : league(x.lg))); }
     for (const x of L) { const g = games && games[x.g]; if (g && !x.head && !x.on) { add(logo(g.lg, g.a)); add(logo(g.lg, g.h)); } }
     if (!out.length) add(L.map(x => league(x.lg)).find(Boolean));
+    if (!out.length && L.length === 1) out.push(`<i>${esc(String(L[0].text || "?").trim().charAt(0).toUpperCase())}</i>`);   // (crypto, or a league with no logo: its first letter, so the names still line up)
     return `<span class="bs-pics n${out.length}" aria-hidden="true">${out.join("")}</span>`;
   }
   const now = () => Date.now() / 1000, when = t => { const d = new Date(t * 1000), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), c = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
