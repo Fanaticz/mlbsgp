@@ -14,13 +14,40 @@ keep updating throughout the night", "Make this very polished and professional".
 - **The day** (`dayAt`, the page's and the server's): an open bet on its game's day, a parlay over several days on its last game's, a lost one on the night it lost, also where Kalshi settles it after midnight (`nvGameDay`, `nvIdDay`).
 - **Load**: `/api/nba/tracker` waits for nothing, the last read is drawn at once and read again behind it (`bet_review.html`). An ask with no answer is given up after 20 seconds and tried again, as is a failed one; before, one lost while the phone
   slept held the page at its old numbers.
-- **From the five agents**: a parlay over two nights could be graded off the wrong night's game of the same team: each leg's own start is kept from Pikkit now (`betExport.js`, `nvOthersKeep`), and a leg with no day is looked for by its two teams
+- **From the five agents**: a parlay over two nights could be graded off the wrong night's game of the same team: each leg is looked for on its own start now (`st`, kept from Pikkit since the Whale Watcher's entry below; `last`: the bet's last game), and a leg with no day is looked for by its two teams
   alone. A Novig single or cross-game parlay went from Today five hours after its game, with its result. The No side of a combo is settled by the score. A postponed game says so and is not projected. A result set by hand and taken off again puts the book's
   own back (`b.before`). The refresh button reads Kalshi and Polymarket again at once (`nvPosFair fresh`). The first passcode is checked before the second is asked for. Open bets EV takes a parlay with a lost leg out of the money at risk.
   The opened bet: one chance, worded as on its card, "Won by 16" once over, a spread's mark at the bet's own line, room for overtime. History: the calendar and the date pills go as far as the last open bet.
   The tab bar keeps the tab you are on in sight, and My bets tapped on one of its other pages goes back to it (`index.html`).
 - **Checked:** every check (`scripts/checks.py`; `bet_tracker_check.js`, `track_today_check.js`, `track_history_check.js`, `live_games_check.js`, `pikkit_sync_check.js` changed or added to), and a copy of the app with bets shaped like Max's,
   tonight's real ESPN scores and Kalshi prices. **Not checked:** Max's own accounts (behind the passcodes), a real Pikkit sync with the legs' own starts, a game live on the page since these changes, an iPhone. No price, fair value, r or stake is changed.
+
+## 2027-01-02 session (Whale Watcher and Novig)
+
+(Max, 1-1, 11:52 PM Central: "I made a play on novig. Make sure this would get pickuped after a refresh", and 11:57 PM: "Can we have a bet on novig button where it opens it up in Novig?")
+
+- "You have $250 at 2.64x on Novig" is said on a parlay taken on Novig or ProphetX too, and its legs are marked on other parlays. Those two books have no account read: Pikkit has the bets (`heldBets.js`, `/api/bettors/mine`).
+  Pikkit is asked again when Whale Watcher is opened or come back to after a minute, once a minute at most and never on a timer (`server.js nvMineSync`, `utils/mybets.js`). A leg's game is found by its two codes, never guessed.
+- A cash-out of a bettor Max follows alerts on a copy he has on Novig too (`bettorViews.js cashOuts`, `o.heldAlso`).
+- Bet on Novig, in a tapped-open slip beside Copy bet, on Big bets, a bettor's page and Parlays: it opens Novig's app with the same legs in the slip, and the stake and the bet are made there (`utils/copybet.js`, `/api/bettors/novig`).
+  `novigLegs.js` finds each leg in Novig's public catalog: the game by its teams and day, then the market, the line and the side. With a leg Novig has not got there is no button, and the row says which. First-half winners are left out: a tied half loses
+  on Kalshi and is no bet on Novig. A parlay with Kalshi's player protection opens without it, and says so.
+- From the reviewers: the "?" on Big bets says a cash-out alerts only for someone followed whose parlay we have; an empty list names the filters that emptied it; a bettor opened from a phone alert does not come back at each reload
+  (`index.html`); for the minute after a restart that the edges and bots are not read yet, the page says so.
+- **Checked:** `held_bets_check.js`, `novig_legs_check.js` (both new), `bettor_views_check.js`, `bettors_check.js` and the rest. Against the live list and Novig's own catalog at 06:05 UTC: 266 of 671 open parlays had every leg on Novig (most of the rest were
+  on games already over), and each team leg found was read by eye for its side. **Not checked:** a tap on an iPhone, and how Novig's slip takes the longest parlays. No bet was placed.
+
+## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
+
+- `public/bettors.html`, Bettors: a row a bettor, as the slips (`.br`): the grade, the name, "6 of 14 won · $449k bet", and the profit and ROI at the right. It was a table of seven columns that ran together on a phone. Every sort
+  stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
+- A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
+- `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
+- From the first independent review: a new read no longer moves the slip you have open or are reading (`BetSlip.steady`); a server just restarted does not empty Big bets; the leg that lost a parlay is listed first; a long list
+  says how many are left and shows 100 more at a tap (it stopped at 150 and 200 without a word); Alerts says which dollars are "in all" and which "in an hour"; the details of an open slip are rows, not a paragraph; no button's width changes when lit.
+- **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
 
 ## 2027-01-02 session (what held the server, the first five)
 

@@ -11,24 +11,25 @@ window.BetSlip = (function () {
   // A side's logo: the app's own file by its code or its name, else the one ESPN gave. None for a team only guessed at.
   const logo = (lg, s) => !s ? "" : (PRO.test(lg) ? teamLogo(lg, s.k) : COL.test(lg) ? (s.n ? collegeLogo(s.n) : "") : lg === "soccer" && s.n ? soccerLogo(s.n) : "") || (ESPN.test(s.l || "") ? `<img class="tlogo" src="${esc(s.l)}"${GONE}>` : "");
   // (ESPN's small cut of the picture: the whole one is 200 KB)
-  const face = h => h && /^(nba|nfl|nhl)$/.test(h[0]) && /^\d+$/.test(h[1]) ? `<img class="hd" src="https://a.espncdn.com/combiner/i?img=/i/headshots/${h[0]}/players/full/${h[1]}.png&amp;w=96&amp;h=70&amp;cb=1"${GONE}>` : "";
+  const face = (h, who) => h && /^(nba|nfl|nhl)$/.test(h[0]) && /^\d+$/.test(h[1]) ? `<img class="hd" src="https://a.espncdn.com/combiner/i?img=/i/headshots/${h[0]}/players/full/${h[1]}.png&amp;w=96&amp;h=70&amp;cb=1" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${/^[A-Z]/i.test(who || "") ? who[0].toUpperCase() : "?"}'}))">` : "";
   const LEAGUE = [[/^(NBA|WNBA)$/, "nba"], [/^NFL$/, "nfl"], [/^NHL$/, "nhl"], [/^(CBB|WCBB)$/, "cbb"], [/^CFB$/, "cfb"], [/^(ATP|WTA|ITF\w*|UTR|Tennis)$/, "tennis"], [/^(EPL|EFL|La Liga|Ligue 1|Serie A|Bundesliga|MLS|UCL|Saudi|A-League|Liga MX)$/, "soccer"]];
   const league = lg => { const f = (LEAGUE.find(x => x[0].test(lg || "")) || [])[1]; return f ? `<img src="logos/leagues/${f}.png" alt="">` : ""; };
   // Up to three pictures: each leg's player, or the team it is on; a total's two teams; a league's logo where its teams are not known
   function pics(L, games) {
     const out = [], add = x => { if (x && !out.includes(x) && out.length < 3) out.push(x); };
-    for (const x of L) { const g = games && games[x.g]; add(face(x.head) || (g ? x.on ? logo(g.lg, g[x.on]) : "" : league(x.lg))); }
+    for (const x of L) { const g = games && games[x.g]; add(face(x.head, x.text) || (g ? x.on ? logo(g.lg, g[x.on]) : "" : league(x.lg))); }
     for (const x of L) { const g = games && games[x.g]; if (g && !x.head && !x.on) { add(logo(g.lg, g.a)); add(logo(g.lg, g.h)); } }
     if (!out.length) add(L.map(x => league(x.lg)).find(Boolean));
+    if (!out.length && L.length === 1) out.push(`<i>${esc(String(L[0].text || "?").trim().charAt(0).toUpperCase())}</i>`);   // (crypto, or a league with no logo: its first letter, so the names still line up)
     return `<span class="bs-pics n${out.length}" aria-hidden="true">${out.join("")}</span>`;
   }
   const now = () => Date.now() / 1000, when = t => { const d = new Date(t * 1000), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), c = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     return days === 0 ? c : days > 0 && days < 7 ? d.toLocaleDateString([], { weekday: "short" }) + " " + c : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
   const codeOf = (g, s) => g.lg === "soccer" && s.n ? soccerCode(s.n) : COL.test(g.lg) && !g.st ? s.n || s.k : s.k || s.n;
-  // "BOS 88 – 91 UTA · Q4 4:11", "KC @ LAC · Sat 4:30 PM"; the league alone where the two teams are not known. quiet: a bet that is over, where no leg is LIVE.
+  // "BOS 88 – 91 UTA · Q4 4:11", "KC @ LAC · Sat 4:30 PM"; the league alone where the two teams are not known. quiet: a bet that is over, where no leg is live.
   function gameLine(x, games, quiet) {
     const g = games && games[x.g], t = (g && g.t) || x.start, on = t && t <= now(), late = on && t < now() - 4 * 3600, play = g && g.st && g.st !== "pre";
-    const at = play ? g.st === "in" && !quiet ? `<span class="lv">${esc(g.d || "Live")}</span>` : esc(g.d || "Final") : !t ? "" : !on ? esc(when(t)) : x.won != null ? "" : quiet ? "no result yet" : late ? "started" : '<span class="live">LIVE</span>';
+    const at = play ? g.st === "in" && !quiet ? `<span class="lv">${esc(g.d || "Live")}</span>` : esc(g.d || "Final") : !t ? "" : !on ? esc(when(t)) : x.won != null ? "" : quiet ? "no result yet" : late ? "started" : '<span class="lv">Live</span>';
     const mid = g && (play && g.a.s !== undefined && g.h.s !== undefined ? `<b>${esc(g.a.s)} – ${esc(g.h.s)}</b>` : g.lg === "soccer" ? "v" : "@");
     return [g ? `<span class="gm">${esc(codeOf(g, g.a))} ${mid} ${esc(codeOf(g, g.h))}</span>` : esc(x.lg || ""), at].filter(Boolean).join(" · ");
   }
@@ -58,5 +59,13 @@ window.BetSlip = (function () {
     b.onclick = () => { b.setAttribute("aria-expanded", document.body.classList.toggle("filt")); changed(); };
     return { draw(show, on) { b.style.display = show ? "" : "none"; b.classList.toggle("on", !!on); } };
   }
-  return { html, sorts, filters, gameLine, titleOf, tally, FEW };
+  // A new read drawn under your finger: the slip that is open, else the one at the top of the screen, stays where it is as new ones come in above it. At the top of the page with none open, the new ones show.
+  const nameOf = e => e.dataset.w || e.dataset.t || e.dataset.id || ((e.querySelector("[data-more]") || { dataset: {} }).dataset.more) || "";
+  function steady(list, draw) {
+    const all = () => [...list.children].filter(e => e.matches(".bs, .br") && nameOf(e)), box = e => e.getBoundingClientRect(), on = all().filter(e => box(e).bottom > 90 && box(e).top < innerHeight);
+    const e = on.find(e => e.classList.contains("open")) || (scrollY > 40 ? on[0] : null), k = e && nameOf(e), was = e && box(e).top;
+    draw();
+    const then = k && all().find(e => nameOf(e) === k); if (then) { const by = box(then).top - was; if (Math.abs(by) > 1) scrollBy(0, by); }
+  }
+  return { html, sorts, filters, steady, gameLine, titleOf, tally, FEW };
 })();

@@ -307,9 +307,8 @@ function readPikkit(rows, opts) {
       // (pick, codes: a game line's own words and its game's two codes, as Pikkit has them, "UNT -12.5 · Spread" and
       // BUFF, UNT: the server matches a game-line bet to a board's slip by them, server.js nvGameLegs)
       legs: legs.map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined,
-        pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]),
-        // (a parlay across games: when this leg's own game starts)
-        starts: !sgp && starts.length && Math.min(...starts) !== Math.max(...starts) ? pikkitStart(picks[i]) || undefined : undefined })),
+        pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]) })),
+      legSt: picks.slice(0, 12).map(p => pikkitStart(p) || 0),   // (each leg's own start, for a parlay across games)
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, last: !sgp && starts.length && Math.max(...starts) > Math.min(...starts) ? Math.max(...starts) : undefined, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
       dummy,

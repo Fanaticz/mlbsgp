@@ -24,7 +24,7 @@ function fromOpen(o, led, lgOf, klegs) {
   // (a parlay across games may be kept with no legs read out: the ones its account gave)
   const legs = (said.length ? said : own.map(L => ({ text: L.text }))).map((s, i) => {
     const L = !s.other && own[i] ? own[i] : null;   // (s.other: a leg of another game beside the slip, its words alone)
-    return { text: !row && L && L.text && (!s.text || /^KX/.test(s.text)) ? L.text : s.text, now: sure(s.p), pre: sure(s.p), L: L ? { text: L.text || s.text, stat: L.stat, side: L.side === 'under' || L.yes === false ? 'under' : 'over', line: L.line, yes: L.yes, id: L.id, tie_loses: L.tie_loses, who: L.who, team: L.team, pick: L.pick, codes: L.codes, kx: kxOf(L), lg: L.lg, ev: L.ev, game: L.game, starts: L.starts } : null, other: !!s.other };
+    return { text: !row && L && L.text && (!s.text || /^KX/.test(s.text)) ? L.text : s.text, now: sure(s.p), pre: sure(s.p), L: L ? { text: L.text || s.text, stat: L.stat, side: L.side === 'under' || L.yes === false ? 'under' : 'over', line: L.line, yes: L.yes, id: L.id, tie_loses: L.tie_loses, who: L.who, team: L.team, pick: L.pick, codes: L.codes, kx: kxOf(L), lg: L.lg, ev: L.ev, game: L.game, st: L.st } : null, other: !!s.other };
   });
   const lg = (led && led.lg) || lgOf(o, it);
   return { id: o.id, led, ticker: o.ticker, book: o.book, bookName: o.bookName, lg, board: o.board, title: o.player || o.game || [...new Set(legs.map(x => x.L && x.L.who).filter(Boolean))].join(' + '), label: o.label || o.title || '', game: o.game || '', team: o.team || '', player: o.player || '',
@@ -48,7 +48,7 @@ function slipsOf(b) {
   for (const o of mine) {
     const L = o.x.L, pair = L.game || (Array.isArray(L.codes) && L.codes.length === 2 ? L.codes.join(' @ ') : ''), k = L.ev || pair || L.who || 'leg ' + o.i;
     // (loose: nothing says which day this leg's game is on, only when the bet's first one starts)
-    if (!by.has(k)) by.set(k, { lg: L.lg || b.lg, at: [], loose: !L.starts && !L.day, slip: { player: L.who || '', label: '', game: pair, team: L.team || '', starts: L.starts || L.day || b.starts, legs: [] } });
+    if (!by.has(k)) by.set(k, { lg: L.lg || b.lg, at: [], loose: !L.starts && !L.st && !L.day, slip: { player: L.who || '', label: '', game: pair, team: L.team || '', starts: L.starts || L.st || L.day || b.starts, legs: [] } });
     by.get(k).at.push(o.i); by.get(k).slip.legs.push(L);
   }
   return [...by.values()];
@@ -77,7 +77,7 @@ async function score(b, now, games, live, odds) {
   const gi = g => { if (!games.has(g.id)) games.set(g.id, Object.assign({}, g, { i: games.size })); return games.get(g.id).i; };
   const main = gs.slice().sort((x, y) => (x.starts || 0) - (y.starts || 0))[0] || null, many = new Set(gs.map(g => g.id)).size > 1, done = g => g.state === 'post';
   // the start of its last game, the day it is decided (Max, 1-1: "Projected profit should just be for today"). A leg whose game is not found: the day in its market's ID.
-  const ends = Math.max(0, ...gs.map(g => g.starts || 0), ...(lost || !main ? b.legs.map(x => (x.L && (x.L.starts || x.L.day)) || 0) : []), b.starts || 0) || null;
+  const ends = Math.max(0, ...gs.map(g => g.starts || 0), ...(lost || !main ? b.legs.map(x => (x.L && (x.L.starts || x.L.st || x.L.day)) || 0) : []), b.starts || 0) || null;
   // Live: a game of it is being played now (Max, 1-1, of a parlay with two games over and three to come: "These aren't live"). One whose game ESPN does not give, for four hours from its start.
   let state = b.res ? 'settled' : gs.some(g => g.state === 'in') ? 'live' : main && gs.every(done) && (!lost || now - ends > 8 * 3600000) ? 'pending'
     : !main && b.starts > 0 && b.starts <= now ? (now - ends > 8 * 3600000 ? 'pending' : ends > now ? 'up' : now - ends < 4 * 3600000 ? 'live' : 'pending') : 'up';

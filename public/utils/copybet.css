@@ -7,3 +7,4 @@
 .acts { flex-wrap:wrap; align-items:center; } .acts .cant { flex:1 1 100%; color:var(--muted); font-size:12.5px; }
 .acts .tbtn { display:inline-flex; align-items:center; gap:7px; margin:0; } .acts .bk { width:18px; height:18px; border-radius:5px; }
 .cp p.lv, .bs-d .cp p.lv, .legs .cp p.lv { margin:0 0 8px; color:var(--txt); } .cp p.lv b { padding:1px 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; }
+@media (max-width:380px) { .acts { gap:6px; } .acts .tbtn { padding:0 8px; gap:5px; } }   /* (three buttons in one line on a small phone) */

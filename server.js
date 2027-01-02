@@ -3558,6 +3558,7 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   tell: (key, msg, always) => NV_PUSH.tell(key, msg, Math.max(1, Number(process.env.BETTOR_PUSH_HOUR) || 8), always),
   bigAlert: process.env.BETTOR_BIG_ALERT === undefined || process.env.BETTOR_BIG_ALERT === '' ? 10000 : Number(process.env.BETTOR_BIG_ALERT) || 0,   // (dollars: anybody's bet from here up is told; 0 for none)
   held: () => nvBetViewHeld(),
+  heldAlso: (legs, L) => nvHeldAlso(legs, L),
   score: (legs, ts) => require('./gameScore').at(legs, ts),   // (the score of each started game when they cashed out: ESPN's play-by-play)
 });
 // A live FV for Big bets' parlays with a game on (liveFair.js): Kalshi's own price on each leg this moment. Asked for by the page every ten seconds while Big bets is on screen; WHALE_LIVE_FV=0 turns it off.
@@ -3574,6 +3575,12 @@ async function nvBetViewHeld() {
   try { if (nvPolyKeyed()) { await nvPposRead(5 * 60000); out.push(...(NV_PPOS.list || []).filter(h => h.contracts > 0 && (h.legs || []).length).map(keyOf)); } } catch (_) {}
   return out;
 }
+// The same parlay held on another book than the bettor's, by its words (utils/mybets.js): that book's name, or ''.
+const NV_MYB = require('./public/utils/mybets.js');
+async function nvHeldAlso(legs, L) {
+  const keys = NV_MYB.keysOf(L, legs), b = nvMineOut('kalshi', NV_KPOS.list).concat(nvMineOut('poly', NV_PPOS.list), nvMinePikkit(KA.owner)).find(b => NV_MYB.sameParlay(NV_MYB.ready(b), keys));
+  return b ? NV_MYB.BOOK[b.book] : '';
+}
 // The game of each leg, for the slips' logos, scores and pictures (betGames.js; Max, 1-1: "logos. Etc."): on each leg g, on and head, and the games themselves beside the bets. Shown only.
 const NV_BETGAMES = require('./betGames.js').create({ names: () => (NV_PARLAY.j && NV_PARLAY.j.games) || {}, board: require('./gameScore').board, ids: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'player_ids.json'), 'utf8')); } catch (_) { return {}; } })() });
 const nvBetGames = bets => { try { return NV_BETGAMES.put(bets.flatMap(b => { const T = String(b.lk || '').split(','); return T.length === (b.L || []).length ? b.L.map((leg, i) => ({ book: b.book, tk: T[i], leg })) : []; })); } catch (e) { console.log('[bettors] the legs\' games: ' + e.message); return {}; } };
@@ -3584,6 +3591,14 @@ function nvParlayGames(j) {
     j.slipGames = nvBetGames(all);
     for (const { c, L } of all) if (L.some(x => x.g || x.head)) c.gs = L.map(x => [x.g || 0, x.on || 0, x.head || 0]);
   } catch (e) { console.log('[parlays] the legs\' games: ' + e.message); }
+}
+// The Novig and ProphetX bets still open, off the last Pikkit read, in the legs' words (heldBets.js)
+const NV_HELDBETS = require('./heldBets.js').create({ games: NV_BETGAMES.games, same: NV_BETGAMES.same });
+let NV_HELD_AT = 0;
+function nvMinePikkit(acct) {
+  if (Date.now() - NV_HELD_AT > 60000) { NV_HELD_AT = Date.now(); try { nvBetGames(NV_BETVIEW.view(true).bets); } catch (_) {} }   // (the big bettors' games, whether or not a page has asked for them yet)
+  const lb = nvLbFor(acct);
+  try { return lb ? nvLbRun(lb, () => NV_HELDBETS.of(Object.values(nvLb().ledger).concat(nvOthersOut()).filter(b => b && b.at > Date.now() - 21 * 86400000))) : []; } catch (e) { console.log('[bettors] the Pikkit bets held: ' + e.message); return []; }
 }
 const nvBetViewOn = () => Number(process.env.COMBO_IDS_HOURS) > 0 && process.env.BETTOR_FV !== '0';
 if (nvBetViewOn()) { setTimeout(NV_BETVIEW.tick, Number(process.env.BETTOR_FV_FIRST_MS) || 100000).unref(); setInterval(NV_BETVIEW.tick, 60 * 1000).unref(); }
@@ -3689,6 +3704,18 @@ app.post('/api/bettors/copy', (req, res) => {
 // The read key (PAPER_READ_KEY, x-paper-key) opens this and GET /api/bettors as the owner sees them, so Claude can look at the page with real bets (Max, 12-31: "Yes"). Views alone:
 // following and Copy bet are POSTs of their own, and take the passcodes only.
 const nvPageKey = req => { const k = req.get('x-paper-key'); return PAPER_READ_KEY.length >= 16 && !!k && nvSame(k, PAPER_READ_KEY); };
+const nvMineOut = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot),
+  L: book === 'poly' ? (h.legs || []).map(L => ({ text: POLY_LEG.bowl(L.id, L.said || ''), lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
+// ?sync=1, as a page is opened or come back to: Novig's and ProphetX's bets read again from Pikkit, at most once a minute, in the background (Max, 1-1: "Make sure this would get pickuped
+// after a refresh"). Never on a timer (Max, 12-8: "i rather tell it when to refresh"). syncing: it is under way, so ask again shortly.
+function nvMineSync(acct, ask) {
+  const lb = nvLbFor(acct); if (!lb) return false;
+  return nvLbRun(lb, () => {
+    const pk = nvLb().pikkit; if (!pk || !NV_LEDGER_FILE || nvPkDownState()) return false;
+    if (ask && !nvLb().pkBusy && !(pk.synced && Date.now() - pk.synced < 60000)) nvPikkitSyncRun().catch(e => console.log('[pikkit] not synced' + nvPkWho() + ': ' + e.message));
+    return !!nvLb().pkBusy;
+  });
+}
 app.get('/api/bettors/mine', async (req, res) => {
   const look = nvPageKey(req);
   res.set('Cache-Control', 'no-store');
@@ -3696,10 +3723,21 @@ app.get('/api/bettors/mine', async (req, res) => {
   const acct = look ? KA.owner : nvKalshiAuth(req, res);
   if (!acct) return;
   const mem = !acct.owner, poly = mem ? KA.hasPoly(acct) : nvPolyKeyed(), ttl = nvPosTtl(req);
+  const syncing = nvMineSync(acct, req.query.sync === '1');
   const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
-  const out = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot),
-    L: book === 'poly' ? (h.legs || []).map(L => ({ text: POLY_LEG.bowl(L.id, L.said || ''), lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
-  res.json({ bets: out('kalshi', K.list).concat(P ? out('poly', P.list) : []), err: { kalshi: !!K.error, poly: !!(P && P.error) } });
+  res.json({ bets: nvMineOut('kalshi', K.list).concat(P ? nvMineOut('poly', P.list) : [], nvMinePikkit(acct)), syncing, err: { kalshi: !!K.error, poly: !!(P && P.error) } });
+});
+// A listed parlay's legs as Novig's outcome ids, for the Bet on Novig button (novigLegs.js; Max, 1-2: "Can we have a bet on novig button where it opens it up in Novig?"): { ids } where Novig has every
+// leg, { miss } with the words of the ones it has not. Novig's public catalog alone is read (ten minutes kept); no bet and no price is asked for. legs: [[ticker, words, league, start], ...]
+const NV_NOVIGLEGS = require('./novigLegs.js').create({ norm: nvNorm, get: async p => { const r = await fetch((process.env.NOVIG_HOST || 'https://api.novig.com') + '/v3/public/catalog/' + p, { headers: { Accept: 'application/json', 'User-Agent': 'nba-sgp-fv' }, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('Novig answered ' + r.status); return r.json(); } });
+app.get('/api/bettors/novig', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!nvPageKey(req) && !nvBetsAuth(req, res)) return;
+  let l = null; try { l = JSON.parse(String(req.query.legs || '')); } catch (_) {}
+  if (!Array.isArray(l) || !l.length || l.length > 30 || !l.every(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && x[0].length < 120 && x[1].length < 160)) return res.status(400).json({ error: 'which legs?' });
+  const L = l.map(x => ({ text: x[1], lg: String(x[2] || ''), start: Number(x[3]) || 0, day: require('./public/utils/mybets.js').day(x[0]) }));
+  const games = nvBetGames([{ book: req.query.book === 'poly' ? 'poly' : 'kalshi', lk: l.map(x => x[0]).join(','), L }]);
+  try { res.json(await NV_NOVIGLEGS.find(L, games)); } catch (e) { console.log('[novig legs] ' + e.message); res.status(502).json({ error: 'Novig could not be read' }); }
 });
 // A bettor's letter grade off the money alone (bettorGrade.js). Shown only.
 const nvGradeOf = (book, id, r) => { const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
@@ -3722,7 +3760,7 @@ app.get('/api/bettors', async (req, res) => {
       const v = NV_BETVIEW.view(owner), who = new Set(v.bets.map(b => b.book + '/' + b.id)), grades = {};
       nvBettorList().catch(() => {});   // (the grades are off the newest list read; the slips do not wait for it)
       for (const r of (B.j && B.j.rows) || []) if (who.has(r.book + '/' + r.id)) { const g = nvGradeOf(r.book, r.id, r); if (g && g.at) grades[r.book + '/' + r.id] = g.g; }
-      return res.json(Object.assign({ on: nvBetViewOn() }, v, { grades, games: nvBetGames(v.bets.concat(v.legs.map(g => ({ book: /^-?KX/.test(g.tks[0]) ? 'kalshi' : 'poly', lk: g.tks[0], L: [g] })))) })); }
+      return res.json(Object.assign({ on: nvBetViewOn() }, v, { scored: !nvBetViewOn() || NV_BETVIEW.scored(), grades, games: nvBetGames(v.bets.concat(v.legs.map(g => ({ book: /^-?KX/.test(g.tks[0]) ? 'kalshi' : 'poly', lk: g.tks[0], L: [g] })))) })); }
     if (req.query.view === 'live') {
       if (!nvBetViewOn() || process.env.WHALE_LIVE_FV === '0') return res.json({ off: true, fv: {}, why: {} });
       return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(1000, String(req.query.w || '').split(',').slice(0, 20))));
@@ -3745,10 +3783,10 @@ app.get('/api/bettors', async (req, res) => {
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }
       j.games = nvBetGames(j.bets.concat(j.asks || []).map(b => ({ book, lk: b.lk, L: b.L })));
-      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), grade: nvGradeOf(book, id, j.tot), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
+      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), grade: nvGradeOf(book, id, j.tot), scored: !nvBetViewOn() || NV_BETVIEW.scored(), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     await nvBettorList();
-    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: nvLean(NV_BETVIEW.scoreOf(r.book + '/' + r.id)), grade: nvGradeOf(r.book, r.id, r) })), follows: owner ? NV_BETVIEW.follows() : null }));
+    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: nvLean(NV_BETVIEW.scoreOf(r.book + '/' + r.id)), grade: nvGradeOf(r.book, r.id, r) })), scored: !nvBetViewOn() || NV_BETVIEW.scored(), follows: owner ? NV_BETVIEW.follows() : null }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.get('/api/parlays', async (req, res) => {
@@ -6198,7 +6236,7 @@ function nvOthersKeep(list, gone) {
     // (a market Kalshi gave no words for this time: the words kept before)
     const said = o && o.label && /^(yes|no) KX[A-Z0-9]+-\S+$/.test(String(b.label)) ? o.label : b.label;
     const k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
-      pnl: b.pnl, label: String(said || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side, line: Number.isFinite(L.line) ? L.line : undefined, who: L.who, pick: L.pick, codes: L.codes, starts: L.starts || undefined })),
+      pnl: b.pnl, label: String(said || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: Number.isFinite(L.line) ? L.line : undefined, who: L.who, pick: L.pick, codes: L.codes, st: b.legSt && b.legSt[i] || L.st || undefined })),
       starts: b.starts || null, last: b.last || undefined, game: b.game || undefined, ask: b.ask || (o && o.ask) || undefined, settled: b.settled || undefined, src: b.src, acct: b.acct || undefined };
     if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
     lb.others[b.id] = k; n++;

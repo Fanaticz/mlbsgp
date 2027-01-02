@@ -41,6 +41,9 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   const many = Array.from({ length: 26 }, (_, i) => leg(i)), shut = B.html({ L: many, games, moreKey: 'k' }), open = B.html({ L: many, games, moreKey: 'k', open: true });
   ok((shut.match(/class="bs-l /g) || []).length === 4 && /\+ 22 more legs/.test(shut) && (open.match(/class="bs-l /g) || []).length === 26, '3. a long one: four legs, the rest at a tap');
 
+  const pic = B.html({ L: [leg(0, { text: "L. Doncic 30+ PTS", head: ['nba', '12'] })], games }), none = B.html({ L: [{ text: '<i>BTC below $1', lg: 'Crypto' }] });
+  ok(/textContent:'L'/.test(pic) && /<i>&lt;<\/i>/.test(none), "3. a picture that fails, or a league with no logo: the first letter");
+
   // 4. the picture ids
   const ids = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/player_ids.json'), 'utf8'));
   ok(['nba', 'nfl', 'nhl'].every(k => Object.keys(ids[k]).length > 100 && Object.entries(ids[k]).every(([n, i]) => /^\d+$/.test(i) && BG.word(n) === n)), '4. player_ids.json: numbers, under the names betGames.js looks for');
