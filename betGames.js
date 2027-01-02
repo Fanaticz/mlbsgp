@@ -15,7 +15,9 @@ const PLG = { nba: 'nba', wnba: 'wnba', nfl: 'nfl', nhl: 'nhl', cbb: 'cbb', wcbb
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
 const nick = {};   // league -> code -> "Celtics"
 for (const L of ['nba', 'nfl', 'nhl']) { nick[L] = {}; for (const c of Object.keys(TEAMS[L] || {})) for (const k of c.split(' ')) nick[L][k] = TEAMS[L][c].replace(/^\S+ /, ''); }
-const word = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(x => !/^(fc|cf|afc|sc|cd|club|de)$/.test(x)).map((x, i) => x === 'st' && i ? 'state' : x).join(' ');
+// (each name's words are worked out once: a page's legs are each held against every game ESPN has that day)
+const WORDS = new Map(), word = s => { const k = String(s || ''); let v = WORDS.get(k); if (v === undefined) { if (WORDS.size >= 20000) WORDS.clear(); WORDS.set(k, v = wordOf(k)); } return v; };
+const wordOf = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(x => !/^(fc|cf|afc|sc|cd|club|de)$/.test(x)).map((x, i) => x === 'st' && i ? 'state' : x).join(' ');
 // a team as a leg's words say it: "Wake Forest +3.5", "Celtics TT u130.5", "Brisbane not to win"
 const teamIn = t => { const m = /^(.+?)(?: wins .*)?(?: (?:1H|2H|[1-4]Q|[1-3]P))? (?:ML|not to win.*|TT [ou][\d.]+|[+-][\d.]+)$/.exec(t); return m && !/\//.test(m[1]) ? m[1].replace(/ wins .*$/, '') : ''; };
 const PLAYER = /^(.+?) (?:(?:1H|2H|[1-4]Q|[1-3]P) )?(?:U[\d.]+|\d+\+|(?:no )?(?:double|triple)-double)(?: |$)/;

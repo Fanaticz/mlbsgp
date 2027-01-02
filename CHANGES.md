@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-02 session (what held the server, the rest of it)
+
+- The slips' games (`betGames.js word`): every leg's team was held against every name ESPN has that day, each worded again each time. A name is worded once now. It was 6 of the 20 freezes in the log in the ten minutes after the new slips went live.
+- A bet held against the others (`betFile.js nvNflLegKey`, `nvLastName`): each leg and name is worked out once. Bets with no start time are looked up in pieces (`server.js nvLedgerStarts`).
+- Each Pikkit sync held the server 1.9 seconds: every note with no result was read against every Pikkit bet kept, legs and all, whenever made. Two bets made more than twelve hours apart are never one bet by any of the rules, so that is asked first (`server.js nvSameBet`, `NV_SAME_FAR_MS`; `nvPicNote` asks its hours first too). The same pairs are matched as before.
+- A bet with no board row is held against a board's slip only when the slip has each of its kinds of leg (`nvGameSlipMatch`). The book study leaves out a leg kept less than its step ago before working out the books' prices, not after (`nvBookStudyRows`, 0.8 s). The Kalshi history's read at a restart looks for a picture's bets once, not at every combo (0.8 s).
+- `novig_rest_check.py`: the pace of the eight workers is the best of three tries. GitHub's machine read 0.89 where 0.9 was asked, on a change that had nothing to do with it, and Railway skipped the deploy.
+- The bettors' price requests took 37 MB in 13 hours of a game day, not the 20 MB a day I had put down, so 150 MB was two or three days: `COMBO_ASKS_MB` is 300 now, the volume being 5 GB since 1-2.
+- **Checked:** the changed functions give what the old ones gave on made-up names, legs and games, and the checks of the files touched. **Not checked:** the live server.
+
 ## 2027-01-02 session (Whale Watcher just after a restart)
 
 (Max, 1-2, of Whale Watcher: "Make this very polished and professional.") For a minute or two after each restart, Big bets said "No bets of $1,000 or more still open" and every bettor's grade was "New".

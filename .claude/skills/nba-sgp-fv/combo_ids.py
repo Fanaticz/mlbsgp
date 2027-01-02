@@ -108,7 +108,7 @@ LOOK_NEAR = 2.0                            # and, where Kalshi's list says when 
 # The price requests of the bettors kept (Max, 1-1: "I want to make track everything possible about them"), in a file of their own, combo_asks_<book>.db: one row a parlay they asked
 # about, asked again within ASK_GAP seconds the same row. Past ASKS_MB the oldest go; a bot has ASKS_A_DAY rows a day. Somebody's larger requests are remembered for an hour, so that
 # the ones before their first $1,000 bet are there too.
-ASKS_MB = {"kalshi": _env("COMBO_ASKS_MB", 150), "poly": _env("COMBO_ASKS_MB", 150) / 3}
+ASKS_MB = {"kalshi": _env("COMBO_ASKS_MB", 300), "poly": _env("COMBO_ASKS_MB", 300) / 3}
 ASK_GAP, ASKS_A_DAY, EARLY_S, EARLY_MAX, EARLY_USD, EARLY_K = 1800, 400, 3600, 40000, 250, 500
 MADE_MAX = 60000                           # requests whose moment is remembered until they close
 GAMES_S, LIVE_LEG_S = 600, 420

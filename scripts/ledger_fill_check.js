@@ -34,7 +34,7 @@ const SCAN_DB = {
 const BOX = { canon: s => s, nm: n => String(n || '').toLowerCase() };
 const etDay = t => new Date(t - 5 * 3600000).toISOString().slice(0, 10);
 const F = new Function('SCAN_DB', 'nvLb', 'nvBetSig', 'nvBookOf', 'nvEtDay', 'nvNflSig', 'nvLedgerSave', 'BOX', 'require', 'LEG_FAIR', 'nvPriceAsk',
-  body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn, nvExportWas, nvLegsKept, nvLedgerLegs };')(
+  cut('const NV_PIECE_MS', "app.get('/api/nba/novig-scan'") + body + '\nreturn { nvLedgerFill, nvGameSlipSame, nvDummyOn, nvExportWas, nvLegsKept, nvLedgerLegs };')(
   SCAN_DB, () => LB, () => '', l => (/^kalshi/.test(l) ? 'kalshi' : 'novig'), etDay, () => '', () => {}, BOX, p => require(path.join(ROOT, p)), require(path.join(ROOT, 'legFair.js')), b => b.ask);
 
 const NOW = Date.now(), START = NOW + 2 * 3600000, BETAT = NOW - 30 * 60000, H = 3600000;
