@@ -8,6 +8,8 @@
   stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
 - A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
 - `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
+- From the first independent review: a new read no longer moves the slip you have open or are reading (`BetSlip.steady`); a server just restarted does not empty Big bets; the leg that lost a parlay is listed first; a long list
+  says how many are left and shows 100 more at a tap (it stopped at 150 and 200 without a word); Alerts says which dollars are "in all" and which "in an hour"; the details of an open slip are rows, not a paragraph; no button's width changes when lit.
 - **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
 
 ## 2027-01-02 session (what held the server, the first five)
