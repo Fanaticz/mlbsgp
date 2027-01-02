@@ -52,8 +52,8 @@ COPY_USD = 100
 OVER_S = int(3.5 * 3600)   # (a game is over and graded about this long after its start)
 BOT_HOUR = 40   # (its rate and not its total: a keen person gets to hundreds in a month)
 BANDS = ((1.5, "Under 1.5x"), (2, "1.5x to 2x"), (4, "2x to 4x"), (10, "4x to 10x"), (1e9, "10x and up"))
-SPORTS = (("NBA", r"NBA"), ("NFL", r"NFL"), ("NHL", r"NHL"), ("MLB", r"MLB"), ("CBB", r"NCAAMB|CBB"), ("CFB", r"NCAAF|CFB"), ("WCBB", r"NCAAWB|WCBB"), ("Tennis", r"ATP|WTA|ITF"),
-          ("Soccer", r"EPL|UCL|UEL|LALIGA|LAL|SERIEA|SEA|BUNDESLIGA|BUN|LIGUE1|FL1|MLS|LIGAMX|FACUP|EFL|SOCCER"))
+SPORTS = (("NBA", r"NBA"), ("NFL", r"NFL"), ("NHL", r"NHL"), ("MLB", r"MLB"), ("CBB", r"NCAAMB|CBB"), ("CFB", r"NCAAF|CFB"), ("WCBB", r"NCAAWB|WCBB"), ("Tennis", r"ATP|WTA|ITF|UTR|UNITEDCUP"),
+          ("Soccer", r"EPL|UCL|UEL|LALIGA|LAL|SERIEA|SEA|BUNDESLIGA|BUN|LIGUE1|FL1|LG1|SPL|SAUDIPL|ALEAGUE|MLS|LIGAMX|FACUP|EFL|SOCCER"))
 
 
 def mine():
@@ -86,7 +86,7 @@ def sport_of(book, tks):
     """A parlay's sport, "Mixed" for legs of two."""
     out = set()
     for tk in tks:
-        s = re.match(r"^KX([A-Z0-9]+)-", tk) if book == "kalshi" else re.match(r"^[a-z]+-([a-z0-9]+)-", tk)
+        s = re.match(r"^KX([A-Z0-9]+)-", tk) if book == "kalshi" else re.match(r"^stc(nba|nfl|nhl)", tk) or re.match(r"^[a-z]+-([a-z0-9]+)-", tk)
         s = s.group(1).upper() if s else ""
         out.add(next((n for n, r in SPORTS if re.match(r"(?:" + r + ")", s)), "Other"))
     return out.pop() if len(out) == 1 else "Mixed"
@@ -132,7 +132,7 @@ def kept(book):
     db = K.reading(book)
     has = {r[1] for r in db.execute("PRAGMA table_info(kept)")}
     more = "others, part" if {"others", "part"} <= has else "NULL, NULL"
-    legs = {r[0]: r[1:] for r in db.execute("SELECT n, tk, title, no, lg, start, settle FROM legs")}
+    legs = {r[0]: r[1:] for r in db.execute(f"SELECT n, tk, title, no, lg, start, settle, {K.game_of_legs(db)} FROM legs")}
     st = dict(db.execute("SELECT k, v FROM state"))
     out = [{"id": K.hexed(i), "ts": ts, "k": k, "paid": k * p + K.fee_of(book, abs(k), p), "t": t, "legs": lg, "misses": m or 0, "strong": strong(book, o, part), "sure": p >= NEAR_SURE}
            for i, ts, k, p, t, lg, m, o, part in db.execute(f"SELECT id, ts, k, price, ticker, legs, misses, {more} FROM kept ORDER BY ts")]
@@ -143,9 +143,10 @@ def numbers(lg):
     return [(x[0] == "-", int(x.lstrip("-"))) for x in (lg or "").split(",") if x]
 
 
-def poly_info(tks, legs):
-    """What combo_fv.py prices a Polymarket leg by: poly_combos.py's own read of the market, else (a game line) off its name and start."""
+def poly_info(tks, legs, said=None):
+    """What combo_fv.py prices a Polymarket leg by: poly_combos.py's own read of the market, else off its name and start, a player's off his words ("Dyson Daniels 2+ AST", said: {leg: words})."""
     import poly_combos
+    stat = {v: k for k, v in poly_combos.WORD.items()}
     got, path = {}, poly_combos.db_path()
     if path != ":memory:" and os.path.exists(path):
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
@@ -162,6 +163,10 @@ def poly_info(tks, legs):
             out[t] = {k: j[k] for k in ("sport", "game", "starts", "player", "stat", "line") if j.get(k) is not None}
         elif m and legs.get(t) and t.split("-")[0] != "astatc":   # (a player's needs his name)
             out[t] = {"sport": m.group(2), "game": m.group(1), "starts": legs[t] * 1000}
+        elif m and legs.get(t) and t.startswith("astatc-"):
+            x = re.match(r"^(.+?) (\d+)\+ ([A-Z0-9+ ]+)$", str((said or {}).get(t) or ""))
+            if x and x.group(3) in stat and not re.search(r" (?:[12]H|[1-4]Q|[1-3]P)$", x.group(1)):
+                out[t] = {"sport": m.group(2), "game": m.group(1), "starts": legs[t] * 1000, "player": x.group(1), "stat": stat[x.group(3)], "line": int(x.group(2)) - 0.5}
     return out
 
 
@@ -175,25 +180,27 @@ def open_ones():
         if os.path.exists(K.db_path(book)):
             r = K.reading(book).execute("SELECT v FROM state WHERE k='me'").fetchone()
             me = K.key_of(r[0]) if r and r[0] else ""
-        by, net = {}, collections.defaultdict(float)
+        by, net, all_ = {}, collections.defaultdict(float), collections.defaultdict(float)
         for b in bets:
             net[b["id"], b["t"]] += b["k"]
+            all_[b["id"], b["t"]] += max(0, b["k"])
         for b in bets:
             if b["k"] <= 0 or b["sure"] or not b["legs"] or net[b["id"], b["t"]] <= 0.01 * b["k"]:
                 continue
             c = by.get(b["t"])
             if c is None:
-                L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(b["legs"])]
+                L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle", "game"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(b["legs"])]
                 gone = K.ended(b["legs"], b["misses"], {n: legs[n][5] for _, n in numbers(b["legs"]) if n in legs and legs[n][5] is not None}) is not None
                 st = [x["start"] for x in L if x["start"]]
                 c = by[b["t"]] = None if gone else {"book": book, "t": b["t"], "misses": b["misses"], "start": min(st) if len(st) == len(L) else None, "bets": [], "legs": L}
                 by[b["t"]] = c or False
             if c:
-                c["bets"].append({"id": b["id"], "me": b["id"] == me, "ts": b["ts"], "k": round(b["k"], 2), "paid": round(b["paid"], 2), "strong": b["strong"]})
+                part = min(1.0, net[b["id"], b["t"]] / all_[b["id"], b["t"]])   # (some of it cashed out: what is still held, and what that cost)
+                c["bets"].append({"id": b["id"], "me": b["id"] == me, "ts": b["ts"], "k": round(b["k"] * part, 2), "paid": round(b["paid"] * part, 2), "strong": b["strong"]})
         got = [c for c in by.values() if c]
         if book == "poly" and got:
             at = {x["tk"]: x["start"] for c in got for x in c["legs"] if x["start"]}
-            poly = poly_info(sorted({x["tk"] for c in got for x in c["legs"]}), at)
+            poly = poly_info(sorted({x["tk"] for c in got for x in c["legs"]}), at, {x["tk"]: x["title"] for c in got for x in c["legs"]})
         out += got
     return {"at": int(time.time()), "big_bet": K.BIG_BET, "parlays": out, "poly": poly}
 
@@ -222,7 +229,7 @@ def sales(since):
                 r["sold"], r["back"], r["ts"] = r["sold"] - b["k"], r["back"] - b["paid"], max(r["ts"], b["ts"])
         for (i, t), r in by.items():
             if r["sold"] > 0 and r["k"] > 0 and r["legs"]:
-                L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(r["legs"])]
+                L = [dict(zip(("tk", "title", "no_title", "lg", "start", "settle", "game"), legs.get(n) or ("", None, None, None, None, None)), no=no) for no, n in numbers(r["legs"])]
                 out.append({"book": book, "id": i, "me": i == me, "t": t, "ts": r["ts"], "sold": round(r["sold"], 2), "back": round(r["back"], 2), "k": round(r["k"], 2), "paid": round(r["paid"], 2),
                             "left": round(max(0.0, r["k"] - r["all"]), 2), "misses": r["misses"], "legs": L})
     return sorted(out, key=lambda x: x["ts"])
@@ -525,11 +532,11 @@ def scores(db=None, now=None):
 
 
 def marks(book, i):
-    """One bettor's bets with a fair kept: [{t, ts, fv0, fv1 (the close), strong, sure}]."""
+    """One bettor's bets with a fair kept: [{t, ts, fv0, fv1 (the close, for a bet made before it), strong, sure}]."""
     db, now = mine(), time.time()
-    closes = {t: p for t, p, at, st in db.execute("SELECT t, fv, at, start FROM close WHERE book=?", (book,)) if st <= now and st - at <= CLOSE_S}
+    closes = {t: (p, st) for t, p, at, st in db.execute("SELECT t, fv, at, start FROM close WHERE book=?", (book,)) if st <= now and st - at <= CLOSE_S}
     fv = {(t, ts): p for t, ts, p in db.execute("SELECT t, ts, fv FROM bet WHERE book=? AND id=?", (book, i))}
-    return [{"t": b["t"], "ts": b["ts"], "fv0": fv.get((b["t"], b["ts"])), "fv1": closes.get(b["t"]), "strong": b["strong"], "sure": b["sure"]} for b in kept(book)[0] if b["id"] == i]
+    return [{"t": b["t"], "ts": b["ts"], "fv0": fv.get((b["t"], b["ts"])), "fv1": closes[b["t"]][0] if b["t"] in closes and b["ts"] < closes[b["t"]][1] else None, "strong": b["strong"], "sure": b["sure"]} for b in kept(book)[0] if b["id"] == i]
 
 
 if __name__ == "__main__":

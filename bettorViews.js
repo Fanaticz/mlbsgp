@@ -141,7 +141,7 @@ function create(o) {
       const live = !notStarted(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map((x, i) => ({ text: x.text, lg: x.lg, prot: x.prot, start: x.start, won: wonOf(c.legs[i]) })), live, start: c.start, misses: c.misses, fv: old || live ? null : c.fv || null, why: live ? LIVE_WHY : old ? 'the live prices are not being read' : c.why };
       const l = o.last(c.t);
       for (const h of H)
-        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: holders(c).length - 1, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined, bot: (S.scores[c.book + '/' + h.id] || {}).bot ? true : undefined }));
+        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: holders(c).filter(x => x.id !== h.id && !x.me).length, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined, bot: (S.scores[c.book + '/' + h.id] || {}).bot ? true : undefined }));
     }
     const agree = LEGS.of === S.open && LEGS.old === old && now() - LEGS.at < 2 * 60000 ? LEGS.agree.map(g => Object.assign({}, g)) : sameLegs(S.open, old).next().value;   // (copies: the server writes each leg's game on the list it is given)
     bets.sort((a, b) => b.ts - a.ts);
@@ -155,7 +155,7 @@ function create(o) {
     const out = [];
     for (const c of S.open) if (c.book === 'kalshi' && !notStarted(c)) {
       const H = holders(c).filter(h => h.paid >= b || F['kalshi/' + h.id] || first.includes(c.t)); if (!H.length) continue;
-      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.every(h => (S.scores['kalshi/' + h.id] || {}).bot) ? -1e12 : H.some(h => h.paid >= 5000) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
+      out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), won: c.legs.filter(x => wonOf(x) >= 0.99).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.every(h => (S.scores['kalshi/' + h.id] || {}).bot) ? -1e12 : H.some(h => h.paid >= 5000 || F['kalshi/' + h.id]) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
     }
     return out.sort((x, y) => y.at - x.at).slice(0, 400);
   }

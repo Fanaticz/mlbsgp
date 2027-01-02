@@ -3463,7 +3463,7 @@ function nvParlayPoly(j) {
   if (!p || !p.lists) { j.poly = { through: 0, started: 0, error: '' }; return j; }
   NV_POLYCOMBOS.legs = p.legs || {};
   j.poly = { through: p.through, started: p.started, error: p.error || '' };
-  for (const c of Object.values(p.combos)) { const T = String(c.tk || '').split(','); if (c.L && c.L.length === T.length) c.L = c.L.map((x, i) => Object.assign({}, x, { text: POLY_LEG.bowl(T[i], x.text) })); }
+  for (const c of Object.values(p.combos)) { const T = String(c.tk || '').split(','); if (c.L && c.L.length === T.length) c.L = c.L.map((x, i) => Object.assign({}, x, { text: POLY_LEG.words(T[i], x.text), lg: POLY_LEG.tag(T[i], x.lg) })); }
   Object.assign(j.combos, p.combos);
   for (const k of Object.keys(j.lists)) j.lists[k] = j.lists[k].concat(p.lists[k] || []);
   const by = (l, m, f, n) => (l || []).concat(m || []).sort((a, b) => f(b) - f(a)).slice(0, n), c = t => j.combos[t];
@@ -3536,11 +3536,28 @@ const nvBettorsRun = args => new Promise((done, fail) => nvPyFile([path.join(NV_
   (e, out) => { const j = e ? null : nvJsonLast(out); if (j) done(j); else fail(new Error(e && e.killed ? 'it took over a minute' : 'the bettors could not be read')); if (e) console.log('[bettors] ' + String(e.message).slice(-200)); }));
 // A leg as the Bettors page says it. One whose title is not read yet: what its ticker says and never the ticker (Max, 12-31: "Fix this")
 const POLY_LEG = require('./polyLeg.js');   // a bowl's winner is that team's ML; the legs in one order on both books
+// Who plays in each game: the tracker's names, which are only of the parlays it lists now, and those off the legs' own games (combo_ids.py "game"). "+10.5 vs Arizona" and "ARIZISU o140.5" named
+// no team or one for any other game (1-2). The tracker's first: it reads each side's own market.
+const NV_GAMENAMES = { own: {}, n: 0, of: null, all: {} };
+function nvWhaleGame(tk, title) {
+  const k = PARLAY_LEGS.names(tk, title), G = NV_GAMENAMES; if (!k) return;
+  const side = tk.split('-').pop().replace(/\d+$/, ''), was = G.own[k.key];
+  if (was && (was[side] || !k.T[side])) return;   // (one cut by a leg's own side stands over a guess)
+  if (!was && ++G.n > 6000) { G.own = {}; G.n = 1; }
+  G.own[k.key] = k.T; G.of = null;
+}
+function nvGameNames() {
+  const G = NV_GAMENAMES, t = (NV_PARLAY.j && NV_PARLAY.j.games) || {};
+  if (G.of !== t) { G.of = t; G.all = Object.assign({}, G.own); for (const k in t) if (Object.keys(t[k]).length > 1) G.all[k] = t[k]; }
+  return G.all;
+}
 function nvBetLeg(book, x) {
-  const said = x.no ? x.no_title : x.title, tk = (x.no ? '-' : '') + x.tk, games = (NV_PARLAY.j && NV_PARLAY.j.games) || {};
+  const said = x.no ? x.no_title : x.title, tk = (x.no ? '-' : '') + x.tk;
+  if (book !== 'poly' && x.game) nvWhaleGame(tk, x.game);
+  const games = nvGameNames();
   const m = book === 'poly' && !said && /^[a-z]+-([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)-\d{4}/.exec(x.tk);
   const own = book !== 'poly' ? (x.title ? PARLAY_LEGS((x.no ? 'no ' : 'yes ') + x.title, tk, games)[0] : PARLAY_LEGS.unread(tk, games))
-    : said ? { text: POLY_LEG.bowl(tk, said), lg: x.lg || '' } : m ? { text: `${m[2]}/${m[3]}`.toUpperCase() + ', name loading', lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' };
+    : said ? { text: POLY_LEG.words(tk, said), lg: POLY_LEG.tag(tk, x.lg) } : m ? { text: `${m[2]}/${m[3]}`.toUpperCase() + ', name loading', lg: m[1].toUpperCase() } : { text: 'Name loading', lg: '' };
   return own.prot ? { text: own.text, lg: own.lg, prot: true } : { text: own.text, lg: own.lg };
 }
 // Following the sharp ones (Max, 12-31: "Follow sharp bettors"): bettorViews.js, off bettor_fv.py: their open bets at our fair, the legs several agree on, each bettor's
@@ -3582,7 +3599,7 @@ async function nvHeldAlso(legs, L) {
   return b ? NV_MYB.BOOK[b.book] : '';
 }
 // The game of each leg, for the slips' logos, scores and pictures (betGames.js; Max, 1-1: "logos. Etc."): on each leg g, on and head, and the games themselves beside the bets. Shown only.
-const NV_BETGAMES = require('./betGames.js').create({ names: () => (NV_PARLAY.j && NV_PARLAY.j.games) || {}, board: require('./gameScore').board, ids: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'player_ids.json'), 'utf8')); } catch (_) { return {}; } })() });
+const NV_BETGAMES = require('./betGames.js').create({ names: nvGameNames, board: require('./gameScore').board, ids: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'player_ids.json'), 'utf8')); } catch (_) { return {}; } })() });
 const nvBetGames = bets => { try { return NV_BETGAMES.put(bets.flatMap(b => { const T = String(b.lk || '').split(','); return T.length === (b.L || []).length ? b.L.map((leg, i) => ({ book: b.book, tk: T[i], leg })) : []; })); } catch (e) { console.log('[bettors] the legs\' games: ' + e.message); return {}; } };
 // The same on the Parlays tab: slipGames beside the parlays, and on each parlay gs, a leg's [game, side, player] in the order of its tickers (the page words the legs itself).
 function nvParlayGames(j) {
@@ -3705,7 +3722,7 @@ app.post('/api/bettors/copy', (req, res) => {
 // following and Copy bet are POSTs of their own, and take the passcodes only.
 const nvPageKey = req => { const k = req.get('x-paper-key'); return PAPER_READ_KEY.length >= 16 && !!k && nvSame(k, PAPER_READ_KEY); };
 const nvMineOut = (book, list) => (list || []).filter(h => h.contracts > 0 && h.cost > 0).map(h => ({ book, t: h.ticker, legs: (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id), usd: Math.round((h.cost + (Number(h.fees) || 0)) * 100) / 100, pays: h.contracts, prot: (h.legs || []).some(L => L.prot),
-  L: book === 'poly' ? (h.legs || []).map(L => ({ text: POLY_LEG.bowl(L.id, L.said || ''), lg: L.lg || '' })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), (NV_PARLAY.j && NV_PARLAY.j.games) || {}).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
+  L: book === 'poly' ? (h.legs || []).map(L => ({ text: POLY_LEG.words((L.side === 'no' ? '-' : '') + L.id, L.said || ''), lg: POLY_LEG.tag(L.id, L.lg) })) : PARLAY_LEGS(h.title, (h.legs || []).map(L => (L.side === 'no' ? '-' : '') + L.id).join(','), nvGameNames()).map(x => ({ text: x.text, lg: x.lg })) }));   // L: its legs' words, for the same parlay in another version or on the other book
 // ?sync=1, as a page is opened or come back to: Novig's and ProphetX's bets read again from Pikkit, at most once a minute, in the background (Max, 1-1: "Make sure this would get pickuped
 // after a refresh"). Never on a timer (Max, 12-8: "i rather tell it when to refresh"). syncing: it is under way, so ask again shortly.
 function nvMineSync(acct, ask) {

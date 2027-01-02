@@ -111,6 +111,7 @@ LOOK_NEAR = 2.0                            # and, where Kalshi's list says when 
 ASKS_MB = {"kalshi": _env("COMBO_ASKS_MB", 150), "poly": _env("COMBO_ASKS_MB", 150) / 3}
 ASK_GAP, ASKS_A_DAY, EARLY_S, EARLY_MAX, EARLY_USD, EARLY_K = 1800, 400, 3600, 40000, 250, 500
 MADE_MAX = 60000                           # requests whose moment is remembered until they close
+GAMES_S, LIVE_LEG_S = 600, 420
 LEGS_A_MIN = {"kalshi": 800, "poly": 25}   # (Kalshi's are read 40 a request)
 
 
@@ -220,6 +221,8 @@ class Recorder:
             self.db.executescript("ALTER TABLE kept ADD COLUMN fills INTEGER; ALTER TABLE kept ADD COLUMN held REAL; ALTER TABLE kept ADD COLUMN hid INTEGER;")
         if not any(c[1] == "asked" for c in self.db.execute("PRAGMA table_info(legs)")):   # (1: a leg only asked about, no bet on it)
             self.db.executescript("ALTER TABLE legs ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;")
+        if not any(c[1] == "game" for c in self.db.execute("PRAGMA table_info(legs)")):   # (who plays, in Kalshi's words: "Arizona at Iowa St.")
+            self.db.executescript("ALTER TABLE legs ADD COLUMN game TEXT;")
         self.only_asked, self.bet_on = {n for n, in self.db.execute("SELECT n FROM legs WHERE asked=1")}, []
         self.asks_path = asks_path(path)
         self.adb = sqlite3.connect(self.asks_path, check_same_thread=False)
@@ -1053,10 +1056,14 @@ class Legs(threading.Thread):
     def __init__(self, rec, stop):
         super().__init__(daemon=True)
         self.rec, self.stop = rec, stop
+        self.games, self.games_at = {}, 0.0   # an event, or its day and teams alone -> (the start, who plays)
 
     def run(self):
         while not self.stop.wait(15):
             try:
+                if self.rec.book == "kalshi" and time.time() - self.games_at > GAMES_S:
+                    self.games_at = time.time()
+                    self.read_games()
                 self.once()
             except (Exception, SystemExit) as e:  # noqa: BLE001  (a refused read: again in a minute)
                 log(f"{self.rec.book} legs: {type(e).__name__}: {str(e)[:120]}")
@@ -1089,9 +1096,43 @@ class Legs(threading.Thread):
             rec.db.executemany("UPDATE legs SET title=coalesce(?,title), no=coalesce(?,no), lg=coalesce(?,lg), start=coalesce(?,start), settle=?, due=? WHERE tk=?", got)
 
     @staticmethod
-    def due(start):
+    def due(start, wait=1200):
         now = time.time()
-        return int(start + 2 * 3600 if start and start > now - 3600 else now + 1200)
+        return int(start + 2 * 3600 if start and start > now - 3600 else now + wait)
+
+    def read_games(self):
+        """Every game's own start and teams, off Kalshi's list of them (/milestones: four reads for the next days, every GAMES_S), put on the legs still open. A market's own
+        occurrence_datetime is no start: it is four hours after it on a soccer total, hours before it on a tennis match, and stays where it was when the NFL moves a game (1-2: 49ers-Eagles
+        listed at 7:20 PM for 3:25). A No on a college spread names one team alone, so the other comes from here too."""
+        import kalshi_api
+        now, cur, got, same = time.time(), "", {}, {}
+        for _ in range(10):
+            q = {"limit": 500, "category": "Sports", "minimum_start_date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 12 * 3600))}
+            st, d = kalshi_api._call("GET", "/milestones", query=dict(q, cursor=cur) if cur else q)
+            if st != 200:
+                raise OSError(f"/milestones answered {st}")
+            M, cur = d.get("milestones") or [], d.get("cursor") or ""
+            for m in M:
+                if m.get("start_date") and re.search(r" (?:at|vs\.?) ", str(m.get("title") or "")):
+                    v = (int(_poly()._ms(m["start_date"]) / 1000), m["title"])
+                    for e in m.get("related_event_tickers") or []:
+                        got[e] = v
+                        same.setdefault(e.partition("-")[2], set()).add(v)
+            if not M or not cur or _poly()._ms(M[-1]["start_date"]) / 1000 > now + 8 * 86400 or self.stop.wait(1):
+                break
+        got.update((g, next(iter(v))) for g, v in same.items() if len(v) == 1)   # (a market the list leaves out, as a set's winner: by its day and teams, where one game alone has them)
+        self.games = got
+        with self.rec.lock, self.rec.db:
+            new = []
+            for n, tk, start, game, due in self.rec.db.execute("SELECT n, tk, start, game, due FROM legs WHERE settle IS NULL"):
+                g = self.game_of(tk)
+                if g and g != (start, game):
+                    new.append((*g, min(due or 0, self.due(g[0])), n))
+            self.rec.db.executemany("UPDATE legs SET start=?, game=?, due=? WHERE n=?", new)
+
+    def game_of(self, tk):
+        e = "-".join(tk.split("-")[:2])
+        return self.games.get(e) or self.games.get(e.partition("-")[2])
 
     def markets(self, tickers):
         import kalshi_api
@@ -1114,7 +1155,13 @@ class Legs(threading.Thread):
             v = None
             if m.get("status") == "finalized":   # (before it a result can still change)
                 v = f(m["settlement_value_dollars"]) if m.get("settlement_value_dollars") else {"yes": 1.0, "no": 0.0}.get(m.get("result"))
-            out.append((m.get("yes_sub_title") or m.get("title"), None, None, start, v, self.due(start), t))
+            g = self.game_of(t)
+            start = g[0] if g else start
+            if g:
+                with self.rec.lock:
+                    self.rec.db.execute("UPDATE legs SET game=? WHERE tk=? AND game IS NULL", (g[1], t))
+            # (one of a game that is on: again in LIVE_LEG_S, as a parlay that had lost stayed on Big bets for 20 minutes, 1-2. A settled one keeps its 20 minutes, which "fold" goes by)
+            out.append((m.get("yes_sub_title") or m.get("title"), None, None, start, v, self.due(start) if v is not None else self.due(start, LIVE_LEG_S), t))
         return out
 
     def poly(self, slug):
@@ -1136,6 +1183,10 @@ class Legs(threading.Thread):
 def reading(book):
     db = sqlite3.connect(f"file:{urllib.parse.quote(db_path(book))}?mode=ro", uri=True, timeout=10)
     return db
+
+
+def game_of_legs(db):
+    return "game" if any(c[1] == "game" for c in db.execute("PRAGMA table_info(legs)")) else "NULL"   # (not in a file from before it was kept)
 
 
 def ended(legs, misses, settle):
@@ -1164,11 +1215,12 @@ KEYS = ("bets", "staked", "settled", "won", "risked", "profit", "open", "open_us
 
 
 def ended_as(bought, sold, paid, back, v):
-    """(Was it all cashed out before the end, what it made): a parlay's contracts bought and sold, the $ for each after the fee, and what one paid at the end. Sold more than bought: the rest was from before we looked."""
+    """(Was it all cashed out before the end, what it made): a parlay's contracts bought and sold, the $ for each after the fee, and what one paid at the end. Sold more than bought: the rest was from before we looked.
+    A lost one let go for next to nothing was not cashed out, it lost (1-2: "7 of 7 bets won" beside two that lost $4,900 each and were sold for $1)."""
     if sold > bought:
         back, sold = back * bought / sold, bought
     left = bought - sold
-    return left <= 0.01 * bought, back + left * (v or 0) - paid
+    return left <= 0.01 * bought and not (v == 0 and back <= 0.01 * paid), back + left * (v or 0) - paid
 
 
 def totals(db, book, one=None):
@@ -1238,6 +1290,13 @@ def bettors():
     return {"at": int(time.time()), "ids": len(rows), "big_bet": BIG_BET, "books": info, "rows": list(keep.values())}
 
 
+def asks_out(book, sizes, held):
+    """Was it a cash-out being priced? One they held already, asked for in contracts (a buy on Polymarket is asked for in dollars). Or one asked for in parts of a contract that we saw no bet on: nobody
+    types 1,990.65, it is what they hold from before we looked."""
+    K = [x[1] for x in sizes if x[0] == "k"]
+    return (held > 0.01 and (bool(K) or book == "kalshi")) or any(abs(k - round(k)) > 0.005 for k in K)
+
+
 def asks_of(db, book, i, legs_as, most=100):
     """What one ID asked a price for, the newest first: asks: [{t, first, last, n (times asked), sizes: [["usd" or "k", how much, times]], secs (the longest one was open),
     bet (they bet it, from ten seconds before the first request on), out (they held it when they first asked: a cash-out priced, most likely), v, L}], asked: how many rows are kept in all, asks_since: when this began;
@@ -1258,7 +1317,7 @@ def asks_of(db, book, i, legs_as, most=100):
         bets = db.execute("SELECT ts, k FROM kept WHERE id=? AND ticker=?", (i, t)).fetchall()
         L, settle = legs_as(legs)
         r["asks"].append({"t": t, "first": first, "last": last, "n": n, "sizes": json.loads(sizes), "secs": held, "bet": any(x > 0 and first - 10 <= ts <= last + 60 for ts, x in bets),
-                          "out": sum(x for ts, x in bets if ts < first - 1) > 0.01, "v": ended(legs, misses, settle), "misses": misses or 0, "L": [dict(x) for x in L]})
+                          "out": asks_out(book, json.loads(sizes), sum(x for ts, x in bets if ts < first - 1)), "v": ended(legs, misses, settle), "misses": misses or 0, "L": [dict(x) for x in L]})
     return r
 
 
@@ -1267,6 +1326,7 @@ def who(book, i):
     if not os.path.exists(db_path(book)):
         return {"bets": [], "tot": None}
     db, out, i, starts = reading(book), [], num(i), {}
+    game_col = game_of_legs(db)
 
     def start_of(tk):
         """A leg not read yet: its game's start, off another leg of that game."""
@@ -1282,9 +1342,9 @@ def who(book, i):
             L, settle = [], {}
             for x in (legs or "").split(",") if legs else []:
                 n = int(x.lstrip("-"))
-                tk, title, no, lg, start, s = db.execute("SELECT tk, title, no, lg, start, settle FROM legs WHERE n=?", (n,)).fetchone() or ("", None, None, None, None, None)
+                tk, title, no, lg, start, s, game = db.execute(f"SELECT tk, title, no, lg, start, settle, {game_col} FROM legs WHERE n=?", (n,)).fetchone() or ("",) + (None,) * 6
                 settle[n] = s
-                L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start or start_of(tk), "won": None if s is None else 1 - s if x[0] == "-" else s})
+                L.append({"tk": tk, "no": x[0] == "-", "title": title, "no_title": no, "lg": lg, "start": start or start_of(tk), "game": game, "won": None if s is None else 1 - s if x[0] == "-" else s})
             L_of[legs] = L, settle
         return L_of[legs]
     extra = "fills, held, hid" if any(c[1] == "fills" for c in db.execute("PRAGMA table_info(kept)")) else "NULL, NULL, NULL"
