@@ -292,7 +292,7 @@ x.db.commit()
 ok(len(x.legs) == x.db.execute("SELECT count(*) FROM legs").fetchone()[0] == 3 and x.by_number(["KXNEW-1"], 0)[0] == "5", "nor are legs kept that no bet has any more; a new leg never gets an old one's number")
 x.new_legs.clear()
 n1 = K.totals(x.db, "kalshi")
-ok({i: {k: v for k, v in t.items() if k not in ("last", "best")} for i, t in n0.items()} == {i: {k: v for k, v in t.items() if k not in ("last", "best")} for i, t in n1.items()} and x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2, "short of room, the settled bets go and every total stays")   # (best: bettor_fv.py keeps it)
+ok({i: {k: v for k, v in t.items() if k != "last"} for i, t in n0.items()} == {i: {k: v for k, v in t.items() if k != "last"} for i, t in n1.items()} and x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2, "short of room, the settled bets go and every total stays")
 y_ = K.Recorder(os.path.join(D, "sold.db"))
 y_.db.executemany("INSERT INTO kept(id,ts,k,price,ticker,misses) VALUES(1,?,?,?,?,0)", [(1, 100, 0.2, "P"), (2, -100, 0.3, "P"), (3, -50, 0.3, "Q")])
 j_ = K.totals(y_.db, "kalshi")[1]

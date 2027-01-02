@@ -226,6 +226,8 @@ class Recorder:
             self.db.executescript("ALTER TABLE legs ADD COLUMN game TEXT;")
         if not any(c[1] == "done" for c in self.db.execute("PRAGMA table_info(old)")):   # (1-2: a record in parlays; what was folded before has only its bets counted)
             self.db.executescript("".join(f"ALTER TABLE old ADD COLUMN {c} INTEGER NOT NULL DEFAULT 0; " for c in ("done", "hit", "out", "up")) + "UPDATE old SET done=bets, hit=won, out=sold;")
+        if not any(c[1] == "best" for c in self.db.execute("PRAGMA table_info(old)")):   # (the best one over, for the grade: 1-2)
+            self.db.executescript("ALTER TABLE old ADD COLUMN best REAL NOT NULL DEFAULT 0;")
         self.only_asked, self.bet_on = {n for n, in self.db.execute("SELECT n FROM legs WHERE asked=1")}, []
         self.asks_path = asks_path(path)
         self.adb = sqlite3.connect(self.asks_path, check_same_thread=False)
@@ -625,11 +627,12 @@ class Recorder:
         for (i, _), (bought, sold, paid, back, bets, v) in held.items():
             if bets:
                 out, got = ended_as(bought, sold, paid, back, v)
-                r = by.setdefault(i, [0, 0, 0.0, 0.0, 0, 0, 0, 0, 0])
+                r = by.setdefault(i, [0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0.0])
                 for j, a in enumerate((0 if out else bets, 0 if out else bets * (v > 0), paid, got, bets if out else 0, not out, not out and v > 0, out, out and got > 0)):
                     r[j] += a
+                r[9] = max(r[9], got)
         with self.db:
-            self.db.executemany("INSERT INTO old(id,bets,won,risked,profit,sold,done,hit,out,up) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit, sold=sold+excluded.sold, done=done+excluded.done, hit=hit+excluded.hit, out=out+excluded.out, up=up+excluded.up", [(i, *r) for i, r in by.items() if any(r)])
+            self.db.executemany("INSERT INTO old(id,bets,won,risked,profit,sold,done,hit,out,up,best) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET bets=bets+excluded.bets, won=won+excluded.won, risked=risked+excluded.risked, profit=profit+excluded.profit, sold=sold+excluded.sold, done=done+excluded.done, hit=hit+excluded.hit, out=out+excluded.out, up=up+excluded.up, best=max(best, excluded.best)", [(i, *r) for i, r in by.items() if any(r)])
             self.db.executemany("DELETE FROM kept WHERE rowid=?", gone)
             self.db.execute("DELETE FROM next WHERE NOT EXISTS (SELECT 1 FROM kept WHERE kept.ticker=next.ticker AND kept.id=next.id)")
             used = {int(x.lstrip("-")) for legs, in self.db.execute("SELECT DISTINCT legs FROM kept WHERE legs<>''") for x in legs.split(",")}
@@ -1237,7 +1240,7 @@ def ended_as(bought, sold, paid, back, v):
 def totals(db, book, one=None):
     """{an ID's number: its KEYS}, for all with a kept bet or for one ("settled" and "won" are the bets that ran to the end, "sold" those sold out before it; "risked" is what both cost, "pays" what its open ones would).
     The last five count parlays, as the page says them (1-2: "1 of 18 won" was two parlays, one of them bought in 17 pieces; "0 of 11 won" was up $30,500 on cash-outs): "done" ran to the end and "hit" won, "out" were
-    cashed out and "up" of those made money, "live" are open. "best" is what the best one over made, of those not folded into totals yet."""
+    cashed out and "up" of those made money, "live" are open. "best" is what the best one over made."""
     settle, seen, by = dict(db.execute("SELECT n, settle FROM legs WHERE settle IS NOT NULL")), {}, {}
     q, a = (" WHERE id=?", (one,)) if one is not None else ("", ())
     held = {}   # (an ID, a market): [bought, sold, contracts and $ after the fee; bets; the last; legs, misses]
@@ -1281,10 +1284,11 @@ def totals(db, book, one=None):
             r[16] = max(r[16], got)
     for i, bets, won, risked, profit, *more in db.execute("SELECT * FROM old" + q, a):   # ("more" is short in a file from before those were counted)
         sold = more[0] if more else 0
-        done, hit, out, up = more[1:] if len(more) > 1 else (bets, won, sold, 0)
+        done, hit, out, up = more[1:5] if len(more) > 1 else (bets, won, sold, 0)
         r = by.setdefault(i, [0, 0.0, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0, 0.0])
         for j, x in ((0, bets + sold), (1, risked), (2, bets), (3, won), (4, risked), (5, profit), (10, sold), (11, done), (12, hit), (13, out), (14, up)):
             r[j] += x
+        r[16] = max(r[16], more[5] if len(more) > 5 else 0)
     return {i: dict(zip(KEYS, (round(x, 2) for x in r))) for i, r in by.items()}
 
 
