@@ -1,5 +1,17 @@
 # Changes
 
+## 2027-01-02 session (the volume is 5 GB)
+
+(Max, 1-1, Railway's mail "Volume of mlbsgp is 81% full in production": "Problem")
+
+- The `/data` volume peaked at 768 MB of 946 MB at 05:15 UTC. It was not the 12-23 leak: the hourly sweep found 2 left-over files, 3.8 MB. The bettor recorders grew it, about 470 MB on 12-30 to 625 MB on 1-2: `combo_asks_kalshi.db` 32 MB and about 2.7 MB an hour more (its cap 150), `combo_ids_kalshi.db` 67 MB and a 33 MB `-wal` (cap 100), `poly_combos.db` 84 MB and a 20 MB `-wal`, `bettor_fv.db` 21 MB (cap 60). Their caps add up to about 550 MB, the lists and boards hold about 350 MB, and the disk swings 100 to 150 MB above that between the hourly `[state]` lines. That does not fit in 1 GB.
+- The volume `mlbsgp-data` was grown from 1 GB to 5 GB on Railway (Max allowed it). Railway took the app down for it and started it again, about two minutes; the first `[state]` line after says 639.9 MB of 4679.1 MB. A volume cannot be made smaller again. No code changed: comments that say the volume is a gigabyte (`bettor_fv.py`, the 12-31 entry below) are from before this.
+- (Max, 1-2, of the bettors' history: "Maybe just keep open bets and then last 10 bets? And then just a running P&L?") Not done: with 5 GB nothing needs to go, and the files already let old bets go into totals at their caps.
+
+**Checked.** Railway's `railway.volume.usage` for the ten days, the `[state]` lines before and after, and the environment's own list (5000 MB, the service's deploy SUCCESS). No script ran: no file of the app changed.
+
+**Not checked.** The pages after the restart (the `verify` skill was not run).
+
 ## 2027-01-01 session (My bets is a bet tracker: Today and History)
 
 (Max, 1-1, with three recordings of Pikkit's app: "Let's make a Pikkit inside the tool instead of our bet history now. I sent some videos of what I was thinking. The projecting is the hard part but I think
