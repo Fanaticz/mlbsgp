@@ -39,10 +39,13 @@ window.TrackToday = (function () {
     const own = teamLogo(g.lg, s.abbr) || (/cbb|cfb/.test(g.lg) ? collegeLogo(s.abbr, { [s.abbr]: s.name }) : /soccer/.test(g.lg) ? soccerLogo(s.name) : "");
     return own || (/^https:\/\/a\.espncdn\.com\//.test(s.logo || "") ? `<img src="${esc(s.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ""); };
   const day0 = ms => new Date(ms).setHours(0, 0, 0, 0);
-  const when = ms => { if (!(ms > 0)) return ""; const d = Math.round((day0(ms) - day0(Date.now())) / 864e5);
+  const BOOKN = { kalshi: "Kalshi", novig: "Novig", polymarket: "Polymarket", prophetx: "ProphetX" }, bookN = b => b.bookName || BOOKN[b.book] || b.book || "";
+  // (the page's day turns at 4 AM: after midnight, a game of the new day still says its day)
+  const when = ms => { if (!(ms > 0)) return ""; const d = Math.round((day0(ms) - day0(Date.now() - 4 * 3600e3)) / 864e5);
     return d === 0 ? clock(ms) : d > 0 && d < 7 ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }); };
   const placed = ms => (day0(ms) === day0(Date.now()) ? "Today " : new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }) + ", ") + clock(ms);
   const gamesOf = b => [...new Set((b.legs || []).map(L => L.g).filter(g => g !== null && g !== undefined))];
+  const startOf = g => (g.off ? g.detail || "Postponed" : when(g.starts));
   const score = g => (g.state === "pre" ? "–" : `${esc(g.away.score ?? "")} – ${esc(g.home.score ?? "")}`);
 
   function legHtml(L, b) {
@@ -50,8 +53,9 @@ window.TrackToday = (function () {
     if (num(L.v) && !/ml|win$/.test(L.stat || "")) bits.push(`<span class="num">${L.v}</span>`);
     if (g && g.away && g.home) {
       bits.push(`${esc(g.away.abbr)} ${sideLogo(g, g.away)} ${g.state === "pre" ? "@" : score(g)} ${sideLogo(g, g.home)} ${esc(g.home.abbr)}`);
-      bits.push(g.state === "in" ? `<span class="lv">${esc(g.detail || "Live")}</span>` : esc(g.state === "pre" ? when(g.starts) : g.detail || "Final"));
+      bits.push(g.state === "in" ? `<span class="lv">${esc(g.detail || "Live")}</span>` : esc(g.state === "pre" ? startOf(g) : g.detail || "Final"));
     } else if (b.kind !== "parlay" && (b.game || b.starts)) bits.push(esc([b.game, when(b.starts)].filter(Boolean).join(" · ")));
+    if (b.ask && b.kind === "single" && (!g || !g.home) && b.ask !== "Single") bits.push(esc(b.ask));   // (a season's market: what was asked, "Will Carnell Tate win Offensive Rookie of the Year?")
     const pre = !g || g.state === "pre";
     if (L.odds && b.state !== "settled") bits.push(`<span class="od">${pre ? "Kalshi's price" : "live odds"}</span>`);
     if (L.locked && L.hit == null && b.res !== "won") bits.push("no result");
@@ -60,12 +64,13 @@ window.TrackToday = (function () {
     return `<div class="tt-l${yes ? " in" : no ? " dead" : ""}"><div><div class="t">${esc(legName(L))}</div>${bits.length ? `<div class="s">${bits.join(" · ")}</div>` : ""}</div>` +
       (p !== null ? `<span class="pr" title="${L.odds ? "Its price on Kalshi now, no vig" : "Its chance now"}">${b.state === "up" ? "" : ring(num(L.prog) ? L.prog : p, legCol(p), 5)}<span style="color:${b.state === "up" ? "var(--muted)" : legCol(p)}">${pc(p)}</span></span>` : yes || no ? `<span class="pr ${yes ? "pos" : "neg"}">${yes ? "In" : "Out"}</span>` : "") + `</div>`;
   }
-  const BASIS = { live: "the score and the stats now", odds: "its legs' prices on Kalshi now", box: "the final box score", pregame: "its fair value before the game", price: "the price it was bet at: no fair value was kept", none: "nothing: it can't be priced" };
+  const BASIS = { live: "the score and the stats now", odds: "its legs' prices on Kalshi now", box: "the final box score", pregame: "its fair value before the game" };
   const legs0 = b => (b.legs || []).filter(L => L.odds).length;   // (the legs priced off Kalshi's live market)
-  const legSum = b => { const legs = b.legs || [], yes = legs.filter(L => legIn(L, b)).length, no = legs.filter(L => legDead(L, b)).length, left = legs.length - yes - no;
-    return [yes ? `${yes} in` : "", no ? `${no} out` : "", left ? `${left} ${b.state === "settled" ? "no result" : "open"}` : ""].filter(Boolean).join(", "); };
+  const legSum = b => { const legs = b.legs || [], yes = legs.filter(L => legIn(L, b)).length, no = legs.filter(L => legDead(L, b)).length, left = legs.length - yes - no, un = b.state === "settled" ? legs.filter(L => !legIn(L, b) && !legDead(L, b) && DATA.games[L.g] && DATA.games[L.g].state === "pre").length : 0;
+    return [yes ? `${yes} in` : "", no ? `${no} out` : "", un ? `${un} not played` : "", left - un ? `${left - un} ${b.state === "settled" ? "no result" : "open"}` : ""].filter(Boolean).join(", "); };
   // (a single, or a parlay across games, is in since 1-1: "Make it bring in all plays from the 4 PMs")
   const kindOf = (b, long) => { const n = (b.legs || []).length; return b.kind === "single" || n === 1 ? "Single" : b.kind === "parlay" ? `${n > 1 ? n + "-leg " : ""}parlay` : n > 1 ? `${n}-leg ${long ? "same-game parlay" : "SGP"}` : "Bet"; };
+  const chanceN = b => (b.state === "up" && b.basis === "pregame" ? "Fair chance" : "Chance now"), cap = t => (t ? t[0].toUpperCase() + t.slice(1) : "");
   function betHtml(b) {
     const legs = b.legs || [], set = b.state === "settled";
     const sum = legSum(b);
@@ -78,8 +83,8 @@ window.TrackToday = (function () {
     return `<div class="h"><span class="tt-rg">${ring(set ? 1 : b.state === "up" ? 0 : p || 0, col, 3)}${lg}</span>` +
       `<span class="w"><b>${esc(title)}</b><small>${book}<span>${kind}${sum ? " · " + sum : ""}</span>${betTag.picking(b) ? "" : betTag.chip(b)}</small>${betTag.picking(b) ? betTag.chip(b) : ""}</span>` +
       `<span class="m"><b class="${set ? cls(b.pnl || 0) : "blu"}">${set ? (b.res === "void" && !b.pnl ? "Void" : money(b.pnl || 0)) : cents(b.stake)}</b><small>${am0(b.x) || "&nbsp;"}</small></span></div>` +
-      (b.acct === "wife" || b.dummy ? `<div style="margin-top:7px">${[b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
-      (set ? "" : p !== null ? `<div class="tt-now"><span>${b.basis === "price" ? "Chance at the price paid" : b.state === "up" && b.basis === "pregame" ? "Fair chance" : "Chance now"} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(b.why || "Not projected: no chance to go by")}</span></div>`) +
+      (b.acct === "wife" || b.dummy || b.no ? `<div style="margin-top:7px">${[b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : "", b.no ? "No side: wins if any leg loses" : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
+      (set ? "" : p !== null ? `<div class="tt-now"><span>${chanceN(b)} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(cap(b.why) || "Not projected: no chance to go by")}</span></div>`) +
       (legs.length ? legs.map(L => legHtml(L, b)).join("") : b.label ? `<div class="tt-l"><div><div class="t">${esc(b.label)}</div></div></div>` : "");
   }
   // ---- a bet opened: a sheet over the page (Max's third recording of Pikkit, 1-1). The ✕, a tap on the dimmed page, a
@@ -94,24 +99,25 @@ window.TrackToday = (function () {
   // it is on the winning side, red for what is missing (an Under: green for the room left, red for what is over)
   function barHtml(L, b) {
     const T = turn(L), m = isSpread(L) || isWin(L), v = num(L.v) ? L.v : null;
-    if (T === null || (v === null && b.state === "settled")) return "";
+    const g = DATA.games[L.g], over = !!g && g.state === "post";
+    if (T === null || (v === null && (b.state === "settled" || !g || g.state !== "in"))) return "";   // (nothing yet on a game not begun)
     let lo = 0, hi = Math.max(T / 0.75, (v || 0) * 1.06, 1);
     if (m) { hi = Math.max(Math.abs(T), Math.abs(v || 0), /nhl|soccer/.test(b.lg) ? 2 : 8) * 1.25; lo = -hi; }
     const at = x => Math.max(0, Math.min(100, 100 * (x - lo) / (hi - lo))), good = v === null || v === T ? null : L.side === "under" ? v < T : v > T;
     const a = v === null ? 0 : Math.min(at(v), at(T)), w = v === null ? 0 : Math.abs(at(v) - at(T)), pill = v === null ? 0 : Math.max(4, Math.min(96, at(v)));
     return `<div class="tt-tr"><i class="tr"></i>${w ? `<i class="sp ${good ? "g" : "r"}" style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i>` : ""}<i class="mk" style="left:${at(T).toFixed(1)}%"></i>` +
-      `${v === null ? "" : `<b style="left:${pill.toFixed(1)}%">${m ? signed(v) : v}</b>`}<span style="left:${Math.max(6, Math.min(94, at(T))).toFixed(1)}%">${m ? (T ? signed(T) : "tied") : T}</span></div>` +
-      (m && v !== null ? `<div class="s">${v === 0 ? "Level now" : (v > 0 ? "Ahead by " : "Behind by ") + Math.abs(v)}</div>` : "");
+      `${v === null ? "" : `<b style="left:${pill.toFixed(1)}%">${m ? signed(v) : v}</b>`}<span style="left:${Math.max(6, Math.min(94, at(T))).toFixed(1)}%">${m ? (T ? signed(L.line) : "tied") : T}</span></div>` +
+      (m && v !== null ? `<div class="s">${v === 0 ? (over ? "Tied" : "Level now") : (v > 0 ? (over ? "Won by " : "Ahead by ") : over ? "Lost by " : "Behind by ") + Math.abs(v)}</div>` : "");
   }
   const headImg = (src, c) => (/^https:\/\/a\.espncdn\.com\//.test(src || "") ? `<img class="${c}" src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">` : "");
   function gameTop(g) {
     const n = Math.max((g.away.periods || []).length, (g.home.periods || []).length), side = s => `<tr><td class="tm">${sideLogo(g, s)} ${esc(s.abbr)}</td>` +
       Array.from({ length: n }, (_, i) => `<td>${esc((s.periods || [])[i] ?? "")}</td>`).join("") + (g.state === "pre" ? "" : `<td class="tot">${esc(s.score ?? "")}</td>`) + `</tr>`;
-    return `<div class="tt-gm"><table><tbody>${side(g.away)}${side(g.home)}</tbody></table><div class="st">${g.state === "in" ? '<em>LIVE</em>' : ""}<span>${esc(g.state === "pre" ? when(g.starts) : g.detail || (g.state === "in" ? "" : "Final"))}</span></div></div>`;
+    return `<div class="tt-gm${n > 4 ? " ot" : ""}"><table><tbody>${side(g.away)}${side(g.home)}</tbody></table><div class="st">${g.state === "in" ? '<em>LIVE</em>' : ""}<span>${esc(g.state === "pre" ? startOf(g) : g.detail || (g.state === "in" ? "" : "Final"))}</span></div></div>`;
   }
   function sheetLeg(L, b) {
-    const yes = legIn(L, b), no = legDead(L, b), p = num(L.p) && !yes && !no && b.state !== "settled" ? L.p : null;
-    return `<div class="tt-sl${yes ? " in" : no ? " dead" : ""}"><div class="bd"><div class="tl"><span class="t">${esc(legName(L))}</span><span class="c" style="color:${yes ? "var(--pos)" : no ? "var(--neg)" : p === null || b.state === "up" ? "var(--muted)" : legCol(p)}">${yes ? "In" : no ? "Out" : p !== null ? pc(p) + (L.odds ? "<small>live odds</small>" : "") : ""}</span></div>${barHtml(L, b)}</div>${headImg(L.head, "hd")}</div>`;
+    const yes = legIn(L, b), no = legDead(L, b), p = num(L.p) && !L.guess && !yes && !no && b.state !== "settled" ? L.p : null, g = DATA.games[L.g];
+    return `<div class="tt-sl${yes ? " in" : no ? " dead" : ""}"><div class="bd"><div class="tl"><span class="t">${esc(legName(L))}</span><span class="c" style="color:${yes ? "var(--pos)" : no ? "var(--neg)" : p === null || b.state === "up" ? "var(--muted)" : legCol(p)}">${yes ? "In" : no ? "Out" : p !== null ? pc(p) + (L.odds ? `<small>${!g || g.state === "pre" ? "Kalshi's price" : "live odds"}</small>` : "") : ""}</span></div>${barHtml(L, b)}</div>${headImg(L.head, "hd")}</div>`;
   }
   function legsHtml(b) {
     const legs = b.legs || [], by = new Map();
@@ -129,7 +135,7 @@ window.TrackToday = (function () {
     const y = v => 8 + (H - B - 8) * (1 - (v - lo) / (hi - lo || 1)), f = v => v.toFixed(1), low = L.side === "under";
     let d = `M${f(x(pts[0][0]))} ${f(y(pts[0][1]))}`; for (let i = 1; i < pts.length; i++) d += `H${f(x(pts[i][0]))}V${f(y(pts[i][1]))}`;
     const e = pts[pts.length - 1], won = T !== null && (low ? e[1] < T : e[1] > T), yT = T === null ? 0 : y(T), per = s.periods || [], base = y(Math.max(lo, 0));
-    const lab = (v, t, c) => `<text x="${W - R + 7}" y="${f(Math.max(12, v + 4))}" class="${c || ""}">${esc(t)}</text>`, name = T === null ? "" : m ? (T ? signed(T) : "tied") : (low ? "u" : "o") + T;
+    const lab = (v, t, c) => `<text x="${W - R + 7}" y="${f(Math.max(12, v + 4))}" class="${c || ""}">${esc(t)}</text>`, name = T === null ? "" : m ? (T ? signed(L.line) : "tied") : (low ? "u" : "o") + T;
     const gT = low ? yT : 8, gH = low ? H - B - yT : yT - 8;
     return `<svg class="tt-ch" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(legName(L))}: ${e[1]} so far"><defs><clipPath id="ttg"><rect x="0" y="${f(gT - (low ? 0 : 4))}" width="${W}" height="${f(Math.max(0, gH + 4))}"/></clipPath></defs>` +
       (T === null ? "" : `<rect x="0" y="${f(gT)}" width="${W - R}" height="${f(Math.max(0, gH))}" class="win"/><path d="M0 ${f(yT)}H${W - R}" class="cut"/>`) + `<path d="M0 ${f(base)}H${W - R}" class="ax"/><path d="M${W - R} 4V${H - B}" class="ax s"/>` +
@@ -141,18 +147,18 @@ window.TrackToday = (function () {
     const s = SH.ser, L = (b.legs || [])[SH.leg];
     if (!L || b.state === "up" || s === null) return "";
     if (s === "ask") return `<div class="tt-wait">Reading the plays…</div>`;
-    const ch = s === "none" ? "" : chartHtml(s, L, b); if (!ch) return `<div class="tt-wait">No play by play for this leg.</div>`;
+    const ch = s === "none" ? "" : chartHtml(s, L, b); if (!ch) return `<div class="tt-wait">${(DATA.games[L.g] || {}).state === "pre" ? "Its game has not started." : "No play by play for this leg."}</div>`;
     const g = DATA.games[L.g], n = s.now || {}, v = num(s.v) ? s.v : s.pts[s.pts.length - 1][1], m = isSpread(L) || isWin(L);
-    return ch + `<div class="tt-lp"><div class="a"><span>${g && g.away ? `${esc(g.away.abbr)} ${score(g)} ${esc(g.home.abbr)}` : ""}</span><span class="r">${headImg(L.head, "hd")}<b>${m ? signed(v) : v}</b>${s.statShort ? " " + esc(s.statShort) : ""}</span></div>` +
+    return ch + `<div class="tt-lp"><div class="a"><span>${g && g.away ? `${esc(g.away.abbr)} ${score(g)} ${esc(g.home.abbr)}` : ""}</span><span class="r">${headImg(L.head, "hd")}<b>${m ? (v === 0 ? "Tied" : (v > 0 ? "Up " : "Down ") + Math.abs(v)) : v}</b>${!m && s.statShort ? " " + esc(s.statShort) : ""}</span></div>` +
       (b.state === "live" && (n.text || n.clock) ? `<div class="p"><b>${esc([n.period, n.clock].filter(Boolean).join(" "))}</b>${n.text ? `<br>${esc(n.text)}` : ""}</div>` : "") + `</div>`;
   }
   function detailHtml(b) {
     const kv = (k, v, c) => `<div><span>${k}</span><b class="${c || ""}">${v}</b></div>`, set = b.state === "settled", p = num(b.p) ? b.p : null, e = b.p0 > 0 && b.x > 1 ? b.p0 * b.x - 1 : null;
-    return `<h3>Bet details</h3><div class="tt-kv">` + kv("Book", esc(b.bookName || b.book || "")) + (b.at ? kv("Placed", placed(b.at)) : "") + kv("Amount", cents(b.stake)) + (b.pays > 0 ? kv("Pays", cents(b.pays)) : "") +
-      (b.p0 > 0 ? kv("Fair when bet", `${amp(b.p0)} (${pc(b.p0)})`) : "") + (e !== null && e <= 1 ? kv("Edge when bet", pct(e), cls(e)) : "") + (num(b.pPre) ? kv("Chance before the game", pc(b.pPre)) : "") +
+    return `<h3>Bet details</h3><div class="tt-kv">` + kv("Book", esc(bookN(b))) + (b.at ? kv("Placed", placed(b.at)) : "") + kv("Amount", cents(b.stake)) + (b.pays > 0 ? kv("Pays", cents(b.pays)) : "") +
+      (b.p0 > 0 ? kv("Fair when bet", `${amp(b.p0)} (${pc(b.p0)})`) : "") + (e !== null && e <= 1 ? kv("Edge when bet", pct(e), cls(e)) : "") + (num(b.pPre) && !(b.p0 > 0 && Math.abs(b.p0 - b.pPre) < 0.005) ? kv("Chance before the game", pc(b.pPre)) : "") +
       (set ? kv("Result", `${{ won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void"} ${b.pnl ? money(b.pnl) : ""}`, cls(b.pnl || 0)) : num(b.proj) ? kv("Projected", money(b.proj), cls(b.proj)) : "") +
       (b.tag ? kv("Tag", esc(betTag.NAMES[b.tag] || b.tag)) : "") + (b.dummy ? kv("Dummy leg", esc(b.dummy)) : "") + (b.acct ? kv("Account", b.acct === "wife" ? "Hers" : "Mine") : "") + `</div>` +
-      (set ? (b.byScore ? `<p class="tt-why">By the final score. ${/novig|prophetx/.test(b.book) ? "The book's own result comes with Pikkit, when you press refresh." : "The book has not settled it yet."}</p>` : "") : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${BASIS[b.basis] || BASIS.pregame}${b.basis === "live" && legs0(b) ? `, with ${legs0(b)} of its ${many(b.legs.length, "leg")} at Kalshi's live odds` : ""}.`}${b.why ? " " + esc(b.why) : ""}</p>`);
+      (set ? (b.byScore ? `<p class="tt-why">By the final score. ${/novig|prophetx/.test(b.book) ? "The book's own result comes with Pikkit, when you press refresh." : "The book has not settled it yet."}</p>` : "") : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${b.basis === "odds" && (b.legs || []).length < 2 ? "its price on Kalshi now" : BASIS[b.basis] || BASIS.pregame}${b.basis === "live" && legs0(b) ? `, with ${legs0(b)} of its ${many(b.legs.length, "leg")} at Kalshi's live odds` : ""}.`}${b.why ? " " + esc(cap(b.why).replace(/\.?$/, ".")) : ""}</p>`);
   }
   function sheetEl() {
     let e = document.getElementById("ttsheet"); if (e) return e;
@@ -204,8 +210,8 @@ window.TrackToday = (function () {
     if (SH.id === null) return;
     const b = SH.bet, e = sheetEl(), q = s => e.querySelector(`[data-q="${s}"]`), set = b.state === "settled", p = num(b.p) ? b.p : null, legs = b.legs || [];
     const col = set ? (b.res === "won" ? "var(--pos)" : b.res === "lost" ? "var(--neg)" : "var(--muted)") : p === null ? "var(--muted)" : betCol(p, b.x > 1 ? b.x : 1), kind = kindOf(b, true);
-    put(q("win"), `<div class="wn">${ring(set ? 1 : p || 0, col, 5)}<span>${set ? { won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void" : b.state === "up" ? "Win probability, before the game" : "Win probability"}</span><b${set ? ` style="color:${col}"` : ""}>${set ? (b.pnl ? money(b.pnl) : "") : p === null ? "—" : pc(p)}</b></div>`);
-    put(q("ttl"), `${window.bookLogo(b.bookName || b.book)}<span><small>${legSum(b)}</small><b>${kind}</b></span>`);
+    put(q("win"), `<div class="wn">${ring(set ? 1 : p || 0, col, 5)}<span>${set ? { won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void" : b.state === "up" ? chanceN(b) : "Win probability"}</span><b${set ? ` style="color:${col}"` : ""}>${set ? (b.pnl ? money(b.pnl) : "") : p === null ? "—" : pc(p)}</b></div>`);
+    put(q("ttl"), `${window.bookLogo(bookN(b))}<span><small>${kind === "Single" ? "Single · " : ""}${legSum(b)}</small><b>${kind === "Single" ? esc(b.label && b.label !== "Single" && b.title !== b.label ? b.label : b.title || kind) : kind}</b></span>`);
     put(q("amt"), `<div class="am"><span><b>${cents(b.stake)}</b>${b.pays > 0 ? ` to win <b>${cents(b.pays - b.stake)}</b>` : ""}</span><b class="blu">${am0(b.x)}</b></div>`);
     put(q("legs"), legsHtml(b));
     put(q("pick"), SH.ser === null || b.state === "up" ? "" : `<h3>Stat progression</h3>` + (legs.length > 1 ? `<label class="tt-pick"><select aria-label="Leg">${legs.map((L, i) => `<option value="${i}"${i === SH.leg ? " selected" : ""}>${esc(legName(L))}</option>`).join("")}</select></label>` : `<div class="mut">${esc(legName(legs[0]))}</div>`));
@@ -213,14 +219,14 @@ window.TrackToday = (function () {
   }
   // ---- the day's numbers
   function totals(list) {
-    const t = { risk: 0, max: 0, w: 0, l: 0, v: 0, pnl: 0, proj: 0, up: 0, down: 0, out: 0, outIn: 0, n: list.length };
+    const t = { risk: 0, max: 0, w: 0, l: 0, v: 0, pnl: 0, proj: 0, up: 0, down: 0, out: 0, outIn: 0, open: 0, n: list.length };
     for (const b of list) {
       if (b.state === "settled") {
         const r = Number(b.pnl) || 0; t.pnl += r; t.proj += r; if (r > 0) t.up += r; else t.down -= r;
         if (b.res === "won") t.w++; else if (b.res === "lost") t.l++; else t.v++;
         continue;
       }
-      t.risk += b.stake || 0; if (b.pays > 0) t.max += b.pays - b.stake;
+      t.open++; t.risk += b.stake || 0; if (b.pays > 0) t.max += b.pays - b.stake;
       if (num(b.proj) && num(b.p) && b.pays > 0) { t.proj += b.proj; t.up += b.p * (b.pays - b.stake); t.down += (1 - b.p) * b.stake; }
       else { t.out++; t.outIn += b.stake || 0; }
     }
@@ -229,13 +235,13 @@ window.TrackToday = (function () {
   function headHtml(t, d) {
     const rec = `${t.w}–${t.l}${t.v ? "–" + t.v : ""}`, sum = t.up + t.down;
     return ((d.errs || []).length ? `<div class="tt-errs">${d.errs.map(e => esc(e)).join("<br>")}</div>` : "") +
-      `<div class="tt-hd"><h2>Today</h2><span><b class="${cls(t.pnl)}">${money(t.pnl)}</b>${d.busy ? ' · <span class="tt-busy">pricing…</span>' : ""}</span></div>` +
+      `<div class="tt-hd"><h2>Today</h2><span><b class="${cls(t.pnl)}">${money(t.pnl)}</b>${d.busy || d.more ? ' · <span class="tt-busy">pricing…</span>' : ""}</span></div>` +
       `<div class="tt-top"><div><div class="k">At risk</div><div class="v">${cents(t.risk)}</div></div><div><div class="k">Max win</div><div class="v">${cents(t.max)}</div></div><div><div class="k">Record</div><div class="v">${rec}</div></div></div>` +
       `<div class="tt-pj"><div class="two"><div><div class="k">Projected profit</div><div class="v ${cls(t.proj)}">${say(t.proj)}</div></div><div><div class="k">Actual so far</div><div class="v ${cls(t.pnl)}">${say(t.pnl)}</div></div></div>` +
-      `<div class="bar" role="img" aria-label="Projected won ${cents(t.up)}, lost ${cents(t.down)}">${sum > 0 ? `<i class="w" style="flex:${(t.up / sum).toFixed(4)}"></i><i class="l" style="flex:${(t.down / sum).toFixed(4)}"></i>` : ""}</div>` +
-      `<div class="ends"><span class="pos">${cents(t.up)} won</span><span class="neg">${cents(t.down)} lost</span></div>` +
+      `<div class="bar" role="img" aria-label="Projected wins ${cents(t.up)}, losses ${cents(t.down)}">${sum > 0 ? `<i class="w" style="flex:${(t.up / sum).toFixed(4)}"></i><i class="l" style="flex:${(t.down / sum).toFixed(4)}"></i>` : ""}</div>` +
+      `<div class="ends"><span class="pos">${cents(t.up)} ${t.open ? "expected wins" : "won"}</span><span class="neg">${cents(t.down)} ${t.open ? "expected losses" : "lost"}</span></div>` +
       `<div class="out">${t.out ? `Leaves out ${many(t.out, "bet")} (${cents(t.outIn)}) with no chance to go by. ` : ""}<button type="button" data-how="1" aria-expanded="${S.how}">How it works</button></div>` +
-      (S.how ? `<div class="how">Only bets decided by today's games count; a parlay with a game on a later day counts on that day. Settled bets count at what they won or lost, by the final score until the book says. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance is Kalshi's live price on it where that market is tight (marked "live odds"); any other comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
+      (S.how ? `<div class="how">Only bets decided by today's games count; a parlay with a game on a later day counts on that day. Settled bets count at what they won or lost, by the final score until the book says. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance is Kalshi's live price on it where that market is tight (marked "live odds"); any other comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value, or its legs' prices on Kalshi. One with neither is left out until its game begins. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
   }
   function stripHtml(list) {
     const on = new Map();
@@ -244,9 +250,11 @@ window.TrackToday = (function () {
     const rank = { in: 0, pre: 1, post: 2 }, side = (g, s, o) => `<div class="r${g.state === "post" && Number(s.score) < Number(o.score) ? " lose" : ""}">${sideLogo(g, s) || '<span class="no"></span>'}<span>${esc(s.abbr || s.name)}</span>${g.state === "pre" ? "" : `<b>${esc(s.score ?? "")}</b>`}</div>`;
     return `<h3>Your games</h3><div class="tt-strip">` + [...on].map(([i, usd]) => ({ g: DATA.games[i], usd })).filter(x => x.g && x.g.home && x.g.away)
       .sort((a, b) => rank[a.g.state] - rank[b.g.state] || (a.g.starts || 0) - (b.g.starts || 0)).map(({ g, usd }) =>
-        `<button type="button" class="tt-g${S.game === g.id ? " on" : ""}" data-g="${esc(g.id)}" aria-pressed="${S.game === g.id}">${side(g, g.away, g.home)}${side(g, g.home, g.away)}<div class="f"><span class="${g.state === "in" ? "neg" : ""}">${esc(g.state === "pre" ? when(g.starts) : g.detail || (g.state === "in" ? "Live" : "Final"))}</span><span class="blu">${dol(usd)}</span></div></button>`).join("") + `</div>`;
+        `<button type="button" class="tt-g${S.game === g.id ? " on" : ""}" data-g="${esc(g.id)}" aria-pressed="${S.game === g.id}">${side(g, g.away, g.home)}${side(g, g.home, g.away)}<div class="f"><span class="${g.state === "in" ? "neg" : ""}">${esc(g.state === "pre" ? startOf(g) : g.detail || (g.state === "in" ? "Live" : "Final"))}</span><span class="blu">${dol(usd)}</span></div></button>`).join("") + `</div>`;
   }
-  const SORTS = { start: (a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.title).localeCompare(String(b.title)) || b.stake - a.stake, at: (a, b) => (b.at || 0) - (a.at || 0), stake: (a, b) => (b.stake || 0) - (a.stake || 0) };
+  // (an open bet by its next game: a parlay whose first game is over stood above tonight's first)
+  const nextAt = b => { const l = b.state === "settled" ? [] : gamesOf(b).map(i => DATA.games[i]).filter(g => g && g.state !== "post" && g.starts).map(g => g.starts); return l.length ? Math.min(...l) : b.starts || Infinity; };
+  const SORTS = { start: (a, b) => (nextAt(a) === nextAt(b) ? 0 : nextAt(a) - nextAt(b)) || String(a.title).localeCompare(String(b.title)) || b.stake - a.stake, at: (a, b) => (b.at || 0) - (a.at || 0), stake: (a, b) => (b.stake || 0) - (a.stake || 0) };
   // One block's words put in only where they changed: an untouched one keeps its images and its scroll
   const put = (e, html) => { if (e._h === html) return; const sc = e.querySelector(".tt-strip"), x = sc ? sc.scrollLeft : 0; e.innerHTML = html; e._h = html; const s2 = x && e.querySelector(".tt-strip"); if (s2) s2.scrollLeft = x; };
   function putBets(box, list) {

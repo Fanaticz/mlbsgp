@@ -399,6 +399,10 @@ function setSport(sport){
   var btnNhl=document.getElementById('sportBtnNhl');
   if(btnNhl){btnNhl.classList.toggle('active', sport==='nhl'); btnNhl.setAttribute('aria-pressed', sport==='nhl');}
   menuMark();
+  /* (the tab you are on is in sight in a bar that scrolls; My bets tapped while on one of its other pages goes back to it) */
+  var on=document.querySelector('.sport-btn.active'), bar=on && on.parentElement;
+  if(bar && bar.scrollWidth > bar.clientWidth + 2){ var l=on.offsetLeft - bar.offsetLeft; if(l < bar.scrollLeft || l + on.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = l - (bar.clientWidth - on.offsetWidth) / 2; }
+  if(sport === 'openbets'){ try { var of0=document.getElementById('openBetsFrame'), pg=document.getElementById('page-openbets'); if(pg && pg.classList.contains('active') && of0.getAttribute('src') && !/\/bet_review\.html/.test(of0.contentWindow.location.pathname)) of0.contentWindow.location.href='bet_review.html'; } catch(_) {} }
   /* Swap which .page is active. We deactivate everything, then re-activate
      the default page for the chosen sport. */
   document.querySelectorAll('.page').forEach(function(e){e.classList.remove('active');});

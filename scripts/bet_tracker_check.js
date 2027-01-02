@@ -59,11 +59,28 @@ async function unit() {
   ok(n1 && n1.state === 'live' && n1.day === 'later' && near(n1.p, 0.28), 'a game of it on now: live, counted on its last game’s day', n1);
   const D = await TRACK.build({ now, from, to, open: [], ledger: { z: B('z', { game: 'X @ in', legs: [L(25)] }) }, others: [], lgOf: () => 'nba', klegs: () => null, live: { place: async () => { throw new Error('down'); }, gameOf: async () => null } });
   ok(D.bets.length === 0, 'a bet that cannot be scored takes nothing else down');
+  // the reviewers' finds (Max, 1-1: "Have 5 agents use it like they would")
+  const day1 = { id: 'd1', state: 'post', starts: now - 3 * H }, day2 = { id: 'd2', state: 'pre', starts: now + 21 * H }, T2 = a => ({ abbr: a, score: 1 });
+  const two = { place: async (lg, s) => s.legs.map(y => { const g = s.starts > now ? day2 : day1; return { st: 'ml', per: null, v: g === day1 ? 9 : null, line: 0, side: 'over', hit: g === day1 ? true : null, g: Object.assign({ lg: 'nba', away: T2('A'), home: T2('B'), frac: g === day1 ? 1 : 0 }, g), pfrac: 1 }; }),
+    gameOf: async (lg, s) => (/POR/.test(s.game) ? (s.starts > now ? Object.assign({ lg: 'nba', away: T2('BOS'), home: T2('POR') }, day2) : null) : /DET/.test(s.game) ? Object.assign({ lg: 'nba', away: T2('ORL'), home: T2('DET') }, day1) : null) };
+  const ml = (text, codes, o) => Object.assign({ text, stat: 'ml', side: 'over', line: null, codes }, o), PK = (id, legs, o) => Object.assign({ id, src: 'pikkit', outside: 'not one game', book: 'novig', lg: 'nba', label: '', player: '', stake: 100, x: 4, at: now - 6 * H, starts: now - 3 * H, legs }, o);
+  const W = await TRACK.build({ now, from, to, open: [], ledger: {}, others: [PK('pk:a', [ml('DET ML', ['ORL', 'DET']), ml('BOS ML', ['BOS', 'POR'])]), PK('pk:b', [ml('DET ML', ['ORL', 'DET']), { text: 'o9.5 pts', stat: 'pts', line: 9.5, side: 'over', who: 'C D' }]),
+    PK('pk:c', [ml('DET ML', ['ORL', 'DET'])], { outside: 'single' })], lgOf: () => 'nba', klegs: () => null, live: two, words: () => ({ title: '2-leg parlay', label: '' }) }), wa = of(W, 'pk:a'), wb = of(W, 'pk:b'), wc = of(W, 'pk:c');
+  ok(wa && wa.state === 'up' && wa.day === 'later' && wa.legs[0].hit === true && wa.legs[1].hit === null, 'a Pikkit parlay over two nights: Saturday’s leg is not read off Friday’s game of its team', wa);
+  ok(wb && !wb.res && wb.legs[1].hit === null, 'a player’s leg with no day of its own is not read off the first night', wb);
+  ok(wc && wc.res === 'won' && wc.byScore, 'a Novig single, gone from My bets five hours after its game, is still on Today with its result', wc);
+  const N = await TRACK.build({ now, from, to, open: [{ id: 'k:N1', ticker: 'N1', book: 'kalshi', in: 60, pays: 100, p: null, game: 'X @ post', starts: now - 3 * H, legs: [{ text: 'a' }, { text: 'b' }], raw: { no: true } }], ledger: {}, others: [], lgOf: () => 'nba', klegs: () => [L(25), L(3)],
+    live: { place: async (lg, x) => x.legs.map((y, i) => ({ st: 'pts', per: null, v: i ? 3 : 25, line: 20.5, side: 'over', hit: !i, g: G.post, pfrac: 1 })), gameOf: async () => G.post } }), n0 = of(N, 'k:N1');
+  ok(n0 && n0.state === 'settled' && n0.res === 'won' && near(n0.pnl, 40) && n0.no, 'the No side of a combo: won when a leg loses', n0);
+  const off = Object.assign({}, G.pre, { off: true, detail: 'Postponed', starts: now + H }), F = await TRACK.build({ now, from, to, open: [], ledger: { q: B('q', { starts: now - H, legs: [L(null)] }), z: B('z', { starts: now - H, p0: null, legs: [Object.assign(L(null), { p: null })] }) }, others: [], lgOf: () => 'nba', klegs: () => null,
+    live: { place: async (lg, s) => s.legs.map(y => ({ st: 'pts', per: null, v: null, line: 20.5, side: 'over', hit: null, g: y.p ? off : G.pre, pfrac: 0 })), gameOf: async () => off } }), q0 = of(F, 'q'), z0 = of(F, 'z');
+  ok(q0 && q0.p === null && q0.proj === null && /postponed/.test(q0.why) && F.games.some(g => g.off), 'a game put off: no chance and no projected dollars, the reason said', q0);
+  ok(z0 && z0.p === null && z0.proj === null && /needs 33% to break even/.test(z0.why), 'no fair value kept and no price on its legs: not projected, the chance it needs said', z0);
   // the day rule is Bet history's own, kept twice (the page's and the server's): the same answers
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'utils', 'track_history.js'), 'utf8'), m = /const dayAt = ([\s\S]*?);\n/.exec(src);
   const page = m && Function('return ' + m[1])();
   ok(page && [led.won, led.late, led.in, { at: 5, res: 'won', starts: now + 9e9, settled: 7, via: 'history' }, { at: 5, last: now + 9e9 }, { at: 5, starts: 9 }, { at: 5, res: 'lost', settled: 7, last: 9, graded: 'kalshi' }, { at: 5, res: 'won', settled: 11, last: 9, graded: 'kalshi' }].every(x => page(x) === TRACK.dayAt(x, Date.now())), 'the same day as on the History tab');
-  ok(TRACK.dayAt({ at: 5, last: 9 }, 20) === 9 && TRACK.dayAt({ at: 5, starts: 9 }, 7) === 9 && TRACK.dayAt({ at: 5 }, 7) === 5 && TRACK.dayAt({ at: 5, res: 'lost', settled: 7, last: 9, graded: 'kalshi' }, 20) === 7, 'an open bet on its last game’s day (Max, 1-1: "Friday should just be Friday bets"), one lost sooner on the day it lost');
+  ok(TRACK.dayAt({ at: 5, last: 9 }, 20) === 9 && TRACK.dayAt({ at: 5, starts: 9 }, 7) === 9 && TRACK.dayAt({ at: 5 }, 7) === 5 && TRACK.dayAt({ at: 5, res: 'lost', settled: 7 + 4 * H, last: 9 + 9 * H, graded: 'kalshi' }, 20 * H) === 7, 'an open bet on its last game’s day (Max, 1-1: "Friday should just be Friday bets"), one lost sooner on the day it lost');
 }
 
 const ESPN = `
@@ -135,7 +152,7 @@ async function e2e() {
     await pg.waitForSelector('#today .tt-b', { timeout: 15000 });
     const words = await pg.innerText('#today');
     ok(/Live/.test(words) && /BOS/.test(words) && /Derrick White/.test(words) && /Settled/.test(words), 'Today is up first, with the live bets and the results');
-    ok(!asked.some(x => /pikkit|bet-ledger/.test(x)), 'opening it asks Pikkit nothing, nor the history', asked);
+    ok(!asked.some(x => /pikkit/.test(x)) && asked.filter(x => /bet-ledger/.test(x)).length === 1, 'opening it asks Pikkit nothing, nor the history (the first passcode is checked by one small ask)', asked);
     await pg.click('#today [data-tagf=scanner]');
     ok(await pg.locator('#today .tt-b').count() === 2, 'one tag alone'); await pg.click('#today [data-tagf=""]');
     await pg.locator('#today .tt-b[data-b="k:KXMVE-LINES"] [data-btag]').click(); await pg.locator('#today [data-to=whale]').click();

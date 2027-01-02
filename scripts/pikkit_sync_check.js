@@ -370,7 +370,8 @@ const port0 = require('./_port')();
     ok(of11('n:own11') && of11('n:own11').xid && of11('n:own11').pnl === 100, 'the note with its own bet is left as it is');
     ok(of11('n:late11') && of11('n:late11').xid && of11('n:late11').pnl === 100, 'nor is a note let go of its own bet where Pikkit gives no start (the game over) and saw it hours later');
     ok(!px11('gone'), 'an old bet not in the ledger is not brought back');
-    ok(b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', 'the profit is the same in all: ' + b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2));
+    // (Kalshi's history, the stand-in's own $6.90 win, may be in by now: it is none of these)
+    ok(b11.filter(b => b.via !== 'history').reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', 'the profit is the same in all: ' + b11.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2));
     const asks11 = offsets.length;
     await call(p, 'POST', '/api/nba/pikkit-sync');
     ok((p.out.match(/notes read again/g) || []).length === 1, 'and only once (' + (offsets.length - asks11) + ' asks on the next sync)');
@@ -396,7 +397,7 @@ const port0 = require('./_port')();
     const b12 = (await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || [], of12 = id => b12.find(b => b.id === id);
     ok(/notes read again: 4 of 4, 2 let go of a bet not theirs, 2 of those/.test(p.out), 'started again, it goes on with no sync and comes to the same end (' + ((p.out.match(/.*notes read again.*/) || [''])[0]) + ')');
     ok(offsets.length && Math.min(...offsets) > 0, '... from where it was, not the start: ' + offsets.join(', '));
-    ok(!of12('n:uab11') && !of12('n:ana11') && of12('n:own11').xid && of12('n:late11').xid && !b12.some(b => b.off) && b12.reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', '... the same flags let go, the same profit in all');
+    ok(!of12('n:uab11') && !of12('n:ana11') && of12('n:own11').xid && of12('n:late11').xid && !b12.some(b => b.off) && b12.filter(b => b.via !== 'history').reduce((t, b) => t + (b.pnl || 0), 0).toFixed(2) === '1003.30', '... the same flags let go, the same profit in all');
     await sleep(2500);
     ok((p.out.match(/notes read again/g) || []).length === 1 && JSON.parse(fs.readFileSync(path.join(dir12, 'pikkit_session.json'), 'utf8')).re === undefined, '... once, and its place let go');
     stop(p); p = null;
