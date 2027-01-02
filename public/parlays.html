@@ -116,9 +116,10 @@ function table(cols, rows) {
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   // (the slips: utils/betslip.js. Max, 1-1: "let's redesign the slips to match the new Pikkit like tool going in and the other pages. logos. Etc.") The first column is the slip's small line, "$" and the odds its right side
+  const byBets = V === "open" && k === "n", betsOf = r => n0(r.n) + (r.n === 1 ? " bet" : " bets");   // (the bold number is what the list is in order of: the bets, else the dollars)
   const cell = (r, x) => x[2](r), [lead, ...more] = cols.filter(x => x !== USD && x !== AVG);
   return (cols.some(c => c[3]) && V === "open" ? BetSlip.sorts(cols, k, d) : "") + rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
-    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [n0(r.n) + (r.n === 1 ? " bet" : " bets"), when(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [cash(r.usd), (V === "alerts" ? "in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
+    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [byBets ? cash(r.usd) + " in" : betsOf(r), when(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [byBets ? betsOf(r) : cash(r.usd), (V === "alerts" ? "in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
       on: by && by[1], foot: V !== "open" || !(open || (by && (by === FV || by === BIG))) ? [] : more.filter(x => x !== EV).map(x => [x[1], cell(r, x)]), under: (c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : "") + (open ? `<div class="legs bs-d">${legs(r.t, c, L)}</div>` : "") }); }).join("");
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
@@ -177,8 +178,8 @@ function draw() {
     // the 40 with the most bets and the 40 with the most dollars, each once
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of topOf(D.lists[by + H])) rows.set(t, { t, n, usd, pays, big });
-    sub = `Last ${h < H - 0.1 ? h.toFixed(1) + "h so far" : H + "h"}, to ${clock(D.through)}${D.fvWait ? ". FV is loading" : ""}`;
-    say = `The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket. Tap a word in the row above to sort, a parlay to open it. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other.`;
+    sub = `Last ${h < H - 0.1 ? h.toFixed(1) + "h" : H + "h"}, to ${clock(D.through)}`; if (D.fvWait) note = "FV is loading.";
+    say = `<p><b>What is here.</b> The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket.</p><p><b>Odds.</b> The average people got, after the fee.</p><p><b>EV.</b> Those odds against our FV now.</p><p><b>LIVE.</b> A game in it has started. STARTED is over four hours in, with no result yet.</p><p><b>Sort.</b> Tap Filters, then a word in the row.</p>`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else {
     sub = D.alerts.length ? `${n0(D.alerts.length)} so far, newest first` : "";
@@ -209,7 +210,7 @@ async function load() {
     if (r.ok) { D = j; ERR = ""; $("lock").style.display = "none"; } else ERR = j.error || `error ${r.status}`;
   } catch (e) { ERR = e.message; }
   BUSY = false; if (!CP.typing()) BetSlip.steady($("list"), draw);   // (not under a stake being typed)
-  if (BACK) { scrollTo(0, BACK.y); BACK = null; }
+  if (BACK) { scrollTo(0, BACK.y); BACK = null; } else if (D) TABS.back();
 }
 function lock(msg) { $("note").textContent = ""; $("sub").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
 $("lock").onsubmit = e => {

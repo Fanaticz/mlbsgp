@@ -3,7 +3,7 @@
 // screen, just above the app's own bar (the page is in index.html's frame, which stops there); on a wide screen it is in the header. A tab of the other file opens that file
 // at that view. The words that were above each list are behind the header's "?" (#help shows #say).
 //   const T = parlayTabs({ page: "parlays" | "bettors", now: () => the tab on screen ("" for none, as on one bettor's page), go: key => { show that view } });
-//   T.draw() after the view changes. parlayTabs.want("v" | "m") -> the tab the address asked for (?v=log, ?m=bets), taken off the address; "" when none.
+//   T.draw() after the view changes, T.back() once after the first list is drawn. parlayTabs.want("v" | "m") -> the tab the address asked for (?v=log, ?m=bets), taken off the address; "" when none.
 // Tabs: open, alerts (parlays.html); all, bets (bettors.html). Same legs was one until 1-2 (Max: "I don't care about same leg tab"). Results (how each big parlay ended) was one until 1-1 (Max: "I don't care to look at plays as they hit").
 function parlayTabs(o) {
   const TABS = [["open", "Parlays", "parlays"], ["alerts", "Alerts", "parlays"], ["all", "Bettors", "bettors"], ["bets", "Big bets", "bettors"]];
@@ -15,16 +15,24 @@ function parlayTabs(o) {
   nav.onclick = e => {
     const b = e.target.closest("[data-tab]"); if (!b) return;
     const t = TABS.find(x => x[0] === b.dataset.tab);
-    if (t[2] === o.page) { o.go(t[0]); draw(); scrollTo(0, 0); } else location.href = t[2] === "parlays" ? "parlays.html?v=" + t[0] : "bettors.html?m=" + t[0];
+    const was = o.now(); if (was) put(was, scrollY);   // (each list is come back to where it was left; the tab you are on, tapped, goes to its top)
+    if (t[2] !== o.page) { try { sessionStorage.setItem("ptabsGo", t[0]); } catch (_) {} location.href = t[2] === "parlays" ? "parlays.html?v=" + t[0] : "bettors.html?m=" + t[0]; return; }
+    if (was && was !== t[0]) history.pushState({ tab: t[0] }, "");   // (so Back is the tab before, not the page before)
+    o.go(t[0]); if (!was) history.replaceState({ tab: t[0] }, ""); draw(); scrollTo(0, was === t[0] ? 0 : got(t[0]));
   };
+  const saved = () => { try { return JSON.parse(sessionStorage.getItem("ptabsY")) || {}; } catch (_) { return {}; } }, got = k => Number(saved()[k]) || 0;
+  const put = (k, y) => { try { sessionStorage.setItem("ptabsY", JSON.stringify(Object.assign(saved(), { [k]: Math.round(y) }))); } catch (_) {} };
+  addEventListener("popstate", e => { const k = e.state && e.state.tab, was = o.now(); if (!k || !was || k === was || !TABS.some(t => t[0] === k && t[2] === o.page)) return; put(was, scrollY); o.go(k); draw(); scrollTo(0, got(k)); });
+  // The page calls this once its first list is drawn: opened by a tab of the other page, the list is where it was left
+  const back = () => { try { const k = sessionStorage.getItem("ptabsGo"); sessionStorage.removeItem("ptabsGo"); if (k && k === o.now() && got(k)) scrollTo(0, got(k)); } catch (_) {} };
   const help = document.getElementById("help"), say = document.getElementById("say");
   if (help && say) {
     say.classList.add("help"); help.setAttribute("aria-expanded", "false"); help.setAttribute("aria-controls", "say"); help.setAttribute("aria-label", "What this list shows");
     help.onclick = () => { const on = document.body.classList.toggle("helping"); help.setAttribute("aria-expanded", on); help.classList.toggle("on", on); };
   }
   function draw() { const now = o.now(); for (const b of nav.children) { const on = b.dataset.tab === now; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); } }
-  draw();
-  return { draw };
+  draw(); if (o.now() && !(history.state && history.state.tab === o.now())) history.replaceState({ tab: o.now() }, "");
+  return { draw, back };
 }
 parlayTabs.want = name => {
   try {

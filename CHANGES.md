@@ -1,5 +1,34 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher, the second round: LIVE, records in parlays, games that move)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.") Five agents who had not seen it. Every result, leg, price and dollar they checked against the books was right (369 settled bets,
+26 bettors' money); what they found wrong:
+
+- **LIVE** is on a parlay only while a leg still to be decided is on (`bettors.html isLive`). A third of the LIVE ones had a game won and the next hours away, and Hide live took them out though they can still be copied. They say "1 won" beside the time now.
+  Our pregame FV is still not used once any game of it has started (`begun`).
+- **Records count parlays** (`combo_ids.py totals`: done, hit, out, up, live; kept in the folded totals too). "1 of 18 won" was two parlays, one bought in 17 pieces, and "0 of 11 won" beside +$30.5k and an A+ was cash-outs, which are said now: "0 of 3 won, 8 cashed out".
+  The list's "5+" and "20+" count finished parlays. The grade is as it was: it counted parlays already.
+- **A Polymarket game's start** was read once and kept: Texas-Wake Forest moved a day, and parlays on it said LIVE the evening before. Read again each hour, and every 7 minutes once it is on (`Legs.poly`, `poly_combos.py settled`).
+- **A leg's result** is looked for from 25 minutes after the start (`Legs.due`; it was two hours, and a table tennis match stayed Live an hour after it was lost).
+- **Names**: the first read of Kalshi's games goes three days back, so bets already over have their teams ("UCSBCBU u141.5"). Newcastle of Australia no longer has Newcastle United's crest (`betGames.js`).
+- **Parlays tab**: each leg has its own start off the same list (`server.js nvKalshiStart`, `ls`), tennis and the smaller leagues too, and a parlay's LIVE goes by those.
+- Big bets sorted by Starts has the next game to start first. Two coins in a parlay are no longer called "two legs in one game" (`liveFair.js`).
+- **Checked:** new cases in `combo_ids_check.py`; the checks `checks.py` picks; the pages over the live app's bets at phone size; Kalshi's real list: 3,054 of 3,172 real legs named. **Not checked:** a Polymarket game moving while it runs live; the new counts on the live files before this is out.
+
+## 2027-01-02 session (Whale Watcher: the second review of its look)
+
+(Max, 1-2: "Make this very polished and professional. Keep asking for independent reviews.") Five fresh reviewers used the live pages; these are the look findings.
+
+- **Tabs** (`utils/ptabs.js`): each keeps its place, Back is the tab before and not the page before, and the tab you are on, tapped, goes to its top. The way back from a bettor says "Big bets" when that is where it goes.
+- **A bettor's page** with nothing pending opens on Settled, and "Nothing pending" is said once. Big money at the top is short ("−$159k", it broke after the minus); the exact profit is on Record. A settled slip says "bet 6h ago" or "sold 2h ago", and a weak match says so unopened.
+- **The words behind "?"** are a name and a line each, on every tab. They say what LIVE and Started mean, and a bettor's page explains the grade. All on Big bets stays as Max asked for it, and is explained there.
+- **Slips** (`utils/betslip.js`, `.css`): a small arrow says one opens. A college leg says CBB or CFB, as a school's logo is the same in both. Get price is the yellow button until there is a price, then Bet is. "?" and "+ 3 more legs" are a finger wide to tap.
+- **Parlays**: in order of bets, the bets are the bold number; else the dollars. The header is short enough for a phone.
+- The book's logo is before the ID on Bettors too. "We don't price this sport" in place of "3 of its 3 legs have no fair" (`comboFair.js`).
+- **Checked:** new cases in `bettors_check.js` (tabs, Back, Settled first); the checks `checks.py` picks; the tabs looked at over the live bets at 360 wide.
+  **Not checked:** Back inside the iPhone app's frame.
+
 ## 2027-01-02 session (what held the server, the rest of it)
 
 - The slips' games (`betGames.js word`): every leg's team was held against every name ESPN has that day, each worded again each time. A name is worded once now. It was 6 of the 20 freezes in the log in the ten minutes after the new slips went live.

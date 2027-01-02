@@ -26,15 +26,16 @@ window.BetSlip = (function () {
   const now = () => Date.now() / 1000, when = t => { const d = new Date(t * 1000), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), c = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     return days === 0 ? c : days > 0 && days < 7 ? d.toLocaleDateString([], { weekday: "short" }) + " " + c : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
   const codeOf = (g, s) => g.lg === "soccer" && s.n ? soccerCode(s.n) : COL.test(g.lg) && !g.st ? s.n || s.k : s.k || s.n;
+  const cols = x => /^W?C[BF]B$/.test(x.lg || "") ? esc(x.lg) : "";   // (a college's logo and name are the same in football and basketball, on the same day)
   // "BOS 88 – 91 UTA · Q4 4:11", "KC @ LAC · Sat 4:30 PM"; the league alone where the two teams are not known. quiet: a bet that is over, where no leg is live.
   function gameLine(x, games, quiet) {
     const g = games && games[x.g], t = (g && g.t) || x.start, on = t && t <= now(), late = on && t < now() - 4 * 3600, play = g && g.st && g.st !== "pre";
     const at = play ? g.st === "in" && !quiet ? `<span class="lv">${esc(g.d || "Live")}</span>` : esc(g.d || "Final") : !t ? "" : !on ? esc(when(t)) : x.won != null ? "" : quiet ? "no result yet" : late ? "Started" : '<span class="lv">Live</span>';
     const mid = g && (play && g.a.s !== undefined && g.h.s !== undefined ? `<b>${esc(g.a.s)} – ${esc(g.h.s)}</b>` : g.lg === "soccer" ? "v" : "@");
-    return [g ? `<span class="gm">${esc(codeOf(g, g.a))} ${mid} ${esc(codeOf(g, g.h))}</span>` : esc(x.lg || ""), at].filter(Boolean).join(" · ");
+    return [g && cols(x), g ? `<span class="gm">${esc(codeOf(g, g.a))} ${mid} ${esc(codeOf(g, g.h))}</span>` : esc(x.lg || ""), at].filter(Boolean).join(" · ");
   }
   const leg = (x, games, have, quiet, open) => { const r = x.won == null ? "" : x.won >= 0.99 ? "in" : x.won <= 0.01 ? "out" : "void";
-    return `<div class="bs-l ${r}">${pics([x], games)}<div><div class="t">${esc(x.text)}${typeof protTag === "function" ? protTag(x) : ""}${have || ""}</div>${open ? `<div class="s">${gameLine(x, games, quiet)}</div>` : ""}</div><span class="r">${r ? (r === "in" ? "Won" : r === "out" ? "Lost" : "Void") : open ? "" : brief(x, games, quiet)}</span></div>`; };
+    return `<div class="bs-l ${r}">${pics([x], games)}<div><div class="t">${esc(x.text)}${typeof protTag === "function" ? protTag(x) : ""}${have || ""}</div>${open ? `<div class="s">${gameLine(x, games, quiet)}</div>` : ""}</div><span class="r">${r ? (r === "in" ? "Won" : r === "out" ? "Lost" : "Void") : open ? "" : [cols(x), brief(x, games, quiet)].filter(Boolean).join(" · ")}</span></div>`; };
   const titleOf = L => L.length < 2 ? (L[0] ? L[0].text : "Parlay") : `${L.length}-leg ${L[0].g && L.every(x => x.g === L[0].g) ? "SGP" : "parlay"}`;
   const tally = L => { const w = L.filter(x => x.won != null && x.won >= 0.99).length, l = L.filter(x => x.won != null && x.won <= 0.01).length; return [w ? `${w} won` : "", l ? `${l} lost` : ""].filter(Boolean).join(", "); };
   // The line a leg gets while its slip is shut: one line, the game's score or start at the right (Max, 1-2: "It all feels a little busy"); the matchup comes with a tap
