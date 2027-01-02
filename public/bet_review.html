@@ -17,15 +17,20 @@
   .col { max-width:792px; margin:0 auto; padding-left:16px; padding-right:16px; }
   header.col { padding-top:10px; }
   .links { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; font-weight:600; min-height:20px; }
-  .links span { flex:1; }
+  .links span { flex:1; } .links a { position:relative; white-space:nowrap; } .links a::after { content:""; position:absolute; inset:-12px -6px; }
   .tabs { display:flex; align-items:center; gap:6px; margin:8px 0 0; border-bottom:1px solid var(--line); }
-  .tabs button { background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); font:inherit; font-size:15px; font-weight:600; padding:9px 12px; cursor:pointer; }
+  .tabs button { background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); font:inherit; font-size:15px; font-weight:600; padding:0 12px; height:44px; cursor:pointer; }
   .tabs button.on { color:var(--txt); border-bottom-color:var(--accent); }
-  .tabs #again { margin-left:auto; padding:7px 4px 7px 14px; font-size:18px; line-height:1; }
+  .tabs #again { margin-left:auto; padding:0 4px 0 16px; font-size:18px; line-height:1; }
   .tabs #again:disabled { opacity:.5; cursor:default; }
   #status { color:var(--muted); font-size:12.5px; min-height:18px; margin:7px 0 6px; }
   #status.err { color:var(--neg); }
   #today, #history { padding-bottom:50px; }
+  /* (the shape of what is coming, while the first read is on its way) */
+  .wait { border:1px solid var(--line); background:var(--panel); border-radius:14px; height:96px; margin:0 0 12px; display:flex; flex-direction:column; justify-content:center; gap:11px; padding:0 14px; }
+  .wait i { display:block; height:12px; border-radius:6px; background:var(--line); animation:wait 1.3s ease-in-out infinite alternate; } .wait i:first-child { width:38%; } .wait i:nth-child(2) { width:72%; } .wait i:last-child { width:54%; }
+  @keyframes wait { to { opacity:.4; } } @media (prefers-reduced-motion:reduce) { .wait i { animation:none; } }
+  @media (max-width:360px) { .links { font-size:12px; gap:4px 8px; } }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
   #lock button { background:none; border:1px solid var(--line); color:var(--txt); font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:0 14px; height:38px; margin-left:6px; cursor:pointer; }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
@@ -53,6 +58,7 @@
 <script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/bettag.js"></script>
+<script src="utils/betsay.js"></script>
 <script src="utils/track_today.js"></script>
 <script src="utils/track_history.js"></script>
 <script>
@@ -60,6 +66,7 @@
 // history tab I think"). This file is the passcodes, the two tabs and the reads; what each tab draws is its own file:
 //   Today    utils/track_today.js      GET /api/nba/tracker (betTracker.js): the open bets and today's results, live, read again every 20 s while on screen
 //   History  utils/track_history.js    GET /api/nba/bet-ledger: every bet kept, as the page before this one read it
+//   both say a bet and its legs in the same words: utils/betsay.js
 // The open bets' EV at today's lines against when they were bet, and Pikkit's sign-in, stay on open_bets.html.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", TABLS = "trackTab", EVERY = 20000;
 let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, FAILED = {}, FORCE = false, SOONH = 0, HISTT = 0, SYNCING = false, SOON = 0, THIN = 0;
@@ -69,7 +76,8 @@ if (/^#(today|history)$/.test(location.hash)) TAB = location.hash.slice(1);
 const $ = id => document.getElementById(id), head = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
 const say = (t, words, bad) => { SAID[t] = words; BAD[t] = !!bad; if (t === TAB && !SYNCING) { $("status").textContent = words; $("status").className = bad ? "err" : ""; } };
 // The day turns at 4 AM: a late game's bets stay on the night they were on
-const dayFrom = () => { const d = new Date(Date.now() - 4 * 3600000); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const dayFrom = n => { const d = new Date(Date.now() - 4 * 3600000); d.setHours(0, 0, 0, 0); if (n) d.setDate(d.getDate() + n); return d.getTime(); };   // (n: days on. By the calendar: a day the clocks change has 23 or 25 hours)
+const WAIT = '<div class="wait"><i></i><i></i><i></i></div>'.repeat(4);
 
 function lock(msg) { try { localStorage.removeItem(LASTLS); } catch (_) {} $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
 $("lock").onsubmit = e => {
@@ -110,7 +118,7 @@ async function sendNotes() {
 async function load(t, settle) {
   if (BUSY[t] || locked()) return;
   BUSY[t] = true; ASKED[t] = Date.now();
-  if (!DREW[t]) say(t, "Loading…");
+  if (!DREW[t]) { say(t, "Loading…"); if (!$(t).firstChild) $(t).innerHTML = WAIT; }
   try {
     // (Today does not wait for this device's notes: a note new to the server is in the next read)
     if (t === "today") sendNotes(); else await sendNotes();
@@ -124,7 +132,7 @@ const LASTLS = "trackLast";
 const lastKept = () => { try { const k = JSON.parse(localStorage.getItem(LASTLS)); return k && k.from === dayFrom() && k.j && Array.isArray(k.j.bets) ? k.j : null; } catch (_) { return null; } };
 async function loadToday() {
   if (!DREW.today) { const k = lastKept(); if (k) { paintToday(k); say("today", `As of ${clock(k.now)} · reading again…`); } }
-  const from = dayFrom(), j = await ask("/api/nba/tracker?from=" + from + (FORCE ? "&now=1" : "")); FORCE = false;
+  const from = dayFrom(), j = await ask("/api/nba/tracker?from=" + from + "&to=" + dayFrom(1) + (FORCE ? "&now=1" : "")); FORCE = false;
   if (!j) return;
   // (the server just restarted, its bets not priced yet, or the live odds on their way: asked again in a few seconds, and what is drawn stays till then)
   SOON = !j.priced || j.more ? 4000 : 0;
@@ -136,8 +144,10 @@ async function loadToday() {
 }
 function paintToday(j) {
   DREW.today = true;
-  TrackToday.draw($("today"), j, { tag: setTag("today"), series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
+  TrackToday.draw($("today"), j, { tag: setTag("today"), day: d => { show("history"); TrackHistory.pick(d); }, series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
 }
+// (an account not set up is no failure: said in plain words, not in red)
+const said = (who, e) => (/not set|not connected|no .{0,24}key|switched off/i.test(e) ? who + " is not connected." : `${who}'s history not read: ${e}`);
 async function loadHistory(settle) {
   const j = await ask("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""));
   if (!j) return;
@@ -145,8 +155,8 @@ async function loadHistory(settle) {
   j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
   DREW.history = true;
   TrackHistory.draw($("history"), j, { grade, tag: setTag("history") });
-  const h = j.history, err = h && (h.error ? "Kalshi's history not read: " + h.error : h.poly && h.poly.error ? "Polymarket's history not read: " + h.poly.error : "");
-  say("history", err || (!h || h.busy ? "Reading Kalshi's and Polymarket's history…" : h.at ? "Accounts read " + clock(h.at) : ""), !!err);
+  const h = j.history, err = h && (h.error ? said("Kalshi", h.error) : h.poly && h.poly.error ? said("Polymarket", h.poly.error) : "");
+  say("history", err || (!h || h.busy ? "Reading Kalshi's and Polymarket's history…" : h.at ? "Accounts read " + clock(h.at) : ""), !!err && !/ is not connected\.$/.test(err));
   // (the history being read on the server: the page loads again once it is in)
   clearTimeout(HISTT); const quick = j.soon && ++SOONH < 12; if (quick || !h || h.busy) HISTT = setTimeout(() => { if (TAB === "history" && seen()) load("history"); }, quick ? 5000 : 30000);
 }

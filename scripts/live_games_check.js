@@ -36,12 +36,12 @@ const W = 'Derrick White', B2 = 'Other Man', PLAYS = {
   7: { plays: [play('Goal', 1, '4:30', 1, 0, [], 1), play('Goal', 1, '12:00', 2, 0, [], 1), play('Goal', 1, '15:00', 2, 1, [], 1), play('Off-side', 2, '10:00', 2, 1)] },
   10: { scoringPlays: [play('TD', 1, '6:00', 0, 7), play('FG', 2, '9:00', 3, 7), play('TD', 2, '1:00', 10, 7), play('FG', 2, '0:00', 10, 10), play('FG', 3, '5:00', 10, 13), play('TD', 4, '10:00', 17, 13), play('TD', 4, '0:30', 17, 20)], drives: { previous: [{ plays: [play('END GAME', 4, '0:00', 17, 20)] }] } },
 };
-let asks = [], DOWN = false, clock = Date.parse('2027-01-02T04:00:00Z');
+let asks = [], DOWN = false, BAD = null, clock = Date.parse('2027-01-02T04:00:00Z');
 Date.now = () => clock;
 global.fetch = async u => {
   asks.push(u);
   await new Promise(r => setImmediate(r));
-  if (DOWN) throw new Error('down');
+  if (DOWN || (BAD && BAD.test(u))) throw new Error('down');
   const sum = u.match(/summary\?event=(\d+)/), sp = Object.keys(BOARD).find(k => u.includes(k));
   return { ok: true, json: async () => JSON.parse(JSON.stringify(sum ? Object.assign({ boxscore: { players: [{ statistics: SUM[sum[1]] || [] }] } }, PLAYS[sum[1]]) : { events: BOARD[sp] || [] })) };
 };
@@ -137,6 +137,31 @@ const leg = async (lg, L, more) => (await LIVE.place(lg, Object.assign({ player:
   DOWN = false; clock += 60000;
   const g = await LIVE.gameOf('nba', { player: 'Derrick White', legs: [{ text: 'zzz' }], starts }), g2 = await LIVE.gameOf('nba', { player: '', game: 'LAC @ TOR', legs: [], starts });
   ok(g && g.id === '1' && g2 && g2.id === '4' && (await LIVE.games('nba', '20270101')).length === 6, 'a bet\'s game without its legs, and the day\'s games');
+  // 7. a board not read: said so, the day before not asked, the last read kept; college football's two boards side by side
+  const MIA = { player: 'NY @ SA', legs: [{ text: 'NY moneyline', stat: 'ml' }], starts };
+  LIVE.clear(); ok(LIVE.down('nba', starts) === false, 'not asked yet: not down');
+  DOWN = true; asks = []; await LIVE.place('nba', MIA);
+  ok(LIVE.down('nba', starts) === true && asks.length === 1, 'a day not read is down, and the day before is not asked', asks);
+  DOWN = false; clock += 16000; x = await LIVE.gameOf('nba', MIA);
+  ok(x && x.id === '5' && LIVE.down('nba', starts) === false, 'read again: not down');
+  DOWN = true; clock += 61000; x = await LIVE.gameOf('nba', MIA);
+  ok(x && x.id === '5' && LIVE.down('nba', starts) === false, 'not answering after that: the last read is used, so not down', x);
+  DOWN = false; asks = []; const two = LIVE.games('cfb', '20270101'); await Promise.resolve();
+  ok(asks.length === 2, 'college football: both boards asked at once', asks); await two;
+  BAD = /groups=81/; x = await LIVE.games('cfb', '20261225');
+  ok(LIVE.down('cfb', Date.parse('2026-12-25T18:00Z')) === true, 'one of its two boards never read: down (a game not found may be on it)'); BAD = null;
+  // a hundred days kept, the one asked longest ago let go first
+  LIVE.clear(); const dayAt = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10).replace(/-/g, '');
+  for (let i = 0; i < 100; i++) await LIVE.games('nhl', dayAt(i));
+  await LIVE.games('nhl', dayAt(0)); await LIVE.games('nhl', dayAt(100)); asks = [];
+  for (const i of [0, 2, 60, 100]) await LIVE.games('nhl', dayAt(i));
+  ok(asks.length === 0, 'a hundred league-days are kept', asks); await LIVE.games('nhl', dayAt(1)); ok(asks.length === 1, 'the one asked longest ago was let go');
+  // 8. the added time, and a shootout
+  LIVE.clear(); const M8 = BOARD['soccer/all'][0].status, at8 = async (p, c) => { M8.period = p; M8.clock = c; clock += 16000; return (await LIVE.games('soccer', '20270101')).find(g => g.id === '8'); };
+  x = [await at8(2, 5040), await at8(2, 5280), await at8(2, 5400), await at8(1, 2700)];
+  ok(x.map(g => g.clock).join() === '360,240,240,120' && x[2].left === 240 && x[2].frac < 1, 'soccer at 84, 88 and 90 minutes: about 4 left till it is over; 2 at 45', x.map(g => g.clock));
+  const H = BOARD['hockey/nhl'][0]; Object.assign(H.status, { period: 4, clock: 200 }); x = (await LIVE.games('nhl', '20270101'))[0]; ok(x.ot && !x.so, 'hockey\'s overtime is no shootout');
+  H.status.period = 5; clock += 16000; x = (await LIVE.games('nhl', '20270101'))[0]; ok(x.ot && x.so === true, 'its fifth period is');
   ok((await LIVE.place('tennis', { legs: [{}] }))[0] === null, 'a sport with no scores here: nothing');
   log(fails ? fails + ' FAILED' : 'ALL LIVE GAMES CHECKS PASS');
   process.exit(fails ? 1 : 0);

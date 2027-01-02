@@ -13,6 +13,7 @@
 //       own        'home' or 'away': the side a spread's, a winner's or a team total's leg is on
 //       name, head   a player's leg: his name, and his picture on ESPN (null with none, and before the game)
 //       pfrac  how much of the leg's period has been played, 0 to 1
+//   down(lg, starts) -> true where that day's games could not be read and no earlier read of them is kept (a bet with no game found may have one)
 //   gameOf(lg, same) -> the bet's game alone, or null        games(lg, yyyymmdd) -> the day's games (Eastern)
 //   series(lg, slip, i) -> how leg i's number got where it is, step by step off ESPN's play-by-play (the bet's detail sheet draws it), or null where that can't be told:
 //     { pts: [[t, v] ...] (t in minutes of the whole game; the steps alone, then where it stands now, which is place()'s v), t0, t1 (the leg's period), periods: [{ label, t }],
@@ -25,9 +26,9 @@
 const BOX = require('./boxScores');
 const SPORT = Object.assign({}, BOX.SPORT, { soccer: 'soccer/all' });
 const LEN = { nba: [4, 720], wnba: [4, 600], cbb: [2, 1200], nfl: [4, 900], cfb: [4, 900], nhl: [3, 1200], soccer: [2, 2700] };   // periods, seconds in each
-const LIVE_MS = 15000, IDLE_MS = 60000, SUM_MS = 20000, SHORT_MS = 5 * 60000, MAX_GAMES = 8, AT_ONCE = 3, KEEP_DAYS = 24, NEAR_MS = 100 * 60000;   // (NEAR_MS: a book's start time and ESPN's are up to an hour apart)
+const LIVE_MS = 15000, IDLE_MS = 60000, SUM_MS = 20000, SHORT_MS = 5 * 60000, MAX_GAMES = 8, AT_ONCE = 3, KEEP_DAYS = 100, NEAR_MS = 100 * 60000;   // (NEAR_MS: a book's start time and ESPN's are up to an hour apart)
 const nm = BOX.nm;
-const json = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
+const json = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
 
 // ---- the games ----
 const overAt = ev => /END_PERIOD|HALFTIME|END_OF/.test(String((ev.status && ev.status.type && ev.status.type.name) || ''));
@@ -45,9 +46,11 @@ async function gameFrom(lg, ev) {
   const off = T.state === 'post' && !T.completed, state = off ? 'pre' : T.state === 'in' || T.state === 'post' ? T.state : 'pre';
   const period = Number(S.period) || 0, raw = Number(S.clock) || 0, ot = period > N, ended = overAt(ev);
   // soccer's clock counts up over the whole match; the others' counts down in the period
-  const clock = state !== 'in' ? 0 : ended ? 0 : lg === 'soccer' ? Math.max(0, period * len - raw) : raw;
+  // (and it stands at 90:00 while the added time is played: about 4 minutes are held as left until the match is over, 2 until the first half is)
+  const clock = state !== 'in' ? 0 : ended ? 0 : lg === 'soccer' ? Math.max(period === 1 ? 120 : period === 2 ? 240 : 0, period * len - raw) : raw;
   const g = { id: String(ev.id), lg, state, starts: Date.parse(ev.date) || null, period, clock, detail: String(T.shortDetail || T.detail || ''), frac: 0, left: 0, ot };
   if (off) g.off = true;
+  if (lg === 'nhl' && state === 'in' && (period === 5 && Number((ev.season || {}).type) !== 3 || /\bSO\b|shootout/i.test(g.detail + ' ' + T.name))) g.so = true;   // (a shootout: no player's goal counts)
   g.frac = played(g, 1, N);
   g.left = state === 'post' || ot ? 0 : Math.round((1 - g.frac) * N * len);
   if (lg === 'soccer') halves(B.teams, comp, state, period);
@@ -83,21 +86,23 @@ function halves(teams, comp, state, period) {
     if (period > 2) t.score = whole ? n(i, 5400) : NaN;
   });
 }
-const DAYS = new Map();   // lg|ymd -> { at, good: the last read, busy, err }
+const DAYS = new Map();   // lg|ymd -> { at, good: the last read, busy, whole: every board of it has been read once }; the one asked longest ago first
 function board(lg, ymd) {
   const k = lg + '|' + ymd;
   let e = DAYS.get(k);
-  if (!e) { if (DAYS.size >= KEEP_DAYS) DAYS.delete(DAYS.keys().next().value); DAYS.set(k, e = { at: 0, good: null, busy: null }); }
+  // (full: the one asked longest ago is let go, never one being read)
+  if (!e) { if (DAYS.size >= KEEP_DAYS) for (const [old, d] of DAYS) if (!d.busy) { DAYS.delete(old); break; } e = { at: 0, good: null, busy: null, whole: false }; } else DAYS.delete(k);
+  DAYS.set(k, e);
   const now = Date.now(), on = e.good && e.good.some(x => x.g.state === 'in' || (x.g.state === 'pre' && !x.g.off && x.g.starts && x.g.starts < now + 60000 && x.g.starts > now - 6 * 3600000));
   if (e.busy) return e.busy;
-  if (e.at && now - e.at < (on || !e.good ? LIVE_MS : IDLE_MS)) return Promise.resolve(e.good || []);
+  if (e.at && now - e.at < (on || !e.whole ? LIVE_MS : IDLE_MS)) return Promise.resolve(e.good || []);
   return e.busy = (async () => {
     const evs = new Map();
     let n = 0, lost = null;
     const asks = BOX.MORE[lg] || [''];
-    for (const more of asks) {
-      try { for (const ev of (await json(`${BOX.BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${more}`)).events || []) if (!evs.has(ev.id)) evs.set(ev.id, ev); n++; } catch (x) { lost = x; }
-    }
+    const got = await Promise.all(asks.map(more => json(`${BOX.BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${more}`).catch(x => { lost = x; return null; })));
+    for (const b of got) if (b) { n++; for (const ev of b.events || []) if (!evs.has(ev.id)) evs.set(ev.id, ev); }
+    if (!lost) e.whole = true;
     if (n) {
       const list = (await Promise.all([...evs.values()].map(ev => gameFrom(lg, ev).catch(() => null)))).filter(Boolean);
       // (college football is two boards: with one not read, its games stand as last read)
@@ -107,6 +112,7 @@ function board(lg, ymd) {
     return e.good || [];
   })().catch(() => e.good || []).finally(() => { e.at = Date.now(); e.busy = null; });
 }
+const down = (lg, starts) => { const e = DAYS.get(lg + '|' + BOX.etDay(Number(starts) || Date.now())); return !!(e && e.at && !e.whole); };
 const games = async (lg, ymd) => (LEN[lg] && /^\d{8}$/.test(String(ymd)) ? (await board(lg, String(ymd))).map(x => x.g) : []);
 
 // ---- the players ----
@@ -201,8 +207,8 @@ async function find(lg, slip) {
   for (const x of list) for (const t of x.teams) if (!t.names0) t.names0 = x.ev.competitions[0].competitors.filter(c => nm((c.team || {}).abbreviation) === t.abbr).flatMap(c => [c.team.displayName, c.team.shortDisplayName, c.team.name].filter(Boolean));
   const R = read(slip);
   for (const p of R.pairs) { const x = pairOf(list, lg, p, Number(slip.starts)); if (x) return { list, R, x, pair: p }; }
-  // (ESPN files a game now and then under the day before: Texas and Wake Forest's of 1-2 was on 1-1's board)
-  if (R.pairs.length) { const day = BOX.etDay(starts), had = (await board(lg, BOX.etDay(starts - 24 * 3600000))).filter(x => x.g.starts && BOX.etDay(x.g.starts) === day);
+  // (ESPN files a game now and then under the day before: Texas and Wake Forest's of 1-2 was on 1-1's board. Not asked where the day itself was not read)
+  if (R.pairs.length && !down(lg, starts)) { const day = BOX.etDay(starts), had = (await board(lg, BOX.etDay(starts - 24 * 3600000))).filter(x => x.g.starts && BOX.etDay(x.g.starts) === day);
     for (const p of R.pairs) { const x = had.length && pairOf(had, lg, p, Number(slip.starts)); if (x) return { list: list.concat(had), R, x, pair: p }; } }
   if (slip.team) {
     if (lg === 'soccer') { const h = list.filter(x => x.teams.some(t => club(t, slip.team))); if (h.length === 1) return { list, R, x: h[0], pair: '' }; }
@@ -390,4 +396,4 @@ async function gameOf(lg, slip) {
   } catch (e) { console.log('[live] a bet\'s game not found: ' + (e && e.message)); return null; }
 }
 const clear = () => { DAYS.clear(); SUMS.clear(); };   // (the check's)
-module.exports = { place, series, games, gameOf, norm, clear };
+module.exports = { place, series, games, gameOf, down, norm, clear };

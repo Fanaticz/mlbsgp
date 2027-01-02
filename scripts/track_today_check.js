@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const PUB = path.join(__dirname, '..', 'public'), SH = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : '';
 let fails = 0;
 const ok = (c, what, got) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + what + (c || got === undefined ? '' : ': ' + JSON.stringify(got))); };
-const U = ['theme.css', 'bar.css', 'slipview.css', 'track_today.css'], J = ['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'track_today'];
+const U = ['theme.css', 'bar.css', 'slipview.css', 'track_today.css'], J = ['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'betsay', 'track_today'];
 const PAGE = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${U.map(f => `<link rel="stylesheet" href="utils/${f}">`).join('')}
 <style>*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif}#t{padding:14px 16px 40px}</style><div id="t"></div>${J.map(f => `<script src="utils/${f}.js"></script>`).join('')}`;
 const srv = http.createServer((q, r) => {
@@ -50,26 +50,32 @@ const data = b => ({ now, priced: now, busy: false, errs: [], bets: b, games });
   await pg.goto('http://127.0.0.1:' + srv.address().port + '/');
   await pg.route('https://a.espncdn.com/**', q => q.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="15" r="9" fill="#c99"/><path d="M4 40c0-20 32-20 32 0" fill="#2a7"/></svg>' }));
   // the leg's line through the game, as the server would answer: a made-up climb to its number so far
-  const draw = d => pg.evaluate(x => { const t = performance.now(); window.ASK = window.ASK || []; TrackToday.draw(document.getElementById('t'), x, { series: (id, i) => { ASK.push(id + ':' + i); const b = x.bets.find(o => o.id === id), L = b.legs[i], g = x.games[L.g];
+  // (a page just scrolled is left to rest before new numbers go in, 150 ms: waited out here)
+  const draw = async d => (await pg.waitForTimeout(200), pg.evaluate(x => { const t = performance.now(); window.ASK = window.ASK || []; TrackToday.draw(document.getElementById('t'), x, { day: d => { window.DAY = d; }, series: (id, i) => { ASK.push(id + ':' + i); const b = x.bets.find(o => o.id === id), L = b.legs[i], g = x.games[L.g];
     if (/Christie/.test(b.title) && i === 0) return Promise.resolve(null);
     if (L.v === null) return Promise.resolve(null);
     const n = Math.min(40, Math.abs(L.v)) || 1, end = g.state === 'in' ? 31 : 48, pts = [[0, 0]]; for (let k = 1; k <= n; k++) pts.push([end * (k - 0.4) / n, Math.round(L.v * k / n)]); pts.push([end, L.v]);
-    return Promise.resolve({ pts, t0: 0, t1: 48, periods: ['Q1', 'Q2', 'Q3', 'Q4'].map((label, q) => ({ label, t: q * 12 })), now: { period: 'Q3', clock: '5:00', text: 'Mo Bamba defensive rebound' }, v: L.v, line: L.line, side: L.side, who: L.who, statShort: String(L.stat).toUpperCase() }); } }); return performance.now() - t; }, d);
+    return Promise.resolve({ pts, t0: 0, t1: 48, periods: ['Q1', 'Q2', 'Q3', 'Q4'].map((label, q) => ({ label, t: q * 12 })), now: { period: 'Q3', clock: '5:00', text: 'Mo Bamba defensive rebound' }, v: L.v, line: L.line, side: L.side, who: L.who, statShort: String(L.stat).toUpperCase() }); } }); return performance.now() - t; }, d));
   const text = s => pg.evaluate(q => [...document.querySelectorAll(q)].filter(e => e.offsetParent).map(e => e.innerText.replace(/\s+/g, ' ').trim()), s);
   const shot = (f, full) => SH ? (fs.mkdirSync(SH, { recursive: true }), pg.screenshot({ path: path.join(SH, f + '.png'), fullPage: !!full })) : null;
   const B = bets(); await draw(data(B)); await shot('today_top'); await shot('today_full', true);
   const open = B.filter(b => b.day === 'today' && !b.res), m = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const top = (await text('.tt-top'))[0], pj = (await text('.tt-pj'))[0];
   ok(top.includes('At risk $' + m(open.reduce((a, b) => a + b.stake, 0))) && top.includes('Max win $' + m(open.reduce((a, b) => a + b.pays - b.stake, 0))) && top.includes('1–1–1'), 'at risk, max win and the record: today\'s open bets, no later day\'s', top);
+  ok(pj.includes('Projected profit 10 of 11 bets'), 'and how many it covers, when not all', pj);
   const proj = open.filter(b => b.p !== null).reduce((a, b) => a + b.ev, 0) - 100;
-  ok(pj.includes('Projected profit ' + (proj < 0 ? '−' : '') + '$' + m(Math.abs(proj))) && pj.includes('−$100.00'), 'projected: the settled at their results, the rest at their chance (' + m(proj) + '); actual −$100.00', pj);
+  ok(pj.includes(' bets ' + (proj < 0 ? '−' : '+') + '$' + m(Math.abs(proj))) && pj.includes('−$100.00'), 'projected: the settled at their results, the rest at their chance (' + m(proj) + '); actual −$100.00', pj);
   const bar = pj.match(/\$([\d,.]+) expected wins \$([\d,.]+) expected losses/).slice(1).map(x => Number(x.replace(/,/g, '')));
   ok(Math.abs(bar[0] - bar[1] - proj) < 0.02, 'the bar: won less lost is the projected profit', bar);
   ok(pj.includes('Leaves out 1 bet ($50.00)'), 'a bet with no chance to go by is left out, and said', pj);
   await pg.click('[data-how]'); ok((await text('.how')).length === 1, 'How it works opens');
   ok((await text('.tt-sh h3')).join() === 'Live,Pending,Upcoming,Settled,Later days', 'the five sections in order', await text('.tt-sh h3'));
   const body = await pg.evaluate(() => document.body.innerText);
-  ok(body.includes('Over 29.5 · Derrick White PRA') && /28 · BOS\s+88 – 81\s+UTAH · 5:00 - 3rd/.test(body), 'a leg in words, its number, the score and the clock');
+  ok(body.includes('Over 29.5 · Derrick White PRA') && /28 · needs 2 more/.test(body) && /BOS\s+88 – 81\s+UTAH · 5:00 - 3rd/.test(body) && /✓ 17 · In/.test(body) && /✗ 14 · Out/.test(body), 'a leg in words, its number, what it needs, the score and the clock; in and out with their numbers');
+  const whites = (await text('[data-s="live"] .tt-b')).find(t => t.includes('Derrick White')); ok(whites.split('88 – 81').length === 2, 'legs of one game: its score said once', whites);
+  ok(/UTA spread/.test(body) && body.includes('covering by 4.5') && body.includes('up 7'), 'a spread and a winner in words');
+  ok(await pg.evaluate(() => { const e = [...document.querySelectorAll('.tt-l')].find(x => x.innerText.includes('Derrick White PRA')), c = e.querySelectorAll('circle')[1]; return Math.abs(parseFloat(c.getAttribute('stroke-dasharray')) - 94) < 0.1; }), 'the ring beside a live leg is its chance, 94%');
+  ok(await pg.evaluate(() => [betSay.need({ v: 14, line: 19.5, side: 'over', stat: 'pts' }), betSay.need({ v: 14, line: 19.5, side: 'under', stat: 'pts' }), betSay.need({ v: 20, line: 20, side: 'over', stat: 'pts' }), betSay.need({ v: 0, line: -3.5, side: 'over', stat: 'cover' }, 'nfl'), betSay.need({ v: 0, line: -1.5, side: 'over', stat: 'cover' }, 'nhl'), betSay.need({ v: -4, line: null, stat: 'ml' }), betSay.need({ v: 3, line: -3, stat: 'cover' }, 'nba')].join('|')) === 'needs 6 more|5 to spare|needs 1 more|needs 4 more points|needs 2 more goals|down 4|needs 1 more point', 'what a leg needs, whole numbers');
   ok(!/CLV|beat/i.test(body) && body.includes('Gunner Stockton <b>'), 'no CLV; a title\'s marks are shown, not run');
   ok(await pg.evaluate(() => document.querySelectorAll('[data-s="live"] .tt-l.in').length === 2 && document.querySelectorAll('[data-s="live"] .tt-l.dead').length === 1), 'a leg that is in has the green frame, a dead one the red');
   ok(!(await text('.tt-b')).some(t => t.includes('PHI @ SF')), 'later days are folded');
@@ -97,13 +103,37 @@ const data = b => ({ now, priced: now, busy: false, errs: [], bets: b, games });
   await pg.selectOption('#ttsheet select', '1'); await pg.waitForTimeout(50); ok(await pg.evaluate(() => ASK[ASK.length - 1].endsWith(':1') && document.querySelector('.tt-ch').getAttribute('aria-label').includes('14.5')), 'another leg picked: its line');
   await pg.evaluate(() => { document.querySelector('#ttsheet .bdy').scrollTop = 9999; }); await shot('sheet_details');
   await pg.click('#ttsheet .x'); await pg.waitForTimeout(100); ok(!(await sh()) && await pg.evaluate(y => scrollY === y, y0), 'the ✕ shuts it, the page where it was');
-  await open1('Cam Thomas'); ok((await bars())[0] === 'sp r|3|1.5' && (await sh()).startsWith('Win probability 0%'), 'an Under past its line: red', await bars()); await shot('sheet_under'); await pg.mouse.click(195, 10); await pg.waitForTimeout(100); ok(!(await sh()), 'a tap outside shuts it');
-  await open1('UTA spread'); ok((await bars()).join() === 'sp g|−7|+11.5,sp g|+7|tied' && (await sh()).includes('Behind by 7'), 'a spread and a winner: the margin', await bars()); await shot('sheet_spread'); await pg.goBack(); await pg.waitForTimeout(100); ok(!(await sh()), 'the back gesture shuts it');
+  await open1('Cam Thomas'); ok((await bars())[0] === 'sp r|3|1.5' && (await sh()).includes('✗ 3 · Out') && (await sh()).startsWith('Win probability 0%'), 'an Under past its line: red', await bars()); await shot('sheet_under'); await pg.mouse.click(195, 10); await pg.waitForTimeout(100); ok(!(await sh()), 'a tap outside shuts it');
+  await open1('UTA spread'); ok((await bars()).join() === 'sp g|−7|+11.5,sp g|+7|tied' && (await sh()).includes('Covering by 4.5') && (await sh()).includes('Up 7'), 'a spread and a winner: the margin', await bars()); await shot('sheet_spread'); await pg.goBack(); await pg.waitForTimeout(100); ok(!(await sh()), 'the back gesture shuts it');
   await open1('OU @ WIS'); t = await sh(); ok(!t.includes('Stat progression') && t.startsWith('Fair chance 36%'), 'not started: no line', t); await shot('sheet_up'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
   await open1('Max Christie'); t = await sh(); ok(t.startsWith('Lost −$300.00') && t.includes('Under 9.5') && await pg.evaluate(() => document.querySelector('#ttsheet select').value === '1'), 'a settled bet opens too, on the first leg with a line', t); await shot('sheet_settled');
   const swipe = d => pg.evaluate(d => { const p = document.querySelector('#ttsheet .top'), f = y => [new Touch({ identifier: 1, target: p, clientX: 100, clientY: y })]; p.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: f(100) })); p.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: f(100 + d) })); p.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [] })); }, d);
   await swipe(40); await pg.waitForTimeout(100); ok(!!(await sh()), 'a short swipe: it stays'); await swipe(160); await pg.waitForTimeout(100); ok(!(await sh()), 'a swipe down shuts it');
   ok(!/share|hedge|CLV|community|protection/i.test(t), 'none of Pikkit\'s extras');
+  // closest: the fewest legs left, then the chance nearest even; a bet with a leg lost last
+  await pg.click('[data-sort="near"]'); let w = await text('[data-s="live"] .tt-b .w b'); ok(w[0] === 'Derrick White' && w[w.length - 1] === 'Cam Thomas', 'closest: one leg left at 50% first, the dead one last', w); await pg.click('[data-sort="start"]');
+  // the day before, and a game held up
+  games[2].delay = true; games[2].detail = 'Delayed'; await draw(Object.assign(data(bets()), { prev: { from: new Date(2026, 11, 31).getTime(), n: 12, w: 7, l: 5, v: 0, pnl: 412 } }));
+  ok(/7–5 · \+\$412\.00/.test((await text('.tt-prev'))[0]), 'the day before on one line', await text('.tt-prev')); await pg.click('.tt-prev'); ok(await pg.evaluate(() => DAY) === '2026-12-31', 'a tap asks History for that day');
+  ok((await text('.tt-strip'))[0].includes('Delayed') && (await text('[data-s="up"] .tt-gl'))[0].includes('Delayed'), 'a delayed game says so'); games[2].delay = false; games[2].detail = '';
+  ok((await text('.tt-g')).some(t => /DAL.*−\$100/.test(t)) && (await text('.tt-g')).some(t => /BOS.*\$760/.test(t)), 'your games: one all settled at its profit or loss, one with money on it at its stake', await text('.tt-g'));
+  await draw(data(bets())); ok(!(await text('.tt-prev')).length, 'no day before sent: no line');
+  // bets above settle and move: the card being read stays at its height
+  const many0 = f => data([0, 1, 2].flatMap(i => bets().slice(0, 5).map(b => Object.assign(b, { id: i + b.id }, f && i === 0 ? { state: 'settled', res: 'lost', pnl: -b.stake } : {}))));
+  await draw(many0()); await pg.evaluate(() => { const e = [...document.querySelectorAll('[data-s="live"] .tt-b')][8]; window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 200); window.C = e; }); await pg.waitForTimeout(300);
+  const c0 = await pg.evaluate(() => C.getBoundingClientRect().top); await draw(many0(true)); await pg.waitForTimeout(300); const c1 = await pg.evaluate(() => C.getBoundingClientRect().top), moved = await pg.evaluate(() => document.querySelectorAll('[data-s="settled"] .tt-b').length);
+  ok(moved === 5 && Math.abs(c1 - c0) < 2, 'five bets over it settle and move: the card stays where it was', [moved, c0, c1]);
+  // a finger on the page: the new numbers wait for it
+  await pg.evaluate(() => window.dispatchEvent(new Event('touchstart'))); await draw(many0()); await pg.waitForTimeout(300); const held = await pg.evaluate(() => document.querySelectorAll('[data-s="settled"] .tt-b').length);
+  await pg.evaluate(() => window.dispatchEvent(new Event('touchend'))); await pg.waitForTimeout(400); ok(held === 5 && await pg.evaluate(() => document.querySelectorAll('[data-s="settled"] .tt-b').length) === 0, 'with a finger down nothing moves, and it is drawn once it lifts', held);
+  // under an open sheet: live to settled reads the line once more, upcoming to live starts it
+  await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(250); const turn = (id, o) => bets().map(b => (b.id === id ? Object.assign(b, o) : b));
+  await draw(data(bets())); await open1('Derrick White'); let k0 = await pg.evaluate(() => ASK.length); const over = { state: 'settled', res: 'won', pnl: 285 }; await draw(data(turn('b2', over))); await pg.waitForTimeout(100); const k1 = await pg.evaluate(() => ASK.length); await draw(data(turn('b2', over))); await pg.waitForTimeout(100);
+  ok(k1 === k0 + 1 && await pg.evaluate(() => ASK.length) === k1, 'settled under the sheet: its line read once more', [k0, k1]); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
+  await draw(data(bets())); await open1('OU @ WIS'); k0 = await pg.evaluate(() => ASK.length); games[2].state = 'in'; const on = bets(), ou = on.find(b => b.title === 'OU @ WIS'); ou.state = 'live'; ou.legs[0].v = 3; ou.legs[1].v = 7; await draw(data(on)); await pg.waitForTimeout(100);
+  ok(await pg.evaluate(() => ASK.length) > k0 && (await sh()).includes('Stat progression'), 'begun under the sheet: its line starts'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100); games[2].state = 'pre';
+  // nothing open: one card
+  await draw(data(bets().filter(b => b.res))); t = (await text('[data-p="head"]'))[0]; ok(/Result −\$100\.00 Record 1–1–1/.test(t) && !/At risk|Max win|Projected/.test(t), 'nothing open: the result and the record alone', t); await shot('today_over');
   // a full day
   const many = []; for (let i = 0; i < 15; i++) many.push(...bets().slice(0, 11).map(b => Object.assign(b, { id: i + b.id })));
   const ms = await draw(data(many)); ok(ms < 400, '165 bets drawn in ' + Math.round(ms) + ' ms');
@@ -111,7 +141,7 @@ const data = b => ({ now, priced: now, busy: false, errs: [], bets: b, games });
   for (const w of [320, 390, 1100]) { await pg.setViewportSize({ width: w, height: 844 }); const o = await pg.evaluate(() => [...document.querySelectorAll('.tt *')].filter(e => e.offsetParent && !e.closest('.tt-strip') && e.getBoundingClientRect().right > innerWidth + 0.5).length); ok(!o, 'nothing past the side at ' + w, o); }
   await pg.evaluate(() => window.scrollTo(0, 0)); await draw(data(B)); await shot('today_wide');
   await pg.setViewportSize({ width: 390, height: 844 });
-  await draw({ now, bets: [], games: [], errs: [] }); ok((await pg.evaluate(() => document.body.innerText)).includes('No bets today'), 'no bets: said'); await shot('today_empty');
+  await draw({ now, bets: [], games: [], errs: [] }); ok((await pg.evaluate(() => document.body.innerText)).includes('No bets today'), 'no bets: said'); ok(!(await text('.tt-pj')).length, 'and no empty card'); await shot('today_empty');
   ok(!errs.length, 'no page error', errs);
   await br.close(); srv.close();
   console.log(fails ? fails + ' FAILED' : 'ALL TRACK TODAY CHECKS PASS'); process.exit(fails ? 1 : 0);

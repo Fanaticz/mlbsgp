@@ -170,7 +170,8 @@ async function readDay(lg, ymd) {
   }
   return { games, done, short };
 }
-const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)).replace(/-/g, '');
+const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });   // (one kept: making it is the slow part, and My bets asks a day for every bet)
+const etDay = ms => ET_DAY.format(new Date(ms)).replace(/-/g, '');
 
 // A game leg's team and line, off its text where it says them ("LAR +1.5 1H", "SAS -15.5", "KC moneyline",
 // "NYG team total Under 19.5", "Lens win"), else off its team or who and its line.

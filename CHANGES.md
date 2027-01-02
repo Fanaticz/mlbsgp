@@ -1,5 +1,21 @@
 # Changes
 
+## 2027-01-02 session (My bets: a second review, by four who had not seen it)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews", "Ask for suggestions. Adds. Etc".) A designer, a made-up live night, a code review and a daily bettor; no price, fair value, r or stake is changed.
+
+- **Chances during a game** (`liveProject.js`, shown on My bets alone): a level game at the end of regulation read as over (an NBA Over went 93% to 0% and back): overtime is counted now, in every sport. NHL: a level game adds one goal, so 3-3 is Over 6.5 already.
+  Soccer's both to score and draw were read as player stats and shown won at 0-1. College overtime has no clock; soccer's stoppage time is held at four minutes (`liveGames.js`). Late football leads were too sure: up 7 with 5:00 left said 98%, 88% now.
+  Football's and hockey's late numbers are set from 241 NFL, 280 CFB and 400 NHL games of 2026 (`scripts/live_project_backtest.py --late`), the same games they are scored on; overtime results are judgment.
+- **Money** (`betTracker.js build`, `server.js nvScoreMore`): a combo sold and then bought again was missing from Today. Two buys of one combo each showed the whole position's loss in History. ESPN down after a restart emptied results already kept, and ESPN hanging
+  held the page past its 20 seconds: a bet's scores are waited for five seconds at most.
+- **Today** (`track_today.js`): what each live leg needs ("needs 2 more", "covering by 3.5"); the game's score once a bet, so it is shorter; yesterday's record and dollars, which open that day (`prev`); "7 of 8 bets" beside a projection that does not cover them all;
+  each game's profit or loss once its bets are settled; a sort by Closest; the card being read stays put when one above it settles. An open bet with a leg that has no price is not given a chance.
+- **History** (`track_history.js`): profit by Scanner, Whale and Other under the chart; a breakdown's row opens its bets; a search; a season's bet under No date; the calendar leaves out empty weeks to come; the day turns at 4 AM, as on Today.
+- One bet, one name on both tabs: `public/utils/betsay.js` (new). Placeholders while it loads; what is not connected is said quietly, a failure in red.
+- **Checked:** the 68 checks `checks.py` picks (`bettor_views_check.js` failed once with four at a time and passed alone, as it does without these changes), new cases in `live_project_check.js` (21 situations), `live_games_check.js`, `bet_tracker_check.js`, `track_today_check.js`,
+  `track_history_check.js`; a 5,000-bet ledger (Today 22 ms, 37 before); pictures at 320, 390 and 1280. **Not checked:** a real game live on the page, Max's own accounts, an iPhone.
+
 ## 2027-01-02 session (My bets: what Max found on it the first night, and five agents using it)
 
 (Max, 1-1, on the new My bets: "Long load time. Also. These aren't live. None of these games are currently on", "Why is this pending? It has settled already on novig", "Projected profit should just be for today.",

@@ -56,7 +56,8 @@ function slipsOf(b) {
 
 // A bet scored and given its chance now
 // odds(want): Kalshi's live price of a leg as last read, a chance, or null (server.js nvLiveOdds): used in place of the stats' where there is one
-async function score(b, now, games, live, odds) {
+// kept: what its final scores said when last read ({ res, pnl, at, got }, server.js nvScoredKeep), shown where they can't be read now (ESPN down after a restart)
+async function score(b, now, games, live, odds, kept) {
   const ats = b.legs.map(() => null), own = b.legs.map(() => null), gs = [];   // (own: the game a leg is on, where its number can't be read)
   const parts = slipsOf(b);
   await Promise.all(parts.map(async P => {
@@ -81,6 +82,9 @@ async function score(b, now, games, live, odds) {
   // Live: a game of it is being played now (Max, 1-1, of a parlay with two games over and three to come: "These aren't live"). One whose game ESPN does not give, for four hours from its start.
   let state = b.res ? 'settled' : gs.some(g => g.state === 'in') ? 'live' : main && gs.every(done) && (!lost || now - ends > 8 * 3600000) ? 'pending'
     : !main && b.starts > 0 && b.starts <= now ? (now - ends > 8 * 3600000 ? 'pending' : ends > now ? 'up' : now - ends < 4 * 3600000 ? 'live' : 'pending') : 'up';
+  // whether every leg's game, and its number where that is over, was really read: where not, nothing said here stands over a result kept
+  const unread = !gs.length || parts.some(P => (live.down && P.slip.starts && live.down(P.lg, P.slip.starts)) || P.at.some(i => !own[i])) || ats.some(a => a && a.g.state === 'post' && a.v === null && typeof a.hit !== 'boolean' && !a.dnp && !a.push);
+  const was = unread && !b.res && kept && kept.res ? kept : null;
   // each leg's chance before the game; a leg with none kept: the rest of the slip's, split evenly
   const j0 = b.fair || b.p0, paid = b.stake > 0 && b.pays > b.stake ? b.stake / b.pays / b.dx : null;
   const from = j0 || (paid && !b.no ? paid * 0.96 : null);   // (no fair value at all: the price paid, a little less for the book's cut)
@@ -90,20 +94,23 @@ async function score(b, now, games, live, odds) {
     const a = ats[i], pre = x.pre || even, n0 = a ? PROJ.legNow(x.L.lg || b.lg, x.L, a, pre) : { p: pre, locked: false },
       on = !!a && a.g.state === 'in',
       // (Kalshi's price: of a leg being played, and of one to come with no fair value kept)
-      lo = odds && x.L && !n0.locked && !(a && (a.hit === true || a.hit === false)) && (a ? on || (a.g.state === 'pre' && !x.pre) : x.L.kx && (state === 'live' || !x.pre)) ? odds({ lg: x.L.lg || b.lg, kx: x.L.kx, at: a }) : null, n = sure(lo) ? { p: lo, locked: false } : n0, got = !a && x.got ? x.got : null;
+      lo = odds && x.L && !n0.locked && !(a && (a.hit === true || a.hit === false)) && (a ? on || (a.g.state === 'pre' && !x.pre) : x.L.kx && (state === 'live' || !x.pre)) ? odds({ lg: x.L.lg || b.lg, kx: x.L.kx, at: a }) : null, n = sure(lo) ? { p: lo, locked: false } : n0, got = was ? (was.got || [])[i] : !a && x.got ? x.got : null;
     const hit = a && a.hit !== null && a.hit !== undefined ? a.hit : got && typeof got.hit === 'boolean' ? got.hit : n.locked && n.p !== null ? n.p === 1 : null;
     const v = a && a.v !== null ? a.v : got && got.v !== null && got.v !== undefined ? got.v : null, line = a && a.line !== null ? a.line : x.L && Number.isFinite(Number(x.L.line)) && x.L.line !== null ? Number(x.L.line) : null;
     return { text: x.text, who: (a && a.name) || (x.L && x.L.who) || undefined, stat: (a && a.st) || BOX.canon(x.L && x.L.stat) || (x.L && x.L.stat) || '', per: (a && a.per) || undefined, side: (a && a.side) || (x.L && x.L.side) || 'over', line, v, p: hit === true ? 1 : hit === false ? 0 : n.p, p0: pre, hit, locked: n.locked || hit !== null, odds: (sure(lo) && hit === null) || undefined, guess: (!x.pre && !sure(lo) && hit === null && !on) || undefined,
-      prog: v !== null && line > 0 ? Math.max(0, v / line) : null, head: (a && a.head) || undefined, dnp: (a && a.dnp && a.g.state === 'post') || undefined, g: a ? gi(a.g) : own[i] ? gi(own[i]) : b.dummy || x.other || !main || many || lost ? null : gi(main) };
+      // (a spread's number is a margin, no count on its way to the line)
+      prog: v !== null && line > 0 && !/cov(er)?$/.test((a && a.st) || (x.L && x.L.stat) || '') ? Math.max(0, v / line) : null, head: (a && a.head) || undefined, dnp: (a && a.dnp && a.g.state === 'post') || undefined, g: a ? gi(a.g) : own[i] ? gi(own[i]) : b.dummy || x.other || !main || many || lost ? null : gi(main) };
   });
   // Over by the final score, the book's own word not in yet (Max, 1-1, of Novig bets the page had Pending: "It has settled already on novig". Novig's results come with Pikkit,
   // asked on a press alone): lost with a leg lost in a finished game, won with every leg in and its games over. Shown so; the ledger keeps the book's results alone (12-3).
-  let by;
+  let by, old;
   if (!b.res) {
     const out = legs.map((L, i) => (L.hit === false && ats[i] && ats[i].g.state === 'post' ? ats[i].g.starts || 0 : null)).filter(t => t !== null), all = state === 'pending' && legs.length && legs.every(L => L.hit === true) && !b.dummy && b.pays > 0;
     // (the No side of a combo: won when a leg loses, lost with every leg in)
     const won = b.no ? out.length > 0 && b.pays > 0 : all;
-    if (out.length || all) { by = { res: won ? 'won' : 'lost', pnl: won ? Math.round((b.pays - b.stake) * 100) / 100 : -b.stake, at: out.length ? Math.min(...out) : ends }; state = 'settled'; }
+    // (not read now: as kept, unless a leg was just read as lost)
+    if (was && !out.length) { old = true; by = { res: was.res, pnl: was.res === 'lost' ? -b.stake : b.pays > 0 ? Math.round((b.pays - b.stake) * 100) / 100 : was.pnl, at: was.at }; state = 'settled'; }
+    else if (out.length || all) { by = { res: won ? 'won' : 'lost', pnl: won ? Math.round((b.pays - b.stake) * 100) / 100 : -b.stake, at: out.length ? Math.min(...out) : ends }; state = 'settled'; }
   }
   const moved = ats.some(a => a && a.g.state !== 'pre') || legs.some(L => L.odds), begun = state === 'live' || state === 'pending' || (moved && (ats.some(a => a && a.g.state !== 'pre') || (!j0 && !legs.some(L => L.guess))));
   let p = null, basis = 'none', why = '';
@@ -115,7 +122,9 @@ async function score(b, now, games, live, odds) {
     const open = legs.filter(L => L.hit === null), apart = parts.every(P => P.at.filter(i => legs[i].hit === null).length < 2) && open.every(L => !L.guess && sure(L.p)) && !legs.some(L => L.hit === false || (L.hit === null && L.locked));
     p = begun && moved && apart && open.length ? open.reduce((t, L) => t * L.p, 1) : begun && moved ? PROJ.slipNow({ legs: legs.map(L => ({ p0: L.p0, p: L.p, locked: L.locked })), j0: from, row: b.row }) : from;
     basis = begun && moved ? (state === 'pending' ? 'box' : state === 'up' && open.length && open.every(L => L.odds) ? 'odds' : 'live') : j0 ? 'pregame' : 'price';
-    if (p === null) { basis = 'none'; why = 'a leg landed on its number, its player sat out, or its number was not read: the book says what it pays'; }
+    // (not begun, a leg of it with no price of its own: an even share is no chance. It said 58%, then 63% once Kalshi's prices were in)
+    if (state === 'up' && !j0 && open.some(L => L.guess)) basis = 'price';
+    if (p === null && basis !== 'price') { basis = 'none'; why = 'a leg landed on its number, its player sat out, or its number was not read: the book says what it pays'; }
     // (no fair value, no price on its legs, no game begun: the price paid is no chance of its own. It was shown less 4%, a loss of 4% made up on each such bet)
     else if (basis === 'price') { p = null; why = `no fair value yet: at its price it needs ${Math.round(100 * paid * b.dx)}% to break even`; }
     else if (b.dx < 1 && p > 0) p *= b.dx;   // (the dummy leg beside it, at what it added to the price)
@@ -126,29 +135,40 @@ async function score(b, now, games, live, odds) {
   if (off) { p = null; basis = 'none'; why = `${off.away.abbr} @ ${off.home.abbr} is ${String(off.detail || 'postponed').toLowerCase()}: the book says what it pays`; }
   const ev = p !== null && b.pays > 0 ? p * b.pays - b.stake : null;
   return { id: b.id, book: b.book, bookName: b.bookName, lg: b.lg, board: b.board, kind: b.kind, no: b.no || undefined, ask: b.ask || undefined, title: main && !many && (!b.title || / @ | vs? /.test(b.title)) && main.away && main.home ? main.away.abbr + ' @ ' + main.home.abbr : b.title || b.label, label: b.label, game: b.game || (main && !many ? main.away.abbr + ' @ ' + main.home.abbr : ''), starts: b.starts || (main && main.starts) || null, at: b.at, stake: b.stake, x: b.pays > 0 && b.stake > 0 ? b.pays / b.stake : null, pays: b.pays,
-    state, res: by ? by.res : b.res, pnl: by ? by.pnl : b.res ? b.pnl : undefined, byScore: by ? true : undefined, ends: by ? by.at : ends, settled: b.settled, acct: b.acct, outside: b.outside, dummy: b.dummy || undefined, p, p0: b.p0, pPre: j0 ? j0 * b.dx : null, ev, proj: by ? by.pnl : b.res ? b.pnl : ev, basis, why: why || (begun ? '' : b.why) || '', legs };
+    state, res: by ? by.res : b.res, pnl: by ? by.pnl : b.res ? b.pnl : undefined, byScore: by ? true : undefined, ends: by ? by.at : ends, settled: b.settled, acct: b.acct, outside: b.outside, dummy: b.dummy || undefined, p, p0: b.p0, pPre: j0 ? j0 * b.dx : null, ev, proj: by ? by.pnl : b.res ? b.pnl : ev, basis, why: why || (begun ? '' : b.why) || '', legs, unread, old, first: lost || !main ? null : main.starts };
+}
+const BLIND = { place: async (lg, s) => s.legs.map(() => null), gameOf: async () => null };   // (the scores not waited for: score() with no game read)
+// One more bet of a day's count (the day before's: build's prev), as History counts it (track_history.js stats): a sold one in the dollars, not in the record
+function tally(P, b) {
+  P.n++; P.pnl = Math.round((P.pnl + (Number(b.pnl) || 0)) * 100) / 100;
+  if (b.res === 'won') P.w++; else if (b.res === 'lost') P.l++; else if (b.res === 'void') P.v++;
 }
 
 // open: nvOpenBets' bets (or null, not read yet); ledger, others: the bets kept; from, to: the day on the phone that asks.
-// -> { bets, games, slips (id -> what series() needs), scored (id or ticker -> { res, pnl, at, got }) }
+// more(b): what History adds to a bet of the ledger (its last day, its result by score: server.js nvScoreMore). keep(scored): keeps the results by score. wait: how long
+// the scores are waited for, 5 seconds: a bet not scored by then is sent without (ESPN hanging held the page past the 20 seconds it waits), and late says so.
+// -> { bets, games, slips (id -> what series() needs), scored (id or ticker -> { res, pnl, at, got, starts, unread }), late, prev: the day before's { from, n, w, l, v, pnl } or null }
 async function build(o) {
   const now = o.now || Date.now(), led = o.ledger || {}, side = new Map((o.others || []).filter(Boolean).map(b => [b.id, b])), all = Object.values(led), live = o.live || LIVE, list = [], seen = new Set(), tick = new Set();
-  const entry = x => led[x.id] || led['px:' + String(x.id).slice(2)] || side.get('pk:' + String(x.id).slice(2)) || side.get((x.book === 'kalshi' ? 'ks:' : 'ps:') + x.ticker) || (x.ticker ? all.filter(b => b.ticker === x.ticker || b.combo === x.ticker).sort((a, b) => a.at - b.at)[0] : null) || null;
+  // every bet kept of a position, the closest first, one with no result before one with
+  const entries = x => [...new Set([led[x.id], led['px:' + String(x.id).slice(2)], side.get('pk:' + String(x.id).slice(2)), side.get((x.book === 'kalshi' ? 'ks:' : 'ps:') + x.ticker)]
+    .concat(x.ticker ? all.filter(b => b.ticker === x.ticker || b.combo === x.ticker).sort((a, b) => a.at - b.at) : []).filter(Boolean))].sort((a, b) => !!a.res - !!b.res);
   for (const x of o.open || []) {
-    const e = entry(x);
-    // (settled since My bets was last priced: the ledger's own line says how it went)
-    if ((e && e.res) || (x.ticker && all.some(b => b.res && (b.ticker === x.ticker || b.combo === x.ticker)))) continue;
+    const E = entries(x), e = E[0] || null, last = E.reduce((a, b) => (a && a.at > b.at ? a : b), null);
+    // (settled since My bets was last priced: the ledger's own line says how it went. One sold and then bought again is open.)
+    if ((e && e.res) || (last && last.res && last.res !== 'sold')) continue;
     if (!(x.in > 0)) continue;
-    if (e) seen.add(e.id);
+    const open = E.filter(b => !b.res);
+    for (const b of open) seen.add(b.id);
     if (x.ticker) tick.add(x.ticker);
-    list.push(fromOpen(x, e, o.lgOf, o.klegs));
+    list.push(Object.assign(fromOpen(x, e, o.lgOf, o.klegs), { also: open.map(b => b.id) }));
   }
-  const inDay = t => t >= o.from && t < o.to;
+  const inDay = t => t >= o.from && t < o.to, prev = { from: o.from - 24 * 3600000, n: 0, w: 0, l: 0, v: 0, pnl: 0 }, before = t => t >= prev.from && t < o.from, full = b => (o.more ? Object.assign({}, b, o.more(b)) : b);
   for (const b of all.concat(o.others || [])) {
     if (!b || !(b.stake > 0)) continue;
     // (its words are read out only for a bet of the day: over the whole ledger they held the page up)
     const add = () => list.push(fromLedger(b, o.words ? o.words(b) : null, o.legsOf ? o.legsOf(b) : null));
-    if (b.res) { if (inDay(dayAt(o.lastOf ? Object.assign({}, b, { last: o.lastOf(b) }) : b, now))) add(); continue; }
+    if (b.res) { const t = dayAt(full(b), now); if (inDay(t)) add(); else if (before(t)) tally(prev, b); continue; }
     // kept, with no result, and no longer on My bets: its game is over and its book has not said, or the accounts were not read yet.
     // (A Kalshi or Polymarket bet must have its combo's ticker: a plain note there is no record of a buy.)
     const pm = b.book === 'kalshi' || b.book === 'polymarket';
@@ -157,15 +177,30 @@ async function build(o) {
     if (seen.has(b.id) || (b.outside && b.src !== 'pikkit') || !(b.starts > 0) || b.starts > now + (o.open ? 0 : 36 * 3600000) || end < o.from || (pm && !(b.ticker || b.combo)) || tick.has(b.ticker || b.combo)) continue;
     add();
   }
-  // the game of a leg known by its market alone (a Kalshi ticker, a Polymarket slug): who plays and when
-  if (o.spot) await Promise.all(list.flatMap(b => b.legs).filter(x => x.L && x.L.ev).map(async x => { const g = await o.spot(x.L).catch(() => null); if (g) { x.L.game = g.game; x.L.starts = g.starts; } else if (o.dayOf) x.L.day = o.dayOf(x.L.ev); }));
-  for (const b of list) if (!b.starts) b.starts = Math.min(...b.legs.map(x => (x.L && x.L.starts) || Infinity)); 
-  for (const b of list) if (!Number.isFinite(b.starts)) b.starts = null;
-  const games = new Map(), slips = new Map(), bets = [];
-  // (the day's first read asks for each league once: every bet waits on the same one)
-  const got = await Promise.all(list.map(b => score(b, now, games, live, o.odds).catch(e => { console.log('[tracker] a bet not scored: ' + (e && e.message)); return null; })));
+  const games = new Map(), slips = new Map(), bets = [], LATE = {};
+  let timer, late = false;
+  const stop = new Promise(done => { timer = setTimeout(done, o.wait || 5000, LATE); });
+  const begin = b => { if (!b.starts) { const t = Math.min(...b.legs.map(x => (x.L && x.L.starts) || Infinity)); b.starts = Number.isFinite(t) ? t : null; } return b; };
+  const kept = b => (o.kept ? o.kept({ id: b.id, ticker: b.ticker || (b.led && (b.led.ticker || b.led.combo)) }) : null);
+  const one = async b => {
+    // the game of a leg known by its market alone (a Kalshi ticker, a Polymarket slug): who plays and when
+    if (o.spot) await Promise.all(b.legs.filter(x => x.L && x.L.ev).map(async x => { if (o.dayOf) x.L.day = o.dayOf(x.L.ev); const g = await o.spot(x.L).catch(() => null); if (g) { x.L.game = g.game; x.L.starts = g.starts; } }));
+    return score(begin(b), now, games, live, o.odds, kept(b));
+  };
+  // (the day's first read asks for each league once: every bet waits on the same one. One not scored, or not in time, is still sent, its legs listed)
+  const got = await Promise.all(list.map(async b => {
+    let r = await Promise.race([one(b).catch(e => { console.log('[tracker] a bet not scored: ' + (e && e.message)); return null; }), stop]);
+    if (r === LATE) { late = true; r = null; }
+    return r || score(begin(b), now, games, BLIND, o.odds, kept(b)).catch(() => null);
+  }));
+  clearTimeout(timer);
+  // (the bets over by the final score, for History: by their own ID, the ledger's and the market's. One still open: its legs already in or out alone)
+  const scored = new Map();
   got.forEach((r, i) => {
     if (!r) return;
+    const { unread, old, first } = r, b = list[i];
+    delete r.unread; delete r.old; delete r.first;   // (not for the page)
+    if (!b.res && !old) for (const k of new Set([r.id, b.led && b.led.id, b.ticker].concat(b.also || []))) if (k) scored.set(k, { res: r.byScore ? r.res : undefined, pnl: r.byScore ? r.pnl : undefined, at: r.ends, got: r.legs.map(L => (r.byScore ? L.v === null && L.hit === null : L.hit === null) ? null : { v: L.v, hit: L.hit }), starts: first || undefined, unread: unread || undefined });
     // today's: what today's games decide. A bet with a game on a later day is that day's; one with no day known (a season's) is none of today's.
     if (r.byScore && r.ends < o.from) return;   // (over on an earlier day: History has it)
     r.day = r.state === 'settled' || r.state === 'pending' || (r.ends && r.ends < o.to) ? 'today' : 'later';
@@ -173,11 +208,10 @@ async function build(o) {
     slips.set(r.id, slipsOf(list[i]));
     bets.push(r);
   });
-  // (the bets over by the final score, for History: by their own ID, the ledger's and the market's)
-  const scored = new Map();
-  // (one still open: its legs already in or out alone)
-  got.forEach((r, i) => { if (r && !list[i].res) for (const k of [r.id, list[i].led && list[i].led.id, list[i].ticker]) if (k) scored.set(k, { res: r.byScore ? r.res : undefined, pnl: r.byScore ? r.pnl : undefined, at: r.ends, got: r.legs.map(L => (r.byScore ? L.v === null && L.hit === null : L.hit === null) ? null : { v: L.v, hit: L.hit }) }); });
-  const gl = [...games.values()].sort((a, b) => a.i - b.i).map(g => ({ id: g.id, lg: g.lg, state: g.state, starts: g.starts, off: g.off || undefined, detail: g.detail, period: g.period, home: g.home, away: g.away }));
-  return { bets, games: gl, slips, scored };
+  // the day before's: the bets with no result of their own counted once the scores just read are kept
+  if (o.keep) o.keep(scored);
+  if (o.more) for (const b of all.concat(o.others || [])) if (b && b.stake > 0 && !b.res) { const y = full(b); if (y.res && before(dayAt(y, now))) tally(prev, y); }
+  const gl = [...games.values()].sort((a, b) => a.i - b.i).map(g => ({ id: g.id, lg: g.lg, state: g.state, starts: g.starts, off: g.off || undefined, delay: (g.state === 'pre' && /delay/i.test(g.detail || '')) || undefined, detail: g.detail, period: g.period, home: g.home, away: g.away }));
+  return { bets, games: gl, slips, scored, late, prev: prev.n ? prev : null };
 }
 module.exports = { build, score, dayAt };
