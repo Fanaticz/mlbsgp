@@ -100,6 +100,11 @@ const kalshi = http.createServer((q, s) => {
       ['no Over 66.5 points', '-KXNFLTOTAL-27JAN02KCLAC-67', 'Chiefs/Chargers u66.5'], ['no Tie', '-KXNFL1Q-26DEC31BALCIN-TIE', 'No 1Q tie, Ravens/Bengals'], ['yes Nikola Jokić', 'KXNBA2DPROT-26DEC31DENMIN-DENNJOKIC15', 'Nikola Jokić double-double'],
       ['no Target Price: $50,633.05', '-KXBTC15M-26DEC311015-15', 'BTC below $50,633'], ['no Target Price: $0.0477578', '-KXDOGE15M-26DEC311000-00', 'DOGE below $0.04776'], ['no Florida wins by over 7.5 points', '-KXNCAAFSPREAD-26DEC31FLANEB-FLA8', 'Nebraska +7.5'], ['no Over 56.5 points', '-KXNCAAFTOTAL-26DEC31FLANEB-57', 'Florida/Nebraska u56.5'],
       ['yes Dino Prizmic', 'KXUNITEDCUPMATCH-26DEC31PRISHE-PRI', 'Dino Prizmic ML'], ['yes Kristina Liutova', 'KXWTAMATCH-26DEC31CABLIU-LIU', 'Kristina Liutova ML'], ['yes Jil Teichmann', 'KXWTASETWINNER-26DEC31TEIKAW-2-TEI', 'Jil Teichmann to win set 2'], ['yes Ajax', 'KXEREDIVISIEGAME-27JAN02AJAPSV-AJA', 'Ajax ML'],
+      // (Max, 1-1, "What is this": a title that is a name or a number alone)
+      ['yes Derrick Henry', 'KXNFLFIRSTTD-26DEC31BALCIN-BALDHENRY22', 'Derrick Henry first TD'], ['no Mark Andrews', '-KXNFLTEAMFIRSTTD-26DEC31BALCIN-BAL-MANDREWS89', 'Mark Andrews not first Ravens TD'], ['yes Cincinnati', 'KXNFLFIRSTTDTEAM-26DEC31BALCIN-CIN', 'Bengals first TD'],
+      ['yes Cutter Gauthier', 'KXNHLFIRSTGOAL-27JAN01NJANA-ANACGAUTHIER61', 'Cutter Gauthier first goal'], ['yes Miami', 'KXNBARACE-26DEC31MIAOKC-10-MIA', 'Heat first to 10'], ['yes Everton: 4+', 'KXEPLTCORNERS-27JAN01LEEEVE-EVE4', 'Everton 4+ corners'],
+      ['no 8+ corners', '-KXEPLCORNERS-27JAN01LEEEVE-8', 'LEE-EVE U7.5 corners'], ['yes Goal in first 10 min', 'KXNHLF10G-27JAN01MINPIT-Y', 'Wild/Penguins goal in first 10 min'], ['no Game goes to overtime', '-KXNFLOT-26DEC31BALCIN-Y', 'Ravens/Bengals no overtime'],
+      ['yes Leeds United wins 1st Half', 'KXEPL1H-27JAN01LEEEVE-LEE', 'Leeds United 1H ML'], ['no Everton wins 1st Half', '-KXEPL1H-27JAN01LEEEVE-EVE', 'Everton not to win 1H'], ['no Both teams to score', '-KXEPL1HBTTS-27JAN01LEEEVE-BTTS', 'No 1H BTTS, LEE-EVE'], ['yes San Francisco', 'KXRAIN-27JAN01-SFO', 'Rain in San Francisco'],
       ['no Something new', '-KXNEWTHING-1-A', 'No: Something new'], ['yes Boston', '', 'Boston'], ['no Boston', 'KXNBAGAME-26DEC31BOSLAL-BOS', 'No: Boston']];
     for (const [t, k, w] of W) { const g = legs(t, k, { 'NCAAFGAME-26DEC31FLANEB': { NEB: 'Nebraska', FLA: 'Florida' } })[0].text; if (g !== w) bad.push(`${t}: ${g}, not ${w}`); }
     ok(!bad.length, `5. ${W.length} kinds of leg read as said: ${bad.join('; ') || 'Lakers -3.5'}`);
@@ -133,6 +138,7 @@ const kalshi = http.createServer((q, s) => {
     ok(sent.length === 1, `3. once, and only to a phone with Kalshi picked (${sent.length})`);
     await P.tell('k2', { title: 'two' }, 2); await P.tell('k3', { title: 'three' }, 2);
     ok(sent.length === 2, `3. no more than the hour's share (${sent.length})`);
+    await P.tell('k4', { title: 'four' }, 2, true); await P.tell('k4', { title: 'four' }, 2, true); ok(sent.length === 3 && sent[2].title === 'four', '3. a followed bettor\'s goes past the share, once');
   }
 
   // 2. the route

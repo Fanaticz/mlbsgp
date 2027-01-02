@@ -200,6 +200,7 @@ node scripts/kalshi_tab_speed_check.js
 # Scanner page do not read while not on screen; a book tab sends no second read behind one on its way. Chromium, the
 # Python stand-in, no network. About a minute and a half. Expected final line: "ALL SERVER SPEED CHECKS PASS"
 node scripts/server_speed_check.js
+node scripts/lag_watch_check.js  # ALL LAG WATCH CHECKS PASS
 
 # The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.

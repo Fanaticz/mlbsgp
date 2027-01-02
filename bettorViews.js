@@ -1,8 +1,8 @@
 // The Bettors page's lists for following sharp bettors (Max, 12-31: "Keep adding features like this. Think about what I'm trying to do. Follow sharp bettors"):
 // what the big bettors hold, each at our fair now (none once a game of it is on: ours is from before the games); the legs several of them agree on; the bettors followed, and a phone alert when one bets.
 // Also a phone alert for anybody's bet of o.bigAlert dollars or more (Max, 1-1: "A feed that sorts by times with a bet set to minimum $10k would be great. And also notifications
-// for those"), and for a cash-out by someone followed, of such a bet, or of a parlay our own account holds (Max, 1-1: "If I take that bet when he took it, a notification that he
-// cashed out would be great info").
+// for those"), and for a cash-out by someone followed of a parlay our own account holds too (Max, 1-1: "If I take that bet when he took it, a notification that he
+// cashed out would be great info"; that evening: "No need to send cash out notifications unless it’s someone I follow and I took their parlay").
 // Once a minute: bettor_fv.py --open (the bets), combo_fv.py (their legs' fairs, off the live feeds), comboFair.js (each parlay's), bettor_fv.py --put (kept beside the bets, and
 // every bettor's score back). Shown only: nothing here bets (copy() only says what a parlay is; server.js /api/bettors/copy buys), asks a book for a price, or is read by a board.
 // create(o): o.ask(script, args, input, ms) -> a promise of its answer; o.fair(c, legs, rOf, whys); o.rOf() -> rOf(sport, a, b); o.legText(book, leg) -> { text, lg };
@@ -10,7 +10,7 @@
 // o.held() -> a promise of the parlays our own account holds, each its legs sorted and joined ("-" before a No).
 'use strict';
 const fs = require('fs'), { inOrder } = require('./polyLeg.js');
-const FV_OLD_MS = 6 * 60000, COPY_FV_MS = 3 * 60000, ALERT_USD = 250, ALERT_S = 15 * 60, SALE_S = 5 * 60;
+const FV_OLD_MS = 6 * 60000, COPY_FV_MS = 3 * 60000, ALERT_USD = 1000, ALERT_S = 15 * 60, SALE_S = 5 * 60;
 const name = id => '#' + id.slice(0, 6), usd = v => '$' + Math.round(v).toLocaleString('en-US'), xOf = x => (x >= 100 ? Math.round(x).toLocaleString('en-US') : x.toFixed(x >= 10 ? 1 : 2)) + 'x';
 
 function create(o) {
@@ -123,7 +123,7 @@ function create(o) {
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
     bets.sort((a, b) => b.ts - a.ts);
-    let n = 0, nb = 0; const sent = bets.filter(b => (b.bot ? ++nb <= 200 : ++n <= 400) || b.paid >= 5000).slice(0, 1000);   // (the newest, a bot's counted apart as the page hides them, and the $5k+ and $10k+ steps' whole)
+    let n = 0, nb = 0; const sent = bets.filter(b => (b.bot ? ++nb <= 200 : ++n <= 400) || b.paid >= 5000 || (mine && F[b.book + '/' + b.id])).slice(0, 1000);   // (the newest, a bot's counted apart as the page hides them, and the $5k+ and $10k+ steps' whole)
     return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: sent, more: bets.length - sent.length, legs: agree, follows: mine ? Object.keys(F) : null };
   }
 
@@ -132,7 +132,7 @@ function create(o) {
   function liveOnes(b, first) {
     const out = [];
     for (const c of S.open) if (c.book === 'kalshi' && !notStarted(c)) {
-      const H = holders(c).filter(h => h.paid >= b || first.includes(c.t)); if (!H.length) continue;
+      const H = holders(c).filter(h => h.paid >= b || F['kalshi/' + h.id] || first.includes(c.t)); if (!H.length) continue;
       out.push({ t: c.t, lk: c.tk, misses: c.misses, over: c.legs.filter(x => wonOf(x) !== null).map(x => x.tk), at: (first.includes(c.t) ? 2e12 : H.every(h => (S.scores['kalshi/' + h.id] || {}).bot) ? -1e12 : H.some(h => h.paid >= 5000) ? 1e12 : 0) + Math.max(...H.map(h => h.ts)) });
     }
     return out.sort((x, y) => y.at - x.at).slice(0, 400);
@@ -152,39 +152,45 @@ function create(o) {
       who: c.L.filter(x => x.who).map(x => ({ name: x.who, sport: (S.legs[x.tk] || {}).sport || String(x.lg || '').toLowerCase() })) };
   }
 
-  // A followed bettor's new bets, to the phones with alerts on: a parlay once, from ALERT_USD. And anybody's of BIG dollars or more, after the followed ones: the phones take only
-  // so many an hour, and the followed come first. No bot's, here or in a cash-out, unless it is followed (Max, 1-1: "Yeah, leave out bots pushes"); so none of a stranger's until the scores,
+  // A followed bettor's new bets, to the phones with alerts on: a parlay once, from ALERT_USD on it in all, a game on or not, and whatever else the phone got that hour (Max, 1-1: "Give me
+  // notification a for anyone I follow above $1k"). And anybody's of BIG dollars or more, after the followed ones: the phones take only
+  // so many an hour, and the followed come first. No bot's unless it is followed (Max, 1-1: "Yeah, leave out bots pushes"); so none of a stranger's until the scores,
   // which say who is a bot, have been read once.
   const isBot = k => !S.scored || !!(S.scores[k] || {}).bot;
+  // (a parlay each: with one topic a bettor, the second of their bets took the first one's place on the phone. A push topic is base64url, never a length one over a multiple of 4)
+  const topicOf = s => { s = s.replace(/[^A-Za-z0-9]/g, ''); return s.length % 4 === 1 ? s + '0' : s; };
   async function alerts() {
     const t = now() / 1000, big = [];
     for (const c of S.open) for (const h of holders(c)) {
-      const k = c.book + '/' + h.id, mine = F[k] && h.paid >= ALERT_USD && h.ts * 1000 >= F[k];
-      if (!(mine || (BIG && h.paid >= BIG && !isBot(k))) || h.me || h.ts < t - ALERT_S || !notStarted(c) || !c.L.every(named)) continue;
-      const ev = c.fv && now() - S.fvAt < FV_OLD_MS ? c.fv * h.k / h.paid - 1 : null;
-      const msg = { title: `${name(h.id)} bet ${usd(h.paid)} at ${xOf(h.k / h.paid)}`, topic: 'bettor' + h.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
-        body: (ev === null ? 'No FV' : `FV ${xOf(1 / c.fv)}, EV ${ev >= 0 ? '+' : ''}${(100 * ev).toFixed(1)}% at their odds`) + (h.strong === 0 ? ', weak match' : '') + '\n' + c.L.map(x => x.text + (x.prot ? ' (protected)' : '')).join(' · ').slice(0, 160) };
-      if (mine) await o.tell(['bettor', k, c.t].join('|'), msg); else big.push([h.paid, ['big', k, c.t].join('|'), msg]);
+      const k = c.book + '/' + h.id, mine = F[k] && Math.round(h.paid) >= ALERT_USD && h.ts * 1000 >= F[k];
+      if (!(mine || (BIG && h.paid >= BIG && !isBot(k))) || h.me || h.ts < t - ALERT_S || (!mine && !notStarted(c)) || !c.L.every(named)) continue;
+      const live = !notStarted(c), ev = !live && c.fv && now() - S.fvAt < FV_OLD_MS ? c.fv * h.k / h.paid - 1 : null;
+      const msg = { title: `${name(h.id)} bet ${usd(h.paid)} at ${xOf(h.k / h.paid)}`, topic: topicOf('bet' + h.id.slice(0, 8) + c.t.slice(-16)), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
+        body: (live ? 'A game in it has started' : ev === null ? 'No FV' : `FV ${xOf(1 / c.fv)}, EV ${ev >= 0 ? '+' : ''}${(100 * ev).toFixed(1)}% at their odds`) + (h.strong === 0 ? ', weak match' : '') + '\n' + c.L.map(x => x.text + (x.prot ? ' (protected)' : '')).join(' · ').slice(0, 160) };
+      if (mine) await o.tell(['bettor', k, c.t].join('|'), msg, true); else big.push([h.paid, ['big', k, c.t].join('|'), msg]);
     }
     for (const [, key, msg] of big.sort((a, b) => b[0] - a[0])) await o.tell(key, msg);
   }
 
-  // A cash-out, to the phones: by someone followed, of a bet of BIG dollars or more, or of a parlay our own account holds. Said with what it cost and went for, and where each leg
+  // A cash-out, to the phones: only by someone followed and of a parlay our own account holds, both (Max, 1-1: "unless it’s someone I follow and I took their parlay"), on that book, with
+  // Kalshi's player protection or without ("I think match even without protection"). Said with what it cost and went for, and where each leg
   // stood: a bettor's reason is not known, the state of the parlay is. Once a sale; none from before this start.
   const legNow = (x, t) => x.settle !== null && x.settle !== undefined ? ((x.no ? x.settle <= 0 : x.settle >= 1) ? 'won' : (x.no ? x.settle >= 1 : x.settle <= 0) ? 'lost' : 'void in part') : x.start && x.start <= t ? 'started' : 'not started';
   async function cashOuts() {
+    if (!Object.keys(F).length) return;
     const t = now() / 1000, j = await o.ask('bettor_fv.py', ['--sales', String(Math.floor(Math.max(t - SALE_S, began / 1000)))], undefined, 60000);
     if (!Array.isArray(j) || !j.length) return;
-    let held = new Set(); try { held = new Set((o.held ? await o.held() : []) || []); } catch (_) {}
+    const plain = l => l.map(tk => tk.replace(/^(-?KX[A-Z0-9]+)PROT-/, '$1-')).sort().join(',');
+    let held = new Set(); try { held = new Set(((o.held ? await o.held() : []) || []).map(x => plain(x.split(',')))); } catch (_) {}
     for (const s of j) {
-      const k = s.book + '/' + s.id, same = held.has(s.legs.map(x => (x.no ? '-' : '') + x.tk).sort().join(',')), mine = F[k] && s.ts * 1000 >= F[k];
-      if (s.me || !(mine || (!isBot(k) && (same || (BIG && s.paid >= BIG)))) || !(s.sold > 0 && s.k > 0 && s.paid > 0)) continue;
+      const k = s.book + '/' + s.id, same = held.has(plain(s.legs.map(x => (x.no ? '-' : '') + x.tk))), mine = F[k] && s.ts * 1000 >= F[k];
+      if (s.me || !mine || !same || !(s.sold > 0 && s.k > 0 && s.paid > 0)) continue;
       const L = s.legs.map(x => Object.assign(o.legText(s.book, x), { now: legNow(x, t) }));
       if (!L.every(named)) continue;
       let score = []; try { score = (o.score ? await o.score(s.legs, s.ts) : []) || []; } catch (_) {}   // (each started game's score at that minute: gameScore.js)
       const share = s.left <= 0.01 * s.k ? 'All' : Math.min(99, Math.max(1, Math.round(100 * s.sold / s.k))) + '%', got = s.back / s.sold, cost = s.paid / s.k, cents = p => (100 * p).toFixed(p < 0.1 ? 1 : 0) + '¢';
-      await o.tell(['out', k, s.t, s.ts].join('|'), { title: `${name(s.id)} cashed out ${usd(s.back)}${same ? ' of a parlay we hold' : ''}`, topic: 'out' + s.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
-        body: `${share} of ${usd(s.paid)} at ${xOf(s.k / s.paid)}. Paid ${cents(cost)} a contract, sold at ${cents(got)}: ${got >= cost ? '+' : '-'}${Math.abs(100 * (got / cost - 1)).toFixed(0)}%.\n` + (score.length ? score.join(' · ') + '\n' : '') + L.map(x => `${x.text} ${x.now}`).join(' · ').slice(0, 200) });
+      await o.tell(['out', k, s.t, s.ts].join('|'), { title: `${name(s.id)} cashed out ${usd(s.back)} of a parlay you have`, topic: 'out' + s.id.slice(0, 8), url: '/?sport=parlays&bettor=' + encodeURIComponent(k),
+        body: `${share} of ${usd(s.paid)} at ${xOf(s.k / s.paid)}. Paid ${cents(cost)} a contract, sold at ${cents(got)}: ${got >= cost ? '+' : '-'}${Math.abs(100 * (got / cost - 1)).toFixed(0)}%.\n` + (score.length ? score.join(' · ') + '\n' : '') + L.map(x => `${x.text} ${x.now}`).join(' · ').slice(0, 200) }, true);
     }
   }
 

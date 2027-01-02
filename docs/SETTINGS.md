@@ -131,8 +131,9 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `COMBO_IDS_HOURS`: how long `combo_ids.py` listens to Kalshi's and Polymarket's price requests (the Bettors page), from its first start; it then ends for good. 720 (30 days) on Railway since 12-31. Unset, off.
   `COMBO_IDS_BIG_BET` (1000): an ID's bets are kept from its first single bet of so many dollars. `COMBO_IDS_MB` (100) is where each book's file stops keeping bets; `COMBO_IDS_SHARDS` (4; 2 until 12-31) the connections Kalshi's requests are split across, each read by a process of its own.
-  `COMBO_ASKS_MB` (60; a third of it for Polymarket): past it the oldest of the big bettors' price requests are deleted (`combo_asks_<book>.db`).
-- `BETTOR_FV=0` turns off the Bettors page's FV, score, Big bets, Same legs and alerts (`bettorViews.js`, every minute while `COMBO_IDS_HOURS` is set). `BETTOR_PUSH_HOUR` (8): the most alerts on bettors a phone gets in an hour (a followed one's bet, anybody's big bet, a cash-out), the followed first. `BETTOR_BIG_ALERT` (10000): anybody's bet of so many dollars is told to the phones, and its cash-out; 0 for none.
+  `COMBO_ASKS_MB` (150; a third of it for Polymarket): past it the oldest of the big bettors' price requests are deleted (`combo_asks_<book>.db`).
+- `BETTOR_FV=0` turns off the Bettors page's FV, score, Big bets, Same legs and alerts (`bettorViews.js`, every minute while `COMBO_IDS_HOURS` is set). `BETTOR_PUSH_HOUR` (8): the most alerts on bettors a phone gets in an hour (anybody's big bet). A followed bettor's bet of $1,000 or more, and a followed one's cash-out of a parlay we hold, go past it and past `PUSH_MAX_HOUR`. `BETTOR_BIG_ALERT` (10000): anybody's bet of so many dollars is told to the phones; 0 for none.
+- `LAG_WATCH=0` turns off `lagWatch.js`, which says in the log what the server was doing when it was held.
   `BETTOR_FV_FIRST_MS` (100000): how long after a start the first read is.
   `LIVE_ODDS=0` turns off Kalshi's live prices in My bets' projections (`live_odds.py`: one public read every 15 seconds at most, only while
   somebody has My bets open and a bet is live); every leg is then projected off the stats.

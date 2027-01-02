@@ -35,12 +35,33 @@
     var v = Number(s.replace(/[$,%]/g, "")); if (!(v > 0)) return s;
     return (s[0] === "$" ? "$" : "") + (v >= 1000 ? Math.round(v).toLocaleString("en-US") : v >= 1 ? v.toFixed(2) : v.toPrecision(4)) + (/%$/.test(s) ? "%" : "");
   }
+  // The kinds whose Kalshi title is a name or a number alone, "Derrick Henry", "Miami", "Everton: 4+" (Max, 1-1, of legs that left out what they were: "What is this"): the market's own name says what.
+  var ODD = new RegExp("^KX(" + Object.keys(LG).sort(function (a, b) { return b.length - a.length; }).join("|") + ")(TEAMFIRSTTD|FIRSTTDTEAM|FIRSTTD|FIRSTGOAL|RACE|TCORNERS|CORNERS|F10G|OT)(PROT)?$");
+  function special(p, t, no, games) {
+    var m = ODD.exec(p[0]), L, g, T, two, both, x, nm, end, own;
+    if (!m) return null;
+    L = LG[m[1]]; T = (games && games[m[1] + "GAME-" + p[1]]) || {}; two = Object.keys(T); g = sides(L[1], p[1]);
+    if (two.length === 2) g = p[1].indexOf(two[1]) > p[1].indexOf(two[0]) ? two : [two[1], two[0]];
+    nm = function (k) { return team(L[1], k) || T[k] || ""; };
+    both = g.length === 2 && nm(g[0]) && nm(g[1]) ? nm(g[0]) + "/" + nm(g[1]) : g.join("-");
+    if (m[2] === "FIRSTTD" || m[2] === "FIRSTGOAL") end = t + (no ? " not" : "") + (m[2] === "FIRSTTD" ? " first TD" : " first goal");
+    else if (m[2] === "TEAMFIRSTTD") end = t + (no ? " not" : "") + " first " + (nm(p[2]) || p[2]) + " TD";
+    else if (m[2] === "FIRSTTDTEAM") end = (nm(p[2]) || t) + (no ? " not" : "") + " first TD";
+    else if (m[2] === "RACE") { own = p[3] || ""; if (!own || !(Number(p[2]) > 0)) return null; end = (nm(own) || t) + (no ? " not" : "") + " first to " + p[2]; }
+    else if (m[2] === "TCORNERS") { if (!(x = /^(.+): (\d+)\+$/.exec(t))) return null; end = x[1] + " " + (no ? "U" + (x[2] - 0.5) : x[2] + "+") + " corners"; }
+    else if (m[2] === "CORNERS") { if (!(x = /^(\d+)\+ corners$/i.exec(t))) return null; end = both + " " + (no ? "U" + (x[1] - 0.5) : x[1] + "+") + " corners"; }
+    else if (m[2] === "F10G") end = both + (no ? " no" : "") + " goal in first 10 min";
+    else end = both + (no ? " no" : "") + " overtime";
+    return { text: end, lg: L[0], prot: !!m[3] };
+  }
   function leg(said, tk, games) {
     var no = /^no /.test(said), t = said.replace(/^(yes|no) /, ""), was = { text: (no ? "No: " : "") + t, lg: "", prot: false };
     if (!tk || (tk[0] === "-") !== no) return was;
     var p = tk.replace(/^-/, "").split("-"), c = /^KX([A-Z0-9]+)15M$/.exec(p[0]), n = /(\d+(?:\.\d+)?)/.exec(t.replace(/^.*(?:over|than|:) (?=\d)/, "")), m = SER.exec(p[0]) || ANY.exec(p[0]);
     if (c) { var at = /^Target (?:Price|Yield): (\S+)$/i.exec(t); return at ? { text: (ON[c[1]] || c[1]) + (no ? " below " : " above ") + strike(at[1]), lg: "15 min", prot: false } : was; }
     if (/^KX(ATP|WTA|ITFW?|ATPCHALLENGER)SETWINNER$/.test(p[0]) && p.length === 4) return { text: t + (no ? " to lose set " : " to win set ") + p[2], lg: LG[p[0].slice(2, -9)][0], prot: false };
+    var s1 = !m && p.length >= 3 && special(p, t, no, games); if (s1) return s1;
+    if (/^KXRAIN/.test(p[0])) return { text: (no ? "No rain in " : "Rain in ") + t, lg: "", prot: false };
     if (!m || p.length < 3) return was;
     var L = LG[m[1]] || [m[1], "", 1], per = m[2] ? m[2] + " " : "", kind = m[3] || (per ? "GAME" : ""), out = { text: "", lg: L[0], prot: !!m[4] }, g = sides(L[1], p[1]), code = p[2].replace(/\d+$/, "");
     var T = (games && games[m[1] + "GAME-" + p[1]]) || {}, two = Object.keys(T), name = function (k) { return team(L[1], k) || T[k] || ""; };
@@ -49,6 +70,7 @@
     var both = g.length === 2 && name(g[0]) && name(g[1]) ? name(g[0]) + "/" + name(g[1]) : g.join("-");
     var num = n ? Number(n[1]) : NaN, x;
     if (kind === "GAME" || kind === "MATCH" || kind === "DOUBLES") {
+      if (per) t = t.replace(/ wins (?:the )?(?:1st|2nd) Half$/i, "");   // (soccer's: "Leeds United wins 1st Half")
       if (/^(tie|draw)$/i.test(t)) out.text = (no ? "No " : "") + per + "tie, " + both;
       else if (!no) out.text = (nick || t) + " " + per + "ML";
       else out.text = !per && !L[2] ? (other ? other + " ML" : t + " to lose") : (nick || t) + " not to win" + (per ? " " + per.trim() : "");
@@ -57,7 +79,7 @@
       out.text = !no ? (nick || x[1]) + " " + per + "-" + num : other ? other + " " + per + "+" + num : per + "+" + num + " vs " + (nick || x[1]);
     } else if (kind === "TOTAL") { if (!(num > 0)) return was; out.text = both + " " + per + (no ? "u" : "o") + num; }
     else if (kind === "TEAMTOTAL") { if (!(num > 0) || !(x = /^(.+?) over \d/i.exec(t))) return was; out.text = (nick || x[1]) + " " + per + "TT " + (no ? "u" : "o") + num; }
-    else if (kind === "BTTS") out.text = (no ? "No " : "") + "BTTS, " + both;
+    else if (kind === "BTTS") out.text = (no ? "No " : "") + per + "BTTS, " + both;
     else if (kind === "2D" || kind === "3D") out.text = t.replace(/:.*$/, "") + (no ? " no " : " ") + (kind === "2D" ? "double-double" : "triple-double");
     else if (STAT[kind] && (x = /^(.+): (\d+)\+$/.exec(t))) out.text = x[1] + " " + per + (no ? "U" + (x[2] - 0.5) : x[2] + "+") + " " + STAT[kind];
     else return was;
