@@ -3760,7 +3760,7 @@ app.get('/api/bettors', async (req, res) => {
       const v = NV_BETVIEW.view(owner), who = new Set(v.bets.map(b => b.book + '/' + b.id)), grades = {};
       nvBettorList().catch(() => {});   // (the grades are off the newest list read; the slips do not wait for it)
       for (const r of (B.j && B.j.rows) || []) if (who.has(r.book + '/' + r.id)) { const g = nvGradeOf(r.book, r.id, r); if (g && g.at) grades[r.book + '/' + r.id] = g.g; }
-      return res.json(Object.assign({ on: nvBetViewOn() }, v, { grades, games: nvBetGames(v.bets.concat(v.legs.map(g => ({ book: /^-?KX/.test(g.tks[0]) ? 'kalshi' : 'poly', lk: g.tks[0], L: [g] })))) })); }
+      return res.json(Object.assign({ on: nvBetViewOn() }, v, { scored: !nvBetViewOn() || NV_BETVIEW.scored(), grades, games: nvBetGames(v.bets.concat(v.legs.map(g => ({ book: /^-?KX/.test(g.tks[0]) ? 'kalshi' : 'poly', lk: g.tks[0], L: [g] })))) })); }
     if (req.query.view === 'live') {
       if (!nvBetViewOn() || process.env.WHALE_LIVE_FV === '0') return res.json({ off: true, fv: {}, why: {} });
       return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(1000, String(req.query.w || '').split(',').slice(0, 20))));
@@ -3783,10 +3783,10 @@ app.get('/api/bettors', async (req, res) => {
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }
       j.games = nvBetGames(j.bets.concat(j.asks || []).map(b => ({ book, lk: b.lk, L: b.L })));
-      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), grade: nvGradeOf(book, id, j.tot), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
+      return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), grade: nvGradeOf(book, id, j.tot), scored: !nvBetViewOn() || NV_BETVIEW.scored(), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     await nvBettorList();
-    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: nvLean(NV_BETVIEW.scoreOf(r.book + '/' + r.id)), grade: nvGradeOf(r.book, r.id, r) })), follows: owner ? NV_BETVIEW.follows() : null }));
+    res.json(Object.assign({}, B.j, { rows: B.j.rows.map(r => Object.assign({}, r, { score: nvLean(NV_BETVIEW.scoreOf(r.book + '/' + r.id)), grade: nvGradeOf(r.book, r.id, r) })), scored: !nvBetViewOn() || NV_BETVIEW.scored(), follows: owner ? NV_BETVIEW.follows() : null }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.get('/api/parlays', async (req, res) => {

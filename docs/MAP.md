@@ -18,6 +18,7 @@ Where things live, in full. `CLAUDE.md` has the short list; `PROJECT_OVERVIEW.md
 | `betGames.js`, `public/utils/betslip.js`, `betslip.css` | The slips of Whale Watcher (`parlays.html`, `bettors.html`): a line a leg with its logo or the player's picture (`scripts/player_ids.py` writes `public/data/player_ids.json`), its start, score or result; the rest at a tap; the Filters button. Scores off ESPN by `gameScore.js board`. Shown only. |
 | `public/utils/ptabs.js`, `utils/bar.css` (`.ptabs`, `#say.help`, `#note`) | The Parlays section as one: Parlays, Alerts (`parlays.html`) and Bettors, Big bets (`bettors.html`) are one row of tabs, at the bottom of a phone; the words about a list are behind the header's "?". |
 | `public/utils/mybets.js`, `server.js /api/bettors/mine` | "You have $100 at 1.88x" on a parlay listed on the Bettors page and the Parlays tab, off the account's own positions. |
+| `novigLegs.js` | A Whale Watcher parlay's legs found in Novig's public catalog, for the Bet on Novig button. |
 | `heldBets.js` | The open Novig and ProphetX bets, off Pikkit, in the words of Whale Watcher's legs, for "You have" and the cash-out alert. Shown only. |
 | `public/utils/copybet.js`, `copybet.css`, `copy_bet.py`, `server.js nvCopyOf` | Copy bet on the Bettors page and the Parlays tab: a price, then Bet; which parlays can't be bought here and why. |
 | `copy_bet.py`, `server.js /api/bettors/copy` | Copy bet: a bettor's open parlay priced, then bought on a second press, with the books' own `ask()` and `place()`. |

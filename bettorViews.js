@@ -227,6 +227,6 @@ function create(o) {
     keepF();
     return Object.keys(F);
   }
-  return { tick, view, copy, bothSides, liveOnes, follow, follows: () => Object.keys(F), scoreOf: k => S.scores[k] || null, S };
+  return { tick, view, copy, bothSides, liveOnes, follow, follows: () => Object.keys(F), scoreOf: k => S.scores[k] || null, scored: () => !!S.scored, S };
 }
 module.exports = { create };
