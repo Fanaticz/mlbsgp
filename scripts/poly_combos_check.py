@@ -62,7 +62,8 @@ WORDS = [
     (mk(f"astatc-{G}-ast-dysdan-gte2", "basketball_player_assists", "PROP", "x", 2, playerName="Dyson Daniels", statLabel="Ast"), "Dyson Daniels 2+ AST", "Dyson Daniels U1.5 AST"),
     (mk(f"astatc-{G}-dd-kelwar", "basketball_player_double_double", "PROP", "x", None, playerName="Kel'el Ware", statLabel="DD"), "Kel'el Ware double-double", "Kel'el Ware no double-double"),
     (mk("aec-atp-one-two-2026-12-31", "tennis_match_winner", "MONEYLINE", "x", None, says=("Dino Prizmic", "Jil Two")), "Dino Prizmic ML", "Jil Two ML"),
-    (mk(f"astatc-{G}-race90-atl", "basketball_game_race_to_points", "PROP", "Atlanta Hawks first to 90 points", 90, teamId=25), "Atlanta Hawks first to 90 points", "No: Atlanta Hawks first to 90 points")]
+    (mk(f"astatc-{G}-race90-atl", "basketball_game_race_to_points", "PROP", "Atlanta Hawks first to 90 points", 90, teamId=25), "Atlanta Hawks first to 90 points", "No: Atlanta Hawks first to 90 points"),
+    (mk("atc-cfb-byu-ga-2027-01-01-winner-1q-ga", "football_team_first_quarter_winner", "PROP", "Georgia", q="Will Georgia win the first quarter?", teamId=1256), "Georgia 1Q ML", "Georgia not to win 1Q")]
 bad = [f"{m['slug']}: {C.words(m, False)} / {C.words(m, True)}" for m, y, n in WORDS if (C.words(m, False), C.words(m, True)) != (y, n)]
 ok(not bad, f"3. {len(WORDS)} kinds of leg, both ways round: {'; '.join(bad) or 'Bucks +3.5 / Hawks -3.5'}")
 i = C.leg_info(WORDS[9][0])

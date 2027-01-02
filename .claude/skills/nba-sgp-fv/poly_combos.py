@@ -107,6 +107,8 @@ def words(m, sell):
         return f"{nick(short if sell else long_)} {per}ML"
     if t.endswith("_winner") and long_ and long_.get("team"):   # a market for one team, where a draw loses: its No is not the other team
         return f"{nick(long_)} not to win{' ' + per.strip() if per else ''}" if sell else f"{nick(long_)} {per}ML"
+    if per and t.endswith("_winner") and title and " win" not in title:   # ("Georgia", its quarter only in the question; no team on its sides)
+        return f"{title} not to win {per.strip()}" if sell else f"{title} {per}ML"
     return plain
 
 
