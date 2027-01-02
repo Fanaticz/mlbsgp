@@ -5,13 +5,14 @@
 (Max, 1-1, 11:35 PM Central: "And think of a good way to grade bettors? A+ though F.", "I'm not concerned with prices they get. I only care if they make money", "ROI% $$$$ Whale status. Etc." Shown the method and the
 grades of who he follows, he said yes.)
 
-- `bettorGrade.js` (new): a grade off the money alone, never our FV or their odds. Up money is a C- or better: 40% ROI (pulled toward 0 with few finished parlays), 40% dollars won, 20% how much they have bet. Down is D+ to F, by
+- `bettorGrade.js` (new): a grade off the money alone, never our FV or their odds. Up money is a C- or better: 50% dollars won, 30% how much they have bet, 20% ROI (pulled toward 0 with few finished parlays); 40, 20 and 40 in the
+  draft, until Max, 1-2: "Profit and amount risk should go into it. Whale status". Down is D+ to F, by
   the share and the dollars lost, so size does not help a loser. Under 5 finished parlays is New; an A+ takes 10; all the profit off one win is a B at most; 1,000 bets a day, or 400 within an hour, is many people on one ID and has none.
 - `server.js nvGradeOf`, `nvBettorList`: `grade` on each row of `/api/bettors` and on one bettor's answer, `grades` with Big bets.
 - `public/bettors.html`: a Grade column that sorts, the grade and what it is made of at the top of a bettor's page, the letter after the name on Big bets. Edge and its labels are as they were.
 - **Shown only**: no alert, ranking, price or stake reads it. The cut points are Claude's, off two days of bets, where most of it is still luck: of 203 bettors with 3+ parlays on both days, 54% of day one's winners won
   again on day two, 29% of its losers.
-- **Checked:** `bettor_grade_check.js` (new), `bettors_check.js`, `bettor_views_check.js`, and the live app's 1,441 bettors at phone size: each grade the same as in the draft Max saw. **Not checked:** an iPhone.
+- **Checked:** `bettor_grade_check.js` (new), `bettors_check.js`, `bettor_views_check.js`, and the live app's 1,441 bettors at phone size: the code gave each the draft's grade before the weights moved. **Not checked:** an iPhone.
 
 ## 2027-01-02 session (Whale Watcher's slips: logos, scores, a line a leg)
 

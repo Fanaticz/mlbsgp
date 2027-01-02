@@ -3,6 +3,7 @@
 const G = require('../bettorGrade'), ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exit(1); } console.log('ok   ' + m); };
 const g = (profit, risked, done, best, more = {}) => G.of({ bets: done, staked: risked, risked, profit, ...more }, { done, best: best === undefined ? profit / 4 : best, bot: more.bot }, 2);
 ok(g(33868, 21301, 10).g === 'A+' && g(8128, 270000, 20).g === 'B', '1. a big ROI and a lot won is an A+; $8,128 at 3% on a lot of money a B');
+ok(g(40000, 100000, 15).at > g(12000, 12000, 15).at, '1. $40,000 won at 40% on a lot of money beats $12,000 at 100%');
 ok(g(1, 1000, 50).g === 'C-' && g(-1, 1000, 50).g === 'D+' && g(0, 1000, 50).g === 'D+', '1. up a dollar is a C-, down one a D+');
 ok(g(-169370, 449230, 12).g === 'F' && g(-47742, 300000, 12).g === 'F' && g(-300, 20000, 12).g === 'D+', '1. a whale that loses is an F: size does not help it');
 ok(g(9000, 9000, 4).g === 'New' && g(9000, 9000, 4).at === undefined && g(9000, 0, 9).g === 'New' && G.of({ bets: 1, risked: 0, profit: 0 }, null).g === 'New' && G.of(null) === null, '2. under 5 finished parlays, no score or nothing over: no letter');

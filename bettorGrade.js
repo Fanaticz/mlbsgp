@@ -1,6 +1,7 @@
 // A letter grade for a bettor, A+ to F, off the money alone (Max, 1-2: "think of a good way to grade bettors? A+ though F", "I'm not concerned with prices they get. I only care if they make
 // money", "ROI% $$$$ Whale status"). Shown only: no price, FV, stake, label or alert reads it, and neither our FV nor the odds they got is in it.
-//   Up: C- or better, by 40% ROI (pulled toward 0 with few finished parlays), 40% dollars won, 20% whale (all they have staked). Down: D+ or worse, by how much of it and how many dollars.
+//   Up: C- or better, by 50% dollars won, 30% whale (all they have staked), 20% ROI (pulled toward 0 with few finished parlays). It was 40, 20, 40
+//   until Max, 1-2, of the first grades: "Profit and amount risk should go into it. Whale status". Down: D+ or worse, by how much of it and how many dollars.
 //   No grade: under 5 finished parlays ("New"), or one ID that bets like many people ("Shared").
 'use strict';
 const ENDED = 5, TOP = 10, PULL = 10;        // finished parlays for a grade, for an A+, and how hard a short record is pulled to an ROI of 0
@@ -29,7 +30,7 @@ function of(r, s, days) {
     return { g, n, at: place(g) * 1000 - Math.round(x) };
   }
   const p = { roi: Math.round(along(roi, ROI)), won: Math.round(usd(r.profit, WON)), whale: Math.round(usd(r.staked, WHALE)) };
-  const x = 0.4 * along(roi, ROI) + 0.4 * usd(r.profit, WON) + 0.2 * usd(r.staked, WHALE);
+  const x = 0.5 * usd(r.profit, WON) + 0.3 * usd(r.staked, WHALE) + 0.2 * along(roi, ROI);
   let g = UP.find(c => x > c[0])[1], cap = '';
   if (s.best >= r.profit && ALL.indexOf(g) < ALL.indexOf('B')) { g = 'B'; cap = 'one'; }   // one win made all of it
   if (n < TOP && g === 'A+') { g = 'A'; cap = 'few'; }
