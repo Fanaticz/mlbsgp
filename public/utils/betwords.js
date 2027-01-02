@@ -25,6 +25,12 @@
       return last(m[3]) + " " + m[1].toLowerCase() + " " + m[2] + " " + m[4].toLowerCase().replace("rec. ", "rec ").replace("rush. ", "rush ").replace("pass. ", "pass ");
     return t.replace(/ · /g, " ");
   }
+  // How many games a bet's legs are on, as far as they say (legs[].game, else Pikkit's two codes, either way round)
+  function gamesN(legs) {
+    var seen = {};
+    (legs || []).forEach(function (L) { var c = L && (L.game ? String(L.game).split(" @ ") : Array.isArray(L.codes) && L.codes.length === 2 ? L.codes.slice() : null); if (c) seen[c.map(String).sort().join("|")] = 1; });
+    return Object.keys(seen).length;
+  }
   function betWords(b) {
     if (!b || b.player) return null;
     var row = b.row, legs = Array.isArray(b.legs) ? b.legs : [];
@@ -38,8 +44,9 @@
       legs.forEach(function (L) { var t = String((L && L.pick) || ""), m = t.match(/team total *- *([A-Z][A-Z0-9&'. -]*)$/i) || t.match(/^([A-Z][A-Z0-9&'. -]*?) (?:[+-]\d|· )/); if (m && !/^(over|under|yes|no)\b/i.test(m[1]) && seen.indexOf(m[1]) < 0) seen.push(m[1]); });
       game = seen.slice(0, 2).join(" / ");
     }
+    if (gamesN(legs) > 1) game = legs.length + "-leg parlay";
     return words.length ? { title: game, label: words.join(" · ") } : null;
   }
-  if (typeof module !== "undefined" && module.exports) module.exports = { betWords: betWords };
+  if (typeof module !== "undefined" && module.exports) module.exports = { betWords: betWords, gamesN: gamesN };
   else window.betWords = betWords;
 })();

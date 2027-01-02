@@ -1,5 +1,23 @@
 # Changes
 
+## 2027-01-02 session (My bets: the cards as Pikkit has them)
+
+Max, 1-2, with a Novig bet of theirs in Pikkit and in My bets side by side: "Pikkit looks better".
+
+- **A parlay over several games was shown as one game's.** Their five legs over four games stood as "ARIZ @ ISU, 5-leg SGP":
+  Pikkit's `is_sgp` is true of any bet with a same-game part, and the legs were all looked for in the first one's game. A
+  bet whose legs name two games or more is a parlay now (`betwords.js gamesN`, `betTracker.js kindOf`, `slipsOf`), and each leg
+  keeps its own game, start and league at the next Pikkit sync (`betExport.js readPikkit`; `server.js nvOthersKeep`,
+  `nvGameDay`). For a bet already kept, a college leg is looked for in the other sport too where its two teams are not
+  both found in the bet's (`fits`: "OU @ WISC" was read as Kentucky at Oklahoma, basketball). Such a bet stays in the ledger as before.
+- **Every leg has its game under it**, with both logos and the time or the score, on Today and History (`track_today.js
+  legHtml`, `track_history.js`); the one line under the bet's name is gone.
+- **Every leg says its market** (`betsay.js market`): "ISU +13.5 · Spread", "Over 20.5 · Total", "OU · Moneyline", "Over 13.5
+  · OU team total". A college team goes by its game's code (OU, not Kalshi's OKLA); "Oklahoma/Wisconsin u59.5" is "Under 59.5 · Total".
+- **The bet's picture is its teams' logos together** (`betsay.js cluster`), a player's face as before; the ring is there only
+  while it is live. The book's small logo stays beside the kind.
+- The line saying why a bet is not projected is on the opened bet alone.
+
 ## 2027-01-02 session (Whale Watcher: a fifth set of reviewers, the last of the night)
 
 Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Two new ones. 1,812 legs' results, and the money of ten bettors, were all right. Display only.

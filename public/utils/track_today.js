@@ -25,7 +25,7 @@ window.TrackToday = (function () {
   const ring = (share, col, w) => { const s = Math.max(0, Math.min(1, share || 0));
     return `<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="${18 - w / 2}" fill="none" stroke="var(--dim)" stroke-width="${w}"/>` +
       (s > 0 ? `<circle cx="18" cy="18" r="${18 - w / 2}" fill="none" stroke="${col}" stroke-width="${w}" pathLength="100" stroke-dasharray="${(100 * s).toFixed(1)} 100"/>` : "") + "</svg>"; };
-  const legName = L => betSay.leg(L);   // (utils/betsay.js: the same words as History's)
+  const legName = L => { const g = gOf(L), col = both(g) && /cbb|cfb/.test(g.lg), c = !col ? "" : L.own ? g[L.own].abbr : betSay.onTeam(betSay.leg(L), `${g.away.abbr} @ ${g.home.abbr}`); return betSay.leg(c ? Object.assign({}, L, { code: c }) : L); };   // (utils/betsay.js: the same words as History's)
   const legIn = (L, b) => L.hit === true && (L.locked || b.state !== "live") || b.res === "won" && L.hit == null;
   const legDead = (L, b) => L.hit === false && (L.locked || b.state !== "live");
   // A side's logo: the app's own file, else the address ESPN gave
@@ -43,19 +43,19 @@ window.TrackToday = (function () {
   const score = g => (g.state === "pre" ? "–" : `${esc(g.away.score ?? "")} – ${esc(g.home.score ?? "")}`);
 
   const gOf = L => (L.g === null || L.g === undefined ? null : DATA.games[L.g] || null), both = g => !!(g && g.away && g.home);
-  // The one game all of a bet's legs are on: its line is said once, under the bet's name, and its legs leave it out
+  // The one game all of a bet's legs are on: the bet is named by it
   const soloOf = b => { const l = b.legs || [], g = l.length ? gOf(l[0]) : null; return both(g) && l.every(L => L.g === l[0].g) ? g : null; };
-  // A game's line: "BYU 15 – 31 UGA · Final", "TEX @ WAKE · Sat 3:00 PM". named: the bet is titled by it, so one not begun gives its logos and its time
-  function gameLine(g, named) {
+  // A game's line, under every leg as Pikkit has it (Max, 1-2: "Pikkit looks better"): "BYU 15 – 31 UGA · Final", "TEX @ WAKE · Sat 3:00 PM"
+  function gameLine(g) {
     const A = sideLogo(g, g.away), H = sideLogo(g, g.home), pre = g.state === "pre", st = pre ? esc(startOf(g)) : g.state === "in" ? `<span class="lv">${esc(g.detail || "Live")}</span>` : esc(g.detail || "Final");
-    const side = pre && named ? (A && H ? `${A} @ ${H}` : "") : `${esc(g.away.abbr)} ${A} ${pre ? "@" : score(g)} ${H} ${esc(g.home.abbr)}`;
+    const side = `${esc(g.away.abbr)} ${A} ${pre ? "@" : score(g)} ${H} ${esc(g.home.abbr)}`;
     return [side, g.delay || g.off ? `<span class="dl">${st}</span>` : st].filter(Boolean).join(" · ");
   }
   // (a leg's own game or period is over: "won by 16", where one still on is "up 16")
   const overOf = (L, g) => !g || g.state === "post" || L.locked;
   // What a leg needs, said only while its game is on and it is neither in nor out
   const needOf = (L, b) => { const g = gOf(L); return b.state !== "settled" && g && g.state === "in" && !L.locked && (L.hit === null || L.hit === undefined) ? betSay.need(L, g.lg) : ""; };
-  function legHtml(L, b, solo) {
+  function legHtml(L, b) {
     const g = gOf(L), yes = legIn(L, b), no = legDead(L, b), bits = [], need = needOf(L, b), rows = [];
     if (need) bits.push((betSay.isCover(L) || betSay.isWin(L) ? "" : `<span class="num">${L.v}</span> · `) + `<span class="nd">${need}</span>`);
     else if (num(L.v) && !yes && !no) bits.push(`<span class="num">${esc(betSay.num(L, overOf(L, g)))}</span>`);
@@ -65,7 +65,7 @@ window.TrackToday = (function () {
     else if (L.locked && L.hit == null && b.res !== "won") bits.push("no result");
     if (b.ask && b.kind === "single" && !both(g) && b.ask !== "Single" && b.ask !== b.title) bits.push(esc(b.ask));   // (a season's market: what was asked, "Will Carnell Tate win Offensive Rookie of the Year?")
     if (bits.length) rows.push(bits.join(" · "));
-    if (!solo && both(g)) rows.push(gameLine(g));
+    const own = both(g) ? gameLine(g) : betSay.line(L.lg || b.lg, L.game, when(L.st || 0)); if (own) rows.unshift(own);
     // (L.guess: no price of its own, only a share of the bet's: not shown. Max, 1-1: three legs all at 83%)
     const p = num(L.p) && !L.guess && !yes && !no && b.state !== "settled" ? L.p : null;
     return `<div class="tt-l${yes ? " in" : no ? " dead" : ""}"><div class="a"><div class="t">${esc(legName(L))}</div>` +
@@ -80,22 +80,30 @@ window.TrackToday = (function () {
   const chanceN = b => (b.state === "up" && b.basis === "pregame" ? "Fair chance" : "Chance now"), cap = t => (t ? t[0].toUpperCase() + t.slice(1) : "");
   // (one name on both tabs: a single titled by its own leg, "Chiefs ML", goes by its game)
   const titleOf = b => { const s = soloOf(b); return betSay.title(b.title || [...new Set((b.legs || []).map(L => L.who).filter(Boolean))].join(" + ") || b.game, b.legs, s ? `${s.away.abbr} @ ${s.home.abbr}` : b.game) || b.label || "Bet"; };
+  // A bet's picture: its player's face, else its teams' logos together as Pikkit has them (the teams its legs are on first), else the league's, or the book's
+  function picHtml(b, book) {
+    const legs = b.legs || [], head = legs.length && legs.every(L => L.head && L.head === legs[0].head) ? headImg(legs[0].head, "hd") : ""; if (head) return head;
+    const at = (L, s) => { const g = gOf(L), i = s === "away" ? 0 : 1, p = betSay.two(L.game); return both(g) ? sideLogo(g, g[s]) : p ? betSay.side(L.lg || b.lg, p[i]) : ""; };
+    const mine = L => { const g = gOf(L); if (L.own) return at(L, L.own); const k = both(g) ? `${g.away.abbr} @ ${g.home.abbr}` : L.game, t = betSay.leg(L), p = betSay.onTeam(t, k), n = !p && both(g) && ["away", "home"].find(s => g[s].name && t.startsWith(g[s].name + " ")); return n ? at(L, n) : p ? at(L, betSay.two(k)[0] === p ? "away" : "home") : ""; };
+    const own = legs.map(mine).filter(Boolean), n = new Set(legs.map(L => (both(gOf(L)) ? L.g : L.game))).size;
+    return betSay.cluster(n > 1 ? own.concat(legs.flatMap(L => (mine(L) ? [] : [at(L, "away"), at(L, "home")]))) : legs.flatMap(L => [at(L, "away"), at(L, "home")])) ||
+      (/^(nba|nfl|nhl|cbb|cfb|soccer|tennis)$/.test(b.lg || "") ? `<img src="logos/leagues/${b.lg}.png" alt="">` : book);
+  }
   function betHtml(b) {
     const legs = b.legs || [], set = b.state === "settled";
     const sum = legSum(b);
-    const solo = soloOf(b), title = titleOf(b), sub = solo ? gameLine(solo, title === `${solo.away.abbr} @ ${solo.home.abbr}`) : !gamesOf(b).length && b.kind !== "parlay" ? esc([b.game === title ? "" : b.game, when(b.starts)].filter(Boolean).join(" · ")) : "";
-    // one player's bet: his face (legs' head); else the league's logo, or the book's where the league has no file
-    const book = window.bookLogo(b.bookName || b.book), face = legs.length && legs.every(L => L.head && L.head === legs[0].head) ? headImg(legs[0].head, "hd") : "", lg = face || /^(nba|nfl|nhl|cbb|cfb|soccer|tennis)$/.test(b.lg || "") ? `<img src="logos/leagues/${b.lg}.png" alt="">` : book;
+    const title = titleOf(b);
+    const book = window.bookLogo(b.bookName || b.book), on = b.state === "live" && num(b.p);
     const p = num(b.p) ? b.p : null;
     const col = set ? (b.res === "won" ? "var(--pos)" : b.res === "lost" ? "var(--neg)" : "var(--muted)") : p === null ? "var(--muted)" : betCol(p, b.x > 1 ? b.x : 1);
     const kind = kindOf(b) === title ? "" : kindOf(b);
-    return `<div class="h"><span class="tt-rg">${ring(set ? 1 : b.state === "up" ? 0 : p || 0, col, 3)}${lg}</span>` +
+    return `<div class="h"><span class="tt-rg">${on ? ring(p, col, 3) : ""}${picHtml(b, book)}</span>` +
       `<span class="w"><b>${esc(title)}</b><small>${book}<span class="kd">${[kind, sum].filter(Boolean).join(" · ")}</span>${betTag.picking(b) ? "" : betTag.chip(b)}</small>${betTag.picking(b) ? betTag.chip(b) : ""}</span>` +
       `<span class="m"><b class="${set ? cls(b.pnl || 0) : "blu"}">${set ? (b.res === "void" && !b.pnl ? "Void" : money(b.pnl || 0)) : cents(b.stake)}</b><small>${set && am0(b.x) ? dol(b.stake) + " at " : ""}${am0(b.x) || "&nbsp;"}</small></span></div>` +
-      (sub ? `<div class="tt-gl">${sub}</div>` : "") +
       (b.acct === "wife" || b.dummy || b.no ? `<div style="margin-top:7px">${[b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : "", b.no ? "No side: wins if any leg loses" : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
-      (set ? "" : p !== null ? `<div class="tt-now"><span>${chanceN(b)} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(cap(b.why) || "Not projected: no chance to go by")}</span></div>`) +
-      (legs.length ? legs.map(L => legHtml(L, b, solo)).join("") : b.label ? `<div class="tt-l"><div class="t">${esc(b.label)}</div></div>` : "");
+      (set ? "" : p !== null ? `<div class="tt-now"><span>${chanceN(b)} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : "") +   // (why one is not projected: on the opened bet)
+     
+      (legs.length ? legs.map(L => legHtml(L, b)).join("") : b.label ? `<div class="tt-l"><div class="t">${esc(b.label)}</div></div>` : "");
   }
   // ---- a bet opened: a sheet over the page (Max's third recording of Pikkit, 1-1). The ✕, a tap on the dimmed page, a
   // swipe down, Escape and the phone's back gesture shut it; the page behind has not moved. Each part is its own block

@@ -23,7 +23,17 @@ window.betSay = (function () {
   const PER = [["1H", /\b1st half\b|\bfirst half\b|\b1H\b/i], ["2H", /\b2nd half\b|\bsecond half\b|\b2H\b/i], ["1Q", /\b1st quarter\b|\b1Q\b/i], ["2Q", /\b2nd quarter\b|\b2Q\b/i], ["3Q", /\b3rd quarter\b|\b3Q\b/i], ["4Q", /\b4th quarter\b|\b4Q\b/i], ["1P", /\b1st period\b|\b1P\b/i]];
   const isNum = v => typeof v === "number" && Number.isFinite(v), cap = t => t.charAt(0).toUpperCase() + t.slice(1), low = s => /^u/i.test(s || "");
   const prop = (under, n, who, k) => `${under ? "Under" : "Over"} ${n}` + (who ? ` · ${who} ${NAME[k]}` : ` ${NAME[k]}`);
-  const leg = L => legOf(L).replace(/ -(?=\d)/g, " −");   // (the minus sign the prices have)
+  // (code: the team's code as its game's line has it, "OU" for Kalshi's OKLA)
+  const leg = L => market(legOf(L), L.code).replace(/ -(?=\d)/g, " −");   // (the minus sign the prices have)
+  // Each leg says its market, as Pikkit's do (Max, 1-2: "Pikkit looks better"): "ISU +13.5 · Spread", "Over 20.5 · Total", "OU · Moneyline", "Over 13.5 · OU team total"
+  function market(s, code) {
+    const m = /^(No · )?((?:[12]H|[1-4]Q|1P) )?(.+)$/.exec(s), no = (m && m[1]) || "", per = (m && m[2]) || "", t = m ? m[3] : s; let x;
+    if (/^(Over|Under) [\d.]+$/.test(t)) return `${no}${t} · ${per}Total`;
+    if ((x = /^(.+) ([+-]\d+(?:\.\d+)?)$/.exec(t))) return `${no}${code || x[1]} ${x[2]} · ${per}Spread`;
+    if ((x = /^(.+) ML$/.exec(t))) return `${no}${code || x[1]} · ${per}Moneyline`;
+    if ((x = /^(.+) team total ((?:Over|Under) [\d.]+)$/i.exec(t))) return `${no}${x[2]} · ${per}${code || x[1]} team total`;
+    return s;
+  }
   function legOf(L) {
     const id = /^KX/.test(L.id || "") ? L.id : /^KX[A-Z0-9]+-/.test(L.text || "") ? L.text : "", who = String(L.who || "").trim();
     let t = String(L.text || "").replace(/\s+/g, " ").trim(), k = keyOf(L.stat), no = false, per = "", m;
@@ -43,6 +53,7 @@ window.betSay = (function () {
     if ((m = /^(.+?):? (\d+)\+$/.exec(t))) return k ? say(m[1], m[2] - 0.5, false, k) : (no ? "No · " : "") + `${m[1]} ${m[2]}+`;
     if (/double-double/i.test(t)) { const name = who || t.replace(/\b(no )?double-double\b/i, "").trim(), not = no !== /\bno double/i.test(t); return (not ? "No double-double" : "Double-double") + (name ? " · " + name : ""); }
     if ((m = TT.exec(t))) return `${per}${m[1]} team total ${low(m[2]) !== no ? "Under" : "Over"} ${m[3]}`;
+    if ((m = /^[^·]+\/[^·]+ (over|under|o|u) ?([\d.]+)$/i.exec(t))) t = m[1] + " " + m[2];   // ("Oklahoma/Wisconsin u59.5": its game's line says who)
     if ((m = TOT.exec(t))) return `${per}${low(m[1]) !== no ? "Under" : "Over"} ${m[2]}`;
     // (a total whose number is in its market's id alone)
     if (/^(over|under)$/i.test(t) && (m = /TOTAL-.*-[A-Z]*(\d+)$/.exec(id))) return `${per}${low(t) !== no ? "Under" : "Over"} ${m[1] - 0.5}`;
@@ -50,7 +61,7 @@ window.betSay = (function () {
     if ((m = /^KX(?:NCAA|CFB|CBB)[A-Z]*SPREAD-.*-([A-Z]+)\d+$/.exec(id)) && / -\d+\.5$/.test(t) && !no) t = m[1] + t.slice(t.lastIndexOf(" "));
     return (no ? "No · " : "") + per + (t ? cap(t) : "A leg");
   }
-  const isCover = L => /cover|spread|^[mp]15$/i.test(L.stat || ""), isWin = L => /(^|\d)(ml|win)$|moneyline|winner/i.test(L.stat || ""), margin = L => isCover(L) || isWin(L) || (!L.stat && /( ML| [+−-]\d+(\.\d+)?)$/.test(L.text || ""));
+  const isCover = L => /cover|spread|^[mp]15$/i.test(L.stat || ""), isWin = L => /(^|\d)(ml|win)$|moneyline|winner/i.test(L.stat || ""), margin = L => isCover(L) || isWin(L) || (!L.stat && /( ML| [+−-]\d+(\.\d+)?| · (\w\w )?(Moneyline|Spread))$/.test(L.text || ""));
   function num(L, over) {
     if (!L || !isNum(L.v)) return "";
     if (!margin(L)) return String(L.v);
@@ -79,5 +90,16 @@ window.betSay = (function () {
     for (let i = 2; i <= g.length - 2; i++) if (known(g.slice(0, i)) && known(g.slice(i))) got.push(`${g.slice(0, i)} @ ${g.slice(i)}`);
     return got.length === 1 ? got[0] : "";
   }
-  return { leg, num, mark, need, title, pair, isCover, isWin };
+  // ---- logos: a side's by its code, a game's line, and a bet's own picture, up to three of its teams' logos as Pikkit has it
+  const ALIAS = { WISC: "WIS", OKLA: "OU", "TA&M": "TAMU", MIA: "MIAMI" };   // (codes of Pikkit's and Kalshi's that the logo table has another way)
+  const side = (lg, c) => (/^(cbb|cfb)$/.test(lg || "") ? collegeLogo(c) || collegeLogo(ALIAS[c]) : lg === "soccer" ? soccerLogo(c) : teamLogo(lg, c)) || "";
+  const two = g => { const p = String(g || "").split(/ @ | v /).map(x => x.trim()); return p.length === 2 && p[0] && p[1] ? p : null; };
+  const line = (lg, game, at) => { const p = two(game); return !p ? "" : `${esc(p[0])} ${side(lg, p[0])} @ ${side(lg, p[1])} ${esc(p[1])}${at ? " · " + esc(at) : ""}`; };
+  // the team a leg is on: "ISU +13.5" of ARIZ @ ISU is ISU; a total's is neither
+  const onTeam = (text, game) => { const p = two(game), w = String(text || "").split(/[ ·]+/); return p ? p.find(c => w.includes(c)) || p.find(c => w.some(x => ALIAS[x] === c)) || "" : ""; };
+  // the league in a Kalshi market's id
+  const lgOf = id => { const m = /^KX(NBA|WNBA|NFL|NHL|NCAAF|NCAAMB)/.exec(id || ""); return m ? { NCAAF: "cfb", NCAAMB: "cbb" }[m[1]] || m[1].toLowerCase() : ""; };
+  // logos: [the legs' own teams' first, then every side's]; "" with none
+  const cluster = L => { const u = [...new Set(L.filter(Boolean))].slice(0, 3); return u.length ? `<span class="lgs n${u.length}">${u.join("")}</span>` : ""; };
+  return { side, line, onTeam, lgOf, cluster, two, leg, num, mark, need, title, pair, isCover, isWin };
 })();

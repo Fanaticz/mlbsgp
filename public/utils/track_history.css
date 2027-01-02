@@ -78,10 +78,10 @@
 .th-bh > .logo { width:28px; height:28px; border-radius:7px; flex:none; }
 .th-tag { font-size:9.5px; font-weight:700; background:var(--line); border-radius:5px; padding:3px 5px; flex:none; max-width:64px; overflow:hidden; text-overflow:ellipsis; }
 .th-who { flex:1; min-width:0; } .th-who > b { display:block; font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.th-who .sub { display:flex; align-items:center; gap:6px; min-width:0; } .th-who .sub i { font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.th-who .sub .logo { width:14px; height:14px; border-radius:3px; flex:none; margin:0; } .th-who .sub { display:flex; align-items:center; gap:6px; min-width:0; } .th-who .sub i { font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .th-r > span { display:block; } .th-who > span, .th-r > span { color:var(--muted); font-size:12.5px; } .th-who em { font-style:normal; font-size:11px; background:var(--line); color:var(--txt); border-radius:5px; padding:1px 6px; }
 .th-r { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .th-r > b { font-size:15px; font-weight:650; } .th-in { color:var(--txt); }
-.th-leg { display:flex; align-items:baseline; justify-content:space-between; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:8px 11px; margin-top:7px; font-size:14px; }
+.th-leg { display:flex; align-items:baseline; justify-content:space-between; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 13px; margin-top:8px; font-size:14px; } .th-leg span i { display:block; font-style:normal; font-weight:400; font-size:13px; color:var(--muted); margin-top:2px; } .th-leg i img { width:15px; height:15px; object-fit:contain; margin:0 1px; vertical-align:-3px; }
 .th-leg span { font-weight:600; min-width:0; overflow-wrap:anywhere; } .th-leg small { color:var(--muted); font-size:13px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .th-leg.hit { border-color:var(--pos); } .th-leg.miss { border-color:var(--neg); } .th-leg.hit small { color:var(--pos); font-weight:650; } .th-leg.miss small { color:var(--neg); font-weight:650; }
 .th-leg.dum { border-style:dashed; color:var(--muted); }

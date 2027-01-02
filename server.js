@@ -5981,7 +5981,7 @@ const nvIdDay = s => { const p = /(?:^|-)(20\d\d)-(\d\d)-(\d\d)(?!\d)/.exec(s ||
 // undefined where its start (b.starts) says it, or nothing does.
 function nvGameDay(b, held) {
   const ids = [b.ticker, b.legkey && b.legkey.split('|')].concat((b.legs || []).map(L => L && L.text), ((held && held.legs) || []).map(L => (L && (L.game || L.id)))).flat();
-  const at = Math.max(0, ...ids.map(s => nvIdDay(String(s || '')) || 0));
+  const at = Math.max(0, ...ids.map(s => nvIdDay(String(s || '')) || 0), ...(b.legs || []).map(L => Number(L && L.st) || 0));   // (st: Pikkit's own start of a leg, a parlay across games)
   return at && !(b.starts && BOX.etDay(b.starts) >= BOX.etDay(at)) ? at : b.last || undefined;
 }
 async function nvTrackSpot(L) {
@@ -6325,7 +6325,7 @@ function nvOthersKeep(list, gone) {
     // (a market Kalshi gave no words for this time: the words kept before)
     const said = o && o.label && /^(yes|no) KX[A-Z0-9]+-\S+$/.test(String(b.label)) ? o.label : b.label;
     const k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
-      pnl: b.pnl, label: String(said || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: Number.isFinite(L.line) ? L.line : undefined, who: L.who, pick: L.pick, codes: L.codes, st: b.legSt && b.legSt[i] || L.st || undefined })),
+      pnl: b.pnl, label: String(said || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: Number.isFinite(L.line) ? L.line : undefined, who: L.who, pick: L.pick, codes: L.codes, game: L.game || undefined, lg: L.lg || undefined, st: b.legSt && b.legSt[i] || L.st || undefined })),
       starts: b.starts || null, last: b.last || undefined, game: b.game || undefined, ask: b.ask || (o && o.ask) || undefined, settled: b.settled || undefined, src: b.src, acct: b.acct || undefined };
     if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
     lb.others[b.id] = k; n++;

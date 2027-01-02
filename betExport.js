@@ -300,6 +300,9 @@ function readPikkit(rows, opts) {
     const evs = [...new Set(picks.map(p => p && p.linking_context && p.linking_context.event).filter(Boolean))];
     const sgp = picks.length >= 2 && (!!lone || r.is_sgp === true || (r.is_sgp !== false && (evs.length === 1 && evs.length > 0 || (!evs.length && games.length === 1))));
     const label = labelOf(legs, who);
+    // (is_sgp is true of a same-game part with other games beside it too, Novig's SGP+: each leg of such a bet carries its own game, start and league. Max, 1-2:
+    // five legs over four games were shown as one game's)
+    const apart = evs.length > 1 ? picks.slice(0, 12).map(p => { const c = pikkitCodes(p), id = p && p.linking_context && p.linking_context.league; return { game: c && c.join(' @ '), st: pikkitStart(p) || undefined, lg: leagueOf(leagues[id] || PIKKIT_LEAGUES[id] || '') || undefined }; }) : null;
     bets.push({ xid: book + '-' + id, src: 'pikkit', sgp, book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
       // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
@@ -307,7 +310,7 @@ function readPikkit(rows, opts) {
       // (pick, codes: a game line's own words and its game's two codes, as Pikkit has them, "UNT -12.5 · Spread" and
       // BUFF, UNT: the server matches a game-line bet to a board's slip by them, server.js nvGameLegs)
       legs: legs.map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined,
-        pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]) })),
+        pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]), ...(apart && apart[i]) })),
       legSt: picks.slice(0, 12).map(p => pikkitStart(p) || 0),   // (each leg's own start, for a parlay across games)
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, last: !sgp && starts.length && Math.max(...starts) > Math.min(...starts) ? Math.max(...starts) : undefined, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
