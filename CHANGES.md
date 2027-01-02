@@ -1,5 +1,14 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: a fifth set of reviewers, the last of the night)
+
+Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Two new ones. 1,812 legs' results, and the money of ten bettors, were all right. Display only.
+
+- A leg Kalshi settled part way says "Paid 95¢"; it said Void, and a 26-leg parlay paid 81¢ on the dollar with three of them (`betslip.js leg`). Void is a leg at half.
+- A long slip shut from far down comes back on the screen (`betslip.js turn`); it was left 2,000px above.
+- A return of 10 times or more is "+145x", not "+14491%"; "2, none at a profit"; "We have seen no later buy to price it by yet" (it said nobody had bought one: a buy with no ID is not counted).
+- **Checked:** the 16 checks `checks.py` picks (`bettor_views_check.js` failed once in five runs on where an open slip stood before the page had settled; it waits for that now), a new case in `bet_slip_check.js`; shutting a long slip on this tree's pages over the live app's data. **Not checked:** the live page after the deploy.
+
 ## 2027-01-02 session (one bettor's page, and the Pikkit sync in three turns)
 
 - Opening a bettor with thousands of parlays open held the server 2.7 seconds (the log, 2:13 AM): each of the bets shown was held against all of them for the other side of a leg. A parlay is looked up once now, however many pieces it was bought in, and the server's other work gets its turn in between (`server.js`, `/api/bettors?id=`).

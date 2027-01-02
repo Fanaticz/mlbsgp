@@ -35,7 +35,7 @@ window.BetSlip = (function () {
     return [g && cols(x), g ? `<span class="gm">${esc(codeOf(g, g.a))} ${mid} ${esc(codeOf(g, g.h))}</span>` : esc(x.lg || ""), at].filter(Boolean).join(" · ");
   }
   const leg = (x, games, have, quiet, open) => { const r = x.won == null ? "" : x.won >= 0.99 ? "in" : x.won <= 0.01 ? "out" : "void";
-    return `<div class="bs-l ${r}">${pics([x], games)}<div><div class="t">${esc(x.text)}${typeof protTag === "function" ? protTag(x) : ""}${have || ""}</div>${open ? `<div class="s">${gameLine(x, games, quiet)}</div>` : ""}</div><span class="r">${r ? (r === "in" ? "Won" : r === "out" ? "Lost" : "Void") : open ? "" : [cols(x), brief(x, games, quiet)].filter(Boolean).join(" · ")}</span></div>`; };
+    return `<div class="bs-l ${r}">${pics([x], games)}<div><div class="t">${esc(x.text)}${typeof protTag === "function" ? protTag(x) : ""}${have || ""}</div>${open ? `<div class="s">${gameLine(x, games, quiet)}</div>` : ""}</div><span class="r">${r ? (r === "in" ? "Won" : r === "out" ? "Lost" : Math.abs(x.won - 0.5) < 0.005 ? "Void" : `Paid ${Math.round(100 * x.won)}¢`) : open ? "" : [cols(x), brief(x, games, quiet)].filter(Boolean).join(" · ")}</span></div>`; };
   // on(x): this leg is being played now: begun in the last four hours with no result, or in play on the scoreboard. The LIVE tag, Hide live and the leg's own word go by this one
   // rule (1-2: a slip was LIVE over a leg that said Started)
   const on = (x, games) => { const g = games && games[x.g], t = (g && g.t) || x.start; if (x.won != null) return false; return g && g.st && g.st !== "pre" ? g.st === "in" : !!t && t <= now() && t >= now() - 4 * 3600; };
@@ -75,5 +75,11 @@ window.BetSlip = (function () {
     draw();
     const then = k && all().find(e => nameOf(e) === k); if (then) { const by = box(then).top - was; if (Math.abs(by) > 1) scrollBy(0, by); }
   }
-  return { html, sorts, filters, steady, gameLine, on, titleOf, tally, FEW };
+  // change() draws the lists again with the slip el open or shut. One shut from far down is brought back under the page's bars, not left screens above (1-2)
+  function turn(el, change) {
+    const l = el.closest("#list"), i = l ? [...l.querySelectorAll(".bs")].indexOf(el) : -1, was = el.classList.contains("open"); change();
+    const now = was && i >= 0 && l.querySelectorAll(".bs")[i], bar = document.getElementById("bar"), top = bar ? bar.getBoundingClientRect().bottom : 0;
+    if (now && now.getBoundingClientRect().top < top) scrollBy(0, now.getBoundingClientRect().top - top - 50);
+  }
+  return { html, turn, sorts, filters, steady, gameLine, on, titleOf, tally, FEW };
 })();

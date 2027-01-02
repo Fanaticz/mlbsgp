@@ -110,7 +110,7 @@ const agoOf = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 
 const oddsOf = x => (x >= 100 ? n0(Math.round(x)) : x.toFixed(x >= 10 ? 1 : 2)) + "x";
 const logo = b => bookLogo(b === "poly" ? "polymarket" : "kalshi", "bk"), nameOf = (i, me) => me ? "You" : "#" + i.slice(0, 6);
 // (an edge: at the close once a parlay of theirs has got there, until then when they bet)
-const edge = r => !r.score ? null : r.score.n ? r.score.edge : r.score.n0 ? r.score.edge0 : null, pct1 = v => `<span class="${v >= 0 ? "up" : "dn"}">${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(Math.abs(v) >= 0.1 ? 0 : 1)}%</span>`;
+const edge = r => !r.score ? null : r.score.n ? r.score.edge : r.score.n0 ? r.score.edge0 : null, pct1 = v => v >= 10 ? `<span class="up">+${n0(Math.round(v))}x</span>` : `<span class="${v >= 0 ? "up" : "dn"}">${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(Math.abs(v) >= 0.1 ? 0 : 1)}%</span>`;
 const follows = () => (D && D.follows) || (O && O.follows) || null, isMine = k => (follows() || []).includes(k);
 const star = k => follows() ? `<button type="button" class="star${isMine(k) ? " on" : ""}" data-star="${k}" aria-pressed="${isMine(k)}" aria-label="Follow">${isMine(k) ? "★" : "☆"}</button>` : "";
 const LABEL = { sharp: "Beats the price", promising: "Promising", no: "No edge seen", early: "Too early" };
@@ -249,7 +249,7 @@ const money = v => Math.abs(v) < 10 ? "$" + Math.abs(v).toFixed(2) : cash(v);
 const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
 // If you'd copied them: what the book quoted us for $250 of the parlay just after their bet (bettorViews.js asks), held to the end
 const copied = c => !c ? ""
-  : !c.priced ? `<div class="sec"><h2>If you'd copied them</h2><p>Nobody else has bought one of their parlays yet, so there is no price to go by.</p></div>`
+  : !c.priced ? `<div class="sec"><h2>If you'd copied them</h2><p>We have seen no later buy to price it by yet.</p></div>`
   : `<div class="sec"><h2>If you'd copied them</h2>${c.done ? kv(`Return, ${n0(c.done)} ended`, pct1(c.ret)) : ""}${kv(`EV at those odds, ${n0(c.evn)} parlay${c.evn === 1 ? "" : "s"}`, c.evn ? pct1(c.ev) : "—")}${kv("Those odds against theirs", pct1(c.odds))}` +
     `<p>The same stake on each parlay, at what the next person paid for it ($50 or more, 30 seconds to 30 minutes after them, before the games), held to the end. ${c.priced < c.asked ? `Based on ${n0(c.priced)} of ${n0(c.asked)} parlays: nobody else bought the rest, so this leans to popular ones.` : `Based on ${c.asked === 1 ? "one parlay" : `all ${n0(c.asked)} parlays`}.`}${c.done < 30 ? " Under 30 ended is too few to go by." : ""}</p></div>`;
 // A bettor's bets, a parlay an entry (Max, 1-1, of one bought for $5,500 and three quarters of it sold before the end, as three rows, each as if nothing was sold: "What happening here"):
@@ -271,7 +271,7 @@ function entries(B) {
 const soldFor = b => !(b.sold > 0 && b.k > 0 && b.cost > 0) ? "" : `, at ${centsOf(b.back / b.sold)} a contract after the fee (paid ${centsOf(b.cost / b.k)})`;
 const cashed = b => !b.k || !b.sold ? "" : `<div class="cash">Cashed out ${b.left ? `${Math.min(99, Math.max(1, Math.round(100 * b.sold / b.k)))}% of it` : "all of it"} for ${cash(b.back)}${b.soldAt ? ", " + agoOf(b.soldAt) : ""}${soldFor(b)}${b.scoreThen && b.scoreThen.length ? ". Score then: " + esc(b.scoreThen.join("; ")) : ""}${!b.left ? "." : b.v === null ? `. The rest pays ${cash(b.left)}.` : b.v > 0 ? `. The rest won ${cash(b.left * b.v)}.` : ". The rest lost."}</div>`;
 // The record by sport and by odds: the count beside each, and no color on one of under 30
-const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><thead><tr><th scope="col">${h}</th><th scope="col">Ended</th><th scope="col">Won</th><th scope="col">Expected</th><th scope="col">Return</th></tr></thead><tbody>${rows.map(([k, n, w, x, ret]) => `<tr${n < 30 ? ' class="few"' : ""}><td>${esc(k)}</td><td>${n0(n)}</td><td>${n0(w)}</td><td>${x.toFixed(1)}</td><td>${n < 30 ? `${ret >= 0 ? "+" : "−"}${Math.abs(100 * ret).toFixed(0)}%` : pctOf(ret)}</td></tr>`).join("")}</tbody></table>`;
+const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><thead><tr><th scope="col">${h}</th><th scope="col">Ended</th><th scope="col">Won</th><th scope="col">Expected</th><th scope="col">Return</th></tr></thead><tbody>${rows.map(([k, n, w, x, ret]) => `<tr${n < 30 ? ' class="few"' : ""}><td>${esc(k)}</td><td>${n0(n)}</td><td>${n0(w)}</td><td>${x.toFixed(1)}</td><td>${ret >= 10 ? `+${n0(Math.round(ret))}x` : n < 30 ? `${ret >= 0 ? "+" : "−"}${Math.abs(100 * ret).toFixed(0)}%` : pctOf(ret)}</td></tr>`).join("")}</tbody></table>`;
 // What they asked the book a price for (Max, 1-1, of saving each request and everything else there is on these bettors: yes; combo_ids.py asks_of): one line a parlay and half hour, the newest first, and whether
 // a bet came of it. The odds they were offered go to them alone, so they are not here. One they held already is most likely a cash-out being priced.
 let NOBET = false;
@@ -338,7 +338,7 @@ function one(me, bad, wait) {
     const num = (n, w) => n ? `, ${n0(n)} ${w}${n === 1 ? "" : "s"}` : "";
     // (a number there is none of yet is left out: most bettors have a few bets, and their record was a screen of dashes)
     if (!T.risked && !(S && (S.n0 || S.n || S.done || S.bot))) return void ($("list").innerHTML = top + `<div class="empty">Not enough bets to judge yet. ${J.scored === false ? READING : gradeSays(J.grade)}</div>`);
-    return void ($("list").innerHTML = top + `<div class="sec"><h2>Money</h2>${T.risked ? kv("Profit", pl(T.profit, money)) : ""}${kv("Parlays won", `${n0(T.hit)} of ${n0(T.done)}`)}${T.out ? kv("Cashed out", T.out === 1 ? T.up ? "1, at a profit" : "1, at a loss" : `${n0(T.out)}, ${T.up === T.out ? "all" : n0(T.up)} at a profit`) : ""}${S && S.done && T.risked ? kv("Profit without the best win", pl(T.profit - Math.max(0, S.best))) : ""}${J.grade ? `<p>${gradeSays(J.grade)}</p>` : ""}</div>` +
+    return void ($("list").innerHTML = top + `<div class="sec"><h2>Money</h2>${T.risked ? kv("Profit", pl(T.profit, money)) : ""}${kv("Parlays won", `${n0(T.hit)} of ${n0(T.done)}`)}${T.out ? kv("Cashed out", T.out === 1 ? T.up ? "1, at a profit" : "1, at a loss" : `${n0(T.out)}, ${T.up === T.out ? "all" : T.up ? n0(T.up) : "none"} at a profit`) : ""}${S && S.done && T.risked ? kv("Profit without the best win", pl(T.profit - Math.max(0, S.best))) : ""}${J.grade ? `<p>${gradeSays(J.grade)}</p>` : ""}</div>` +
       `<div class="sec"><h2>Against the price</h2>${S && S.n0 ? kv(`Edge when they bet${num(S.n0, "parlay")}`, pct1(S.edge0)) : ""}${S && S.n ? kv(`Edge at the start${num(S.n, "parlay")}`, pct1(S.edge)) : ""}${S && S.done ? kv(`Would have won if all were held to the end, of ${n0(S.done)} with every game over`, `${n0(S.won)}, odds said ${S.exp >= 100 ? n0(Math.round(S.exp)) : S.exp.toFixed(1)}`) : ""}` +
     `<div id="proof">${tags(S)} ${!S || S.label === "early" ? `Beating the price takes 50 parlays checked at the start, 30 games and 14 days. ${S && S.n ? `So far ${n0(S.n)}, ${n0(S.games)} and ${n0(S.days)}.` : J && J.scored === false ? READING : "None checked yet."}` : ""} ${(w => w ? `${n0(w)} of ${n0(B.filter(b => b.k > 0).length)} bets listed ${w > 1 ? "are weak matches, so they" : "is a weak match, so it"} may be someone else's: in the profit and the grade, not in Edge.` : "")(B.filter(b => b.k > 0 && b.strong === 0).length)}${S && S.bot ? ` A bot, by its pace: ${n0(S.bot)} bets within an hour.${open.some(g => g.both) ? ` It has both sides of a game in ${n0(open.filter(g => g.both).length)} of its ${n0(open.length)} pending parlays here, so a bet of its is not a pick.` : ""}` : ""}</div></div>` + copied(S && S.copy) + splits(S));
   }
@@ -386,7 +386,7 @@ const keep = () => { try { localStorage.setItem("bettorsView", JSON.stringify({ 
 if (WANT) keep();
 $("list").onclick = e => {
   const m = e.target.closest("[data-more]");
-  if (m) { const k = m.dataset.more; if (!OPEN.delete(k)) OPEN.add(k); draw(); return; }
+  if (m) { const k = m.dataset.more; BetSlip.turn(m.closest(".bs"), () => { if (!OPEN.delete(k)) OPEN.add(k); draw(); }); return; }
   { const h = !e.target.closest("a,button") && e.target.closest(".bs.tap > .bs-h"), b = h && h.parentNode.querySelector("[data-more]"); if (b) { b.click(); return; } }
   if (e.target.closest("#again")) { load(); return; }
   if (e.target.closest("#past")) { PAST = !PAST; draw(); return; }
@@ -397,7 +397,7 @@ $("list").onclick = e => {
   if (s) { SORT = [s.dataset.k, SORT[0] === s.dataset.k ? -SORT[1] : -1]; keep(); draw(); return; }
   if (e.target.closest("#morerows")) { SHOW += 100; draw(); return; }
   const r = e.target.closest("[data-id]"); if (r) { LEFT = scrollY; location.hash = r.dataset.id; return; }
-  const w = !e.target.closest("a") && e.target.closest("[data-w]"); if (w) { const k = w.dataset.w; if (WIDE.has(k)) WIDE.delete(k); else WIDE.add(k); draw(); }
+  const w = !e.target.closest("a") && e.target.closest("[data-w]"); if (w) { const k = w.dataset.w; BetSlip.turn(w, () => { if (WIDE.has(k)) WIDE.delete(k); else WIDE.add(k); draw(); }); }
 };
 $("list").oninput = CP.typed; $("list").onkeydown = CP.key;
 // The star: followed on the server, so every device has it and the phone alerts know

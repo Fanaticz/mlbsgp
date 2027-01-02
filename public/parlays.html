@@ -239,7 +239,7 @@ $("list").onclick = e => {
   // a heading: the most first, the least first at a second tap
   const s = e.target.closest("[data-k]");
   if (s) { const k = s.dataset.k, was = SORT[V]; SORT[V] = [k, was[0] === k ? -was[1] : -1]; keep(); draw(); const b = $("list").querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); return; }
-  const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); };
+  const c = e.target.closest("[data-t]"); if (!c) return; const t = c.dataset.t; BetSlip.turn(c, () => { if (OPEN.has(t)) OPEN.delete(t); else OPEN.add(t); draw(); }); };
 $("list").oninput = CP.typed; $("list").onkeydown = CP.key;
 // Every 20 seconds, and only while it is on screen (a frame of a hidden tab has no height).
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
