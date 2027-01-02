@@ -1,5 +1,13 @@
 # Changes
 
+## 2027-01-02 session (No button goes away under All)
+
+(Max, 1-1, 11:32 PM Central: "Don’t like how Buttons go away")
+
+- `public/bettors.html`: picking All on Big bets took Following and Hide bots off the row and slid the rest left. Now every button stays in its place. Under All, Following is lit, as All is who is followed; tapped off there, it
+  goes to everybody's bets from $1k. Hide bots keeps its state (a followed bot is listed either way).
+- **Checked:** `bettor_views_check.js` (3: each button's place before and after), and the live app's bets at phone size. **Not checked:** an iPhone.
+
 ## 2027-01-02 session (the volume is 5 GB)
 
 (Max, 1-1, Railway's mail "Volume of mlbsgp is 81% full in production": "Problem")

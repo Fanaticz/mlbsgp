@@ -55,6 +55,7 @@
   .cash { padding-top:3px; font-size:13px; }
   .split { margin:0 0 6px; } .split th { position:static; padding:6px 3px; } .split td { padding:7px 3px; } .split th:first-child, .split td:first-child { padding-left:0; width:34%; } .split th:last-child, .split td:last-child { padding-right:0; } .split .few td { color:var(--muted); }
   .empty { padding:24px 16px; color:var(--muted); }
+  #bar button, #bar button.on { font-weight:500; }   /* (one weight lit or not: a bold word is wider, and pushed the next buttons 2px along) */
   @media (max-width:430px) { .tbar .toggle button { padding:6px 10px; } #bar { gap:6px; } #bar .tbtn { padding:0 6px; } #atleast button { padding:6px 4px; min-width:34px; } }
 </style><script src="utils/scrollsync.js"></script>
 </head>
@@ -124,9 +125,9 @@ const COLS = [["bets", "Bets", r => n0(r.bets), r => r.bets], ["staked", "Total"
 
 function draw() {
   const me = at(), bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
-  const every = M === "bets" && !BIG;   // (All is who is followed, bot or not: those two have nothing to do there)
-  $("mine").style.display = me || !follows() || every ? "none" : ""; $("mine").classList.toggle("on", MINE); $("mine").setAttribute("aria-pressed", MINE);
-  { const on = M === "bets" ? NOBOT2 : NOBOT; $("bots").style.display = me || M === "legs" || every ? "none" : ""; $("bots").classList.toggle("on", on); $("bots").setAttribute("aria-pressed", on); }
+  const mine = MINE || (M === "bets" && !BIG);   // (All is who is followed, so Following is lit there. No button goes away or moves when another is picked: Max, 1-1, "Don’t like how Buttons go away")
+  $("mine").style.display = me || !follows() ? "none" : ""; $("mine").classList.toggle("on", mine); $("mine").setAttribute("aria-pressed", mine);
+  { const on = M === "bets" ? NOBOT2 : NOBOT; $("bots").style.display = me || M === "legs" ? "none" : ""; $("bots").classList.toggle("on", on); $("bots").setAttribute("aria-pressed", on); }
   $("live").style.display = me || M !== "bets" ? "none" : ""; $("live").classList.toggle("on", HIDE); $("live").setAttribute("aria-pressed", HIDE);   // (Max, 1-1: "I can take live bets. I'm fine with those showing")
   $("atleast").style.display = me || M !== "bets" ? "none" : ""; for (const b of $("atleast").children) b.classList.toggle("on", Number(b.dataset.b) === BIG);
   $("least").style.display = me || M !== "all" ? "none" : ""; $("tabs").style.display = me ? "" : "none";
@@ -335,7 +336,8 @@ $("lock").onsubmit = e => {
 };
 $("bar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "mine") MINE = !MINE; if (b.id === "bots") { if (M === "bets") NOBOT2 = !NOBOT2; else NOBOT = !NOBOT; } if (b.id === "live") HIDE = !HIDE;
+  if (b.id === "mine") { if (M === "bets" && !BIG) { BIG = 1000; MINE = false; } else MINE = !MINE; }   // (off under All: everybody's, from $1k up)
+  if (b.id === "bots") { if (M === "bets") NOBOT2 = !NOBOT2; else NOBOT = !NOBOT; } if (b.id === "live") HIDE = !HIDE;
   if (b.dataset.b) BIG = Number(b.dataset.b); if (b.dataset.n) LEAST = Number(b.dataset.n); if (b.dataset.v) V = b.dataset.v;
   keep(); draw(); scrollTo(0, 0);
 };
