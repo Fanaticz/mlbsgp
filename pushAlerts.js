@@ -199,17 +199,18 @@ function create(opts) {
 
   // A parlay people are piling into on Kalshi (server.js nvParlayPush; Max, 12-31): not a slip we price, so no EV bar.
   // Once per key to each phone that has Kalshi picked, at most `max` of them an hour, inside the phone's own hour cap.
-  async function tell(key, msg, max) {
+  // always: one the person asked for by name (a followed bettor's), past both hourly limits and counted in neither, so a busy hour of other alerts can't keep it back.
+  async function tell(key, msg, max, always) {
     if (!on) return 0;
     const t = now(); let n = 0;
     for (const id of Object.keys(P.phones)) {
-      const ph = P.phones[id], k = id + '|parlay|' + key;
+      const ph = P.phones[id], k = id + (always ? '|follow|' : '|parlay|') + key;
       if (!ph.books.includes('kalshi') || SENT.slips[k]) continue;
       ph.hour = (ph.hour || []).filter(x => t - x < 3600 * 1000);
       const mine = Object.entries(SENT.slips).filter(([s, at]) => s.startsWith(id + '|parlay|') && t - at < 3600 * 1000).length;
-      if (mine >= max || ph.hour.length >= S.perHour) continue;
+      if (!always && (mine >= max || ph.hour.length >= S.perHour)) continue;
       SENT.slips[k] = t; saveSent();
-      if (await send(id, msg)) { n++; ph.hour.push(t); saveP(); log(`[push] ${ph.name || id}: ${msg.title}`); }
+      if (await send(id, msg)) { n++; if (!always) ph.hour.push(t); saveP(); log(`[push] ${ph.name || id}: ${msg.title}`); }
     }
     return n;
   }

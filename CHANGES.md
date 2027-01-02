@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-01 session (Every $1,000+ bet of who you follow is told, and All on Big bets)
+
+(Max, 1-1, 10:57 PM Central: "Give me notification a for anyone I follow above $1k. I want this scanner page to show all bets for people I follow. So I guess just a new All button?")
+
+- Alerts on a followed bettor's bets were there, but missed some: none once a game of the parlay had started, and they shared 8 an hour with strangers' big bets and cash-outs, and 12 an hour with the slips.
+  Two by the same bettor also took one place on the phone, the second over the first. Now: from $1,000 on a parlay (was $250; one of $999.75 counts), a game on or not, past both limits (`pushAlerts.js` `tell`, `always`), and a place each.
+- Big bets: **All**, before $1k+: every open parlay of who is followed, any size. $1k+ showed those too, which is why a $303 bet was under it; now a step shows only bets that big. The server left out a followed bettor's older or smaller bets
+  when there were over 400 newer ones from everybody; now theirs always go (`bettorViews.js` `view`).
+- Near certain bets (95c or more) are still in no list or alert.
+- **Checked:** `bettor_views_check.js` (1, 3), `parlay_check.js` (3), and the page at phone size with the live app's bets. **Not checked:** a real alert on a phone.
+
 ## 2027-01-01 session (Cash-out alerts only for who you follow, on a parlay you have)
 
 (Max, 1-1, 8:43 PM Central: "No need to send cash out notifications unless it’s someone I follow and I took their parlay")

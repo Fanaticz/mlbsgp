@@ -138,6 +138,7 @@ const kalshi = http.createServer((q, s) => {
     ok(sent.length === 1, `3. once, and only to a phone with Kalshi picked (${sent.length})`);
     await P.tell('k2', { title: 'two' }, 2); await P.tell('k3', { title: 'three' }, 2);
     ok(sent.length === 2, `3. no more than the hour's share (${sent.length})`);
+    await P.tell('k4', { title: 'four' }, 2, true); await P.tell('k4', { title: 'four' }, 2, true); ok(sent.length === 3 && sent[2].title === 'four', '3. a followed bettor\'s goes past the share, once');
   }
 
   // 2. the route
