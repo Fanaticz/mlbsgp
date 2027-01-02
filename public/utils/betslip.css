@@ -24,8 +24,12 @@
 .bs .io, .bs .at { padding-top:6px; color:var(--muted); font-size:11.5px; } .bs .at { font-size:11px; }
 body:not(.filt) #mine, body:not(.filt) #bots, body:not(.filt) #live, body:not(.filt) .bs-sort { display:none !important; } #filt { order:1; margin-left:auto; }
 /* (open, they are a row of their own under the first one, which stays as it was: no button moves or goes when another is tapped; Max, 1-2: "Don't like how Buttons go away") */
-body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; flex-basis:100%; height:0; } #mine, #bots, #live { order:3; }
+body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; flex-basis:100%; height:0; } #bots, #live { order:3; } #mine { order:4; }
+#bar button, #bar button.on { font-weight:500; }   /* (one weight lit or not: a bold word is wider, and pushed the next buttons 2px along) */
+.bs-l .bs-pics i { display:block; width:18px; height:18px; border-radius:50%; background:var(--line); color:var(--muted); font-size:10px; font-style:normal; font-weight:600; line-height:18px; text-align:center; }
+/* on a wide screen the list is in the middle, under the page's header */
+#list, #note, #say { max-width:776px; margin-left:auto; margin-right:auto; }
 /* the sort, a row of buttons that stays under the filters */
 .bs-sort { position:sticky; top:var(--barh,0px); z-index:4; display:flex; justify-content:space-between; gap:2px; margin-top:6px; padding:4px 8px; background:var(--bg); border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; } .bs-sort::-webkit-scrollbar { display:none; }
-.bs-sort button { flex:none; height:34px; padding:0 9px; border:0; border-radius:16px; background:none; color:var(--muted); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; } .bs-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
+.bs-sort button { flex:none; height:34px; padding:0 8px; border:0; border-radius:16px; background:none; color:var(--muted); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; } .bs-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
 .bs button:focus-visible, .bs-sort button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

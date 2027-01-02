@@ -1,5 +1,34 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: start times, leg names, results)
+
+(Max, 1-1, 11:34 PM Central: "Can you click around in whale tabs for 15 minutes and then update anything you think is incorrect?? Have 5 agents use it like they would.") Five agents used the live pages; these are the numbers and names
+they found wrong. What they found in the look is in the entry below.
+
+- **Start times.** A game's start was Kalshi's `occurrence_datetime` less three hours: an hour late on a soccer total, hours early in tennis, and not moved when the NFL moved a game (49ers-Eagles said 7:20 PM, it is 3:25). It is read off
+  Kalshi's own list of games now (`/milestones`, every 10 minutes): `combo_ids.py Legs.read_games`, `parlay-tracker/tracker.ts fixtures`. The old rule is left for a game not on the list. `copy_bet.py` still has the old rule: it is real betting, so it waits for Max.
+- **Leg names.** `polyLeg.js words` names Polymarket's legs as Kalshi's are ("Brighton/Manchester United 7+ corners", it said "BHA/MNU o6.5"); `parlaylegs.js names` takes both teams off the list of games, and reads tennis games, crypto
+  prices and first-half ties ("BTC below $46,800, 1 AM ET"). More leagues have their tag. `server.js nvWhaleGame`, `nvGameNames`.
+- **Results.** A lost parlay let go for 1% of its cost or less is Lost, not Cashed out (`combo_ids.py ended_as`, `bettors.html ended`), so it counts as a loss in every record. A parlay part sold counts only the part still held (`bettor_fv.py open_ones`).
+  A request for a part contract, or any on Polymarket while the parlay is held, reads as a cash-out being priced (`asks_out`).
+- **A leg's result** is looked for every 7 minutes once its game is on (was 20).
+- **Records.** "Profit without the best win" comes off the same profit as the box at the top. The edge at the start counts only bets made before the start. "Other big bettors on it" does not count Max.
+- **Live FV** (`liveFair.js`): a leg already won no longer stops it, and two legs of one game stop it only while both are open. **Scores** (`gameScore.js`): Commanders, Wizards and Jaguars games are found; the NHL clock is time left, not time played.
+- **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); CHECKS; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
+  **Not checked:** the NHL clock against ESPN (it is not reachable from here); the tracker in place before its own deploy.
+
+## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
+
+- `public/bettors.html`, Bettors: a row a bettor, as the slips (`.br`): the grade, the name, "6 of 14 won · $449k bet", and the profit and ROI at the right. It was a table of seven columns that ran together on a phone. Every sort
+  stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
+- A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
+- `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
+- From the first independent review: a new read no longer moves the slip you have open or are reading (`BetSlip.steady`); a server just restarted does not empty Big bets; the leg that lost a parlay is listed first; a long list
+  says how many are left and shows 100 more at a tap (it stopped at 150 and 200 without a word); Alerts says which dollars are "in all" and which "in an hour"; the details of an open slip are rows, not a paragraph; no button's width changes when lit.
+- **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
+
 ## 2027-01-02 session (what held the server, the first five)
 
 `lagWatch.js` named the causes of the 1 to 3 second freezes in its first 20 minutes live, a bettor's page and Big bets most of them (19 of 27). Nothing shown, priced or saved is different.
