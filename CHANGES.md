@@ -1,5 +1,28 @@
 # Changes
 
+## 2027-01-01 session (My bets is a bet tracker: Today and History)
+
+(Max, 1-1, with three recordings of Pikkit's app: "Let's make a Pikkit inside the tool instead of our bet history now. I sent some videos of what I was thinking. The projecting is the hard part but I think
+it's doable." Then: "Just need a today tab and a history tab I think", and "Spin up a bunch of agents to get this going".)
+
+- `public/bet_review.html` is now My bets, with two tabs; the app's My bets tab opens it (`index.html openBetsFrame`). The old list of open bets with EV when bet against now, and Pikkit's sign-in, is
+  one link away, "Open bets EV" (`open_bets.html`). Opening the page never asks Pikkit; its ⟳ does (12-8: "i rather tell it when to refresh").
+- **Today** (`utils/track_today.js`, `.css`): at risk, max win, record; projected profit beside the actual; the games with bets on them; then Live, Pending, Upcoming and Settled, each leg with its number
+  so far and its chance now. Read again every 20 s while it is on screen. A bet tapped opens its details: the chance, a bar a leg, the leg's number through the game off ESPN's plays, what was bet.
+- **History** (`utils/track_history.js`, `.css`): profit, ROI and record for a week, a month, a year, all or any dates; the line of the profit; a calendar of the days; every bet, and the breakdowns. The
+  counting (`stats`, `dayAt`, `off`, the cuts) is the old page's, unchanged. No CLV (12-29).
+- `liveGames.js`: where each leg stands, off ESPN's scoreboard and box scores (`boxScores.js placeLegs`, the placing taken out of `got`, which answers as before).
+- `liveProject.js`: a leg's chance from its chance before the game, its number, the clock, and for players the minutes, the score and fouls; then the slip's, at its own correlation. **Shown only**: no price,
+  fair value, r or stake reads it. Tried on 60 NBA games at 25, 50 and 75% played (`scripts/live_project_backtest.py`): points' Brier .190 / .154 / .126, against .249 / .167 / .136 for plain pace and about
+  .22 for the chance before the game. Its settings were picked on those same games, so a little of that is flattery.
+- `betTracker.js`, `server.js /api/nba/tracker`, `/api/nba/tracker/series`, `nvTrackKlegs`, `nvTrackKgame`: the open bets as My bets prices them, the day's results off the ledger, scored. The day turns at 4 AM.
+  Projected profit is each bet's chance now × what it pays, less what is in. A bet with no fair value kept starts from the price paid (less 4%), and its sheet says so. A push or a player out: not projected.
+- A tag on a bet (`tag` in the ledger) is shown where there is one. Nothing writes it yet: another session is making the tags.
+- **Checked:** `bet_tracker_check.js` (new: the rules, and a real server.js with a made-up account and a stand-in for ESPN, then the page in Chromium), `live_games_check.js`, `live_project_check.js`, `track_today_check.js`,
+  `track_history_check.js` (new), and `checks.py` for the files changed. Old against new `got()`: the same on 27,059 slips. The page run on the real ESPN feed with made-up bets on BOS @ UTAH, in its 4th quarter.
+  **Not checked:** his real accounts and bets; an iPhone; a live NFL, college, NHL, WNBA or soccer game (made-up ones only). The live chance is not fitted for NFL and WNBA team numbers, NHL, soccer, steals,
+  blocks and double-doubles, or overtime, and the slips' joint chance during a game was not tried on past games.
+
 ## 2027-01-01 session (Live FVs in American odds)
 
 (Max, 1-1, a screenshot of Derrick White's legs on Live FVs: "Can we show this in American odds? It's all really confusing to me ha".)

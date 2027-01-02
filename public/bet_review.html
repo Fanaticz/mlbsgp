@@ -3,327 +3,170 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>Bet history</title>
+<title>My bets</title>
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
+<link rel="stylesheet" href="utils/track_today.css">
+<link rel="stylesheet" href="utils/track_history.css">
 <style>
-  /* The app's palette (utils/theme.css), header and toolbar buttons (utils/bar.css .pghead, .tbtn). */
+  /* The app's palette (utils/theme.css) and header (utils/bar.css .pghead). Each tab's own looks: utils/track_today.css, utils/track_history.css. */
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  body { margin:0; background:var(--bg); color:var(--txt);
-    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:22px 0 6px; font-weight:600; }
-  .sub { color:var(--muted); font-size:12.5px; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--accent); text-decoration:none; }
-  /* every button a neutral outline, as on the book tabs; a result picked (.on) amber, as a switch that is on */
-  button { background:none; border:1px solid var(--line); color:var(--txt); font-weight:600; border-radius:8px; padding:0 14px; height:36px; font-size:13px; cursor:pointer; font-family:inherit; }
-  button:hover { border-color:var(--muted); }
-  button:disabled { opacity:.55; cursor:default; }
-  button.ghost { font-weight:500; height:28px; padding:0 10px; font-size:12px; }
-  button.ghost.on { border-color:var(--accent); color:var(--accent); }
-  select, input[type=date] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; font-family:inherit; }
-  .wrap { padding:0 24px 40px; max-width:1100px; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
-  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
-  .tile .k { color:var(--muted); font-size:12px; }
-  .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
-  .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
-  .pos { color:var(--pos); } .neg { color:var(--neg); } .dim { color:var(--muted); }
-  .bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:0 0 12px; }
-  .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
-  .note b { color:var(--txt); font-weight:600; }
-  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
-  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:13px; }
-  th, td { padding:7px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:500; font-size:12px; position:sticky; top:0; background:var(--panel); }
-  /* The name stays put when the table is pushed sideways on a phone: the results are the last columns. */
-  th:first-child, td:first-child { text-align:left; white-space:normal; min-width:118px; max-width:150px; position:sticky; left:0; z-index:1; background:var(--panel); box-shadow:1px 0 0 var(--line); }
-  th:first-child { z-index:2; }
-  tr:last-child td { border-bottom:0; }
-  .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
-    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; }
-  .who { font-weight:600; overflow-wrap:anywhere; }
-  .lab { overflow-wrap:anywhere; }
-  .res { font-size:15px; font-weight:650; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
-  .nums b { color:var(--txt); font-weight:600; }
-  .grade { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; }
-  .who .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; margin-right:7px; }   /* a book's logo (utils/booklogos.js) */
-  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
-  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; }
-  .tag { background:#4a5566; color:#e3e8ee; }
-  .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; } .tag.prophetx { background:#5b3a78; color:#ead6fb; }
-  .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
+  .col { max-width:792px; margin:0 auto; padding-left:16px; padding-right:16px; }
+  header.col { padding-top:10px; }
+  .links { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; font-weight:600; min-height:20px; }
+  .links span { flex:1; }
+  .tabs { display:flex; align-items:center; gap:6px; margin:8px 0 0; border-bottom:1px solid var(--line); }
+  .tabs button { background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); font:inherit; font-size:15px; font-weight:600; padding:9px 12px; cursor:pointer; }
+  .tabs button.on { color:var(--txt); border-bottom-color:var(--accent); }
+  .tabs #again { margin-left:auto; padding:7px 4px 7px 14px; font-size:18px; line-height:1; }
+  .tabs #again:disabled { opacity:.5; cursor:default; }
+  #status { color:var(--muted); font-size:12.5px; min-height:18px; margin:7px 0 6px; }
+  #status.err { color:var(--neg); }
+  #today, #history { padding-bottom:50px; }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
+  #lock button { background:none; border:1px solid var(--line); color:var(--txt); font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:0 14px; height:38px; margin-left:6px; cursor:pointer; }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
-  @media (max-width:760px) { .wrap { padding-left:10px; padding-right:10px; } select, input[type=date] { font-size:16px; height:32px; } button { height:32px; padding:0 11px; font-size:12px; } }
-  @media (max-width:560px) { .tile .v { font-size:19px; } }
 </style>
+<script src="utils/scrollsync.js"></script>
 </head>
 <body>
-<header class="pghead">
-  <h1>Bet history</h1>
-  <span class="sub" id="status"></span>
-  <nav class="hlinks"><a class="back" href="open_bets.html">← My bets</a></nav>
+<header class="col">
+  <div class="links"><a id="back" href="nba_scan.html">← Scanner</a><span></span><a href="open_bets.html" title="Every open bet's EV at today's lines against when it was bet, and the Pikkit sign-in">Open bets EV</a><a href="builds.html" title="Each build's slips, +3% plays and results on each book">Builds</a><a href="calibration.html" title="Our fair chances against what happened">Model check</a></div>
+  <div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-t="today">Today</button><button type="button" role="tab" data-t="history">History</button>
+    <button type="button" id="again" title="Reads Pikkit, Kalshi and Polymarket again now" aria-label="Refresh">⟳</button></div>
+  <div id="status" aria-live="polite"></div>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
   <input type="password" id="pass" autocomplete="current-password" style="margin-top:10px" />
-  <button type="submit" style="margin-left:6px">Open</button>
+  <button type="submit">Open</button>
 </form>
-<div class="wrap" id="wrap" style="display:none">
-  <div class="bar">
-    <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="prophetx">ProphetX</option></select>
-    <select id="flg"><option value="">Every league</option></select>
-    <select id="facct" style="display:none"><option value="">Both accounts</option><option value="me">Mine</option><option value="wife">Wife's</option></select>
-    <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="y">Yesterday</option><option value="7">7 days</option><option value="30">30 days</option><option value="d">Pick a day</option></select>
-    <span id="dayPick" style="display:none"><button type="button" class="ghost" id="dayPrev" title="The day before">‹</button> <input type="date" id="fday" /> <button type="button" class="ghost" id="dayNext" title="The day after">›</button></span>
-    <button type="button" id="again" title="Reads Kalshi's and Polymarket's results and their whole history now (Kalshi's again each night at midnight, and hourly while this page is open).">Refresh</button>
-  </div>
-  <div class="note" id="warn"></div>
-  <div class="tiles" id="tiles"></div>
-  <div class="note" id="read"></div>
-  <div id="cuts"></div>
-  <h2>Every bet</h2>
-  <div class="bar"><button type="button" class="ghost" id="onlyopen">Only bets with no result</button></div>
-  <div id="rows"></div>
-</div>
+<main class="col"><div id="today" hidden></div><div id="history" hidden></div></main>
 
 <script src="utils/booklogos.js"></script>
 <script src="utils/legtext.js"></script>
+<script src="utils/teamnames.js"></script>
+<script src="utils/collegelogos.js"></script>
+<script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/track_today.js"></script>
+<script src="utils/track_history.js"></script>
 <script>
-// Every bet kept, and where the edge was (Max, 12-1: save all the Kalshi and Novig bets, then review them to
-// understand the edges). GET /api/nba/bet-ledger is the server's ledger: each bet with the slip as it was
-// priced when bought, and its result.
-// Two numbers a bet, each as a share of the dollars in:
-//   edge when bet  = fair chance when bought x price - 1          what the scanner said it was worth
-//   result         = dollars won or lost / dollars in             what happened
-// (The edge at the close and the share that beat it are off the page: Max, 12-29, "Remove anything about CLV. I don't care". The
-// server still keeps each bet's fair value before its game: My bets holds a started bet at it.)
-const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
-let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false, NOTED = false;
+// My bets: a bet tracker of our own (Max, 1-1: "Let's make a Pikkit inside the tool instead of our bet history now"; "Just need a today tab and a
+// history tab I think"). This file is the passcodes, the two tabs and the reads; what each tab draws is its own file:
+//   Today    utils/track_today.js      GET /api/nba/tracker (betTracker.js): the open bets and today's results, live, read again every 20 s while on screen
+//   History  utils/track_history.js    GET /api/nba/bet-ledger: every bet kept, as the page before this one read it
+// The open bets' EV at today's lines against when they were bet, and Pikkit's sign-in, stay on open_bets.html.
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", TABLS = "trackTab", EVERY = 20000;
+let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, HISTT = 0, SYNCING = false;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
-const $ = id => document.getElementById(id);
-// The numbers as every page writes them (utils/fmt.js: esc, cents, scents, pctOr, amp).
-const usd0 = v => (v < 0 ? "−$" : "$") + Math.round(Math.abs(v)).toLocaleString();
-const sgn = scents;
-const cls = v => (v === null || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
-const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer", mlb:"MLB", wnba:"WNBA", other:"Other" };
-const BOARD = { mlb:"MLB", wnba:"WNBA", ufc:"UFC", tennis:"Tennis", other:"Other", nba:"NBA", kalshinbaall:"NBA", kalshipolynbaall:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL", pxnhl:"ProphetX NHL", pxcfb:"ProphetX CFB", pxcbb:"ProphetX CBB", pxsoccer:"ProphetX Soccer",
-  kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbagame:"NBA Game lines", kalshipolynbagame:"NBA Game lines", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshinflq1:"NFL 1Q / 1H", kalshipolynflq1:"NFL 1Q / 1H", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer", kalshinhl:"NHL",
-  kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynbastk:"NBA Stl + Blk", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB", kalshipolycfb:"CFB" };
-const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"DraftKings", prophetx:"ProphetX", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock", hardrockbet:"Hard Rock", betrivers:"BetRivers", thescorebet:"theScore Bet", thescore:"theScore", underdog:"Underdog", prizepicks:"PrizePicks", sporttrade:"Sporttrade", other:"Other" };
+try { if (sessionStorage.getItem(TABLS) === "history") TAB = "history"; } catch (_) {}
+if (/^#(today|history)$/.test(location.hash)) TAB = location.hash.slice(1);
+const $ = id => document.getElementById(id), head = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
+const say = (t, words, bad) => { SAID[t] = words; BAD[t] = !!bad; if (t === TAB && !SYNCING) { $("status").textContent = words; $("status").className = bad ? "err" : ""; } };
+// The day turns at 4 AM: a late game's bets stay on the night they were on
+const dayFrom = () => { const d = new Date(Date.now() - 4 * 3600000); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
-function lock(msg) { $("wrap").style.display = "none"; $("lock").style.display = ""; $("lockmsg").textContent = msg; $("pass").focus(); }
+function lock(msg) { $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
 $("lock").onsubmit = e => {
   e.preventDefault();
   const v = $("pass").value.trim(); $("pass").value = "";
   if (!v) return;
-  // the scanner's passcode first, then the Kalshi one (the ledger is behind both)
+  // the scanner's passcode first, then the Kalshi one (the bets are behind both)
   if (!KEY) { KEY = v; try { localStorage.setItem(KEYLS, KEY); } catch (_) {} } else { KKEY = v; try { localStorage.setItem(KKEYLS, KKEY); } catch (_) {} }
-  $("lock").style.display = "none";
-  load(false);
+  show(TAB);
 };
-let HISTT = 0;
-async function load(settle) {
-  if (BUSY) return;
-  if (!KEY) return lock("Private. Enter the passcode.");
-  if (!KKEY) return lock("The bet history is behind the Kalshi passcode too. Enter it.");
-  BUSY = true; $("again").disabled = true; $("status").className = "sub";
-  // This device's "I bet" notes go to the server first, as the scanner page sends them: a note carries its row,
-  // and the row names the Kalshi markets a bet kept before 12-1 is settled by. Once a visit.
-  if (!NOTED) {
-    NOTED = true;
-    try {
-      const notes = (JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]") || []).filter(b => b && b.via !== "button");
-      if (notes.length) await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
-    } catch (_) { /* the bets already kept are shown all the same */ }
-  } $("status").textContent = settle ? "reading Kalshi's settlements…" : "loading…";
+const locked = () => (!KEY ? (lock("Private. Enter the passcode."), true) : !KKEY ? (lock("My bets is behind the Kalshi passcode too. Enter it."), true) : false);
+// One ask of the server. null where a passcode was refused (the lock is up)
+async function ask(url, opt) {
+  const r = await fetch(url, Object.assign({ cache: "no-store", headers: head() }, opt)), j = await r.json().catch(() => null);
+  if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} lock("Wrong passcode."); return null; }
+  if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} lock(j && j.off ? "The Kalshi boards are off on the server, and My bets with them." : "Enter the Kalshi passcode."); return null; }
+  if (r.status === 503 && !/pikkit/.test(url)) { lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); return null; }
+  if (!r.ok) throw Object.assign(new Error((j && j.error) || `server answered ${r.status}`), { status: r.status });
+  return j;
+}
+// This device's "I bet" notes go to the server first, as the scanner page sends them: a note carries its row, and the row names the markets the
+// bet is settled by. Once a visit.
+async function sendNotes() {
+  if (NOTED) return;
+  NOTED = true;
   try {
-    const r = await fetch("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""), { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
-    if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} BUSY = false; return lock(j.off ? "The Kalshi boards are off on the server, and the bet history with them." : "Enter the Kalshi passcode."); }
-    if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
-    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    // The bets outside the tool (an SGP in tennis, a Kalshi combo bought again ...; Max, 12-15: "Let's match them
-    // all"): counted with the rest; never in an edge (no fair value kept). No singles and no parlays across games
-    // (Max, 12-23: "just SGPs"): the server does not send them (nvNotSgp).
-    j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
-    D = j;
-    $("wrap").style.display = "";
-    const ph = j.history && j.history.poly;
-    $("status").textContent = `${j.bets.length} bet${j.bets.length === 1 ? "" : "s"} kept` + (j.history ? (j.history.error ? ` · Kalshi's history not read: ${j.history.error}` : j.history.kept !== undefined ? ` · ${j.history.kept} combos from Kalshi's history` : "") +
-        (ph && ph.error ? ` · Polymarket's history not read: ${ph.error}` : "") +
-        (j.history.busy ? " · reading Kalshi's and Polymarket's history…" : j.history.at ? ` · history read ${new Date(j.history.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "") : " · reading Kalshi's and Polymarket's history…");
-    if (j.history && j.history.error) $("status").className = "sub err";
-    // (a book an export file brought in is in the list of books too)
-    const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(j.bets.map(b => b.book)))].filter(Boolean), curb = $("fbook").value;
-    $("fbook").innerHTML = `<option value="">Every book</option>` + bks.map(k => `<option value="${esc(k)}">${esc(BOOK[k] || k)}</option>`).join("");
-    $("fbook").value = bks.includes(curb) ? curb : "";
-    const lgs = [...new Set(j.bets.map(b => b.lg))].sort(), cur = $("flg").value;
-    $("flg").innerHTML = `<option value="">Every league</option>` + lgs.map(l => `<option value="${esc(l)}">${esc(LG[l] || l)}</option>`).join("");
-    $("flg").value = lgs.includes(cur) ? cur : "";
-    $("facct").style.display = j.wife ? "" : "none";
-    if (j.wife) $("facct").options[2].textContent = j.wife + "'s";
-    render();
-    // (the history being read on the server: the page loads again once it is in)
-    clearTimeout(HISTT); if (!j.history || j.history.busy) HISTT = setTimeout(() => load(false), 30000);
-  } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not loaded: " + e.message; }
-  BUSY = false; $("again").disabled = false;
+    const notes = (JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]") || []).filter(b => b && b.via !== "button");
+    if (notes.length) await fetch("/api/nba/bet-ledger", { method: "POST", headers: head(), body: JSON.stringify({ notes }) });
+  } catch (_) { /* the bets already kept are shown all the same */ }
 }
-$("again").onclick = () => load(true);
-["fbook", "flg", "facct", "fdays", "fday"].forEach(id => $(id).onchange = render);
-// One day's bets (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example").
-// Days are the phone's own, midnight to midnight, as the list below groups them.
-const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const dayStart = v => { const [y, m, d] = String(v).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).getTime() : null; };
-const shiftDay = (v, n) => { const t = dayStart(v); if (t === null) return v; const d = new Date(t); d.setDate(d.getDate() + n); return ymd(d); };
-$("fday").value = shiftDay(ymd(Date.now()), -1);
-$("dayPrev").onclick = () => { $("fday").value = shiftDay($("fday").value, -1); render(); };
-$("dayNext").onclick = () => { const v = shiftDay($("fday").value, 1); if (v <= ymd(Date.now())) { $("fday").value = v; render(); } };
-$("onlyopen").onclick = () => { ONLYOPEN = !ONLYOPEN; $("onlyopen").classList.toggle("on", ONLYOPEN); render(); };
-
-// A bet's edge when bought. A bet saved without its price or its fair value has none and is listed but not counted.
-const ev0 = b => (b.x > 1 && b.p0 > 0 && b.p0 < 1 ? b.p0 * b.x - 1 : null);
-// The scanner's own rule (scan_kalshi.too_good): a price over twice the fair payout says the fair value was
-// wrong (a mismatched market, a stale line), not that the bet was that good. Such a bet is listed, not counted.
-const off = b => ev0(b) !== null && ev0(b) > 1;
-function stats(list) {
-  // n, in: every bet. en, ein, exp: the ones with a fair value kept (the edges are over these). sn..: the
-  // settled ones; ssn, spnl, sexp, svar: the settled ones with a fair value (results against expected).
-  const s = { n: 0, in: 0, en: 0, ein: 0, exp: 0, sn: 0, sin: 0, pnl: 0, ssn: 0, spnl: 0, sexp: 0, svar: 0, w: 0, l: 0 };
-  for (const b of list) {
-    const e = off(b) ? null : ev0(b);   // (over twice the fair payout: the fair value was wrong; the bet counts, its edge does not)
-    if (!(b.stake > 0)) continue;
-    s.n++; s.in += b.stake;
-    if (e !== null) { s.en++; s.ein += b.stake; s.exp += b.stake * e; }
-    // (a bet cashed out before its game: its dollars in the total, no win or loss in the record)
-    if (b.res === "sold") { s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0; }
-    // (a void that paid part of the bet, or more than it: Kalshi's, where a player sat out; 12-23. A plain refund counts nowhere)
-    if (b.res === "void" && b.pnl) { s.sn++; s.sin += b.stake; s.pnl += b.pnl; }
-    if (b.res === "won" || b.res === "lost") {
-      s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0;
-      if (b.res === "won") s.w++; else s.l++;
-      if (e !== null) {
-        s.ssn++; s.spnl += b.pnl || 0; s.sexp += b.stake * e;
-        s.svar += b.stake * b.stake * b.x * b.x * b.p0 * (1 - b.p0);   // of one bet's profit, at the fair chance it was bet at
-      }
-    }
-  }
-  return s;
+async function load(t, settle) {
+  if (BUSY[t] || locked()) return;
+  BUSY[t] = true; ASKED[t] = Date.now();
+  if (!DREW[t]) say(t, "Loading…");
+  try {
+    await sendNotes();
+    await (t === "today" ? loadToday() : loadHistory(settle));
+  } catch (e) { say(t, (DREW[t] ? "Not read again: " : "Not loaded: ") + e.message, true); }
+  BUSY[t] = false;
 }
-// What a bet is grouped by.
-// One name a stat, whichever board the bet came from (the scanners' rows say pts, tpm, yds; Kalshi's history says points, threes, rec yards).
-const STAT = { steals:"stl", stl:"stl", blocks:"blk", blk:"blk", "steals + blocks":"stl+blk", stk:"stl+blk", points:"pts", pts:"pts", rebounds:"reb", reb:"reb", assists:"ast", ast:"ast", threes:"3s", tpm:"3s", PRA:"PRA", pra:"PRA", "pts + reb":"P+R", pr:"P+R", "pts + ast":"P+A", pa:"P+A", "reb + ast":"R+A", ra:"R+A",
-  "double-double":"DD", dd:"DD", receptions:"rec", rec:"rec", "rec yards":"rec yds", yds:"rec yds", TD:"TD", td:"TD", "pass att":"pass att", att:"pass att", completions:"cmp", cmp:"cmp", "pass yards":"pass yds", pyds:"pass yds",
-  "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", long:"longest rec", "longest reception":"longest rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
-const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
-  return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
-const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
-const CUTS = [
-  ["Book", b => BOOK[b.book] || b.book],
-  ["Kind", b => (b.outside ? "outside the tool: " + b.outside : "the tool's")],
-  ["League", b => LG[b.lg] || b.lg],
-  // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
-  ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
-  ["Legs", b => shape(b)],
-  ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
-  ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
-  ["Correlation", b => (typeof b.r === "number" ? band(b.r, [0, 0.15, 0.3, 0.45], ["1 negative", "2 0 to .15", "3 .15 to .30", "4 .30 to .45", "5 .45 and up"]) : "9 none kept"), true],
-  ["Bet how long before the game", b => (b.starts ? band((b.starts - b.at) / 3600000, [0, 1, 3, 8], ["0 after the start", "1 the last hour", "2 1 to 3 h", "3 3 to 8 h", "4 8 h or more"]) : "9 no start kept"), true],
-  ["Sides", b => { const u = (b.legs || []).filter(L => L.side === "under").length, n = (b.legs || []).length; return !n ? "(no legs kept)" : u === 0 ? "all overs" : u === n ? "all unders" : "over with under"; }],
-];
-function cutTable(name, key, ordered, list) {
-  const g = new Map();
-  for (const b of list) { if (!(b.stake > 0)) continue; const k = key(b); if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
-  if (g.size < 2 && name !== "Book") return "";
-  const rows = [...g.entries()].map(([k, l]) => [k, stats(l)]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in));
-  const tr = ([k, s]) => `<tr><td>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</td><td>${s.n}</td><td>${usd0(s.in)}</td>` +
-    `<td class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</td>` +
-    `<td class="${s.sn ? "" : "dim"}">${s.sn ? s.w + "–" + s.l : "—"}</td>` +
-    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pctOr(s.pnl / s.sin) : "—"}</td>` +
-    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "—"}</td></tr>`;
-  return `<h2>By ${esc(name.toLowerCase())}</h2><div class="scroll"><table><thead><tr><th>${esc(name)}</th><th>Bets</th><th>In</th><th title="Dollars in, weighted: fair chance when bought x price - 1">Edge when bet</th>` +
-    `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
+async function loadToday() {
+  const j = await ask("/api/nba/tracker?from=" + dayFrom());
+  if (!j) return;
+  DREW.today = true;
+  TrackToday.draw($("today"), j, { series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
+  say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
 }
-// The day a bet counts on (Max, 12-17: "Should be day settled"): a settled bet on the day its game was played, as
-// Pikkit's app counts it (Pikkit sends no time a bet settled); with no game time kept, the time Kalshi or Polymarket
-// settled it; else the time it was bought. An open bet on the day it was bought. (The game's day, not the settle
-// time, so a late game that ends after midnight stays on its night.)
-const dayAt = b => !b.res ? b.at : b.starts > 0 && b.starts <= Date.now() ? b.starts :
-  b.settled > 0 && (b.graded === "kalshi" || b.graded === "polymarket" || b.src === "kalshi" || b.via === "history") ? b.settled : b.at;
-function view() {
-  const book = $("fbook").value, lg = $("flg").value, acct = D.wife ? $("facct").value : "", span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
-  // From and to: today and yesterday run midnight to midnight; a picked day the same; 7 and 30 days count back from now.
-  let from = 0, to = Infinity;
-  if (span === "1") from = today;
-  else if (span === "y") { from = dayStart(shiftDay(ymd(today), -1)); to = today; }
-  else if (span === "d") { const t = dayStart($("fday").value); if (t !== null) { from = t; to = dayStart(shiftDay($("fday").value, 1)); } }
-  else if (+span) from = Date.now() - +span * 86400000;
-  $("dayPick").style.display = span === "d" ? "" : "none";
-  $("fday").max = ymd(Date.now());
-  // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest,
-  // or either account alone.
-  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!acct || (acct === "wife") === (b.acct === "wife")) && dayAt(b) >= from && dayAt(b) < to).sort((a, b) => dayAt(b) - dayAt(a) || b.at - a.at);
-}
-function render() {
-  if (!D) return;
-  const list = view(), s = stats(list);
-  $("warn").innerHTML = D.kept ? "" : `<b style="color:var(--neg)">The server is not keeping its files on a volume: this list is lost at the next redeploy.</b>`;
-  const tile = (k, v, n, c) => `<div class="tile"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="n">${n}</div></div>`;
-  const sd = Math.sqrt(s.svar), z = sd > 0 ? (s.spnl - s.sexp) / sd : null;
-  $("tiles").innerHTML =
-    tile("Bets", s.n, `${usd0(s.in)} in`) +
-    tile("Edge when bet", s.en ? pctOr(s.exp / s.ein) : "—", s.en ? `${sgn(s.exp)} expected` + (s.en < s.n ? ` · on the ${s.en} with a fair value kept` : "") : "no bet with a fair value kept", s.en ? cls(s.exp) : "dim") +
-    tile("Result", s.sn ? sgn(s.pnl) : "—", s.sn ? `${s.w}–${s.l} · ${pctOr(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
-    tile("Against expected", s.ssn ? sgn(s.spnl - s.sexp) : "—", s.ssn ? `${s.ssn} settled with a fair value · expected ${sgn(s.sexp)} ± ${usd0(sd)}` + (z !== null ? ` · ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : "") : "no settled bet has a fair value kept", s.ssn ? cls(s.spnl - s.sexp) : "dim");
-  const skipped = list.filter(b => ev0(b) === null && !off(b) && !b.outside).length, wrong = list.filter(off).length;
-  // What the numbers say, in a sentence, once there is something to say.
-  let read = "";
-  if (s.ssn >= 10 && z !== null) read += `<b>The results</b> are ${Math.abs(z) < 1 ? "about what the fair values expected" : Math.abs(z) < 2 ? (z > 0 ? "a little better than expected, within luck" : "a little worse than expected, within luck") : z > 0 ? "well above what the fair values expected" : "well below what the fair values expected: more than luck usually gives"} (${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} standard deviations over ${s.ssn} settled bets). `;
-  if (skipped) read += `${skipped} bet${skipped === 1 ? " has" : "s have"} no fair value kept (Kalshi's history, or a note saved without one): counted in the results and the dollars in, not in the edges. `;
-  if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
-  const out = list.filter(b => b.outside && b.acct !== "wife" && b.stake > 0).length, hers = list.filter(b => b.acct === "wife" && b.stake > 0);
-  if (hers.length) { const hp = hers.reduce((a, b) => a + (Number(b.pnl) || 0), 0); read += `${hers.length} bet${hers.length === 1 ? " is" : "s are"} on ${esc(D.wife)}'s Kalshi account (${sgn(hp)}): counted in the results and the dollars in, from her account's history. `; }
-  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (an SGP in another league, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in. Singles and parlays across games are not counted.`;
-  $("read").innerHTML = read;
-  $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";
-  const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);
-  let day = "", html = "";
-  for (const b of shown) {
-    const d = new Date(dayAt(b)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-    if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
-    const e = ev0(b);
-    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? (b.pnl ? `<span class="${b.pnl > 0 ? "pos" : "neg"}" title="A leg was voided: Kalshi paid part of the slip">Void ${sgn(b.pnl)}</span>` : `<span class="dim">Void</span>`) : b.res === "sold" ? `<span class="${b.pnl >= 0 ? "pos" : "neg"}" title="Cashed out on Kalshi before its game">Sold ${sgn(b.pnl || 0)}</span>` :
-      b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
-    const hand = b.graded !== "kalshi" && b.graded !== "polymarket" && !b.outside;   // (a bet outside the tool: its result is Pikkit's or Kalshi's)   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
-    html += `<div class="bet"><div class="who">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>`}${esc((b.words && b.words.title) || b.player || b.label || b.ticker || "")}` +
-      ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
-      `<div class="lab">${esc(b.words ? window.legShow(window.legText(b.words.label)) : b.player && b.label ? window.legShow(window.legText(b.label)) : shape(b))}</div><div></div>` +
-      `<div class="nums"><b>${cents(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` +
-      (b.dummy ? ` <span class="dim" title="A dummy leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.">+ ${esc(b.dummy)}${b.xAll > 1 ? " (" + b.xAll.toFixed(2) + "x in all)" : ""}</span>` : "") + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? ` · from ${b.src === "kalshi" ? "Kalshi's history" : "Pikkit"}` : ` · no fair value kept`) +
-      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${cents(b.noted.stake || 0)})` : ""}</span>` : "") +
-      (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">edge not counted: over twice the fair payout</span>` : "") + (b.outside ? ` · <span class="dim">outside the tool (${esc(b.outside)})</span>` : "") +
-      (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
-      (b.graded === "box" ? ` · graded off the box score` : b.graded === "polymarket" ? ` · Polymarket's result` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
-      ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
-      (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
-        ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<span class="sub">${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
-  }
-  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit (connect it on My bets)."}</div>`;
-  $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
+async function loadHistory(settle) {
+  const j = await ask("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""));
+  if (!j) return;
+  // the bets outside the tool are counted with the rest (Max, 12-15: "Let's match them all"); never in an edge (no fair value kept)
+  j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
+  DREW.history = true;
+  TrackHistory.draw($("history"), j, { grade });
+  const h = j.history, err = h && (h.error ? "Kalshi's history not read: " + h.error : h.poly && h.poly.error ? "Polymarket's history not read: " + h.poly.error : "");
+  say("history", err || (!h || h.busy ? "Reading Kalshi's and Polymarket's history…" : h.at ? "Accounts read " + clock(h.at) : ""), !!err);
+  // (the history being read on the server: the page loads again once it is in)
+  clearTimeout(HISTT); if (!h || h.busy) HISTT = setTimeout(() => { if (TAB === "history" && seen()) load("history"); }, 30000);
 }
 async function grade(id, res) {
-  try {
-    const r = await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ grade: { id, res } }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    load(false);
-  } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not saved: " + e.message; }
+  try { if (await ask("/api/nba/bet-ledger", { method: "POST", body: JSON.stringify({ grade: { id, res } }) })) { ASKED.today = 0; await load("history"); } }
+  catch (e) { say("history", "Not saved: " + e.message, true); }
 }
-load(false);
+function show(t) {
+  TAB = t;
+  try { sessionStorage.setItem(TABLS, t); } catch (_) {}
+  if (locked()) return;
+  $("lock").style.display = "none"; $("tabs").style.display = "";
+  for (const b of document.querySelectorAll("#tabs [data-t]")) { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-selected", b.dataset.t === t); }
+  $("today").hidden = t !== "today"; $("history").hidden = t !== "history";
+  if (!SYNCING) say(t, SAID[t], BAD[t]);
+  // (a chart is drawn at the width on screen: a tab first drawn hidden would have none)
+  if (Date.now() - ASKED[t] > (t === "today" ? EVERY : 60000)) load(t);
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b && b.dataset.t !== TAB) show(b.dataset.t); });
+// Refresh: Pikkit's newest bets and results, then the tab again. (Pikkit is asked only here, on a press: its asks are few an hour.)
+$("again").onclick = async () => {
+  if (SYNCING || locked()) return;
+  SYNCING = true; $("again").disabled = true; $("status").className = ""; $("status").textContent = "Reading Pikkit…";
+  let why = "";
+  try { const j = await ask("/api/nba/pikkit-sync", { method: "POST", body: JSON.stringify({ force: true }) }); if (j && j.pending) why = "Pikkit is still syncing: its bets come in as it reads them."; }
+  catch (e) { if (e.status !== 409 && e.status !== 503) why = "Pikkit not synced: " + e.message; }   // (409: not connected on this account)
+  SYNCING = false; $("again").disabled = false;
+  if ($("lock").style.display !== "none") return;
+  ASKED = { today: 0, history: 0 };
+  const t = TAB; BUSY[t] = false;
+  await load(t, t === "history");
+  if (why) say(t, why, /not synced/.test(why));
+};
+// As a tab of the main page (in its frame) the tab bar is the way back, and the frame stays loaded while another tab is up: nothing is asked then.
+let FRAMED = false;
+try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
+if (FRAMED) $("back").style.display = "none";
+const seen = () => document.visibilityState === "visible" && (!FRAMED || window.frameElement.offsetParent !== null);
+const tick = () => { if (seen() && KEY && KKEY && TAB === "today" && Date.now() - ASKED.today >= EVERY) load("today"); };
+setInterval(tick, 2000);
+document.addEventListener("visibilitychange", tick);
+show(TAB);
 </script>
 </body>
 </html>

@@ -24,7 +24,7 @@ fill: a feed or leg line that is BAD in the first five minutes is run once more 
 
 ## The pages
 
-Then load `/`, `/nba_scan.html`, `/best.html` and `/open_bets.html` at phone size (Playwright, 390 x 844):
+Then load `/`, `/nba_scan.html`, `/best.html`, `/bet_review.html` and `/open_bets.html` at phone size (Playwright, 390 x 844):
 
 ```bash
 node .claude/skills/verify/pages.js /tmp/verify_pages

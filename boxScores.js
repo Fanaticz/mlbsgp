@@ -75,8 +75,9 @@ function teamOf(c) {
   return { abbr: nm(t.abbreviation), names: [t.displayName, t.shortDisplayName, t.location, t.name, t.nickname, t.abbreviation].filter(Boolean).map(nm),
     score: Number(c.score && typeof c.score === 'object' ? c.score.value : c.score), periods: ls, home: c.homeAway === 'home' };
 }
+// keep (liveGames.js): each player's name, ESPN id and headshot too, and the summary itself as `sm`; the grading keeps none of it.
 // ask: false reads the scores alone. The game's `short`: no player of it was read; `failed`: the request itself failed.
-async function readGame(lg, ev, ask) {
+async function readGame(lg, ev, ask, keep) {
   const comp = ev.competitions && ev.competitions[0], teams = ((comp && comp.competitors) || []).map(teamOf);
   const half = lg === 'cbb' ? 1 : lg === 'nhl' ? 1 : 2;   // first half: two quarters, a college half, a hockey first period
   for (const t of teams) t.h1 = t.periods.length >= half ? t.periods.slice(0, half).reduce((a, b) => a + b, 0) : null;
@@ -98,6 +99,7 @@ async function readGame(lg, ev, ask) {
     for (const a of grp.athletes || []) {
       if (!a.athlete || !a.athlete.displayName) continue;
       const k = nm(a.athlete.displayName), s = players.get(k) || { played: false };
+      if (keep) Object.assign(s, { name: a.athlete.displayName, id: String(a.athlete.id || ''), head: (a.athlete.headshot && a.athlete.headshot.href) || null });
       const st = a.stats || [];
       if (!a.didNotPlay && st.length) s.played = true;
       keys.forEach((key, i) => {
@@ -119,7 +121,8 @@ async function readGame(lg, ev, ask) {
   const plays = sm && Array.isArray(sm.scoringPlays) ? sm.scoringPlays : null, isTd = p => /^TD$/i.test(((p.scoringType || {}).abbreviation) || '') || /touchdown/i.test(((p.scoringType || {}).name) || '');
   const td = plays && plays.find(p => p && isTd(p)), points = teams.reduce((a, t) => a + (t.score || 0), 0);
   const ftd = td ? nm((td.team || {}).abbreviation) || null : plays && (plays.length || !points) && plays.every(p => p && p.scoringType) ? '' : null;
-  return { id: ev.id, teams, players, short, failed, ftd };
+  const out = { id: ev.id, teams, players, short, failed, ftd };
+  return keep ? Object.assign(out, { sm }) : out;
 }
 // The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished, short: a
 // finished one's players are still to be read }
@@ -227,6 +230,18 @@ async function got(lg, slip) {
   const legs = slip && slip.legs;
   if (!SPORT[lg] || !gradable(legs) || !slip.starts) return { wait: true, why: 'not a leg ESPN gives' };
   const { games, done, short } = await day(lg, etDay(slip.starts));
+  const out = placeLegs(lg, slip, games);
+  // (a finished game's players not read yet: a player's leg not found may be in it, so the slip waits; a game leg does not)
+  if (out.some((g, i) => g === undefined && (!done || (short && !isGame(statOf(legs[i])))))) return { wait: true };
+  if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
+  if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };
+  return { got: out.map(g => g || null) };
+}
+// A slip's legs put to these games: one { v, hit, min?, push?, dnp? } a leg, undefined where no team or player of it is found.
+// opt (liveGames.js, games still being played): own, the slip's game where it is known some other way; where, an array given each
+// leg's { st, per, g, t, o, s, line } (its stat, period, game, team, the other team, the player's numbers, a spread's signed line).
+function placeLegs(lg, slip, games, opt) {
+  const legs = slip.legs, where = (opt && opt.where) || [];
   const pair = pairKey(slip.player), mine = pairGame(games, lg, pair);   // the slip's own game, where it names one
   const names = pair ? [] : String(slip.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
   const parts = String(slip.label || '').split(' · ');
@@ -252,7 +267,7 @@ async function got(lg, slip) {
     return hits.find(s => keys.some(k => Number.isFinite(s[k]))) || (hits.length === 1 ? hits[0] : null);
   };
   // the slip's game, for a total that does not name its teams
-  let gameOf = mine ? mine.g : (names.length === 1 && games.find(g => g.players.get(nm(names[0])))) || null;
+  let gameOf = mine ? mine.g : (names.length === 1 && games.find(g => g.players.get(nm(names[0])))) || (opt && opt.own) || null;
   // a leg's team, in the slip's own game and no other where the slip names one
   const sideOf = name => {
     if (!pair) return teamGame(games, lg, name, gameOf);
@@ -267,6 +282,7 @@ async function got(lg, slip) {
     const st = statOf(L);
     if (st === 'ftd') {   // "CIN scores first TD"; its No wins with the other team's, and with none
       const m = String(L.text || '').match(/^(.+?)\s+scores?\s+(?:the\s+)?first\s+TD/i), h = m && sideOf(m[1]);
+      if (h) where[i] = { st, per: null, g: h.g, t: h.t, o: h.o };
       if (!h || (h.g.short && h.g.ftd == null)) return undefined;
       if (h.g.ftd == null || (h.g.ftd && !h.g.teams.some(t => t.abbr === h.g.ftd))) return { v: null, hit: null };
       const his = h.g.ftd === h.t.abbr;
@@ -275,6 +291,7 @@ async function got(lg, slip) {
     if (!isGame(st)) {
       const p = who(L, i), s = other(L, i) || (p && games.map(g => g.players.get(nm(p))).find(Boolean));
       if (!s) return undefined;
+      if (opt) where[i] = { st, per: null, g: games.find(g => [...g.players.values()].includes(s)), s };
       if (!s.played || (st === 'sv' && s.sv != null && !(s.min > 0))) return { v: null, hit: null, dnp: true };
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
       const min = Number.isFinite(s.min) ? Math.round(s.min * 10) / 10 : null;
@@ -290,11 +307,13 @@ async function got(lg, slip) {
     const pts = t => (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score);
     if (base === 'tot') {
       const q = pair ? null : pairKey(L.text), g = q ? (pairGame(games, lg, q) || {}).g : gameOf;
+      if (g) where[i] = { st, per, g };
       return g ? total(g) : undefined;
       function total(gm) { const v = gm.teams.reduce((a, t) => a + pts(t), 0); return ou(v, L); }
     }
     const lt = legTeam(L), hit = lt.team && sideOf(lt.team);
     if (!hit) return undefined;
+    where[i] = { st, per, g: hit.g, t: hit.t, o: hit.o };
     gameOf = gameOf || hit.g;
     const me = pts(hit.t), them = pts(hit.o);
     if (!Number.isFinite(me) || !Number.isFinite(them)) return { v: null, hit: null };
@@ -305,16 +324,13 @@ async function got(lg, slip) {
     if (base === 'ml') return { v: margin, hit: margin === 0 ? null : margin > 0 };
     // a spread: the team's margin with its line; the line off the text where the text says it (side is then the text's)
     const line = lt.fromText ? lt.line : Number(L.line), m = margin + line;
+    where[i].line = line;
     return { v: margin, hit: m === 0 ? null : lt.fromText || L.side !== 'under' ? m > 0 : m < 0, push: m === 0 || undefined };
   });
   // a total read before the slip's game was known: once more
-  out.forEach((g, i) => { if (g === undefined && gameOf && !pairKey(legs[i].text) && /^(h[12]|q[1-4])?tot$/.test(statOf(legs[i]))) { const per = perOf(legs[i]); out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
-  // (a finished game's players not read yet: a player's leg not found may be in it, so the slip waits; a game leg does not)
-  if (out.some((g, i) => g === undefined && (!done || (short && !isGame(statOf(legs[i])))))) return { wait: true };
-  if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
-  if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };
-  return { got: out.map(g => g || null) };
+  out.forEach((g, i) => { if (g === undefined && gameOf && !pairKey(legs[i].text) && /^(h[12]|q[1-4])?tot$/.test(statOf(legs[i]))) { const per = perOf(legs[i]); where[i] = { st: statOf(legs[i]), per, g: gameOf }; out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
+  return out;
 }
 // A slip's result off its legs' numbers: 'won', 'lost', or null (a push, a leg not found, a player who did not play).
 const resOf = list => (!Array.isArray(list) ? null : list.some(g => g && g.hit === false) ? 'lost' : list.every(g => g && g.hit === true) ? 'won' : null);
-module.exports = { SPORT, GAME, CANON, got, gradable, canon, resOf, etDay, nm, legTeam };
+module.exports = { SPORT, MORE, BASE, SUMS, statOf, isGame, tieLoses, rank, pairKey, pairGame, teamGame, readGame, placeLegs, GAME, CANON, got, gradable, canon, resOf, etDay, nm, legTeam };

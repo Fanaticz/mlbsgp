@@ -92,7 +92,7 @@ async function call(method, url, body) {
     ok(hi && hi.via === 'history' && hi.at === (now - 30 * H) - ((now - 30 * H) % 1000) && hi.settled === (now - H) - ((now - H) % 1000), 'the history\'s own combo dated when it was bought, its settlement kept apart');
     ok(rest && rest.settled === (now - 2 * H) - ((now - 2 * H) % 1000) && hd && hd.settled > 0 && by('kw:KXMVE-HERS') && by('kw:KXMVE-HERS').settled === (now - 3 * H) - ((now - 3 * H) % 1000), 'the ones kept outside the tool keep when Kalshi settled them (Bet history counts a settled bet on its day)');
     // Bet history's day for a bet (Max, 12-17: "Should be day settled"): the page's own rule, run on made-up bets
-    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'bet_review.html'), 'utf8'), m = src.match(/const dayAt = [^;]+;/);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'utils', 'track_history.js'), 'utf8'), m = src.match(/const dayAt = [^;]+;/);
     const dayAt = m && new Function(m[0] + ' return dayAt;')(), T = Date.UTC(2026, 11, 16, 1), D1 = 86400000;
     ok(dayAt && dayAt({ at: T - D1 }) === T - D1, 'an open bet: the day it was bought');
     ok(dayAt && dayAt({ at: T - D1, res: 'won', starts: T, settled: T + D1, graded: 'export' }) === T, 'a settled Pikkit bet bought the day before: its game\'s day, not when it was read');

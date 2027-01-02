@@ -179,10 +179,10 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <iframe id="kalshiScanFrame" title="Kalshi SGP Scanner" data-src="nba_scan.html?kalshi=1"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
-<!-- Open bets tab (?sport=openbets): every open bet at today's lines and the expected profit
-     (public/open_bets.html, priced by /api/nba/open-bets). Shown with the Novig scanner's button. -->
+<!-- My bets tab (?sport=openbets): the bet tracker, Today and History (public/bet_review.html; /api/nba/tracker and
+     /api/nba/bet-ledger). Shown with the Novig scanner's button. The open bets' EV now: a link there to open_bets.html. -->
 <div id="page-openbets" class="page" style="padding:0">
-  <iframe id="openBetsFrame" title="My bets" data-src="open_bets.html"
+  <iframe id="openBetsFrame" title="My bets" data-src="bet_review.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
 <div id="page-nfl" class="page" style="padding:0">

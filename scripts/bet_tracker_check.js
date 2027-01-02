@@ -1,0 +1,133 @@
+// My bets, the bet tracker (Max, 1-1: "Let's make a Pikkit inside the tool instead of our bet history now"; "Just need a today tab and a history tab").
+// Part 1: betTracker.js build and score over made-up games: which bets are on the day, each one's state, its chance now, a dummy leg, a No side, a player out.
+// Part 2: a real server.js with the stand-in for every Python script and a stand-in for ESPN: /api/nba/tracker (the Kalshi account's combos that no board has a
+// row of, a Novig bet of the ledger, the day's results), /api/nba/tracker/series, the two passcodes; then public/bet_review.html on it in Chromium.
+// No network, no real key. Expected final line: "ALL BET TRACKER CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const TRACK = require('../betTracker');
+let fails = 0;
+const ok = (c, what, got) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + what + (c || got === undefined ? '' : ': ' + JSON.stringify(got))); };
+const H = 3600000, near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
+
+async function unit() {
+  console.log('1. the day, the state, the chance');
+  const now = Date.parse('2027-01-02T04:00:00Z'), from = Date.parse('2027-01-01T06:00:00Z'), to = from + 24 * H;
+  const G = { in: { id: '1', lg: 'nba', state: 'in', starts: now - 2 * H, period: 4, clock: 300, frac: 0.9, left: 300, home: { abbr: 'UTAH', score: 80 }, away: { abbr: 'BOS', score: 100 } } };
+  G.post = Object.assign({}, G.in, { id: '2', state: 'post', frac: 1, left: 0 }); G.pre = Object.assign({}, G.in, { id: '3', state: 'pre', frac: 0, left: 2880 });
+  const GM = s => G[String(s.game).split(' @ ')[1]];
+  // (a stand-in for liveGames: the bet's game and numbers are in its own legs)
+  const live = { place: async (lg, s) => s.legs.map(L => (L.at ? Object.assign({ st: L.stat, per: null, v: null, line: L.line, side: L.side, hit: null, g: GM(s), pfrac: GM(s).frac }, L.at) : null)), gameOf: async (lg, s) => GM(s) || null };
+  const L = (v, hit, more) => Object.assign({ text: 'o20.5 pts', stat: 'pts', line: 20.5, side: 'over', p: 0.5, who: 'A B', at: Object.assign({ v, hit: hit === undefined ? null : hit, ps: { pts: v, min: 34 } }, more) });
+  const B = (id, o) => Object.assign({ id, book: 'novig', lg: 'nba', board: 'nba', player: 'A B', stake: 100, x: 3, p0: 0.3, at: now - 5 * H, starts: now - 2 * H }, o);
+  const led = {}; const add = (id, o) => { led[id] = B(id, o); };
+  add('in', { game: 'X @ in', legs: [L(25), L(12)] }); add('over', { game: 'X @ post', legs: [L(25, true), L(22, true)] }); add('dead', { game: 'X @ post', legs: [L(25, true), L(9, false)] });
+  add('push', { game: 'X @ post', legs: [L(25, true), L(21, null, { push: true })] });
+  add('dummy', { game: 'X @ post', legs: [L(25, true), L(22, true)], dummy: 'HOU ML', x: 2, xAll: 3 });
+  add('won', { game: 'X @ post', legs: [L(25, true)], res: 'won', pnl: 200 }); add('old', { game: 'X @ post', legs: [L(25, true)], res: 'won', pnl: 200, at: from - 30 * H, starts: from - 20 * H });
+  add('late', { book: 'kalshi', ticker: 'T0', game: '', legs: [], res: 'lost', pnl: -100, at: from - 30 * H, starts: null, settled: now - H, graded: 'kalshi' });
+  add('note', { book: 'kalshi', game: 'X @ in', legs: [L(25)] }); add('stale', { game: 'X @ post', legs: [L(1)], starts: from - 40 * H });
+  const open = [{ id: 'k:T1', ticker: 'T1', book: 'kalshi', board: 'kalshinbaall', in: 50, pays: 200, p: 0.3, p0: 0.25, game: 'X @ pre', starts: to + H, legs: [{ text: 'a', p: 0.6 }, { text: 'b', p: 0.5 }], raw: { legsPk: [] } },
+    { id: 'k:T2', ticker: 'T2', book: 'kalshi', board: 'kalshinbaall', in: 50, pays: 200, p: null, game: 'X @ pre', starts: now + H, legs: [{ text: 'a', p: null }, { text: 'b', p: null }], raw: { no: true } },
+    { id: 'k:T0', ticker: 'T0', book: 'kalshi', board: 'kalshinbaall', in: 50, pays: 200, p: 0.3, game: 'X @ pre', starts: now, legs: [], raw: {} }];
+  const T = await TRACK.build({ now, from, to, open, ledger: led, others: [B('out', { res: 'lost', pnl: -100, outside: 'Pikkit', legs: [] })], lgOf: () => 'nba', klegs: () => null, live });
+  const b = id => T.bets.find(x => x.id === id), st = id => b(id) && b(id).state;
+  ok(st('in') === 'live' && b('in').legs[0].p === 1 && b('in').legs[0].locked && b('in').p > 0.001 && b('in').p < 0.15 && near(b('in').p, b('in').legs[1].p, 0.02) && b('in').basis === 'live', 'on now: the leg already over is in, the slip is the other leg’s chance', b('in') && [b('in').p, b('in').legs.map(x => x.p)]);
+  ok(near(b('in').ev, b('in').p * 300 - 100) && b('in').proj === b('in').ev, 'projected: its chance × what it pays, less what is in');
+  ok(st('over') === 'pending' && b('over').p === 1 && near(b('over').ev, 200) && b('over').basis === 'box', 'game over, every leg in: 100%, still pending the book’s own result', b('over'));
+  ok(b('dead').p === 0 && near(b('dead').ev, -100), 'a leg lost: 0%');
+  ok(b('push').p === null && b('push').ev === null && /number/.test(b('push').why), 'a push: no chance made up, the reason said', b('push'));
+  ok(near(b('dummy').p, 2 / 3) && near(b('dummy').pays, 300) && near(b('dummy').ev, 100), 'a dummy leg beside it is taken as fair at what it added', b('dummy') && [b('dummy').p, b('dummy').pays]);
+  ok(st('won') === 'settled' && b('won').proj === 200 && !b('old'), 'the day’s result counted, an older day’s not');
+  ok(st('late') === 'settled' && !b('k:T0'), 'a Kalshi bet with no start: on the day it settled; its open line is not shown beside it');
+  ok(st('out') === 'settled', 'one kept outside the tool: its result counted');
+  ok(!b('note') && !b('stale'), 'a Kalshi note with no ticker, and a bet of an older day with no result: not open bets');
+  ok(st('k:T1') === 'up' && b('k:T1').day === 'later' && near(b('k:T1').p, 0.3) && b('k:T1').basis === 'pregame', 'tomorrow’s: its fair value now, under later', b('k:T1'));
+  ok(b('k:T2').p === null && /No side/.test(b('k:T2').why) && b('k:T2').day === 'today', 'the No side of a combo: not projected, the reason said');
+  const D = await TRACK.build({ now, from, to, open: [], ledger: { z: B('z', { game: 'X @ in', legs: [L(25)] }) }, others: [], lgOf: () => 'nba', klegs: () => null, live: { place: async () => { throw new Error('down'); }, gameOf: async () => null } });
+  ok(D.bets.length === 0, 'a bet that cannot be scored takes nothing else down');
+  // the day rule is Bet history's own, kept twice (the page's and the server's): the same answers
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'utils', 'track_history.js'), 'utf8'), m = /const dayAt = ([\s\S]*?);\n/.exec(src);
+  const page = m && Function('return ' + m[1])();
+  ok(page && [led.won, led.late, led.in, { at: 5, res: 'won', starts: now + 9e9, settled: 7, via: 'history' }].every(x => page(x) === TRACK.dayAt(x, Date.now())), 'the same day as on the History tab');
+}
+
+const ESPN = `
+const team = (abbr, name, score, ls, home) => ({ homeAway: home ? 'home' : 'away', score: String(score), linescores: ls.map(v => ({ value: v })), team: { id: abbr, abbreviation: abbr, displayName: name, shortDisplayName: name, name, logo: '' } });
+const at = new Date(Date.now() - 2 * 3600000), man = (n, s) => ({ athlete: { displayName: n, id: 'id ' + n }, stats: s });
+const play = (p, c, a, h, n) => ({ text: 'White makes layup', type: { text: 'x' }, period: { number: p, displayValue: '' }, clock: { displayValue: c }, awayScore: a, homeScore: h, participants: [{ athlete: { id: 'id Derrick White' } }], scoringPlay: true, shootingPlay: true, pointsAttempted: n, scoreValue: n });
+const real = global.fetch;
+global.fetch = async (u, o) => {
+  if (!/espn/.test(String(u))) return /127\\.0\\.0\\.1|localhost/.test(String(u)) ? real(u, o) : Promise.reject(new Error('no network in a check'));
+  const j = /summary/.test(u) ? { boxscore: { players: [{ statistics: [{ keys: ['minutes', 'points', 'rebounds', 'assists'], athletes: [man('Derrick White', ['33', '26', '7', '4'])] }] }] }, plays: [play(1, '11:00', 2, 0, 2), play(4, '6:00', 109, 90, 2)] }
+    : /basketball\\/nba/.test(u) ? { events: [{ id: '1', date: at.toISOString(), status: { period: 4, clock: 300, type: { name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, shortDetail: '5:00 - 4th' } }, competitions: [{ competitors: [team('UTAH', 'Utah Jazz', 90, [28, 36, 20, 6], true), team('BOS', 'Boston Celtics', 109, [35, 39, 23, 12], false)] }] }] } : { events: [] };
+  return { ok: true, status: 200, json: async () => j };
+};`;
+async function e2e() {
+  console.log('2. a running server and the page');
+  const sleep = ms => new Promise(r => setTimeout(r, ms)), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-tracker-')), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py'), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+  fs.chmodSync(STUB, 0o755); fs.writeFileSync(path.join(dir, 'espn.js'), ESPN);
+  const now = Date.now(), st = now - 2 * H, d = new Date(st - 5 * H), day = String(d.getUTCFullYear()).slice(2) + ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()] + String(d.getUTCDate()).padStart(2, '0');
+  const leg = (id, side) => ({ id, side: side || 'yes' }), E = day + 'BOSUTA';
+  const POS = [{ ticker: 'KXMVE-LINES', contracts: 500, cost: 125, fees: 5, title: 'yes Boston wins by over 11.5 Points,no Over 224.5 points', legs: [leg(`KXNBASPREAD-${E}-BOS12`), leg(`KXNBATOTAL-${E}-225`, 'no')] },
+    { ticker: 'KXMVE-WHITE', contracts: 400, cost: 95, fees: 5, title: 'yes Derrick White: 25+,yes Derrick White: 8+', legs: [leg(`KXNBAPTS-${E}-BOSDWHITE9-25`), leg(`KXNBAREB-${E}-BOSDWHITE9-8`)] }];
+  const L = (text, stat, line, p) => ({ text, stat, line, p, who: 'Derrick White', side: 'over', yes: true, id: 'nv-' + stat }), legs = [L('o20.5 pts', 'pts', 20.5, 0.55), L('o4.5 ast', 'ast', 4.5, 0.6)];
+  const nv = { book: 'novig', board: 'nba', lg: 'nba', via: 'button', player: 'Derrick White', label: 'o20.5 pts · o4.5 ast', team: 'BOS', game: 'BOS @ UTA', x: 2.6, p0: 0.42, stake: 200, at: now - 4 * H, starts: st, legs,
+    row: { key: 'r1', book: 'novig', player: 'Derrick White', team: 'BOS', game: 'BOS @ UTA', label: 'o20.5 pts · o4.5 ast', legs, j: 0.42, fair_x: 1 / 0.42, r: 0.2, at: now / 1000 - 9000, starts: st, slip_x: 2.6 } };
+  fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'n:1': Object.assign({ id: 'n:1' }, nv), 'n:2': Object.assign({ id: 'n:2' }, nv, { label: 'o9.5 pts · o1.5 ast', res: 'won', pnl: 320, graded: 'box', settled: now - 1000 }) }));
+  const port = require('./_port')();
+  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_REVIEW: '1', STUB_LEGFAIR: '0.5', STUB_POS: JSON.stringify(POS),
+    LEG_REFRESH: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', PIKKIT_SYNC_MIN: '', POS_REVIEW: '' });
+  for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
+  const p = spawn(process.execPath, ['-r', path.join(dir, 'espn.js'), 'server.js'], { cwd: path.join(__dirname, '..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = ''; p.stdout.on('data', c => { log += c; }); p.stderr.on('data', c => { log += c; });
+  const HD = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER }, base = `http://127.0.0.1:${port}`, from = now - 20 * H;
+  const get = async (u, h) => { const r = await fetch(base + u, { headers: h || HD }); return { s: r.status, j: await r.json().catch(() => null) }; };
+  let b = null;
+  try {
+    let up = false;
+    for (let i = 0; i < 100 && !up; i++) { try { await fetch(base + '/'); up = true; } catch (_) { await sleep(200); } }
+    ok(up, 'the server started');
+    ok((await get('/api/nba/tracker', {})).s === 403 && (await get('/api/nba/tracker', { 'X-Scan-Key': SCAN })).s === 423 && (await get('/api/nba/tracker/series?id=x&leg=0', {})).s === 403, 'both passcodes asked, on both routes');
+    let j = {};
+    for (let i = 0; i < 20 && !((j.bets || []).some(x => x.id === 'k:KXMVE-LINES')); i++) { j = (await get('/api/nba/tracker?from=' + from)).j || {}; if (!j.bets || j.bets.length < 4) await sleep(500); }
+    const of = id => (j.bets || []).find(x => x.id === id), a = of('k:KXMVE-LINES'), w = of('k:KXMVE-WHITE'), n = of('n:1'), s = of('n:2');
+    if (!a) console.log(JSON.stringify(j).slice(0, 800), log.slice(-1500));
+    ok(a && a.state === 'live' && a.game === 'BOS @ UTA' && a.legs[0].text === 'BOS -11.5' && a.legs[0].v === 19 && a.legs[1].side === 'under' && a.legs[1].v === 199 && a.legs[0].p > 0.6 && a.legs[1].p > 0.4 && a.p < a.legs[1].p, 'a Kalshi combo of game lines no board has: its game off the ticker, its legs in words, the margin and the total so far', a);
+    ok(w && w.state === 'live' && w.legs[0].v === 26 && w.legs[0].p === 1 && w.legs[1].v === 7 && w.legs[1].p > 0.2 && w.legs[1].p < 0.9, 'one of a player’s numbers: points in, rebounds one short', w && w.legs);
+    ok(w && near(w.stake, 100) && near(w.pays, 400) && near(w.ev, w.p * 400 - 100, 0.01) && /price/.test(w.why), 'the dollars off the account; no fair value kept: said, and the price paid stands in', w && [w.stake, w.pays, w.ev, w.why]);
+    ok(n && n.state === 'live' && n.basis === 'live' && n.legs[0].hit === true && n.legs[1].v === 4 && near(n.pPre, 0.42, 1e-3), 'the ledger’s Novig bet, once', n);
+    ok(s && s.state === 'settled' && s.pnl === 320 && j.bets.length === 4, 'the day’s result beside them, and nothing twice', j.bets && j.bets.map(x => x.id));
+    ok(j.games.length === 1 && j.games[0].home.score === 90 && j.games[0].detail === '5:00 - 4th', 'the one game', j.games);
+    const q = (await get('/api/nba/tracker/series?id=k%3AKXMVE-WHITE&leg=0')).j, none = await get('/api/nba/tracker/series?id=nope&leg=0');
+    ok(q && Array.isArray(q.pts) && q.pts[q.pts.length - 1][1] === 26 && q.now.period && none.s === 200 && none.j === null, 'a leg’s number through its game; a bet not there: null', q);
+    ok(!/"raw"/.test(JSON.stringify((await (await fetch(base + '/api/nba/open-bets', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, HD), body: '{"bets":[]}' })).json()))), 'nothing new in the open bets’ own answer');
+
+    b = await require('playwright').chromium.launch();
+    const pg = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errs = [], asked = [];
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('request', r => { if (/\/api\//.test(r.url())) asked.push(r.method() + ' ' + r.url().replace(base, '').replace(/\?.*/, '')); });
+    await pg.goto(base + '/bet_review.html');
+    ok(await pg.isVisible('#pass') && !asked.length, 'no passcode: the lock, nothing asked');
+    await pg.fill('#pass', SCAN); await pg.click('#lock button'); await pg.fill('#pass', OWNER); await pg.click('#lock button');
+    await pg.waitForSelector('#today .tt-b', { timeout: 15000 });
+    const words = await pg.innerText('#today');
+    ok(/Live/.test(words) && /BOS/.test(words) && /Derrick White/.test(words) && /Settled/.test(words), 'Today is up first, with the live bets and the results');
+    ok(!asked.some(x => /pikkit|bet-ledger/.test(x)), 'opening it asks Pikkit nothing, nor the history', asked);
+    await pg.locator('#today .tt-b').first().click(); await pg.waitForSelector('#ttsheet svg.tt-ch', { timeout: 8000 });
+    ok(/Bet details/.test(await pg.innerText('#ttsheet')) && !(await pg.locator('#ttsheet .grab').count()), 'a bet tapped: its details and the graph; no drag handle (Max, 12-17: "Remove that")');
+    await pg.keyboard.press('Escape');
+    await pg.click('[data-t=history]'); await pg.waitForFunction(() => /ROI/.test(document.getElementById('history').innerText), null, { timeout: 10000 });
+    ok(!(await pg.isVisible('#today')) && /320/.test(await pg.innerText('#history')), 'History: the same result counted');
+    ok(await pg.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no wider than the phone');
+    asked.length = 0; await pg.click('#again'); await pg.waitForFunction(() => !document.getElementById('again').disabled, null, { timeout: 15000 });
+    ok(asked.some(x => x === 'POST /api/nba/pikkit-sync'), 'Refresh asks Pikkit', asked);
+    await pg.click('[data-t=today]'); await pg.goto(base + '/?sport=openbets');
+    await pg.frameLocator('#openBetsFrame').locator('#today .tt-b').first().waitFor({ timeout: 15000 });
+    ok(!errs.length, 'the My bets tab of the app is this page; no page error', errs);
+  } finally { if (b) await b.close(); p.kill(); require('./_rmdir')(dir); }
+}
+(async () => {
+  try { await unit(); await e2e(); } catch (e) { fails++; console.log('FAIL ' + e.stack); }
+  console.log(fails ? fails + ' FAILED' : 'ALL BET TRACKER CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();

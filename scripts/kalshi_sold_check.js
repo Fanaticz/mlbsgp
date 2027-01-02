@@ -49,7 +49,7 @@ const get = async u => { const r = await fetch(`http://127.0.0.1:${PORT}${u}`, {
   const after = await get('/api/nba/bet-ledger?notes=1');
   ok(after.legs['keatonwagler|pts|under'] === 250 && after.legs['keatonwagler|ast|under'] === 250 && !after.legs['keatonwagler|tpm|under'], 'the caps after: $250 on his points and assists Unders, nothing on the threes', after.legs);
   ok(/\[ledger\] sold on Kalshi: 4 kept bets off the account, 3 closed/.test(log), 'said in the log', log.split('\n').filter(l => /sold/.test(l)));
-  const page = fs.readFileSync(path.join(ROOT, 'public', 'bet_review.html'), 'utf8');
+  const page = fs.readFileSync(path.join(ROOT, 'public', 'utils', 'track_history.js'), 'utf8');
   ok(/b\.res === "sold" \? `<span class="\$\{b\.pnl >= 0 \? "pos" : "neg"\}"[^`]*>Sold \$\{sgn\(b\.pnl \|\| 0\)\}/.test(page) && /if \(b\.res === "sold"\) \{ s\.sn\+\+; s\.sin \+= b\.stake; s\.pnl \+= b\.pnl \|\| 0; \}/.test(page), 'Bet history says "Sold" with the dollars, and counts them in the total, no win or loss');
   ok(!/owner pem|OWNERKEY-1234/.test(log), 'no key in the log');
   srv.kill(); try { require('./_rmdir')(dir); } catch (_) { /* a temp dir */ }

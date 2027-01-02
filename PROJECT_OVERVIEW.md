@@ -35,8 +35,8 @@ the four scanners share their builders and rules.
 - the Bet buttons;
 - notes typed by hand.
 
-Slips are graded off box scores (`boxScores.js`). The pages are My bets (`open_bets.html`) and Bet history
-(`bet_review.html`).
+Slips are graded off box scores (`boxScores.js`). My bets (`bet_review.html`) is the bet tracker: Today (live scores, each
+leg's number, its chance now) and History (profit, calendar, every bet). `open_bets.html` has the open bets' EV now.
 
 **Kalshi group:** members join from an invite with their own Kalshi key, and optionally a Polymarket key. The
 group shares the scan boards: a pass is split across everyone's keys, and the boards only grow. Each person bets
@@ -54,7 +54,7 @@ member, everything behaves as before the group.
 | `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, CFB, NHL, soccer. Drawn with the book tabs' pieces (12-8): the same split view, ticket and rules. |
 | `synth.html` — "Synth" | Two slips that split a leg Over and Under, bet together as the leg they share (`synth.js`). |
 | `parlays.html` — "Parlays" | The Kalshi parlays people are buying, by number of buys and by dollars, and how every big one ended. Shown only. |
-| `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
+| `bet_review.html` / `open_bets.html` | My bets (Today, live; History, by day, book and sport); the open bets' EV when bet against now. |
 | `kalshi_group.html` | Members, invites, each key's weekly budget. |
 | `index.html` — "Big4Bot" | The tab bar. Each tab is one of the pages here, in a frame. The scan tabs read Compare, Novig, Kalshi, Polymarket, ProphetX, Synth, Scanner. |
 | `nba.html`, `nba_teammates.html`, `nfl.html`, `nhl.html` | Correlation and model viewers: NBA points correlations, teammates, NFL receiving, NHL skaters. |

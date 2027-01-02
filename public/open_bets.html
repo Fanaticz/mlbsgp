@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>My bets</title>
+<title>Open bets EV</title>
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
 <link rel="stylesheet" href="utils/slipview.css">
@@ -112,9 +112,9 @@
 </head>
 <body>
 <header>
-  <div class="links"><a id="back" href="nba_scan.html">← Scanner</a><a href="builds.html" title="Each build's slips, +3% plays and results on each book">Builds</a><a href="calibration.html" title="Our fair chances against what happened: every slip the box scores settled, and each leg">Model check</a><a href="bet_review.html" title="Every bet kept, with its edge when bet, at the close, and its result">Bet history →</a></div>
+  <div class="links"><a href="bet_review.html">← My bets</a><a href="builds.html" title="Each build's slips, +3% plays and results on each book">Builds</a><a href="calibration.html" title="Our fair chances against what happened: every slip the box scores settled, and each leg">Model check</a></div>
   <div class="top">
-    <h1>My bets</h1>
+    <h1>Open bets EV</h1>
     <span id="upd"></span>
     <button type="button" id="again" title="Read the accounts and Pikkit again, and price every open bet at today's lines"><span>⟳</span></button>
   </div>
@@ -466,7 +466,6 @@ $("rows").addEventListener("click", e => {
 let FRAMED = false;
 try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
 if (FRAMED) {
-  document.getElementById("back").style.visibility = "hidden";
   let was = true;
   setInterval(() => { const on = window.frameElement.offsetParent !== null;
     if (on && !was && D && !BUSY && Date.now() - (D.priced || 0) > 60 * 1000) refresh();

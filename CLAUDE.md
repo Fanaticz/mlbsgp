@@ -36,7 +36,7 @@ Read `docs/PRICING.md` before touching a price, a fair value, an r or a stake.
 | `legFair.js` | A slip priced at its legs' newest reads (the JS side of `scan.refair`). |
 | `scanDb.js`, `betExport.js`, `betFile.js`, `boxScores.js` | Postgres; bet export; telling two bets are the same one; grading. |
 | `calibration.js`, `scripts/replay.py` | The model check; a pricing idea tried on settled slips. |
-| `public/nba_scan.html`, `best.html`, `open_bets.html`, `index.html` | Every scan board; Compare; My bets; the tab bar. |
+| `public/nba_scan.html`, `best.html`, `bet_review.html`, `index.html` | Every scan board; Compare; My bets (Today, History); the tab bar. |
 | `public/utils/` | Shared browser JS and CSS (`fmt.js`, `slipview.js`, `grade.js`). |
 | `public/data/*.json` | Generated, rewritten daily by `.github/workflows/refresh-data.yml`. Don't hand-edit. |
 | `scripts/` | Data fetchers, the checks, `checks.py`; `scripts/fixtures/` holds stand-ins for the books. |

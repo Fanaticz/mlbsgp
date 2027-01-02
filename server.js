@@ -5024,7 +5024,7 @@ app.delete('/api/kalshi/group/me', (req, res) => {
 });
 // The bets' routes: the request is answered in its caller's book (the Kalshi passcode's account; the owner's with
 // none, and the route's own check then refuses what needs one). Asked quietly here: the route's own check counts a wrong one.
-app.use(['/api/nba/bet-ledger', '/api/nba/open-bets', '/api/nba/kalshi-positions', '/api/nba/pikkit-sync', '/api/nba/pikkit-connect', '/api/nba/pikkit-history', '/api/nba/pikkit-probe'], (req, res, next) => {
+app.use(['/api/nba/bet-ledger', '/api/nba/tracker', '/api/nba/open-bets', '/api/nba/kalshi-positions', '/api/nba/pikkit-sync', '/api/nba/pikkit-connect', '/api/nba/pikkit-history', '/api/nba/pikkit-probe'], (req, res, next) => {
   const c = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
   nvLbRun(nvLbFor(c && c.ok ? c.acct : null), next);
 });
@@ -5742,6 +5742,7 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
       // the board's name for a bet it put on the wrong market: the card names the bet as Kalshi does, and says what the board called it
       called: fresh && got.note ? [it.player, it.label].filter(Boolean).join(' · ') : null,
       r: row && typeof row.r === 'number' ? row.r : null, rough: !!(row && (row.rough || row.model)) };
+    Object.defineProperty(out, 'raw', { value: it });   // (the Today tab reads the legs off it, betTracker.js; never in an answer: not enumerable)
     return out;
   }) };
 }
@@ -5769,6 +5770,74 @@ app.post('/api/nba/open-bets', async (req, res) => {
   try { await nvLb().review.busy; } catch (e) { return res.status(502).json({ error: 'the bets could not be priced: ' + e.message }); }
   if (nvLb().review.key !== key || !nvLb().review.body) return res.status(502).json({ error: 'the bets could not be priced' });
   send();
+});
+// ---- Today's bets, scored live (public/bet_review.html, its Today tab; betTracker.js) ----
+// GET /api/nba/tracker?from= : the open bets and the day's settled ones, each leg with its number so far and its chance now (Max, 1-1: "Let's
+// make a Pikkit inside the tool instead of our bet history now"). from: midnight on the phone that asks. The open bets are My bets' last pricing
+// or the cards' (nvPosFair starts one where both are over five minutes old); the scores are ESPN's, read only for the leagues with a bet.
+// Nothing here trades, asks a book for a price, or changes a bet.
+const TRACK = require('./betTracker'), LIVE_GAMES = require('./liveGames');
+// A Kalshi position no board has a row of, as legs the scores can read: each market's ticker says its stat, number and player or team.
+function nvTrackKlegs(it, list) {
+  const h = it && it.book === 'kalshi' && !it.row ? (list || []).find(x => x.ticker === it.ticker) : null;
+  if (!h || !Array.isArray(h.legs) || !h.legs.length) return null;
+  const parts = String(h.title || '').split(',').map(x => x.trim()), one = parts.length === h.legs.length, words = nvKposWords(h).split(' · ');
+  const KIND = { SPREAD: 'cover', TOTAL: 'tot', TEAMTOTAL: 'tt', GAME: 'ml' };
+  return h.legs.map((L, i) => {
+    const K = nvKline(L, one ? parts[i] : ''), t = String(L.id || '').split('-'), yes = L.side !== 'no';
+    if (K) {
+      const m = /^KX[A-Z]+?(1H|2H|[1-4]Q)?(GAME|SPREAD|TEAMTOTAL|TOTAL)?$/.exec(t[0]) || [], k = KIND[m[2] || 'GAME'], per = m[1] || '';
+      const stat = per === '1H' ? (k === 'tt' ? 'tt' : 'h1' + k) : per === '1Q' ? { cover: 'q1cover', tot: 'q1tot', ml: 'q1win', tt: 'tt' }[k] : per ? (per[1] === 'H' ? 'h' + per[0] : 'q' + per[0]) + { cover: 'cov', tot: 'tot', ml: 'win', tt: 'tt' }[k] : k;
+      const sp = k === 'cover' && / ([+-]\d+(?:\.\d+)?)/.exec(K.text);
+      return { id: L.id, text: K.text, stat, side: yes || k === 'cover' || (k === 'ml' && !/^no |not to win/.test(K.text)) ? 'over' : 'under', line: sp ? Number(sp[1]) : k === 'ml' ? null : K.n, yes: k === 'ml' ? !/^no |not to win/.test(K.text) : undefined };
+    }
+    const st = t[0] === 'KXNBA2D' ? 'dd' : NV_KSTAT[t[0]], n = Number(t[t.length - 1]), w = words.length === h.legs.length ? words[i] : '';
+    const who = (/^(.+?) (?:under \d|\d+\+|no double-double|double-double)/.exec(w) || [])[1];
+    return st && who ? { id: L.id, text: w, stat: st, side: yes ? 'over' : 'under', line: st === 'dd' ? null : n - 0.5, who } : null;
+  });
+}
+// The game a Kalshi position is on, off its ticker ("27JAN01PHIMIL"), where My bets has no row to say: { game, starts }, or null
+async function nvTrackKgame(h, lg) {
+  const m = /^(\d\d)([A-Z]{3})(\d\d)(?:\d{4})?([A-Z]{4,10})$/.exec(String((((h && h.legs) || [])[0] || {}).id || '').split('-')[1] || '');
+  if (!m) return null;
+  const mon = 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC'.indexOf(m[2]) / 3, noon = Date.UTC(2000 + Number(m[1]), mon, Number(m[3]), 17), c = m[4];
+  for (const n of [3, 2, 4, 5].filter(n => n < c.length - 1)) {
+    const game = c.slice(0, n) + ' @ ' + c.slice(n), g = await LIVE_GAMES.gameOf(lg, { player: '', label: '', legs: [], game, starts: noon });
+    if (g) return { game, starts: g.starts };
+  }
+  return null;
+}
+app.get('/api/nba/tracker', async (req, res) => {
+  const acct = nvLedgerAuth(req, res);
+  if (!acct) return;
+  const lb = nvLb(), now = Date.now(), q = Number(req.query.from);
+  const from = q > now - 48 * 3600000 && q <= now ? q : now - 24 * 3600000, to = from + 24 * 3600000;
+  nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {});   // the results the accounts have, for the next ask
+  nvPosFair(acct);
+  const PR = lb.posRev, RV = lb.review;
+  const pick = () => [RV && RV.body && RV.body.kalshi.read !== undefined && RV.body.kalshi.at ? lb.review : null, PR.body ? PR : null].filter(Boolean).sort((a, b) => b.at - a.at)[0] || null;
+  let best = pick();
+  // the first ask after a restart: the pricing under way is waited on for a while, then the ledger's own bets are sent alone
+  if (!best && PR.busy) { await Promise.race([PR.busy, new Promise(r => setTimeout(r, 12000))]); best = pick(); }
+  try {
+    const list = (nvKposOf(acct) || {}).list || [], open = best ? best.body.bets : null;
+    const lgOf = (o, it) => { const h = it.book === 'kalshi' && !it.board ? list.find(x => x.ticker === it.ticker) : null; return h && h.legs && h.legs[0] ? nvKLeague(String(h.legs[0].id)) : NV_PY_LEAGUE(String(o.board || '')); };
+    if (open) for (const o of open) if (!o.starts && o.raw && o.raw.book === 'kalshi' && !o.raw.row) { const g = await nvTrackKgame(list.find(x => x.ticker === o.ticker), lgOf(o, o.raw)); if (g) { o.starts = g.starts; o.game = o.game || g.game; } }
+    const words = b => { const w = BET_WORDS.betWords(b), p = w ? w.label.split(' · ') : []; return p.length === (b.legs || []).length ? p : null; };
+    const T = await TRACK.build({ now, from, to, open, ledger: lb.ledger, others: nvOthersOut(), lgOf, klegs: it => nvTrackKlegs(it, list), words });
+    lb.track = T.slips;
+    const errs = [], B = best && best.body;
+    if (B && B.kalshi && B.kalshi.error) errs.push('Kalshi not read: ' + B.kalshi.error);
+    if (B && B.poly && B.poly.error) errs.push('Polymarket not read: ' + B.poly.error);
+    res.json({ now: Date.now(), from, priced: best ? best.at : null, busy: !best || !!PR.busy, errs, bets: T.bets, games: T.games });
+  } catch (e) { console.log('[tracker] ' + (e && e.stack)); res.status(502).json({ error: 'today\'s bets could not be put together: ' + e.message }); }
+});
+// GET /api/nba/tracker/series?id=&leg= : how one leg's number moved through its game (ESPN's play-by-play), for the bet's sheet. null where it can't be told.
+app.get('/api/nba/tracker/series', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  const t = nvLb().track && nvLb().track.get(String(req.query.id)), i = t ? t.at[Number(req.query.leg)] : -1;
+  if (!(i >= 0)) return res.json(null);
+  try { res.json((await LIVE_GAMES.series(t.lg, t.slip, i)) || null); } catch (e) { res.json(null); }
 });
 // ---------------------------------------------------------------------------
 // The bet ledger (Max, 12-1: save all the Kalshi and Novig bets, then review them to understand the edges).
