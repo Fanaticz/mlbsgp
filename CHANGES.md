@@ -15,7 +15,7 @@ and dollar they checked was right. Display only: no price, fair value or stake c
   for contracts, the dollars first. "Not on Novig: some of its legs are already over". No FV in plain words (`comboFair.js`, `combo_fv.py`). "1 bets" is "1 bet".
 - **Back** finds the place on a list it left by a tab (`ptabs.js`).
 - **A gap in the tracker** is said for a day, not for good (`tracker.ts`, `poly_combos.py`). The tracker's own part waits for its next deploy on Railway.
-- **Checked:** CHECKSRAN; this tree's pages over the live app's data at phone size. **Not checked:** the live page after the deploy; Polymarket's leg results on the Parlays tab with real parlays.
+- **Checked:** the 67 checks `checks.py` picks, on everything of this push together, with new cases in `parlay_check.js` and `bet_slip_check.js`; this tree's pages over the live app's data at phone size. **Not checked:** the live page after the deploy; Polymarket's leg results on the Parlays tab with real parlays.
 
 ## 2027-01-02 session (Bettors: the grade, after the reviews)
 
