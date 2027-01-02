@@ -28,6 +28,12 @@
 - The book's logo is before the ID on Bettors too. "We don't price this sport" in place of "3 of its 3 legs have no fair" (`comboFair.js`).
 - **Checked:** new cases in `bettors_check.js` (tabs, Back, Settled first); the checks `checks.py` picks; the tabs looked at over the live bets at 360 wide.
   **Not checked:** Back inside the iPhone app's frame.
+## 2027-01-02 session (the Pikkit sync's last 0.8 seconds)
+
+After the last deploy the log had one hold of 1.0 second in ten minutes, and each Pikkit sync still held the server 0.8.
+- The notes with no result are looked up in one list of Pikkit's bets, not one made again for each note (`server.js nvPikkitNotes`, `nvLedgerNoteOfExport`).
+- An earlier picture's bet is held against Pikkit's by the dollars and the hours first, its legs last (`nvPikkitTwin`). The same pairs as before.
+- **Checked:** `scripts/checks.py` for the files touched. **Not checked:** the live server.
 
 ## 2027-01-02 session (what held the server, the rest of it)
 
