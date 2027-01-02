@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-02 session (Bettors: the grade, after the reviews)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
+
+- A grade counts a parlay that is over by any end, won, lost or cashed out, as the page does (`bettorGrade.js of`, `combo_ids.py totals`). It waited for every game of it: someone at 0 of 11 and down $18,000 still said New. 56 more of the
+  1,442 listed have a letter; of those that had one, 15 changed, each by one letter.
+- Profit that is mostly one win counts for less a little at a time, from 70% of it on, to a B at most where it is all of it. It was a step at 100%: one with 94% from one win was an A beside another held at B. The best win has cash-outs in now (`best`).
+- Big bets has the grade of everyone there, and the Bettors list the best graded 200 of the ones it left out (`--list`'s `rest`, `server.js`). The list says how many of how many.
+- Weak matches: a bettor's Record says how many of the listed bets are weak, and that they are in the profit and the grade but not in Edge. Left in on purpose: a weak match is still the likeliest bettor.
+- **Checked:** `bettor_grade_check.js`, `bettors_check.js`, `combo_ids_check.py` and the others `checks.py` picks; old and new grades side by side on the live list. **Not checked:** the live page.
+
 ## 2027-01-02 session (My bets: a last review)
 
 Max, 1-1, before bed: "Make this very polished and professional. Keep asking for independent reviews." Two more, of the
