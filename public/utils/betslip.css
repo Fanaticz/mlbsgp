@@ -22,9 +22,9 @@
 .bs-tap { margin:-4px 0 -4px auto; padding:4px 0 4px 12px; border:0; background:none; color:var(--accent); font:inherit; font-size:11.5px; cursor:pointer; }
 .bs-d { margin-top:12px; } .bs .live { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:9.5px; font-weight:600; line-height:16px; }
 .bs .io, .bs .at { padding-top:6px; color:var(--muted); font-size:11.5px; } .bs .at { font-size:11px; }
-body:not(.filt) #mine, body:not(.filt) #bots, body:not(.filt) #live, body:not(.filt) .bs-sort { display:none !important; } #filt { order:1; margin-left:auto; }
+body:not(.filt) #mine, body:not(.filt) #bots, body:not(.filt) #live, body:not(.filt) #has, body:not(.filt) .bs-sort { display:none !important; } #filt { order:1; margin-left:auto; }
 /* (open, they are a row of their own under the first one, which stays as it was: no button moves or goes when another is tapped; Max, 1-2: "Don't like how Buttons go away") */
-body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; flex-basis:100%; height:0; } #bots, #live { order:3; } #mine { order:4; }
+body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; flex-basis:100%; height:0; } #bots, #live, #has { order:3; } #mine { order:4; }
 #bar button, #bar button.on { font-weight:500; }   /* (one weight lit or not: a bold word is wider, and pushed the next buttons 2px along) */
 .bs-l .bs-pics i { display:block; width:18px; height:18px; border-radius:50%; background:var(--line); color:var(--muted); font-size:10px; font-style:normal; font-weight:600; line-height:18px; text-align:center; }
 /* on a wide screen the list is in the middle, under the page's header */
@@ -34,7 +34,7 @@ body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; 
 .bs-sort button { flex:none; height:34px; padding:0 8px; border:0; border-radius:16px; background:none; color:var(--muted); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; } .bs-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
 .bs button:focus-visible, .bs-sort button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* a slip that opens at a tap says so with a small arrow, where its own words do not ("+ 3 more legs", "Details") */
-.bs[data-w] .bs-h::after, .bs[data-t] .bs-h::after { content:""; flex:none; align-self:flex-start; width:6px; height:6px; margin:5px 2px 0 -1px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); } .bs.open[data-w] .bs-h::after, .bs.open[data-t] .bs-h::after { margin-top:9px; transform:rotate(225deg); }
+.bs[data-w] .bs-h::after, .bs[data-t] .bs-h::after, .bs.tap .bs-h::after { content:""; flex:none; align-self:flex-start; width:6px; height:6px; margin:5px 2px 0 -1px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); } .bs.open[data-w] .bs-h::after, .bs.open[data-t] .bs-h::after, .bs.open.tap .bs-h::after { margin-top:9px; transform:rotate(225deg); }
 /* small to look at, a finger wide to tap */
 .bs-more, #help { position:relative; } .bs-more::after { content:""; position:absolute; inset:-4px -24px -10px -14px; } #help::after { content:""; position:absolute; inset:-9px; }
 /* the words behind "?": a name and a line each */
@@ -43,3 +43,4 @@ body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; 
 .wait > div { padding:14px; border-bottom:1px solid var(--line); } .wait i { display:block; height:10px; margin:0 0 10px; border-radius:5px; background:var(--line); animation:bswait 1.4s ease-in-out infinite; } .wait i:first-child { width:38%; height:13px; } .wait i:nth-child(2) { width:72%; } .wait i:last-child { width:56%; margin:0; }
 @keyframes bswait { 50% { opacity:.45; } } @media (prefers-reduced-motion:reduce) { .wait i { animation:none; } }
 .fail { display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:72px !important; text-align:center; } .fail b { color:var(--txt); font-size:15px; font-weight:600; } .fail .tbtn { margin-top:10px; padding:0 18px; }
+.bs.tap .bs-h { cursor:pointer; }

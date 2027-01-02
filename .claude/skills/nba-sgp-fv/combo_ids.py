@@ -1324,7 +1324,7 @@ def asks_out(book, sizes, held):
 
 def asks_of(db, book, i, legs_as, most=100):
     """What one ID asked a price for, the newest first: asks: [{t, first, last, n (times asked), sizes: [["usd" or "k", how much, times]], secs (the longest one was open),
-    bet (they bet it, from ten seconds before the first request on), out (they held it when they first asked: a cash-out priced, most likely), v, L}], asked: how many rows are kept in all, asks_since: when this began;
+    bet (they bet it, from ten seconds before the first request on), out (they held it when they first asked: a cash-out priced, most likely), had (we saw them buy it before), v, L}], asked: how many rows are kept in all, asks_since: when this began;
     before: {bets, usd, first}, their bets before the first of $1,000, which are only counted (None once their old bets are folded up)."""
     path, r = asks_path(db_path(book)), {"asks": [], "asked": 0, "asks_since": 0, "before": None}
     w, k = db.execute("SELECT bets, usd, first FROM tally WHERE id=?", (i,)).fetchone(), db.execute("SELECT count(*), coalesce(sum(k*price),0) FROM kept WHERE id=? AND k>0", (i,)).fetchone()
@@ -1342,7 +1342,7 @@ def asks_of(db, book, i, legs_as, most=100):
         bets = db.execute("SELECT ts, k FROM kept WHERE id=? AND ticker=?", (i, t)).fetchall()
         L, settle = legs_as(legs)
         r["asks"].append({"t": t, "first": first, "last": last, "n": n, "sizes": json.loads(sizes), "secs": held, "bet": any(x > 0 and first - 10 <= ts <= last + 60 for ts, x in bets),
-                          "out": asks_out(book, json.loads(sizes), sum(x for ts, x in bets if ts < first - 1)), "v": ended(legs, misses, settle), "misses": misses or 0, "L": [dict(x) for x in L]})
+                          "out": asks_out(book, json.loads(sizes), sum(x for ts, x in bets if ts < first - 1)), "had": sum(x for ts, x in bets if ts < first - 1) > 0.01, "v": ended(legs, misses, settle), "misses": misses or 0, "L": [dict(x) for x in L]})
     return r
 
 

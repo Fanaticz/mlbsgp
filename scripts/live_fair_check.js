@@ -16,7 +16,7 @@ const SUNS = 'KXNBAGAME-26DEC31NYKPHX-PHX', CIN = 'KXNFLGAME-26DEC31BALCIN-CIN',
   ok(/too wide$/.test(say(SUNS + ',' + CIN, [two[0], m(CIN, 0.5, 0.56)]).why) && /wide together/.test(say(SUNS + ',' + CIN, [two[0], m(CIN, 0.01, 0.02)]).why) && /wide/.test(say(SUNS + ',' + CIN, [two[0], m(CIN, 0, 1)]).why), '1. a wide leg, a 1 to 2 cent leg, an empty book: none');
   ok(say(SUNS + ',' + CIN, [m(SUNS, 0.99, 1), two[1]]).p > 0.58, '1. a leg all but won, with nobody selling, still counts');
   ok(/closed/.test(say(SUNS + ',' + CIN, [two[0], m(CIN, 0.5, 0.52, { status: 'inactive' })]).why) && /not read/.test(say(SUNS + ',' + CIN, [two[0]]).why) && /not read/.test(say(SUNS + ',' + CIN, [two[0], { ticker: CIN, status: 'active', result: '' }]).why), '1. a market paused, not read, or with no price: none');
-  ok(/protection/.test(say('KXNBAPTSPROT-26DEC31NYKPHX-PHXX1-20,' + CIN, two).why) && /missed/.test(say(SUNS + ',' + CIN, two, { misses: 1 }).why) && /not on one game/.test(say('KXNBA-27-PHX,' + CIN, [m('KXNBA-27-PHX', 0.1, 0.11), two[1]]).why), '1. player protection, a pick with a miss allowed, a title winner: none');
+  ok(/protection/.test(say('KXNBAPTSPROT-26DEC31NYKPHX-PHXX1-20,' + CIN, two).why) && /missed/.test(say(SUNS + ',' + CIN, two, { misses: 1 }).why) && /a single game/.test(say('KXNBA-27-PHX,' + CIN, [m('KXNBA-27-PHX', 0.1, 0.11), two[1]]).why), '1. player protection, a pick with a miss allowed, a title winner: none');
   ok(LF.gameOf(CBA) === '27JAN03GLLSHAD' && LF.gameOf(CIN) === LF.gameOf(TOT) && LF.gameOf('KXNBA-27-PHX') === null, '1. the game off a ticker, with its hour or without');
 
   let t = 1e6, asked = [], down = false;

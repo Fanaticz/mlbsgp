@@ -1,5 +1,20 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: a fourth set of reviewers)
+
+Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Three new ones, on the live pages. About 1,300 legs, 18 bets' sizes and eight
+records matched the books. Display only: no price, fair value or stake changes.
+
+- **A parlay with a leg lost is off Parlays at once**, and one with every leg won (`server.js nvParlayGames`: its `settle` off its legs). It waited for the book to close the parlay, and was listed meanwhile
+  with its wins counted and Copy bet on it; Copy bet now says it has ended (`nvCopyOf`). Not one that pays with a leg missed.
+- **"You have $X" on Copy bet counts both books** (`mybets.js some`), as the mark beside the leg does: they said $1,306 and $1,656 of one leg.
+- **Asked:** "No bet seen, may be a cash-out" where we never saw them buy it, and it counts under no bet (`combo_ids.py asks_of`: `had`). It said "Likely pricing a cash-out" beside "Nothing pending".
+- **Bettors:** "5 of 18 made money" for one with cash-outs ("0 of 16 won" stood beside an A+); "Bets open now" under Filters, asked for by two reviewers apart; 0% has no sign.
+- **A bettor's page:** profit and edge keep their green and red on Record; a slip opens by its top, as on the other lists, and Less is at its end (`betslip.js`).
+- **Words.** Kalshi slow to answer is one plain line, not its error; Hide live is "no game on now", which is what it does; no live FV on crypto says so.
+- **Left for Max:** Copy bet calls a parlay live from its first game on, so its price holds 10 seconds and not 90 where the games left are hours away (`nvCopyOf`). It is how a bet is held to its price.
+- **Checked:** the 27 checks `checks.py` picks, with a new case in `parlay_check.js`; this tree's pages over the live app's data at phone size. **Not checked:** the live page after the deploy.
+
 ## 2027-01-02 session (Whale Watcher: a third set of reviewers)
 
 Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Four who had not seen the earlier finds. Every name, line, side, odds

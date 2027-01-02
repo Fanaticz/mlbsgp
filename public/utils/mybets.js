@@ -62,8 +62,8 @@ function myBets(headers, changed) {
       return out.map(x => `<div class="you">${x}</div>`).join("");
     },
     leg(tks) { tks = tks.map(plain); const l = J ? J.bets.filter(b => b.legs.some(x => tks.includes(x))) : [], h = sum(l); return l.length ? `<div class="you">You have ${usd(h.usd)} on it, in ${h.n} parlay${h.n > 1 ? "s" : ""}</div>` : ""; },
-    // the other parlays held with a leg of this one, for before a bet
-    some(book, t, legs, W) { const k = key(legs), L = k.split(",").map(plain), tw = twins(book, t, legs, W), V = mbKeys(W, legs) || [], l = J ? J.bets.filter(b => b.alts ? !tw.includes(b) && b.alts.some(a => a.some(x => V.includes(x))) : b.book === bk(book) && !same(b, book, t, k) && !tw.includes(b) && b.legs.some(x => L.includes(x))) : [], h = sum(l); return l.length ? `You have ${usd(h.usd)} on ${h.n} other parlay${h.n > 1 ? "s" : ""} with a leg of this one. ` : ""; },
+    // the other parlays held with a leg of this one, on any book, for before a bet (by ticker, or by words and day, as each() has it: the two said $1,656 and $1,306 of one leg, 1-2)
+    some(book, t, legs, W) { const k = key(legs), L = k.split(",").map(plain), tw = twins(book, t, legs, W), V = mbKeys(W, legs) || [], l = J ? J.bets.filter(b => b.alts ? !tw.includes(b) && b.alts.some(a => a.some(x => V.includes(x))) : !same(b, book, t, k) && !tw.includes(b) && (b.book === bk(book) && b.legs.some(x => L.includes(x)) || b.legs.some((x, n) => { const w = mbWord((b.L || [])[n], x); return !!w && V.includes(w); }))) : [], h = sum(l); return l.length ? `You have ${usd(h.usd)} on ${h.n} other parlay${h.n > 1 ? "s" : ""} with a leg of this one. ` : ""; },
     // "" once this book's bets have been read
     bad: book => (!J ? (failed ? "Your own bets could not be read." : "Reading your bets\u2026") : failed || J.err[bk(book)] ? "Your own bets could not be read just now, so this may be missing one." : ""),
     err: () => failed || !!(J && (J.err.kalshi || J.err.poly)),

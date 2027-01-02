@@ -83,6 +83,7 @@ const kalshi = http.createServer((q, s) => {
   const C = (title, x) => Object.assign({ title, tk: '', legs: title.split(/,(?=(?:yes|no) )/).length, misses: 0, price: 0.02, n: 1600, usd: 3200, pays: 160000, big: 2, first: T - 4000, last: T - 660, st: [T + 9000] }, x);
   const G = { at: T, through: T, started: T - 7200, gaps: 0, error: '', bars: { buys: 1500, usd: 25000, one: 15000, logBuys: 100, logUsd: 2500 }, total: { n: 2, won: 1, usd: 42000, paid: 40000, open: 7 },
     combos: { 'KXMVEX-A-1': C('yes Boston,yes <b>Bad</b> Name: 1+,no Over 192.5', { tk: 'KXNBAGAME-26DEC31BOSLAL-BOS,KXNBA3PTPROT-26DEC31BOSLAL-BOSBNAME1-1,-KXNBATOTAL-26DEC31BOSLAL-193' }), 'KXMVEX-B-1': C('yes Cincinnati,yes Dallas', { tk: 'KXNFLGAME-27JAN02BALCIN-CIN,KXNFLGAME-27JAN03DALNYG-DAL', price: 0.2, n: 1, usd: 20000, pays: 100000, big: 20000, st: [T - 3600, T + 90000] }),
+      'KXMVEX-D-1': C('yes Dallas,yes Baltimore', { tk: 'KXNFLGAME-27JAN03DALNYG-DAL,KXNFLGAME-27JAN02BALPIT-BAL', st: [T - 7200, T + 90000] }),
       'KXMVEX-W-1': C('yes Texas,yes Iowa', { settle: 1, settled: T - 60, usd: 38800, pays: 40000 }), 'KXMVEX-L-1': C('yes Utah,yes Miami', { settle: 0, settled: T - 90 }),
       'KXMVEX-M-1': C(Array.from({ length: 75 }, (_, i) => `yes A Rather Long Player Name ${i}: 1+`).join(',')) },
     games: {}, lists: {}, settled: ['KXMVEX-W-1', 'KXMVEX-L-1'], won: ['KXMVEX-W-1'],
@@ -148,7 +149,7 @@ const kalshi = http.createServer((q, s) => {
       'caoc-l': C('', { book: 'poly', title: 'x', L: [{ text: 'Hawks ML', lg: 'NBA' }], who: [''], tk: 'aec-nba-mil-atl-2026-12-31-v2', legs: 1, settle: 0, settled: T - 10, usd: 500 }) } };
   for (const k of Object.keys(G.lists)) PL.lists[k] = [['crossd-a', 40, 16000, 64000, 16000]];
   let reads = 0, up = true;
-  const box = http.createServer((q, s) => { if (/\/markets\?/.test(q.url)) { s.writeHead(200, { 'content-type': 'application/json' }); return s.end(JSON.stringify({ markets: [{ ticker: 'KXNFLGAME-27JAN03DALNYG-DAL', status: 'finalized', result: 'yes', settlement_value_dollars: '1.0000' }, { ticker: 'KXNFLGAME-27JAN02BALCIN-CIN', status: 'active', result: '' }] })); } reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
+  const box = http.createServer((q, s) => { if (/\/markets\?/.test(q.url)) { s.writeHead(200, { 'content-type': 'application/json' }); return s.end(JSON.stringify({ markets: [{ ticker: 'KXNFLGAME-27JAN03DALNYG-DAL', status: 'finalized', result: 'yes', settlement_value_dollars: '1.0000' }, { ticker: 'KXNFLGAME-27JAN02BALCIN-CIN', status: 'active', result: '' }, { ticker: 'KXNFLGAME-27JAN02BALPIT-BAL', status: 'finalized', result: 'no', settlement_value_dollars: '0.0000' }] })); } reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
   const port = require('./_port')(), base = `http://127.0.0.1:${port}`;
   const STUB2 = path.join(dir, 'py'); fs.writeFileSync(STUB2, `#!/bin/sh\ncase "$1" in *copy_bet.py) echo "$2 $(cat)" >> ${dir}/copy.log; if [ "$2" = --buy ]; then echo '{"bet":{"ticker":"x","stake":2,"cost":2,"x":2.4,"side":"yes"}}'; else echo '{"x":2.4,"makers":2,"asked":100}'; fi; exit 0;; esac\nexec ${STUB} "$@"\n`, { mode: 0o755 });
@@ -167,7 +168,7 @@ const kalshi = http.createServer((q, s) => {
     let f = null; for (let i = 0; i < 60 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
     const noFv = (await get(both)).j.combos['KXMVEX-A-1'];
     ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no FV/.test(noFv.why) && reads <= 3, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
-    { let w = null; for (let i = 0; i < 50 && !w; i++) { await sleep(500); w = (await get(both)).j.combos['KXMVEX-B-1'].lw; } ok(JSON.stringify(w) === '[null,1]', `2. a leg that is over says so at the next read, one still to play does not (${JSON.stringify(w)})`); }
+    { let w = null; for (let i = 0; i < 50 && !w; i++) { await sleep(500); w = (await get(both)).j.combos['KXMVEX-B-1'].lw; } ok(JSON.stringify(w) === '[null,1]', `2. a leg that is over says so at the next read, one still to play does not (${JSON.stringify(w)})`); const d = (await get(both)).j.combos['KXMVEX-D-1']; ok(d.settle === 0 && d.settled > T - 60, `2. ... and a parlay with a leg lost is over, whatever the book says of it yet (${d.settle})`); }
     // 4. the page
     let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
     if (!chromium) console.log('(no Playwright here: the page is not drawn)');

@@ -3643,6 +3643,8 @@ function nvParlayGames(j) {
         return t[0] === '-' ? 1 - s : s;
       });
       if (lw.some(x => x !== null)) c.lw = lw;
+      // (over as soon as its legs say so, not when the book has closed the parlay itself: 1-2, one with a leg lost half an hour before was still listed, with Copy bet on it)
+      if (!c.misses && (lw.some(x => x !== null && x <= 0.01) || lw.every(x => x !== null && x >= 0.99))) { c.settle = lw.every(x => x !== null && x >= 0.99) ? 1 : 0; c.settled = Math.floor(now); }
       if (c.book !== 'poly' && ls.every(Boolean)) c.st = [...new Set(ls)].sort((a, b) => a - b);
     }
     const all = Object.values(j.combos || {}).map(c => { const T = String(c.tk || '').split(','), L = (c.L || PARLAY_LEGS(c.title, c.tk, j.games)).map(x => ({ text: x.text, lg: x.lg })); return { c, book: c.book === 'poly' ? 'poly' : 'kalshi', lk: c.tk, L: T.length === L.length ? L : [] }; });

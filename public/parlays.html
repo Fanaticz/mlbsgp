@@ -110,7 +110,7 @@ const started = c => c.settle === undefined && (c.st || []).some(t => t <= Date.
   return L.some(x => x.start || (G[x.g] && (G[x.g].t || G[x.g].st)) ? BetSlip.on(x, G) : x.won == null && (c.st || []).some(t => t <= now && t > now - 4 * 3600)); };   // (a leg whose own start is not known: the parlay's)
 const chip = c => c.settle !== undefined ? ` ${ended(c)}` : liveNow(c) ? ' <span class="live">LIVE</span>' : "", wonSoFar = c => { const n = c.settle === undefined ? legsOf(c).filter(x => x.won >= 0.99).length : 0; return n ? `${n} won` : ""; }, when = c => c.settle === undefined && c.last ? `${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : "";
 // each book's top 40 of a list, off the live ones where they are hidden
-const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return !(HIDE && liveNow(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
+const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return c.settle === undefined && !(HIDE && liveNow(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
   const twin = {}, sameAs = r => legsOf(D.combos[r.t]).map(x => x.text + x.lg + !!x.prot).sort().join("|");   // (the same legs on both books: the row says which, Max, 12-31: "Why twice")
@@ -173,7 +173,7 @@ function draw() {
   if (!D || !D.lists) { $("sub").textContent = ""; $("note").innerHTML = D ? bad + "The tracker just started. It reads the last few hours first." : ""; $("list").innerHTML = $("lock").style.display === "none" ? parlayTabs.wait(!D && ERR) : ""; return; }
   const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const late = Date.now() / 1000 - D.through, h = Math.min(H, (D.through - D.started) / 3600);
-  const old = late > 600 ? ` <span class="err">Kalshi's trades are read up to ${agoOf(D.through)} ago${D.error ? ": " + esc(D.error) : ""}.</span>` : "";
+  const old = late > 600 ? ` <span class="err">Kalshi is slow to answer: bets are in up to ${clock(D.through)}.</span>` : "";
   // sub: the header's few words; say: the words behind "?"; note: what is said above the list without a tap
   let sub = "", say = "", note = "", list = "";
   if (V === "open") {
@@ -181,7 +181,7 @@ function draw() {
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of topOf(D.lists[by + H])) rows.set(t, { t, n, usd, pays, big });
     sub = `Last ${h < H - 0.1 ? h.toFixed(1) + "h" : H + "h"}, to ${clock(D.through)}`; if (D.fvWait) note = "FV is loading.";
-    say = `<p><b>What is here.</b> The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket.</p><p><b>Odds.</b> The average people got, after the fee.</p><p><b>EV.</b> Those odds against our FV now.</p><p><b>LIVE.</b> A game in it is on.</p><p><b>Sort.</b> Tap Filters, then a word in the row.</p>`;
+    say = `<p><b>What is here.</b> The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket.</p><p><b>Odds.</b> The average people got, after the fee. Dollars are before it.</p><p><b>EV.</b> Those odds against our FV now.</p><p><b>LIVE.</b> A game in it is on.</p><p><b>Sort.</b> Tap Filters, then a word in the row.</p>`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else {
     sub = D.alerts.length ? `${n0(D.alerts.length)} so far, newest first` : "";
