@@ -76,6 +76,8 @@ try {
 } catch (_) {}
 const YOU = myBets(() => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), () => { if ($("lock").style.display === "none" && !CP.typing()) draw(); });   // what we hold (Max, 12-31: "If I have a bet, indicate it already with how much"; utils/mybets.js)
 const CP = copyBet({ you: YOU, headers: () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }), draw: () => draw(), listed: (book, t) => D.combos[t] && legsOf(D.combos[t]) });
+// A game of it being played with its leg not decided: a price is good for ten seconds then (server.js nvCopyOn)
+const playing = (c, L) => started(c) && L.some(x => x.won == null && !(x.start > Date.now() / 1000));
 // Why a parlay is not bought from here ("" it can be): the server says no to the same ones (nvCopyOf)
 const cantBet = c => c.misses ? "it pays with a leg missed, and only the book sells that kind" : !(c.st || []).length && !started(c) ? "a game's start time is not known yet" : (c.legs || 0) < 2 ? "it is a single leg" : "";
 const WHO = {};   // a parlay's bettors, by its ticker: { at, j }
@@ -146,7 +148,7 @@ async function askWho(t, book) {
   if (OPEN.has(t)) draw();
 }
 function legs(t, c, L) {
-  return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), live: started(c), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
+  return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), live: playing(c, L), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
     (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>A Protected leg pays its price from before the game if the player leaves at halftime or earlier and is short of the mark. It is another bet than the plain one, at shorter odds.</p>` : "") +
     `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bet${c.n === 1 ? "" : "s"}, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +

@@ -168,12 +168,14 @@ function create(o) {
     if (BYT.of !== S.open) BYT = { of: S.open, m: new Map(S.open.map(c => [c.book + '|' + c.t, c])) };
     const c = BYT.m.get(book + '|' + t);
     if (!c) return { no: 'it is not on the list of open parlays just now' };
-    const live = !notStarted(c);
+    const live = !notStarted(c) || c.legs.some(x => wonOf(x) !== null);
     if (!live && !c.start) return { no: 'the start of one of its games is not known' };
     if (c.misses) return { no: 'it pays with a leg missed, and only the book sells that kind' };
     if (c.legs.length < 2) return { no: 'it is a single leg' };
+    if (c.legs.some(x => { const w = wonOf(x); return w !== null && w <= 0.01; })) return { no: 'one of its legs has lost' };
     const fv = !live && now() - S.fvAt < COPY_FV_MS ? c.fv || null : null;
-    return { legs: c.legs.map(x => ({ tk: x.tk, no: !!x.no })), live, starts: (c.start || 0) * 1000, fv, why: fv ? '' : live ? LIVE_WHY : c.why || 'our FV is not fresh', text: c.L.map(x => x.text),
+    // (each leg's game's start, ms, and whether its result is in: server.js nvCopyOn)
+    return { legs: c.legs.map((x, i) => ({ tk: x.tk, no: !!x.no, start: (c.L[i].start || 0) * 1000, over: wonOf(x) !== null })), live, starts: (c.start || 0) * 1000, fv, why: fv ? '' : live ? LIVE_WHY : c.why || 'our FV is not fresh', text: c.L.map(x => x.text),
       who: c.L.filter(x => x.who).map(x => ({ name: x.who, sport: (S.legs[x.tk] || {}).sport || String(x.lg || '').toLowerCase() })) };
   }
 

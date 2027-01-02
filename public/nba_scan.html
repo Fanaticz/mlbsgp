@@ -1506,9 +1506,6 @@ const agoOf = c => ago(serverNow() - c.at * 1000, "ago");
 // otherwise. The card's header still says how far in or over the name is.
 function sizeSub(c, room) {
   const qk = Math.round(c.qk * UNIT);
-  // (nothing in on the name: the room is short of the QK $ only by the button's $50 step, so its units, not
-  // "$300 left" under $323 on a card with no bets; Max, 12-23: "Says $200 left but no bets")
-  if (KNBA() && room >= 1 && room < qk && lineRoom(c) >= qk && !(kbetOn(c) + kbetOther(c) > 0)) return `<small>${+c.qk.toFixed(2)}u</small>`;
   if (Number.isFinite(room) && room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (Number.isFinite(room) && room < qk) return `<small title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</small>`;
   return `<small>${+c.qk.toFixed(2)}u</small>`;
@@ -1981,7 +1978,9 @@ function kcard(head, slips, card, below, grp) {   // (grp: ncard's)
 // row's price does: the app on a phone, /n/<ids> on a computer. The text alone when a leg has no Novig id.
 function kslip(c, first, last, lo) {
   const on = kbetOn(c), r = on > 0 ? riskOn(c) : null, msg = kmsgOf(c);
-  const stake = c.ev > 0 ? kbetStake(c) : 0, BKN = c.book === "polymarket" ? "Polymarket" : "Kalshi";
+  // (left: what the row says is left, to the dollar, as the card's header does; only the Bet is to the nearest $50. Max, 1-2,
+  // Fears' card at "$274 left" over a slip at "$250 left": "Not adding")
+  const stake = c.ev > 0 ? kbetStake(c) : 0, left = kbetAlt(c) ? kbetFull(c) : kbetOwn(c), BKN = c.book === "polymarket" ? "Polymarket" : "Kalshi";
   // what is in on it, on one line under the bet as on Compare: what the account holds on this slip (or this device's
   // note of a Bet until the account shows it), then the other books' bets placeBets put on it (KMINE)
   const own = on > 0 ? [[on, r.in > 0 && r.pays > 0 ? r.pays / r.in : 0, BKN]] : [];
@@ -2008,11 +2007,11 @@ function kslip(c, first, last, lo) {
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = allBooks() ? "" : novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
   const re = `<button type="button" class="re${busy ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote">↻</button>`;
-  const t = { c, primary, ibet: "", re, dc: dcBtn(c), pm: true, msg, inn, room: can ? stake : NaN, book: BKN, lo,
+  const t = { c, primary, ibet: "", re, dc: dcBtn(c), pm: true, msg, inn, room: can ? left : NaN, book: BKN, lo,
     on: on + kbetOther(c), qkd: can && c.qk > 0 ? kbetFull(c) : 0 };
   ACTS.set(rk(c), t);
   return `<div class="${rowCls(c, last, lo, on > 0 || flags.length || KMINE.has(rk(c)))}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { mine: inn, room: can ? stake : NaN, book: BKN, price: rowPrice(c), other: nv, below: lo,
+    slipCells(c, { mine: inn, room: can ? left : NaN, book: BKN, price: rowPrice(c), other: nv, below: lo,
       age: agoOf(c),
       sub: [c.board && c.board !== LEAGUE ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${shortLegs(o.label)} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null] }) +

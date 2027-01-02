@@ -17,6 +17,28 @@ Max, 1-2, with a Novig bet of theirs in Pikkit and in My bets side by side: "Pik
 - **The bet's picture is its teams' logos together** (`betsay.js cluster`), a player's face as before; the ring is there only
   while it is live. The book's small logo stays beside the kind.
 - The line saying why a bet is not projected is on the opened bet alone.
+## 2027-01-02 session (a slip's "left" is the card's, to the dollar)
+
+Max, 1-2, Jeremiah Fears' Kalshi card, "$249.92 / QK $524 · $274 left" over a slip at "$524 · $250 left": "Not adding". Words on the page only: no price, QK $ or Bet changes.
+
+- On the Kalshi and Polymarket tabs a slip's row said what its Bet button would stake, the room left to the nearest $50, as what is "left". It says the room itself now, as the card's header and
+  Compare do; the Bet is still to the nearest $50 (`nba_scan.html kslip`, the row and the PC's ticket). Novig's and ProphetX's tabs, and Compare, already said it to the dollar.
+- The 12-23 line that hid "$300 left" on a card with nothing in is gone with its cause (`sizeSub`).
+- Seen, not changed: a slip with money on it that was swiped away is listed as "not on the board now" with no fair, though the board still has it.
+- **Checked:** new cases in `kalshi_wife_header_check.js` (it fails on the page before this); the checks `checks.py` picks. **Not checked:** the live page on a phone.
+
+## 2027-01-02 session (Copy bet: live only while a game is being played)
+
+Max, 1-2, on the card "Fix when Copy bet treats a parlay as live?": "Fix it". No fair value or stake changes; how long a price shown may be bet does.
+
+- **Live is a game on with its leg not decided.** Copy bet called a parlay live from its first game on, so with a leg won at noon and the next game at 7 PM a price was good for 10 seconds and not 90
+  (`server.js nvCopyOn`, `nvCopyOf`, `/api/bettors/copy`; `copy_bet.py row_of`: "on" beside "live"). "live" still means a game has begun: our pregame FV is not used, and the parlay already on Kalshi is the one
+  bought. The LIVE line, the score, and turning away a price that jumped go by "on". A leg with no start known, in a parlay begun, counts as on, and so does one played whose result is not in yet.
+- **A price from before a game is never bet once that game begins**, the second and third games too, not the first alone.
+- **Each leg's start is Kalshi's own schedule's**, sent with the leg; the time on its market less three hours is only for a game the schedule lacks (it was an hour late on soccer totals).
+- A leg lost is said as that (`bettorViews.js copy`).
+- **Checked:** new cases in `copy_bet_check.py` (5.) and `parlay_check.js` (8.); the checks `checks.py` picks. **Not checked:** a real bet, and the live page after the deploy. A match that begins ahead of
+  its listed time (tennis does) is not seen as on until then; the price is still held to 3%.
 
 ## 2027-01-02 session (Whale Watcher: a fifth set of reviewers, the last of the night)
 

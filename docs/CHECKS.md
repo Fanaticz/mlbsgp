@@ -50,7 +50,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The tab the app opens on (`index.html openTab`, `getSportFromUrl`: Compare where the address names none, or is an old `?sport=nbacorr` bookmark) | `node scripts/open_tab_check.js` |
 | The passcodes kept through a close of the Home Screen app (`public/utils/keep.js`, loaded by `index.html`: a 400-day cookie beside localStorage) | `node scripts/passcode_keep_check.js` |
 | The tab bar page never an old copy on a phone (`server.js appPage`, `/api/app-version`; `index.html appFresh`, `utils/fmt.js appFresh`) | `node scripts/app_fresh_check.js`, `node scripts/frame_blank_check.js` |
-| The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $) |
+| The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_wife_header_check.js` (a card's header with the button on: his room, not her whole QK $; a slip's "left" is the header's, to the dollar) |
 | The owner's Kalshi key in or out of the scans' pool, `KALSHI_POOL_UNTIL` | `node scripts/kalshi_owner_pool_check.js`, `node scripts/kalshi_pool_day_check.js` |
 | The wide scan (`.claude/skills/nba-sgp-fv/wide.py`) | `python3 scripts/wide_scan_check.py` |
 | The promo finder (`.claude/skills/novig-promo/promo.py`; `server.js nvNovigSlips`, `/api/nba/novig-slips`) | `python3 scripts/novig_promo_check.py`, `node scripts/live_fv_check.js` |
