@@ -7,6 +7,8 @@
 // (novig_books.json). No network, no real key. Checked: the NHL tab and the All tab (min=3) both list it, at the same EV.
 // And a slip with an open bet on it is sent under the floor (Max, 12-15: "Again. Not showing plays under player", the All
 // tab's Wembanyama card with his bets in its header and neither slip on it): a flag on a slip at -5% (server.js nvBetRowKeys).
+// And a Kalshi NBA slip with an open bet on it stays listed when a leg slips under the 30% floor (Max, 1-2, Fears' 20+ points at
+// 29.98%, both his slips off the board right after the Bets: "I bet them normal"; server.js nvBetHeld), by the slip's key or its markets.
 // Expected final line: "ALL TAB FLOOR CHECK PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -30,7 +32,10 @@ const legs = [
 const qk = x => Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
 const row = { key: 'nhl-g1', type: 'row', book: 'novig', kind: 'game', player: 'Kings @ Red Wings', label: 'DET Red Wings TT u2.5 · LA Kings TT o2.5',
   r: 0.26, j, fair: Math.round(100 * (1 / j - 1)), fair_x: 1 / j, slip_x: x0, ev: j * x0 - 1, qk: qk(x0), wager: qk(x0) * 2.5, at, starts, legs };
+const nba = (key, p, n) => Object.assign({}, row, { key, book: 'kalshi', kind: undefined, player: 'Jeremiah Fears', label: `20+ points · ${n}+ assists`, slip_x: 5, j: 0.227, ev: 0.135, at: now / 1000 - 60,
+  legs: [{ id: 'KXNBAPTS-' + key, event: 'E2', stat: 'pts', line: 19.5, side: 'over', text: '20+ points', p, fair: 234 }, { id: 'KXNBAAST-' + key, event: 'E2', stat: 'ast', line: n - 0.5, side: 'over', text: n + '+ assists', p: 0.7, fair: -233 }] });
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
+  'kalshinbaall:0': { started: now - 30 * 60e3, finished: now - 20 * 60e3, total: 4, done: 4, rows: [nba('BET', 0.2998, 2), nba('ACCT', 0.2998, 3), nba('NOBET', 0.2998, 4), nba('OVER', 0.3001, 5), nba('DONE', 0.2998, 6)] },
   'nhl:0': { started: now - 30 * 60e3, finished: 0, total: 300, done: 120, rows: [row,
     Object.assign({}, row, { key: 'nhl-g2', label: 'DET Red Wings TT u2.5 · LA Kings TT o3.5', slip_x: 3.1, ev: j * 3.1 - 1, legs: legs.map((L, i) => Object.assign({}, L, { id: U(3 + i) })) }),
     Object.assign({}, row, { key: 'nhl-g4', label: 'DET Red Wings TT u1.5 · LA Kings TT o3.5', at: now / 1000 - 2 * 3600, legs: legs.map((L, i) => Object.assign({}, L, { id: U(7 + i), line: L.line + 1 + i })) }),
@@ -39,6 +44,9 @@ fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
 // the owner's flag on nhl-g2 (an "I bet" note of the NHL board's slip)
 fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'n:1': { id: 'n:1', via: 'note', flag: true, book: 'novig', board: 'nhl', key: 'nhl-g2',
   player: 'Kings @ Red Wings', label: 'DET Red Wings TT u2.5 · LA Kings TT o3.5', stake: 0, x: 3.1, at: now - 600e3, starts },
+  'kb:1': { id: 'kb:1', via: 'button', book: 'kalshi', board: 'kalshinbaall', key: 'BET', player: 'Jeremiah Fears', label: 'x', stake: 99.99, x: 5.03, at: now - 30e3, starts },
+  'ks:2': { id: 'ks:2', via: 'history', book: 'kalshi', key: '', legkey: 'KXNBAAST-ACCT:yes|KXNBAPTS-ACCT:yes', player: 'Jeremiah Fears', label: 'x', stake: 99.99, x: 5.03, at: now - 30e3, starts },
+  'kb:3': { id: 'kb:3', via: 'button', book: 'kalshi', board: 'kalshinbaall', key: 'DONE', player: 'Jeremiah Fears', label: 'x', stake: 99.99, x: 5.03, res: 'lost', at: now - 30e3, starts },
   'n:2': { id: 'n:2', via: 'note', flag: true, book: 'novig', board: 'nhl', key: 'nhl-g4', player: 'Kings @ Red Wings', label: 'x', stake: 0, x: 3.55, at: now - 3 * 3600e3, starts } }));
 // the newer price kept for these legs on Novig (a Rescan of the slip after the pass priced it)
 fs.writeFileSync(path.join(dir, 'novig_books.json'), JSON.stringify({
@@ -80,6 +88,10 @@ async function get(url) {
     const bk = (best.rows || []).map(r => r.key);
     ok(bk.includes('nhl-g4'), 'Compare: a slip priced 2 h ago with a flag on it is listed (its price kept): ' + bk);
     ok(!bk.includes('nhl-g5'), '... and not a 2 h old slip with no bet');
+    const kt = ((await get('/api/nba/novig-scan?league=kalshinbaall')).rows || []).map(r => r.key).sort();
+    ok(kt.join() === 'ACCT,BET,OVER', 'Kalshi NBA: a leg at 29.98% and an open bet on the slip, by key or by its markets: listed; no bet, or one settled: not: ' + kt);
+    const kc = ((await get('/api/nba/best?sport=nba')).rows || []).map(r => r.key).sort();
+    ok(kc.join() === 'ACCT,BET,OVER', 'Compare: the same: ' + kc);
   } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); if (srv) console.log(srv.out.slice(-3000)); }
   finally { if (srv) srv.kill(); }
   console.log(fails ? `${fails} FAILED` : 'ALL TAB FLOOR CHECK PASS');

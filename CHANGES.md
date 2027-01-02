@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-02 session (a slip you bet stays on the board when a leg slips under 30%)
+
+Max, 1-2, Fears' 20+ points · 4+ assists and 4+ rebounds, "not on the board now" under a minute after he bet them: "I bet them normal". No price, fair value or stake changes, and the 30% floor stands.
+
+- **Why.** An NBA prop slip with a leg under 30% is hidden on Kalshi, Polymarket and ProphetX (`server.js nvLong`). A Bet reads the legs again and puts that row on the board; 20+ points came back at 29.98%
+  and 29.99%, so each slip left the board as it was bought. His other 20+ points slips, not read again, stayed.
+- **Now** a slip anyone in the group has an open bet on is listed whatever its legs have moved to, on the book tabs and Compare (`nvLongHid`, `nvBetHeld`): by its key, or by its Kalshi markets for a bet made in
+  Kalshi's app. With no bet on it, or the bet settled, the floor hides it as before. Alerts and Synth keep the floor for every slip.
+- **Checked:** new cases in `all_tab_floor_check.js`, which fail on the server before this; the checks `checks.py` picks. **Not checked:** a real bet.
+
 ## 2027-01-02 session (My bets: the cards as Pikkit has them)
 
 Max, 1-2, with a Novig bet of theirs in Pikkit and in My bets side by side: "Pikkit looks better".
