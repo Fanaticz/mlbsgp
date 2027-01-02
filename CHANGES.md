@@ -1,5 +1,20 @@
 # Changes
 
+## 2027-01-02 session (what held the server, the first five)
+
+`lagWatch.js` named the causes of the 1 to 3 second freezes in its first 20 minutes live, a bettor's page and Big bets most of them (19 of 27). Nothing shown, priced or saved is different.
+
+- Kalshi's settled combos (`server.js nvLedgerBackfill`): the whole ledger was gone through once for each combo. The ledger's bets are looked up by ticker and by legs now.
+- The ledger's file (`nvLedgerSave`, `nvLedgerText`) and its copy to the database (`scanDb.js syncBets`): thousands of bets were turned to text at once, at each change. In pieces of 25 ms now.
+  The database takes one send at a time an account, so an older copy of a bet never lands on a newer.
+- My bets (`nvOpenBets`): every row of every board was gone through for each position. One look-up now, a row's markets and legs kept with it (`nvRowLegKey`, `nvRowBetSig`), and the positions and bets in pieces.
+  A college or NHL slip of game lines read its words and both teams' names again for every row (`nvGameSlipMatch`): each is kept now (`nvRowLines`, `nvPkGameLeg`, `nvCodeIs`).
+- The Pikkit read-ahead (`nvPkLinesWarm`): with BestBook on for the NBA, NFL and NHL it asks Pikkit for nobody, and made its index of every player all the same, each round. Not made then. A name's key is worked out once (`nvNorm`).
+- A bettor's page (`bettorViews.js bothSides`, `copy`, `/api/bettors?id=`): the table of who holds the other side is made by the read itself, in pieces, not by whoever opens a page first after it.
+  Same legs (`sameLegs`) the same way: with 45,000 open parlays the list took 500 ms here, 90 now, and came out the same to the letter. A leg can stay in it up to two minutes after one of its games has started.
+- `lagWatch.js` looks again each half second of a long wait.
+- **Checked:** `held_server_check.js` (new: the same answers as the old way, the longest wait) and every check. **Not checked:** the live server, which will say what is left.
+
 ## 2027-01-02 session (Bettors: a letter grade, A+ to F)
 
 (Max, 1-1, 11:35 PM Central: "And think of a good way to grade bettors? A+ though F.", "I'm not concerned with prices they get. I only care if they make money", "ROI% $$$$ Whale status. Etc." Shown the method and the

@@ -459,6 +459,7 @@ async function slipsOn(days, lgs) {
 // Each account's ledger is sent on its own (acct: 'owner' or a member's id), a few seconds after it changes.
 const SENT = new Map();   // acct + '\n' + id -> the bet as last sent, as text
 const SYNC = new Map();   // acct -> the send waiting
+const SYNCING = new Map();   // acct -> the send under way
 const sentKey = (acct, id) => acct + '\n' + id;
 function syncBets(ledger, sigOf, acct) {
   acct = String(acct || 'owner');
@@ -466,8 +467,12 @@ function syncBets(ledger, sigOf, acct) {
   const t0 = setTimeout(async () => {
     SYNC.delete(acct);
     if (!(await init())) return;
+    const before = SYNCING.get(acct); let over; SYNCING.set(acct, new Promise(d => { over = d; })); await before;   // (one at a time an account: an older copy of a bet never lands on a newer)
+    try {
+    let t1 = performance.now();
     const up = [], seen = new Set();
     for (const b of Object.values(ledger)) {
+      if (performance.now() - t1 > 25) { await new Promise(d => setImmediate(d)); t1 = performance.now(); }   // (thousands of bets: the server's other work in between)
       if (!b || !b.id) continue;
       seen.add(b.id);
       const t = JSON.stringify(b);
@@ -490,6 +495,7 @@ function syncBets(ledger, sigOf, acct) {
       if (gone.length) { await pool.query('DELETE FROM bets WHERE acct = $2 AND id = ANY($1)', [gone, acct]); for (const id of gone) SENT.delete(sentKey(acct, id)); }
       if (up.length || gone.length) console.log('[db] bets' + (acct === 'owner' ? '' : ' (member ' + acct + ')') + ': ' + up.length + ' kept' + (gone.length ? ', ' + gone.length + ' removed' : ''));
     } catch (e) { say('bets not kept', e); }
+    } finally { over(); }
   }, 3000);
   if (t0.unref) t0.unref();
   SYNC.set(acct, t0);
