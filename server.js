@@ -3727,6 +3727,18 @@ app.get('/api/bettors/mine', async (req, res) => {
   const [, P] = await Promise.all([nvKposRead(acct, ttl), poly ? (mem ? nvPposReadM(acct, ttl) : nvPposRead(ttl).then(() => NV_PPOS)) : null]), K = nvKposOf(acct);
   res.json({ bets: nvMineOut('kalshi', K.list).concat(P ? nvMineOut('poly', P.list) : [], nvMinePikkit(acct)), syncing, err: { kalshi: !!K.error, poly: !!(P && P.error) } });
 });
+// A listed parlay's legs as Novig's outcome ids, for the Bet on Novig button (novigLegs.js; Max, 1-2: "Can we have a bet on novig button where it opens it up in Novig?"): { ids } where Novig has every
+// leg, { miss } with the words of the ones it has not. Novig's public catalog alone is read (ten minutes kept); no bet and no price is asked for. legs: [[ticker, words, league, start], ...]
+const NV_NOVIGLEGS = require('./novigLegs.js').create({ norm: nvNorm, get: async p => { const r = await fetch((process.env.NOVIG_HOST || 'https://api.novig.com') + '/v3/public/catalog/' + p, { headers: { Accept: 'application/json', 'User-Agent': 'nba-sgp-fv' }, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('Novig answered ' + r.status); return r.json(); } });
+app.get('/api/bettors/novig', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!nvPageKey(req) && !nvBetsAuth(req, res)) return;
+  let l = null; try { l = JSON.parse(String(req.query.legs || '')); } catch (_) {}
+  if (!Array.isArray(l) || !l.length || l.length > 30 || !l.every(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && x[0].length < 120 && x[1].length < 160)) return res.status(400).json({ error: 'which legs?' });
+  const L = l.map(x => ({ text: x[1], lg: String(x[2] || ''), start: Number(x[3]) || 0, day: require('./public/utils/mybets.js').day(x[0]) }));
+  const games = nvBetGames([{ book: req.query.book === 'poly' ? 'poly' : 'kalshi', lk: l.map(x => x[0]).join(','), L }]);
+  try { res.json(await NV_NOVIGLEGS.find(L, games)); } catch (e) { console.log('[novig legs] ' + e.message); res.status(502).json({ error: 'Novig could not be read' }); }
+});
 // A bettor's letter grade off the money alone (bettorGrade.js). Shown only.
 const nvGradeOf = (book, id, r) => { const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
 const nvBettorList = () => { const B = NV_BETTORS; return B.j && Date.now() - B.at <= 60000 ? Promise.resolve() : B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })); };

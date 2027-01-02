@@ -69,4 +69,4 @@ function myBets(headers, changed) {
     err: () => failed || !!(J && (J.err.kalshi || J.err.poly)),
   };
 }
-if (typeof module !== "undefined" && module.exports) module.exports = Object.assign(myBets, { key: mbKey, keysOf: mbKeys, ready: mbReady, sameParlay: mbSame, BOOK: MB_BOOK });
+if (typeof module !== "undefined" && module.exports) module.exports = Object.assign(myBets, { key: mbKey, day: mbDay, keysOf: mbKeys, ready: mbReady, sameParlay: mbSame, BOOK: MB_BOOK });
