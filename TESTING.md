@@ -91,6 +91,7 @@ node scripts/pair_fv_check.js        # ALL PAIR FV CHECKS PASS
 node scripts/parlay_check.js         # ALL PARLAY CHECKS PASS (the tracker itself is run only where bun is installed: BUN=path)
 python3 scripts/poly_combos_check.py  # ALL POLY COMBOS CHECKS PASS
 python3 scripts/combo_ids_check.py  # ALL COMBO IDS CHECKS PASS
+node scripts/held_bets_check.js     # ALL HELD BETS CHECKS PASS
 node scripts/bettor_grade_check.js  # ALL BETTOR GRADE CHECKS PASS
 node scripts/bettors_check.js        # ALL BETTORS CHECKS PASS
 python3 scripts/bettor_fv_check.py   # ALL BETTOR FV CHECKS PASS
