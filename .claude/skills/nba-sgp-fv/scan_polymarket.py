@@ -1697,12 +1697,14 @@ def _title(legs, sym):
 
 
 def positions():
-    """The account's open combo positions (--positions; the Polymarket tab's row lines and player cards, as
+    """The account's open positions (--positions; the Polymarket tab's row lines and player cards, as
     scan_kalshi.positions is the Kalshi tab's): [{"ticker" (the combo's symbol), "contracts" (negative on the
     sold side), "cost" (dollars in), "fees", "title", "legs": [{"id", "side", "text", "player", ...}]}].
     Read only. "cost" is Polymarket's cost basis, which has the fee in it (docs: FAQ, "Your cost for a position
     includes the trading fee"), so "fees" is 0: adding the curve on top counted the fee twice and showed a bet
-    at 3.23x as 3.04x (Max, 12-4: "Why did we buy at 3.04?? At FV")."""
+    at 3.23x as 3.04x (Max, 12-4: "Why did we buy at 3.04?? At FV").
+    A market that is no combo has "single": true and its one leg, a short position being the No (Max, 1-1: "Make it bring
+    in all plays from the 4 PMs"); the server lists it on My bets and Bet history alone."""
     import poly_combos   # (it reads this module)
     held, cursor = [], None
     for _ in range(50):
@@ -1713,7 +1715,7 @@ def positions():
         if st != 200 or not isinstance(d, dict):
             raise SystemExit(f"Polymarket's positions could not be read: {st} {(d.get('message') or '') if isinstance(d, dict) else ''}".strip())
         for sym, p in (d.get("positions") or {}).items():
-            if not str(sym).startswith(COMBO_PREFIX) or p.get("expired"):
+            if not sym or p.get("expired"):
                 continue
             try:
                 n = float(p.get("netPositionDecimal") if p.get("netPositionDecimal") is not None else p.get("netPosition") or 0)
@@ -1722,16 +1724,18 @@ def positions():
                 continue
             if abs(n) < 1e-9:
                 continue
-            held.append({"ticker": sym, "contracts": n, "cost": round(cost, 4), "fees": 0.0})
+            held.append({"ticker": str(sym), "contracts": n, "cost": round(cost, 4), "fees": 0.0})
+            if not str(sym).startswith(COMBO_PREFIX):
+                held[-1]["single"] = True
         cursor = d.get("nextCursor")
         if d.get("eof", True) or not cursor:
             break
     for h in held:
-        h["legs"] = combo_legs(h["ticker"])
+        h["legs"] = [leg_of(h["ticker"], h["contracts"] < 0)] if h.get("single") else combo_legs(h["ticker"])
         h["title"] = _title(h["legs"], h["ticker"])
         for L in h["legs"]:   # ("said", "lg": as the Parlays tab words it, so a parlay held here is known on Kalshi's row of the same legs: utils/mybets.js)
             i = poly_combos.leg_info(_MKT[L["id"]]) if _MKT.get(L["id"]) else {}
-            L.update(said=i.get("no" if L["side"] == "no" else "yes"), lg=i.get("lg"))
+            L.update(said=i.get("no" if L["side"] == "no" else "yes"), lg=i.get("lg"), game=i.get("game"))
     return held
 
 
@@ -1811,7 +1815,13 @@ def history(since=None):
     fill), "sold" (contracts sold back), "proceeds", "at" (epoch s of the first fill), "result" ("won", "lost",
     "void", or None while it has not settled), "revenue" (dollars it paid on settling), "settled" (epoch s),
     "legs", "title"}]. A fill that realises a profit or loss is a sale (a buy realises nothing). since: epoch
-    seconds; activity before it is not read (newest first, so the read stops there). Read only."""
+    seconds; activity before it is not read (newest first, so the read stops there). A market that is no combo has
+    "single": true (Max, 1-1: "bring in all plays"), and is given only once it is over: settled ("contracts", "cost" and the
+    side are the position's just before, a short one the No) or sold whole ("result" "sold", "pnl" what the sales made).
+    Read only."""
+    import poly_combos   # (it reads this module)
+    alone = {}   # a single's trades: {symbol: {"at", "in", "got" (contracts bought, sold), "pnl", "last"}}
+
     def ts(s):
         try:
             return calendar.timegm(time.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S"))
@@ -1855,10 +1865,21 @@ def history(since=None):
                 if since and at and at < since:
                     old = True
                     continue
-                if not sym.startswith(COMBO_PREFIX) or t.get("state") in ("TRADE_STATE_BUSTED", "TRADE_STATE_REJECTED"):
+                if not sym or t.get("state") in ("TRADE_STATE_BUSTED", "TRADE_STATE_REJECTED"):
                     continue
                 px, qty, pnl = money(t.get("price")), dec(t, "qty"), money(t.get("realizedPnl"))
                 if not px or not qty:
+                    continue
+                if not sym.startswith(COMBO_PREFIX):
+                    s = alone.setdefault(sym, {"at": at, "in": 0.0, "out": 0.0, "pnl": 0.0, "cost": 0.0, "last": at})
+                    if pnl:
+                        s["out"] += qty
+                        s["pnl"] += pnl
+                        s["cost"] += abs(money(t.get("costBasis")) or 0)   # (what the contracts sold had cost)
+                    else:
+                        s["in"] += qty
+                    if at:
+                        s["at"], s["last"] = min(s["at"] or at, at), max(s["last"] or at, at)
                     continue
                 h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
                                          "at": at, "result": None, "revenue": None, "settled": None})
@@ -1874,10 +1895,18 @@ def history(since=None):
             elif kind == "ACTIVITY_TYPE_POSITION_RESOLUTION":
                 r = a.get("positionResolution") or {}
                 sym = r.get("marketSlug") or ""
-                if not sym.startswith(COMBO_PREFIX):
-                    continue
                 b4 = r.get("beforePosition") or {}
                 n = dec(b4, "netPosition")
+                if sym and not sym.startswith(COMBO_PREFIX):
+                    v = (cache[sym] if sym in cache else _settled_at(sym)) if abs(n) > 1e-9 else None
+                    if v is not None:
+                        cache[sym] = v
+                        v = 1 - v if n < 0 else v
+                        out[sym] = {"ticker": sym, "single": True, "no": n < 0, "contracts": abs(n), "cost": abs(money(b4.get("cost")) or 0), "fees": 0.0, "sold": 0.0, "proceeds": 0.0, "at": None,
+                                    "result": "won" if v >= 0.99 else "lost" if v <= 0.01 else "void", "revenue": round(v * abs(n), 4), "settled": ts(r.get("updateTime"))}
+                    continue
+                if not sym:
+                    continue
                 h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
                                          "at": ts(r.get("updateTime")), "result": None, "revenue": None, "settled": None})
                 if n <= 0:   # nothing held on the buy side when it settled (sold first): no result to give
@@ -1900,9 +1929,20 @@ def history(since=None):
             os.replace(cfile + ".tmp", cfile)
         except OSError:
             pass   # asked again at the next read
+    for sym, s in alone.items():
+        if sym in out:
+            out[sym]["at"] = s["at"]
+            if s["cost"] > 0:   # part of it sold first: its dollars in and out are in the bet's ("part": no one price)
+                out[sym].update(part=True, cost=out[sym]["cost"] + s["cost"], revenue=round(out[sym]["revenue"] + s["cost"] + s["pnl"], 4))
+        elif s["in"] > 0 and s["cost"] > 0 and abs(s["in"] - s["out"]) < 1e-6:   # sold whole before it settled
+            out[sym] = {"ticker": sym, "single": True, "no": None, "contracts": s["in"], "cost": s["cost"], "fees": 0.0, "sold": s["out"], "proceeds": s["cost"] + s["pnl"], "at": s["at"],
+                        "result": "sold", "pnl": round(s["pnl"], 4), "revenue": None, "settled": s["last"]}
     for h in out.values():
-        h["legs"] = combo_legs(h["ticker"])
+        h["legs"] = [leg_of(h["ticker"], bool(h["no"]))] if h.get("single") else combo_legs(h["ticker"])
         h["title"] = _title(h["legs"], h["ticker"])
+        for L in h["legs"]:   # (the words and the league the Parlays tab has: a game line's own here is a whole question)
+            i = poly_combos.leg_info(_MKT[L["id"]]) if _MKT.get(L["id"]) else {}
+            L.update(said=i.get("no" if L.get("side") == "no" else "yes"), lg=i.get("lg"), game=i.get("game"))
         for k in ("cost", "fees", "proceeds"):
             h[k] = round(h[k], 4)
     return [h for h in out.values() if h["contracts"] > 0 or h["result"]]   # a settlement alone: a bet bought before `since`

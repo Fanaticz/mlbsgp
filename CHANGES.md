@@ -1,5 +1,22 @@
 # Changes
 
+## 2027-01-01 session (Every play in the app, tagged Scanner, Whale or Other)
+
+(Max, 1-1: "Make it bring in all plays from the 4 PMs. I started taking tool plays and want a better tracking (the whale tracking). Can we tag plays? Scanmer, whale and other?" and, with a picture of Bet history: "We need to fix some naming".)
+
+- **Every play counts.** Singles and parlays across games from Novig, ProphetX, Kalshi and Polymarket are kept, listed on My bets while open and counted on Bet history. This replaces "just SGPs" (12-23).
+  Other sportsbooks still don't count. They are kept beside the ledger (`bet_others.json`, `server.js nvOthersKeep`, `nvHeldKeep`) with no fair, so they never move an edge or the model check. Old ones left in the file count again.
+  Kalshi's and Polymarket's singles are read by `kalshi_api.py` (`single_words`, `positions`, `sold`, `settled_legs`) and `scan_polymarket.py` (`positions`, `history`). Pikkit's history is read whole once more (`lgv` 8).
+- **Tags** (`betTags.js`, `bet_tags.json`): a tap first. Then: a copied bet is Whale; one from the Bet button or "I bet" is Scanner; a parlay a big bettor we follow already had is Whale (`combo_ids.had`, `nvTagWhales`);
+  one with a fair off a scan, or an SGP from before 12-31 (the whale tab's first day), is Scanner; the rest is Other. Six Polymarket copies made before tags are marked Whale by name (`NV_COPIED`).
+- `public/utils/bettag.js`: the chip on My bets and Bet history; tap it and pick. My bets has a tag filter and a group "Whale and other, no fair". Bet history has a tag filter and results by tag.
+- **Naming.** A bet across games is "4-leg parlay" with its legs in words ("BRI/WHU o1.5"), not the books' questions with "?" between. A bet says the book it came from ("from Polymarket's account", not "Kalshi's history").
+  The league is said once, and not at all where the legs are of several (`nvAcctWords`, `nvOtherWords`, `parlayLegs.game`).
+- No fair, r, EV or stake rule changed.
+- **Checked:** `bet_tags_check.js` (new: a real server.js with made-up accounts), `pikkit_sync_check.js`, `kalshi_rebuy_check.js` and `history_check.js` (each now expects singles kept), `kalshi_archive_check.py`, `poly_history_check.py`,
+  and `checks.py` for the files changed; both pages looked at 390 wide.
+  **Not checked:** how Kalshi words a real single (its public API answered 429 from here), a real Pikkit sync, an iPhone itself.
+
 ## 2027-01-01 session (Live FVs in American odds)
 
 (Max, 1-1, a screenshot of Derrick White's legs on Live FVs: "Can we show this in American odds? It's all really confusing to me ha".)

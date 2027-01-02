@@ -2663,7 +2663,7 @@ def main():
                 def book(series):
                     ms = [m for m in _markets(series) if float(m.get("yes_ask_dollars") or 0) >= 0.20 and float(m.get("yes_bid_dollars") or 0) >= 0.05]
                     return max(ms, key=lambda m: float(m["yes_bid_dollars"]))["ticker"] if ms else None
-                tries, said_ = [lambda: book("KXNBAPTS"), lambda: book("KXNFLTD"), lambda: next((h["ticker"] for h in positions() if h.get("status") in ("active", "open")), None)], []
+                tries, said_ = [lambda: book("KXNBAPTS"), lambda: book("KXNFLTD"), lambda: next((h["ticker"] for h in positions() if not h.get("single") and h.get("status") in ("active", "open")), None)], []
                 for pick in tries:
                     t = pick()
                     if not t:

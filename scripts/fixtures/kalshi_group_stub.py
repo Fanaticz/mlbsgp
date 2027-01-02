@@ -148,6 +148,12 @@ elif "--sold" in args and script == "scan_kalshi.py":   # the account's combos c
 elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("STUB_POS"):   # the account's open positions, as given (scripts/bet_books_e2e.js)
     note()
     print(os.environ["STUB_POS"])
+elif script == "scan_polymarket.py" and ("--history" in args or "--positions" in args) and os.environ.get("STUB_POLY"):   # (scripts/bet_tags_check.js: {"history": [...], "positions": [...]})
+    print(json.dumps(json.load(open(os.environ["STUB_POLY"]))["history" if "--history" in args else "positions"]))
+elif script == "combo_ids.py" and "--had" in args:   # (scripts/bet_tags_check.js: of the parlays asked, the ones in STUB_HAD)
+    asked = json.load(sys.stdin)
+    note(had=asked)
+    print(json.dumps({b: [t for t, _ in asked.get(b) or [] if t in os.environ.get("STUB_HAD", "").split(",")] for b in ("kalshi", "poly")}))
 elif "--history" in args or "--positions" in args:
     note()
     print("[]")

@@ -85,6 +85,14 @@
     var out = t && leg((no ? "no " : "yes ") + t, tk, games);
     return out && out.lg ? out : { text: "Name loading", lg: L[0] || "", prot: false };
   }
+  // The game a leg is on, "Suns @ Lakers" (a ticker has the visitors first); "" where its teams can't be told apart
+  parlayLegs.game = function (tk, games) {
+    var p = String(tk).replace(/^-/, "").split("-"), m = SER.exec(p[0]) || ANY.exec(p[0]), L = m && (LG[m[1]] || [m[1], "", 1]);
+    if (!m || !p[1]) return "";
+    var g = sides(L[1], p[1]), T = (games && games[m[1] + "GAME-" + p[1]]) || {}, two = Object.keys(T);
+    if (two.length === 2) g = p[1].indexOf(two[0] + two[1]) > 0 || p[1].indexOf(two[1]) > p[1].indexOf(two[0]) ? two : [two[1], two[0]];
+    return g.length === 2 ? g.map(function (k) { return team(L[1], k) || T[k] || k; }).join(" @ ") : "";
+  };
   parlayLegs.unread = unread;
   if (typeof module !== "undefined" && module.exports) module.exports = parlayLegs; else window.parlayLegs = parlayLegs;
 })();

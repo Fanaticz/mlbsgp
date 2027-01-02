@@ -44,8 +44,8 @@ rows = K.settled_legs([{"ticker": t} for t in ("KXMVE-NEW1", "KXMVE-OLD1", "KXMV
 by = {r["ticker"]: r for r in rows}
 ok(len(by["KXMVE-NEW1"]["legs"]) == 2, "a combo on Kalshi's list has its legs")
 ok(by["KXMVE-OLD1"].get("legs") == [{"id": "A-1", "side": "yes"}, {"id": "A-2", "side": "no"}] and by["KXMVE-OLD1"]["title"] == "words of KXMVE-OLD1", "one moved to the archive has its legs and words off it")
-ok("legs" not in by["KXMVE-NONE"] and "legs" not in by["KXNBAPTS-X"], "one on neither, and a single, keep none")
-ok(asked[1] == ("/historical/markets", ["KXMVE-OLD1", "KXMVE-NONE"]), "the archive is asked only for the ones not on the list")
+ok("legs" not in by["KXMVE-NONE"] and by["KXNBAPTS-X"]["single"] and by["KXNBAPTS-X"]["legs"] == [{"id": "KXNBAPTS-X", "side": "yes"}], "one on neither keeps none; a single is its own one leg")
+ok(asked[2] == ("/historical/markets", ["KXMVE-OLD1", "KXMVE-NONE", "KXNBAPTS-X"]), "the archive is asked only for the ones not on the list")
 asked.clear()
 K.settled_legs([{"ticker": "KXMVE-NEW1"}])
 ok(len(asked) == 1, "nothing missing: the archive is not asked")
@@ -56,14 +56,17 @@ ok(s["value"] == 0.4 and s["revenue"] == 4.0 and s["result"] == "scalar", "a set
 def pos(method, path, body=None, query=None, signed=True, retry=True):
     legs = [{"market_ticker": "KXNBAPTSPROT-26DEC23PORBOS-PORSHENDERSON00-15", "side": "yes"}, {"market_ticker": "KXNBAREB-26DEC23PORBOS-PORSHENDERSON00-4", "side": "yes"}]
     if path == "/portfolio/positions":
-        return 200, {"market_positions": [{"ticker": t, "position_fp": "10", "market_exposure_dollars": "2.00"} for t in ("KXMVE-A", "KXMVE-B")]}
+        return 200, {"market_positions": [{"ticker": t, "position_fp": "10", "market_exposure_dollars": "2.00"} for t in ("KXMVE-A", "KXMVE-B")] + [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "position_fp": "-10", "market_exposure_dollars": "6.00"}]}
+    if path == "/markets" and "mve_filter" not in query:
+        return 200, {"markets": [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "yes_sub_title": "Portland wins by over 3.5 Points"}]}
     if path == "/markets":   # (B comes with no legs: asked by itself)
         return 200, {"markets": [{"ticker": "KXMVE-A", "yes_sub_title": "a", "mve_selected_legs": legs}, {"ticker": "KXMVE-B", "yes_sub_title": "b"}]}
     return 200, {"market": {"ticker": path.split("/")[-1], "yes_sub_title": "b", "mve_selected_legs": legs}}
 
 
 K.call = pos
-A, B = K.positions()
+A, B, one = K.positions()
+ok(one.get("single") and one["title"] == "no Portland wins by over 3.5 Points" and one["legs"] == [{"id": "KXNBASPREAD-26DEC23PORBOS-POR4", "side": "no"}] and not A.get("single"), "an open market that is no combo is given as a single, its No said")
 want = [{"id": "KXNBAPTS-26DEC23PORBOS-PORSHENDERSON00-15", "side": "yes", "prot": True}, {"id": "KXNBAREB-26DEC23PORBOS-PORSHENDERSON00-4", "side": "yes"}]
 ok(A["legs"] == want and not A.get("alone"), "a leg with protection on is given as the plain market, marked")
 ok(B["legs"] == want and B.get("alone"), "an open combo the list has no legs for is asked by itself")
