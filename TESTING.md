@@ -203,6 +203,7 @@ node scripts/kalshi_tab_speed_check.js
 # Python stand-in, no network. About a minute and a half. Expected final line: "ALL SERVER SPEED CHECKS PASS"
 node scripts/server_speed_check.js
 node scripts/lag_watch_check.js  # ALL LAG WATCH CHECKS PASS
+node scripts/held_server_check.js  # ALL HELD SERVER CHECKS PASS
 
 # The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.

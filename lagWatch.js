@@ -19,7 +19,7 @@ if (isMainThread) {
   const { Session } = require('inspector');
   const { parentPort } = require('worker_threads');
   const { beat, after, every, root } = workerData;
-  let was = Atomics.load(beat, 0), since = Date.now(), told = true, busy = false;   // (told: nothing is looked at before the first beat)
+  let was = Atomics.load(beat, 0), since = Date.now(), told = Infinity, busy = false;   // (told: how long it must have stood before it is looked at again, half a second on: one look names one moment of a long wait. Not before the first beat)
   const look = () => {
     busy = true;
     const s = new Session();
@@ -36,7 +36,7 @@ if (isMainThread) {
       });
       s.post('Debugger.resume', () => done());
       if (!still) return;   // it was over by the time it answered
-      const own = at.filter(x => x.own).slice(0, 6), top = at[0];
+      const own = at.filter(x => x.own).slice(0, 10), top = at[0];
       const list = (own.includes(top) || !top ? [] : [top]).concat(own);
       parentPort.postMessage(`[lag] held ${held} ms so far, in: ` + (list.length ? list.map(x => `${x.fn} ${x.at}`).join(' < ') : 'nothing of ours'));
     });
@@ -45,6 +45,6 @@ if (isMainThread) {
   };
   setInterval(() => {
     const n = Atomics.load(beat, 0), now = Date.now();
-    if (n !== was) { was = n; since = now; told = false; } else if (!told && !busy && now - since > after) { told = true; look(); }
+    if (n !== was) { was = n; since = now; told = false; } else if (!busy && now - since > (told ? told : after)) { told = now - since + 500; look(); }
   }, Math.min(100, every));
 }
