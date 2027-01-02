@@ -1,5 +1,18 @@
 # Changes
 
+## 2027-01-02 session (Copy bet: live only while a game is being played)
+
+Max, 1-2, on the card "Fix when Copy bet treats a parlay as live?": "Fix it". No fair value or stake changes; how long a price shown may be bet does.
+
+- **Live is a game on with its leg not decided.** Copy bet called a parlay live from its first game on, so with a leg won at noon and the next game at 7 PM a price was good for 10 seconds and not 90
+  (`server.js nvCopyOn`, `nvCopyOf`, `/api/bettors/copy`; `copy_bet.py row_of`: "on" beside "live"). "live" still means a game has begun: our pregame FV is not used, and the parlay already on Kalshi is the one
+  bought. The LIVE line, the score, and turning away a price that jumped go by "on". A leg with no start known, in a parlay begun, counts as on, and so does one played whose result is not in yet.
+- **A price from before a game is never bet once that game begins**, the second and third games too, not the first alone.
+- **Each leg's start is Kalshi's own schedule's**, sent with the leg; the time on its market less three hours is only for a game the schedule lacks (it was an hour late on soccer totals).
+- A leg lost is said as that (`bettorViews.js copy`).
+- **Checked:** new cases in `copy_bet_check.py` (5.) and `parlay_check.js` (8.); the checks `checks.py` picks. **Not checked:** a real bet, and the live page after the deploy. A match that begins ahead of
+  its listed time (tennis does) is not seen as on until then; the price is still held to 3%.
+
 ## 2027-01-02 session (Whale Watcher: a fifth set of reviewers, the last of the night)
 
 Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Two new ones. 1,812 legs' results, and the money of ten bettors, were all right. Display only.

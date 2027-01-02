@@ -5,6 +5,7 @@ key, no bet.
   1. A price asks the book and accepts nothing; the EV and QK are off the fair given, and there are none with no fair.
   2. A buy takes a maker's answer at the price confirmed or a little under, with the right legs and sides, and asks for the whole stake once.
   3. It buys nothing at a worse price, at -EV where the EV shown was above nothing, with a game started since the price, a leg closed, or no price confirmed.
+  5. A leg won and the next game hours away is begun and not on: no fair, no ten seconds; the next game begun since the price stops the buy.
   4. With a game on: no fair, the market already there, a leg won is fine and one lost is not, and a price that jumped is not taken.
 Expected final line: "ALL COPY BET CHECKS PASS"
 """
@@ -122,7 +123,7 @@ def live(f, said, res=None, sel=None, combo="active", **w):
 
 r, x = live(C.price, L_), SK.slip_x(0.4)
 ok(r["live"] and abs(r["x"] - x) < 1e-6 and "fv" not in r and ("RFQ", "KXMVE-9", 250.0) in SENT and not bought(), f"4. a live one is priced on the market already there, with no FV, nothing accepted ({r})")
-go = dict(L_, x=x, min_x=x * 0.97, min_ev=-1)
+go = dict(L_, x=x, min_x=x * 0.97, min_ev=-1, on=True)
 ok(live(C.buy, go).get("bet", {}).get("side") == "yes" and not any("multivariate" in str(p) for _, p, _ in SENT), "4. and bought there; no new parlay is made of its legs")
 ok(live(C.buy, go, res={"KXNBAGAME-1-LAL": "yes"}).get("bet"), "4. with a leg won and closed already, too")
 ok("has lost" in live(C.price, L_, res={"KXNFLGAME-2-DAL": "yes"})["error"] and not any(s[0] == "RFQ" for s in SENT), "4. not with a leg lost")
@@ -134,5 +135,25 @@ ok("not the ones" in live(C.price, L_, sel=SEL[:1])["error"] and "closed this pa
 SK.call, SK.combos, SK.note_created, SK.too_good = calls
 p_ = dict(P, t="caec-1", live=True, starts=time.time() * 1000 - 3600000)
 r, x = run(C.price, p_), SP.slip_x(0.4)
-ok(r["live"] and "fv" not in r and run(C.buy, dict(p_, x=x, min_x=x * 0.97, min_ev=-1)).get("bet") and "good deal more" in run(C.buy, dict(p_, x=x, min_x=x * 0.97, min_ev=-1), bid=0.64).get("error", ""), "4. the same on Polymarket")
+ok(r["live"] and "fv" not in r and run(C.buy, dict(p_, x=x, min_x=x * 0.97, min_ev=-1, on=True)).get("bet") and "good deal more" in run(C.buy, dict(p_, x=x, min_x=x * 0.97, min_ev=-1, on=True), bid=0.64).get("error", ""), "4. the same on Polymarket")
+# 5. a game begun is not always one being played (Max, 1-2, on a card: "Fix it"): the Lakers won, the Cowboys hours away
+H = 3600000
+now = lambda: time.time() * 1000   # noqa: E731
+two = lambda lal, dal, **k: [dict(legs[0], start=now() + lal, **k), dict(legs[1], start=now() + dal)]   # noqa: E731
+won = {"KXNBAGAME-1-LAL": "yes"}
+b_ = dict(L_, legs=two(-3 * H, 5 * H))
+r = live(C.price, b_, res=won)
+ok(r["live"] and r["on"] is False and "fv" not in r and ("RFQ", "KXMVE-9", 250.0) in SENT, f"5. one leg won, the next game hours away: begun, not on, still no FV ({r})")
+ok(live(C.price, b_)["on"] is True, "5. that game begun and its leg not decided: on")
+ok(live(C.price, dict(L_, legs=two(-3 * H, -H)), res=won)["on"] is True, "5. the second game begun: on")
+ok(live(C.price, L_, res=won)["on"] is True, "5. a leg whose start nobody knows: taken as on")
+g5 = dict(b_, x=x, min_x=x * 0.97, min_ev=-1, on=False)
+ok(live(C.buy, g5, res=won).get("bet") and live(C.buy, g5, res=won, bid=0.64).get("bet"), "5. bought with nothing on, a better price too")
+ok("has started since" in live(C.buy, dict(g5, legs=two(-3 * H, -1000)), res=won)["error"] and not any(s[0] == "RFQ" for s in SENT), "5. not at a price from before the second game began")
+ok("good deal more" in live(C.buy, dict(g5, legs=two(-3 * H, -H), on=True), res=won, bid=0.64)["error"] and not bought(), "5. with one on, a price that jumped is still turned away")
+ok("fv" in live(C.price, dict(K, legs=two(H, 5 * H))), "5. every game to come: our FV, whatever the market's own time says")
+SK.call, SK.combos, SK.note_created, SK.too_good = calls
+pl = [dict(P["legs"][0], start=now() - 3 * H, over=True), dict(P["legs"][1], start=now() + 5 * H)]
+r = run(C.price, dict(p_, legs=pl))
+ok(r["live"] and r["on"] is False and run(C.price, dict(p_, legs=[dict(pl[0], over=False), pl[1]]))["on"] is True, "5. the same on Polymarket")
 print("ALL COPY BET CHECKS PASS")
