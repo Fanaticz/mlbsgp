@@ -324,7 +324,7 @@ function one(me, bad) {
   PICKED = true;
   // The top of every tab: the grade, what they made, and what is on now. All the rest of their record is on its own tab, so their bets are on the first screen.
   const top = `<div class="sum">${gradeOf(J.grade)}<div><b>${T.risked ? pl(T.profit, Math.abs(T.profit) < 10 ? money : short) : "—"}</b><small>profit</small></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><small>ROI</small></div><div><b>${T.done ? `${n0(T.hit)} of ${n0(T.done)}` : "—"}</b><small>won</small></div></div>` +
-    (!T.open && !T.out && V === "open" ? "" : `<div class="now">${T.out ? `${n0(T.out)} cashed out${T.up ? `, ${n0(T.up)} for a profit` : ""} · ` : ""}${T.open ? `${n0(T.live)} pending, ${cash(T.open_usd)} at stake, pays ${cash(T.pays)} if all hit` : "Nothing pending"}</div>`);
+    (l => l.length ? `<div class="now">${l.join(" · ")}</div>` : "")([T.out ? `${n0(T.out)} cashed out${T.up ? `, ${n0(T.up)} for a profit` : ""}` : "", T.open ? `${n0(T.live)} pending, ${cash(T.open_usd)} at stake, pays ${cash(T.pays)} if all hit` : V === "open" ? "" : "Nothing pending"].filter(Boolean));
   if (V === "asked") {
     $("say").innerHTML = `Each parlay this bettor asked a price for${J.asks_since ? `, saved since ${new Date(J.asks_since * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}. We see the legs, the size and when, never the odds they were offered. No bet means we saw none from them on it, and we miss a few. One they already had is most likely them pricing a cash-out.`;
     return void ($("list").innerHTML = top + askedList(J, me));
