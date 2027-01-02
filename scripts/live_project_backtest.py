@@ -10,9 +10,12 @@ Three parts, each against what happened after a point in a finished game:
            pregame mean (k) is if anything a little low here.
   score    liveProject.js itself (node) on those same moments: bucketed chance against what happened, and its Brier score beside
            the pregame chance alone and the pace alone.
-Usage: python3 scripts/live_project_backtest.py [--games 120] [--cache DIR]
+  late     (--late, alone) the last half hour of football and hockey: finished games of 2026 off ESPN's plays (about 240 NFL, 280
+           college, 400 NHL; 900 requests, three at a time), at 30, 15, 10, 5, 2 and 1 minutes left: how wide the margin and the total still fall,
+           how small leads ended, the overtimes, and legNow's chances against what happened.
+Usage: python3 scripts/live_project_backtest.py [--games 120] [--cache DIR] [--late]
 """
-import argparse, collections, json, math, os, random, statistics as st, subprocess, urllib.request
+import argparse, collections, concurrent.futures, json, math, os, random, statistics as st, subprocess, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'public', 'data')
@@ -230,9 +233,85 @@ def score(M):
             report(f'{lg} {what}', [(b[0], p, b[4], q, r) for b, p, q, r in zip(B, ps, p0, pace)])
 
 
+ESPN = 'https://site.web.api.espn.com/apis/site/v2/sports/'
+LATE = {'nfl': ('football/nfl', [f'seasontype=2&week={w}&dates=2026' for w in range(1, 18)], 999, 12.8),
+        'cfb': ('football/college-football', [f'groups=80&limit=200&seasontype=2&week={w}&dates=2026' for w in range(2, 14)], 280, 15.4),
+        'nhl': ('hockey/nhl', [f'dates=2026{m:02d}{d:02d}' for m, a, b in ((10, 10, 32), (11, 1, 31), (12, 1, 24)) for d in range(a, b)], 400, 2.5)}
+
+
+def late_games(lg, cache):
+    """[{sp: the home side's closing spread, ou, pl: [[period, clock, home, away] ...], h, a}], kept in the cache."""
+    p = os.path.join(cache, 'late_' + lg + '.json')
+    if os.path.exists(p):
+        with open(p) as f:
+            return json.load(f)
+    os.makedirs(cache, exist_ok=True)
+    path, boards, n, _ = LATE[lg]
+    ask = lambda u: json.load(urllib.request.urlopen(ESPN + path + '/' + u, timeout=15))
+    ids = [e['id'] for b in boards for e in ask('scoreboard?' + b)['events'] if e['status']['type']['completed']]
+    random.Random(3).shuffle(ids)
+
+    def one(i):
+        try:
+            d = ask('summary?event=' + i)
+            pc = (d.get('pickcenter') or [{}])[0]
+            plays = d.get('plays') or [q for dr in d.get('drives', {}).get('previous', []) for q in dr.get('plays', [])]
+            s = {c['homeAway']: int(c['score']) for c in d['header']['competitions'][0]['competitors']}
+            return dict(sp=pc.get('spread'), ou=pc.get('overUnder'), h=s['home'], a=s['away'],
+                        pl=[[q['period']['number'], q['clock']['displayValue'], q.get('homeScore'), q.get('awayScore')] for q in plays])
+        except Exception:
+            return None
+    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+        out = [g for g in ex.map(one, ids[:n]) if g]
+    with open(p, 'w') as f:
+        json.dump(out, f)
+    return out
+
+
+def late(cache):
+    for lg in LATE:
+        N, L = (3, 1200) if lg == 'nhl' else (4, 900)
+        G = [g for g in late_games(lg, cache) if g['sp'] is not None and g['ou']]
+        print(f'\n{lg}: {len(G)} games')
+        for left in (1800, 900, 600, 300, 120, 60):
+            M = []   # home, away, the two at the end of regulation, and at the end
+            for g in G:
+                pl = [q for q in g['pl'] if q[2] is not None and q[0] <= N]
+                # (hockey's clock counts up in ESPN's plays)
+                at = [q for q in pl if (N - q[0]) * L + (L - secs(q[1]) if lg == 'nhl' else secs(q[1])) >= left]
+                if at: M.append((g, at[-1][2], at[-1][3], max(q[2] for q in pl), max(q[3] for q in pl)))
+            mar, tot = [(H - A) - (h - a) + g['sp'] * left / 3600 for g, h, a, H, A in M], [H + A - h - a for _, h, a, H, A in M]
+            cells = []
+            for lo, hi in ((1, 1), (2, 2), (3, 3), (4, 6), (7, 7), (8, 8)):
+                e = [(H - A) * (1 if h > a else -1) for _, h, a, H, A in M if lo <= abs(h - a) <= hi]
+                if e: cells.append(f'up {lo}' + (f'-{hi}' if hi > lo else '') + f' (n {len(e)}) behind {sum(x < 0 for x in e) / len(e):.2f} level {sum(x == 0 for x in e) / len(e):.2f} by 1 {sum(x == 1 for x in e) / len(e):.2f}')
+            print(f'  {left // 60:2} min left: margin sd {st.pstdev(mar):.2f}, points to come {st.mean(tot):.2f} sd {st.pstdev(tot):.2f}; ' + '; '.join(cells))
+            for what in ('ml', 'cover', 'tot'):
+                q, hit = [], []
+                for g, h, a, _, _ in M:
+                    line = None if what == 'ml' else (-1.5 if lg == 'nhl' else -3.5) if what == 'cover' else int(g['ou']) + .5
+                    end = g['h'] + g['a'] - line if what == 'tot' else g['h'] - g['a'] + (line or 0)
+                    if end == 0: continue
+                    # (hockey's spread is the puck line, no measure of the favourite: even on the winner, 32% on -1.5)
+                    p0 = .5 if what == 'tot' or (lg == 'nhl' and what == 'ml') else .32 if lg == 'nhl' else st.NormalDist(0, LATE[lg][3]).cdf(-g['sp'] + (line or 0))
+                    q.append(dict(lg=lg, p0=min(.97, max(.03, p0)), L=dict(stat=what, side='over'), at=dict(st=what, per=None, v=h + a if what == 'tot' else h - a, line=line, side='over', hit=None, pfrac=1 - left / 3600,
+                                  g=dict(state='in', lg=lg, frac=1 - left / 3600, left=left, home=dict(score=h), away=dict(score=a)))))
+                    hit.append(end > 0)
+                ps = node(NODE, q)
+                cells = []
+                for lo, hi in ((.1, .35), (.35, .65), (.65, .9), (.9, 1.01)):
+                    c = [(x, y) for x, y in zip(ps, hit) if lo <= x < hi]
+                    if c: cells.append(f'{sum(x for x, _ in c) / len(c):.2f} said, {sum(y for _, y in c) / len(c):.2f} came ({len(c)})')
+                print(f'       {what:5} Brier {sum((x - y) ** 2 for x, y in zip(ps, hit)) / len(ps):.4f}: ' + '; '.join(cells))
+        ot = collections.Counter((abs(g['h'] - g['a']), g['h'] + g['a'] - H - A) for g, _, _, H, A in M if H == A)
+        print('  overtimes, (won by, points in it) x how many:', dict(ot))
+
+
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--games', type=int, default=120); ap.add_argument('--cache', default='/tmp/live_project')
+    ap = argparse.ArgumentParser(); ap.add_argument('--games', type=int, default=120); ap.add_argument('--cache', default='/tmp/live_project'); ap.add_argument('--late', action='store_true')
     a = ap.parse_args()
+    if a.late:
+        late(a.cache); raise SystemExit
     teams()
     M = moments(a.games, a.cache)
     players(M)

@@ -107,7 +107,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | My bets, the bet tracker: the day's bets, their states and chances, its routes and page (`betTracker.js`; `server.js nvTrackKlegs`, `nvTrackKgame`, `/api/nba/tracker`; `public/bet_review.html`) | `node scripts/bet_tracker_check.js` |
 | A live leg's price on Kalshi, for My bets alone (`live_odds.py`; `server.js nvLiveOdds`, `nvOddsFind`) | `python3 scripts/live_odds_check.py`, `node scripts/bet_tracker_check.js` |
-| The tracker's two tabs as drawn (`public/utils/track_today.js`, `track_today.css`, `track_history.js`, `track_history.css`) | `node scripts/track_today_check.js`, `node scripts/track_history_check.js`, `node scripts/kalshi_sold_check.js`, `node scripts/kalshi_rebuy_check.js` |
+| The tracker's two tabs as drawn (`public/utils/track_today.js`, `track_today.css`, `track_history.js`, `track_history.css`, the words they share `betsay.js`) | `node scripts/track_today_check.js`, `node scripts/track_history_check.js`, `node scripts/kalshi_sold_check.js`, `node scripts/kalshi_rebuy_check.js` |
 | Where a bet's legs stand in a game under way (`liveGames.js`, `boxScores.js placeLegs`) | `node scripts/live_games_check.js`, `node scripts/box_stack_check.js` |
 | A leg's and a slip's chance during its game (`liveProject.js`; `scripts/live_project_backtest.py` is the study: needs the network) | `node scripts/live_project_check.js` |
 | Box-score grading (`boxScores.js`: stacks, halves and quarters) | `node scripts/box_stack_check.js` |

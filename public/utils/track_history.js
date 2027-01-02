@@ -5,6 +5,7 @@
 //   TrackHistory.draw(el, D, opt)   D: GET /api/nba/bet-ledger's answer, the bets outside the tool put in its bets;
 //                                   opt.grade(id, res): a result set by hand. Drawn again in place: the range, the
 //                                   filters, the day picked and the opened bets stay.
+//   TrackHistory.pick("2027-01-01")   that day's bets, its month above them (Today's "Yesterday" line)
 // Two numbers a bet, each as a share of the dollars in:
 //   edge when bet  = fair chance when bought x price - 1          what the scanner said it was worth
 //   result         = dollars won or lost / dollars in             what happened
@@ -69,34 +70,35 @@ const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat
   return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
 const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
 const CUTS = [
-  ["Book", b => BOOK[b.book] || b.book],
-  ["Kind", b => ({ single: "Single", "not one game": "Parlay across games" }[b.outside] || (b.outside ? "Outside the tool: " + b.outside : "Same-game parlay"))],
   // (Max, 1-1: "I started taking tool plays and want a better tracking (the whale tracking). Can we tag plays?")
   ["Tag", b => betTag.NAMES[b.tag] || "Other"],
-  ["League", b => LG[b.lg] || b.lg],
+  ["League", b => LG[b.lg] || cap(b.lg) || "Other"],
+  ["Book", b => BOOK[b.book] || b.book],
+  ["Kind", b => ({ single: "Single", "not one game": "Parlay across games" }[b.outside] || (b.outside ? "Outside the tool: " + b.outside : "Same-game parlay"))],
   // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
   ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? (BOOK[b.book] || b.book) + ", no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
-  ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
+  ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 shorter than +100", "2 +100 to +200", "3 +200 to +400", "4 +400 to +700", "5 +700 and up"]), true],
   ["Correlation", b => (typeof b.r === "number" ? band(b.r, [0, 0.15, 0.3, 0.45], ["1 negative", "2 0 to .15", "3 .15 to .30", "4 .30 to .45", "5 .45 and up"]) : "9 none kept"), true],
-  ["Bet how long before the game", b => (b.starts ? band((b.starts - b.at) / 3600000, [0, 1, 3, 8], ["0 after the start", "1 the last hour", "2 1 to 3 h", "3 3 to 8 h", "4 8 h or more"]) : "9 no start kept"), true],
+  ["Time before the game", b => (b.starts ? band((b.starts - b.at) / 3600000, [0, 1, 3, 8], ["0 after the start", "1 the last hour", "2 1 to 3 h", "3 3 to 8 h", "4 8 h or more"]) : "9 no start kept"), true],
   ["Sides", b => { const u = (b.legs || []).filter(L => L.side === "under").length, n = (b.legs || []).length; return !n ? "(no legs kept)" : u === 0 ? "all overs" : u === n ? "all unders" : "over with under"; }],
 ];
 
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayStart = v => { const [y, m, d] = String(v).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).getTime() : null; };
 const shiftDay = (v, n) => { const t = dayStart(v); if (t === null) return v; const d = new Date(t); d.setDate(d.getDate() + n); return ymd(d); };
-const today = () => ymd(Date.now());
+const TURN = 4 * 3600000, today = () => ymd(Date.now() - TURN);   // (the day turns at 4 AM, as Today's does)
 // The last day there is anything on: an open bet's game may be next week's, or next month's
-const lastDay = () => (ALL.length && ALL[0].d > today() ? ALL[0].d : today());
+const lastDay = () => ALL.reduce((m, o) => (o.d > m ? o.d : m), today());
 // How an open bet stands: "Not started", "Open" (begun in part, a day known but no time, or a season's), or over and waiting
 const stateOf = b => { const now = Date.now(), n = (b.legs || []).length, one = n < 2 || !b.last, got = (b.got || []).some(Boolean);
   return !got && (b.starts > now || (!b.starts && ymd(b.last || 0) > today())) ? "Not started" : (b.last || b.starts || Infinity) > now - (b.starts && one ? 5 : 14) * 3600000 ? "Open" : "No result yet"; };
-const dayText = v => new Date(dayStart(v)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: v.slice(0, 4) === today().slice(0, 4) ? undefined : "numeric" });
+const dayText = v => !v ? "No date" : new Date(dayStart(v)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: v.slice(0, 4) === today().slice(0, 4) ? undefined : "numeric" });
 
 // What is picked. Kept while the page is open, whatever is drawn again.
-const S = { mode: "month", at: today(), from: "", to: "", cal: "", day: "", book: "", lg: "", acct: "", tag: "", tab: "bets", open: false, n: 50, cuts: { Book: 1, Tag: 1, League: 1, Board: 1 }, all: {} };
+// only: a breakdown's row opened, { cut: "League", key: "NBA", y: where the page was }; q: the words searched.
+const S = { mode: "month", at: today(), from: "", to: "", cal: "", day: "", book: "", lg: "", acct: "", tag: "", q: "", only: null, tab: "bets", open: false, n: 50, cuts: { Book: 1, Tag: 1, League: 1, Board: 1 }, all: {} };
 const OPENED = new Set();
 const STEP = 50;
 let EL = null, D = null, OPT = {}, ALL = [], LIST = [], POINTS = [], W = 0;
@@ -117,10 +119,23 @@ function range() {
 }
 // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest, or
 // either account alone. Each bet beside the day it counts on, worked out once a draw.
-const fits = b => (!S.book || b.book === S.book) && (!S.lg || b.lg === S.lg) && (!(D.wife && S.acct) || (S.acct === "wife") === (b.acct === "wife")) && (!S.tag || b.tag === S.tag);
-function filter() { LIST = ALL.filter(o => fits(o.b)); }
-const inRange = (o, r) => (!r.from || o.d >= r.from) && (!r.to || o.d < r.to);
-const shownList = () => { const r = range(); return S.day ? LIST.filter(o => o.d === S.day) : LIST.filter(o => inRange(o, r)); };
+const tagOf = b => (betTag.NAMES[b.tag] ? b.tag : "other");
+const fits = (b, anyTag) => (!S.book || b.book === S.book) && (!S.lg || b.lg === S.lg) && (!(D.wife && S.acct) || (S.acct === "wife") === (b.acct === "wife")) && (anyTag || !S.tag || tagOf(b) === S.tag);
+// The search: every word typed is in the bet's name, its game, its teams (a code's city and name too: "Celtics" finds BOS @ UTA) or its legs
+const bare = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function wordsIn(o) {
+  if (o.w !== undefined) return o.w;
+  const b = o.b, t = [titleOf(b), b.player, b.game, gameOf(b), b.team, ...legsOf(b).map(L => L.t)].join(" "), codes = new Set(t.match(/\b[A-Z0-9][A-Za-z0-9]+\b/g) || []), F = window.TEAM_FULL || {}, C = window.TEAM_CITY || {};
+  const full = (F[b.lg] ? [b.lg] : b.lg === "other" ? ["nba", "nfl", "nhl"] : []).flatMap(l => Object.keys(F[l]).filter(k => k.split(" ").some(c => codes.has(c)) || codes.has(F[l][k].split(" ").pop())).map(k => F[l][k] + " " + k + " " + k.split(" ").map(c => C[c] || "").join(" ")));
+  return (o.w = bare(t + " " + full.join(" ")));
+}
+const searched = o => { const t = bare(S.q).split(/\s+/).filter(Boolean); return !t.length || t.every(w => wordsIn(o).includes(w)); };
+let BYTAG = [];   // (every tag's bets, whichever is picked: the block under the chart)
+function filter() { BYTAG = ALL.filter(o => fits(o.b, true) && searched(o)); LIST = S.tag ? BYTAG.filter(o => tagOf(o.b) === S.tag) : BYTAG; }
+// (an open bet with no game day, a season's, is in any range today is in)
+const inRange = (o, r) => { const d = o.d || today(); return (!r.from || d >= r.from) && (!r.to || d < r.to); };
+const inCut = b => { const c = CUTS.find(x => x[0] === S.only.cut); return b.stake > 0 && [].concat(c[1](b)).includes(S.only.key); };
+const shownList = () => { const r = range(), l = S.day ? LIST.filter(o => o.d === S.day) : LIST.filter(o => inRange(o, r)); return S.only ? l.filter(o => inCut(o.b)) : l; };
 // A bet's dollars as stats() counts them: null for one with no result, a refund, or no dollars in.
 const pnlOf = b => (!(b.stake > 0) ? null : b.res === "won" || b.res === "lost" || b.res === "sold" ? b.pnl || 0 : b.res === "void" && b.pnl ? b.pnl : null);
 const voids = list => list.filter(b => b.stake > 0 && b.res === "void").length;
@@ -129,7 +144,7 @@ const record = (s, list) => `${s.w}–${s.l}` + (v => (v ? "–" + v : ""))(void
 // ---- Performance: three numbers, the range, the line ----
 function pills() {
   if (S.mode === "all" || S.mode === "custom") return "";
-  const out = [], first = ALL.length ? ALL.reduce((m, o) => (o.d < m ? o.d : m), ALL[0].d) : today(), lim = { week: 54, month: 36, year: 10 }[S.mode];
+  const out = [], first = ALL.reduce((m, o) => (o.d && o.d < m ? o.d : m), today()), lim = { week: 54, month: 36, year: 10 }[S.mode];
   let u = unit(S.mode, lastDay());
   for (let i = 0; i < lim; i++) { out.unshift(u); if (u.from <= first) break; u = unit(S.mode, shiftDay(u.from, -1)); }
   const on = range().from;
@@ -144,8 +159,18 @@ function perfHtml() {
     `<div class="th-dates">${one ? `<button type="button" data-shift="-1" aria-label="The day before">‹</button>` : ""}<input type="date" data-date="from" aria-label="From" value="${r.from}" max="${lastDay()}"><span class="dim">to</span><input type="date" data-date="to" aria-label="To" value="${shiftDay(r.to, -1)}" max="${lastDay()}">${one ? `<button type="button" data-shift="1" aria-label="The day after"${r.from >= lastDay() ? " disabled" : ""}>›</button>` : ""}</div></div>`;
   return `<div class="th-seg">${seg}</div>${pills()}${custom}` +
     `<div class="th-top"><div><span>Profit</span><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "—"}</b></div><div><span>ROI</span><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pctOr(s.pnl / s.sin) : "—"}</b></div><div><span>Record</span><b>${s.sn || voids(list) ? record(s, list) : "—"}</b></div></div>` +
-    `<div class="th-chart" id="th-chart"></div>` +
+    `<div class="th-chart" id="th-chart"></div>` + srcHtml(r) +
     `<div class="th-foot">${esc(r.name)} · ${s.n.toLocaleString()} bet${s.n === 1 ? "" : "s"} · ${usd0(s.in)} in</div>`;
+}
+// The results by where the play came from, Scanner, Whale or Other, where two of them have bets; a tap shows that one's alone.
+// expected: what the settled ones were worth at their fair values when bet.
+const FEW = 20;   // (an ROI over fewer settled bets than this says little: grey)
+const roi = s => (s.sn < FEW ? `<span class="dim">${pctOr(s.pnl / s.sin)}<i><u> · </u>few bets</i></span>` : `<span class="${cls(s.pnl)}">${pctOr(s.pnl / s.sin)}</span>`);
+function srcHtml(r) {
+  const rows = Object.keys(betTag.NAMES).map(t => [t, BYTAG.filter(o => inRange(o, r) && tagOf(o.b) === t).map(o => o.b)]).map(([t, l]) => [t, l, stats(l)]).filter(x => x[2].n);
+  if (rows.length < 2) return "";
+  return `<div class="th-src">${rows.map(([t, l, s]) => `<button type="button" data-src="${t}" class="${S.tag === t ? "on" : S.tag ? "off" : ""}" aria-pressed="${S.tag === t}"><span class="a"><b>${betTag.NAMES[t]}</b><small>${s.n.toLocaleString()} bet${s.n === 1 ? "" : "s"}${s.sn ? " · " + record(s, l) : ""}</small></span>` +
+    `<span class="z"><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn0(s.pnl) : "—"}</b><small>${s.sn ? roi(s) : "no result"}${s.ssn ? `<span title="At the fair values kept when bet, over ${s.ssn} settled bets"> · expected ${sgn0(s.sexp)}</span>` : ""}</small></span></button>`).join("")}</div>`;
 }
 // The line: one point a day, the days with no result flat; a range of one or two days' results goes bet by bet.
 function points() {
@@ -165,7 +190,7 @@ function chart() {
   W = Math.round(box.clientWidth) || 358;
   POINTS = points();
   if (POINTS.length < 2) { box.innerHTML = `<div class="th-none">No results in this range yet.</div>`; return; }
-  const H = W > 600 ? 230 : 170, T = 24, B = 24, X = 6, ys = POINTS.map(p => p.y), hi = Math.max(...ys), lo = Math.min(...ys), span = hi - lo || 1, last = POINTS[POINTS.length - 1].x || 1;
+  const H = W > 600 ? 230 : 114, T = W > 600 ? 24 : 20, B = W > 600 ? 24 : 19, X = 6, ys = POINTS.map(p => p.y), hi = Math.max(...ys), lo = Math.min(...ys), span = hi - lo || 1, last = POINTS[POINTS.length - 1].x || 1;
   for (const p of POINTS) { p.px = X + p.x / last * (W - 2 * X); p.py = T + (hi - p.y) / span * (H - T - B); }
   const end = POINTS[POINTS.length - 1], line = POINTS.map((p, i) => (i ? "L" : "M") + p.px.toFixed(1) + " " + p.py.toFixed(1)).join(""), zero = T + hi / span * (H - T - B);
   // The high and the low, each said at its own place; a line that only rises (or falls) has one end at $0, not said.
@@ -192,57 +217,57 @@ function calHtml() {
   for (const o of LIST) if (o.d >= u.from && o.d < u.to) { const x = by.get(o.d) || { n: 0, p: 0, r: 0 }, p = pnlOf(o.b); x.n++; if (p !== null) { x.p += p; x.r++; } by.set(o.d, x); }
   const total = [...by.values()].reduce((t, x) => t + x.p, 0), any = [...by.values()].some(x => x.r);
   let cells = ["S", "M", "T", "W", "T", "F", "S"].map(d => `<i>${d}</i>`).join("") + "<span></span>".repeat(new Date(dayStart(u.from)).getDay());
-  for (let d = u.from; d < u.to; d = shiftDay(d, 1)) {
+  // (the weeks still to come are left off, down to the last with a bet in it)
+  const week = d => shiftDay(d, 7 - new Date(dayStart(d)).getDay()), far = [...by.keys()].reduce((m, d) => (d > m ? d : m), today() < u.from ? u.from : today()), stop = week(far) < u.to ? week(far) : u.to;
+  for (let d = u.from; d < stop; d = shiftDay(d, 1)) {
     const x = by.get(d), c = !x || !x.r ? "" : x.p > 0.005 ? " up" : x.p < -0.005 ? " dn" : " ev";
-    cells += `<button type="button" data-day="${d}" class="th-d${c}${S.day === d ? " on" : ""}${d === today() ? " now" : ""}"${x ? "" : " disabled"} aria-label="${esc(dayText(d))}${x ? ": " + (x.r ? sgn(x.p) + ", " : "") + x.n + " bet" + (x.n === 1 ? "" : "s") : ""}">${+d.slice(8)}<b>${!x ? "" : x.r ? (x.p < -0.005 ? "−" : "") + usdK(x.p) : "open"}</b></button>`;
+    cells += `<button type="button" data-day="${d}" class="th-d${c}${S.day === d ? " on" : ""}${d === today() ? " now" : ""}"${x ? "" : " disabled"} aria-label="${esc(dayText(d))}${x ? ": " + (x.r ? sgn(x.p) + ", " : "") + x.n + " bet" + (x.n === 1 ? "" : "s") : ""}">${+d.slice(8)}<b>${!x ? "" : x.r ? (x.p < -0.005 ? "−" : x.p > 0.005 ? "+" : "") + usdK(x.p) : "open"}</b></button>`;
   }
   return `<div class="th-h"><h2>Calendar</h2><span class="th-mon"><button type="button" data-cal="-1" aria-label="The month before">‹</button><span>${esc(u.name)}${any ? ` <b class="${cls(total)}">${sgn0(total)}</b>` : ""}</span><button type="button" data-cal="1" aria-label="The month after"${u.to > lastDay() ? " disabled" : ""}>›</button></span></div><div class="th-cal">${cells}</div>`;
 }
 
 // ---- The filters ----
 function filtHtml() {
-  const sel = (k, all, opts) => `<select data-f="${k}" aria-label="${esc(all)}" class="${S[k] ? "on" : ""}"><option value="">${esc(all)}</option>${opts.map(([v, n]) => `<option value="${esc(v)}"${S[k] === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+  // (the word shown is as wide as itself; the phone's own list lies over it, clear: a select is as wide as its longest line)
+  const sel = (k, all, opts) => { const on = opts.find(o => o[0] === S[k]); return `<label class="th-sel${on ? " on" : ""}"><span>${esc(on ? on[1] : all)}</span><select data-f="${k}" aria-label="${esc(all)}"><option value="">${esc("All " + all.toLowerCase() + "s")}</option>${opts.map(([v, n]) => `<option value="${esc(v)}"${S[k] === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`; };
   // (a book an export file brought in is in the list of books too)
-  const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(D.bets.map(b => b.book)))].filter(Boolean), lgs = [...new Set(D.bets.map(b => b.lg))].filter(Boolean).sort(), tags = Object.keys(betTag.NAMES).filter(t => D.bets.some(b => b.tag === t));
+  const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(D.bets.map(b => b.book)))].filter(Boolean), lgs = [...new Set(D.bets.map(b => b.lg))].filter(Boolean).sort(), tags = D.bets.some(b => b.tag) ? Object.keys(betTag.NAMES).filter(t => D.bets.some(b => tagOf(b) === t)) : [];
   if (S.book && !bks.includes(S.book)) S.book = ""; if (S.lg && !lgs.includes(S.lg)) S.lg = ""; if (S.tag && !tags.includes(S.tag)) S.tag = ""; if (!D.wife) S.acct = "";
-  return sel("book", "Every book", bks.map(k => [k, BOOK[k] || k])) + sel("lg", "Every league", lgs.map(k => [k, LG[k] || k])) + (tags.length ? sel("tag", "Every tag", tags.map(t => [t, betTag.NAMES[t]])) : "") +
-    (D.wife ? sel("acct", "Both accounts", [["me", "Mine"], ["wife", D.wife + "'s"]]) : "") + (S.book || S.lg || S.tag || S.acct ? `<button type="button" data-clear="f">Clear</button>` : "");
+  return sel("book", "Book", bks.map(k => [k, BOOK[k] || k])) + sel("lg", "League", lgs.map(k => [k, LG[k] || cap(k)])) + (tags.length ? sel("tag", "Tag", tags.map(t => [t, betTag.NAMES[t]])) : "") +
+    (D.wife ? sel("acct", "Account", [["me", "Mine"], ["wife", D.wife + "'s"]]) : "") + (S.book || S.lg || S.tag || S.acct ? `<button type="button" data-clear="f" aria-label="Clear the filters">✕</button>` : "");
 }
 
 // ---- The bets ----
-const wordsOf = t => window.legShow(window.legText(t));
+const cap = t => (t ? t[0].toUpperCase() + t.slice(1) : "");
 const isId = t => /^KX[A-Z0-9]+-/.test(t || "");
 // (singles and parlays across games are in since 1-1: "Make it bring in all plays from the 4 PMs")
 const kindOf = (b, n) => (b.outside === "single" || n === 1 ? "Single" : b.outside === "not one game" || /^\d+-leg parlay$/.test((b.words && b.words.title) || "") ? `${n > 1 ? n + "-leg " : ""}parlay` : n > 1 ? n + "-leg SGP" : "SGP");
-const titleOf = b => (b.words && b.words.title) || b.player || b.game || (LG[b.lg] || "") || "Bet";
+// The game a bet is on, where its words, its teams' codes or its Kalshi market's id say: "KC @ LAC", else ""
+const gameOf = b => { const w = (b.words && b.words.title) || "", l = b.legs || [], c = (l.find(L => L && Array.isArray(L.codes) && L.codes.length === 2) || {}).codes, ev = [...new Set(l.map(L => (isId(L && L.text) ? L.text.split("-")[1] : "")))];
+  return b.outside === "not one game" ? "" : / @ | v /.test(w) ? w : / @ | v /.test(b.game || "") ? b.game : c ? c.join(" @ ") : ev.length === 1 && ev[0] ? betSay.pair((l.find(L => /^KX[A-Z0-9]*(?:GAME|SPREAD)-/.test(L.text)) || l[0]).text, b.lg) : ""; };
+// Named as Today names it (utils/betsay.js)
+const titleOf = b => betSay.title((b.words && b.words.title) || b.player || b.game, b.legs, gameOf(b)) || LG[b.lg] || "Bet";
 // A bet's legs in words, each with its number: the label's own parts where it has one a leg (a leg kept from Kalshi's
-// account is a market's id), else the legs' words.
+// account is a market's id), else the legs' words. All said as Today says them: betSay.
 function legsOf(b) {
-  const legs = b.legs || [], lab = String((b.words && b.words.label) || b.label || "");
-  if (legs.length < 2 && (lab === "Single" || lab === titleOf(b))) return [];   // (its title says it)
+  const legs = b.legs || [], one = (b.words && b.words.title) || "", lab0 = String((b.words && b.words.label) || b.label || ""), bare1 = legs.length < 2 && (lab0 === "Single" || lab0 === one || (b.outside === "single" && !!one));
+  const lab = bare1 ? one || lab0 : lab0, own = b.player && !/ @ | v | \+ /.test(b.player) ? b.player : "", T = titleOf(b);
+  if (bare1 && !isId(lab) && betSay.leg({ text: lab }) === T) return [];   // (its title says it)
   const parts = lab.includes(" · ") ? lab.split(" · ") : legs.length > 1 && /^(yes|no) .+,(yes|no) /.test(lab) ? lab.split(/,(?=yes |no )/) : [lab];
-  const say = t => { const m = /^(yes|no) (.+)$/.exec(t); return m ? (m[1] === "no" ? "No · " : "") + m[2] : wordsOf(t); };
-  if (!legs.length) return parts.filter(Boolean).map(t => ({ t: say(t) }));
-  if (parts.length !== legs.length && legs.some(L => isId(L && L.text))) return parts.filter(Boolean).map(t => ({ t: say(t) }));
-  return legs.map((L, i) => ({ t: parts.length === legs.length && parts[i] ? say(parts[i]) : wordsOf((L && L.text) || "") || "a leg", g: Array.isArray(b.got) ? b.got[i] : null, L }));
-}
-const MARGIN = /cover|spread|^ml$|moneyline|win|^[mp]15$/i;
-function gotText(g, L) {
-  if (!g) return "";
-  if (g.dnp) return "did not play";
-  if (!Number.isFinite(g.v) || g.v === null) return "";
-  if (L && MARGIN.test(L.stat || "")) return g.v > 0 ? "won by " + g.v : g.v < 0 ? "lost by " + -g.v : "tied";
-  return "finished " + g.v + (g.push ? " · push" : "");
+  const say = (t, L) => betSay.leg({ text: t, id: isId(L && L.text) ? L.text : "", who: (L && L.who) || own || (one && one === T && !/ @ | v | \+ |parlay/i.test(one) ? one : ""), stat: L && L.stat, line: L && L.line, side: L && L.side });
+  if (!legs.length || (parts.length !== legs.length && legs.some(L => isId(L && L.text)))) return parts.filter(Boolean).map(t => ({ t: say(t) }));
+  return legs.map((L, i) => ({ t: say(parts.length === legs.length && parts[i] ? parts[i] : (L && L.text) || "a leg", L), g: Array.isArray(b.got) ? b.got[i] : null, L }));
 }
 function betHtml(o) {
   const b = o.b, legs = legsOf(b), n = Math.max(legs.length, (b.legs || []).length), open = OPENED.has(b.id), p = pnlOf(b), px = b.xAll > 1 ? b.xAll : b.x;
   const right = b.res === "void" && !b.pnl ? `<b class="dim">Void</b>` : b.res ? `<b class="${cls(p || 0)}">${sgn(p || 0)}</b>` : `<b class="th-in">${cents(b.stake || 0)}</b>`;
   const state = b.res === "won" ? "Won" : b.res === "lost" ? "Lost" : b.res === "void" ? "Void" : b.res === "sold" ? "Sold" : stateOf(b);
-  const title = titleOf(b), at = b.starts ? clock(b.starts) : ymd(b.at) === o.d ? "bet " + clock(b.at) : "bet " + new Date(b.at).toLocaleDateString([], { month: "short", day: "numeric" });
+  const title = titleOf(b), at = b.starts ? clock(b.starts) : !b.res ? "" : ymd(b.at) === o.d ? "bet " + clock(b.at) : "bet " + new Date(b.at).toLocaleDateString([], { month: "short", day: "numeric" });
   return `<div class="th-bet${open ? " open" : ""}" data-k="${esc(b.id)}"><div class="th-bh">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="th-tag">${esc((BOOK[b.book] || b.book || "?").toUpperCase())}</span>`}` +
-    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span>${[kindOf(b, n), b.lg && b.lg !== "other" ? esc(LG[b.lg] || b.lg[0].toUpperCase() + b.lg.slice(1)) : "", esc(at)].filter(Boolean).join(" · ")}${betTag.picking(b) ? "" : " " + betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
-    `<div class="th-r">${right}<span>${state !== "Won" && state !== "Lost" ? state + " · " : ""}${b.res ? usd0(b.stake || 0) + " at " : ""}${px > 1 ? amx(px) : "no price"}</span></div></div>` +
-    legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" ? true : null, s = gotText(L.g, L.L && L.L.stat ? L.L : { stat: /(?: ML| [+-]\d+(?:\.\d+)?)$/.test(L.t) ? "ml" : "" }); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}</span>${s ? `<small>${hit === true ? "✓ " : hit === false ? "✗ " : ""}${esc(s)}</small>` : ""}</div>`; }).join("") +
+    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span class="sub">${(w => (w ? `<i>${w}</i>` : ""))([kindOf(b, n) === title ? "" : kindOf(b, n), b.lg && b.lg !== "other" ? esc(LG[b.lg] || cap(b.lg)) : "", esc(at)].filter(Boolean).join(" · "))}${betTag.picking(b) ? "" : betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
+    `<div class="th-r">${right}<span>${/^(Won|Lost|Not started)$/.test(state) ? "" : state + " · "}${b.res ? usd0(b.stake || 0) + " at " : ""}${px > 1 ? amx(px) : "no price"}</span></div></div>` +
+    legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" && !(L.g && L.g.dnp) ? true : null, on = { v: L.g && !L.g.dnp ? L.g.v : null, stat: L.L && L.L.stat, text: L.t };
+      const s = L.g && L.g.dnp ? "did not play" : typeof hit === "boolean" ? betSay.mark(on, hit, true) : betSay.num(on, true) + (L.g && L.g.push ? " · push" : ""); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}</span>${s ? `<small>${esc(s)}</small>` : ""}</div>`; }).join("") +
     (b.dummy ? `<div class="th-leg dum"><span>+ ${esc(b.dummy)}</span><small>another game</small></div>` : "") + (open ? moreHtml(b) : "") + `</div>`;
 }
 // A tapped bet: everything the page knew of it, and the result set by hand.
@@ -252,13 +277,13 @@ function moreHtml(b) {
     `<span class="dim">${stateOf(b)}</span>`;
   const hand = b.graded !== "kalshi" && b.graded !== "polymarket" && !b.outside;   // (a bet outside the tool: its result is Pikkit's or Kalshi's)   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
   const kv = (k, v) => `<div class="th-kv"><span>${k}</span><b>${v}</b></div>`;
-  return `<div class="th-more">` + kv("Result", res) + kv("Bet", `${cents(b.stake || 0)} at ${b.x ? b.x.toFixed(2) + "x" : "no price kept"}${b.x > 1 && b.stake > 0 && !b.res ? ` · pays ${cents(b.stake * (b.xAll > 1 ? b.xAll : b.x))}` : ""}`) +
-    (b.dummy ? kv("Dummy leg", `${esc(b.dummy)}${b.xAll > 1 ? ` (${b.xAll.toFixed(2)}x in all)` : ""}`) + `<p>A leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.</p>` : "") +
+  return `<div class="th-more">` + kv("Result", res) + kv("Bet", `${cents(b.stake || 0)}${b.x > 1 ? " at " + amx(b.xAll > 1 ? b.xAll : b.x) : ", no price kept"}${b.x > 1 && b.stake > 0 && !b.res ? ` · pays ${cents(b.stake * (b.xAll > 1 ? b.xAll : b.x))}` : ""}`) +
+    (b.dummy ? kv("Dummy leg", `${esc(b.dummy)}${b.xAll > 1 ? ` (the slip alone ${amx(b.x)})` : ""}`) + `<p>A leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.</p>` : "") +
     (b.p0 > 0 && b.p0 < 1 ? kv("Fair when bet", amp(b.p0)) : "") + (e !== null ? kv("Edge when bet", `<span class="${cls(e)}">${pctOr(e)}</span>`) : "") + (typeof b.r === "number" ? kv("r", b.r.toFixed(2)) : "") +
-    kv("Board", `${esc(BOARD[b.board] || b.board || "none")}${b.team ? " · " + esc(b.team) : ""}`) +
+    (b.board || b.team ? kv(b.board ? "Board" : "Team", esc([BOARD[b.board] || b.board, b.team].filter(Boolean).join(" · "))) : "") +
     kv(b.via === "history" && b.at === b.settled ? "Settled" : "Bet made", esc(new Date(b.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))) +
     `<p>` + [e === null && !(b.p0 > 0) ? (b.via === "history" ? `From ${BOOK[b.book] || b.book}'s account: no fair value kept` : b.via === "export" ? `From ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? `From ${b.src === "kalshi" || b.src === "polymarket" ? BOOK[b.src] + "'s account" : "Pikkit"}` : "No fair value kept") : "",
-      b.xid && b.noted ? `The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}` : "",
+      b.xid && b.noted ? `The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + amx(b.noted.x) : ""}` : "",
       b.outside && !/^(single|not one game|bought on Kalshi)$/.test(b.outside) ? `Outside the tool (${esc(b.outside)})` : "", b.byScore ? `By the final score. ${BOOK[b.book] || b.book}'s own result ${b.book === "novig" || b.book === "prophetx" ? "comes with Pikkit: press refresh" : "is read when it settles"}` : b.graded === "box" ? "Graded off the box score" : b.graded === "kalshi" ? "Kalshi's result" : b.graded === "polymarket" ? "Polymarket's result" : b.graded === "export" ? `Result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : b.graded === "hand" ? "Result set by hand" : ""].filter(Boolean).join(". ") + `</p>` +
     (off(b) ? `<p class="neg">Edge not counted: over twice the fair payout.</p>` : "") + (b.unsure ? `<p class="neg">No position showed after the bet: check it on Kalshi.</p>` : "") + (b.gradeNote && !b.res ? `<p class="warn">${esc(b.gradeNote)}</p>` : "") +
     (hand && (!b.starts || b.starts < Date.now()) ? `<div class="th-grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="${b.res === r && !b.byScore ? "on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r && !b.byScore ? "" : r}"${b.res === r && !b.byScore && b.graded === "export" ? " disabled" : ""}>${r[0].toUpperCase() + r.slice(1)}</button>`).join("") + `</div>` +
@@ -267,12 +292,12 @@ function moreHtml(b) {
 function betsHtml(list) {
   const all = S.open ? list.filter(o => !o.b.res) : list, by = new Map();
   for (const o of all) { const x = by.get(o.d) || []; x.push(o.b); by.set(o.d, x); }
-  let day = "", html = `<div class="th-lh"><span>${all.length.toLocaleString()} bet${all.length === 1 ? "" : "s"}</span><button type="button" data-open="1" class="${S.open ? "on" : ""}" aria-pressed="${S.open}">Only bets with no result</button></div>`;
+  let day = null, html = `<div class="th-lh"><span>${all.length.toLocaleString()} bet${all.length === 1 ? "" : "s"}</span><button type="button" data-open="1" class="${S.open ? "on" : ""}" aria-pressed="${S.open}">Only bets with no result</button></div>`;
   for (const o of all.slice(0, S.n)) {
-    if (o.d !== day) { day = o.d; const l = by.get(day), s = stats(l); html += `<div class="th-day"><span>${esc(dayText(day))}</span>${s.sn ? `<span>${record(s, l)} <b class="${cls(s.pnl)}">${sgn(s.pnl)}</b></span>` : ""}</div>`; }
+    if (o.d !== day) { day = o.d; const l = by.get(day), s = stats(l); html += `<div class="th-day"><span>${esc(dayText(day))}${day ? "" : " · still open"}</span>${s.sn ? `<span>${record(s, l)} <b class="${cls(s.pnl)}">${sgn(s.pnl)}</b></span>` : ""}</div>`; }
     html += betHtml(o);
   }
-  if (!all.length) html += `<div class="th-none">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit."}</div>`;
+  if (!all.length) html += `<div class="th-none">${D.bets.length ? (S.q && LIST.length && !S.day ? `No bet matches in ${esc(range().name)}. <button type="button" data-mode="all">All time has ${LIST.length.toLocaleString()}</button>` : S.open ? "Every bet has its result." : "No bet matches.") : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit."}</div>`;
   return html + (all.length > S.n ? `<button type="button" class="th-next" data-next="1">Show ${Math.min(STEP, all.length - S.n)} more of ${(all.length - S.n).toLocaleString()}</button>` : "");
 }
 
@@ -281,10 +306,10 @@ function cutHtml(name, key, ordered, list) {
   const g = new Map();
   for (const b of list) { if (!(b.stake > 0)) continue; for (const k of [].concat(key(b))) { if (!g.has(k)) g.set(k, []); g.get(k).push(b); } }   // (a group may be more than one)
   if (g.size < 2 && name !== "Book") return "";
-  const rows = [...g.entries()].map(([k, l]) => [k, stats(l), l]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in)), shut = !S.cuts[name], lim = S.all[name] ? 40 : 8;
-  const row = ([k, s, l]) => `<div class="th-row"><div><b>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</b><span>${s.n.toLocaleString()} bet${s.n === 1 ? "" : "s"} · ${usd0(s.in)} in${s.sn ? " · " + record(s, l) : ""}</span></div>` +
-    `<div><span>edge</span><em class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</em></div>` +
-    `<div><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn0(s.pnl) : "—"}</b><span>${s.sn ? pctOr(s.pnl / s.sin) : "no result"}</span></div></div>`;
+  const rows = [...g.entries()].map(([k, l]) => [k, stats(l), l]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in)), shut = !S.cuts[name], lim = S.all[name] ? 40 : 8, edge = rows.some(x => x[1].en);
+  const row = ([k, s, l]) => `<button type="button" class="th-row${edge ? "" : " two"}" data-only="${esc(k)}" data-of="${esc(name)}"><div><b>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</b><span>${s.n.toLocaleString()} bet${s.n === 1 ? "" : "s"} · <span title="${usd0(s.in)}">${usdK(s.in)} in</span>${s.sn ? ` · <span class="nb">${record(s, l)}</span>` : ""}</span></div>` +
+    (!edge ? "" : `<div><span>edge</span><em class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</em></div>`) +
+    `<div><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn0(s.pnl) : "—"}</b><span>${s.sn ? roi(s) : "no result"}</span></div></button>`;
   return `<section class="th-cut${shut ? " shut" : ""}"><button type="button" class="th-ch" data-cut="${esc(name)}" aria-expanded="${!shut}"><span>By ${esc(name.toLowerCase())}</span><small>${g.size}</small><i>▾</i></button>` +
     (shut ? "" : rows.slice(0, lim).map(row).join("") + (rows.length > lim && !S.all[name] ? `<button type="button" class="th-rest" data-all="${esc(name)}">All ${Math.min(rows.length, 40)}</button>` : "")) + `</section>`;
 }
@@ -293,8 +318,8 @@ function breakHtml(list) {
   const tile = (k, v, n, c) => `<div class="th-tile"><span>${k}</span><b class="${c || ""}">${v}</b><small>${n}</small></div>`;
   let html = `<div class="th-tiles">` + tile("Bets", s.n.toLocaleString(), `${usd0(s.in)} in`) +
     tile("Result", s.sn ? sgn0(s.pnl) : "—", s.sn ? `${record(s, list)} · ${pctOr(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
-    tile("Edge when bet", s.en ? pctOr(s.exp / s.ein) : "—", s.en ? `${sgn0(s.exp)} expected` + (s.en < s.n ? `, on the ${s.en.toLocaleString()} with a fair value kept` : "") : "no bet with a fair value kept", s.en ? cls(s.exp) : "dim") +
-    tile("Against expected", s.ssn ? sgn0(s.spnl - s.sexp) : "—", s.ssn ? `${s.ssn.toLocaleString()} settled with a fair value: expected ${sgn0(s.sexp)} ± ${usd0(sd)}` + (z !== null ? `, ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : "") : "no settled bet has a fair value kept", s.ssn ? cls(s.spnl - s.sexp) : "dim") + `</div>`;
+    (s.en ? tile("Edge when bet", pctOr(s.exp / s.ein), `${sgn0(s.exp)} expected` + (s.en < s.n ? `, on the ${s.en.toLocaleString()} with a fair value kept` : ""), cls(s.exp)) : "") +
+    (s.ssn ? tile("Against expected", sgn0(s.spnl - s.sexp), `${s.ssn.toLocaleString()} settled with a fair value: expected ${sgn0(s.sexp)} ± ${usd0(sd)}` + (z !== null ? `, ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : ""), cls(s.spnl - s.sexp)) : "") + `</div>`;
   // What the numbers say, in a sentence, once there is something to say.
   const skipped = list.filter(b => ev0(b) === null && !off(b) && !b.outside).length, wrong = list.filter(off).length, say = [];
   if (s.ssn >= 10 && z !== null) say.push(`<b>The results</b> are ${Math.abs(z) < 1 ? "about what the fair values expected" : Math.abs(z) < 2 ? (z > 0 ? "a little better than expected, within luck" : "a little worse than expected, within luck") : z > 0 ? "well above what the fair values expected" : "well below what the fair values expected: more than luck usually gives"} (${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} standard deviations over ${s.ssn.toLocaleString()} settled bets).`);
@@ -309,10 +334,10 @@ function breakHtml(list) {
   return html + (notes.length ? `<div class="th-notes">${notes.map(n => `<p>${n}</p>`).join("")}</div>` : "");
 }
 function bodyHtml() {
-  const list = shownList(), bare = list.map(o => o.b), s = stats(bare);
-  return (S.day ? `<div class="th-pick"><div><b>${esc(dayText(S.day))}</b><span>${s.n} bet${s.n === 1 ? "" : "s"} · ${usd0(s.in)} in${s.sn ? " · " + record(s, bare) : ""}</span></div><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "no result"}</b><button type="button" data-clear="day" aria-label="Back to ${esc(range().name)}">✕</button></div>` : "") +
+  const list = shownList(), all = list.map(o => o.b), s = stats(all), on = S.only;
+  return (S.day ? `<div class="th-pick"><div><b>${esc(dayText(S.day))}</b><span>${s.n} bet${s.n === 1 ? "" : "s"} · ${usd0(s.in)} in${s.sn ? " · " + record(s, all) : ""}</span></div><b class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "no result"}</b><button type="button" data-clear="day" aria-label="Back to ${esc(range().name)}">✕</button></div>` : "") +
     `<div class="th-seg two"><button type="button" data-tab="bets" class="${S.tab === "bets" ? "on" : ""}" aria-pressed="${S.tab === "bets"}">Bets</button><button type="button" data-tab="cuts" class="${S.tab === "cuts" ? "on" : ""}" aria-pressed="${S.tab === "cuts"}">Breakdowns</button></div>` +
-    (S.tab === "bets" ? betsHtml(list) : breakHtml(bare));
+    (on ? `<button type="button" class="th-only" data-clear="only" aria-label="Back to the breakdowns">✕ ${esc(CUTS.find(x => x[0] === on.cut)[2] ? on.key.replace(/^\d /, "") : on.key)}<small>${esc(on.cut)}</small></button>` : "") + (S.tab === "bets" ? betsHtml(list) : breakHtml(all));
 }
 
 // ---- Drawing, and the taps ----
@@ -327,7 +352,7 @@ function part(...names) {
   }
   if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
 }
-const moved = () => { S.day = ""; S.n = STEP; const r = range(); if (r.to) { const t = shiftDay(r.to, -1); S.cal = (t > today() && r.from <= today() ? today() : t).slice(0, 7); } part("perf", "cal", "body"); };
+const moved = () => { S.day = ""; S.only = null; S.n = STEP; const r = range(); if (r.to) { const t = shiftDay(r.to, -1); S.cal = (t > today() && r.from <= today() ? today() : t).slice(0, 7); } part("perf", "cal", "body"); };
 function tap(e) {
   const t = e.target.closest("button"), d = t && t.dataset;
   if (!t) { const c = e.target.closest(".th-bet"); if (!c || e.target.closest(".th-more")) return; const k = c.dataset.k, o = ALL.find(x => String(x.b.id) === k); if (!o) return;
@@ -339,8 +364,11 @@ function tap(e) {
   else if (d.cal) { const u = unit("month", (S.cal || today().slice(0, 7)) + "-01"); S.cal = (+d.cal < 0 ? shiftDay(u.from, -1) : u.to).slice(0, 7); part("cal"); }
   else if (d.day) { S.day = S.day === d.day ? "" : d.day; S.n = STEP; part("cal", "body"); if (S.day) q('[data-part="body"]').scrollIntoView({ block: "start", behavior: "smooth" }); }
   else if (d.clear === "day") { S.day = ""; S.n = STEP; part("cal", "body"); }
-  else if (d.clear === "f") { S.book = S.lg = S.tag = S.acct = ""; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
-  else if (d.tab) { S.tab = d.tab; part("body"); }
+  else if (d.clear === "f") { S.book = S.lg = S.tag = S.acct = ""; S.only = null; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
+  else if (d.src) { S.tag = S.tag === d.src ? "" : d.src; S.only = null; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
+  else if (d.only !== undefined) { S.only = { cut: d.of, key: d.only, y: window.scrollY }; S.tab = "bets"; S.open = false; S.n = STEP; part("body"); q('[data-part="body"]').scrollIntoView({ block: "start" }); }
+  else if (d.clear === "only") { const y = S.only.y; S.only = null; S.tab = "cuts"; part("body"); window.scrollTo(0, y); }
+  else if (d.tab) { S.tab = d.tab; S.only = null; part("body"); }
   else if (d.open) { S.open = !S.open; S.n = STEP; part("body"); }
   else if (d.next) { S.n += STEP; part("body"); }
   else if (d.cut) { S.cuts[d.cut] = !S.cuts[d.cut]; part("body"); }
@@ -349,21 +377,36 @@ function tap(e) {
 }
 function change(e) {
   const f = e.target.dataset.f, v = e.target.dataset.date;
-  if (f) { S[f] = e.target.value; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
+  if (f) { S[f] = e.target.value; S.only = null; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
   else if (v && e.target.value) { const r = range(), one = shiftDay(r.from, 1) === r.to; S.from = r.from; S.to = shiftDay(r.to, -1); S[v] = e.target.value > lastDay() ? lastDay() : e.target.value; if (S.from > S.to) { if (v === "from") S.to = S.from; else S.from = S.to; } else if (one && v === "from") S.to = S.from; moved(); }
 }
+let TYPED = 0;
+function typed(e) {
+  if (!e.target.matches("[data-q]")) return;
+  clearTimeout(TYPED); TYPED = setTimeout(() => { S.q = e.target.value.trim(); S.day = ""; S.only = null; S.n = STEP; filter(); part("perf", "cal", "body"); }, 120);
+}
+// One day's bets, every filter off, its month above them. Kept for the first draw where nothing is drawn yet.
+let GO = false;
+function pick(d) {
+  Object.assign(S, { mode: "month", at: d, day: d, cal: d.slice(0, 7), book: "", lg: "", tag: "", acct: "", q: "", only: null, open: false, tab: "bets", n: STEP });
+  GO = true; if (!D || !EL || !EL.isConnected || !q('[data-part="body"]')) return;
+  q("[data-q]").value = ""; filter(); part("filt", "perf", "cal", "body"); there();
+}
+const there = () => { if (!GO) return; GO = false; q('[data-part="body"]').scrollIntoView({ block: "start" }); };
 const redraw = () => { part("filt", "body"); };
 function draw(el, data, opt) {
   D = data; OPT = opt || {};
-  ALL = D.bets.map(b => { const t = dayAt(b); return { b, t, d: ymd(t) }; }).sort((a, b) => b.t - a.t || b.b.at - a.b.at);
+  // (an open bet with no game day, a season's: a group of its own after the open ones, not the day it was bought)
+  const none = dayStart(today()) - 1;
+  ALL = D.bets.map(b => { if (!b.res && !(b.last > 0) && !(b.starts > 0)) return { b, t: none, d: "" }; const t = dayAt(b); return { b, t, d: ymd(t) }; }).sort((a, b) => b.t - a.t || b.b.at - a.b.at);
   if (EL !== el || !el.querySelector('[data-part="body"]')) {
     EL = el;
-    el.innerHTML = `<div class="th"><div class="th-warn" data-part="warn"></div><div class="th-filt" data-part="filt"></div><div class="th-card" data-part="perf"></div><div class="th-card" data-part="cal"></div><div data-part="body"></div></div>`;
+    el.innerHTML = `<div class="th"><div class="th-warn" data-part="warn"></div><input type="search" class="th-q" data-q="1" placeholder="Search a player, team or game" aria-label="Search a player, team or game" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(S.q)}"><div class="th-filt" data-part="filt"></div><div class="th-card" data-part="perf"></div><div class="th-card" data-part="cal"></div><div data-part="body"></div></div>`;
     if (!el._th) {
       el._th = true;
       // (a tag tapped: its three, then the pick kept: utils/bettag.js. Before the bet's own tap)
       betTag.on(el, (id, tag) => { const b = D.bets.find(x => x.id === id); if (b && OPT.tag) OPT.tag(b, tag, redraw); }, redraw);
-      el.addEventListener("click", tap); el.addEventListener("change", change);
+      el.addEventListener("click", tap); el.addEventListener("change", change); el.addEventListener("input", typed); el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-q]")) e.target.blur(); });
       const on = e => { if (e.target.closest && e.target.closest("#th-chart")) reads(e); else readOff(); };
       el.addEventListener("pointermove", on); el.addEventListener("pointerdown", on); el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") readOff(); });   // (a finger lifted: what it read stays until the next tap)
       if (window.ResizeObserver) new ResizeObserver(() => { const b = el.querySelector("#th-chart"); if (b && b.clientWidth && Math.round(b.clientWidth) !== W) chart(); }).observe(el);
@@ -371,8 +414,8 @@ function draw(el, data, opt) {
   }
   q('[data-part="warn"]').innerHTML = D.kept === false ? "The server is not keeping its files on a volume: this list is lost at the next redeploy." : "";
   const f = filtHtml();   // (takes off a filter the new answer no longer has)
-  filter(); q('[data-part="filt"]').innerHTML = f; part("perf", "cal", "body");
+  filter(); q('[data-part="filt"]').innerHTML = f; part("perf", "cal", "body"); there();
 }
-return { draw };
+return { draw, pick };
 })();
 if (typeof window !== "undefined") window.TrackHistory = TrackHistory;

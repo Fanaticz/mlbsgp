@@ -8,8 +8,8 @@ let fails = 0;
 const ok = (c, what, got) => { if (!c) { fails++; console.log('FAIL ' + what + (got !== undefined ? ' ' + JSON.stringify(got) : '')); } else console.log('ok   ' + what); };
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const LEN = { nba: 2880, wnba: 2400, cbb: 2400, nfl: 3600, cfb: 3600, nhl: 3600, soccer: 5400 };
-// a leg f of the way through: its stat, line, number so far
-const at = (lg, st, line, v, f, o) => Object.assign({ st, per: null, v, line, side: 'over', hit: null, pfrac: f, g: { state: 'in', lg, frac: f, left: LEN[lg] * (1 - f), clock: 300, home: 50, away: 50 } }, o || {});
+// a leg f of the way through: its stat, line, number so far (the game ten apart: no overtime in sight)
+const at = (lg, st, line, v, f, o) => Object.assign({ st, per: null, v, line, side: 'over', hit: null, pfrac: f, g: { state: 'in', lg, frac: f, left: LEN[lg] * (1 - f), clock: 300, home: 60, away: 50 } }, o || {});
 const now = (lg, st, line, v, f, p0, o, L) => P.legNow(lg, Object.assign({ stat: st, side: (o && o.side) || 'over', line }, L), at(lg, st, line, v, f, o), p0);
 
 // before, after, decided
@@ -55,6 +55,47 @@ ok(P.legNow('nba', { stat: 'h1tot' }, at('nba', 'h1tot', 110.5, 108, 1, { per: '
 ok(P.legNow('nba', { stat: 'q1win' }, at('nba', 'q1win', null, 0, 1, { per: 'q1' }), 0.5).p === 0 && P.legNow('nba', { stat: 'q1win', yes: false }, at('nba', 'q1win', null, 0, 1, { per: 'q1' }), 0.5).p === 1, 'a level first quarter: no winner, and its No is in');
 ok(P.legNow('nba', { stat: 'q3tot' }, at('nba', 'q3tot', 56.5, 0, 0, { per: 'q3' }), 0.44).p === 0.44, 'a quarter not begun: its fair chance');
 ok(near(P.legNow('nba', { stat: 'h1cover' }, at('nba', 'h1cover', -2.5, 0, 0.001, { per: 'h1' }), 0.5).p, 0.5, 0.02), 'a half just begun: its fair chance');
+// Moments of games, each with the range its chance must fall in. secs: left in regulation; ot: in overtime, its seconds left (0 in college
+// football, which has no clock). The home side's leg; h, a: the score
+const sit = (lg, st, line, h, a, secs, p0, o) => { const ot = o && o.ot !== undefined, b = st.replace(/^(h[12]|q\d)/, '');
+  return P.legNow(lg, { stat: st, side: (o && o.side) || 'over' }, Object.assign({ st, per: null, v: b === 'tot' ? h + a : b === 'tt' ? h : b === 'btts' ? (h > 0) + (a > 0) : h - a, line, side: 'over', hit: null, me: h, them: a, own: 'home', pfrac: ot ? 1 : 1 - secs / LEN[lg],
+    g: { state: 'in', lg, ot, left: ot ? 0 : secs, frac: ot ? 1 : 1 - secs / LEN[lg], clock: ot ? o.ot : secs % 720, home: { score: h }, away: { score: a } } }, o), p0); };
+for (const [what, lo, hi, r] of [
+  ['NFL up 7, 5:00 left', 0.87, 0.92, sit('nfl', 'ml', null, 24, 17, 300, 0.5)],
+  ['NFL up 3, 5:00 left', 0.71, 0.78, sit('nfl', 'ml', null, 20, 17, 300, 0.5)],
+  ['NFL up 3, 2:00 left', 0.83, 0.87, sit('nfl', 'ml', null, 20, 17, 120, 0.5)],
+  ['NFL up 1, 2:00 left', 0.67, 0.79, sit('nfl', 'ml', null, 24, 23, 120, 0.5)],
+  ['NFL down 3, 2:00 left, a 65% favourite', 0.15, 0.20, sit('nfl', 'ml', null, 17, 20, 120, 0.65)],
+  ['NFL level at 0:00, a 65% favourite', 0.52, 0.60, sit('nfl', 'ml', null, 20, 20, 0, 0.65)],
+  ['NFL over 44.5 at 20-20, 0:00', 0.40, 0.60, sit('nfl', 'tot', 44.5, 20, 20, 0, 0.5)],
+  ['college football up 7, 5:00 left', 0.86, 0.92, sit('cfb', 'ml', null, 24, 17, 300, 0.5)],
+  ['college football overtime, level', 0.49, 0.51, sit('cfb', 'ml', null, 24, 24, 0, 0.5, { ot: 0 })],
+  ['college football overtime, up 7 with the other side to bat', 0.62, 0.78, sit('cfb', 'ml', null, 31, 24, 0, 0.5, { ot: 0 })],
+  ['college football overtime, over 55.5 at 24-24', 0.50, 0.75, sit('cfb', 'tot', 55.5, 24, 24, 0, 0.5, { ot: 0 })],
+  ['NHL -1.5 up 1, 2:00 left', 0.25, 0.35, sit('nhl', 'cover', -1.5, 3, 2, 120, 0.4)],
+  ['NHL moneyline up 1, 2:00 left', 0.87, 0.94, sit('nhl', 'ml', null, 3, 2, 120, 0.5)],
+  ['NHL team over 2.5 at 2-2 in overtime', 0.45, 0.55, sit('nhl', 'tt', 2.5, 2, 2, 0, 0.5, { ot: 200 })],
+  ['NBA over 224.5 at 110-110, 0:00', 0.97, 1, sit('nba', 'tot', 224.5, 110, 110, 0, 0.5)],
+  ['NBA -3.5 level at 0:00', 0.22, 0.40, sit('nba', 'cover', -3.5, 110, 110, 0, 0.5)],
+  ['NBA up 3, 2:00 left', 0.73, 0.83, sit('nba', 'ml', null, 110, 107, 120, 0.5)],
+  ['NBA 25 points, on 24, level at 0:00', 0.60, 0.90, P.legNow('nba', {}, at('nba', 'pts', 24.5, 24, 1, { g: { state: 'in', frac: 1, clock: 0, home: 110, away: 110 } }), 0.5)],
+  ['soccer, both to score, 1-0 at 60', 0.25, 0.45, sit('soccer', 'btts', null, 1, 0, 1800, 0.55)],
+  ['soccer, the draw, 0-0 at 75', 0.60, 0.75, sit('soccer', 'draw', null, 0, 0, 900, 0.27)],
+  ['soccer, the draw, 1-0 at 75', 0.08, 0.22, sit('soccer', 'draw', null, 1, 0, 900, 0.27)],
+]) ok(r.p >= lo && r.p <= hi && !r.locked, `${what}: ${lo} to ${hi}`, r);
+// hockey's overtime is worth exactly one goal: what is certain is said so
+for (const [what, want, r] of [['over 6.5 at 3-3', 1, sit('nhl', 'tot', 6.5, 3, 3, 300, 0.5)], ['under 5.5 at 2-2 in overtime', 1, sit('nhl', 'tot', 5.5, 2, 2, 0, 0.5, { ot: 200, side: 'under' })], ['+1.5 at 2-2 in overtime', 1, sit('nhl', 'cover', 1.5, 2, 2, 0, 0.7, { ot: 200 })], ['-1.5 there', 0, sit('nhl', 'cover', -1.5, 2, 2, 0, 0.3, { ot: 200 })],
+  ['both to score at 1-1', 1, sit('soccer', 'btts', null, 1, 1, 1800, 0.55)], ['its No', 0, sit('soccer', 'btts', null, 1, 1, 1800, 0.45, { side: 'under' })]]) ok(r.p === want && r.locked, `${what}: decided`, r);
+ok(!sit('nhl', 'tot', 5.5, 2, 2, 60, 0.5, { side: 'under' }).locked && !sit('nhl', 'tot', 6.5, 4, 2, 60, 0.5).locked && !sit('soccer', 'btts', null, 0, 0, 60, 0.5).locked && !sit('soccer', 'draw', null, 3, 0, 60, 0.3).locked, 'and nothing else before the end');
+for (const p0 of [0.1, 0.18, 0.27, 0.35, 0.55]) for (const st of ['btts', 'draw', 'h1draw', 'h1btts']) { const q = sit('soccer', st, null, 0, 0, 5399, p0, { per: st[0] === 'h' ? 'h1' : null }).p; if (!near(q, p0, 0.01)) ok(false, `soccer ${st} starts at its fair chance`, [p0, q]); }
+ok(near(sit('soccer', 'draw', null, 1, 0, 900, 0.27).p + sit('soccer', 'draw', null, 1, 0, 900, 0.73, { side: 'under' }).p, 1, 1e-6), 'the draw and its No add to one');
+for (const [lg, st] of [['nba', 'mystery'], ['soccer', 'corners'], ['nba', 'pts'], ['nba', 'cover'], ['nba', 'btts']]) { const r = now(lg, st, null, 3, 0.5, 0.4); ok(r.p === 0.4 && !r.locked, `${lg} ${st} with no line, or no model: its fair chance, not in or out`, r); }
+ok(now('nba', 'mystery', 2.5, 3, 0.5, 0.4).p === 0.4 && near(P.legNow('nba', {}, at('nba', 'q3cov', -2.5, 0, 0.001, { per: 'q3' }), 0.5).p, 0.5, 0.02), 'a stat not handled, its line passed: the same; a third quarter spread is read as a spread');
+// no jump where overtime begins, and a second half runs on into it
+for (const [lg, st, line, h, clock] of [['nba', 'tot', 236.5, 110, 300], ['nba', 'cover', -3.5, 110, 300], ['nba', 'ml', null, 110, 300], ['cbb', 'tot', 150.5, 65, 300], ['nfl', 'tot', 44.5, 20, 600], ['nfl', 'cover', -2.5, 20, 600], ['cfb', 'tot', 54.5, 20, 0], ['nhl', 'tot', 6.5, 2, 300], ['nhl', 'ml', null, 2, 300]]) {
+  const a = sit(lg, st, line, h, h, 0, 0.45).p, b = sit(lg, st, line, h, h, 0, 0.45, { ot: clock }).p, c = sit(lg, st, line, h, h, 5, 0.45).p; ok(near(a, b, 0.03) && near(a, c, 0.15), `${lg} ${st} level: 0:05, 0:00 and overtime's start agree`, [c, a, b]); }
+{ const r = sit('nba', 'h2tot', 112.5, 110, 110, 0, 0.5, { per: 'h2', v: 105, ot: 300 }); ok(r.p > 0.9 && !r.locked, 'a second half total in overtime: still on', r); }
+ok(P.legNow('nhl', {}, at('nhl', 'g', 0.5, 0, 1, { g: { state: 'in', ot: true, so: true, frac: 1, clock: 0, home: 2, away: 2 } }), 0.4).p < 0.01, 'a shootout gives a player no goal');
 // a blowout, overtime, a double-double, a longest catch
 ok(now('nba', 'pts', 24.5, 17, 0.75, 0.5, { g: { state: 'in', frac: 0.75, home: 100, away: 70 } }).p < now('nba', 'pts', 24.5, 17, 0.75, 0.5, { g: { state: 'in', frac: 0.75, home: 100, away: 98 } }).p - 0.03, 'up 30 after three quarters: fewer points to come than up 2');
 { const q = now('nba', 'pts', 24.5, 24, 1, 0.5, { g: { state: 'in', ot: true, frac: 1, left: 0, clock: 240, home: 110, away: 110 } }).p; ok(q > 0.5 && q < 1, 'overtime: one point short with four minutes left is likely', q); }
@@ -77,5 +118,6 @@ ok(S([0.5, 0.5, 0.5], [1, 0.6, 0.6], 0.22) > 0.36, 'three, one in: the two left 
   ok(!bad, 'never above the smallest leg, nor under what the legs leave possible (300 slips)', bad); }
 ok(near(P.guessLegs(2, 0.25)[0], 0.5, 1e-9) && P.guessLegs(3, 0.125).length === 3, 'legs with no chance of their own: an even split');
 { const t0 = Date.now(); for (let i = 0; i < 400; i++) now('nba', 'pra', 30.5, i % 30, 0.5, 0.5); const ms = Date.now() - t0; ok(ms < 1500, '400 legs in ' + ms + ' ms'); }
+{ const t0 = Date.now(); for (let i = 0; i < 400; i++) sit(['nba', 'nfl', 'nhl', 'cfb'][i % 4], i % 8 < 4 ? 'tot' : 'cover', i % 8 < 4 ? 220.5 : -3.5, 100, 100 + i % 3, 120, 0.5); const ms = Date.now() - t0; ok(ms < 3000, '400 game lines two minutes from the end in ' + ms + ' ms'); }
 console.log(fails ? fails + ' FAILED' : 'ALL LIVE PROJECT CHECKS PASS');
 process.exit(fails ? 1 : 0);

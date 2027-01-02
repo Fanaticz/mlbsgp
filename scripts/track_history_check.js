@@ -13,7 +13,7 @@ const ok = (c, what, x) => { if (!c) { fails++; console.log('FAIL ' + what + (x 
 const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${['theme', 'bar', 'slipview', 'track_history'].map(f => `<link rel="stylesheet" href="utils/${f}.css">`).join('')}
 <style>body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif}#el{padding:12px}</style></head><body><div id="el"></div>
-${['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'track_history'].map(f => `<script src="utils/${f}.js"></script>`).join('')}</body></html>`;
+${['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'betsay', 'track_history'].map(f => `<script src="utils/${f}.js"></script>`).join('')}</body></html>`;
 const srv = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/t.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(PAGE); }
@@ -52,20 +52,24 @@ const from = (y, m, d) => new Date(y, m, d).getTime();
   // 1. the totals, on bets told apart by hand
   const T = from(2027, 0, 12) + 19 * H, one = (id, o) => Object.assign({ id, book: 'novig', lg: 'nba', board: 'nba', via: 'button', player: 'Derrick White', label: 'over 14.5 points', legs: [{ text: 'over 14.5 points', stat: 'points', side: 'over', line: 14.5 }], at: T - DAY, starts: T, stake: 100, x: 3, p0: 0.35 }, o);
   const few = [one('w', { res: 'won', pnl: 200, got: [{ v: 17, hit: true }] }), one('l', { res: 'lost', pnl: -100, got: [{ v: 9, hit: false }] }), one('s', { res: 'sold', pnl: -10 }), one('v', { res: 'void', pnl: 0, got: [{ v: null, hit: null, dnp: true }] }), one('vp', { res: 'void', pnl: -40 }),
-    one('open', {}), one('dec', { starts: from(2026, 11, 30), at: from(2026, 11, 29), res: 'won', pnl: 50 }), one('dummy', { dummy: 'GTWN ML', xAll: 4, res: 'lost', pnl: -100 })];
+    one('open', {}), one('season', { starts: null, at: T, player: 'Carnell Tate', label: 'Single', legs: [], outside: 'single' }), one('dec', { starts: from(2026, 11, 30), at: from(2026, 11, 29), res: 'won', pnl: 50 }), one('dummy', { dummy: 'GTWN ML', xAll: 4, res: 'lost', pnl: -100 })];
   await draw({ now: NOW, kept: true, bets: few });
   let t = await top();
   ok(/−\$50\.00/.test(t) && /1–2–2/.test(t) && /−10\.0%/.test(t), 'January: +200 −100 −10 −40 −100 is −$50, 1–2 with 2 voids, over the $500 that has a result', t);
-  ok((await page.$$('.th-bet')).length === 7, 'its bets listed, the open one on its game\'s day, December\'s not');
+  ok((await page.$$('.th-bet')).length === 8, 'its bets listed, the open one on its game\'s day, December\'s not');
   ok(await txt('.th-d[data-day="2027-01-12"]') .then(s => /−\$50/.test(s)), 'the calendar has them on the game\'s day, not the day bought');
   ok(!(await page.$('.th-d[data-day="2027-01-11"]:not([disabled])')), 'nothing on the day they were bought (Max, 1-1: "Friday should just be Friday bets. This is a later bet")');
-  ok(/✓ finished 17/.test(await txt('[data-k="w"]')) && (await page.$('[data-k="w"] .th-leg.hit')) && (await page.$('[data-k="l"] .th-leg.miss')) && /did not play/.test(await txt('[data-k="v"]')), 'a leg\'s number, green hit, red missed, a player who sat');
+  ok(/No date/.test(await page.evaluate(() => [...document.querySelectorAll('.th-day')][0].innerText)) && await page.evaluate(() => document.querySelector('.th-bet').dataset.k === 'season'), 'an open season bet has no day: a group of its own, not the day it was bought');
+  ok(/Over 14\.5 · Derrick White Points/.test(await txt('[data-k="w"]')) && /✗ 9 · Out/.test(await txt('[data-k="l"]')), 'a leg in the words Today has');
+  ok(await page.evaluate(() => { const d = [...document.querySelectorAll('.th-d')].map(e => e.dataset.day); return d[d.length - 1] === '2027-01-23'; }) && /\+\$|−\$/.test(await txt('.th-d[data-day="2027-01-12"]')), 'the calendar ends with this week: no bet is later');
+  ok(/✓ 17 · In/.test(await txt('[data-k="w"]')) && (await page.$('[data-k="w"] .th-leg.hit')) && (await page.$('[data-k="l"] .th-leg.miss')) && /did not play/.test(await txt('[data-k="v"]')), 'a leg\'s number, green hit, red missed, a player who sat');
   await click('[data-k="l"] .th-bh');
   ok(/Lost \$100\.00/.test(await txt('[data-k="l"] .th-more')) && /\+5\.0%/.test(await txt('[data-k="l"] .th-more')), 'a tap opens the bet: its result and its edge when bet');
   await click('[data-k="l"] [data-res="won"]'); await click('[data-k="l"] [data-res=""]');
   ok(JSON.stringify(await page.evaluate(() => GRADED)) === '[["l","won"],["l",""]]', 'a result set by hand, and the one on taken off');
   await click('[data-k="s"] .th-bh'); ok(/Sold −\$10\.00/.test(await txt('[data-k="s"] .th-more')), 'a bet cashed out says Sold');
-  await click('[data-open]'); ok((await page.$$('.th-bet')).length === 1 && await page.$('[data-k="open"]'), 'only bets with no result'); await click('[data-open]');
+  ok(!/Board\s*none|\dx\b/.test(await txt('#el')) && /\$100\.00 at \+200/.test(await txt('[data-k="l"] .th-more')), 'prices in American odds');
+  await click('[data-open]'); ok((await page.$$('.th-bet')).length === 2 && await page.$('[data-k="open"]'), 'only bets with no result'); await click('[data-open]');
   await click('.th-steps [data-at="2026-12-01"]'); t = await top();
   ok(/\+\$50\.00/.test(t) && /December 2026/.test(await txt('[data-part="cal"]')), 'December: its pill, its total, its calendar');
   await click('[data-mode="all"]'); ok(/\+\$0\.00/.test(await top()), 'all time');
@@ -83,19 +87,43 @@ const from = (y, m, d) => new Date(y, m, d).getTime();
   await click(`[data-day="${day}"]`); ok((await txt('.th-pick')).includes(money(sum(dl))) && (await page.$$('.th-bet')).length === dl.length, 'a day tapped: its bets and its result', day);
   await page.waitForTimeout(500); await shot('day'); await click('[data-clear="day"]');
   await page.selectOption('[data-f="tag"]', 'whale'); ok((await top()).includes(money(sum(jan.filter(b => b.tag === 'whale')))), 'a tag picked');
+  ok(await page.evaluate(() => document.querySelectorAll('.th-src button').length === 3 && !!document.querySelector('[data-src="whale"].on')), 'the sources stay in sight, the one picked lit');
   await draw(D); ok(await page.evaluate(() => document.querySelector('[data-f="tag"]').value === 'whale') && (await top()).includes(money(sum(jan.filter(b => b.tag === 'whale')))), 'drawn again: the tag stays'); await click('[data-clear="f"]');
-  await page.selectOption('[data-f="acct"]', 'wife'); ok((await page.$$('.th-bet')).length === 1 && /No · Jaylen Brown: 20\+/.test(await txt('.th-bet')) && !/KXNBA/.test(await txt('.th-bet')), 'her account alone, its legs in words', await txt('.th-bet')); await click('[data-clear="f"]');
+  // by source: each one's bets, and a tap for it alone
+  const sc = jan.filter(b => b.tag === 'scanner'), ss = await txt('[data-src="scanner"]'), ex = sc.filter(b => b.p0 * b.x - 1 <= 1).reduce((a, b) => a + b.stake * (b.p0 * b.x - 1), 0), d0 = v => (v < 0 ? '−$' : '+$') + Math.round(Math.abs(v)).toLocaleString('en-US');
+  ok(ss.includes(sc.length + ' bet') && ss.includes(d0(sum(sc))) && ss.includes('expected ' + d0(ex)), 'the Scanner row: bets, profit, expected', [ss, sc.length, sum(sc), ex]);
+  await click('[data-src="scanner"]'); ok((await top()).includes(money(sum(sc))), 'tapped: its bets alone'); await click('[data-src="scanner"]'); ok((await top()).includes(money(sum(jan))), 'tapped again: every one');
+  // the search: a city finds the team's code; the numbers and the list go with it
+  ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.th-q')).fontSize) >= 16), 'the search is 16px: an iPhone does not zoom');
+  await page.fill('.th-q', 'boston utah'); await page.waitForTimeout(250); const bu = jan.filter(b => b.player === 'BOS @ UTA' || b.id === 'bhers');   // (hers: its Kalshi market's id says BOS @ UTA)
+   ok((await top()).includes(money(sum(bu))) && (await txt('.th-lh')).includes(bu.length + ' bet'), 'a search: its bets, its numbers', [bu.length, await top()]);
+  await page.fill('.th-q', 'zzz'); await page.waitForTimeout(250); ok(/No bet matches/.test(await txt('[data-part="body"]')), 'nothing found: said'); await page.fill('.th-q', ''); await page.waitForTimeout(250);
+  await page.selectOption('[data-f="acct"]', 'wife'); ok((await page.$$('.th-bet')).length === 1 && /Over 5\.5 · Derrick White Assists/.test(await txt('.th-bet')) && /Under 19\.5 · Jaylen Brown Points/.test(await txt('.th-bet')) && !/KXNBA/.test(await txt('.th-bet')), 'her account alone, its legs in words', await txt('.th-bet')); await click('[data-clear="f"]');
   await click('[data-mode="custom"]'); ok(/Jan 19/.test(await txt('.th-foot')), 'custom starts at yesterday'); await click('[data-shift="-1"]'); ok(/Jan 18/.test(await txt('.th-foot')), 'and steps a day back'); await shot('custom');
   await page.fill('[data-date="to"]', '2027-01-19'); ok(/Jan 18 – .*Jan 19/.test(await txt('.th-foot')), 'two dates: a range', await txt('.th-foot'));
   await click('[data-mode="week"]'); ok(/Jan 17 – 23/.test(await txt('.th-foot')), 'a week, Sunday to Saturday'); await click('[data-mode="month"]');
   await page.evaluate(() => document.querySelector('.th-seg.two').scrollIntoView()); await shot('bets');
   const n = (await page.$$('.th-bet')).length; await click('[data-next]'); ok(n === 50 && (await page.$$('.th-bet')).length > 50, '50 at a time, then more');
   await click('[data-tab="cuts"]'); const c = await page.evaluate(() => [...document.querySelectorAll('.th-ch span')].map(e => e.textContent));
+  ok(c.slice(0, 3).join() === 'By tag,By league,By book', 'tag, league, book first', c);
   ok(['Book', 'Tag', 'League', 'Board', 'Legs', 'Price', 'Sides'].every(k => c.includes('By ' + k.toLowerCase())), 'the breakdowns, tags with them', c);
   await page.evaluate(() => document.querySelector('.th-seg.two').scrollIntoView()); await shot('breakdowns', true);
+  // a row opens its bets, and the chip goes back
+  const nfl = jan.filter(b => b.lg === 'nfl'); await click('.th-row[data-only="NFL"]'); ok(/NFL/.test(await txt('.th-only')) && (await txt('.th-lh')).includes(nfl.length + ' bet'), 'a breakdown\'s row tapped: its bets', [nfl.length, await txt('.th-lh')]); await shot('only');
+  await click('.th-only'); ok(await page.$('.th-row') && !(await page.$('.th-only')), 'the chip goes back to the breakdowns');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.th-row')].every(r => { const n = (r.innerText.match(/(\d+)–(\d+)/) || []).slice(1).reduce((a, x) => a + +x, 0); return !n || (n < 20) === /few bets/.test(r.innerText); })), 'under 20 settled: few bets');
+  // Today's line for the day before opens that day, whatever was picked
+  await page.evaluate(() => TrackHistory.pick('2027-01-12')); const dp = jan.filter(b => b.starts >= from(2027, 0, 12) && b.starts < from(2027, 0, 13)); ok((await page.$$('.th-bet')).length === dp.length && /Jan 12/.test(await txt('.th-pick')), 'a day asked for from Today', dp.length);
+  await click('[data-clear="day"]'); await click('[data-tab="cuts"]');
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   ok(await wide() <= 0, 'no sideways scroll at 390'); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(200); ok(await wide() <= 0, 'nor at 320');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.th *')].filter(e => e.offsetParent && !e.closest('.th-steps') && e.getBoundingClientRect().right > innerWidth + 0.5).length === 0), 'nothing past the side at 320');
   await page.setViewportSize({ width: 1200, height: 900 }); await click('[data-tab="bets"]'); await page.evaluate(() => scrollTo(0, 0)); await shot('desktop');
+
+  // the day turns at 4 AM, as Today's
+  await page.clock.setFixedTime(new Date(2027, 0, 21, 2)); await draw(D); ok(await page.evaluate(() => document.querySelector('.th-d.now').dataset.day) === '2027-01-20', 'at 2 AM it is still the night before'); await page.clock.setFixedTime(NOW);
+  // no fair value kept: no edge column, no edge tiles
+  await draw({ now: NOW, kept: true, bets: many(60).map(b => Object.assign(b, { p0: null })) }); await click('[data-mode="all"]'); await click('[data-tab="cuts"]'); ok(!/edge|expected/i.test(await txt('.th-tiles')) && await page.evaluate(() => [...document.querySelectorAll('.th-row')].every(r => !/edge/.test(r.innerText))), 'no fair values: no edges shown'); await click('[data-tab="bets"]'); await click('[data-mode="month"]');
 
   // 3. speed, and nothing kept yet
   const ms = await draw({ now: NOW, kept: true, bets: many(6000) }); ok(ms < 900, '6,000 bets drawn in ' + Math.round(ms) + ' ms');
