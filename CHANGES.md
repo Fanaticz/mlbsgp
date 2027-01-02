@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: the third review of its look)
+
+(Max, 1-2: "Make this very polished and professional. Keep asking for independent reviews.") Fresh reviewers again, on the live pages.
+
+- **Loading and failing** (`utils/ptabs.js parlayTabs.wait`, `.fail`): grey rows while the first read is on its way, in place of a word on an empty page. A page that can't load says "Can't reach the server", tries again every few seconds and has a Try now button; it was a red "error 502".
+- **Alerts**: what set the alert off is the bold number ("1,628 bets, in an hour"), the total is the small one.
+- **Record**: a number there is none of yet is left out, and with no finished bet it is one line.
+- The size buttons on Big bets are wider. A lost leg has no Protected tag under Settled. An opened soccer leg says "Brighton v Man Utd", not "BHA v MAN"; Stade Brest 29, Levante UD and Vallecano have their logos (`utils/fmt.js soccerId`).
+- **Checked:** new cases in `parlay_check.js` (failed, Try now, grey rows, Alerts); the checks `checks.py` picks; the tabs looked at over the live bets at 360 wide.
+
 ## 2027-01-02 session (My bets: a last review)
 
 Max, 1-1, before bed: "Make this very polished and professional. Keep asking for independent reviews." Two more, of the

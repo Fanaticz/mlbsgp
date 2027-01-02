@@ -4,7 +4,7 @@
 //   BetSlip.html({ L, games, attrs, open, title, sub, right: [the big one, the small one, its color: "pos", "neg"], foot: [[name, html]...], on: the foot's name sorted by, have(i), more, moreKey, under, tap: the word that says a tap opens it, boxes: false for none })
 //     L: [{ text, lg, start, won, prot, g, on, head }]; games: the server's (betGames.js), { g: { lg, a: { k, n, s, l }, h, st, d } }. have(i): html beside leg i; sub, right, foot, more, under: html already.
 //   BetSlip.sorts(cols, key, dir) -> the row of sort buttons (data-k); gameLine(x, games); titleOf(L)
-// Needs utils/fmt.js (esc, teamLogo, collegeLogo, soccerLogo, soccerCode, protTag), teamnames.js, collegelogos.js, soccerlogos.js. Looks: betslip.css.
+// Needs utils/fmt.js (esc, teamLogo, collegeLogo, soccerLogo, soccerShort, protTag), teamnames.js, collegelogos.js, soccerlogos.js. Looks: betslip.css.
 "use strict";
 window.BetSlip = (function () {
   const ESPN = /^https:\/\/a\.espncdn\.com\//, PRO = /^(nba|nfl|nhl)$/, COL = /^(cbb|cfb|wcbb)$/, GONE = ' alt="" loading="lazy" onerror="this.remove()"';
@@ -25,7 +25,7 @@ window.BetSlip = (function () {
   }
   const now = () => Date.now() / 1000, when = t => { const d = new Date(t * 1000), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), c = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     return days === 0 ? c : days > 0 && days < 7 ? d.toLocaleDateString([], { weekday: "short" }) + " " + c : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
-  const codeOf = (g, s) => g.lg === "soccer" && s.n ? soccerCode(s.n) : COL.test(g.lg) && !g.st ? s.n || s.k : s.k || s.n;
+  const codeOf = (g, s) => g.lg === "soccer" && s.n ? soccerShort(s.n) : COL.test(g.lg) && !g.st ? s.n || s.k : s.k || s.n;
   const cols = x => /^W?C[BF]B$/.test(x.lg || "") ? esc(x.lg) : "";   // (a college's logo and name are the same in football and basketball, on the same day)
   // "BOS 88 – 91 UTA · Q4 4:11", "KC @ LAC · Sat 4:30 PM"; the league alone where the two teams are not known. quiet: a bet that is over, where no leg is live.
   function gameLine(x, games, quiet) {
