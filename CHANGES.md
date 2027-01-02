@@ -1,5 +1,15 @@
 # Changes
 
+## 2027-01-02 session (a slip's "left" is the card's, to the dollar)
+
+Max, 1-2, Jeremiah Fears' Kalshi card, "$249.92 / QK $524 · $274 left" over a slip at "$524 · $250 left": "Not adding". Words on the page only: no price, QK $ or Bet changes.
+
+- On the Kalshi and Polymarket tabs a slip's row said what its Bet button would stake, the room left to the nearest $50, as what is "left". It says the room itself now, as the card's header and
+  Compare do; the Bet is still to the nearest $50 (`nba_scan.html kslip`, the row and the PC's ticket). Novig's and ProphetX's tabs, and Compare, already said it to the dollar.
+- The 12-23 line that hid "$300 left" on a card with nothing in is gone with its cause (`sizeSub`).
+- Seen, not changed: a slip with money on it that was swiped away is listed as "not on the board now" with no fair, though the board still has it.
+- **Checked:** new cases in `kalshi_wife_header_check.js` (it fails on the page before this); the checks `checks.py` picks. **Not checked:** the live page on a phone.
+
 ## 2027-01-02 session (Copy bet: live only while a game is being played)
 
 Max, 1-2, on the card "Fix when Copy bet treats a parlay as live?": "Fix it". No fair value or stake changes; how long a price shown may be bet does.
