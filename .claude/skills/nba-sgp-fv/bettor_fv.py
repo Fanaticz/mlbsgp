@@ -19,7 +19,7 @@ combo_ids.py's files are only read. Kept in a file of its own, bettor_fv.db, as 
   hold   an ended parlay with games still to come: one lost at its first miss. It is counted only once its last game would be over (OVER_S after the start), as its winners are: counted
          at once, the first days of every record were nearly all losers (12-31: 9 of 612 won where the odds said 72)
   peak   the most bets an ID made within an hour: BOT_HOUR or more is a bot, for good, as combo_ids.py lets old bets go
-The volume is a gigabyte and holds Max's own bets too, so this file stays small. A bet of a parlay we have no fair on (a game on already, a sport we don't price) is in no score: the score says how many it is off.
+The volume (5 GB since 1-2) holds Max's own bets too, so this file stays small. A bet of a parlay we have no fair on (a game on already, a sport we don't price) is in no score: the score says how many it is off.
 
 The score (scores()): each parlay a bettor bought is one, its edge what our fair says it was worth over what it cost, fee and all. Only bets whose match is
 strong count (strong()). A bet at NEAR_SURE (95c, about 1.05x) or shorter is in no score, list, alert or leg count: it is money put on a game all but over, and says
@@ -47,7 +47,7 @@ NEAR_SURE = getattr(K, "NEAR_SURE", 0.95)   # (a contract's price before the fee
 SHARP, PROMISING = {"n": 50, "games": 30, "days": 14, "se": 2.0}, {"n": 20, "games": 10, "days": 3, "se": 1.0}
 WINNING = {"n": 200, "days": 14, "se": 3.0}
 BOOKS = ("kalshi", "poly")
-KEEP_DAYS, MAX_MB = 4, 60
+KEEP_DAYS, MAX_MB = 3, 60   # (3 days, as combo_ids.py keeps a bet: Max, 1-2: "Actually keep 3 days. I like that.")
 COPY_USD = 100
 OVER_S = int(3.5 * 3600)   # (a game is over and graded about this long after its start)
 BOT_HOUR = 40   # (its rate and not its total: a keen person gets to hundreds in a month)

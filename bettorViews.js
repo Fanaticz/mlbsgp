@@ -30,7 +30,7 @@ function create(o) {
     try {
       const j = await o.ask('bettor_fv.py', ['--open'], undefined, 60000);
       if (!j || !j.parlays) throw new Error('the open bets could not be read');
-      S.big = j.big_bet; S.at = now();
+      S.big = j.big_bet; S.at = now(); HOLD = new WeakMap();
       let n = 0;
       for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); { const T = inOrder(c.legs.map(x => [x, o.legText(c.book, x)]), x => x[1]); c.legs = T.map(x => x[0]); } c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
       const asked = [...new Set(j.parlays.filter(notStarted).flatMap(c => c.tk.split(',')))], poly = {};   // (a live one gets no fair, so its legs are not asked about)
@@ -49,7 +49,11 @@ function create(o) {
         const was = new Map(S.open.map(c => [c.book + '|' + c.t, c]));
         for (const c of j.parlays) { const w = was.get(c.book + '|' + c.t); if (w) { c.fv = w.fv; c.why = w.why; } }
       }
-      S.open = j.parlays;
+      const by = new Map();
+      for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); bothPut(by, c); }
+      const old = now() - S.fvAt > FV_OLD_MS; let agree = null;
+      for (const x of sameLegs(j.parlays, old, true)) if (x) agree = x; else await breathe();
+      S.open = j.parlays; BOTH = { of: S.open, by }; LEGS = { of: S.open, old, at: now(), agree };
       const s = await o.ask('bettor_fv.py', ['--put'], { at: Math.floor(now() / 1000), fv }, 60000);
       if (s) { S.scores = s; S.scored = true; } else log('the fairs were not kept');
       if (now() - S.said > 30 * 60000) { S.said = now(); log(`${j.parlays.length} open parlays of big bettors, ${Object.keys(fv).length} with a fair; ${Object.keys(S.scores).length} bettors scored, ${Object.keys(F).length} followed; ${Object.values(S.scores).filter(s => s.bot).length} bots; ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.priced : 0), 0)} of ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.asked : 0), 0)} of their parlays were bought by another soon after`); }
@@ -59,8 +63,10 @@ function create(o) {
     S.busy = false;
   }
 
-  // One bettor's part of a parlay: its bets added up.
-  function holders(c) {
+  // One bettor's part of a parlay: its bets added up. Kept with the parlay, which is read new each minute and never changed.
+  let HOLD = new WeakMap();
+  function holders(c) { let h = HOLD.get(c); if (!h) HOLD.set(c, h = holdersOf(c)); return h; }
+  function holdersOf(c) {
     const by = new Map();
     for (const b of c.bets) {
       const r = by.get(b.id) || by.set(b.id, { id: b.id, me: b.me, k: 0, paid: 0, n: 0, ts: 0, strong: null }).get(b.id);
@@ -79,11 +85,14 @@ function create(o) {
   const BOTH_PART = 0.1;   // (the parlays on the other side come to this much of the bet or more: a $20 one is no hedge of $20,000)
   // bothSides(): (book, t, id, paid, legs "KX..,-KX..") -> { usd, n, text } of what the same ID has on the other side of one of its legs, or null. Its table, every ID's parlays by leg, is
   // made once a read: one bot has thousands open (1-1: 13,474 open parlays).
+  // Made by the read itself, in pieces (1-2: made by whoever opened the page first, all at once, it held the server over a second).
   let BOTH = null;
+  const bothPut = (by, c) => { const put = (k, v) => { const l = by.get(k); if (l) l.push(v); else by.set(k, [v]); }, tk = c.tk.split(',');
+    for (const h of holders(c)) tk.forEach((x, i) => { const e = { t: c.t, x, paid: h.paid, text: c.L[i].text }, k = c.book + '/' + h.id + '|'; put(k + x, e); if (WIN2.test(x)) put(k + 'win ' + evOf(x), e); }); };
   function bothSides() {
     if (!BOTH || BOTH.of !== S.open) {
-      const by = new Map(), put = (k, v) => { const l = by.get(k); if (l) l.push(v); else by.set(k, [v]); };
-      for (const c of S.open) { const tk = c.tk.split(','); for (const h of holders(c)) tk.forEach((x, i) => { const e = { t: c.t, x, paid: h.paid, text: c.L[i].text }, k = c.book + '/' + h.id + '|'; put(k + x, e); if (WIN2.test(x)) put(k + 'win ' + evOf(x), e); }); }
+      const by = new Map();
+      for (const c of S.open) bothPut(by, c);
       BOTH = { of: S.open, by };
     }
     const by = BOTH.by;
@@ -100,17 +109,18 @@ function create(o) {
   }
 
   const wonOf = x => x.settle === null || x.settle === undefined ? null : x.no ? 1 - x.settle : x.settle;
-  // What the page's lists show. mine: the owner is asking, so who is followed goes out too.
-  function view(mine) {
-    const old = now() - S.fvAt > FV_OLD_MS, bets = [], legs = new Map(), both = bothSides();
-    for (const c of S.open) {
-      const H = holders(c), live = !notStarted(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map((x, i) => ({ text: x.text, lg: x.lg, prot: x.prot, start: x.start, won: wonOf(c.legs[i]) })), live, start: c.start, misses: c.misses, fv: old || live ? null : c.fv || null, why: live ? LIVE_WHY : old ? 'the live prices are not being read' : c.why };
-      const l = o.last(c.t);
-      for (const h of H) if (h.paid >= S.big || (mine && F[c.book + '/' + h.id]))
-        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: H.length - 1, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined, bot: (S.scores[c.book + '/' + h.id] || {}).bot ? true : undefined }));
-      if (live) continue;   // (Same legs: parlays with every game still to come)
+  // Same legs: the legs several hold, in parlays with every game still to come. The read makes it with its parlays, in pieces, and a page is given that for two minutes at most (1-2: made for
+  // each page that asked, it held the server over a second); so a leg can stay a minute after one of its parlays' games has started. Yields null between pieces (pieces: true), and then the list.
+  let LEGS = { of: null, old: null, at: 0, agree: null };
+  const DAYS = new Map(), dayOf = t => { let d = DAYS.get(t); if (!d) { if (DAYS.size > 5000) DAYS.clear(); DAYS.set(t, d = new Date((t - 10 * 3600) * 1000).toISOString().slice(0, 10)); } return d; };
+  function* sameLegs(list, old, pieces) {
+    const legs = new Map(); let n = 0;
+    for (const c of list) {
+      if (!notStarted(c)) continue;   // (Same legs: parlays with every game still to come)
+      if (pieces && ++n % 50 === 0) yield null;
+      const H = holders(c);
       for (const x of new Map(c.L.filter(named).map(x => [[x.text, x.lg, !!x.prot].join('|'), x])).values()) {   // (the same words are the same leg, on either book; one with Kalshi's player protection is a leg of its own)
-        const day = x.start ? new Date((x.start - 10 * 3600) * 1000).toISOString().slice(0, 10) : '', key = [x.text, x.lg, day, !!x.prot].join('|');
+        const day = x.start ? dayOf(x.start) : '', key = [x.text, x.lg, day, !!x.prot].join('|');
         const g = legs.get(key) || legs.set(key, { text: x.text, lg: x.lg, prot: x.prot, start: x.start, p: null, tks: new Set(), who: new Map(), top: [] }).get(key);
         g.tks.add(x.tk); if (!old && !x.prot && S.legs[x.tk]) g.p = S.legs[x.tk].p;
         for (const h of H) { const k = c.book + '/' + h.id; g.who.set(k, (g.who.get(k) || 0) + h.paid); }
@@ -119,9 +129,21 @@ function create(o) {
     }
     const side = new Map();   // a market's side -> who is on it, for how many are against a leg
     for (const g of legs.values()) for (const t of g.tks) side.set(t, new Set([...(side.get(t) || []), ...g.who.keys()]));
-    const agree = [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, prot: g.prot, start: g.start, p: g.p, tks: [...g.tks], n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
+    yield [...legs.values()].filter(g => g.who.size >= 2).map(g => ({ text: g.text, lg: g.lg, prot: g.prot, start: g.start, p: g.p, tks: [...g.tks], n: g.who.size, usd: Math.round([...g.who.values()].reduce((a, b) => a + b, 0)),
       against: new Set([...g.tks].flatMap(t => [...(side.get(t[0] === '-' ? t.slice(1) : '-' + t) || [])])).size, top: g.top.sort((a, b) => b.paid - a.paid).slice(0, 12) }))
       .sort((a, b) => b.n - a.n || b.usd - a.usd).slice(0, 150);
+  }
+  // What the page's lists show. mine: the owner is asking, so who is followed goes out too.
+  function view(mine) {
+    const old = now() - S.fvAt > FV_OLD_MS, bets = [], both = bothSides();
+    for (const c of S.open) {
+      const H = holders(c).filter(h => h.paid >= S.big || (mine && F[c.book + '/' + h.id])); if (!H.length) continue;   // (most parlays are small ones)
+      const live = !notStarted(c), base = { book: c.book, t: c.t, lk: c.tk, L: c.L.map((x, i) => ({ text: x.text, lg: x.lg, prot: x.prot, start: x.start, won: wonOf(c.legs[i]) })), live, start: c.start, misses: c.misses, fv: old || live ? null : c.fv || null, why: live ? LIVE_WHY : old ? 'the live prices are not being read' : c.why };
+      const l = o.last(c.t);
+      for (const h of H)
+        bets.push(Object.assign({}, base, h, { paid: Math.round(h.paid * 100) / 100, last: l && l.last > h.ts ? l : null, others: holders(c).length - 1, both: both(c.book, c.t, h.id, h.paid, c.tk) || undefined, bot: (S.scores[c.book + '/' + h.id] || {}).bot ? true : undefined }));
+    }
+    const agree = LEGS.of === S.open && LEGS.old === old && now() - LEGS.at < 2 * 60000 ? LEGS.agree.map(g => Object.assign({}, g)) : sameLegs(S.open, old).next().value;   // (copies: the server writes each leg's game on the list it is given)
     bets.sort((a, b) => b.ts - a.ts);
     let n = 0, nb = 0; const sent = bets.filter(b => (b.bot ? ++nb <= 200 : ++n <= 400) || b.paid >= 5000 || (mine && F[b.book + '/' + b.id])).slice(0, 1000);   // (the newest, a bot's counted apart as the page hides them, and the $5k+ and $10k+ steps' whole)
     return { at: Math.round(S.at / 1000), fvAt: Math.round(S.fvAt / 1000), big: S.big, alertAt: BIG, bets: sent, more: bets.length - sent.length, legs: agree, follows: mine ? Object.keys(F) : null };
@@ -140,8 +162,10 @@ function create(o) {
 
   // One open parlay for the Copy bet button (server.js /api/bettors/copy): { no } why it is not bought from here, or its legs, first start (ms), our fair now and its players with their
   // sport. The legs are the recorder's own, never the page's.
+  let BYT = { of: null, m: null };   // (a bettor's page asks for each of theirs, among tens of thousands)
   function copy(book, t) {
-    const c = S.open.find(c => c.book === book && c.t === t);
+    if (BYT.of !== S.open) BYT = { of: S.open, m: new Map(S.open.map(c => [c.book + '|' + c.t, c])) };
+    const c = BYT.m.get(book + '|' + t);
     if (!c) return { no: 'it is not on the list of open parlays just now' };
     const live = !notStarted(c);
     if (!live && !c.start) return { no: 'the start of one of its games is not known' };

@@ -1,9 +1,9 @@
 /* Copy bet's box (utils/copybet.js), on the Bettors page and the Parlays tab */
-.cp { margin-top:8px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; font-size:13px; white-space:normal; text-align:left; } .cp p, td.more .cp p, .legs .cp p { margin:8px 0 0; color:var(--muted); font-size:12.5px; } .cp p.up, td.more .cp p.up, .legs .cp p.up { color:var(--pos); } .cp p.err, td.more .cp p.err, .legs .cp p.err { color:var(--neg); } .cp label { white-space:nowrap; }
+.cp { margin-top:8px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; font-size:13px; white-space:normal; text-align:left; } .cp p, .bs-d .cp p, .legs .cp p { margin:8px 0 0; color:var(--muted); font-size:12.5px; } .cp p.up, .bs-d .cp p.up, .legs .cp p.up { color:var(--pos); } .cp p.err, .bs-d .cp p.err, .legs .cp p.err { color:var(--neg); } .cp label { white-space:nowrap; }
 .cp .in { display:flex; align-items:center; gap:8px; } .cp input { width:84px; height:36px; padding:0 8px; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:8px; font-size:16px; }
 .cp .q { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; font-variant-numeric:tabular-nums; } .cp .q b { display:block; font-size:16px; } .cp .q span.c { color:var(--muted); font-size:12px; }
 .cp .go { width:100%; height:42px; border:0; border-radius:10px; background:var(--accent); color:#111; font:inherit; font-size:15px; font-weight:700; cursor:pointer; } .cp .go:disabled { opacity:.5; }
 .acts { display:flex; gap:8px; margin-top:8px; }
 .acts { flex-wrap:wrap; align-items:center; } .acts .cant { flex:1 1 100%; color:var(--muted); font-size:12.5px; }
 .acts .tbtn { display:inline-flex; align-items:center; gap:7px; margin:0; } .acts .bk { width:18px; height:18px; border-radius:5px; }
-.cp p.lv, td.more .cp p.lv, .legs .cp p.lv { margin:0 0 8px; color:var(--txt); } .cp p.lv b { padding:1px 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; }
+.cp p.lv, .bs-d .cp p.lv, .legs .cp p.lv { margin:0 0 8px; color:var(--txt); } .cp p.lv b { padding:1px 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; }

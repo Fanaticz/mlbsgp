@@ -91,10 +91,12 @@ node scripts/pair_fv_check.js        # ALL PAIR FV CHECKS PASS
 node scripts/parlay_check.js         # ALL PARLAY CHECKS PASS (the tracker itself is run only where bun is installed: BUN=path)
 python3 scripts/poly_combos_check.py  # ALL POLY COMBOS CHECKS PASS
 python3 scripts/combo_ids_check.py  # ALL COMBO IDS CHECKS PASS
+node scripts/bettor_grade_check.js  # ALL BETTOR GRADE CHECKS PASS
 node scripts/bettors_check.js        # ALL BETTORS CHECKS PASS
 python3 scripts/bettor_fv_check.py   # ALL BETTOR FV CHECKS PASS
 python3 scripts/copy_bet_check.py   # ALL COPY BET CHECKS PASS
 node scripts/bettor_views_check.js   # ALL BETTOR VIEWS CHECKS PASS
+node scripts/bet_slip_check.js       # ALL BET SLIP CHECKS PASS
 node scripts/live_fair_check.js      # ALL LIVE FAIR CHECKS PASS
 
 # ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's
@@ -201,6 +203,7 @@ node scripts/kalshi_tab_speed_check.js
 # Python stand-in, no network. About a minute and a half. Expected final line: "ALL SERVER SPEED CHECKS PASS"
 node scripts/server_speed_check.js
 node scripts/lag_watch_check.js  # ALL LAG WATCH CHECKS PASS
+node scripts/held_server_check.js  # ALL HELD SERVER CHECKS PASS
 
 # The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth): a team by its code,
 # its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.

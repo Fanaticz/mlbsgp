@@ -4,9 +4,9 @@
 // at that view. The words that were above each list are behind the header's "?" (#help shows #say).
 //   const T = parlayTabs({ page: "parlays" | "bettors", now: () => the tab on screen ("" for none, as on one bettor's page), go: key => { show that view } });
 //   T.draw() after the view changes. parlayTabs.want("v" | "m") -> the tab the address asked for (?v=log, ?m=bets), taken off the address; "" when none.
-// Tabs: open, alerts (parlays.html); all, bets, legs (bettors.html). Results (how each big parlay ended) was one until 1-1 (Max: "I don't care to look at plays as they hit").
+// Tabs: open, alerts (parlays.html); all, bets (bettors.html). Same legs was one until 1-2 (Max: "I don't care about same leg tab"). Results (how each big parlay ended) was one until 1-1 (Max: "I don't care to look at plays as they hit").
 function parlayTabs(o) {
-  const TABS = [["open", "Parlays", "parlays"], ["alerts", "Alerts", "parlays"], ["all", "Bettors", "bettors"], ["bets", "Big bets", "bettors"], ["legs", "Same legs", "bettors"]];
+  const TABS = [["open", "Parlays", "parlays"], ["alerts", "Alerts", "parlays"], ["all", "Bettors", "bettors"], ["bets", "Big bets", "bettors"]];
   const nav = document.createElement("nav");
   nav.className = "ptabs"; nav.id = "ptabs"; nav.setAttribute("aria-label", "Parlays and bettors");
   nav.innerHTML = TABS.map(([k, name]) => `<button type="button" data-tab="${k}">${name}</button>`).join("");

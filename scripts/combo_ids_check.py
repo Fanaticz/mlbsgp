@@ -276,6 +276,10 @@ ok(len(lines) == 3 and lines[0].startswith("top kalshi #aaaaaa: 2 bets $47") and
 c_ = K.combo("kalshi", "KXMVE-W")
 ok([(b["id"], b["bets"], b["usd"], b["sold"]) for b in c_["bettors"]] == [(K.key_of(A), 1, 25, 12.5)] and [(b["usd"], b["how"]) for b in c_["lost"]] == [(1500, "none")] and K.combo("kalshi", "KXMVE-none")["bettors"] == [], "one parlay's bettors, and the big bet on it that fits nobody")
 n0 = K.totals(x.db, "kalshi")
+x.db.execute("UPDATE legs SET due=due-86400 WHERE settle IS NOT NULL")
+x.fold(before=x.db.execute("SELECT min(ts) FROM kept").fetchone()[0])
+ok(x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 5, "a settled bet newer than the days kept stays")
+x.db.execute("UPDATE legs SET due=due+86400 WHERE settle IS NOT NULL")
 x.fold()
 ok(x.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 5, "a bet just settled is not folded yet: the scores count it first")
 x.db.execute("UPDATE legs SET due=? WHERE settle IS NOT NULL", (now,))
@@ -295,7 +299,9 @@ j_ = K.totals(y_.db, "kalshi")[1]
 ok((j_["bets"], j_["settled"], j_["won"], j_["sold"], j_["open"]) == (1, 0, 0, 1, 0) and abs(j_["profit"] - (30 - 20 - 7 * (0.16 + 0.21))) < 0.01, "sold out before the end is settled at what it brought; a sale of something never seen bought is left out")
 y_.db.execute("INSERT INTO legs(n,tk,settle,due) VALUES(1,'X',0,0)")
 y_.db.execute("UPDATE kept SET legs='1'")
-y_.fold()
+y_.fold(before=1)
+ok(y_.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 3, "no bet older than the days kept: none goes")
+y_.fold(before=4)   # (past the days kept, as save() asks once an hour)
 j2 = K.totals(y_.db, "kalshi")[1]
 ok({k: v for k, v in j2.items() if k != "last"} == {k: v for k, v in j_.items() if k != "last"} and not y_.db.execute("SELECT count(*) FROM kept").fetchone()[0], f"and still is once its bets are made one line: not a loss, and the unseen sale in no total ({j2})")
 # the next person's buy of a parlay after a kept bet: not at once, not a tiny one, not their own, not past half an hour; one alone, and a restart goes on waiting

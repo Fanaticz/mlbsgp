@@ -1,5 +1,82 @@
 # Changes
 
+## 2027-01-02 session (what held the server, the first five)
+
+`lagWatch.js` named the causes of the 1 to 3 second freezes in its first 20 minutes live, a bettor's page and Big bets most of them (19 of 27). Nothing shown, priced or saved is different.
+
+- Kalshi's settled combos (`server.js nvLedgerBackfill`): the whole ledger was gone through once for each combo. The ledger's bets are looked up by ticker and by legs now.
+- The ledger's file (`nvLedgerSave`, `nvLedgerText`) and its copy to the database (`scanDb.js syncBets`): thousands of bets were turned to text at once, at each change. In pieces of 25 ms now.
+  The database takes one send at a time an account, so an older copy of a bet never lands on a newer.
+- My bets (`nvOpenBets`): every row of every board was gone through for each position. One look-up now, a row's markets and legs kept with it (`nvRowLegKey`, `nvRowBetSig`), and the positions and bets in pieces.
+  A college or NHL slip of game lines read its words and both teams' names again for every row (`nvGameSlipMatch`): each is kept now (`nvRowLines`, `nvPkGameLeg`, `nvCodeIs`).
+- The Pikkit read-ahead (`nvPkLinesWarm`): with BestBook on for the NBA, NFL and NHL it asks Pikkit for nobody, and made its index of every player all the same, each round. Not made then. A name's key is worked out once (`nvNorm`).
+- A bettor's page (`bettorViews.js bothSides`, `copy`, `/api/bettors?id=`): the table of who holds the other side is made by the read itself, in pieces, not by whoever opens a page first after it.
+  Same legs (`sameLegs`) the same way: with 45,000 open parlays the list took 500 ms here, 90 now, and came out the same to the letter. A leg can stay in it up to two minutes after one of its games has started.
+- `lagWatch.js` looks again each half second of a long wait.
+- **Checked:** `held_server_check.js` (new: the same answers as the old way, the longest wait) and every check. **Not checked:** the live server, which will say what is left.
+
+## 2027-01-02 session (Bettors: a letter grade, A+ to F)
+
+(Max, 1-1, 11:35 PM Central: "And think of a good way to grade bettors? A+ though F.", "I'm not concerned with prices they get. I only care if they make money", "ROI% $$$$ Whale status. Etc." Shown the method and the
+grades of who he follows, he said yes.)
+
+- `bettorGrade.js` (new): a grade off the money alone, never our FV or their odds. Up money is a C- or better: 50% dollars won, 30% how much they have bet, 20% ROI (pulled toward 0 with few finished parlays); 40, 20 and 40 in the
+  draft, until Max, 1-2: "Profit and amount risk should go into it. Whale status". Down is D+ to F, by
+  the share and the dollars lost, so size does not help a loser. Under 5 finished parlays is New; an A+ takes 10; all the profit off one win is a B at most; 1,000 bets a day, or 400 within an hour, is many people on one ID and has none.
+- `server.js nvGradeOf`, `nvBettorList`: `grade` on each row of `/api/bettors` and on one bettor's answer, `grades` with Big bets.
+- `public/bettors.html`: a Grade column that sorts, the grade and what it is made of at the top of a bettor's page, the letter after the name on Big bets. Edge and its labels are as they were.
+- **Shown only**: no alert, ranking, price or stake reads it. The cut points are Claude's, off two days of bets, where most of it is still luck: of 203 bettors with 3+ parlays on both days, 54% of day one's winners won
+  again on day two, 29% of its losers.
+- **Checked:** `bettor_grade_check.js` (new), `bettors_check.js`, `bettor_views_check.js`, and the live app's 1,441 bettors at phone size: the code gave each the draft's grade before the weights moved. **Not checked:** an iPhone.
+
+## 2027-01-02 session (Whale Watcher's slips: logos, scores, a line a leg)
+
+(Max, 1-1: "let's redesign the slips to match the new Pikkit like tool going in and the other pages. logos. Etc." Of the first mock-up, 1-2: "I don't care about same leg tab", "It all feels a little busy…..")
+
+- `public/utils/betslip.js`, `betslip.css` (new) draw every slip on Big bets, a bettor's Pending, Settled and Asked (`public/bettors.html`), Parlays and Alerts (`public/parlays.html`): "3-leg parlay", who and when, the
+  dollars and the odds (with EV% where there is one), then a line a leg: the team's logo or the player's picture, the bet, and at the right its start, its score while it is on, or Won / Lost.
+- At a tap: each leg's matchup, FV, Starts, who made it, the other side, what it pays, the score when they cashed out, Copy bet. They were on every slip before.
+- The Filters button (`BetSlip.filters`): Following, Hide bots, Hide live and the sort are behind it. They work and are remembered as before. A list sorted by FV, Starts or Biggest shows that number.
+- No Same legs tab (`utils/ptabs.js`). `/api/bettors?view=open` still sends its legs; no page reads them.
+- `betGames.js` (new; `server.js nvBetGames`, `nvParlayGames`): the game each leg is on, off Kalshi's tickers and Polymarket's names, with its two teams and its side. One that can't be told apart has none, never a guess.
+  `gameScore.js board`: ESPN's scores of a day as last read, so no page waits on ESPN. **Shown only**: no price, grade or alert reads any of it.
+- `scripts/player_ids.py` (new) writes `public/data/player_ids.json`, the players' ESPN ids by name, off the daily files; a step in `refresh-data.yml`.
+- The type is small (Max, 1-2: "Maybe make font smaller"), and opening Filters adds a row under the first one: no button moves or goes (Max: "Don't like how Buttons go away").
+- **Checked:** `bet_slip_check.js` (new), `bettor_views_check.js`, `bettors_check.js`, `parlay_check.js`, and `checks.py` for the files changed (61 pass). Looked at on a phone-size screen with the live app's bets.
+  **Not checked:** ESPN's live scores and the players' pictures (ESPN can't be reached from where this was built; a stand-in was used), an iPhone. A side with no name known shows the book's code and no logo.
+
+## 2027-01-02 session (Bettors: a settled bet is kept 3 days)
+
+(Max, 1-2, of the bettors' history, after "Maybe just keep open bets and then last 10 bets? And then just a running P&L?": "Actually keep 3 days. I like that.")
+
+- `combo_ids.py`: a settled parlay first bet over 3 days ago becomes its bettor's one line of totals (`fold(before=)`, asked by `save()` once an hour and at start; `COMBO_IDS_DAYS`, 3; 0 is as before, only when short of room). A parlay goes whole, its later buys and sales with it. One not decided yet is kept however old, and the totals (bets, won, profit) stay as they were.
+- `bettor_fv.py`: `KEEP_DAYS` 4 to 3, so our fair on a bet is kept as long as the bet. The scores read the day lines and do not move.
+- The price requests (`combo_asks_<book>.db`) are left as they were, by size only (1-1: "track everything possible about them").
+- `docs/SETTINGS.md`: `COMBO_IDS_DAYS`.
+
+**Checked.** `combo_ids_check.py` (a settled bet newer than the cut stays, an older one goes and every total is the same), `bettor_fv_check.py`, and `python3 scripts/checks.py`: all 16 pass.
+
+**Not checked.** The live files: the first fold after this deploy takes up to 20,000 old bets at once, and how long that takes on Railway is not known. A bettor's page on the live site after it.
+
+## 2027-01-02 session (No button goes away under All)
+
+(Max, 1-1, 11:32 PM Central: "Don’t like how Buttons go away")
+
+- `public/bettors.html`: picking All on Big bets took Following and Hide bots off the row and slid the rest left. Now every button stays in its place. Under All, Following is lit, as All is who is followed; tapped off there, it
+  goes to everybody's bets from $1k. Hide bots keeps its state (a followed bot is listed either way).
+- **Checked:** `bettor_views_check.js` (3: each button's place before and after), and the live app's bets at phone size. **Not checked:** an iPhone.
+
+## 2027-01-02 session (the volume is 5 GB)
+
+(Max, 1-1, Railway's mail "Volume of mlbsgp is 81% full in production": "Problem")
+
+- The `/data` volume peaked at 768 MB of 946 MB at 05:15 UTC. It was not the 12-23 leak: the hourly sweep found 2 left-over files, 3.8 MB. The bettor recorders grew it, about 470 MB on 12-30 to 625 MB on 1-2: `combo_asks_kalshi.db` 32 MB and about 2.7 MB an hour more (its cap 150), `combo_ids_kalshi.db` 67 MB and a 33 MB `-wal` (cap 100), `poly_combos.db` 84 MB and a 20 MB `-wal`, `bettor_fv.db` 21 MB (cap 60). Their caps add up to about 550 MB, the lists and boards hold about 350 MB, and the disk swings 100 to 150 MB above that between the hourly `[state]` lines. That does not fit in 1 GB.
+- The volume `mlbsgp-data` was grown from 1 GB to 5 GB on Railway (Max allowed it). Railway took the app down for it and started it again, about two minutes; the first `[state]` line after says 639.9 MB of 4679.1 MB. A volume cannot be made smaller again. No code changed: comments that say the volume is a gigabyte (`bettor_fv.py`, the 12-31 entry below) are from before this.
+
+**Checked.** Railway's `railway.volume.usage` for the ten days, the `[state]` lines before and after, and the environment's own list (5000 MB, the service's deploy SUCCESS). No script ran: no file of the app changed.
+
+**Not checked.** The pages after the restart (the `verify` skill was not run).
+
 ## 2027-01-01 session (My bets is a bet tracker: Today and History)
 
 (Max, 1-1, with three recordings of Pikkit's app: "Let's make a Pikkit inside the tool instead of our bet history now. I sent some videos of what I was thinking. The projecting is the hard part but I think

@@ -150,6 +150,12 @@ jobs:
         continue-on-error: true
         run: python scripts/nhl_fetch_correlations.py
 
+      # The players' ESPN ids, off the three files above, for their pictures on Whale Watcher's slips (public/data/player_ids.json)
+      - name: Write the players' picture ids
+        id: player_picture_ids
+        continue-on-error: true
+        run: python scripts/player_ids.py
+
       # Past 15:00 UTC a scheduled run keeps its data to itself, unless what is on main is over two days old: a push
       # restarts the app, too near the games. This step fails and says so, the push is skipped, and the run ends red. A
       # run started by hand always pushes. (scripts/_write.py late)
