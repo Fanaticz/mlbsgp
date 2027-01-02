@@ -10,6 +10,27 @@
 - **Checked:** the checks `checks.py` picks (`bettor_views_check.js` has a new case for the first read); every tab looked at over the live bets at 360, 390 and 1280 wide.
   **Not checked:** the first minutes after a real restart.
 
+## 2027-01-02 session (My bets: what Max found on it the first night, and five agents using it)
+
+(Max, 1-1, on the new My bets: "Long load time. Also. These aren't live. None of these games are currently on", "Why is this pending? It has settled already on novig", "Projected profit should just be for today.",
+"Friday should just be Friday bets. This is a later bet"; then "Can you click around in app for 15 minutes and then update anything you think is incorrect?? Have 5 agents use it like they would", and to bed with "I'm giving you authority to
+keep updating throughout the night", "Make this very polished and professional".)
+
+- **Live** is a bet with a game being played now (`betTracker.js score`). A parlay with two games over and three to come is Upcoming or under Later days. Each open leg has its own price on Kalshi where there is one; an even share of the
+  bet's price (three legs all at 83%) is never shown.
+- **Over by the final score**: a bet whose legs are decided shows Won or Lost at once, on Today and History, marked as by the score. Novig's own result comes with Pikkit, on a press. The ledger still keeps the books' results alone (Max, 12-3).
+  What the scores say is kept in `bet_scored.json` beside the ledger (`nvScoredKeep`), so History has it after a restart. A team total in Pikkit's words ("Over 33.5 · UGA Team Total") is read now (`liveGames.js norm`, `boxScores.js legTeam`).
+- **Projected profit** is today's games alone. A bet with no fair value and no price on its legs is not projected; the chance it needs to break even is said instead. It was shown at the price paid less 4%, a small made-up loss on every one.
+- **The day** (`dayAt`, the page's and the server's): an open bet on its game's day, a parlay over several days on its last game's, a lost one on the night it lost, also where Kalshi settles it after midnight (`nvGameDay`, `nvIdDay`).
+- **Load**: `/api/nba/tracker` waits for nothing, the last read is drawn at once and read again behind it (`bet_review.html`). An ask with no answer is given up after 20 seconds and tried again, as is a failed one; before, one lost while the phone
+  slept held the page at its old numbers.
+- **From the five agents**: a parlay over two nights could be graded off the wrong night's game of the same team: each leg is looked for on its own start now (`st`, kept from Pikkit since the Whale Watcher's entry below; `last`: the bet's last game), and a leg with no day is looked for by its two teams
+  alone. A Novig single or cross-game parlay went from Today five hours after its game, with its result. The No side of a combo is settled by the score. A postponed game says so and is not projected. A result set by hand and taken off again puts the book's
+  own back (`b.before`). The refresh button reads Kalshi and Polymarket again at once (`nvPosFair fresh`). The first passcode is checked before the second is asked for. Open bets EV takes a parlay with a lost leg out of the money at risk.
+  The opened bet: one chance, worded as on its card, "Won by 16" once over, a spread's mark at the bet's own line, room for overtime. History: the calendar and the date pills go as far as the last open bet.
+  The tab bar keeps the tab you are on in sight, and My bets tapped on one of its other pages goes back to it (`index.html`).
+- **Checked:** every check (`scripts/checks.py`; `bet_tracker_check.js`, `track_today_check.js`, `track_history_check.js`, `live_games_check.js`, `pikkit_sync_check.js` changed or added to), and a copy of the app with bets shaped like Max's,
+  tonight's real ESPN scores and Kalshi prices. **Not checked:** Max's own accounts (behind the passcodes), a real Pikkit sync with the legs' own starts, a game live on the page since these changes, an iPhone. No price, fair value, r or stake is changed.
 
 ## 2027-01-02 session (Whale Watcher: start times, leg names, results)
 

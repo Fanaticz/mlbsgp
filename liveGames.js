@@ -201,6 +201,9 @@ async function find(lg, slip) {
   for (const x of list) for (const t of x.teams) if (!t.names0) t.names0 = x.ev.competitions[0].competitors.filter(c => nm((c.team || {}).abbreviation) === t.abbr).flatMap(c => [c.team.displayName, c.team.shortDisplayName, c.team.name].filter(Boolean));
   const R = read(slip);
   for (const p of R.pairs) { const x = pairOf(list, lg, p, Number(slip.starts)); if (x) return { list, R, x, pair: p }; }
+  // (ESPN files a game now and then under the day before: Texas and Wake Forest's of 1-2 was on 1-1's board)
+  if (R.pairs.length) { const day = BOX.etDay(starts), had = (await board(lg, BOX.etDay(starts - 24 * 3600000))).filter(x => x.g.starts && BOX.etDay(x.g.starts) === day);
+    for (const p of R.pairs) { const x = had.length && pairOf(had, lg, p, Number(slip.starts)); if (x) return { list: list.concat(had), R, x, pair: p }; } }
   if (slip.team) {
     if (lg === 'soccer') { const h = list.filter(x => x.teams.some(t => club(t, slip.team))); if (h.length === 1) return { list, R, x: h[0], pair: '' }; }
     else { const h = BOX.teamGame(list, lg, slip.team); if (h) return { list, R, x: h.g, pair: '' }; }
@@ -228,7 +231,7 @@ function norm(L0) {
   let team = '';
   if (st === 'cover') { const m = B[0].match(/^(.+?)\s*([+-]\d+(?:\.\d+)?)$/); if (!m) return L; team = m[1]; o.line = Number(m[2]); o.text = team + ' ' + m[2]; }
   else if (st === 'ml') { team = B[0].replace(/\s+(?:moneyline|ML|wins?|winner)\b.*$/i, ''); o.text = team + ' moneyline'; }
-  else if (st === 'tt') { const m = bare.match(/team\s+total\s*(?:points?\s*)?-\s*(.+)$/i) || bare.match(/^(.+?)\s+team\s+total/i); team = m ? m[1].trim() : String(L.team || ''); if (!team) return L; o.text = `${team} ${per === 'q1' ? '1Q ' : ''}team total ${side} ${ln}`; }
+  else if (st === 'tt') { const m = bare.match(/team\s+total\s*(?:points?\s*)?-\s*(.+)$/i) || (B[1] || '').match(/^(.+?)\s+team\s+total/i) || bare.match(/^(.+?)\s+team\s+total/i); team = m ? m[1].trim() : String(L.team || ''); if (!team) return L; o.text = `${team} ${per === 'q1' ? '1Q ' : ''}team total ${side} ${ln}`; }
   else o.text = `${side} ${ln}`;
   const base = { tot: 'tot', tt: 'tt', cover: 'cover', ml: 'ml' }[st];
   o.stat = !per ? base : per === 'h1' ? 'h1' + base : per === 'q1' ? { tot: 'q1tot', cover: 'q1cover', ml: 'q1win', tt: 'tt' }[base] : per + { tot: 'tot', tt: 'tt', cover: 'cov', ml: 'win' }[base];

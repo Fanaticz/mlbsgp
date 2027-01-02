@@ -62,7 +62,7 @@
 //   History  utils/track_history.js    GET /api/nba/bet-ledger: every bet kept, as the page before this one read it
 // The open bets' EV at today's lines against when they were bet, and Pikkit's sign-in, stay on open_bets.html.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", TABLS = "trackTab", EVERY = 20000;
-let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, HISTT = 0, SYNCING = false;
+let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, FAILED = {}, FORCE = false, SOONH = 0, HISTT = 0, SYNCING = false, SOON = 0, THIN = 0;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 try { if (sessionStorage.getItem(TABLS) === "history") TAB = "history"; } catch (_) {}
 if (/^#(today|history)$/.test(location.hash)) TAB = location.hash.slice(1);
@@ -71,21 +71,28 @@ const say = (t, words, bad) => { SAID[t] = words; BAD[t] = !!bad; if (t === TAB 
 // The day turns at 4 AM: a late game's bets stay on the night they were on
 const dayFrom = () => { const d = new Date(Date.now() - 4 * 3600000); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
-function lock(msg) { $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
+function lock(msg) { try { localStorage.removeItem(LASTLS); } catch (_) {} $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
 $("lock").onsubmit = e => {
   e.preventDefault();
   const v = $("pass").value.trim(); $("pass").value = "";
   if (!v) return;
   // the scanner's passcode first, then the Kalshi one (the bets are behind both)
   if (!KEY) { KEY = v; try { localStorage.setItem(KEYLS, KEY); } catch (_) {} } else { KKEY = v; try { localStorage.setItem(KKEYLS, KKEY); } catch (_) {} }
-  show(TAB);
+  // (the first one is checked before the second is asked for: a wrong one was not said until both were in)
+  if (!KKEY) { lock("Checking…"); ask("/api/nba/bet-ledger?notes=1").then(j => { if (j) show(TAB); }, e => lock("Not checked: " + e.message + ". Enter it again.")); return; }
+  ASKED[TAB] = 0; show(TAB);
 };
 const locked = () => (!KEY ? (lock("Private. Enter the passcode."), true) : !KKEY ? (lock("My bets is behind the Kalshi passcode too. Enter it."), true) : false);
 // One ask of the server. null where a passcode was refused (the lock is up)
+// (an ask with no answer is given up after 20 s, Pikkit's after 75: one lost while the phone slept held the page at its old numbers for good)
 async function ask(url, opt) {
-  const r = await fetch(url, Object.assign({ cache: "no-store", headers: head() }, opt)), j = await r.json().catch(() => null);
-  if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} lock("Wrong passcode."); return null; }
-  if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} lock(j && j.off ? "The Kalshi boards are off on the server, and My bets with them." : "Enter the Kalshi passcode."); return null; }
+  const C = new AbortController(), T = setTimeout(() => C.abort(), /pikkit/.test(url) ? 75000 : /settle=1/.test(url) ? 60000 : 20000);
+  let r, j;
+  try { r = await fetch(url, Object.assign({ cache: "no-store", headers: head(), signal: C.signal }, opt)); j = await r.json().catch(e => { if (C.signal.aborted) throw e; return null; }); }
+  catch (e) { throw new Error(C.signal.aborted ? "the server did not answer" : "no connection"); }
+  finally { clearTimeout(T); }
+  if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} lock("Wrong scanner passcode. Enter it again."); return null; }
+  if (r.status === 423) { const had = !!KKEY; KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} lock(j && j.off ? "The Kalshi boards are off on the server, and My bets with them." : had ? "Wrong Kalshi passcode. Enter it again." : "My bets is behind the Kalshi passcode too. Enter it."); return null; }
   if (r.status === 503 && !/pikkit/.test(url)) { lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); return null; }
   if (!r.ok) throw Object.assign(new Error((j && j.error) || `server answered ${r.status}`), { status: r.status });
   return j;
@@ -105,17 +112,31 @@ async function load(t, settle) {
   BUSY[t] = true; ASKED[t] = Date.now();
   if (!DREW[t]) say(t, "Loading…");
   try {
-    await sendNotes();
+    // (Today does not wait for this device's notes: a note new to the server is in the next read)
+    if (t === "today") sendNotes(); else await sendNotes();
     await (t === "today" ? loadToday() : loadHistory(settle));
-  } catch (e) { say(t, (DREW[t] ? "Not read again: " : "Not loaded: ") + e.message, true); }
+    FAILED[t] = 0;
+  } catch (e) { FAILED[t] = Date.now(); say(t, (DREW[t] ? "Not read again: " + e.message + ". Trying again…" : "Not loaded: " + e.message + ". Trying again…"), true); }
   BUSY[t] = false;
 }
+// Today as last read on this device is drawn at once, and read again behind it (Max, 1-1: "Long load time")
+const LASTLS = "trackLast";
+const lastKept = () => { try { const k = JSON.parse(localStorage.getItem(LASTLS)); return k && k.from === dayFrom() && k.j && Array.isArray(k.j.bets) ? k.j : null; } catch (_) { return null; } };
 async function loadToday() {
-  const j = await ask("/api/nba/tracker?from=" + dayFrom());
+  if (!DREW.today) { const k = lastKept(); if (k) { paintToday(k); say("today", `As of ${clock(k.now)} · reading again…`); } }
+  const from = dayFrom(), j = await ask("/api/nba/tracker?from=" + from + (FORCE ? "&now=1" : "")); FORCE = false;
   if (!j) return;
+  // (the server just restarted, its bets not priced yet, or the live odds on their way: asked again in a few seconds, and what is drawn stays till then)
+  SOON = !j.priced || j.more ? 4000 : 0;
+  if (!j.priced && DREW.today && ++THIN < 15) return say("today", "Reading the accounts again…");
+  THIN = 0;
+  paintToday(j);
+  if (j.priced) try { localStorage.setItem(LASTLS, JSON.stringify({ from, j })); } catch (_) {}
+  say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
+}
+function paintToday(j) {
   DREW.today = true;
   TrackToday.draw($("today"), j, { tag: setTag("today"), series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
-  say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
 }
 async function loadHistory(settle) {
   const j = await ask("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""));
@@ -127,7 +148,7 @@ async function loadHistory(settle) {
   const h = j.history, err = h && (h.error ? "Kalshi's history not read: " + h.error : h.poly && h.poly.error ? "Polymarket's history not read: " + h.poly.error : "");
   say("history", err || (!h || h.busy ? "Reading Kalshi's and Polymarket's history…" : h.at ? "Accounts read " + clock(h.at) : ""), !!err);
   // (the history being read on the server: the page loads again once it is in)
-  clearTimeout(HISTT); if (!h || h.busy) HISTT = setTimeout(() => { if (TAB === "history" && seen()) load("history"); }, 30000);
+  clearTimeout(HISTT); const quick = j.soon && ++SOONH < 12; if (quick || !h || h.busy) HISTT = setTimeout(() => { if (TAB === "history" && seen()) load("history"); }, quick ? 5000 : 30000);
 }
 // A bet's tag tapped (Scanner, Whale or Other: utils/bettag.js): shown at once, kept on the server for every device
 const setTag = t => async (b, tag, draw) => {
@@ -161,7 +182,7 @@ $("again").onclick = async () => {
   catch (e) { if (e.status !== 409 && e.status !== 503) why = "Pikkit not synced: " + e.message; }   // (409: not connected on this account)
   SYNCING = false; $("again").disabled = false;
   if ($("lock").style.display !== "none") return;
-  ASKED = { today: 0, history: 0 };
+  ASKED = { today: 0, history: 0 }; FORCE = true;
   const t = TAB; BUSY[t] = false;
   await load(t, t === "history");
   if (why) say(t, why, /not synced/.test(why));
@@ -171,9 +192,11 @@ let FRAMED = false;
 try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
 if (FRAMED) $("back").style.display = "none";
 const seen = () => document.visibilityState === "visible" && (!FRAMED || window.frameElement.offsetParent !== null);
-const tick = () => { if (seen() && KEY && KKEY && TAB === "today" && Date.now() - ASKED.today >= EVERY) load("today"); };
+const tick = () => { if (seen() && KEY && KKEY && FAILED[TAB] && Date.now() - FAILED[TAB] > 8000) return load(TAB);
+  if (seen() && KEY && KKEY && TAB === "today" && Date.now() - ASKED.today >= (SOON || EVERY)) load("today"); };
 setInterval(tick, 2000);
 document.addEventListener("visibilitychange", tick);
+window.addEventListener("online", () => { if (FAILED[TAB]) FAILED[TAB] = 1; tick(); });
 show(TAB);
 </script>
 </body>

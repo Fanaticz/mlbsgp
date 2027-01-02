@@ -34,8 +34,9 @@ async function unit() {
   const b = id => T.bets.find(x => x.id === id), st = id => b(id) && b(id).state;
   ok(st('in') === 'live' && b('in').legs[0].p === 1 && b('in').legs[0].locked && b('in').p > 0.001 && b('in').p < 0.15 && near(b('in').p, b('in').legs[1].p, 0.02) && b('in').basis === 'live', 'on now: the leg already over is in, the slip is the other leg’s chance', b('in') && [b('in').p, b('in').legs.map(x => x.p)]);
   ok(near(b('in').ev, b('in').p * 300 - 100) && b('in').proj === b('in').ev, 'projected: its chance × what it pays, less what is in');
-  ok(st('over') === 'pending' && b('over').p === 1 && near(b('over').ev, 200) && b('over').basis === 'box', 'game over, every leg in: 100%, still pending the book’s own result', b('over'));
-  ok(b('dead').p === 0 && near(b('dead').ev, -100), 'a leg lost: 0%');
+  ok(st('over') === 'settled' && b('over').res === 'won' && b('over').byScore && b('over').pnl === 200 && b('over').proj === 200, 'game over, every leg in: won by the final score (Max, 1-1: "It has settled already on novig")', b('over'));
+  ok(st('dead') === 'settled' && b('dead').res === 'lost' && b('dead').pnl === -100 && !led.dead.res && !led.over.res, 'a leg lost in a finished game: lost; the ledger itself keeps the book’s word alone', b('dead'));
+  ok(st('push') === 'pending' && st('dummy') === 'pending', 'a push, or a dummy leg beside it: the book’s to say');
   ok(b('push').p === null && b('push').ev === null && /number/.test(b('push').why), 'a push: no chance made up, the reason said', b('push'));
   ok(near(b('dummy').p, 2 / 3) && near(b('dummy').pays, 300) && near(b('dummy').ev, 100), 'a dummy leg beside it is taken as fair at what it added', b('dummy') && [b('dummy').p, b('dummy').pays]);
   ok(st('won') === 'settled' && b('won').proj === 200 && !b('old'), 'the day’s result counted, an older day’s not');
@@ -46,12 +47,41 @@ async function unit() {
   ok(b('k:T2').p === null && /No side/.test(b('k:T2').why) && b('k:T2').day === 'today', 'the No side of a combo: not projected, the reason said');
   const asked = [], O = await TRACK.build({ now, from, to, open: [], ledger: { in: led.in, over: led.over }, others: [], lgOf: () => 'nba', klegs: () => null, live, odds: w => { asked.push(w); return 0.2; } }), oi = O.bets.find(x => x.id === 'in');
   ok(asked.length === 1 && asked[0].at.v === 12 && oi.legs[1].p === 0.2 && oi.legs[1].odds && oi.legs[0].p === 1 && !oi.legs[0].odds && near(oi.p, 0.2, 0.01), 'a live leg takes its live price (Max, 1-2); one already in, or in a game over, asks for none', [asked.length, oi.legs]);
+  // a parlay with a game over and games to come (Max, 1-1: "These aren't live. None of these games are currently on"; "Projected profit should just be for today")
+  const LG = (g, p, v, hit, off) => Object.assign(L(v, hit), { p, game: 'X @ ' + g, ev: g + (off || 0), starts: now + (off || (g === 'post' ? -3 : g === 'in' ? -1 : 0)) * H }), X = (id, legs, o) => B(id, Object.assign({ player: '', label: '', p0: null, x: 2.5, legs }, o));
+  const pl = { ahead: X('ahead', [LG('post', null, 25, true), LG('pre', null, null, null, 40), LG('pre', null, null, null, 64)]), lost: X('lost', [LG('post', null, 5, false), LG('pre', null, null, null, 40)]), on: X('on', [LG('in', null, 12), LG('pre', null, null, null, 40)]) };
+  const gm = { ...live, place: async (lg, s) => s.legs.map(y => { const g = Object.assign({}, GM(s), { id: y.ev, starts: y.starts }); return Object.assign({ st: y.stat, per: null, line: y.line, side: y.side, g, pfrac: g.frac }, y.at); }) };
+  const run = odds => TRACK.build({ now, from, to, open: [], ledger: pl, others: [], lgOf: () => 'nba', klegs: () => null, live: gm, odds, words: () => ({ title: '3-leg parlay', label: '' }) }), P0 = await run(null), P1 = await run(w => (w.at.g.state === 'in' ? 0.4 : 0.7)), of = (T, id) => T.bets.find(x => x.id === id);
+  const a0 = of(P0, 'ahead'), a1 = of(P1, 'ahead'), l0 = of(P0, 'lost'), n1 = of(P1, 'on');
+  ok(a0 && a0.state === 'up' && a0.day === 'later' && a0.legs[1].guess && !a0.legs[0].guess && a0.p > 0.384 && a0.p < 1, 'one game over, two to come: not live, not today’s, its later legs’ shares marked as no price of their own', a0);
+  ok(a1 && a1.legs[1].p === 0.7 && a1.legs[1].odds && !a1.legs[1].guess && near(a1.p, 0.49) && a1.basis === 'odds', 'each leg to come at its own price on Kalshi, one times the next', a1);
+  ok(l0 && l0.state === 'settled' && l0.res === 'lost' && l0.day === 'today', 'a leg lost with a game to come: lost today', l0);
+  ok(n1 && n1.state === 'live' && n1.day === 'later' && near(n1.p, 0.28), 'a game of it on now: live, counted on its last game’s day', n1);
   const D = await TRACK.build({ now, from, to, open: [], ledger: { z: B('z', { game: 'X @ in', legs: [L(25)] }) }, others: [], lgOf: () => 'nba', klegs: () => null, live: { place: async () => { throw new Error('down'); }, gameOf: async () => null } });
   ok(D.bets.length === 0, 'a bet that cannot be scored takes nothing else down');
+  // the reviewers' finds (Max, 1-1: "Have 5 agents use it like they would")
+  const day1 = { id: 'd1', state: 'post', starts: now - 3 * H }, day2 = { id: 'd2', state: 'pre', starts: now + 21 * H }, T2 = a => ({ abbr: a, score: 1 });
+  const two = { place: async (lg, s) => s.legs.map(y => { const g = s.starts > now ? day2 : day1; return { st: 'ml', per: null, v: g === day1 ? 9 : null, line: 0, side: 'over', hit: g === day1 ? true : null, g: Object.assign({ lg: 'nba', away: T2('A'), home: T2('B'), frac: g === day1 ? 1 : 0 }, g), pfrac: 1 }; }),
+    gameOf: async (lg, s) => (/POR/.test(s.game) ? (s.starts > now ? Object.assign({ lg: 'nba', away: T2('BOS'), home: T2('POR') }, day2) : null) : /DET/.test(s.game) ? Object.assign({ lg: 'nba', away: T2('ORL'), home: T2('DET') }, day1) : null) };
+  const ml = (text, codes, o) => Object.assign({ text, stat: 'ml', side: 'over', line: null, codes }, o), PK = (id, legs, o) => Object.assign({ id, src: 'pikkit', outside: 'not one game', book: 'novig', lg: 'nba', label: '', player: '', stake: 100, x: 4, at: now - 6 * H, starts: now - 3 * H, legs }, o);
+  const W = await TRACK.build({ now, from, to, open: [], ledger: {}, others: [PK('pk:a', [ml('DET ML', ['ORL', 'DET']), ml('BOS ML', ['BOS', 'POR'])]), PK('pk:b', [ml('DET ML', ['ORL', 'DET']), { text: 'o9.5 pts', stat: 'pts', line: 9.5, side: 'over', who: 'C D' }]), PK('pk:d', [ml('DET ML', ['ORL', 'DET'], { st: now - 3 * H }), { text: 'o9.5 pts', stat: 'pts', line: 9.5, side: 'over', who: 'C D', st: now + 21 * H }]),
+    PK('pk:c', [ml('DET ML', ['ORL', 'DET'])], { outside: 'single' })], lgOf: () => 'nba', klegs: () => null, live: two, words: () => ({ title: '2-leg parlay', label: '' }) }), wa = of(W, 'pk:a'), wb = of(W, 'pk:b'), wc = of(W, 'pk:c');
+  ok(wa && wa.state === 'up' && wa.day === 'later' && wa.legs[0].hit === true && wa.legs[1].hit === null, 'a Pikkit parlay over two nights: Saturday’s leg is not read off Friday’s game of its team', wa);
+  ok(wb && !wb.res && wb.legs[1].hit === null, 'a player’s leg with no day of its own is not read off the first night', wb);
+  const wd = of(W, 'pk:d'); ok(wd && !wd.res && wd.day === 'later' && wd.ends === now + 21 * H && wd.legs[1].g !== null && wd.legs[1].hit === null, 'with Pikkit’s own start of each leg: on its own night’s game', wd);
+  ok(wc && wc.res === 'won' && wc.byScore, 'a Novig single, gone from My bets five hours after its game, is still on Today with its result', wc);
+  const N = await TRACK.build({ now, from, to, open: [{ id: 'k:N1', ticker: 'N1', book: 'kalshi', in: 60, pays: 100, p: null, game: 'X @ post', starts: now - 3 * H, legs: [{ text: 'a' }, { text: 'b' }], raw: { no: true } }], ledger: {}, others: [], lgOf: () => 'nba', klegs: () => [L(25), L(3)],
+    live: { place: async (lg, x) => x.legs.map((y, i) => ({ st: 'pts', per: null, v: i ? 3 : 25, line: 20.5, side: 'over', hit: !i, g: G.post, pfrac: 1 })), gameOf: async () => G.post } }), n0 = of(N, 'k:N1');
+  ok(n0 && n0.state === 'settled' && n0.res === 'won' && near(n0.pnl, 40) && n0.no, 'the No side of a combo: won when a leg loses', n0);
+  const off = Object.assign({}, G.pre, { off: true, detail: 'Postponed', starts: now + H }), F = await TRACK.build({ now, from, to, open: [], ledger: { q: B('q', { starts: now - H, legs: [L(null)] }), z: B('z', { starts: now - H, p0: null, legs: [Object.assign(L(null), { p: null })] }) }, others: [], lgOf: () => 'nba', klegs: () => null,
+    live: { place: async (lg, s) => s.legs.map(y => ({ st: 'pts', per: null, v: null, line: 20.5, side: 'over', hit: null, g: y.p ? off : G.pre, pfrac: 0 })), gameOf: async () => off } }), q0 = of(F, 'q'), z0 = of(F, 'z');
+  ok(q0 && q0.p === null && q0.proj === null && /postponed/.test(q0.why) && F.games.some(g => g.off), 'a game put off: no chance and no projected dollars, the reason said', q0);
+  ok(z0 && z0.p === null && z0.proj === null && /needs 33% to break even/.test(z0.why), 'no fair value kept and no price on its legs: not projected, the chance it needs said', z0);
   // the day rule is Bet history's own, kept twice (the page's and the server's): the same answers
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'utils', 'track_history.js'), 'utf8'), m = /const dayAt = ([\s\S]*?);\n/.exec(src);
   const page = m && Function('return ' + m[1])();
-  ok(page && [led.won, led.late, led.in, { at: 5, res: 'won', starts: now + 9e9, settled: 7, via: 'history' }].every(x => page(x) === TRACK.dayAt(x, Date.now())), 'the same day as on the History tab');
+  ok(page && [led.won, led.late, led.in, { at: 5, res: 'won', starts: now + 9e9, settled: 7, via: 'history' }, { at: 5, last: now + 9e9 }, { at: 5, starts: 9 }, { at: 5, res: 'lost', settled: 7, last: 9, graded: 'kalshi' }, { at: 5, res: 'won', settled: 11, last: 9, graded: 'kalshi' }].every(x => page(x) === TRACK.dayAt(x, Date.now())), 'the same day as on the History tab');
+  ok(TRACK.dayAt({ at: 5, last: 9 }, 20) === 9 && TRACK.dayAt({ at: 5, starts: 9 }, 7) === 9 && TRACK.dayAt({ at: 5 }, 7) === 5 && TRACK.dayAt({ at: 5, res: 'lost', settled: 7 + 4 * H, last: 9 + 9 * H, graded: 'kalshi' }, 20 * H) === 7, 'an open bet on its last game’s day (Max, 1-1: "Friday should just be Friday bets"), one lost sooner on the day it lost');
 }
 
 const ESPN = `
@@ -94,12 +124,12 @@ async function e2e() {
     ok(up, 'the server started');
     ok((await get('/api/nba/tracker', {})).s === 403 && (await get('/api/nba/tracker', { 'X-Scan-Key': SCAN })).s === 423 && (await get('/api/nba/tracker/series?id=x&leg=0', {})).s === 403, 'both passcodes asked, on both routes');
     let j = {};
-    for (let i = 0; i < 20 && !((j.bets || []).some(x => x.id === 'k:KXMVE-LINES')); i++) { j = (await get('/api/nba/tracker?from=' + from)).j || {}; if (!j.bets || j.bets.length < 6) await sleep(500); }
+    for (let i = 0; i < 30 && !((j.bets || []).some(x => x.id === 'k:KXMVE-CROSS' && x.legs[1].odds)); i++) { j = (await get('/api/nba/tracker?from=' + from)).j || {}; await sleep(500); }
     const of = id => (j.bets || []).find(x => x.id === id), a = of('k:KXMVE-LINES'), w = of('k:KXMVE-WHITE'), n = of('n:1'), s = of('n:2');
     if (!a) console.log(JSON.stringify(j).slice(0, 800), log.slice(-1500));
     ok(a && a.state === 'live' && a.game === 'BOS @ UTAH' && a.title === a.game && a.legs[0].text === 'BOS -11.5' && a.legs[0].v === 19 && a.legs[1].side === 'under' && a.legs[1].v === 199 && a.p < 0.66 && a.p > 0.4, 'a Kalshi combo of game lines no board has: its game off the ticker, its legs in words, the margin and the total so far', a);
     ok(w && w.state === 'live' && w.legs[0].v === 26 && w.legs[0].p === 1 && w.legs[1].v === 7 && w.legs[1].p === 0.66 && w.legs[1].odds && !w.legs[0].odds, 'one of a player’s numbers: points in, rebounds one short', w && w.legs);
-    ok(w && near(w.stake, 100) && near(w.pays, 400) && near(w.ev, w.p * 400 - 100, 0.01) && /price/.test(w.why), 'the dollars off the account; no fair value kept: said, and the price paid stands in', w && [w.stake, w.pays, w.ev, w.why]);
+    ok(w && near(w.stake, 100) && near(w.pays, 400) && near(w.ev, 164, 0.01) && !w.why, 'the dollars off the account; no fair value kept, its one leg left at Kalshi’s price', w && [w.stake, w.pays, w.ev, w.why]);
     ok(n && n.state === 'live' && n.basis === 'live' && n.legs[0].hit === true && n.legs[1].v === 4 && near(n.pPre, 0.42, 1e-3), 'the ledger’s Novig bet, once', n);
     ok(s && s.state === 'settled' && s.pnl === 320 && j.bets.length === 6, 'the day’s result beside them, and nothing twice', j.bets && j.bets.map(x => x.id));
     ok(j.games.length === 1 && j.games[0].home.score === 90 && j.games[0].detail === '5:00 - 4th', 'the one game', j.games);
@@ -123,7 +153,7 @@ async function e2e() {
     await pg.waitForSelector('#today .tt-b', { timeout: 15000 });
     const words = await pg.innerText('#today');
     ok(/Live/.test(words) && /BOS/.test(words) && /Derrick White/.test(words) && /Settled/.test(words), 'Today is up first, with the live bets and the results');
-    ok(!asked.some(x => /pikkit|bet-ledger/.test(x)), 'opening it asks Pikkit nothing, nor the history', asked);
+    ok(!asked.some(x => /pikkit/.test(x)) && asked.filter(x => /bet-ledger/.test(x)).length === 1, 'opening it asks Pikkit nothing, nor the history (the first passcode is checked by one small ask)', asked);
     await pg.click('#today [data-tagf=scanner]');
     ok(await pg.locator('#today .tt-b').count() === 2, 'one tag alone'); await pg.click('#today [data-tagf=""]');
     await pg.locator('#today .tt-b[data-b="k:KXMVE-LINES"] [data-btag]').click(); await pg.locator('#today [data-to=whale]').click();

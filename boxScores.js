@@ -175,9 +175,13 @@ const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yo
 // A game leg's team and line, off its text where it says them ("LAR +1.5 1H", "SAS -15.5", "KC moneyline",
 // "NYG team total Under 19.5", "Lens win"), else off its team or who and its line.
 function legTeam(L) {
-  const t = String(L.text || '').trim().replace(/^[12]H\s+/i, '');
+  // ("Over 33.5 · UGA Team Total", 1-1: Pikkit's other wording, the line before the team)
+  const t = String(L.text || '').trim().replace(/^(?:over|under)\s+\d+(?:\.\d+)?\s+·\s+(?=\S.*\bteam total$)/i, '').replace(/^[12]H\s+/i, '');
   let m = t.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)(?:\s+(?:[12]H|[1-4]Q))?(?:\s+spread)?$/i);
   if (m) return { team: m[1], line: Number(m[2]), fromText: true };
+  // ("Over 16.5 · Team Total - IOWA", Pikkit's)
+  m = t.match(/\bteam total\s*(?:points\s*)?-\s*(\S.*)$/i);
+  if (m) return { team: m[1], line: Number(L.line), fromText: false };
   // ("DAL 1H team total Under 55.5", "NE 1H Over 7.5", "MICH 1H winner", 12-22: the team was read as "DAL 1H", or not at all)
   m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|winner|wins?|ML)\b/i) || t.match(/^(.+?)\s+(?:1[HQ]\s+)?team total\b/i) || t.match(/^([^@]+?)\s+[12][HQ]\s+(?:Over|Under)\s+\d/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
   // ("IND Under 23.5 pts", 12-28: Polymarket's team total)

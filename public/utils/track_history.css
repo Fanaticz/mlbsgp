@@ -11,7 +11,7 @@
 .th-filt { display:flex; gap:7px; overflow-x:auto; scrollbar-width:none; margin:0 0 10px; }
 .th-filt::-webkit-scrollbar, .th-steps::-webkit-scrollbar, .th-quick::-webkit-scrollbar { display:none; }
 .th-filt > * { flex:none; }
-.th-filt select { appearance:none; -webkit-appearance:none; height:34px; max-width:170px; text-overflow:ellipsis; border:1px solid var(--line); border-radius:999px; color:var(--txt); font:inherit; font-size:13px; padding:0 27px 0 13px;
+.th-filt select { appearance:none; -webkit-appearance:none; height:34px; max-width:142px; text-overflow:ellipsis; border:1px solid var(--line); border-radius:999px; color:var(--txt); font:inherit; font-size:13px; padding:0 23px 0 11px;
   background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238490a1' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center; }
 .th-filt select.on { border-color:var(--accent); background-color:rgba(247,177,60,.12); }
 @media (max-width:760px) { .th-filt select, .th-dates input { font-size:16px !important; } }   /* (iOS zooms the page on a smaller box) */
