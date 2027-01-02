@@ -213,7 +213,7 @@ const centsOf = p => (100 * p).toFixed(p < 0.1 ? 1 : 0) + "¢";
 const other = x => x ? `<div class="by">Also has the other side: ${cash(x.usd)}, ${x.n > 1 ? "mostly " : ""}on ${esc(x.text)}</div>` : "";
 // begun: a game of it has started, so our pregame FV is no longer its. isLive, the LIVE tag and Hide live: a leg still to be decided is on (1-2: a third of them were on with one game won and the next a day away)
 const begun = r => r.live || r.L.some(x => x.start && x.start <= Date.now() / 1000);
-const isLive = r => r.L.some(x => x.won == null && x.start && x.start <= Date.now() / 1000);
+const isLive = (r, games = O && O.games) => r.L.some(x => BetSlip.on(x, games));
 const wonSoFar = r => { const n = r.L.filter(x => x.won != null && x.won >= 0.99).length; return n ? ` · ${n} won` : ""; };
 function lists(bad) {
   const cols = BCOLS, [k, d] = SORTS[M], by = cols.find(c => c[0] === k) || cols[0];
@@ -273,19 +273,19 @@ const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><t
 // What they asked the book a price for (Max, 1-1, of saving each request and everything else there is on these bettors: yes; combo_ids.py asks_of): one line a parlay and half hour, the newest first, and whether
 // a bet came of it. The odds they were offered go to them alone, so they are not here. One they held already is most likely a cash-out being priced.
 let NOBET = false;
-const askKind = a => a.bet ? "bet" : a.out ? "out" : a.last > Date.now() / 1000 - 180 ? "new" : "no", ASKED = { bet: "Bet it", out: "Likely pricing a cash-out", new: "Just asked", no: '<span class="nobet">No bet</span>' };
+const askKind = a => a.bet ? "bet" : a.out ? "out" : a.last > Date.now() / 1000 - 180 ? "new" : "no", ASKED = { bet: "They bet it", out: "Likely pricing a cash-out", new: "Just asked", no: '<span class="nobet">No bet</span>' };
 // The book's app asks again every couple of seconds while the price is on the screen (on the first live ones, 1-1: 31 requests in 106 seconds), so how many is no news; how long they looked is.
-const sizesOf = a => [...new Set(a.sizes.slice().sort((x, y) => y[1] - x[1]).map(([k, v]) => k === "usd" ? cash(v) : `${n0(Math.round(v))} contracts`))];
+const sizesOf = a => [...new Set(a.sizes.slice().sort((x, y) => (y[0] === "usd") - (x[0] === "usd") || y[1] - x[1]).map(([k, v]) => k === "usd" ? cash(v) : `to win ${cash(v)}`))];
 const secsOf = s => s < 90 ? `${Math.round(s)}s` : `${Math.round(s / 60)}m`;
 function askedList(J, me) {
   const all = J.asks || [], no = all.filter(a => askKind(a) === "no"), l = NOBET ? no : all, since = J.asks_since ? new Date(J.asks_since * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   if (!all.length) return `<div class="empty">${since ? `No price asked since ${since}, when we began saving them.` : "Nothing saved yet."}</div>`;
   return `<div class="askhead"><span>${J.asked > all.length ? `Newest ${n0(all.length)} of ${n0(J.asked)}` : `${n0(all.length)} asked for`}, ${n0(no.length)} with no bet</span><button type="button" class="tbtn${NOBET ? " on" : ""}" id="nobet" aria-pressed="${NOBET}">No bet only</button></div>` +
     (l.length ? l.map(a => { const k = keyOf({ ts: a.first, t: a.t, k: "ask" }), S = sizesOf(a), have = YOU.each(me.book, a.t, a.lk, a.L);
-      return BetSlip.html({ L: a.L, games: J.games, open: OPEN.has(k), moreKey: k, have: have.one, rest: have.rest, sub: `${agoOf(a.last)}${a.last - a.first >= 5 ? `, looked for ${secsOf(a.last - a.first)}` : ""}`, right: [S.length ? S[0] : "—", S.length ? "asked for" : "size not given"], foot: [["", ASKED[askKind(a)]]].concat(S.length > 1 ? [["Also", S.slice(1, 3).join(", ") + (S.length > 3 ? ` and ${S.length - 3} more` : "")]] : []),
+      return BetSlip.html({ L: a.L, games: J.games, open: OPEN.has(k), moreKey: k, have: have.one, rest: have.rest, sub: `${agoOf(a.last)}${a.last - a.first >= 5 ? `, asked over ${secsOf(a.last - a.first)}` : ""}`, right: [S.length ? S[0] : "—", S.length ? "asked for" : "size not given"], foot: [["", ASKED[askKind(a)]]].concat(S.length > 1 ? [["Also", S.slice(1, 3).join(", ") + (S.length > 3 ? ` and ${S.length - 3} more` : "")]] : []),
         under: YOU.line(me.book, a.t, a.lk, a.L) + (a.misses || me.book === "kalshi" ? `<div class="at">${[a.misses ? `Pays with ${a.misses} missed` : "", me.book === "kalshi" ? `<a href="${esc(kalshiCombo(a.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""].filter(Boolean).join(". ")}</div>` : "") }); }).join("") : '<div class="empty">Every parlay here was bet.</div>');
 }
-const splits = S => !S || !S.sp || !S.sp.length ? "" : `<div class="sec"><h2>Record by sport and odds</h2>${split("Sport", S.sp)}${split("Odds", S.od)}<p>Parlays whose games are all over. Expected is how many should win at the odds they got, and Return is for the same stake on each, with what they cashed out at the price they got. A gray row has under 30, too few to go by.</p></div>`;
+const splits = S => !S || !S.sp || !S.sp.length ? "" : `<div class="sec"><h2>Record by sport and odds</h2>${split("Sport", S.sp)}${split("Odds", S.od)}<p>Parlays whose games are all over. Won counts one they cashed out if its legs all hit. Expected is how many should win at the odds they got, and Return is for the same stake on each, with what they cashed out at the price they got. A gray row has under 30, too few to go by.</p></div>`;
 // A settled entry (Max, 1-1, of legs marked LIVE under Settled, "We did not see what they paid" on row after row, and the result below three lines of words: "This is very confusing"): how it
 // ended and what it made on top, what went in and came back under it, then the legs. The prices, our FV and the book's link are a tap away. A leg not graded says so quietly: for an
 // entry that is over it no longer matters, so never LIVE.
@@ -305,7 +305,7 @@ let PAST = false;
 const unseen = (l, me) => !l.length ? "" : `<div class="bet"><div class="res"><b>${n0(l.length)} more cash-out${l.length > 1 ? "s" : ""}, ${cash(l.reduce((a, b) => a + b.back, 0))}</b></div><div class="io">We missed ${l.length > 1 ? "these bets" : "this bet"} going in, so we can't say what ${l.length > 1 ? "they" : "it"} made. Not in the totals.</div><button type="button" class="more" id="past" aria-expanded="${PAST}">${PAST ? "Hide" : "Show"}</button></div>` + (PAST ? l.map(b => settledBet(b, me)).join("") : "");
 // A bet still open, on a bettor's page
 function openBet(b, me, S, games) {
-  const on = OPEN.has(keyOf(b)), have = YOU.each(me.book, b.t, b.lk, b.L), fvNow = b.copy && b.copy.fv, live = isLive(b);
+  const on = OPEN.has(keyOf(b)), have = YOU.each(me.book, b.t, b.lk, b.L), fvNow = b.copy && b.copy.fv, live = isLive(b, games);
   const say = [b.fv0 ? `FV then ${oddsOf(1 / b.fv0)}, edge ${pct1(b.edge0)}` : "", b.fv1 ? `FV at the start ${oddsOf(1 / b.fv1)}, edge ${pct1(b.fv1 * b.k / b.cost - 1)}` : "", b.strong === 0 ? "Weak match: this could be someone else's bet" : "", b.misses ? `Still pays with ${b.misses} missed` : "", b.sure ? "Near certain, so not counted" : "",
     !(b.copy || b.nocopy) && me.book === "kalshi" ? `<a href="${esc(kalshiCombo(b.t))}" target="_blank" rel="noopener">Open on Kalshi</a>` : ""].filter(Boolean).join(". ");
   return BetSlip.html({ L: b.L, games, open: on, moreKey: keyOf(b), title: esc(BetSlip.titleOf(b.L)) + (live ? ' <span class="live">LIVE</span>' : ""), sub: `Bet ${agoOf(b.ts)}${b.n > 1 ? `, in ${n0(b.n)} bets` : ""}${b.strong === 0 ? ", weak match" : ""}${wonSoFar(b)}`, right: [money(b.cost), oddsOf(b.k / b.cost) + (fvNow ? ` · ${pct1(fvNow * b.k / b.cost - 1)} EV` : "")], more: "Copy bet and details", less: "Less", have: have.one, rest: have.rest,
@@ -324,7 +324,7 @@ function one(me, bad) {
   PICKED = true;
   // The top of every tab: the grade, what they made, and what is on now. All the rest of their record is on its own tab, so their bets are on the first screen.
   const top = `<div class="sum">${gradeOf(J.grade)}<div><b>${T.risked ? pl(T.profit, Math.abs(T.profit) < 10 ? money : short) : "—"}</b><small>profit</small></div><div><b>${T.risked ? pctOf(T.profit / T.risked) : "—"}</b><small>ROI</small></div><div><b>${T.done ? `${n0(T.hit)} of ${n0(T.done)}` : "—"}</b><small>won</small></div></div>` +
-    (l => l.length ? `<div class="now">${l.join(" · ")}</div>` : "")([T.out ? `${n0(T.out)} cashed out${T.up ? `, ${n0(T.up)} for a profit` : ""}` : "", T.open ? `${n0(T.live)} pending, ${cash(T.open_usd)} at stake, pays ${cash(T.pays)} if all hit` : V === "open" ? "" : "Nothing pending"].filter(Boolean));
+    (l => l.length ? `<div class="now">${l.join(" · ")}</div>` : "")([T.out ? `${n0(T.out)} cashed out${T.up ? T.out === 1 ? " at a profit" : `, ${n0(T.up)} of them at a profit` : ""}` : "", T.open ? `${n0(T.live)} pending, ${cash(T.open_usd)} at stake, pays ${cash(T.pays)} if all hit` : V === "open" ? "" : "Nothing pending"].filter(Boolean));
   if (V === "asked") {
     $("say").innerHTML = `Each parlay this bettor asked a price for${J.asks_since ? `, saved since ${new Date(J.asks_since * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}. We see the legs, the size and when, never the odds they were offered. No bet means we saw none from them on it, and we miss a few. One they already had is most likely them pricing a cash-out.`;
     return void ($("list").innerHTML = top + askedList(J, me));
@@ -334,8 +334,8 @@ function one(me, bad) {
     T.bets > B.length ? ["Listed", `The newest ${n0(B.length)} bets. The totals are all ${n0(T.bets)}.`] : null].filter(Boolean));
   if (V === "rec") {
     const num = (n, w) => n ? `, ${n0(n)} ${w}${n === 1 ? "" : "s"}` : "";
-    return void ($("list").innerHTML = top + `<div class="sec"><h2>Money</h2>${kv("Profit", T.risked ? pl(T.profit, money) : "—")}${kv("Parlays won", `${n0(T.hit)} of ${n0(T.done)}`)}${T.out ? kv("Cashed out", `${n0(T.out)}, ${n0(T.up)} for a profit`) : ""}${kv("Profit without the best win", S && S.done && T.risked ? pl(T.profit - Math.max(0, S.best)) : "—")}${J.grade ? `<p>${gradeSays(J.grade)}</p>` : ""}</div>` +
-      `<div class="sec"><h2>Against the price</h2>${kv(`Edge when they bet${num(S && S.n0, "parlay")}`, S && S.n0 ? pct1(S.edge0) : "—")}${kv(`Edge at the start${num(S && S.n, "parlay")}`, S && S.n ? pct1(S.edge) : "—")}${kv(`Parlays won, and what their odds said${S && S.done ? `, of ${n0(S.done)} with every game over` : ""}`, S && S.done ? `${n0(S.won)} vs ${S.exp.toFixed(1)}` : "—")}` +
+    return void ($("list").innerHTML = top + `<div class="sec"><h2>Money</h2>${kv("Profit", T.risked ? pl(T.profit, money) : "—")}${kv("Parlays won", `${n0(T.hit)} of ${n0(T.done)}`)}${T.out ? kv("Cashed out", T.out === 1 ? T.up ? "1, at a profit" : "1, at a loss" : `${n0(T.out)}, ${n0(T.up)} at a profit`) : ""}${kv("Profit without the best win", S && S.done && T.risked ? pl(T.profit - Math.max(0, S.best)) : "—")}${J.grade ? `<p>${gradeSays(J.grade)}</p>` : ""}</div>` +
+      `<div class="sec"><h2>Against the price</h2>${kv(`Edge when they bet${num(S && S.n0, "parlay")}`, S && S.n0 ? pct1(S.edge0) : "—")}${kv(`Edge at the start${num(S && S.n, "parlay")}`, S && S.n ? pct1(S.edge) : "—")}${kv(`Would have won if all were held to the end${S && S.done ? `, of ${n0(S.done)} with every game over` : ""}`, S && S.done ? `${n0(S.won)}, odds said ${S.exp.toFixed(1)}` : "—")}` +
     `<div id="proof">${tags(S)} ${!S || S.label === "early" ? `Beating the price takes 50 parlays checked at the start, 30 games and 14 days. ${S && S.n ? `This one has ${n0(S.n)}, ${n0(S.games)} and ${n0(S.days)}.` : J && J.scored === false ? READING : "None checked yet."}` : ""} ${S && S.weak ? `${n0(S.weak)} bet${S.weak > 1 ? "s" : ""} not counted: the match is weak or not known.` : ""}${S && S.bot ? ` A bot, by its pace: ${n0(S.bot)} bets within an hour.${open.some(g => g.both) ? ` It has both sides of a game in ${n0(open.filter(g => g.both).length)} of its ${n0(open.length)} pending parlays here, so a bet of its is not a pick.` : ""}` : ""}</div></div>` + copied(S && S.copy) + splits(S));
   }
   const list = V === "open" ? open : done;

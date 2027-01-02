@@ -243,7 +243,7 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
             self.put("started", at)
         elif at < end - CATCHUP_S:
             at = end - CATCHUP_S
-            self.put("gaps", self.get("gaps") + 1)
+            self.put("gap_at", time.time())
         n = 0
         while at < end:   # (each window reads AGAIN_S of the one before again: a fill can be listed late)
             to = min(end, at + WINDOW_S)
@@ -366,6 +366,10 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
                 tk = c["tk"].split(",")
                 info = [self.leg(x.lstrip("-")) for x in tk]
                 legs.update({x: {k: i.get(k) for k in ("sport", "game", "starts", "player", "stat", "line") if i.get(k) is not None} for x, i in zip(tk, info) if i})
+                for x in tk if c["settle"] is None else ():   # (a leg already over: 1 its side won, 0 it lost)
+                    r = self.db.execute("SELECT settle FROM legs WHERE slug=?", (x.lstrip("-"),)).fetchone()
+                    if r and r["settle"] is not None and x in legs:
+                        legs[x]["won"] = 1 - r["settle"] if x[0] == "-" else r["settle"]
                 L = [{"text": i["no" if x[0] == "-" else "yes"], "lg": i["lg"]} if i else {"text": x, "lg": ""} for x, i in zip(tk, info)]
                 combos[c["sym"]] = dict({"book": "poly", "title": " · ".join(x["text"] for x in L), "L": L, "who": [(i or {}).get("player") or "" for i in info], "tk": c["tk"],
                                          "legs": len(tk), "misses": 0, "price": c["price"], "n": c["n"], "usd": round(c["usd"]), "pays": round(c["k"]), "big": round(c["big"]), "first": int(c["first_ts"]), "last": int(c["last_ts"])},
@@ -385,7 +389,7 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER, kind TEXT, level INTEGER, ts REAL,
         S = "FROM combos WHERE logged=1 AND tk IS NOT NULL AND settle IS NOT NULL"
         total = dict(self.db.execute(f"SELECT count(*) n, coalesce(sum(settle>0),0) won, coalesce(sum(usd),0) usd, coalesce(sum(k*settle),0) paid {S}").fetchone())
         total["open"] = self.db.execute("SELECT count(*) FROM combos WHERE logged=1 AND settle IS NULL").fetchone()[0]
-        out = {"at": int(time.time()), "through": int(self.get("through")), "started": int(self.get("started")), "gaps": int(self.get("gaps")), "error": error, "lists": lists, "total": total,
+        out = {"at": int(time.time()), "through": int(self.get("through")), "started": int(self.get("started")), "gaps": int(self.get("gap_at") > time.time() - 86400), "error": error, "lists": lists, "total": total,
                "settled": [put(c) for c in self.all(f"SELECT * {S} ORDER BY settled_ts DESC LIMIT 100")],
                "won": [put(c) for c in self.all(f"SELECT * {S} AND settle>0 ORDER BY k*settle DESC LIMIT 30")],
                "alerts": [{"t": put(a), "kind": a["kind"], "level": a["level"], "ts": int(a["at"]), "value": round(a["value"])}

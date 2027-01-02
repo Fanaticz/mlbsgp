@@ -108,7 +108,7 @@ def why_none(ours, starts, t0, held=False):
     if starts and starts <= t0 * 1000:
         return "its game has started"
     if not starts:
-        return "not on Kalshi's live feed"
+        return "no live price yet"
     if held:
         return HELD
     return "no tight book on it"

@@ -25,7 +25,9 @@ function copyBet(o) {
   function onNovig(k, book, lk, L) {
     const n = novigAsk(k, book, lk, L), ids = n.ids;
     if (ids && ids.every(i => /^[0-9a-f-]{36}$/i.test(i))) return [`<a class="tbtn" href="${PHONE ? "novigapp://events/" : "/n/"}${ids.join(",")}"${PHONE ? "" : ' target="_blank" rel="noopener"'}>${bookLogo("novig", "bk")}Bet on Novig</a>`, /(^|,)-?KX[A-Z0-9]+PROT-/.test(String(lk || "")) ? '<span class="cant">On Novig it comes without player protection.</span>' : ""];
-    const m = n.miss || []; return ["", m.length ? `<span class="cant">Not on Novig: ${esc(m.slice(0, 2).join(", "))}${m.length > 2 ? ` and ${m.length - 2} more` : ""}.</span>` : ""];
+    const over = new Set((L || []).filter(x => x.won != null).map(x => x.text)), m = n.miss || [];
+    if (m.some(x => over.has(x))) return ["", '<span class="cant">Not on Novig: some of its legs are already over.</span>'];
+    return ["", m.length ? `<span class="cant">Not on Novig: ${esc(m.slice(0, 2).join(", "))}${m.length > 2 ? ` and ${m.length - 2} more` : ""}.</span>` : ""];
   }
   function box(book, t, { theirs, lk, L, no, live, got }) {
     const k = book + "|" + t, on = C && C.k === k, q = on && C.q, nm = book === "poly" ? "Polymarket" : "Kalshi", nv = onNovig(k, book, lk, L);

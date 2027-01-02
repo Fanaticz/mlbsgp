@@ -45,7 +45,7 @@ function myBets(headers, changed) {
   const held = (book, t, legs) => { const k = key(legs), l = J ? J.bets.filter(b => same(b, book, t, k)) : []; return l.length ? sum(l) : null; };
   return {
     load, held,
-    // The legs of a parlay we have in some other parlay, each beside its leg (Max, 1-1: "Let's make it clear if I have one leg"): one(i) is leg i's mark, rest(n) the words for the legs
+    // The legs of a parlay we have in some other parlay, each beside its leg (Max, 1-1: "Let's make it clear if I have one leg"): one(i) is leg i's mark, rest(l) the words for the legs
     // past the first n, when they are not shown. A leg is the same by its ticker, or by its words and day on the other book. A parlay held itself says so in line(), and its legs say nothing.
     each(book, t, legs, L) {
       const T = Array.isArray(legs) ? legs : String(legs || "").split(","), on = T.map(() => 0);
@@ -53,7 +53,7 @@ function myBets(headers, changed) {
         const p = plain(tk), w = mbWord((L || [])[i], tk);
         if (tk) on[i] = J.bets.reduce((a, b) => a + (b.book === bk(book) && b.legs.some(x => plain(x) === p) || w && (b.alts ? b.alts.some(a => a.includes(w)) : b.legs.some((x, n) => mbWord((b.L || [])[n], x) === w)) ? b.usd : 0), 0);
       });
-      return { one: i => on[i] ? ` <em class="have">You have ${usd(on[i])}</em>` : "", rest: n => { const k = on.slice(n).filter(Boolean).length; return k ? `, <em class="have">you have ${k}</em>` : ""; } };
+      return { one: i => on[i] ? ` <em class="have">You have ${usd(on[i])}</em>` : "", rest: l => { const k = l.filter(i => on[i]).length; return k ? `, <em class="have">you have ${k}</em>` : ""; } };
     },
     line(book, t, legs, L) {
       const h = held(book, t, legs), out = h ? [`You have ${usd(h.usd)}${h.pays ? ` at ${xOf(h.pays / h.usd)}` : ""}`] : [], by = {}, prot = /(^|,)-?KX[A-Z0-9]+PROT-/.test(String(legs || ""));

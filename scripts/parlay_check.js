@@ -125,7 +125,7 @@ const kalshi = http.createServer((q, s) => {
     ok(near(fair(c('p2,q', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+'), L, r5).p, LF.joint(0.5, 0.5, 0.5)) && asked.join() === `nba|jamal murray|pts|19.5|${day}#over,nba|nikola jokic|ast|9.5|${day}#over`, `6. two legs of one game at the boards' r, asked as the boards key them (${asked})`);
     ok(near(fair(c('p2,q,c', 'yes Jamal Murray: 20+,yes Nikola Jokić: 10+,yes Denver'), L, r5).p, LF.triSafe([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])), '6. three legs of one game');
     const PT = 'KXNBAPTSPROT-26DEC31LALNOP-LALLDONCIC77-30'; ok(/player protection/.test(fair(c('a,' + PT, ''), Object.assign({ [PT]: L.b }, L), none).why), '6. player protection: another bet than the plain one, so no fair of ours');
-    ok(/no board has/.test(fair(c('p2,c', 'yes Jamal Murray: 20+,yes Denver'), L, none).why) && /1 of its 2 legs has no fair/.test(fair(c('a,z', ''), L, none).why) && /missed/.test(fair(c('a,b', '', { misses: 1 }), L, none).why) && /not read/.test(fair(c('', ''), L, none).why),
+    ok(/we have no r for them/.test(fair(c('p2,c', 'yes Jamal Murray: 20+,yes Denver'), L, none).why) && /1 of its 2 legs has no FV/.test(fair(c('a,z', ''), L, none).why) && /missed/.test(fair(c('a,b', '', { misses: 1 }), L, none).why) && /not read/.test(fair(c('', ''), L, none).why),
       '6. no r, a leg with no fair, a leg that may miss, legs not read: no fair, and why');
   }
 
@@ -148,12 +148,12 @@ const kalshi = http.createServer((q, s) => {
       'caoc-l': C('', { book: 'poly', title: 'x', L: [{ text: 'Hawks ML', lg: 'NBA' }], who: [''], tk: 'aec-nba-mil-atl-2026-12-31-v2', legs: 1, settle: 0, settled: T - 10, usd: 500 }) } };
   for (const k of Object.keys(G.lists)) PL.lists[k] = [['crossd-a', 40, 16000, 64000, 16000]];
   let reads = 0, up = true;
-  const box = http.createServer((q, s) => { reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
+  const box = http.createServer((q, s) => { if (/\/markets\?/.test(q.url)) { s.writeHead(200, { 'content-type': 'application/json' }); return s.end(JSON.stringify({ markets: [{ ticker: 'KXNFLGAME-27JAN03DALNYG-DAL', status: 'finalized', result: 'yes', settlement_value_dollars: '1.0000' }, { ticker: 'KXNFLGAME-27JAN02BALCIN-CIN', status: 'active', result: '' }] })); } reads++; if (!up) { s.writeHead(500); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(G)); });
   await new Promise(r => box.listen(0, '127.0.0.1', r));
   const port = require('./_port')(), base = `http://127.0.0.1:${port}`;
   const STUB2 = path.join(dir, 'py'); fs.writeFileSync(STUB2, `#!/bin/sh\ncase "$1" in *copy_bet.py) echo "$2 $(cat)" >> ${dir}/copy.log; if [ "$2" = --buy ]; then echo '{"bet":{"ticker":"x","stake":2,"cost":2,"x":2.4,"side":"yes"}}'; else echo '{"x":2.4,"makers":2,"asked":100}'; fi; exit 0;; esac\nexec ${STUB} "$@"\n`, { mode: 0o755 });
   const srvEnv = Object.assign(env0(), { NOVIG_HOST: 'http://127.0.0.1:9', PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), LEG_REFRESH: '0', STUB_COMBO: JSON.stringify({ 'KXNFLGAME-27JAN02BALCIN-CIN': { p: 0.6, sport: 'nfl', game: 'nfl|1', starts: T * 1000 + 9e6 }, 'KXNFLGAME-27JAN03DALNYG-DAL': { p: 0.4, sport: 'nfl', game: 'nfl|2', starts: T * 1000 + 9e7 } }),
-    PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
+    PARLAY_URL: `http://127.0.0.1:${box.address().port}/`, KALSHI_HOST: `http://127.0.0.1:${box.address().port}`, NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
   let srv2 = null; const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: srvEnv });
   let said = ''; srv.stdout.on('data', c => { said += c; }); srv.stderr.on('data', c => { said += c; });
   const get = async h => { const r = await fetch(base + '/api/parlays', { headers: h }); return { s: r.status, j: await r.json().catch(() => null) }; }, both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
@@ -166,7 +166,8 @@ const kalshi = http.createServer((q, s) => {
     await sleep(1500); const w = (await get(both)).j; ok(w.fvWait === true && w.combos['KXMVEX-B-1'].fv === undefined && !w.combos['KXMVEX-B-1'].why, '2. Kalshi\'s feed not back yet: loading is said, not a reason');
     let f = null; for (let i = 0; i < 60 && !(f && f.fv); i++) { await sleep(250); f = (await get(both)).j.combos['KXMVEX-B-1']; }
     const noFv = (await get(both)).j.combos['KXMVEX-A-1'];
-    ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no fair/.test(noFv.why) && reads <= 3, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
+    ok(near(f.fv, 0.24) && noFv.fv === undefined && /3 of its 3 legs have no FV/.test(noFv.why) && reads <= 3, `2. our fair on a parlay, and why on one without (${f.fv}; ${noFv.why})`);
+    { let w = null; for (let i = 0; i < 50 && !w; i++) { await sleep(500); w = (await get(both)).j.combos['KXMVEX-B-1'].lw; } ok(JSON.stringify(w) === '[null,1]', `2. a leg that is over says so at the next read, one still to play does not (${JSON.stringify(w)})`); }
     // 4. the page
     let chromium = null; try { ({ chromium } = require('playwright')); } catch (_) {}
     if (!chromium) console.log('(no Playwright here: the page is not drawn)');

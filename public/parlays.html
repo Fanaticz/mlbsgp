@@ -96,19 +96,21 @@ const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays)
 const legsOf = c => {
   if (!c.put) {
     const L = c.L || parlayLegs(c.title, c.tk, D.games), T = String(c.tk || "").split(","), say = x => (x[0].lg || "") + "|" + (x[0].text || ""); c.put = L;
-    if (c.ls && c.ls.length === L.length) L.forEach((x, i) => { if (c.ls[i] && !x.start) x.start = c.ls[i]; });   // (each leg's own start: a tennis or Australian leg had no time beside it)
+    if (c.ls && c.ls.length === L.length) L.forEach((x, i) => { if (c.ls[i] && !x.start) x.start = c.ls[i]; });
+    if (c.lw && c.lw.length === L.length) L.forEach((x, i) => { if (c.lw[i] != null) x.won = c.lw[i]; });   // (a leg already over: server.js nvLegWonRead)   // (each leg's own start: a tennis or Australian leg had no time beside it)
     if (c.gs && c.gs.length === L.length) L.forEach((x, i) => { const [g, on, head] = c.gs[i]; if (g) x.g = g; if (on) x.on = on; if (head) x.head = head; });   // (the leg's game and player, for the logos: server.js nvParlayGames)
     if (L.length === T.length) { const P = L.map((x, i) => [x, T[i]]).sort((a, b) => say(a) < say(b) ? -1 : say(a) > say(b) ? 1 : 0); c.put = P.map(x => x[0]); c.tk = P.map(x => x[1]).join(","); }
   }
   return c.put;
 };
 
-// A parlay with a game started (Max, 12-31, of one bought mid-game: "This game is live. Is this old"): LIVE for four hours from a leg's start, then STARTED
-// until it ends. "st" is its games' starts. Beside it, how long ago its last bet came in.
-const started = c => c.settle === undefined && (c.st || []).some(t => t <= Date.now() / 1000), liveNow = c => (c.st || []).some(t => t <= Date.now() / 1000 && t > Date.now() / 1000 - 4 * 3600);
-const chip = c => c.settle !== undefined ? ` ${ended(c)}` : started(c) ? liveNow(c) ? ' <span class="live">LIVE</span>' : ' <span class="tag">STARTED</span>' : "", when = c => c.settle === undefined && c.last ? `${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : "";
+// A parlay with a game started (Max, 12-31, of one bought mid-game: "This game is live. Is this old"). "st" is its games' starts. started: our pregame FV is no longer its, and Copy
+// bet says so. liveNow: a leg of it is being played (betslip.js on, the rule of Big bets): the LIVE tag, and what Hide live takes out. Beside it, how long ago its last bet came in.
+const started = c => c.settle === undefined && (c.st || []).some(t => t <= Date.now() / 1000), liveNow = c => { const L = legsOf(c), G = D.slipGames || {}, now = Date.now() / 1000; if (c.settle !== undefined) return false;
+  return L.some(x => x.start || (G[x.g] && (G[x.g].t || G[x.g].st)) ? BetSlip.on(x, G) : x.won == null && (c.st || []).some(t => t <= now && t > now - 4 * 3600)); };   // (a leg whose own start is not known: the parlay's)
+const chip = c => c.settle !== undefined ? ` ${ended(c)}` : liveNow(c) ? ' <span class="live">LIVE</span>' : "", wonSoFar = c => { const n = c.settle === undefined ? legsOf(c).filter(x => x.won >= 0.99).length : 0; return n ? `${n} won` : ""; }, when = c => c.settle === undefined && c.last ? `${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : "";
 // each book's top 40 of a list, off the live ones where they are hidden
-const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return !(HIDE && started(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
+const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return !(HIDE && liveNow(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
   const twin = {}, sameAs = r => legsOf(D.combos[r.t]).map(x => x.text + x.lg + !!x.prot).sort().join("|");   // (the same legs on both books: the row says which, Max, 12-31: "Why twice")
@@ -119,7 +121,7 @@ function table(cols, rows) {
   const byBets = V === "open" && k === "n", betsOf = r => n0(r.n) + (r.n === 1 ? " bet" : " bets");   // (the bold number is what the list is in order of: the bets, else the dollars)
   const cell = (r, x) => x[2](r), [lead, ...more] = cols.filter(x => x !== USD && x !== AVG);
   return (cols.some(c => c[3]) && V === "open" ? BetSlip.sorts(cols, k, d) : "") + rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
-    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [byBets ? cash(r.usd) + " in" : betsOf(r), when(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [byBets ? betsOf(r) : cash(r.usd), (V === "alerts" ? "in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
+    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [byBets ? cash(r.usd) + " in" : betsOf(r), when(c), wonSoFar(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [byBets ? betsOf(r) : cash(r.usd), (V === "alerts" ? "in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
       on: by && by[1], foot: V !== "open" || !(open || (by && (by === FV || by === BIG))) ? [] : more.filter(x => x !== EV).map(x => [x[1], cell(r, x)]), under: (c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : "") + (open ? `<div class="legs bs-d">${legs(r.t, c, L)}</div>` : "") }); }).join("");
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
@@ -147,7 +149,7 @@ function legs(t, c, L) {
   return (c.settle === undefined ? `<div style="margin-bottom:10px">${CP.box(c.book === "poly" ? "poly" : "kalshi", t, { theirs: c.pays / paid(c.usd, c.pays, c), lk: c.tk, L, no: cantBet(c), live: started(c), got: "paid so far" })}</div>` : c.book === "poly" ? "" : `<div class="acts" style="margin:0 0 10px">${CP.openOn("kalshi", t)}</div>`) +
     (c.misses ? `<p>Still pays with up to ${c.misses} leg${c.misses > 1 ? "s" : ""} missed.</p>` : "") +
     (L.some(x => x.prot) ? `<p>A Protected leg pays its price from before the game if the player leaves at halftime or earlier and is short of the mark. It is another bet than the plain one, at shorter odds.</p>` : "") +
-    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bets, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +
+    `<p>Since the tracker saw it (${agoOf(c.first)} ago): ${n0(c.n)} bet${c.n === 1 ? "" : "s"}, ${cash(c.usd)} in at ${oddsOf(c.usd, c.pays, c)} on average. Pays ${cash(c.pays)} in all if it hits. Last price ${centsOf(c.price)} (${oddsOf(c.price, 1, c)}${c.fv ? ", EV " + evText(c.fv / paid(c.price, 1, c) - 1) : ""}).</p>` +
     (c.why ? `<p>No FV: ${esc(c.why)}.</p>` : "") + whoBet(t, c);
 }
 const BETS = ["n", "Bets", r => n0(r.n), r => r.n], USD = ["usd", "$", r => cash(r.usd), r => r.usd], AVG = ["avg", "Odds", r => oddsOf(r.usd, r.pays, D.combos[r.t]), r => r.pays / paid(r.usd, r.pays, D.combos[r.t])];
@@ -179,7 +181,7 @@ function draw() {
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of topOf(D.lists[by + H])) rows.set(t, { t, n, usd, pays, big });
     sub = `Last ${h < H - 0.1 ? h.toFixed(1) + "h" : H + "h"}, to ${clock(D.through)}`; if (D.fvWait) note = "FV is loading.";
-    say = `<p><b>What is here.</b> The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket.</p><p><b>Odds.</b> The average people got, after the fee.</p><p><b>EV.</b> Those odds against our FV now.</p><p><b>LIVE.</b> A game in it has started. STARTED is over four hours in, with no result yet.</p><p><b>Sort.</b> Tap Filters, then a word in the row.</p>`;
+    say = `<p><b>What is here.</b> The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket.</p><p><b>Odds.</b> The average people got, after the fee.</p><p><b>EV.</b> Those odds against our FV now.</p><p><b>LIVE.</b> A game in it is on.</p><p><b>Sort.</b> Tap Filters, then a word in the row.</p>`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else {
     sub = D.alerts.length ? `${n0(D.alerts.length)} so far, newest first` : "";
@@ -193,7 +195,7 @@ function draw() {
     : V === "open" && P.through - P.started < H * 3600 - 360 ? ` Polymarket's go back ${((P.through - P.started) / 3600).toFixed(1)}h so far.` : "";
   if (!list) note = (V === "alerts" ? "None yet." : HIDE ? "None in this time without a live game." : "None in this time.") + note;
   $("sub").textContent = sub; $("say").innerHTML = say;
-  $("note").innerHTML = (bad + note + (D.gaps ? ` ${D.gaps} stretch${D.gaps > 1 ? "es" : ""} missed while it was down.` : "") + old).trim();
+  $("note").innerHTML = (bad + note + (D.gaps ? " Some bets were missed while it was down." : "") + old).trim();
   $("list").innerHTML = list;
 }
 

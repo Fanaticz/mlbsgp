@@ -3579,12 +3579,13 @@ const NV_BETVIEW = require('./bettorViews.js').create({
   heldAlso: (legs, L) => nvHeldAlso(legs, L),
   score: (legs, ts) => require('./gameScore').at(legs, ts),   // (the score of each started game when they cashed out: ESPN's play-by-play)
 });
-// A live FV for Big bets' parlays with a game on (liveFair.js): Kalshi's own price on each leg this moment. Asked for by the page every ten seconds while Big bets is on screen; WHALE_LIVE_FV=0 turns it off.
-const NV_WHALEFV = require('./liveFair.js').create({ devig: nvDevigWorst, log: s => console.log('[bettors] ' + s), get: async tickers => {
+const nvKalshiMarkets = async tickers => {
   const r = await fetch((process.env.KALSHI_HOST || 'https://api.elections.kalshi.com') + '/trade-api/v2/markets?limit=1000&tickers=' + tickers.join(','), { signal: AbortSignal.timeout(6000) }), j = await r.json().catch(() => null);
   if (!r.ok || !j || !Array.isArray(j.markets)) throw new Error('Kalshi answered ' + r.status);
   return j.markets;
-} });
+};
+// A live FV for Big bets' parlays with a game on (liveFair.js): Kalshi's own price on each leg this moment. Asked for by the page every ten seconds while Big bets is on screen; WHALE_LIVE_FV=0 turns it off.
+const NV_WHALEFV = require('./liveFair.js').create({ devig: nvDevigWorst, log: s => console.log('[bettors] ' + s), get: nvKalshiMarkets });
 // The parlays the owner's own account holds, each its legs sorted and joined, for the alert when a bettor cashes out of the same one. As they were last read (a Bets page, a bet, or
 // here every five minutes): nothing is asked of a book more often for this.
 async function nvBetViewHeld() {
@@ -3613,14 +3614,39 @@ function nvKalshiGames() {
   return G;
 }
 function nvKalshiStart(tk) { const e = tk.replace(/^-/, '').split('-').slice(0, 2).join('-'), g = nvKalshiGames().g, x = g[e] || g[e.slice(e.indexOf('-') + 1)]; return x || 0; }
+// How each leg of an open parlay ended, for the Parlays tab ("lw", in the order of its tickers: 1 its side won, 0 it lost, null not over). Kalshi's are asked for here, those begun
+// alone, a hundred to a read, no more often than every two minutes and only while somebody reads the tab; a result is kept. Polymarket's are poly_combos.py's own. (1-2: a tennis
+// leg won two hours before still said Live, as no scoreboard has it.)
+const NV_LEGWON = { at: 0, v: new Map(), busy: false };
+async function nvLegWonRead(T) {
+  const W = NV_LEGWON; if (W.busy || Date.now() - W.at < 120000 || !T.length) return;
+  W.busy = true; W.at = Date.now();
+  try {
+    for (let i = 0; i < T.length && i < 600; i += 100) for (const m of await nvKalshiMarkets(T.slice(i, i + 100))) {
+      const s = m.settlement_value_dollars !== undefined && m.settlement_value_dollars !== '' && m.settlement_value_dollars !== null ? Number(m.settlement_value_dollars) : m.result === 'yes' ? 1 : m.result === 'no' ? 0 : null;
+      if (s !== null && Number.isFinite(s) && (m.result || /^(settled|finalized)$/.test(m.status))) W.v.set(m.ticker, s);
+    }
+    while (W.v.size > 5000) W.v.delete(W.v.keys().next().value);
+  } catch (e) { console.log('[parlays] the legs\' results: ' + e.message); }
+  W.busy = false;
+}
 function nvParlayGames(j) {
   try {
+    const ask = new Set(), now = Date.now() / 1000;
     for (const c of Object.values(j.combos || {})) if (c.settle === undefined && c.tk) {
-      const ls = c.tk.split(',').map(t => c.book === 'poly' ? Math.floor(((NV_POLYCOMBOS.legs[t.replace(/^-/, '')] || {}).starts || 0) / 1000) : nvKalshiStart(t));
+      const T = c.tk.split(','), P = t => NV_POLYCOMBOS.legs[t] || NV_POLYCOMBOS.legs[t.replace(/^-/, '')] || {}, poly = c.book === 'poly', ls = T.map(t => poly ? Math.floor((P(t).starts || 0) / 1000) : nvKalshiStart(t));
       if (ls.some(Boolean)) c.ls = ls;
+      const lw = T.map((t, i) => {
+        if (poly) return NV_POLYCOMBOS.legs[t] && NV_POLYCOMBOS.legs[t].won !== undefined ? NV_POLYCOMBOS.legs[t].won : null;
+        const k = t.replace(/^-/, ''), s = NV_LEGWON.v.get(k);
+        if (s === undefined) { if (ls[i] ? ls[i] < now - 900 : (c.st || []).some(x => x < now - 900)) ask.add(k); return null; }
+        return t[0] === '-' ? 1 - s : s;
+      });
+      if (lw.some(x => x !== null)) c.lw = lw;
       if (c.book !== 'poly' && ls.every(Boolean)) c.st = [...new Set(ls)].sort((a, b) => a - b);
     }
     const all = Object.values(j.combos || {}).map(c => { const T = String(c.tk || '').split(','), L = (c.L || PARLAY_LEGS(c.title, c.tk, j.games)).map(x => ({ text: x.text, lg: x.lg })); return { c, book: c.book === 'poly' ? 'poly' : 'kalshi', lk: c.tk, L: T.length === L.length ? L : [] }; });
+    nvLegWonRead([...ask]);   // (not waited for: on the page at its next read)
     j.slipGames = nvBetGames(all);
     for (const { c, L } of all) if (L.some(x => x.g || x.head)) c.gs = L.map(x => [x.g || 0, x.on || 0, x.head || 0]);
   } catch (e) { console.log('[parlays] the legs\' games: ' + e.message); }

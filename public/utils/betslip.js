@@ -36,6 +36,9 @@ window.BetSlip = (function () {
   }
   const leg = (x, games, have, quiet, open) => { const r = x.won == null ? "" : x.won >= 0.99 ? "in" : x.won <= 0.01 ? "out" : "void";
     return `<div class="bs-l ${r}">${pics([x], games)}<div><div class="t">${esc(x.text)}${typeof protTag === "function" ? protTag(x) : ""}${have || ""}</div>${open ? `<div class="s">${gameLine(x, games, quiet)}</div>` : ""}</div><span class="r">${r ? (r === "in" ? "Won" : r === "out" ? "Lost" : "Void") : open ? "" : [cols(x), brief(x, games, quiet)].filter(Boolean).join(" · ")}</span></div>`; };
+  // on(x): this leg is being played now: begun in the last four hours with no result, or in play on the scoreboard. The LIVE tag, Hide live and the leg's own word go by this one
+  // rule (1-2: a slip was LIVE over a leg that said Started)
+  const on = (x, games) => { const g = games && games[x.g], t = (g && g.t) || x.start; if (x.won != null) return false; return g && g.st && g.st !== "pre" ? g.st === "in" : !!t && t <= now() && t >= now() - 4 * 3600; };
   const titleOf = L => L.length < 2 ? (L[0] ? L[0].text : "Parlay") : `${L.length}-leg ${L[0].g && L.every(x => x.g === L[0].g) ? "SGP" : "parlay"}`;
   const tally = L => { const w = L.filter(x => x.won != null && x.won >= 0.99).length, l = L.filter(x => x.won != null && x.won <= 0.01).length; return [w ? `${w} won` : "", l ? `${l} lost` : ""].filter(Boolean).join(", "); };
   // The line a leg gets while its slip is shut: one line, the game's score or start at the right (Max, 1-2: "It all feels a little busy"); the matchup comes with a tap
@@ -46,10 +49,13 @@ window.BetSlip = (function () {
   }
   const FEW = 4;   // (a long parlay shows its first four legs until it is tapped)
   function html(o) {
-    const L = o.L || [], all = o.open || L.length <= FEW + 1 ? L : L.slice(0, FEW), rest = L.length - all.length, [big, small, col] = o.right || [];
+    // A long open parlay's legs still to be decided come first, those on now before the rest (1-2: four legs Won, and the one that mattered under "+ 3 more legs"). at: where a leg was in L
+    const was = o.L || [], rank = x => x.won != null ? 2 : on(x, o.games) ? 0 : 1, at = was.map((x, i) => i), first = !o.quiet && was.length > FEW + 1 && was.some(x => rank(x) !== 1);
+    if (first) at.sort((a, b) => rank(was[a]) - rank(was[b]) || a - b);
+    const L = at.map(i => was[i]), all = o.open || L.length <= FEW + 1 ? L : L.slice(0, FEW), rest = L.length - all.length, [big, small, col] = o.right || [];
     return `<div class="bs${o.open ? " open" : ""}"${o.attrs ? " " + o.attrs : ""}><div class="bs-h">${o.boxes === false ? pics(L, o.games) : ""}<div class="w"><b>${o.title || esc(titleOf(L))}</b><small>${o.sub || ""}</small></div>${o.right ? `<div class="m"><b class="${col || ""}">${big}</b><small>${small || "&nbsp;"}</small></div>` : ""}</div>` +
-      (o.over || "") + (o.boxes === false ? "" : L.length ? all.map((x, i) => leg(x, o.games, o.have && o.have(i), o.quiet, o.open)).join("") : '<div class="bs-l"><div class="t">Legs not read yet</div></div>') +
-      (o.boxes === false ? "" : rest || (o.open && o.moreKey) || o.more ? `<button type="button" class="bs-more"${o.moreKey ? ` data-more="${esc(o.moreKey)}"` : ""} aria-expanded="${!!o.open}">${o.open ? o.less || "Show fewer legs" : rest ? `+ ${rest} more leg${rest > 1 ? "s" : ""}${o.rest ? o.rest(all.length) : ""}${o.more ? " and details" : ""}` : o.more}</button>` : "") +
+      (o.over || "") + (o.boxes === false ? "" : L.length ? all.map((x, i) => leg(x, o.games, o.have && o.have(at[i]), o.quiet, o.open)).join("") : '<div class="bs-l"><div class="t">Legs not read yet</div></div>') +
+      (o.boxes === false ? "" : rest || (o.open && o.moreKey) || o.more ? `<button type="button" class="bs-more"${o.moreKey ? ` data-more="${esc(o.moreKey)}"` : ""} aria-expanded="${!!o.open}">${o.open ? o.less || "Show fewer legs" : rest ? `+ ${rest} more leg${rest > 1 ? "s" : ""}${o.rest ? o.rest(at.slice(all.length)) : ""}${o.more ? " and details" : ""}` : o.more}</button>` : "") +
       ((o.foot && o.foot.length) || o.tap ? `<div class="bs-f">${(o.foot || []).map(([k, v]) => `<span${k && k === o.on ? ' class="on"' : ""}>${k ? `<i>${k}</i> ` : ""}${v}</span>`).join("")}${o.tap ? `<button type="button" class="bs-tap" aria-expanded="${!!o.open}">${o.open ? "Close" : o.tap}</button>` : ""}</div>` : "") + (o.under || "") + `</div>`;
   }
   // The sort: cols are the lists' own, [key, name, the cell, what it sorts by]
@@ -68,5 +74,5 @@ window.BetSlip = (function () {
     draw();
     const then = k && all().find(e => nameOf(e) === k); if (then) { const by = box(then).top - was; if (Math.abs(by) > 1) scrollBy(0, by); }
   }
-  return { html, sorts, filters, steady, gameLine, titleOf, tally, FEW };
+  return { html, sorts, filters, steady, gameLine, on, titleOf, tally, FEW };
 })();

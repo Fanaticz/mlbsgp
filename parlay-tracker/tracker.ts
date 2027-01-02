@@ -214,7 +214,7 @@ function publish() {
   const S = "FROM combos WHERE logged_ts IS NOT NULL AND settle IS NOT NULL";
   const total = one(`SELECT count(*) n, coalesce(sum(settle>0),0) won, coalesce(sum(usd),0) usd, coalesce(sum(k*settle),0) paid ${S}`);
   total.open = one("SELECT count(*) c FROM combos WHERE logged_ts IS NOT NULL AND settle IS NULL").c;
-  const answer: any = { at: now(), through: Number(getState("through") ?? 0), started: Number(getState("started") ?? 0), gaps: one("SELECT count(*) c FROM gaps").c, error: getState("error") || "",
+  const answer: any = { at: now(), through: Number(getState("through") ?? 0), started: Number(getState("started") ?? 0), gaps: one("SELECT count(*) c FROM gaps WHERE b>?", now() - 86400).c, error: getState("error") || "",
     bars: { buys: ALERT_BUYS_1H, usd: ALERT_USD_1H, one: ALERT_ONE_BUY, logBuys: LOG_BUYS, logUsd: LOG_USD }, lists, total,
     settled: all(`SELECT * ${S} ORDER BY settled_ts DESC LIMIT 100`).map(put), won: all(`SELECT * ${S} AND settle>0 ORDER BY k*settle DESC LIMIT 30`).map(put),
     alerts: all("SELECT a.kind, a.level, a.ts, a.value, c.* FROM alerts a JOIN combos c ON c.id=a.id ORDER BY a.ts DESC LIMIT 60").map(a => ({ t: put(a), kind: a.kind, level: a.level, ts: a.ts, value: Math.round(a.value) })), combos };

@@ -23,8 +23,10 @@ function parlayTabs(o) {
   const saved = () => { try { return JSON.parse(sessionStorage.getItem("ptabsY")) || {}; } catch (_) { return {}; } }, got = k => Number(saved()[k]) || 0;
   const put = (k, y) => { try { sessionStorage.setItem("ptabsY", JSON.stringify(Object.assign(saved(), { [k]: Math.round(y) }))); } catch (_) {} };
   addEventListener("popstate", e => { const k = e.state && e.state.tab, was = o.now(); if (!k || !was || k === was || !TABS.some(t => t[0] === k && t[2] === o.page)) return; put(was, scrollY); o.go(k); draw(); scrollTo(0, got(k)); });
-  // The page calls this once its first list is drawn: opened by a tab of the other page, the list is where it was left
-  const back = () => { try { const k = sessionStorage.getItem("ptabsGo"); sessionStorage.removeItem("ptabsGo"); if (k && k === o.now() && got(k)) scrollTo(0, got(k)); } catch (_) {} };
+  // The page calls this once its first list is drawn: opened by a tab of the other page, or by Back, the list is where it was left
+  const back = () => { try { const k = sessionStorage.getItem("ptabsGo"); sessionStorage.removeItem("ptabsGo"); const nav = performance.getEntriesByType("navigation")[0], gone = nav && nav.type === "back_forward";
+    if ((gone || k === o.now()) && got(o.now())) scrollTo(0, got(o.now())); } catch (_) {} };
+  addEventListener("pagehide", () => { const k = o.now(); if (k) put(k, scrollY); });   // (so Back from the other page finds the place too)
   const help = document.getElementById("help"), say = document.getElementById("say");
   if (help && say) {
     say.classList.add("help"); help.setAttribute("aria-expanded", "false"); help.setAttribute("aria-controls", "say"); help.setAttribute("aria-label", "What this list shows");

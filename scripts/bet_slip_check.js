@@ -40,6 +40,9 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   const evil = B.html({ L: [leg(0, { head: ['nba', '1"onerror="x'], g: 'g2' })], games: { g2: { lg: 'cbb', a: { k: 'A', n: 'zz', l: 'https://evil.test/a.png' }, h: { k: 'B', n: 'yy' } } } }); ok(!/evil\.test|onerror="x/.test(evil), '3. only ESPN\'s own pictures, and ids that are numbers');
   const many = Array.from({ length: 26 }, (_, i) => leg(i)), shut = B.html({ L: many, games, moreKey: 'k' }), open = B.html({ L: many, games, moreKey: 'k', open: true });
   ok((shut.match(/class="bs-l /g) || []).length === 4 && /\+ 22 more legs/.test(shut) && (open.match(/class="bs-l /g) || []).length === 26, '3. a long one: four legs, the rest at a tap');
+  const t0 = Date.now() / 1000, L6 = [1, 1, 1, 1, null, null].map((won, i) => ({ text: 'Leg ' + i, lg: 'ATP', won, start: i === 5 ? t0 - 600 : i === 4 ? t0 + 9000 : t0 - 30000 })), o6 = B.html({ L: L6, have: i => ` have${i}`, rest: l => ` rest${l.join()}` });
+  ok((o6.match(/Leg \d have\d/g) || []).join() === 'Leg 5 have5,Leg 4 have4,Leg 0 have0,Leg 1 have1' && /rest2,3/.test(o6), '3. ... those on now first, then those to play, each with its own mark');
+  ok(B.on(L6[5]) && !B.on(L6[4]) && !B.on(L6[0]) && !B.on({ start: t0 - 5 * 3600 }) && B.on({ g: 'g1', start: t0 - 5 * 3600 }, { g1: { st: 'in' } }) && !B.on({ g: 'g1', start: t0 - 600 }, { g1: { st: 'post' } }), '3. on now: no result, begun in the last four hours, or in play on the scoreboard');
 
   const pic = B.html({ L: [leg(0, { text: "L. Doncic 30+ PTS", head: ['nba', '12'] })], games }), none = B.html({ L: [{ text: '<i>BTC below $1', lg: 'Crypto' }] });
   ok(/textContent:'L'/.test(pic) && /<i>&lt;<\/i>/.test(none), "3. a picture that fails, or a league with no logo: the first letter");
