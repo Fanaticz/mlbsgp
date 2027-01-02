@@ -1084,14 +1084,15 @@ function nvBookStudyRows(now) {
       const side = nvLegSide(L), id = k + '|' + side + '|' + st;
       if (!k || seen.has(id)) return;
       seen.add(id);
+      const was = M.get(id), step = st - now < 3600 * 1000 ? Math.min(300000, BOOK_STUDY_STEP_MS) : BOOK_STUDY_STEP_MS;
+      if (was && now - was.at < step) return;   // (kept not long ago: before the books' prices are worked out, which held the server 0.8 s, 1-2)
       let note = null;
       try { note = nvLegNote(league, L, row, i); } catch (_) { /* no price of the books' */ }
       if (!note || !note.fv) return;   // (the books on a nearer line alone: another line's price, not kept)
       const j = side === 'under' ? 1 : 0, bk = j ? note.bu : note.bk, e = idx.get(k), r = e && e[LEG_FAIR.keySide(k, L)];
       const fair = r && r.p > 0 && r.p < 1 ? r.p : Number(L.p);
       if (!(fair > 0 && fair < 1) || !(bk > 0 && bk < 1)) return;
-      const was = M.get(id), step = st - now < 3600 * 1000 ? Math.min(300000, BOOK_STUDY_STEP_MS) : BOOK_STUDY_STEP_MS;
-      if (was && (now - was.at < step || (Math.abs(fair - was.fair) < 0.002 && Math.abs(bk - was.bk) < 0.002))) return;
+      if (was && Math.abs(fair - was.fair) < 0.002 && Math.abs(bk - was.bk) < 0.002) return;
       M.set(id, { at: now, fair, bk });
       let liq = 0, nl = 0;
       for (const b of Object.values(bks[k] && typeof bks[k] === 'object' ? bks[k] : {})) if (Array.isArray(b) && b[5] != null && Number.isFinite(b[6]) && b[6] >= 0) { liq += b[6]; nl++; }
@@ -3756,8 +3757,8 @@ app.get('/api/bettors/novig', async (req, res) => {
   const games = nvBetGames([{ book: req.query.book === 'poly' ? 'poly' : 'kalshi', lk: l.map(x => x[0]).join(','), L }]);
   try { res.json(await NV_NOVIGLEGS.find(L, games)); } catch (e) { console.log('[novig legs] ' + e.message); res.status(502).json({ error: 'Novig could not be read' }); }
 });
-// A bettor's letter grade off the money alone (bettorGrade.js). Shown only.
-const nvGradeOf = (book, id, r) => { const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
+// A bettor's letter grade off the money alone (bettorGrade.js). Shown only. "Wait": the first read after a restart is not in, so how many parlays have finished is not known.
+const nvGradeOf = (book, id, r) => { if (r && !NV_BETVIEW.scored()) return { g: 'Wait', n: 0 }; const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
 const nvBettorList = () => { const B = NV_BETTORS; return B.j && Date.now() - B.at <= 60000 ? Promise.resolve() : B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })); };
 const nvLean = s => { if (!s) return s; const { sp, od, copy, ...x } = s; return x; };   // (the list has no use for the splits)
 app.get('/api/bettors', async (req, res) => {
@@ -6774,7 +6775,7 @@ function nvGameSlipMatch(row, legs) {
   if (!lines || !Array.isArray(legs) || !legs.length) return null;
   const { G, rk } = lines, pk = legs.map(nvPkGameLeg);
   if (rk.includes(null) || pk.includes(null)) return null;
-  if (rk.length !== pk.length) return false;
+  if (rk.length !== pk.length || !pk.every(P => rk.some(k => k.startsWith(P.k + '|')))) return false;   // (a leg of a kind the row has none of: no need to read the teams)
   const codes = (legs.find(L => Array.isArray(L.codes) && L.codes.length === 2) || {}).codes;
   const ways = codes ? [[codes[0], codes[1]], [codes[1], codes[0]]].map(([a, h]) => ({ [a]: G.away, [h]: G.home }))
     .filter(M => !Object.entries(M).some(([c, t]) => !nvCodeIs(c, G.names[t]) && nvCodeIs(c, G.names[t === G.away ? G.home : G.away]))) : [{}];
@@ -6853,10 +6854,14 @@ function nvNoteLegsSame(n, e) {
   return all(A) === all(B) ? true : null;   // (the other team's name: Pikkit has it wrong at times, so the price says)
 }
 const nvFlagCross = (a, b) => (a.flag && !b.flag && NV_PK_SYNC.has(b.book)) || (b.flag && !a.flag && NV_PK_SYNC.has(a.book));
+const NV_SAME_FAR_MS = Math.max(NV_EXPORT_SAME_MS, 12 * 3600 * 1000);
 function nvSameBet(a, b) {
   if (!a || !b) return false;
   const cross = a.book !== b.book;
   if (cross && !nvFlagCross(a, b)) return false;
+  // (no rule below joins two bets made more than twelve hours apart: said before either's legs are read, 1-2: each Pikkit
+  // sync reads every bet kept against every note with no result, and held the server 1.9 seconds on legs of other weeks)
+  if (Math.abs(a.at - b.at) > NV_SAME_FAR_MS) return false;
   const dt = Math.abs(a.at - b.at), when = () => dt <= NV_EXPORT_SAME_MS || (a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 12 * 3600 * 1000);
   // a soccer slip by its legs (nvSoccerSame), as a player's props are by theirs; on another game, not the same bet
   const so = nvIsSoccer(a) && nvIsSoccer(b) ? nvSoccerSame(a, b) : null;
@@ -7312,9 +7317,9 @@ const nvNear = (a, b) => (a > 0 && b > 0 ? Math.abs(Math.log(a / b)) : Infinity)
 // (or, with no start on one of them, noted in the last day and a half), and dollars within about 1.6x or a price
 // within 5% (the picture's own).
 function nvPicNote(n, e) {
+  if (n.starts > 0 && e.starts > 0 ? Math.abs(n.starts - e.starts) > 3 * 3600000 : Math.abs(n.at - (e.seen || e.at)) > 36 * 3600000) return null;   // (the hours first: quicker than the legs)
   const sn = nvBetSig(n), se = nvBetSig(e);
   if (!sn || sn !== se) return null;
-  if (n.starts > 0 && e.starts > 0 ? Math.abs(n.starts - e.starts) > 3 * 3600000 : Math.abs(n.at - (e.seen || e.at)) > 36 * 3600000) return null;
   const q = e.rawX || e.x;   // the card's own price: Pikkit's, where a note's own is kept beside it
   const ds = nvNear(n.stake, e.stake), dx = nvNear(n.x, q);
   return ds <= 0.5 || dx <= 0.05 ? ds + Math.min(dx, 1) : null;
@@ -7608,6 +7613,7 @@ function nvLedgerBackfill() {
       // Each combo settled in the last two days that the ledger does not have at the account's dollars, and what was made
       // of it, in the log (Max, 12-17: Pikkit had five of his Kalshi bets of 12-16 Bet history did not).
       const seen = [];
+      let picd = null; const pics = () => picd || (picd = Object.values(nvLb().ledger).filter(o => o.via === 'export' && o.pic));   // (looked for once, not at every combo: 0.8 s at each restart)
       for (const h of list) {
         if (!h || !h.ticker) continue;
         if (!/^KXMVE/.test(String(h.ticker))) { if (nvKRes(h) && (h.yes > 0 || h.no > 0)) keepOut(h, 'single'); continue; }   // (Max, 1-1: "bring in all plays")
@@ -7653,7 +7659,7 @@ function nvLedgerBackfill() {
         // A picture's bet that is this combo, kept as Novig's because the account could not be read when the picture
         // was (nvLedgerPicture leaves out what is held on Kalshi): the same legs and dollars, kept once, as Kalshi's.
         const parts = legs.map(nvLegPart).sort().join(',');
-        for (const o of Object.values(nvLb().ledger)) if (o.via === 'export' && o.pic && Math.abs(o.at - at) < 4 * 86400000 && nvNear(o.stake, stake) <= 0.08 && o.legs.map(nvLegPart).sort().join(',') === parts) { delete nvLb().ledger[o.id]; break; }
+        for (const o of pics()) if (nvLb().ledger[o.id] === o && Math.abs(o.at - at) < 4 * 86400000 && nvNear(o.stake, stake) <= 0.08 && o.legs.map(nvLegPart).sort().join(',') === parts) { delete nvLb().ledger[o.id]; break; }
         n++;
       }
       if (notSgp.length) { nvDbDrop(notSgp); nvLb().review.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
@@ -7853,7 +7859,9 @@ async function nvLedgerStarts(now) {
   const daysOf = b => { const out = []; for (let i = 0; i <= (b.lg === 'nfl' || b.lg === 'cfb' ? 7 : 3); i++) { const d = nvEtDay(b.at + i * 86400000); if (!out.includes(d)) out.push(d); } return out; };
   const slips = await SCAN_DB.slipsOn([...new Set(lone.flatMap(daysOf))], [...new Set(lone.map(b => b.lg))]);
   let n = 0;
+  const pause = nvPieces();   // (300 bets, each against days of slips)
   for (const b of lone) {
+    const w = pause(); if (w) await w;
     b.startTry = now; b.startTries = (b.startTries || 0) + 1;
     const m = nvSlipsOfBet(b, slips, daysOf(b));
     const at = m.sure ? m.hits.map(s => Number(s.starts)).filter(t => t > b.at - 3600000).sort((p, q) => p - q)[0] : 0;

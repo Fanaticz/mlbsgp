@@ -59,8 +59,12 @@ function create({ NV_PY_LEAGUE, nvNorm, nvLegSide }) {
     const w = raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean), nick = w.map(x => NV_NFL_BYNICK[x]).find(Boolean);
     return nick || c;
   };
-  const nvLastName = n => { const w = String(n || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').split(/[^a-z0-9]+/).filter(x => x && !/^(jr|sr|ii|iii|iv|v)$/.test(x)); return w.length ? w[w.length - 1] : ''; };
-  function nvNflLegKey(L, player) {
+  // (names and legs come round thousands of times, a bet held against every other: each is worked out once)
+  const kept = (map, key, make) => { let v = map.get(key); if (v === undefined) { v = make(); if (map.size >= 20000) map.clear(); map.set(key, v); } return v; }, LASTS = new Map(), LEGKEYS = new Map();
+  const nvLastName = n => kept(LASTS, String(n || ''), () => lastNameOf(n));
+  const lastNameOf = n => { const w = String(n || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').split(/[^a-z0-9]+/).filter(x => x && !/^(jr|sr|ii|iii|iv|v)$/.test(x)); return w.length ? w[w.length - 1] : ''; };
+  const nvNflLegKey = (L, player) => kept(LEGKEYS, JSON.stringify([L.stat, L.text, typeof L.line + L.line, nvLegSide(L), L.who, player]), () => nflLegKeyOf(L, player));
+  function nflLegKeyOf(L, player) {
     const st = NV_STAT1[L.stat] || String(L.stat || ''), t = String(L.text || '').trim(), num = v => (Number.isFinite(Number(v)) ? String(Number(v)) : '');
     const side = nvLegSide(L) === 'under' ? 'under' : 'over', h1 = /\b(1h|1st half|first half)\b/i.test(t) || /^h1/.test(st) ? 'h1' : '';
     let m;
