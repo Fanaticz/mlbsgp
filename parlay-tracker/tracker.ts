@@ -143,11 +143,28 @@ async function games() {
 // parlay has one, again every two hours until it starts; one with no time, again in an hour.
 const LEAGUE = /^(NBA|NFL|NHL|MLB|NCAAF|NCAAMB|NCAAWB|WNBA)/, TIP_S = 3 * 3600;
 const startKey = (tk: string) => { const [s, g] = tk.replace(/^-?KX/, "").split("-"); return g ? (LEAGUE.exec(s)?.[1] ?? s) + "-" + g : ""; };
+// Every game's own start, off Kalshi's list of its games (/milestones, four reads every ten minutes): a market's occurrence_datetime is four hours after the start on a soccer total, hours before it
+// on a tennis match, and stays where it was when the NFL moves a game (1-2: 49ers-Eagles at 7:20 PM for 3:25). That time less TIP_S is for a game the list has not.
+let fixed = new Map<string, number>(), fixedAt = 0;
+async function fixtures() {
+  if (now() - fixedAt < 600) return;
+  fixedAt = now(); let cursor = ""; const got = new Map<string, number>(), same = new Map<string, Set<number>>();
+  for (let i = 0; i < 10; i++) {
+    const j = await api("/milestones", Object.assign({ limit: 500, category: "Sports", minimum_start_date: new Date((now() - 12 * 3600) * 1000).toISOString().slice(0, 19) + "Z" }, cursor ? { cursor } : {})), M = j.milestones ?? [];
+    for (const m of M) { const t = Math.floor(Date.parse(m.start_date ?? "") / 1000); if (t && / (at|vs\.?) /.test(m.title ?? "")) for (const e of m.related_event_tickers ?? []) { got.set(e, t); const g = e.slice(e.indexOf("-") + 1); same.set(g, (same.get(g) ?? new Set()).add(t)); } }
+    cursor = j.cursor ?? ""; if (!M.length || !cursor || Date.parse(M[M.length - 1].start_date) / 1000 > now() + 8 * 86400) break;
+  }
+  for (const [g, s] of same) if (s.size === 1) got.set(g, [...s][0]);
+  fixed = got;
+}
+const fixedOf = (tk: string) => { const [s, g] = tk.replace(/^-/, "").split("-"); return fixed.get(s + "-" + g) ?? fixed.get(g); };
 const startOf = (g: string) => one("SELECT start, ts FROM starts WHERE g=?", g);
 let legsUp: string[] = [];   // the markets of the open parlays in the last answer
 async function starts() {
   const want = new Map<string, string>();
   for (const t of legsUp) { const g = startKey(t), tk = t.replace(/^-/, ""); if (g && (!want.has(g) || (/^KX[A-Z]+[1-4][HQ]/.test(want.get(g)!) && !/^KX[A-Z]+[1-4][HQ]/.test(tk)))) want.set(g, tk); }
+  try { await fixtures(); } catch (e: any) { console.log("[tracker] the games' list: " + e.message); }
+  for (const [g, tk] of want) { const t = fixedOf(tk); if (t) { run("INSERT OR REPLACE INTO starts VALUES(?,?,?)", g, t, now()); want.delete(g); } }
   const ask = [...want].filter(([g]) => { const r = startOf(g); return !r || (r.start === null ? r.ts < now() - 3600 : r.start > now() && r.ts < now() - 7200); }).slice(0, 400);
   for (let i = 0; i < ask.length; i += 40) {
     const part = ask.slice(i, i + 40), got = new Map<string, any>();

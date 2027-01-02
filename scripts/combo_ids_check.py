@@ -586,4 +586,21 @@ ok(rb.db.execute("SELECT count(*) FROM kept").fetchone()[0] == 2 and rb.adb.exec
 import re  # noqa: E402
 src = open(os.path.join(SKILL, "combo_ids.py")).read()
 ok(set(re.findall(r'\b_?call\(\s*"(\w+)"', src)) == {"GET"} and "send_json" in src and len(re.findall(r'"cmd":', src)) == 1, "every call in the file is a GET, and the one thing said on a websocket is subscribe")
+# 1-2, of five agents who used the pages: starts an hour late or hours early, tickets that lost called cashed out, a held parlay priced called "No bet"
+ok(K.ended_as(100, 100, 50, 0.01, 0) == (False, 0.01 - 50) and K.ended_as(100, 100, 50, 20, 0)[0] and K.ended_as(100, 100, 50, 0.01, 1)[0], "a lost parlay let go for a cent lost; one sold for real money was cashed out")
+ok(K.asks_out("kalshi", [["k", 1990.65, 2]], 0) and not K.asks_out("kalshi", [["k", 2000, 2]], 0) and K.asks_out("kalshi", [["usd", 10, 1]], 5) and not K.asks_out("poly", [["usd", 10, 1]], 5) and K.asks_out("poly", [["k", 12, 1]], 5), "what reads as a cash-out being priced")
+rg = K.Recorder(os.path.join(tempfile.mkdtemp(), "g.db"))
+rg.db.executemany("INSERT INTO legs(n,tk,start,due) VALUES(?,?,?,0)", [(1, "KXEPLTOTAL-27JAN02ARSIPS-2", now + 7200), (2, "KXATPSETWINNER-27JAN02QUIHOO-1-QUI", now - 9000), (3, "KXNCAAMBSPREAD-27JAN02SCSTHOW-HOW4", None), (4, "KXNEW-27JAN02AAABBB-A", 5)])
+import kalshi_api  # noqa: E402
+pages, was_call = [], kalshi_api._call
+iso_ = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+ms_ = [("Arsenal vs Ipswich Town", 3600, ["KXEPLGAME-27JAN02ARSIPS", "KXEPLTOTAL-27JAN02ARSIPS"]), ("Quinn vs Hoole", 1800, ["KXATPMATCH-27JAN02QUIHOO"]), ("South Carolina St. at Howard", 100, ["KXNCAAWBGAME-27JAN02SCSTHOW"]), ("South Carolina St. at Howard", 200, ["KXNCAAMBGAME-27JAN02SCSTHOW"])]
+kalshi_api._call = lambda m, p, query=None: pages.append((m, p, query.get("cursor"))) or (200, {"cursor": "" if query.get("cursor") else "x", "milestones": [{"title": t, "start_date": iso_(now + s), "related_event_tickers": e} for t, s, e in (ms_[2:] if query.get("cursor") else ms_[:2])]})
+Lg = K.Legs(rg, threading.Event())
+Lg.stop.wait = lambda s=0: False
+Lg.read_games()
+kalshi_api._call = was_call
+got_ = rg.db.execute("SELECT start, game FROM legs ORDER BY n").fetchall()
+ok(pages == [("GET", "/milestones", None), ("GET", "/milestones", "x")] and got_ == [(now + 3600, "Arsenal vs Ipswich Town"), (now + 1800, "Quinn vs Hoole"), (None, None), (5, None)],
+   f"each game's own start and teams, off Kalshi's list of games; a set's winner by its day and teams; men and women of one college the same day are never mixed ({got_})")
 print("ALL COMBO IDS CHECKS PASS")

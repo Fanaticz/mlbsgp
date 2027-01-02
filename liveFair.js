@@ -20,10 +20,11 @@ function price(c, M, devig) {
   const tk = String(c.lk || '').split(',').filter(Boolean);
   if (tk.length < 2) return { why: 'its legs are not read yet' };
   if (tk.some(t => /^-?KX[A-Z0-9]+PROT-/.test(t))) return { why: 'it has Kalshi\'s player protection, which pays in more cases than the plain bet' };
-  const games = new Set(); let p = 1, lo = 1, hi = 1;
+  const left = tk.map(t => t.replace(/^-/, '')).filter(t => !(c.over || []).includes(t)), games = new Set(); let p = 1, lo = 1, hi = 1;
   for (const x of tk) {
     const no = x[0] === '-', m = M.get(x.replace(/^-/, ''));
-    if (!m) return { why: new Set(tk.map(t => gameOf(t.replace(/^-/, '')))).size < tk.length ? TWO : 'a leg\'s live price was not read' };
+    if (!m && (c.won || []).includes(x.replace(/^-/, ''))) continue;   // (won already: the recorder has it, and it is not asked about)
+    if (!m) return { why: new Set(left.map(gameOf)).size < left.length ? TWO : 'a leg\'s live price was not read' };
     if (m.result === 'yes' || m.result === 'no') { if ((m.result === 'yes') === no) return { why: 'a leg has lost' }; continue; }
     if (m.status !== 'active') return { why: 'a leg\'s market is closed just now' };
     const g = gameOf(m.ticker);

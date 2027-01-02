@@ -23,7 +23,9 @@ function gameOf(tk) {
   const m = /^(\d\d)([A-Z]{3})(\d\d)([A-Z0-9]{4,})$/.exec(p[1] || '');
   return lg && m && MON[m[2]] ? { lg, ymd: '20' + m[1] + MON[m[2]] + m[3], teams: m[4] } : null;
 }
-const fit = (k, e) => k.length >= 2 && e.length >= 2 && (k.startsWith(e) || e.startsWith(k));
+const near = (k, e) => k.length >= 2 && e.length >= 2 && (k.startsWith(e) || e.startsWith(k));
+const CODE = BOX.ESPN_CODE || {};   // (the ones that don't begin alike: WAS is ESPN's WSH, JAC its JAX)
+const fit = (k, e) => near(k, e) || (CODE[k.toLowerCase()] || '').toUpperCase() === e;
 // Is "BALCIN" these two teams, in either order?
 function pair(teams, a, b) {
   for (let i = 2; i <= teams.length - 2; i++) { const x = teams.slice(0, i), y = teams.slice(i); if ((fit(x, a) && fit(y, b)) || (fit(x, b) && fit(y, a))) return true; }
@@ -66,6 +68,8 @@ function make(o) {
     if (over) keep(true);
     return { P, over };
   });
+  // (ESPN's hockey clock counts up: "15:34" of the third is 4:26 to go, said as every other sport's)
+  const clock = (lg, n, c) => { const m = lg === 'nhl' && /^(\d+):(\d\d)$/.exec(c || ''), s = m ? (n > 3 ? 300 : 1200) - 60 * m[1] - m[2] : -1; return s < 0 ? (m ? '' : c) : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const period = (lg, n) => !n ? '' : lg === 'cbb' ? (n <= 2 ? (n === 1 ? '1st half' : '2nd half') : 'OT') : lg === 'nhl' ? (n <= 3 ? 'P' + n : 'OT') : n <= 4 ? 'Q' + n : 'OT';
 
   async function one(g, ts) {
@@ -75,7 +79,7 @@ function make(o) {
     let last = null; for (const p of P) { if (p[0] > ts) break; last = p; }
     if (!last) return null;   // (not started by then, or ESPN has no plays for it)
     const ended = over && last === P[P.length - 1];
-    return `${e.away} ${last[1]}, ${e.home} ${last[2]}, ${ended ? 'final' : [period(g.lg, last[3]), last[4]].filter(Boolean).join(' ')}`.replace(/, $/, '');
+    return `${e.away} ${last[1]}, ${e.home} ${last[2]}, ${ended ? 'final' : [period(g.lg, last[3]), clock(g.lg, last[3], last[4])].filter(Boolean).join(' ')}`.replace(/, $/, '');
   }
   // One line a game of the legs'. A game that can't be read has none; this never throws.
   async function at(legs, ts) {
