@@ -88,6 +88,9 @@ function create(o) {
     for (const g of Object.values(out)) delete g.sure;
     return out;
   }
-  return { put };
+  // The games known, for heldBets.js; and whether two codes of another book's are G's two teams: [the place of the first in G.pair, of the second], or null
+  const one = (lg, x, y) => { const T = nick[lg]; return T ? !!T[x] && T[x] === T[y] : fit(x, y); };
+  const same = (G, c) => { const [a, b] = c.map(x => String(x).toUpperCase()), P = G.pair, x = one(G.lg, a, P[0]) && one(G.lg, b, P[1]), y = one(G.lg, a, P[1]) && one(G.lg, b, P[0]); return x === y ? null : x ? [0, 1] : [1, 0]; };
+  return { put, same, games: () => [...KNOW.values()].filter(G => G.pair) };
 }
 module.exports = { create, parse, teamIn, word };

@@ -9,13 +9,28 @@ they found wrong. What they found in the look is in the entry below.
   Kalshi's own list of games now (`/milestones`, every 10 minutes): `combo_ids.py Legs.read_games`, `parlay-tracker/tracker.ts fixtures`. The old rule is left for a game not on the list. `copy_bet.py` still has the old rule: it is real betting, so it waits for Max.
 - **Leg names.** `polyLeg.js words` names Polymarket's legs as Kalshi's are ("Brighton/Manchester United 7+ corners", it said "BHA/MNU o6.5"); `parlaylegs.js names` takes both teams off the list of games, and reads tennis games, crypto
   prices and first-half ties ("BTC below $46,800, 1 AM ET"). More leagues have their tag. `server.js nvWhaleGame`, `nvGameNames`.
+- Bet on Novig reads a leg by its words, so Polymarket's corners ("BHA/MNU o6.5") would have opened goals there. They open corners now.
 - **Results.** A lost parlay let go for 1% of its cost or less is Lost, not Cashed out (`combo_ids.py ended_as`, `bettors.html ended`), so it counts as a loss in every record. A parlay part sold counts only the part still held (`bettor_fv.py open_ones`).
   A request for a part contract, or any on Polymarket while the parlay is held, reads as a cash-out being priced (`asks_out`).
 - **A leg's result** is looked for every 7 minutes once its game is on (was 20).
 - **Records.** "Profit without the best win" comes off the same profit as the box at the top. The edge at the start counts only bets made before the start. "Other big bettors on it" does not count Max.
 - **Live FV** (`liveFair.js`): a leg already won no longer stops it, and two legs of one game stop it only while both are open. **Scores** (`gameScore.js`): Commanders, Wizards and Jaguars games are found; the NHL clock is time left, not time played.
-- **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); the 43 checks `checks.py` picks; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
+- **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); the 75 checks `checks.py` picks, after the merge with the Novig button; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
   **Not checked:** the NHL clock against ESPN (it is not reachable from here); the tracker in place before its own deploy.
+## 2027-01-02 session (Whale Watcher and Novig)
+
+(Max, 1-1, 11:52 PM Central: "I made a play on novig. Make sure this would get pickuped after a refresh", and 11:57 PM: "Can we have a bet on novig button where it opens it up in Novig?")
+
+- "You have $250 at 2.64x on Novig" is said on a parlay taken on Novig or ProphetX too, and its legs are marked on other parlays. Those two books have no account read: Pikkit has the bets (`heldBets.js`, `/api/bettors/mine`).
+  Pikkit is asked again when Whale Watcher is opened or come back to after a minute, once a minute at most and never on a timer (`server.js nvMineSync`, `utils/mybets.js`). A leg's game is found by its two codes, never guessed.
+- A cash-out of a bettor Max follows alerts on a copy he has on Novig too (`bettorViews.js cashOuts`, `o.heldAlso`).
+- Bet on Novig, in a tapped-open slip beside Copy bet, on Big bets, a bettor's page and Parlays: it opens Novig's app with the same legs in the slip, and the stake and the bet are made there (`utils/copybet.js`, `/api/bettors/novig`).
+  `novigLegs.js` finds each leg in Novig's public catalog: the game by its teams and day, then the market, the line and the side. With a leg Novig has not got there is no button, and the row says which. First-half winners are left out: a tied half loses
+  on Kalshi and is no bet on Novig. A parlay with Kalshi's player protection opens without it, and says so.
+- From the reviewers: the "?" on Big bets says a cash-out alerts only for someone followed whose parlay we have; an empty list names the filters that emptied it; a bettor opened from a phone alert does not come back at each reload
+  (`index.html`); for the minute after a restart that the edges and bots are not read yet, the page says so.
+- **Checked:** `held_bets_check.js`, `novig_legs_check.js` (both new), `bettor_views_check.js`, `bettors_check.js` and the rest. Against the live list and Novig's own catalog at 06:05 UTC: 266 of 671 open parlays had every leg on Novig (most of the rest were
+  on games already over), and each team leg found was read by eye for its side. **Not checked:** a tap on an iPhone, and how Novig's slip takes the longest parlays. No bet was placed.
 
 ## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
 

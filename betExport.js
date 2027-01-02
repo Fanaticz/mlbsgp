@@ -308,6 +308,7 @@ function readPikkit(rows, opts) {
       // BUFF, UNT: the server matches a game-line bet to a board's slip by them, server.js nvGameLegs)
       legs: legs.map((L, i) => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined,
         pick: L.player ? undefined : clean(String((picks[i] || {}).pick_name || '')).replace(/\s*\([^()]*\)/g, '').slice(0, 80) || undefined, codes: L.player ? undefined : pikkitCodes(picks[i]) })),
+      legSt: picks.slice(0, 12).map(p => pikkitStart(p) || 0),   // (each leg's own start, for a parlay across games)
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
       dummy,
