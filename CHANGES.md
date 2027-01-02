@@ -15,6 +15,18 @@
 - **Checked:** `held_bets_check.js`, `novig_legs_check.js` (both new), `bettor_views_check.js`, `bettors_check.js` and the rest. Against the live list and Novig's own catalog at 06:05 UTC: 266 of 671 open parlays had every leg on Novig (most of the rest were
   on games already over), and each team leg found was read by eye for its side. **Not checked:** a tap on an iPhone, and how Novig's slip takes the longest parlays. No bet was placed.
 
+## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
+
+- `public/bettors.html`, Bettors: a row a bettor, as the slips (`.br`): the grade, the name, "6 of 14 won · $449k bet", and the profit and ROI at the right. It was a table of seven columns that ran together on a phone. Every sort
+  stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
+- A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
+- `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
+- From the first independent review: a new read no longer moves the slip you have open or are reading (`BetSlip.steady`); a server just restarted does not empty Big bets; the leg that lost a parlay is listed first; a long list
+  says how many are left and shows 100 more at a tap (it stopped at 150 and 200 without a word); Alerts says which dollars are "in all" and which "in an hour"; the details of an open slip are rows, not a paragraph; no button's width changes when lit.
+- **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
+
 ## 2027-01-02 session (what held the server, the first five)
 
 `lagWatch.js` named the causes of the 1 to 3 second freezes in its first 20 minutes live, a bettor's page and Big bets most of them (19 of 27). Nothing shown, priced or saved is different.
@@ -29,16 +41,6 @@
   Same legs (`sameLegs`) the same way: with 45,000 open parlays the list took 500 ms here, 90 now, and came out the same to the letter. A leg can stay in it up to two minutes after one of its games has started.
 - `lagWatch.js` looks again each half second of a long wait.
 - **Checked:** `held_server_check.js` (new: the same answers as the old way, the longest wait) and every check. **Not checked:** the live server, which will say what is left.
-
-## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
-
-(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
-
-- `public/bettors.html`, Bettors: a row a bettor, as the slips (`.br`): the grade, the name, "6 of 14 won · $449k bet", and the profit and ROI at the right. It was a table of seven columns that ran together on a phone. Every sort
-  stays, behind Filters; sorted by Open, Edge or Bets, the small line says that number. How many bots are hidden is said with Filters open; how many bets were matched is behind "?".
-- A bettor's page: the grade, profit, ROI and won, one line on what is pending, then their bets on the first screen. The edge, "If you'd copied them", the record by sport and odds and the words about them are on a fourth tab, Record.
-- `public/utils/betslip.js`, `.css`: a leg with no logo (crypto) has its first letter, so the names line up; on a wide screen the list is in the middle.
-- **Checked:** `bettors_check.js`, `bettor_views_check.js`, `parlay_check.js`, `bet_slip_check.js`; looked at with the live app's bettors at 390 and 1280 wide. **Not checked:** an iPhone.
 
 ## 2027-01-02 session (Bettors: a letter grade, A+ to F)
 
