@@ -152,6 +152,11 @@ async function score(b, now, games, live, odds, kept) {
   return { id: b.id, book: b.book, bookName: b.bookName, lg: b.lg, board: b.board, kind: b.kind, no: b.no || undefined, ask: b.ask || undefined, title: main && !many && (!b.title || / @ | vs? /.test(b.title)) && main.away && main.home ? main.away.abbr + ' @ ' + main.home.abbr : b.title || b.label, label: b.label, game: b.game || (main && !many ? main.away.abbr + ' @ ' + main.home.abbr : ''), starts: b.starts || (main && main.starts) || null, at: b.at, stake: b.stake, x: b.pays > 0 && b.stake > 0 ? b.pays / b.stake : null, pays: b.pays,
     state, res: by ? by.res : b.res, pnl: by ? by.pnl : b.res ? b.pnl : undefined, byScore: by ? true : undefined, ends: by ? by.at : ends, settled: b.settled, acct: b.acct, outside: b.outside, dummy: b.dummy || undefined, p, p0: b.p0, pPre: j0 ? j0 * b.dx : null, ev, proj: by ? by.pnl : b.res ? b.pnl : ev, basis, why: why || (begun ? '' : b.why) || '', legs, unread, old, first: lost || !main ? null : main.starts };
 }
+// The game each leg is on, for History's cards: [{ lg, a, h (its teams' codes), an, hn (their names, soccer's logos go by them), as, hs (the score), st (its start), f: 1 over }], null for a leg with none
+function onOf(legs, list) {
+  const on = legs.map(L => { const g = L.g === null || L.g === undefined ? null : list[L.g], soc = g && g.lg === 'soccer'; return g && g.away && g.home ? { lg: g.lg, a: g.away.abbr, h: g.home.abbr, an: soc ? g.away.name : undefined, hn: soc ? g.home.name : undefined, as: g.state === 'pre' ? undefined : g.away.score, hs: g.state === 'pre' ? undefined : g.home.score, st: g.starts || undefined, f: g.state === 'post' ? 1 : undefined } : null; });
+  return on.some(Boolean) ? on : undefined;
+}
 const BLIND = { place: async (lg, s) => s.legs.map(() => null), gameOf: async () => null };   // (the scores not waited for: score() with no game read)
 // One more bet of a day's count (the day before's: build's prev), as History counts it (track_history.js stats): a sold one in the dollars, not in the record
 function tally(P, b) {
@@ -215,7 +220,7 @@ async function build(o) {
     if (!r) return;
     const { unread, old, first } = r, b = list[i];
     delete r.unread; delete r.old; delete r.first;   // (not for the page)
-    if (!b.res && !old) for (const k of new Set([r.id, b.led && b.led.id, b.ticker].concat(b.also || []))) if (k) scored.set(k, { res: r.byScore ? r.res : undefined, pnl: r.byScore ? r.pnl : undefined, at: r.ends, got: r.legs.map(L => (r.byScore ? L.v === null && L.hit === null : L.hit === null) ? null : { v: L.v, hit: L.hit }), starts: first || undefined, unread: unread || undefined });
+    if (!b.res && !old) for (const k of new Set([r.id, b.led && b.led.id, b.ticker].concat(b.also || []))) if (k) scored.set(k, { res: r.byScore ? r.res : undefined, pnl: r.byScore ? r.pnl : undefined, at: r.ends, got: r.legs.map(L => (r.byScore ? L.v === null && L.hit === null : L.hit === null) ? null : { v: L.v, hit: L.hit }), starts: first || undefined, on: onOf(r.legs, [...games.values()]), unread: unread || undefined });
     // today's: what today's games decide. A bet with a game on a later day is that day's; one with no day known (a season's) is none of today's.
     if (r.byScore && r.ends < o.from) return;   // (over on an earlier day: History has it)
     r.day = r.state === 'settled' || r.state === 'pending' || (r.ends && r.ends < o.to) ? 'today' : 'later';

@@ -1,5 +1,19 @@
 # Changes
 
+## 2027-01-02 session (My bets: each leg's game and time in History)
+
+Max, 1-2, of two Kalshi parlays in History with bare legs and one wrong time: "Also looks weird". (They had the version before
+the one below; what it did not have yet is here.)
+
+- Each leg's game, its start and its score are kept with the results by score (`betTracker.js onOf`, `server.js nvScoredKeep`,
+  `nvScoreMore`: `on`), so History says "KC @ LAC · Sat 7:00 PM" and later "KC 24 – 17 LAC · Final" under a leg
+  (`track_history.js`, `betsay.js played`), with soccer's logos, found by the clubs' names. A bet settled before today has its
+  teams alone, off its market's ID or Pikkit's codes.
+- A parlay over several games has no time of its own by its name: "11:00 AM" was the middle of the day in a market's ID, no game's start.
+- A No on the other team's spread has the picked team's logo in the bet's picture (Texas +7.5 is a No on Wake Forest -7.5).
+
+Checked: with the entry below. Not checked: the live accounts' own bets.
+
 ## 2027-01-02 session (My bets: the cards as Pikkit has them)
 
 Max, 1-2, with a Novig bet of theirs in Pikkit and in My bets side by side: "Pikkit looks better".

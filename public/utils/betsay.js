@@ -94,6 +94,9 @@ window.betSay = (function () {
   const ALIAS = { WISC: "WIS", OKLA: "OU", "TA&M": "TAMU", MIA: "MIAMI" };   // (codes of Pikkit's and Kalshi's that the logo table has another way)
   const side = (lg, c) => (/^(cbb|cfb)$/.test(lg || "") ? collegeLogo(c) || collegeLogo(ALIAS[c]) : lg === "soccer" ? soccerLogo(c) : teamLogo(lg, c)) || "";
   const two = g => { const p = String(g || "").split(/ @ | v /).map(x => x.trim()); return p.length === 2 && p[0] && p[1] ? p : null; };
+  // (o: a side's name where its code finds no logo, soccer's, and the score)
+  const logo = (lg, c, name) => side(lg, c) || (name ? side(lg, name) : "");
+  const played = (lg, o, at) => `${esc(o.a)} ${logo(lg, o.a, o.an)} ${o.as === undefined || o.as === null || o.as === "" ? "@" : `${esc(o.as)} – ${esc(o.hs)}`} ${logo(lg, o.h, o.hn)} ${esc(o.h)}${at ? " · " + esc(at) : ""}`;
   const line = (lg, game, at) => { const p = two(game); return !p ? "" : `${esc(p[0])} ${side(lg, p[0])} @ ${side(lg, p[1])} ${esc(p[1])}${at ? " · " + esc(at) : ""}`; };
   // the team a leg is on: "ISU +13.5" of ARIZ @ ISU is ISU; a total's is neither
   const onTeam = (text, game) => { const p = two(game), w = String(text || "").split(/[ ·]+/); return p ? p.find(c => w.includes(c)) || p.find(c => w.some(x => ALIAS[x] === c)) || "" : ""; };
@@ -101,5 +104,5 @@ window.betSay = (function () {
   const lgOf = id => { const m = /^KX(NBA|WNBA|NFL|NHL|NCAAF|NCAAMB)/.exec(id || ""); return m ? { NCAAF: "cfb", NCAAMB: "cbb" }[m[1]] || m[1].toLowerCase() : ""; };
   // logos: [the legs' own teams' first, then every side's]; "" with none
   const cluster = L => { const u = [...new Set(L.filter(Boolean))].slice(0, 3); return u.length ? `<span class="lgs n${u.length}">${u.join("")}</span>` : ""; };
-  return { side, line, onTeam, lgOf, cluster, two, leg, num, mark, need, title, pair, isCover, isWin };
+  return { side, logo, played, line, onTeam, lgOf, cluster, two, leg, num, mark, need, title, pair, isCover, isWin };
 })();

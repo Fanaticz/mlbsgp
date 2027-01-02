@@ -263,24 +263,26 @@ function legsOf(b) {
   return legs.map((L, i) => ({ t: say(parts.length === legs.length && parts[i] ? parts[i] : (L && L.text) || "a leg", L), g: Array.isArray(b.got) ? b.got[i] : null, L }));
 }
 // Each leg's game under it, and the bet's teams' logos for its picture, as on Today (Max, 1-2: "Pikkit looks better")
-const legGame = (b, L) => { const l = (L && L.L) || {}, c = Array.isArray(l.codes) && l.codes.length === 2 ? l.codes.join(" @ ") : ""; return l.game || c || (isId(l.text) ? betSay.pair(l.text, legLg(b, L)) : "") || gameOf(b); };
-const legLg = (b, L) => (L.L && (L.L.lg || betSay.lgOf(L.L.text))) || b.lg;
-const legStart = (b, L) => ((L && L.L && L.L.st) || (manyOf(b) ? 0 : b.starts) || 0);
+// (b.on: each leg's game as the scores had it when last read, server.js nvScoreMore)
+const onOf = (b, L) => (L && L.L && Array.isArray(b.on) && b.on[(b.legs || []).indexOf(L.L)]) || null;
+const legGame = (b, L) => { const o = onOf(b, L); if (o) return o.a + " @ " + o.h; const l = (L && L.L) || {}, c = Array.isArray(l.codes) && l.codes.length === 2 ? l.codes.join(" @ ") : ""; return l.game || c || (isId(l.text) ? betSay.pair(l.text, legLg(b, L)) : "") || gameOf(b); };
+const legLg = (b, L) => (onOf(b, L) || {}).lg || (L.L && (L.L.lg || betSay.lgOf(L.L.text))) || b.lg;
+const legStart = (b, L) => (onOf(b, L) || {}).st || ((L && L.L && L.L.st) || (manyOf(b) ? 0 : b.starts) || 0);
 function picOf(b, legs) {
-  const at = (L, c) => betSay.side(legLg(b, L), c), two = L => (betSay.two(legGame(b, L)) || []).map(c => at(L, c)), own = L => { const m = /^KX[A-Z0-9]*(?:GAME|SPREAD)-.*-([A-Z]+)\d*$/.exec((L.L && L.L.text) || ""), c = betSay.onTeam(m ? m[1] : L.t, legGame(b, L)); return c ? at(L, c) : ""; };
+  const at = (L, c) => { const o = onOf(b, L) || {}; return betSay.logo(legLg(b, L), c, c === o.a ? o.an : o.hn); }, two = L => (betSay.two(legGame(b, L)) || []).map(c => at(L, c)), own = L => { const m = /^KX[A-Z0-9]*(?:GAME|SPREAD)-.*-([A-Z]+)\d*$/.exec((L.L && L.L.text) || ""), no = m && L.L && (L.L.side === "under" || L.L.yes === false), g = legGame(b, L), c0 = betSay.onTeam(m ? m[1] : L.t, g), c = no && c0 ? betSay.two(g).find(x => x !== c0) : c0; return c ? at(L, c) : ""; };
   return betSay.cluster(manyOf(b) ? legs.map(own).concat(legs.flatMap(L => (own(L) ? [] : two(L)))) : legs.flatMap(two));
 }
 function betHtml(o) {
-  const b = o.b, legs = legsOf(b), n = Math.max(legs.length, (b.legs || []).length), open = OPENED.has(b.id), p = pnlOf(b), px = b.xAll > 1 ? b.xAll : b.x;
+  const day = o.d, b = o.b, legs = legsOf(b), n = Math.max(legs.length, (b.legs || []).length), open = OPENED.has(b.id), p = pnlOf(b), px = b.xAll > 1 ? b.xAll : b.x;
   const right = b.res === "void" && !b.pnl ? `<b class="dim">Void</b>` : b.res ? `<b class="${cls(p || 0)}">${sgn(p || 0)}</b>` : `<b class="th-in">${cents(b.stake || 0)}</b>`;
   const state = b.res === "won" ? "Won" : b.res === "lost" ? "Lost" : b.res === "void" ? "Void" : b.res === "sold" ? "Sold" : stateOf(b);
-  const title = titleOf(b), at = b.starts ? (ymd(b.starts) === o.d ? clock(b.starts) : b.last && ymd(b.last) === o.d ? clock(b.last) : "") : !b.res ? "" : ymd(b.at) === o.d ? "bet " + clock(b.at) : "bet " + new Date(b.at).toLocaleDateString([], { month: "short", day: "numeric" });
+  const title = titleOf(b), at = manyOf(b) && legs.some(L => legStart(b, L)) ? "" : b.starts ? (ymd(b.starts) === o.d ? clock(b.starts) : b.last && ymd(b.last) === o.d ? clock(b.last) : "") : !b.res ? "" : ymd(b.at) === o.d ? "bet " + clock(b.at) : "bet " + new Date(b.at).toLocaleDateString([], { month: "short", day: "numeric" });
   const book = window.bookLogo(BOOK[b.book] || b.book) || `<span class="th-tag">${esc((BOOK[b.book] || b.book || "?").toUpperCase())}</span>`, pic = picOf(b, legs);
   return `<div class="th-bet${open ? " open" : ""}" data-k="${esc(b.id)}"><div class="th-bh">${pic || book}` +
     `<div class="th-who"><b>${pic ? esc(title) : gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span class="sub">${pic ? book : ""}${(w => (w ? `<i>${w}</i>` : ""))([kindOf(b, n) === title ? "" : kindOf(b, n), esc(at), b.lg && b.lg !== "other" ? esc(LG[b.lg] || cap(b.lg)) : ""].filter(Boolean).join(" · "))}${betTag.picking(b) ? "" : betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
     `<div class="th-r">${right}<span>${/^(Won|Lost|Not started)$/.test(state) ? "" : state + " · "}${b.res ? usd0(b.stake || 0) + " at " : ""}${px > 1 ? amx(px) : "no price"}</span></div></div>` +
     legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" && !(L.g && L.g.dnp) ? true : null, on = { v: L.g && !L.g.dnp ? L.g.v : null, stat: L.L && L.L.stat, text: L.t };
-      const s = L.g && L.g.dnp ? "did not play" : typeof hit === "boolean" ? betSay.mark(on, hit, true) : betSay.num(on, true) + (L.g && L.g.push ? " · push" : ""); const gl = betSay.line(legLg(b, L), legGame(b, L), legStart(b, L) ? clock(legStart(b, L)) : ""); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}${gl ? `<i>${gl}</i>` : ""}</span>${s ? `<small>${esc(s)}</small>` : ""}</div>`; }).join("") +
+      const s = L.g && L.g.dnp ? "did not play" : typeof hit === "boolean" ? betSay.mark(on, hit, true) : betSay.num(on, true) + (L.g && L.g.push ? " · push" : ""); const o1 = onOf(b, L), t = legStart(b, L), at1 = !t ? "" : o1 && o1.f ? "Final" : (ymd(t) === day ? "" : new Date(t).toLocaleDateString([], { weekday: "short" }) + " ") + clock(t), gl = o1 ? betSay.played(o1.lg, o1, at1) : betSay.line(legLg(b, L), legGame(b, L), at1); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}${gl ? `<i>${gl}</i>` : ""}</span>${s ? `<small>${esc(s)}</small>` : ""}</div>`; }).join("") +
     (b.dummy ? `<div class="th-leg dum"><span>+ ${esc(b.dummy)}</span><small>another game</small></div>` : "") + (open ? moreHtml(b) : "") + `</div>`;
 }
 // A tapped bet: everything the page knew of it, and the result set by hand.

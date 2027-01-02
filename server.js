@@ -6074,6 +6074,7 @@ function nvScoredKeep(lb, got) {
     const had = S.get(k);
     if (had && unread && !v.res && (had.res || (had.got || []).some(Boolean))) continue;
     if (had && had.starts && !v.starts) v.starts = had.starts;
+    if (had && had.on && (!v.on || (unread && v.on.length === had.on.length))) v.on = v.on ? v.on.map((x, i) => x || had.on[i]) : had.on;
     S.set(k, v);
   }
   for (const [k, v] of S) if (!(v.at > old)) S.delete(k);
@@ -6088,7 +6089,7 @@ const nvScoredFor = b => { const S = nvScoredOf(nvLb()), L = [b.id, b.ticker, b.
 // the bet has none. The ledger itself keeps the book's word alone. held: its position, with its legs.
 // (the dollars are the bet's own, at its own price: two bets on one combo each had the whole position's)
 function nvScoreMore(b, held) {
-  const S = nvScoredFor(b), x = b.xAll > 1 ? b.xAll : b.x, at = S && S.starts && !(b.starts > 0) ? { starts: S.starts } : {};
+  const S = nvScoredFor(b), x = b.xAll > 1 ? b.xAll : b.x, at = Object.assign(S && S.starts && !(b.starts > 0) ? { starts: S.starts } : {}, S && S.on && S.on.length === (b.legs || []).length ? { on: S.on } : {});   // (on: each leg's game, for its card)
   const by = (res, pnl) => ({ res, pnl: res === 'lost' ? -b.stake : x > 1 ? Math.round(b.stake * (x - 1) * 100) / 100 : pnl, byScore: true });
   if (S && S.res && !b.res) return Object.assign(at, { last: S.at || undefined }, by(S.res, S.pnl), b.got ? {} : { got: S.got });   // (as Today has it)
   if (S && S.res && S.res === b.res && S.at) return Object.assign(at, { last: S.at });   // (the book's own result since: on the same day still, a parlay lost Friday that Kalshi settled on Saturday too)
