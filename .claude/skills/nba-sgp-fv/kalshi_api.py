@@ -510,9 +510,19 @@ def plain_leg(L):
     return {"id": L.get("market_ticker"), "side": L.get("side")}
 
 
+def _ms(t):
+    """An ISO time in UTC, in ms; None where there is none."""
+    try:
+        return calendar.timegm(time.strptime(str(t)[:19], "%Y-%m-%dT%H:%M:%S")) * 1000
+    except (TypeError, ValueError):
+        return None
+
+
 def single_words(h, m, no):
     """A market that is no combo, as a combo's leg is said ("yes Jalen Brunson: 25+"): its title, its one leg, and "single"."""
     said = m.get("yes_sub_title") or m.get("title") or h["ticker"]
+    if m.get("title") and not re.match(r"[A-Z0-9]+-\d\d[A-Z]{3}\d\d", h["ticker"]):   # (no game's: "Carnell Tate" alone does not say of what)
+        h["ask"] = m["title"]
     h.update(single=True, title=("no " if no else "yes ") + said, legs=[dict(plain_leg({"market_ticker": h["ticker"], "side": "no" if no else "yes"}))])
 
 
@@ -542,7 +552,8 @@ def positions():
                     fees = float(m.get("fees_paid_dollars") or 0)
                 except (TypeError, ValueError):
                     fees = 0.0
-                held.append({"ticker": m["ticker"], "contracts": n, "cost": cost, "fees": fees})
+                # ("at": when the position last changed, ms: the nearest to when it was bought that the list gives)
+                held.append({"ticker": m["ticker"], "contracts": n, "cost": cost, "fees": fees, "at": _ms(m.get("last_updated_ts"))})
         cursor = d.get("cursor")
         if not cursor or not d.get("market_positions"):
             break

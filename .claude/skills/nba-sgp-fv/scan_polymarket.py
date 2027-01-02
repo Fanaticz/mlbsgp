@@ -1679,6 +1679,12 @@ def leg_of(slug, sell):
     return {"id": slug, "side": side, "text": ("not: " if sell else "") + str(q), "player": "", "stat": "", "line": None}
 
 
+def season_of(slug):
+    """What a market of no game is about ("Regular Season Rushing Yards Leader"): its title is only a name."""
+    m = _MKT.get(slug) or {}
+    return m.get("question") if m.get("sportsMarketType") in (None, "", "futures") else None
+
+
 def combo_legs(sym):
     """The held combo's legs (GET /v1/combos?symbol=), each as leg_of words it; [] when it can't be read."""
     if sym not in _COMBO:
@@ -1724,7 +1730,7 @@ def positions():
                 continue
             if abs(n) < 1e-9:
                 continue
-            held.append({"ticker": str(sym), "contracts": n, "cost": round(cost, 4), "fees": 0.0})
+            held.append({"ticker": str(sym), "contracts": n, "cost": round(cost, 4), "fees": 0.0, "at": _ms(p["updateTime"]) if p.get("updateTime") else None})
             if not str(sym).startswith(COMBO_PREFIX):
                 held[-1]["single"] = True
         cursor = d.get("nextCursor")
@@ -1736,6 +1742,8 @@ def positions():
         for L in h["legs"]:   # ("said", "lg": as the Parlays tab words it, so a parlay held here is known on Kalshi's row of the same legs: utils/mybets.js)
             i = poly_combos.leg_info(_MKT[L["id"]]) if _MKT.get(L["id"]) else {}
             L.update(said=i.get("no" if L["side"] == "no" else "yes"), lg=i.get("lg"), game=i.get("game"))
+        if h.get("single"):
+            h["ask"] = season_of(h["ticker"])
     return held
 
 

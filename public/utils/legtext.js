@@ -83,7 +83,7 @@
   // capitals is said short or in small letters (ATT: Max, 12-17, "Should be CMP & ATT"; it was PA; pass yards, rush yards, rec yards, pass TD); a stat's own short
   // name stays (CMP, TD, PTS, REB). Shown only: legText's words are what slips are matched and ordered by.
   // (later, with a line to each leg: "Might as well spell out attempts and completions?": "30+ attempts", "21+ completions")
-  var SHOW = [[/\bRUSH\+REC YDS\b/g, "rush+rec yards"], [/\bPASS ATT\b/g, "attempts"], [/\bCMP\b/g, "completions"], [/\bPASS YDS\b/g, "pass yards"], [/\bRUSH YDS\b/g, "rush yards"],
+  var SHOW = [[/\bRUSH\+REC YDS\b/g, "rush+rec yards"], [/\bREC YDS\b/g, "rec yards"], [/\bPASS ATT\b/g, "attempts"], [/\bCMP\b/g, "completions"], [/\bPASS YDS\b/g, "pass yards"], [/\bRUSH YDS\b/g, "rush yards"],
     [/\bPASS TD\b/g, "pass TD"], [/\bYDS\b/g, "rec yards"],
     [/(\d+)(\+?) LONG REC\b/g, "$1$2 yd longest catch"]];
   window.legShow = function (s) {

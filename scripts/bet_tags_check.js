@@ -39,7 +39,8 @@ const kl = (id, side) => ({ id, side: side || 'yes' }), one = (id, title, o) => 
 const pl = (slug, side, text, said, o) => Object.assign({ id: slug, side, text, player: '', stat: '', line: null, said, lg: 'EFL', game: slug.replace(/^[a-z]+-/, '') }, o);
 const POS = [
   one(`KXNBASPREAD-${D}PHIBOS-BOS4`, 'yes Boston wins by over 3.5 Points'),
-  one(`KXNBAPTS-${D}DENLAL-DENNJOKIC15-30`, 'no Nikola Jokić: 30+', { contracts: -100 }),
+  one(`KXNBAPTS-${D}DENLAL-DENNJOKIC15-30`, 'no Nikola Jokić: 30+', { contracts: -100, at: now - 30 * H }),
+  one('KXNFLOROTY-27-CTAT', 'yes Carnell Tate', { ask: 'Will Carnell Tate win the Offensive Rookie of the Year?' }),
   { ticker: 'KXMVE-CROSS', title: 'yes Boston,yes Kansas City wins by over 2.5 Points,yes Nikola Jokić: 10+', contracts: 300, cost: 100, fees: 2, legs: [kl(`KXNBAGAME-${D}PHIBOS-BOS`), kl(`KXNFLSPREAD-${D}DENKC-KC3`), kl(`KXNBAREB-${D}DENLAL-DENNJOKIC15-10`)] }];
 const SOC = [['bri', 'whu', 1.5], ['mid', 'pne', 1.5], ['sot', 'car', 2.5], ['wre', 'bol', 1.5]].map(([a, b, n]) => pl(`tsc-efl-${a}-${b}-2027-01-01`, 'yes', `Will the total in ${a.toUpperCase()} vs ${b.toUpperCase()} be more than ${n}?`, `${a.toUpperCase()}/${b.toUpperCase()} o${n}`));
 const ngl = (side, said, text) => pl('aec-nfl-nyg-det-2026-12-28', side, text, said, { lg: 'NFL' });
@@ -91,6 +92,8 @@ async function call(method, url, body) {
       if (hist('ks:KXMVE-BERT').id && hist('ps:crossd-soccer').id && hist('ks:KXNBAPTS-26DEC31SOLD-1').res) break;
       await sleep(500);
     }
+    const ta = hist('ks:KXNFLOROTY-27-CTAT');
+    ok(ta.words && ta.words.title === 'Carnell Tate' && /Rookie of the Year/.test(ta.words.label) && hist('ks:' + jo).at === now - 30 * H, 'a season bet says what it is on; an open bet is dated by the account, not by when it was first read: ' + JSON.stringify([ta.words, hist('ks:' + jo).at]));
     const so = hist('ps:crossd-soccer'), sm = hist('ps:crossd-same'), be = hist('ks:KXMVE-BERT'), mu = hist('ks:KXNBAPTS-26DEC31DENLAL-DENJMURRAY27-25'), he = hist('ps:aec-nba-mia-orl-2026-12-31');
     ok(so.words && so.words.title === '4-leg parlay' && so.words.label === 'BRI/WHU o1.5 · MID/PNE o1.5 · SOT/CAR o2.5 · WRE/BOL o1.5', 'Bet history: a Polymarket parlay across games in words, not its questions: ' + JSON.stringify(so.words));
     ok(sm.words && sm.words.title === 'NYG @ DET' && sm.words.label === 'Giants +6.5 · Giants/Lions o44.5' && sm.lg === 'nfl', '... one game\'s is titled by the game: ' + JSON.stringify([sm.words, sm.lg]));

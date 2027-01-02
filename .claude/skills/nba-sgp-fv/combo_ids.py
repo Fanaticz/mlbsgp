@@ -1324,7 +1324,7 @@ def had(asked):
         db = reading(book)
         me = (db.execute("SELECT v FROM state WHERE k='me'").fetchone() or ("",))[0]
         if not me:
-            continue
+            continue   # (left out of the answer: the server's log says so)
         me = key_of(me)
         out[book] = [tk for tk, at in want if any(hexed(i) != me for (i,) in db.execute("SELECT DISTINCT id FROM kept WHERE ticker=? AND k>0 AND ts<?", (tk, at - 5)))]
     return out
