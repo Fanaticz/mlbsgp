@@ -6960,11 +6960,12 @@ function nvNoteUnjoin(note) {
   if (note.graded === 'export') { for (const k of ['res', 'pnl', 'settled', 'graded']) delete note[k]; }
   console.log('[ledger] note ' + note.id + ' (' + [note.player, note.label].filter(Boolean).join(' · ') + ') let go of a Pikkit bet that was not its own');
 }
-function nvLedgerNoteOfExport(note) {
+function nvLedgerNoteOfExport(note, list) {   // list: the ledger's Pikkit and file bets, where many notes are looked up at once (nvPikkitNotes)
   if (!note || note.xid) return;
-  let hit = Object.values(nvLb().ledger).filter(o => o.via === 'export' && nvSameBet(note, o)).sort(nvSameOrder(note, null))[0];
+  const exps = (list || Object.values(nvLb().ledger)).filter(o => o.via === 'export' && (!list || nvLb().ledger[o.id] === o));
+  let hit = exps.filter(o => nvSameBet(note, o)).sort(nvSameOrder(note, null))[0];
   // a picture's bet (Novig's: the picture names no book): the same legs on the same game, at dollars or a price near the note's
-  if (!hit && note.book === 'novig') hit = Object.values(nvLb().ledger).filter(o => o.via === 'export' && o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
+  if (!hit && note.book === 'novig') hit = exps.filter(o => o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
   if (!hit) return;
   nvExportOnto(note, hit.dummy && hit.xAll > 1 ? Object.assign({}, hit, { x: hit.xAll }) : hit);
   delete nvLb().ledger[hit.id];
@@ -8594,13 +8595,13 @@ async function nvPikkitName(sid, rows) {
 // parlay fee. One to one, the nearest dollars first: two like bets of a night are two bets.
 function nvPikkitTwin(pk, old) {
   if (!pk || !old || pk.book !== old.book || old.src === 'pikkit' || old.via !== 'export') return null;
-  const sp = nvBetSig(pk), so = nvBetSig(old);
-  if (sp || so ? sp !== so : String(pk.label || '').toLowerCase() !== String(old.label || '').toLowerCase() || !pk.label) return null;
   const ds = Math.abs(pk.stake - old.stake);
   if (!(ds <= Math.max(1, 0.02 * pk.stake))) return null;
   if (pk.starts > 0 && old.starts > 0 ? Math.abs(pk.starts - old.starts) > 3 * 3600000 : Math.abs(pk.at - (old.seen || old.at)) > 36 * 3600000) return null;
   const q = pk.rawX || pk.x, ox = old.rawX || old.x;
   if (q > 1 && ox > 1 && Math.min(nvNear(ox, q), nvNear(old.x, pk.x)) > 0.03) return null;
+  const sp = nvBetSig(pk), so = nvBetSig(old);   // (the legs last: slower than the dollars and the hours, and every old bet is held against every one of Pikkit's)
+  if (sp || so ? sp !== so : String(pk.label || '').toLowerCase() !== String(old.label || '').toLowerCase() || !pk.label) return null;
   return ds;
 }
 function nvPikkitFold() {
@@ -8832,8 +8833,8 @@ function nvPkMerged(ids, spans, now) {
   return out.length;
 }
 function nvPikkitNotes() {
-  const gone = [];
-  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && (NV_PK_SYNC.has(b.book) || b.flag) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  const gone = [], list = Object.values(nvLb().ledger).filter(o => o && o.via === 'export');
+  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && (NV_PK_SYNC.has(b.book) || b.flag) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n, list); if (id) gone.push(id); }
   if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   return gone.length;
 }

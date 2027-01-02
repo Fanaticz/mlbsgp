@@ -1,5 +1,12 @@
 # Changes
 
+## 2027-01-02 session (the Pikkit sync's last 0.8 seconds)
+
+After the last deploy the log had one hold of 1.0 second in ten minutes, and each Pikkit sync still held the server 0.8.
+- The notes with no result are looked up in one list of Pikkit's bets, not one made again for each note (`server.js nvPikkitNotes`, `nvLedgerNoteOfExport`).
+- An earlier picture's bet is held against Pikkit's by the dollars and the hours first, its legs last (`nvPikkitTwin`). The same pairs as before.
+- **Checked:** `scripts/checks.py` for the files touched. **Not checked:** the live server.
+
 ## 2027-01-02 session (what held the server, the rest of it)
 
 - The slips' games (`betGames.js word`): every leg's team was held against every name ESPN has that day, each worded again each time. A name is worded once now. It was 6 of the 20 freezes in the log in the ten minutes after the new slips went live.
