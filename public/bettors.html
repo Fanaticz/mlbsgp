@@ -275,7 +275,7 @@ const split = (h, rows) => !rows || !rows.length ? "" : `<table class="split"><t
 let NOBET = false;
 const askKind = a => a.bet ? "bet" : a.out ? "out" : a.last > Date.now() / 1000 - 180 ? "new" : "no", ASKED = { bet: "They bet it", out: "Likely pricing a cash-out", new: "Just asked", no: '<span class="nobet">No bet</span>' };
 // The book's app asks again every couple of seconds while the price is on the screen (on the first live ones, 1-1: 31 requests in 106 seconds), so how many is no news; how long they looked is.
-const sizesOf = a => [...new Set(a.sizes.slice().sort((x, y) => (y[0] === "usd") - (x[0] === "usd") || y[1] - x[1]).map(([k, v]) => k === "usd" ? cash(v) : `to win ${cash(v)}`))];
+const sizesOf = a => [...new Set(a.sizes.slice().sort((x, y) => (y[0] === "usd") - (x[0] === "usd") || y[1] - x[1]).map(([k, v]) => k === "usd" ? cash(v) : `pays ${cash(v)}`))];
 const secsOf = s => s < 90 ? `${Math.round(s)}s` : `${Math.round(s / 60)}m`;
 function askedList(J, me) {
   const all = J.asks || [], no = all.filter(a => askKind(a) === "no"), l = NOBET ? no : all, since = J.asks_since ? new Date(J.asks_since * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";

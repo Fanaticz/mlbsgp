@@ -1,5 +1,22 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: a third set of reviewers)
+
+Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Four who had not seen the earlier finds. Every name, line, side, odds
+and dollar they checked was right. Display only: no price, fair value or stake changes.
+
+- **Parlays and Alerts say how each leg ended.** A tennis leg won two hours before still said Live, as no scoreboard has it. `server.js nvLegWonRead` asks Kalshi for the begun legs
+  alone, a hundred to a read, at most every two minutes and only while the tab is read; Polymarket's come from `poly_combos.py publish` ("won" on a leg). On the page: Won beside the
+  leg, "3 won" on the small line. A Polymarket "No" leg gets its own start too.
+- **One rule for LIVE** (`betslip.js on`): a leg with no result, begun in the last four hours or in play on the scoreboard. The tag, Hide live and the leg's own word all use it, on
+  every tab. A slip was LIVE over a leg that said Started. The STARTED tag is gone: the leg says it.
+- **A long open parlay shows the legs still to be decided first** (`betslip.js html`): four legs Won, and the one that mattered was under "+ 3 more legs".
+- **Words.** Record: "Would have won if all were held to the end" (it read as a second count of parlays won); "1, at a profit". Asked: "They bet it", "asked over 93m", "pays $2,013"
+  for contracts, the dollars first. "Not on Novig: some of its legs are already over". No FV in plain words (`comboFair.js`, `combo_fv.py`). "1 bets" is "1 bet".
+- **Back** finds the place on a list it left by a tab (`ptabs.js`).
+- **A gap in the tracker** is said for a day, not for good (`tracker.ts`, `poly_combos.py`). The tracker's own part waits for its next deploy on Railway.
+- **Checked:** CHECKSRAN; this tree's pages over the live app's data at phone size. **Not checked:** the live page after the deploy; Polymarket's leg results on the Parlays tab with real parlays.
+
 ## 2027-01-02 session (Bettors: the grade, after the reviews)
 
 (Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.")
