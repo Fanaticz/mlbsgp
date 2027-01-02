@@ -1,5 +1,16 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher just after a restart)
+
+(Max, 1-2, of Whale Watcher: "Make this very polished and professional.") For a minute or two after each restart, Big bets said "No bets of $1,000 or more still open" and every bettor's grade was "New".
+
+- `bettorViews.js tick` says it has read only once the bets are in, so Big bets says "The server just started" until then (and a page already open keeps its list, `bettors.html load`).
+- A grade not worked out yet is "…", not "New" (`server.js nvGradeOf`, `bettors.html gradeOf`, `gradeSays`).
+- Small wording: "Started" on a leg, "newest first" on Alerts (it was cut off on a phone), and the Record tab says its three scores are the grade's.
+- **Checked:** the checks `checks.py` picks (`bettor_views_check.js` has a new case for the first read); every tab looked at over the live bets at 360, 390 and 1280 wide.
+  **Not checked:** the first minutes after a real restart.
+
+
 ## 2027-01-02 session (Whale Watcher: start times, leg names, results)
 
 (Max, 1-1, 11:34 PM Central: "Can you click around in whale tabs for 15 minutes and then update anything you think is incorrect?? Have 5 agents use it like they would.") Five agents used the live pages; these are the numbers and names

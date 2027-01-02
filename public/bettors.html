@@ -117,9 +117,9 @@ const tags = s => (s && s.label2 ? '<span class="tag good">Winning</span> ' : ""
 const TABS = parlayTabs({ page: "bettors", now: () => at() ? "" : M, go: m => { M = m; keep(); if (at()) { LEFT = 0; location.hash = ""; } else { draw(); if (M !== "all") load(); } } });
 const note = h => { $("note").innerHTML = h; };   // the one line that is seen with no tap: an error, a list still loading, bots hidden
 // The letter grade (bettorGrade.js, on the server; Max, 1-2: "think of a good way to grade bettors? A+ though F", "I only care if they make money")
-const gradeOf = g => !g ? "" : g.at ? `<span class="gr g${g.g[0]}">${g.g}</span>` : `<span class="gr">${g.g === "Shared" ? "—" : "New"}</span>`;
-const gradeSays = g => !g ? "" : g.g === "Shared" ? "No grade: it bets like many people on one ID." : g.g === "New" ? `The grade comes after 5 finished parlays. ${g.n ? `${n0(g.n)} so far.` : "None yet."}`
-  : `${g.p ? `Dollars won ${g.p.won}, amount bet ${g.p.whale} and ROI ${g.p.roi}, out of 100 each.` : "Losing money is a D or an F, by how much."}${g.cap === "one" ? " Held at B: one win made all the profit." : g.cap === "few" ? " An A+ takes 10 finished parlays." : ""} Off ${n0(g.n)} finished parlay${g.n === 1 ? "" : "s"}${g.n < 30 ? ", so it can change fast" : ""}.`;
+const gradeOf = g => !g ? "" : g.at ? `<span class="gr g${g.g[0]}">${g.g}</span>` : `<span class="gr">${g.g === "Shared" ? "—" : g.g === "Wait" ? "…" : "New"}</span>`;
+const gradeSays = g => !g ? "" : g.g === "Shared" ? "No grade: it bets like many people on one ID." : g.g === "Wait" ? "The server just started. The grade is in within about two minutes." : g.g === "New" ? `The grade comes after 5 finished parlays. ${g.n ? `${n0(g.n)} so far.` : "None yet."}`
+  : `${g.p ? `The grade: dollars won ${g.p.won}, amount bet ${g.p.whale} and ROI ${g.p.roi}, out of 100 each.` : "Losing money is a D or an F, by how much."}${g.cap === "one" ? " Held at B: one win made all the profit." : g.cap === "few" ? " An A+ takes 10 finished parlays." : ""} Off ${n0(g.n)} finished parlay${g.n === 1 ? "" : "s"}${g.n < 30 ? ", so it can change fast" : ""}.`;
 // The lists show 100 rows, and 100 more at a tap
 let SHOW = 100;
 const rest = (n, of) => of > n ? `<button type="button" class="tbtn" id="morerows">Show more (${n0(of - n)} left)</button>` : "";

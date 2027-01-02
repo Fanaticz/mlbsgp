@@ -180,7 +180,7 @@ function draw() {
     say = `The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket. Tap a word in the row above to sort, a parlay to open it. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other.`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else {
-    sub = D.alerts.length ? `${n0(D.alerts.length)} so far, the newest first` : "";
+    sub = D.alerts.length ? `${n0(D.alerts.length)} so far, newest first` : "";
     say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
     list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + (a.value === 1 ? " bet" : " bets") : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : " in an hour"}</small>`], USD, AVG,
       ["ts", "When", a => agoOf(a.ts) + " ago", a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";

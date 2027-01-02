@@ -30,7 +30,7 @@ function create(o) {
     try {
       const j = await o.ask('bettor_fv.py', ['--open'], undefined, 60000);
       if (!j || !j.parlays) throw new Error('the open bets could not be read');
-      S.big = j.big_bet; S.at = now(); HOLD = new WeakMap();
+      S.big = j.big_bet; const read = now(); HOLD = new WeakMap();
       let n = 0;
       for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); { const T = inOrder(c.legs.map(x => [x, o.legText(c.book, x)]), x => x[1]); c.legs = T.map(x => x[0]); } c.tk = c.legs.map(x => (x.no ? '-' : '') + x.tk).join(','); c.L = c.legs.map(x => Object.assign(o.legText(c.book, x), { tk: (x.no ? '-' : '') + x.tk, start: x.start, who: c.book === 'poly' ? (j.poly[x.tk] || {}).player || '' : whoOf(x) })); }
       const asked = [...new Set(j.parlays.filter(notStarted).flatMap(c => c.tk.split(',')))], poly = {};   // (a live one gets no fair, so its legs are not asked about)
@@ -53,7 +53,8 @@ function create(o) {
       for (const c of j.parlays) { if (++n % 50 === 0) await breathe(); bothPut(by, c); }
       const old = now() - S.fvAt > FV_OLD_MS; let agree = null;
       for (const x of sameLegs(j.parlays, old, true)) if (x) agree = x; else await breathe();
-      S.open = j.parlays; BOTH = { of: S.open, by }; LEGS = { of: S.open, old, at: now(), agree };
+      S.open = j.parlays; S.at = read;   // (the two together: set before the prices were in, the page said "No bets" for a minute after a restart)
+      BOTH = { of: S.open, by }; LEGS = { of: S.open, old, at: now(), agree };
       const s = await o.ask('bettor_fv.py', ['--put'], { at: Math.floor(now() / 1000), fv }, 60000);
       if (s) { S.scores = s; S.scored = true; } else log('the fairs were not kept');
       if (now() - S.said > 30 * 60000) { S.said = now(); log(`${j.parlays.length} open parlays of big bettors, ${Object.keys(fv).length} with a fair; ${Object.keys(S.scores).length} bettors scored, ${Object.keys(F).length} followed; ${Object.values(S.scores).filter(s => s.bot).length} bots; ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.priced : 0), 0)} of ${Object.values(S.scores).reduce((a, s) => a + (s.copy ? s.copy.asked : 0), 0)} of their parlays were bought by another soon after`); }
@@ -227,6 +228,6 @@ function create(o) {
     keepF();
     return Object.keys(F);
   }
-  return { tick, view, copy, bothSides, liveOnes, follow, follows: () => Object.keys(F), scoreOf: k => S.scores[k] || null, scored: () => !!S.scored, S };
+  return { tick, view, copy, bothSides, liveOnes, follow, follows: () => Object.keys(F), scoreOf: k => S.scores[k] || null, scored: () => !!S.scored, scored: () => !!S.scored, S };
 }
 module.exports = { create };

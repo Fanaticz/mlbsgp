@@ -42,7 +42,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode = 1;
       const press = async q => { if (!(await pg.$('body.filt'))) await pg.click('#filt'); await pg.click(q); };
       await press('[data-k="roi"]'); { const roi = (await text('.br .m small')).map(x => x.replace(' ROI', '')), pr = await text('.br .m b'), n = x => x ? Number(x.replace('−', '-').replace('%', '')) : -1e9;
         ok(roi.some(x => /%$/.test(x)) && roi.every((x, i) => (!i || n(roi[i - 1]) >= n(x)) && !x === (pr[i] === '—') && (!x || x[0] === pr[i][0])) && await wide(), `2. ROI, the best first, none where no bet is over (${roi})`); }
-      { const gr = await text('.br > .gr'); ok(gr.every(x => x === 'New') && l.j.rows.every(r => r.grade && r.grade.g === 'New'), `2. a grade beside each: New, with too few parlays finished (${gr})`); }   // (the grades themselves: bettor_grade_check.js)
+      { const gr = await text('.br > .gr'); ok(gr.length && gr.every(x => x === '…') && l.j.rows.every(r => r.grade && r.grade.g === 'Wait'), `2. a grade beside each: "…" on a server just started, not New (${gr})`); }   // (the grades themselves: bettor_grade_check.js)
       await press('[data-k="open_usd"]'); ok(/open$/.test((await text('.br .w small'))[0]), '2. the small line says what it is sorted by'); await press('[data-k="open_usd"]'); ok((await text('.who'))[0] === 'You', '2. a second tap: the least first');
       await pg.click('[data-n="5"]'); ok(/Nobody listed has 5\+/.test((await text('.empty'))[0]), '2. 5+ bets'); await pg.click('[data-n="1"]');
       await pg.click('[data-id="kalshi/aaaaaaaaaaaaaaaa"]'); await pg.waitForSelector('.bs');

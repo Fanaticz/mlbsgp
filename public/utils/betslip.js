@@ -29,7 +29,7 @@ window.BetSlip = (function () {
   // "BOS 88 – 91 UTA · Q4 4:11", "KC @ LAC · Sat 4:30 PM"; the league alone where the two teams are not known. quiet: a bet that is over, where no leg is live.
   function gameLine(x, games, quiet) {
     const g = games && games[x.g], t = (g && g.t) || x.start, on = t && t <= now(), late = on && t < now() - 4 * 3600, play = g && g.st && g.st !== "pre";
-    const at = play ? g.st === "in" && !quiet ? `<span class="lv">${esc(g.d || "Live")}</span>` : esc(g.d || "Final") : !t ? "" : !on ? esc(when(t)) : x.won != null ? "" : quiet ? "no result yet" : late ? "started" : '<span class="lv">Live</span>';
+    const at = play ? g.st === "in" && !quiet ? `<span class="lv">${esc(g.d || "Live")}</span>` : esc(g.d || "Final") : !t ? "" : !on ? esc(when(t)) : x.won != null ? "" : quiet ? "no result yet" : late ? "Started" : '<span class="lv">Live</span>';
     const mid = g && (play && g.a.s !== undefined && g.h.s !== undefined ? `<b>${esc(g.a.s)} – ${esc(g.h.s)}</b>` : g.lg === "soccer" ? "v" : "@");
     return [g ? `<span class="gm">${esc(codeOf(g, g.a))} ${mid} ${esc(codeOf(g, g.h))}</span>` : esc(x.lg || ""), at].filter(Boolean).join(" · ");
   }
@@ -41,7 +41,7 @@ window.BetSlip = (function () {
   function brief(x, games, quiet) {
     const g = games && games[x.g], t = (g && g.t) || x.start, on = t && t <= now(), play = g && g.st && g.st !== "pre", score = play && g.a.s !== undefined && g.h.s !== undefined ? `${esc(g.a.s)}–${esc(g.h.s)}` : "";
     if (play && g.st === "in" && !quiet) return `${score} <span class="lv">${esc(g.d || "Live")}</span>`;
-    return score || (!t || quiet ? "" : !on ? esc(when(t)) : t < now() - 4 * 3600 ? "started" : '<span class="lv">Live</span>');
+    return score || (!t || quiet ? "" : !on ? esc(when(t)) : t < now() - 4 * 3600 ? "Started" : '<span class="lv">Live</span>');
   }
   const FEW = 4;   // (a long parlay shows its first four legs until it is tapped)
   function html(o) {

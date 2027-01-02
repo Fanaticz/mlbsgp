@@ -3756,8 +3756,8 @@ app.get('/api/bettors/novig', async (req, res) => {
   const games = nvBetGames([{ book: req.query.book === 'poly' ? 'poly' : 'kalshi', lk: l.map(x => x[0]).join(','), L }]);
   try { res.json(await NV_NOVIGLEGS.find(L, games)); } catch (e) { console.log('[novig legs] ' + e.message); res.status(502).json({ error: 'Novig could not be read' }); }
 });
-// A bettor's letter grade off the money alone (bettorGrade.js). Shown only.
-const nvGradeOf = (book, id, r) => { const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
+// A bettor's letter grade off the money alone (bettorGrade.js). Shown only. "Wait": the first read after a restart is not in, so how many parlays have finished is not known.
+const nvGradeOf = (book, id, r) => { if (r && !NV_BETVIEW.scored()) return { g: 'Wait', n: 0 }; const b = NV_BETTORS.j && NV_BETTORS.j.books && NV_BETTORS.j.books[book]; return require('./bettorGrade').of(r, NV_BETVIEW.scoreOf(book + '/' + id), b && b.started ? (Date.now() / 1000 - b.started) / 86400 : 1); };
 const nvBettorList = () => { const B = NV_BETTORS; return B.j && Date.now() - B.at <= 60000 ? Promise.resolve() : B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })); };
 const nvLean = s => { if (!s) return s; const { sp, od, copy, ...x } = s; return x; };   // (the list has no use for the splits)
 app.get('/api/bettors', async (req, res) => {
