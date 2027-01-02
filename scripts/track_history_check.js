@@ -13,7 +13,7 @@ const ok = (c, what, x) => { if (!c) { fails++; console.log('FAIL ' + what + (x 
 const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${['theme', 'bar', 'slipview', 'track_history'].map(f => `<link rel="stylesheet" href="utils/${f}.css">`).join('')}
 <style>body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif}#el{padding:12px}</style></head><body><div id="el"></div>
-${['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'track_history'].map(f => `<script src="utils/${f}.js"></script>`).join('')}</body></html>`;
+${['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'track_history'].map(f => `<script src="utils/${f}.js"></script>`).join('')}</body></html>`;
 const srv = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/t.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(PAGE); }
@@ -72,7 +72,7 @@ const from = (y, m, d) => new Date(y, m, d).getTime();
   ok(!(await page.$('[data-f="tag"]')) && !(await page.$('[data-f="acct"]')), 'no tag and no account to pick where there is none');
 
   // 2. a season of bets, tags and the Wife account
-  const bets = many(700); bets.forEach((b, i) => { if (i % 3 === 0) b.tag = i % 2 ? 'Scanner' : 'Whale'; });
+  const bets = many(700); bets.forEach((b, i) => { if (i % 3 === 0) b.tag = i % 2 ? 'scanner' : 'whale'; });
   bets.push(mk('hers', from(2027, 0, 10), { acct: 'wife', via: 'outside', outside: 'Ann\'s account', src: 'kalshi', book: 'kalshi', label: 'yes Derrick White: 6+,no Jaylen Brown: 20+', player: '', legs: [{ text: 'KXNBAAST-27JAN10BOSUTA-BOSDWHITE9-6' }, { text: 'KXNBAPTS-27JAN10BOSUTA-BOSJBROWN7-20' }], got: undefined, p0: null }));
   const D = { now: NOW, kept: true, wife: 'Ann', bets }, jan = bets.filter(b => b.starts >= from(2027, 0, 1));
   await draw(D); ok(await page.$('[data-mode="all"].on'), 'drawn again: the range picked stays');
@@ -82,8 +82,8 @@ const from = (y, m, d) => new Date(y, m, d).getTime();
   const day = await page.evaluate(() => document.querySelector('.th-d.dn, .th-d.up').dataset.day), dl = jan.filter(b => b.starts >= from(...day.split('-').map((v, i) => v - (i === 1))) && b.starts < from(...day.split('-').map((v, i) => v - (i === 1))) + DAY);
   await click(`[data-day="${day}"]`); ok((await txt('.th-pick')).includes(money(sum(dl))) && (await page.$$('.th-bet')).length === dl.length, 'a day tapped: its bets and its result', day);
   await page.waitForTimeout(500); await shot('day'); await click('[data-clear="day"]');
-  await page.selectOption('[data-f="tag"]', 'Whale'); ok((await top()).includes(money(sum(jan.filter(b => b.tag === 'Whale')))), 'a tag picked');
-  await draw(D); ok(await page.evaluate(() => document.querySelector('[data-f="tag"]').value === 'Whale') && (await top()).includes(money(sum(jan.filter(b => b.tag === 'Whale')))), 'drawn again: the tag stays'); await click('[data-clear="f"]');
+  await page.selectOption('[data-f="tag"]', 'whale'); ok((await top()).includes(money(sum(jan.filter(b => b.tag === 'whale')))), 'a tag picked');
+  await draw(D); ok(await page.evaluate(() => document.querySelector('[data-f="tag"]').value === 'whale') && (await top()).includes(money(sum(jan.filter(b => b.tag === 'whale')))), 'drawn again: the tag stays'); await click('[data-clear="f"]');
   await page.selectOption('[data-f="acct"]', 'wife'); ok((await page.$$('.th-bet')).length === 1 && /No · Jaylen Brown: 20\+/.test(await txt('.th-bet')) && !/KXNBA/.test(await txt('.th-bet')), 'her account alone, its legs in words', await txt('.th-bet')); await click('[data-clear="f"]');
   await click('[data-mode="custom"]'); ok(/Jan 19/.test(await txt('.th-foot')), 'custom starts at yesterday'); await click('[data-shift="-1"]'); ok(/Jan 18/.test(await txt('.th-foot')), 'and steps a day back'); await shot('custom');
   await page.fill('[data-date="to"]', '2027-01-19'); ok(/Jan 18 – .*Jan 19/.test(await txt('.th-foot')), 'two dates: a range', await txt('.th-foot'));

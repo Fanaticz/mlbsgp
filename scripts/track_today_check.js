@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const PUB = path.join(__dirname, '..', 'public'), SH = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : '';
 let fails = 0;
 const ok = (c, what, got) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + what + (c || got === undefined ? '' : ': ' + JSON.stringify(got))); };
-const U = ['theme.css', 'bar.css', 'slipview.css', 'track_today.css'], J = ['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'track_today'];
+const U = ['theme.css', 'bar.css', 'slipview.css', 'track_today.css'], J = ['booklogos', 'legtext', 'teamnames', 'collegelogos', 'soccerlogos', 'boardnames', 'fmt', 'bettag', 'track_today'];
 const PAGE = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${U.map(f => `<link rel="stylesheet" href="utils/${f}">`).join('')}
 <style>*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif}#t{padding:14px 16px 40px}</style><div id="t"></div>${J.map(f => `<script src="utils/${f}.js"></script>`).join('')}`;
 const srv = http.createServer((q, r) => {
@@ -39,7 +39,7 @@ const bets = () => { n = 0; return [
   bet({ title: 'OU @ WIS', lg: 'cfb', state: 'up', basis: 'pregame', starts: now + 60e3, stake: 158, x: 3, p: 0.36, legs: [leg('', 'cover', 'over', 11.5, { text: 'OU +11.5', p: 0.55, g: 2 }), leg('', 'tt', 'over', 13.5, { text: 'OU team total Over 13.5', p: 0.58, g: 2 })] }),
   bet({ title: 'Gunner Stockton <b>', lg: 'cfb', state: 'up', basis: 'none', starts: now + 60e3, stake: 50, x: 7.87, p: null, why: 'Not priced: no slip on the boards has these legs', legs: [leg('Gunner Stockton', 'ryds', 'over', 23.5, { p: null, g: 2 }), leg('Gunner Stockton', 'pyds', 'over', 214.5, { p: null, g: 2 })] }),
   bet({ title: 'Naji Marshall', state: 'settled', res: 'won', pnl: 200, stake: 100, x: 3, starts: noon, legs: [leg('Naji Marshall', 'ast', 'under', 3.5, { v: 2, hit: true, locked: true, g: 1 }), leg('Naji Marshall', 'reb', 'under', 3.5, { v: 3, hit: true, locked: true, g: 1 })] }),
-  bet({ title: 'Max Christie', state: 'settled', res: 'lost', pnl: -300, stake: 300, x: 4.73, starts: noon, tag: 'Whale', legs: [leg('Max Christie', 'ast', 'under', 1.5, { v: 1, hit: true, locked: true, g: 1 }), leg('Max Christie', 'pts', 'under', 9.5, { v: 14, hit: false, locked: true, g: 1 })] }),
+  bet({ title: 'Max Christie', state: 'settled', res: 'lost', pnl: -300, stake: 300, x: 4.73, starts: noon, tag: 'whale', legs: [leg('Max Christie', 'ast', 'under', 1.5, { v: 1, hit: true, locked: true, g: 1 }), leg('Max Christie', 'pts', 'under', 9.5, { v: 14, hit: false, locked: true, g: 1 })] }),
   bet({ title: 'Cooper Flagg', state: 'settled', res: 'void', pnl: 0, stake: 75, starts: noon }),
   bet({ title: 'PHI @ SF', lg: 'nfl', state: 'up', day: 'later', basis: 'pregame', starts: now + 2 * 864e5, stake: 400, x: 2.98, p: 0.35, legs: [leg('', 'ml', 'over', null, { text: 'SF moneyline', g: 4 }), leg('', 'tot', 'under', 47.5, { text: 'Under 47.5', g: 4 })] })]; };
 const data = b => ({ now, priced: now, busy: false, errs: [], bets: b, games });

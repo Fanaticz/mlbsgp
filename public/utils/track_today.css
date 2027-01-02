@@ -43,6 +43,8 @@
 .tt-sort > span { color:var(--muted); margin-right:4px; white-space:nowrap; }
 .tt-sort button { padding:7px 11px; border-radius:16px; color:var(--muted); white-space:nowrap; }
 .tt-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
+.tt-tags { margin:0 0 10px; } .tt-tags small { font-weight:400; opacity:.75; }
+.tt .btag { line-height:16px; } .tt .btagpick .btag { line-height:28px; }
 .tt-only { margin:-6px 0 14px; font-size:13.5px; color:var(--muted); } .tt-only button { color:var(--open); padding:4px 0; }
 
 .tt-sec { margin:0 0 26px; }
@@ -119,3 +121,7 @@ html.ttsheeton, html.ttsheeton body { overflow:hidden; }
 .tt-kv { border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:0 12px; } .tt-kv div { display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; } .tt-kv div:first-child { border-top:0; } .tt-kv span { color:var(--muted); } .tt-kv b { font-weight:600; text-align:right; }
 .tt-why { margin:10px 0 0; font-size:13px; line-height:1.45; color:var(--muted); }
 #ttsheet .wn { --dim:#3a4555; }
+
+/* a leg at Kalshi's live price */
+.tt-l .s .od { color:var(--open); white-space:nowrap; } .tt-l .s .lv { white-space:nowrap; }
+.tt-sl .tl .c { text-align:right; } .tt-sl .tl .c small { display:block; font-size:11px; font-weight:400; color:var(--open); text-align:right; }

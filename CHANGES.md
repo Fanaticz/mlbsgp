@@ -15,13 +15,33 @@ it's doable." Then: "Just need a today tab and a history tab I think", and "Spin
 - `liveProject.js`: a leg's chance from its chance before the game, its number, the clock, and for players the minutes, the score and fouls; then the slip's, at its own correlation. **Shown only**: no price,
   fair value, r or stake reads it. Tried on 60 NBA games at 25, 50 and 75% played (`scripts/live_project_backtest.py`): points' Brier .190 / .154 / .126, against .249 / .167 / .136 for plain pace and about
   .22 for the chance before the game. Its settings were picked on those same games, so a little of that is flattery.
-- `betTracker.js`, `server.js /api/nba/tracker`, `/api/nba/tracker/series`, `nvTrackKlegs`, `nvTrackKgame`: the open bets as My bets prices them, the day's results off the ledger, scored. The day turns at 4 AM.
+- `betTracker.js`, `server.js /api/nba/tracker`, `/api/nba/tracker/series`, `nvTrackLegs`, `nvTrackSpot`: the open bets as My bets prices them, the day's results off the ledger, scored. The day turns at 4 AM.
   Projected profit is each bet's chance now × what it pays, less what is in. A bet with no fair value kept starts from the price paid (less 4%), and its sheet says so. A push or a player out: not projected.
-- A tag on a bet (`tag` in the ledger) is shown where there is one. Nothing writes it yet: another session is making the tags.
+- The tags and the singles and parlays across games of the entry below are in both tabs: a chip to tap on each bet, one tag's bets alone on Today (its projected profit with them), a tag filter and results by tag on
+  History. A parlay across games has each leg read on its own game. One whose game ESPN does not give here (tennis, baseball ...) stays at its chance before the game.
+- Live odds (Max, 1-1: "Are you using live odds to calc projection?", then "Sure" to the live price where the market is tight and the stats for the rest): `live_odds.py`, `server.js nvLiveOdds`, `nvOddsFind`. A leg of a game that is on is at Kalshi's price now, no vig, by the one rule for a line (`book_util.line_fair`), where its bid and ask are within 5c and 20 contracts are on each side; the page says "live odds" on it. A Novig, Polymarket or ProphetX leg is looked up on Kalshi by its game, player or side and number; none there, or a wide or thin one: the stats model. A leg already in or out asks for none. Read only while My bets is open with a bet live, every 15 s at most, a price older than 75 s not used; `LIVE_ODDS=0` turns it off. No board, fair value, EV or stake reads it.
+- Checked for live odds: `live_odds_check.py` (new), `bet_tracker_check.js`; by hand against Kalshi's public listing (spreads, a total, a half winner found and priced). Not checked: that the live price projects better than the stats model (no past in-game prices to test on); a real bet of Max's in a live game; NFL, NHL and college legs on the real listing. Kalshi had no open team totals or half totals to find at the time.
 - **Checked:** `bet_tracker_check.js` (new: the rules, and a real server.js with a made-up account and a stand-in for ESPN, then the page in Chromium), `live_games_check.js`, `live_project_check.js`, `track_today_check.js`,
   `track_history_check.js` (new), and `checks.py` for the files changed. Old against new `got()`: the same on 27,059 slips. The page run on the real ESPN feed with made-up bets on BOS @ UTAH, in its 4th quarter.
   **Not checked:** his real accounts and bets; an iPhone; a live NFL, college, NHL, WNBA or soccer game (made-up ones only). The live chance is not fitted for NFL and WNBA team numbers, NHL, soccer, steals,
   blocks and double-doubles, or overtime, and the slips' joint chance during a game was not tried on past games.
+
+## 2027-01-01 session (Every play in the app, tagged Scanner, Whale or Other)
+
+(Max, 1-1: "Make it bring in all plays from the 4 PMs. I started taking tool plays and want a better tracking (the whale tracking). Can we tag plays? Scanmer, whale and other?" and, with a picture of Bet history: "We need to fix some naming".)
+
+- **Every play counts.** Singles and parlays across games from Novig, ProphetX, Kalshi and Polymarket are kept, listed on My bets while open and counted on Bet history. This replaces "just SGPs" (12-23).
+  Other sportsbooks still don't count. They are kept beside the ledger (`bet_others.json`, `server.js nvOthersKeep`, `nvHeldKeep`) with no fair, so they never move an edge or the model check. Old ones left in the file count again.
+  Kalshi's and Polymarket's singles are read by `kalshi_api.py` (`single_words`, `positions`, `sold`, `settled_legs`) and `scan_polymarket.py` (`positions`, `history`). Pikkit's history is read whole once more (`lgv` 8).
+- **Tags** (`betTags.js`, `bet_tags.json`): a tap first. Then: a copied bet is Whale; one from the Bet button or "I bet" is Scanner; a parlay a big bettor we follow already had is Whale (`combo_ids.had`, `nvTagWhales`);
+  one with a fair off a scan, or an SGP from before 12-31 (the whale tab's first day), is Scanner; the rest is Other. Six Polymarket copies made before tags are marked Whale by name (`NV_COPIED`).
+- `public/utils/bettag.js`: the chip on My bets and Bet history; tap it and pick. My bets has a tag filter and a group "Whale and other, no fair". Bet history has a tag filter and results by tag.
+- **Naming.** A bet across games is "4-leg parlay" with its legs in words ("BRI/WHU o1.5"), not the books' questions with "?" between. A bet says the book it came from ("from Polymarket's account", not "Kalshi's history").
+  The league is said once, and not at all where the legs are of several (`nvAcctWords`, `nvOtherWords`, `parlayLegs.game`).
+- No fair, r, EV or stake rule changed.
+- **Checked:** `bet_tags_check.js` (new: a real server.js with made-up accounts), `pikkit_sync_check.js`, `kalshi_rebuy_check.js` and `history_check.js` (each now expects singles kept), `kalshi_archive_check.py`, `poly_history_check.py`,
+  and `checks.py` for the files changed; both pages looked at 390 wide.
+  **Not checked:** how Kalshi words a real single (its public API answered 429 from here), a real Pikkit sync, an iPhone itself.
 
 ## 2027-01-01 session (Live FVs in American odds)
 

@@ -32,6 +32,7 @@
 #   scan_kalshi.py --leg-fair (with STUB_LEGFAIR, a chance) every market at it, its No at 1 less it
 #   --review (with STUB_REVIEW)  (scripts/open_bets_live_check.js) each row as sent: its joint and its legs as they came
 #                                (the catalog's read here is the row's own), and its fair value when bet at its r (j0)
+#   live_odds.py (with STUB_ODDS, a chance)  every leg asked at it, and what was asked logged (scripts/bet_tracker_check.js)
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 # Every run logs the NV_HOLD_FILE it was given (hold), the NV_POLY_ROOM (room: an Auto-scan Polymarket pass) and when it began (t) (scripts/fetch_pm_check.js: the scans make
@@ -148,6 +149,12 @@ elif "--sold" in args and script == "scan_kalshi.py":   # the account's combos c
 elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("STUB_POS"):   # the account's open positions, as given (scripts/bet_books_e2e.js)
     note()
     print(os.environ["STUB_POS"])
+elif script == "scan_polymarket.py" and ("--history" in args or "--positions" in args) and os.environ.get("STUB_POLY"):   # (scripts/bet_tags_check.js: {"history": [...], "positions": [...]})
+    print(json.dumps(json.load(open(os.environ["STUB_POLY"]))["history" if "--history" in args else "positions"]))
+elif script == "combo_ids.py" and "--had" in args:   # (scripts/bet_tags_check.js: of the parlays asked, the ones in STUB_HAD)
+    asked = json.load(sys.stdin)
+    note(had=asked)
+    print(json.dumps({b: [t for t, _ in asked.get(b) or [] if t in os.environ.get("STUB_HAD", "").split(",")] for b in ("kalshi", "poly")}))
 elif "--history" in args or "--positions" in args:
     note()
     print("[]")
@@ -225,6 +232,10 @@ elif "--leg-fair" in args and os.environ.get("STUB_LEGFAIR"):   # (scripts/kalsh
     note(legfair=[L.get("id") for L in legs])
     p = float(os.environ["STUB_LEGFAIR"])
     print(json.dumps([{"id": L.get("id"), "p": p if L.get("yes", True) else 1 - p, "width": 0.01} for L in legs]))
+elif script == "live_odds.py" and os.environ.get("STUB_ODDS"):   # (scripts/bet_tracker_check.js: every live leg at it, what was asked noted)
+    legs = json.load(sys.stdin)
+    note(odds=legs)
+    print(json.dumps([{"id": L.get("id") or "KX-FOUND", "p": float(os.environ["STUB_ODDS"]), "width": 0.02} for L in legs]))
 elif "--review" in args and os.environ.get("STUB_REVIEW"):
     rows = json.load(sys.stdin)
     note(review=[c.get("key") for c in rows])

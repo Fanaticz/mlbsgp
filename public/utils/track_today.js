@@ -7,7 +7,7 @@
 // Uses utils/fmt.js, booklogos.js, teamnames.js, collegelogos.js, soccerlogos.js, legtext.js; its looks: track_today.css.
 window.TrackToday = (function () {
   const SORTLS = "ttSort", STEP = 25;
-  const S = { sort: "start", game: null, more: {}, later: false, how: false };
+  const S = { sort: "start", game: null, tag: "", more: {}, later: false, how: false };
   try { const s = localStorage.getItem(SORTLS); if (["start", "at", "stake"].includes(s)) S.sort = s; } catch (_) {}
   let DATA = null, OPT = {};
   const num = v => typeof v === "number" && Number.isFinite(v);
@@ -51,15 +51,19 @@ window.TrackToday = (function () {
     if (g && g.away && g.home) {
       bits.push(`${esc(g.away.abbr)} ${sideLogo(g, g.away)} ${g.state === "pre" ? "@" : score(g)} ${sideLogo(g, g.home)} ${esc(g.home.abbr)}`);
       bits.push(g.state === "in" ? `<span class="lv">${esc(g.detail || "Live")}</span>` : esc(g.state === "pre" ? when(g.starts) : g.detail || "Final"));
-    } else if (b.game || b.starts) bits.push(esc([b.game, when(b.starts)].filter(Boolean).join(" · ")));
+    } else if (b.kind !== "parlay" && (b.game || b.starts)) bits.push(esc([b.game, when(b.starts)].filter(Boolean).join(" · ")));
+    if (L.odds) bits.push(`<span class="od">live odds</span>`);
     if (L.locked && L.hit == null && b.res !== "won") bits.push("no result");
     const p = num(L.p) && !yes && !no && b.state !== "settled" ? L.p : null;
     return `<div class="tt-l${yes ? " in" : no ? " dead" : ""}"><div><div class="t">${esc(legName(L))}</div>${bits.length ? `<div class="s">${bits.join(" · ")}</div>` : ""}</div>` +
-      (p !== null ? `<span class="pr" title="Its chance now">${b.state === "up" ? "" : ring(num(L.prog) ? L.prog : p, legCol(p), 5)}<span style="color:${b.state === "up" ? "var(--muted)" : legCol(p)}">${pc(p)}</span></span>` : yes || no ? `<span class="pr ${yes ? "pos" : "neg"}">${yes ? "In" : "Out"}</span>` : "") + `</div>`;
+      (p !== null ? `<span class="pr" title="${L.odds ? "Its live price on Kalshi, no vig" : "Its chance now"}">${b.state === "up" ? "" : ring(num(L.prog) ? L.prog : p, legCol(p), 5)}<span style="color:${b.state === "up" ? "var(--muted)" : legCol(p)}">${pc(p)}</span></span>` : yes || no ? `<span class="pr ${yes ? "pos" : "neg"}">${yes ? "In" : "Out"}</span>` : "") + `</div>`;
   }
   const BASIS = { live: "the score and the stats now", box: "the final box score", pregame: "its fair value before the game", price: "the price it was bet at: no fair value was kept", none: "nothing: it can't be priced" };
+  const legs0 = b => (b.legs || []).filter(L => L.odds).length;   // (the legs priced off Kalshi's live market)
   const legSum = b => { const legs = b.legs || [], yes = legs.filter(L => legIn(L, b)).length, no = legs.filter(L => legDead(L, b)).length, left = legs.length - yes - no;
     return [yes ? `${yes} in` : "", no ? `${no} out` : "", left ? `${left} ${b.state === "settled" ? "no result" : "open"}` : ""].filter(Boolean).join(", "); };
+  // (a single, or a parlay across games, is in since 1-1: "Make it bring in all plays from the 4 PMs")
+  const kindOf = (b, long) => { const n = (b.legs || []).length; return b.kind === "single" || n === 1 ? "Single" : b.kind === "parlay" ? `${n > 1 ? n + "-leg " : ""}parlay` : n > 1 ? `${n}-leg ${long ? "same-game parlay" : "SGP"}` : "Bet"; };
   function betHtml(b) {
     const legs = b.legs || [], set = b.state === "settled";
     const sum = legSum(b);
@@ -68,11 +72,11 @@ window.TrackToday = (function () {
     const book = window.bookLogo(b.bookName || b.book), face = legs.length && legs.every(L => L.head && L.head === legs[0].head) ? headImg(legs[0].head, "hd") : "", lg = face || /^(nba|nfl|nhl|cbb|cfb|soccer|tennis)$/.test(b.lg || "") ? `<img src="logos/leagues/${b.lg}.png" alt="">` : book;
     const p = num(b.p) ? b.p : null;
     const col = set ? (b.res === "won" ? "var(--pos)" : b.res === "lost" ? "var(--neg)" : "var(--muted)") : p === null ? "var(--muted)" : betCol(p, b.x > 1 ? b.x : 1);
-    const title = b.title || who.join(" + ") || b.game || b.label || "Bet", kind = legs.length > 1 ? `${legs.length}-leg SGP` : legs.length ? "Single" : "Bet";
+    const title = b.title || who.join(" + ") || b.game || b.label || "Bet", kind = kindOf(b) === b.title ? "Across games" : kindOf(b);
     return `<div class="h"><span class="tt-rg">${ring(set ? 1 : b.state === "up" ? 0 : p || 0, col, 3)}${lg}</span>` +
-      `<span class="w"><b>${esc(title)}</b><small>${book}<span>${kind}${sum ? " · " + sum : ""}</span></small></span>` +
+      `<span class="w"><b>${esc(title)}</b><small>${book}<span>${kind}${sum ? " · " + sum : ""}</span>${betTag.picking(b) ? "" : betTag.chip(b)}</small>${betTag.picking(b) ? betTag.chip(b) : ""}</span>` +
       `<span class="m"><b class="${set ? cls(b.pnl || 0) : "blu"}">${set ? (b.res === "void" && !b.pnl ? "Void" : money(b.pnl || 0)) : cents(b.stake)}</b><small>${am0(b.x) || "&nbsp;"}</small></span></div>` +
-      (b.outside || b.acct === "wife" || b.dummy || b.tag ? `<div style="margin-top:7px">${[b.tag, b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
+      (b.acct === "wife" || b.dummy ? `<div style="margin-top:7px">${[b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
       (set ? "" : p !== null ? `<div class="tt-now"><span>${b.state === "up" ? "Fair chance" : "Chance now"} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(b.why || "Not projected: no chance to go by")}</span></div>`) +
       (legs.length ? legs.map(L => legHtml(L, b)).join("") : b.label ? `<div class="tt-l"><div><div class="t">${esc(b.label)}</div></div></div>` : "");
   }
@@ -105,7 +109,7 @@ window.TrackToday = (function () {
   }
   function sheetLeg(L, b) {
     const yes = legIn(L, b), no = legDead(L, b), p = num(L.p) && !yes && !no && b.state !== "settled" ? L.p : null;
-    return `<div class="tt-sl${yes ? " in" : no ? " dead" : ""}"><div class="bd"><div class="tl"><span class="t">${esc(legName(L))}</span><span class="c" style="color:${yes ? "var(--pos)" : no ? "var(--neg)" : p === null || b.state === "up" ? "var(--muted)" : legCol(p)}">${yes ? "In" : no ? "Out" : p !== null ? pc(p) : ""}</span></div>${barHtml(L, b)}</div>${headImg(L.head, "hd")}</div>`;
+    return `<div class="tt-sl${yes ? " in" : no ? " dead" : ""}"><div class="bd"><div class="tl"><span class="t">${esc(legName(L))}</span><span class="c" style="color:${yes ? "var(--pos)" : no ? "var(--neg)" : p === null || b.state === "up" ? "var(--muted)" : legCol(p)}">${yes ? "In" : no ? "Out" : p !== null ? pc(p) + (L.odds ? "<small>live odds</small>" : "") : ""}</span></div>${barHtml(L, b)}</div>${headImg(L.head, "hd")}</div>`;
   }
   function legsHtml(b) {
     const legs = b.legs || [], by = new Map();
@@ -145,8 +149,8 @@ window.TrackToday = (function () {
     return `<h3>Bet details</h3><div class="tt-kv">` + kv("Book", esc(b.bookName || b.book || "")) + (b.at ? kv("Placed", placed(b.at)) : "") + kv("Amount", cents(b.stake)) + (b.pays > 0 ? kv("Pays", cents(b.pays)) : "") +
       (b.p0 > 0 ? kv("Fair when bet", `${amp(b.p0)} (${pc(b.p0)})`) : "") + (e !== null && e <= 1 ? kv("Edge when bet", pct(e), cls(e)) : "") + (num(b.pPre) ? kv("Chance before the game", pc(b.pPre)) : "") +
       (set ? kv("Result", `${{ won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void"} ${b.pnl ? money(b.pnl) : ""}`, cls(b.pnl || 0)) : num(b.proj) ? kv("Projected", money(b.proj), cls(b.proj)) : "") +
-      (b.tag ? kv("Tag", esc(b.tag)) : "") + (b.dummy ? kv("Dummy leg", esc(b.dummy)) : "") + (b.acct ? kv("Account", b.acct === "wife" ? "Hers" : "Mine") : "") + `</div>` +
-      (set ? "" : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${BASIS[b.basis] || BASIS.pregame}.`}${b.why ? " " + esc(b.why) : ""}</p>`);
+      (b.tag ? kv("Tag", esc(betTag.NAMES[b.tag] || b.tag)) : "") + (b.dummy ? kv("Dummy leg", esc(b.dummy)) : "") + (b.acct ? kv("Account", b.acct === "wife" ? "Hers" : "Mine") : "") + `</div>` +
+      (set ? "" : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${BASIS[b.basis] || BASIS.pregame}${b.basis === "live" && legs0(b) ? `, with ${legs0(b)} of its ${many(b.legs.length, "leg")} at Kalshi's live odds` : ""}.`}${b.why ? " " + esc(b.why) : ""}</p>`);
   }
   function sheetEl() {
     let e = document.getElementById("ttsheet"); if (e) return e;
@@ -197,7 +201,7 @@ window.TrackToday = (function () {
   function drawSheet() {
     if (SH.id === null) return;
     const b = SH.bet, e = sheetEl(), q = s => e.querySelector(`[data-q="${s}"]`), set = b.state === "settled", p = num(b.p) ? b.p : null, legs = b.legs || [];
-    const col = set ? (b.res === "won" ? "var(--pos)" : b.res === "lost" ? "var(--neg)" : "var(--muted)") : p === null ? "var(--muted)" : betCol(p, b.x > 1 ? b.x : 1), kind = legs.length > 1 ? `${legs.length}-leg same-game parlay` : legs.length ? "Single" : "Bet";
+    const col = set ? (b.res === "won" ? "var(--pos)" : b.res === "lost" ? "var(--neg)" : "var(--muted)") : p === null ? "var(--muted)" : betCol(p, b.x > 1 ? b.x : 1), kind = kindOf(b, true);
     put(q("win"), `<div class="wn">${ring(set ? 1 : p || 0, col, 5)}<span>${set ? { won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void" : b.state === "up" ? "Win probability, before the game" : "Win probability"}</span><b${set ? ` style="color:${col}"` : ""}>${set ? (b.pnl ? money(b.pnl) : "") : p === null ? "—" : pc(p)}</b></div>`);
     put(q("ttl"), `${window.bookLogo(b.bookName || b.book)}<span><small>${legSum(b)}</small><b>${kind}</b></span>`);
     put(q("amt"), `<div class="am"><span><b>${cents(b.stake)}</b>${b.pays > 0 ? ` to win <b>${cents(b.pays - b.stake)}</b>` : ""}</span><b class="blu">${am0(b.x)}</b></div>`);
@@ -229,7 +233,7 @@ window.TrackToday = (function () {
       `<div class="bar" role="img" aria-label="Projected won ${cents(t.up)}, lost ${cents(t.down)}">${sum > 0 ? `<i class="w" style="flex:${(t.up / sum).toFixed(4)}"></i><i class="l" style="flex:${(t.down / sum).toFixed(4)}"></i>` : ""}</div>` +
       `<div class="ends"><span class="pos">${cents(t.up)} won</span><span class="neg">${cents(t.down)} lost</span></div>` +
       `<div class="out">${t.out ? `Leaves out ${many(t.out, "bet")} (${cents(t.outIn)}) with no chance to go by. ` : ""}<button type="button" data-how="1" aria-expanded="${S.how}">How it works</button></div>` +
-      (S.how ? `<div class="how">Settled bets count at what they won or lost. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
+      (S.how ? `<div class="how">Settled bets count at what they won or lost. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance is Kalshi's live price on it where that market is tight (marked "live odds"); any other comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
   }
   function stripHtml(list) {
     const on = new Map();
@@ -255,15 +259,20 @@ window.TrackToday = (function () {
   }
   const SECS = [["live", "Live"], ["pending", "Pending"], ["up", "Upcoming"], ["settled", "Settled"], ["later", "Later days"]];
   function paint(el) {
-    const d = DATA, all = d.bets || [], today = all.filter(b => b.day !== "later"), later = all.filter(b => b.day === "later");
+    const d = DATA, tags = Object.keys(betTag.NAMES).filter(t => (d.bets || []).some(b => b.tag === t));
+    if (S.tag && !tags.includes(S.tag)) S.tag = "";
+    // (one tag's bets alone, the numbers at the top with them: Max, 1-1, "want a better tracking (the whale tracking)")
+    const all = (d.bets || []).filter(b => !S.tag || b.tag === S.tag), today = all.filter(b => b.day !== "later"), later = all.filter(b => b.day === "later");
     if (!el._tt) {
       el._tt = true; el.classList.add("tt");
-      el.innerHTML = `<div data-p="head"></div><div data-p="strip"></div><div data-p="sort"></div>` + SECS.map(([k]) => `<section class="tt-sec" data-s="${k}" hidden><div data-p="h"></div><div data-p="l"></div><div data-p="m"></div></section>`).join("") + `<div data-p="none"></div>`;
+      el.innerHTML = `<div data-p="tags"></div><div data-p="head"></div><div data-p="strip"></div><div data-p="sort"></div>` + SECS.map(([k]) => `<section class="tt-sec" data-s="${k}" hidden><div data-p="h"></div><div data-p="l"></div><div data-p="m"></div></section>`).join("") + `<div data-p="none"></div>`;
+      betTag.on(el, (id, tag) => { const b = DATA.bets.find(x => x.id === id); if (b && OPT.tag) OPT.tag(b, tag, () => paint(el)); }, () => paint(el));   // (before the bet's own tap: utils/bettag.js)
       el.addEventListener("click", tap.bind(null, el));
       el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".tt-b")) tap(el, e); });
     }
     const at = p => el.querySelector(`:scope > [data-p="${p}"]`);
     if (S.game && !(d.games || []).some((g, i) => g.id === S.game && all.some(b => gamesOf(b).includes(i)))) S.game = null;
+    put(at("tags"), tags.length > 1 ? `<div class="tt-sort tt-tags">${[""].concat(tags).map(t => `<button type="button" data-tagf="${t}" class="${S.tag === t ? "on" : ""}" aria-pressed="${S.tag === t}">${t ? betTag.NAMES[t] : "All"} <small>${(d.bets || []).filter(b => !t || b.tag === t).length}</small></button>`).join("")}</div>` : "");
     put(at("head"), headHtml(totals(today), d));
     put(at("strip"), stripHtml(today));
     const gi = S.game === null ? -1 : d.games.findIndex(g => g.id === S.game), on = b => gi < 0 || gamesOf(b).includes(gi), g = d.games && d.games[gi];
@@ -285,7 +294,8 @@ window.TrackToday = (function () {
   function tap(el, e) {
     const q = s => { const x = e.target.closest(s); return x && el.contains(x) ? x : null; };
     let x;
-    if ((x = q("[data-sort]"))) { S.sort = x.dataset.sort; try { localStorage.setItem(SORTLS, S.sort); } catch (_) {} }
+    if ((x = q("[data-tagf]"))) { S.tag = x.dataset.tagf; S.game = null; }
+    else if ((x = q("[data-sort]"))) { S.sort = x.dataset.sort; try { localStorage.setItem(SORTLS, S.sort); } catch (_) {} }
     else if ((x = q("[data-g]"))) S.game = S.game === x.dataset.g ? null : x.dataset.g;
     else if (q("[data-how]")) S.how = !S.how;
     else if (q("[data-later]")) S.later = !S.later;

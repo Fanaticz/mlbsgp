@@ -44,6 +44,8 @@ async function unit() {
   ok(!b('note') && !b('stale'), 'a Kalshi note with no ticker, and a bet of an older day with no result: not open bets');
   ok(st('k:T1') === 'up' && b('k:T1').day === 'later' && near(b('k:T1').p, 0.3) && b('k:T1').basis === 'pregame', 'tomorrow’s: its fair value now, under later', b('k:T1'));
   ok(b('k:T2').p === null && /No side/.test(b('k:T2').why) && b('k:T2').day === 'today', 'the No side of a combo: not projected, the reason said');
+  const asked = [], O = await TRACK.build({ now, from, to, open: [], ledger: { in: led.in, over: led.over }, others: [], lgOf: () => 'nba', klegs: () => null, live, odds: w => { asked.push(w); return 0.2; } }), oi = O.bets.find(x => x.id === 'in');
+  ok(asked.length === 1 && asked[0].at.v === 12 && oi.legs[1].p === 0.2 && oi.legs[1].odds && oi.legs[0].p === 1 && !oi.legs[0].odds && near(oi.p, 0.2, 0.01), 'a live leg takes its live price (Max, 1-2); one already in, or in a game over, asks for none', [asked.length, oi.legs]);
   const D = await TRACK.build({ now, from, to, open: [], ledger: { z: B('z', { game: 'X @ in', legs: [L(25)] }) }, others: [], lgOf: () => 'nba', klegs: () => null, live: { place: async () => { throw new Error('down'); }, gameOf: async () => null } });
   ok(D.bets.length === 0, 'a bet that cannot be scored takes nothing else down');
   // the day rule is Bet history's own, kept twice (the page's and the server's): the same answers
@@ -70,13 +72,15 @@ async function e2e() {
   const now = Date.now(), st = now - 2 * H, d = new Date(st - 5 * H), day = String(d.getUTCFullYear()).slice(2) + ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()] + String(d.getUTCDate()).padStart(2, '0');
   const leg = (id, side) => ({ id, side: side || 'yes' }), E = day + 'BOSUTA';
   const POS = [{ ticker: 'KXMVE-LINES', contracts: 500, cost: 125, fees: 5, title: 'yes Boston wins by over 11.5 Points,no Over 224.5 points', legs: [leg(`KXNBASPREAD-${E}-BOS12`), leg(`KXNBATOTAL-${E}-225`, 'no')] },
-    { ticker: 'KXMVE-WHITE', contracts: 400, cost: 95, fees: 5, title: 'yes Derrick White: 25+,yes Derrick White: 8+', legs: [leg(`KXNBAPTS-${E}-BOSDWHITE9-25`), leg(`KXNBAREB-${E}-BOSDWHITE9-8`)] }];
+    { ticker: 'KXMVE-WHITE', contracts: 400, cost: 95, fees: 5, title: 'yes Derrick White: 25+,yes Derrick White: 8+', legs: [leg(`KXNBAPTS-${E}-BOSDWHITE9-25`), leg(`KXNBAREB-${E}-BOSDWHITE9-8`)] },
+    { ticker: `KXNBASPREAD-${E}-BOS4`, single: true, contracts: 100, cost: 40, fees: 1, title: 'yes Boston wins by over 3.5 Points', legs: [leg(`KXNBASPREAD-${E}-BOS4`)] },
+    { ticker: 'KXMVE-CROSS', contracts: 300, cost: 100, fees: 2, title: 'yes Derrick White: 25+,yes Nikola Jokić: 10+', legs: [leg(`KXNBAPTS-${E}-BOSDWHITE9-25`), leg(`KXNBAREB-${day}DENLAL-DENNJOKIC15-10`)] }];
   const L = (text, stat, line, p) => ({ text, stat, line, p, who: 'Derrick White', side: 'over', yes: true, id: 'nv-' + stat }), legs = [L('o20.5 pts', 'pts', 20.5, 0.55), L('o4.5 ast', 'ast', 4.5, 0.6)];
   const nv = { book: 'novig', board: 'nba', lg: 'nba', via: 'button', player: 'Derrick White', label: 'o20.5 pts · o4.5 ast', team: 'BOS', game: 'BOS @ UTA', x: 2.6, p0: 0.42, stake: 200, at: now - 4 * H, starts: st, legs,
     row: { key: 'r1', book: 'novig', player: 'Derrick White', team: 'BOS', game: 'BOS @ UTA', label: 'o20.5 pts · o4.5 ast', legs, j: 0.42, fair_x: 1 / 0.42, r: 0.2, at: now / 1000 - 9000, starts: st, slip_x: 2.6 } };
   fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify({ 'n:1': Object.assign({ id: 'n:1' }, nv), 'n:2': Object.assign({ id: 'n:2' }, nv, { label: 'o9.5 pts · o1.5 ast', res: 'won', pnl: 320, graded: 'box', settled: now - 1000 }) }));
   const port = require('./_port')();
-  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_REVIEW: '1', STUB_LEGFAIR: '0.5', STUB_POS: JSON.stringify(POS),
+  const env = Object.assign({}, process.env, { PORT: String(port), INJURY_REPORT: '0', NBA_DATA_DIR: dir, NOVIG_LIVE_DIR: '', PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1', STUB_REVIEW: '1', STUB_LEGFAIR: '0.5', STUB_ODDS: '0.66', STUB_POS: JSON.stringify(POS),
     LEG_REFRESH: '0', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', POLYMARKET_KEY_ID: '', POLYMARKET_SECRET_KEY: '', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '', PIKKIT_SYNC_MIN: '', POS_REVIEW: '' });
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const p = spawn(process.execPath, ['-r', path.join(dir, 'espn.js'), 'server.js'], { cwd: path.join(__dirname, '..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -90,15 +94,22 @@ async function e2e() {
     ok(up, 'the server started');
     ok((await get('/api/nba/tracker', {})).s === 403 && (await get('/api/nba/tracker', { 'X-Scan-Key': SCAN })).s === 423 && (await get('/api/nba/tracker/series?id=x&leg=0', {})).s === 403, 'both passcodes asked, on both routes');
     let j = {};
-    for (let i = 0; i < 20 && !((j.bets || []).some(x => x.id === 'k:KXMVE-LINES')); i++) { j = (await get('/api/nba/tracker?from=' + from)).j || {}; if (!j.bets || j.bets.length < 4) await sleep(500); }
+    for (let i = 0; i < 20 && !((j.bets || []).some(x => x.id === 'k:KXMVE-LINES')); i++) { j = (await get('/api/nba/tracker?from=' + from)).j || {}; if (!j.bets || j.bets.length < 6) await sleep(500); }
     const of = id => (j.bets || []).find(x => x.id === id), a = of('k:KXMVE-LINES'), w = of('k:KXMVE-WHITE'), n = of('n:1'), s = of('n:2');
     if (!a) console.log(JSON.stringify(j).slice(0, 800), log.slice(-1500));
-    ok(a && a.state === 'live' && a.game === 'BOS @ UTA' && a.legs[0].text === 'BOS -11.5' && a.legs[0].v === 19 && a.legs[1].side === 'under' && a.legs[1].v === 199 && a.legs[0].p > 0.6 && a.legs[1].p > 0.4 && a.p < a.legs[1].p, 'a Kalshi combo of game lines no board has: its game off the ticker, its legs in words, the margin and the total so far', a);
-    ok(w && w.state === 'live' && w.legs[0].v === 26 && w.legs[0].p === 1 && w.legs[1].v === 7 && w.legs[1].p > 0.2 && w.legs[1].p < 0.9, 'one of a player’s numbers: points in, rebounds one short', w && w.legs);
+    ok(a && a.state === 'live' && a.game === 'BOS @ UTAH' && a.title === a.game && a.legs[0].text === 'BOS -11.5' && a.legs[0].v === 19 && a.legs[1].side === 'under' && a.legs[1].v === 199 && a.p < 0.66 && a.p > 0.4, 'a Kalshi combo of game lines no board has: its game off the ticker, its legs in words, the margin and the total so far', a);
+    ok(w && w.state === 'live' && w.legs[0].v === 26 && w.legs[0].p === 1 && w.legs[1].v === 7 && w.legs[1].p === 0.66 && w.legs[1].odds && !w.legs[0].odds, 'one of a player’s numbers: points in, rebounds one short', w && w.legs);
     ok(w && near(w.stake, 100) && near(w.pays, 400) && near(w.ev, w.p * 400 - 100, 0.01) && /price/.test(w.why), 'the dollars off the account; no fair value kept: said, and the price paid stands in', w && [w.stake, w.pays, w.ev, w.why]);
     ok(n && n.state === 'live' && n.basis === 'live' && n.legs[0].hit === true && n.legs[1].v === 4 && near(n.pPre, 0.42, 1e-3), 'the ledger’s Novig bet, once', n);
-    ok(s && s.state === 'settled' && s.pnl === 320 && j.bets.length === 4, 'the day’s result beside them, and nothing twice', j.bets && j.bets.map(x => x.id));
+    ok(s && s.state === 'settled' && s.pnl === 320 && j.bets.length === 6, 'the day’s result beside them, and nothing twice', j.bets && j.bets.map(x => x.id));
     ok(j.games.length === 1 && j.games[0].home.score === 90 && j.games[0].detail === '5:00 - 4th', 'the one game', j.games);
+    const od = fs.readFileSync(path.join(dir, 'stub.log'), 'utf8').split('\n').filter(l => l.includes('"odds"')).flatMap(l => JSON.parse(l).odds);
+    ok(od.some(x => x.id === `KXNBASPREAD-${E}-BOS12` && x.yes === true) && od.some(x => x.id === `KXNBATOTAL-${E}-225` && x.yes === false) && od.some(x => !x.id && x.find && x.find.series === 'KXNBAAST' && x.find.who === 'Derrick White' && x.find.n === 5 && x.find.day === day) && !od.some(x => x.id && /DWHITE9-25/.test(x.id)),
+      'live odds asked of Kalshi: its own markets as held, a Novig leg by his name, stat and number, none for a leg already in', od);
+    const o1 = of(`k:KXNBASPREAD-${E}-BOS4`), cr = of('k:KXMVE-CROSS');
+    ok(o1 && o1.kind === 'single' && o1.state === 'live' && o1.legs.length === 1 && o1.legs[0].v === 19 && o1.legs[0].line === -3.5 && near(o1.p, 0.66, 0.01) && /Celtics -3.5/.test(o1.label), 'a single (Max, 1-1: "Make it bring in all plays from the 4 PMs")', o1);
+    ok(cr && cr.kind === 'parlay' && cr.title === '2-leg parlay' && cr.legs[0].hit === true && cr.legs[0].g === 0 && cr.legs[1].g === null && cr.legs[1].hit === null && cr.legs[1].odds && near(cr.p, 0.66, 0.01), 'a parlay across games: each leg on its own game, one ESPN does not have at its live price', cr);
+    ok(w.tag === 'other' && n.tag === 'scanner', 'each with its tag', [w.tag, n.tag]);
     const q = (await get('/api/nba/tracker/series?id=k%3AKXMVE-WHITE&leg=0')).j, none = await get('/api/nba/tracker/series?id=nope&leg=0');
     ok(q && Array.isArray(q.pts) && q.pts[q.pts.length - 1][1] === 26 && q.now.period && none.s === 200 && none.j === null, 'a leg’s number through its game; a bet not there: null', q);
     ok(!/"raw"/.test(JSON.stringify((await (await fetch(base + '/api/nba/open-bets', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, HD), body: '{"bets":[]}' })).json()))), 'nothing new in the open bets’ own answer');
@@ -113,6 +124,11 @@ async function e2e() {
     const words = await pg.innerText('#today');
     ok(/Live/.test(words) && /BOS/.test(words) && /Derrick White/.test(words) && /Settled/.test(words), 'Today is up first, with the live bets and the results');
     ok(!asked.some(x => /pikkit|bet-ledger/.test(x)), 'opening it asks Pikkit nothing, nor the history', asked);
+    await pg.click('#today [data-tagf=scanner]');
+    ok(await pg.locator('#today .tt-b').count() === 2, 'one tag alone'); await pg.click('#today [data-tagf=""]');
+    await pg.locator('#today .tt-b[data-b="k:KXMVE-LINES"] [data-btag]').click(); await pg.locator('#today [data-to=whale]').click();
+    await pg.waitForFunction(() => /Whale/.test(document.querySelector('#today .tt-b[data-b="k:KXMVE-LINES"]').innerText)); await sleep(300);
+    ok((await get('/api/nba/tracker?from=' + from)).j.bets.find(x => x.id === 'k:KXMVE-LINES').tag === 'whale' && !(await pg.locator('#ttsheet:not([hidden])').count()), 'a tag tapped is kept, and the bet is not opened by it');
     await pg.locator('#today .tt-b').first().click(); await pg.waitForSelector('#ttsheet svg.tt-ch', { timeout: 8000 });
     ok(/Bet details/.test(await pg.innerText('#ttsheet')) && !(await pg.locator('#ttsheet .grab').count()), 'a bet tapped: its details and the graph; no drag handle (Max, 12-17: "Remove that")');
     await pg.keyboard.press('Escape');

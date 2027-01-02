@@ -10,6 +10,7 @@
 //       tie    a winner's: 'lose' where a level score loses (a three-way market), 'push' where it does not
 //       hit    true or false once the game, or the leg's own period, is over. null until then, and for a push
 //       me, them   the leg's team's points and the other's in its period (a total's: home, away)
+//       own        'home' or 'away': the side a spread's, a winner's or a team total's leg is on
 //       name, head   a player's leg: his name, and his picture on ESPN (null with none, and before the game)
 //       pfrac  how much of the leg's period has been played, 0 to 1
 //   gameOf(lg, same) -> the bet's game alone, or null        games(lg, yyyymmdd) -> the day's games (Eastern)
@@ -283,6 +284,7 @@ async function put(lg, slip, at) {
       if (!r) return o;
       o.v = Number.isFinite(r.v) ? r.v : null;
       const key = per || 'score', mine = w && w.t ? w.t : x.teams.find(t => t.home), other = w && w.t ? w.o : x.teams.find(t => !t.home);
+      if (w && w.t) o.own = mine.home ? 'home' : 'away';
       if (Number.isFinite(mine[key])) o.me = mine[key];
       if (Number.isFinite(other[key])) o.them = other[key];
       if (/cov(er)?$/.test(st) && w && Number.isFinite(w.line)) { const said = BOX.legTeam(L).fromText; o.line = w.line; if (said) o.side = 'over'; }

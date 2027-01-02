@@ -134,6 +134,8 @@ The live feeds and the one-minute leg refresh (`LEG_REFRESH_S`, `LEG_STALE_S`, `
   `COMBO_ASKS_MB` (60; a third of it for Polymarket): past it the oldest of the big bettors' price requests are deleted (`combo_asks_<book>.db`).
 - `BETTOR_FV=0` turns off the Bettors page's FV, score, Big bets, Same legs and alerts (`bettorViews.js`, every minute while `COMBO_IDS_HOURS` is set). `BETTOR_PUSH_HOUR` (8): the most alerts on bettors a phone gets in an hour (a followed one's bet, anybody's big bet, a cash-out), the followed first. `BETTOR_BIG_ALERT` (10000): anybody's bet of so many dollars is told to the phones, and its cash-out; 0 for none.
   `BETTOR_FV_FIRST_MS` (100000): how long after a start the first read is.
+  `LIVE_ODDS=0` turns off Kalshi's live prices in My bets' projections (`live_odds.py`: one public read every 15 seconds at most, only while
+  somebody has My bets open and a bet is live); every leg is then projected off the stats.
   `WHALE_LIVE_FV=0` turns off the live FV on Big bets (`liveFair.js`: one public read of Kalshi every 8 seconds at most, only while somebody has the list open).
 - `PARLAY_URL`: the parlay tracker's address (`parlay-tracker/tracker.ts`), for the Parlays tab and its phone alerts. Unset, the tab says so and nothing runs.
   `PARLAY_FV_S` (120): how often their legs are priced for FV and EV% (each minute while somebody has the tab open); `PARLAY_FV=0` turns that off.

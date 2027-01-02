@@ -52,6 +52,7 @@
 <script src="utils/collegelogos.js"></script>
 <script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/bettag.js"></script>
 <script src="utils/track_today.js"></script>
 <script src="utils/track_history.js"></script>
 <script>
@@ -113,21 +114,28 @@ async function loadToday() {
   const j = await ask("/api/nba/tracker?from=" + dayFrom());
   if (!j) return;
   DREW.today = true;
-  TrackToday.draw($("today"), j, { series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
+  TrackToday.draw($("today"), j, { tag: setTag("today"), series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
   say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
 }
 async function loadHistory(settle) {
   const j = await ask("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""));
   if (!j) return;
-  // the bets outside the tool are counted with the rest (Max, 12-15: "Let's match them all"); never in an edge (no fair value kept)
+  // the bets outside the tool are counted with the rest (Max, 1-1: "Make it bring in all plays from the 4 PMs"); never in an edge (no fair value kept)
   j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
   DREW.history = true;
-  TrackHistory.draw($("history"), j, { grade });
+  TrackHistory.draw($("history"), j, { grade, tag: setTag("history") });
   const h = j.history, err = h && (h.error ? "Kalshi's history not read: " + h.error : h.poly && h.poly.error ? "Polymarket's history not read: " + h.poly.error : "");
   say("history", err || (!h || h.busy ? "Reading Kalshi's and Polymarket's history…" : h.at ? "Accounts read " + clock(h.at) : ""), !!err);
   // (the history being read on the server: the page loads again once it is in)
   clearTimeout(HISTT); if (!h || h.busy) HISTT = setTimeout(() => { if (TAB === "history" && seen()) load("history"); }, 30000);
 }
+// A bet's tag tapped (Scanner, Whale or Other: utils/bettag.js): shown at once, kept on the server for every device
+const setTag = t => async (b, tag, draw) => {
+  const was = { tag: b.tag, tagBy: b.tagBy };
+  b.tag = tag; b.tagBy = "hand"; draw();
+  try { if (await ask("/api/nba/bet-ledger", { method: "POST", body: JSON.stringify({ tag: { id: b.id, tag } }) })) ASKED[t === "today" ? "history" : "today"] = 0; }
+  catch (e) { Object.assign(b, was); draw(); say(t, "The tag was not saved: " + e.message, true); }
+};
 async function grade(id, res) {
   try { if (await ask("/api/nba/bet-ledger", { method: "POST", body: JSON.stringify({ grade: { id, res } }) })) { ASKED.today = 0; await load("history"); } }
   catch (e) { say("history", "Not saved: " + e.message, true); }

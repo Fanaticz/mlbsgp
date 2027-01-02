@@ -85,6 +85,8 @@
   .two b { font-size:16px; font-weight:700; } .two b.x { color:var(--txt); }
   .two i, .more i { font-style:normal; }
   .sortbar { display:flex; background:var(--panel); border-radius:10px; padding:3px; margin:0 0 4px; }
+  /* one tag's bets alone */
+  .tagbar { margin:0 0 8px; } .tagbar small { font-weight:400; opacity:.75; font-variant-numeric:tabular-nums; }
   .sortbar button { flex:1; border:0; color:var(--muted); font-weight:500; font-size:13px; padding:7px; border-radius:8px; }
   .sortbar button.on { background:var(--line); color:var(--txt); font-weight:600; }
   .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
@@ -141,6 +143,7 @@
 <script src="utils/soccerlogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
+<script src="utils/bettag.js"></script>
 <script>
 // Where every open bet stands (Max, 12-3: "completely redo open bets ... everything feels taped together").
 // Everything is read as the page opens and on the one Refresh: the Kalshi and Polymarket accounts (by the
@@ -150,6 +153,7 @@
 // The top says the lot's EV% when bet and now, and what is at risk; the bets below are in Upcoming / Live /
 // Can't price, short rows under each game (in one list when sorted by EV moves), tapped open for the legs and the rest.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets", SECLS = "openBetsShut", SORTLS = "openBetsSort";
+let TAG = "";   // one tag's bets alone ("" all of them)
 let SORT = "time";   // "time": soonest first; "move": the biggest change in EV% since the bet first
 try { SORT = localStorage.getItem(SORTLS) === "move" ? "move" : "time"; } catch (_) {}
 // The change in a bet's EV since it was made, in points of EV% (null where no fair value was kept with the bet).
@@ -327,18 +331,23 @@ function evMove(list, tag) {
   const now = at("ev"), was = both.length ? at("ev0") : null, t = tag || "span";
   return (was === null ? "" : `<${t} class="mut">${pct1(was)}</${t}> ${to(100 * (now - was))} `) + `<b class="${cls(now)}">${pct1(now)}</b>`;
 }
+const isOther = b => !b.warn && !!b.tag && b.tag !== "scanner";
 const pnlOf = b => (b.done === "won" ? (b.pays || 0) - b.in : -b.in);
 function render() {
   $("lock").style.display = "none"; $("wrap").style.display = "";
   const errs = drawTop();
-  const all = D.bets.map(b => {
+  // (Max, 1-1: "Can we tag plays?": one tag's bets alone, the totals above with them)
+  const nOf = t => D.bets.filter(b => b.tag === t).length, tags = Object.keys(betTag.NAMES).filter(nOf);
+  if (TAG && !tags.includes(TAG)) TAG = "";
+  const all = D.bets.filter(b => !TAG || b.tag === TAG).map(b => {
     const ok = b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip;
     return Object.assign({}, b, { ok, ev: ok ? b.p * b.pays - b.in : null, ev0: b.p0 > 0 && b.pays > 0 && !b.warn ? b.p0 * b.pays - b.in : null });
   });
   // A finished game's bets the box score has settled while the book has not yet: their own group, out of the totals.
   const fin = all.filter(b => b.done), bets = all.filter(b => !b.done);
   const sum = (l, f) => l.reduce((t, b) => t + f(b), 0);
-  const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
+  // (a whale's play or any other the app has no fair for is its own list, open: a scanner bet that can't be priced is one to look at)
+  const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok), mine = off.filter(isOther), odd = off.filter(b => !isOther(b));
   const up = ok.filter(b => !b.begun), live = ok.filter(b => b.begun);
   const risk = sum(bets, b => b.in), okRisk = sum(ok, b => b.in), pays = sum(bets, b => b.all || b.pays || 0);
 
@@ -365,12 +374,13 @@ function render() {
     const shut = !!SHUT[id];
     return `<div class="sec${shut ? " shut" : ""}" data-sec="${id}"><span class="t"><i>▾</i> ${title} (${list.length})</span>` +
       `<span class="v">${id === "fin" ? `<span class="${cls(total)}">${sd(total)}</span>` : `<small>${d(sum(list, b => b.in))} in</small>`}</span></div>` +
-      (shut ? "" : id === "off" || id === "fin" || SORT === "move" ? `<div class="pan">${list.sort(id === "off" || id === "fin" ? byStart : byMove).map(b => card(b)).join("")}</div>`
+      (shut ? "" : id === "off" || id === "oth" || id === "fin" || SORT === "move" ? `<div class="pan">${list.sort(id === "off" || id === "oth" || id === "fin" ? byStart : byMove).map(b => card(b)).join("")}</div>`
         : byGame(list.sort(byStart)).map(g => `<div class="gh"><span class="g">${g.html}</span>` +
           `<span class="v">${evMove(g.bets)}</span><span class="m">${esc([g.live ? "live" : when(g.starts), g.bets.length + (g.bets.length === 1 ? " bet" : " bets")].filter(Boolean).join(" · "))}</span></div><div class="pan">${g.bets.map(b => card(b, g)).join("")}</div>`).join(""));
   };
-  $("rows").innerHTML = (ok.some(b => b.ev0 !== null) ? `<div class="sortbar"><button type="button" data-sort="time" class="${SORT === "time" ? "on" : ""}">Game time</button><button type="button" data-sort="move" class="${SORT === "move" ? "on" : ""}">EV moves</button></div>` : "") +
-    group("up", "Upcoming", up, null) + group("live", "Live", live, null) + group("off", "Can't price", off, null) +
+  $("rows").innerHTML = (tags.length > 1 ? `<div class="sortbar tagbar">` + [""].concat(tags).map(t => `<button type="button" data-tagf="${t}" class="${TAG === t ? "on" : ""}">${t ? betTag.NAMES[t] : "All"} <small>${t ? nOf(t) : D.bets.length}</small></button>`).join("") + `</div>` : "") +
+    (ok.some(b => b.ev0 !== null) ? `<div class="sortbar"><button type="button" data-sort="time" class="${SORT === "time" ? "on" : ""}">Game time</button><button type="button" data-sort="move" class="${SORT === "move" ? "on" : ""}">EV moves</button></div>` : "") +
+    group("up", "Upcoming", up, null) + group("live", "Live", live, null) + group("oth", "Whale and other, no fair", mine, null) + group("off", "Can't price", odd, null) +
     group("fin", "Finished · waiting on the book", fin, sum(fin, pnlOf));
 }
 // The game a bet is on: the server's (game), else its own title where that is one ("ASU @ WASH", "Arsenal v Chelsea").
@@ -416,10 +426,11 @@ function card(b, g) {
   const ev = b.done ? `<span>${b.done === "won" ? "Won" : "Lost"} <b class="${b.done === "won" ? "pos" : "neg"}">${sd(pnlOf(b))}</b></span>`
     : b.ok && b.in > 0 ? `<span>EV ${b.ev0 !== null ? `${pct1(b.ev0 / b.in)} ${to(mvOf(b))} ` : ""}<b class="${cls(b.ev)}">${pct1(b.ev / b.in)}</b></span>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
-    `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who${own ? " wrap2" : ""}">${esc(name)}</span><span class="at"><b>${d(b.in)}</b>${x ? ` at <b>${amp(1 / x)}</b>` : ""}</span></div>` +
+    `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who${own || isOther(b) ? " wrap2" : ""}">${esc(name)}</span>${betTag.picking(b) ? "" : betTag.chip(b)}<span class="at"><b>${d(b.in)}</b>${x ? ` at <b>${amp(1 / x)}</b>` : ""}</span></div>` +
+    (betTag.picking(b) ? betTag.chip(b) : "") +
     (sub ? `<div class="lab legs">${esc(sub)}</div>` : "") + (meta ? `<div class="lab">${esc(meta)}</div>` : "") +
     (b.dummy ? `<div class="lab" title="A leg of another game bet beside this parlay. The EV is the parlay's own, at its own price; the dummy is taken as fair. The payout is the whole bet's.">+ dummy leg: ${esc(b.dummy.replace(/ · (Moneyline|Winner)$/i, " ML").replace(/ · (Spread|Puck Line|Total)$/i, ""))}</div>` : "") +
-    (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
+    (!b.ok && b.why && !open && !isOther(b) ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
     (fair || ev ? `<div class="two">${fair}${ev}</div>` : "") +
     (b.done ? `<div class="lab">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : badge ? `<div style="margin-top:4px">${badge}</div>` : "") +
     (open ? `<div class="more">${more(b)}</div>` : "") + `</div>`;
@@ -449,8 +460,23 @@ function more(b) {
     `<div class="nums">${esc(nums)}</div>` +
     (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "");
 }
+// A bet's tag, tapped: the three to pick from, the pick kept on the server for every device (utils/bettag.js).
+betTag.on($("rows"), async (id, tag) => {
+  const b = ((D && D.bets) || []).find(x => x.id === id);
+  if (!b) return;
+  const was = { tag: b.tag, tagBy: b.tagBy };
+  b.tag = tag; b.tagBy = "hand"; render();
+  try {
+    const r = await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ tag: { id, tag } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    MSG = "";
+  } catch (e) { const c = ((D && D.bets) || []).find(x => x.id === id); if (c) Object.assign(c, was); MSG = `<b class="neg">The tag was not saved: ${esc(e.message)}</b>`; render(); }
+}, () => render());
 // Taps: a card opens and shuts (not when the tap is inside its opened part), a section header folds.
 $("rows").addEventListener("click", e => {
+  const tf = e.target.closest("[data-tagf]");
+  if (tf) { TAG = tf.dataset.tagf; render(); return; }
   const so = e.target.closest("[data-sort]");
   if (so) { SORT = so.dataset.sort; try { localStorage.setItem(SORTLS, SORT); } catch (_) {} render(); return; }
   const sec = e.target.closest(".sec");

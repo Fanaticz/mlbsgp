@@ -63,16 +63,17 @@ function stats(list) {
 const STAT = { steals:"stl", stl:"stl", blocks:"blk", blk:"blk", "steals + blocks":"stl+blk", stk:"stl+blk", points:"pts", pts:"pts", rebounds:"reb", reb:"reb", assists:"ast", ast:"ast", threes:"3s", tpm:"3s", PRA:"PRA", pra:"PRA", "pts + reb":"P+R", pr:"P+R", "pts + ast":"P+A", pa:"P+A", "reb + ast":"R+A", ra:"R+A",
   "double-double":"DD", dd:"DD", receptions:"rec", rec:"rec", "rec yards":"rec yds", yds:"rec yds", TD:"TD", td:"TD", "pass att":"pass att", att:"pass att", completions:"cmp", cmp:"cmp", "pass yards":"pass yds", pyds:"pass yds",
   "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", long:"longest rec", "longest reception":"longest rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
-const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
+const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "game line"); });
   return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
 const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
 const CUTS = [
   ["Book", b => BOOK[b.book] || b.book],
   ["Kind", b => (b.outside ? "outside the tool: " + b.outside : "the tool's")],
-  ["Tag", b => { const t = tagsOf(b); return t.length ? t : "no tag"; }],
+  // (Max, 1-1: "I started taking tool plays and want a better tracking (the whale tracking). Can we tag plays?")
+  ["Tag", b => betTag.NAMES[b.tag] || "Other"],
   ["League", b => LG[b.lg] || b.lg],
   // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
-  ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? (BOOK[b.book] || b.book) + ", no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
@@ -81,8 +82,6 @@ const CUTS = [
   ["Sides", b => { const u = (b.legs || []).filter(L => L.side === "under").length, n = (b.legs || []).length; return !n ? "(no legs kept)" : u === 0 ? "all overs" : u === n ? "all unders" : "over with under"; }],
 ];
 
-// A bet's tags, where it has any: a list, or one word or more with commas between.
-const tagsOf = b => [...new Set((Array.isArray(b.tags) ? b.tags : Array.isArray(b.tag) ? b.tag : String(b.tags || b.tag || "").split(",")).map(t => String(t).trim()).filter(Boolean))];
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayStart = v => { const [y, m, d] = String(v).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).getTime() : null; };
 const shiftDay = (v, n) => { const t = dayStart(v); if (t === null) return v; const d = new Date(t); d.setDate(d.getDate() + n); return ymd(d); };
@@ -111,7 +110,7 @@ function range() {
 }
 // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest, or
 // either account alone. Each bet beside the day it counts on, worked out once a draw.
-const fits = b => (!S.book || b.book === S.book) && (!S.lg || b.lg === S.lg) && (!(D.wife && S.acct) || (S.acct === "wife") === (b.acct === "wife")) && (!S.tag || tagsOf(b).includes(S.tag));
+const fits = b => (!S.book || b.book === S.book) && (!S.lg || b.lg === S.lg) && (!(D.wife && S.acct) || (S.acct === "wife") === (b.acct === "wife")) && (!S.tag || b.tag === S.tag);
 function filter() { LIST = ALL.filter(o => fits(o.b)); }
 const inRange = (o, r) => (!r.from || o.d >= r.from) && (!r.to || o.d < r.to);
 const shownList = () => { const r = range(); return S.day ? LIST.filter(o => o.d === S.day) : LIST.filter(o => inRange(o, r)); };
@@ -197,15 +196,17 @@ function calHtml() {
 function filtHtml() {
   const sel = (k, all, opts) => `<select data-f="${k}" aria-label="${esc(all)}" class="${S[k] ? "on" : ""}"><option value="">${esc(all)}</option>${opts.map(([v, n]) => `<option value="${esc(v)}"${S[k] === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
   // (a book an export file brought in is in the list of books too)
-  const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(D.bets.map(b => b.book)))].filter(Boolean), lgs = [...new Set(D.bets.map(b => b.lg))].filter(Boolean).sort(), tags = [...new Set(D.bets.flatMap(tagsOf))].sort();
+  const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(D.bets.map(b => b.book)))].filter(Boolean), lgs = [...new Set(D.bets.map(b => b.lg))].filter(Boolean).sort(), tags = Object.keys(betTag.NAMES).filter(t => D.bets.some(b => b.tag === t));
   if (S.book && !bks.includes(S.book)) S.book = ""; if (S.lg && !lgs.includes(S.lg)) S.lg = ""; if (S.tag && !tags.includes(S.tag)) S.tag = ""; if (!D.wife) S.acct = "";
-  return sel("book", "Every book", bks.map(k => [k, BOOK[k] || k])) + sel("lg", "Every league", lgs.map(k => [k, LG[k] || k])) + (tags.length ? sel("tag", "Every tag", tags.map(t => [t, t])) : "") +
+  return sel("book", "Every book", bks.map(k => [k, BOOK[k] || k])) + sel("lg", "Every league", lgs.map(k => [k, LG[k] || k])) + (tags.length ? sel("tag", "Every tag", tags.map(t => [t, betTag.NAMES[t]])) : "") +
     (D.wife ? sel("acct", "Both accounts", [["me", "Mine"], ["wife", D.wife + "'s"]]) : "") + (S.book || S.lg || S.tag || S.acct ? `<button type="button" data-clear="f">Clear</button>` : "");
 }
 
 // ---- The bets ----
 const wordsOf = t => window.legShow(window.legText(t));
 const isId = t => /^KX[A-Z0-9]+-/.test(t || "");
+// (singles and parlays across games are in since 1-1: "Make it bring in all plays from the 4 PMs")
+const kindOf = (b, n) => (b.outside === "single" || n === 1 ? "Single" : b.outside === "not one game" || /^\d+-leg parlay$/.test((b.words && b.words.title) || "") ? `${n > 1 ? n + "-leg " : ""}parlay` : n > 1 ? n + "-leg SGP" : "SGP");
 const titleOf = b => (b.words && b.words.title) || b.player || b.game || (LG[b.lg] || "") || "Bet";
 // A bet's legs in words, each with its number: the label's own parts where it has one a leg (a leg kept from Kalshi's
 // account is a market's id), else the legs' words.
@@ -231,7 +232,7 @@ function betHtml(o) {
   const state = b.res === "won" ? "Won" : b.res === "lost" ? "Lost" : b.res === "void" ? "Void" : b.res === "sold" ? "Sold" : b.starts && b.starts > Date.now() ? "Not started" : "No result yet";
   const title = titleOf(b), at = b.starts || b.at;
   return `<div class="th-bet${open ? " open" : ""}" data-k="${esc(b.id)}"><div class="th-bh">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="th-tag">${esc((BOOK[b.book] || b.book || "?").toUpperCase())}</span>`}` +
-    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span>${n > 1 ? n + "-leg SGP" : "SGP"} · ${esc(LG[b.lg] || b.lg || "")} · ${esc(clock(at))}${tagsOf(b).map(t => ` <em>${esc(t)}</em>`).join("")}</span></div>` +
+    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span>${[kindOf(b, n), b.lg && b.lg !== "other" ? esc(LG[b.lg] || b.lg[0].toUpperCase() + b.lg.slice(1)) : "", esc(clock(at))].filter(Boolean).join(" · ")}${betTag.picking(b) ? "" : " " + betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
     `<div class="th-r">${right}<span>${state !== "Won" && state !== "Lost" ? state + " · " : ""}${b.res ? usd0(b.stake || 0) + " at " : ""}${px > 1 ? amx(px) : "no price"}</span></div></div>` +
     legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" ? true : null, s = gotText(L.g, L.L); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}</span>${s ? `<small>${hit === true ? "✓ " : hit === false ? "✗ " : ""}${esc(s)}</small>` : ""}</div>`; }).join("") +
     (b.dummy ? `<div class="th-leg dum"><span>+ ${esc(b.dummy)}</span><small>another game</small></div>` : "") + (open ? moreHtml(b) : "") + `</div>`;
@@ -247,10 +248,10 @@ function moreHtml(b) {
     (b.dummy ? kv("Dummy leg", `${esc(b.dummy)}${b.xAll > 1 ? ` (${b.xAll.toFixed(2)}x in all)` : ""}`) + `<p>A leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.</p>` : "") +
     (b.p0 > 0 && b.p0 < 1 ? kv("Fair when bet", amp(b.p0)) : "") + (e !== null ? kv("Edge when bet", `<span class="${cls(e)}">${pctOr(e)}</span>`) : "") + (typeof b.r === "number" ? kv("r", b.r.toFixed(2)) : "") +
     kv("Board", `${esc(BOARD[b.board] || b.board || "none")}${b.team ? " · " + esc(b.team) : ""}`) +
-    kv(b.via === "history" ? "Settled" : "Bet made", esc(new Date(b.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))) +
-    `<p>` + [e === null && !(b.p0 > 0) ? (b.via === "history" ? "From Kalshi's history: no fair value kept" : b.via === "export" ? `From ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? `From ${b.src === "kalshi" ? "Kalshi's history" : "Pikkit"}` : "No fair value kept") : "",
+    kv(b.via === "history" && b.at === b.settled ? "Settled" : "Bet made", esc(new Date(b.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))) +
+    `<p>` + [e === null && !(b.p0 > 0) ? (b.via === "history" ? `From ${BOOK[b.book] || b.book}'s account: no fair value kept` : b.via === "export" ? `From ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? `From ${b.src === "kalshi" || b.src === "polymarket" ? BOOK[b.src] + "'s account" : "Pikkit"}` : "No fair value kept") : "",
       b.xid && b.noted ? `The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}` : "",
-      b.outside ? `Outside the tool (${esc(b.outside)})` : "", b.graded === "box" ? "Graded off the box score" : b.graded === "kalshi" ? "Kalshi's result" : b.graded === "polymarket" ? "Polymarket's result" : b.graded === "export" ? `Result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : b.graded === "hand" ? "Result set by hand" : ""].filter(Boolean).join(". ") + `</p>` +
+      b.outside && !/^(single|not one game|bought on Kalshi)$/.test(b.outside) ? `Outside the tool (${esc(b.outside)})` : "", b.graded === "box" ? "Graded off the box score" : b.graded === "kalshi" ? "Kalshi's result" : b.graded === "polymarket" ? "Polymarket's result" : b.graded === "export" ? `Result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : b.graded === "hand" ? "Result set by hand" : ""].filter(Boolean).join(". ") + `</p>` +
     (off(b) ? `<p class="neg">Edge not counted: over twice the fair payout.</p>` : "") + (b.unsure ? `<p class="neg">No position showed after the bet: check it on Kalshi.</p>` : "") + (b.gradeNote && !b.res ? `<p class="warn">${esc(b.gradeNote)}</p>` : "") +
     (hand && (!b.starts || b.starts < Date.now()) ? `<div class="th-grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="${b.res === r ? "on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") + `</div>` +
       ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<p>${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles.</p>` : "") : "") + `</div>`;
@@ -270,7 +271,7 @@ function betsHtml(list) {
 // ---- The breakdowns ----
 function cutHtml(name, key, ordered, list) {
   const g = new Map();
-  for (const b of list) { if (!(b.stake > 0)) continue; for (const k of [].concat(key(b))) { if (!g.has(k)) g.set(k, []); g.get(k).push(b); } }   // (a bet with two tags counts under each)
+  for (const b of list) { if (!(b.stake > 0)) continue; for (const k of [].concat(key(b))) { if (!g.has(k)) g.set(k, []); g.get(k).push(b); } }   // (a group may be more than one)
   if (g.size < 2 && name !== "Book") return "";
   const rows = [...g.entries()].map(([k, l]) => [k, stats(l), l]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in)), shut = !S.cuts[name], lim = S.all[name] ? 40 : 8;
   const row = ([k, s, l]) => `<div class="th-row"><div><b>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</b><span>${s.n.toLocaleString()} bet${s.n === 1 ? "" : "s"} · ${usd0(s.in)} in${s.sn ? " · " + record(s, l) : ""}</span></div>` +
@@ -294,9 +295,9 @@ function breakHtml(list) {
   if (wrong) notes.push(`${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges.`);
   const out = list.filter(b => b.outside && b.acct !== "wife" && b.stake > 0).length, hers = list.filter(b => b.acct === "wife" && b.stake > 0);
   if (hers.length) notes.push(`${hers.length} bet${hers.length === 1 ? " is" : "s are"} on ${esc(D.wife)}'s Kalshi account (${sgn(hers.reduce((a, b) => a + (Number(b.pnl) || 0), 0))}): counted in the results and the dollars in, from her account's history.`);
-  if (out) notes.push(`${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (an SGP in another league, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in. Singles and parlays across games are not counted.`);
+  if (out) notes.push(`${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (singles, parlays across games, another league, a Kalshi combo bought again or held on both sides): counted in the results and the dollars in, not in the edges.`);
   html += say.length ? `<p class="th-say">${say.join(" ")}</p>` : "";
-  html += s.n ? CUTS.map(([n, k, o]) => (n === "Tag" && !list.some(b => tagsOf(b).length) ? "" : cutHtml(n, k, o, list))).join("") : `<div class="th-none">No bet matches.</div>`;
+  html += s.n ? CUTS.map(([n, k, o]) => cutHtml(n, k, o, list)).join("") : `<div class="th-none">No bet matches.</div>`;
   return html + (notes.length ? `<div class="th-notes">${notes.map(n => `<p>${n}</p>`).join("")}</div>` : "");
 }
 function bodyHtml() {
@@ -343,6 +344,7 @@ function change(e) {
   if (f) { S[f] = e.target.value; S.n = STEP; filter(); part("filt", "perf", "cal", "body"); }
   else if (v && e.target.value) { const r = range(), one = shiftDay(r.from, 1) === r.to; S.from = r.from; S.to = shiftDay(r.to, -1); S[v] = e.target.value > today() ? today() : e.target.value; if (S.from > S.to) { if (v === "from") S.to = S.from; else S.from = S.to; } else if (one && v === "from") S.to = S.from; moved(); }
 }
+const redraw = () => { part("filt", "body"); };
 function draw(el, data, opt) {
   D = data; OPT = opt || {};
   ALL = D.bets.map(b => { const t = dayAt(b); return { b, t, d: ymd(t) }; }).sort((a, b) => b.t - a.t || b.b.at - a.b.at);
@@ -350,7 +352,10 @@ function draw(el, data, opt) {
     EL = el;
     el.innerHTML = `<div class="th"><div class="th-warn" data-part="warn"></div><div class="th-filt" data-part="filt"></div><div class="th-card" data-part="perf"></div><div class="th-card" data-part="cal"></div><div data-part="body"></div></div>`;
     if (!el._th) {
-      el._th = true; el.addEventListener("click", tap); el.addEventListener("change", change);
+      el._th = true;
+      // (a tag tapped: its three, then the pick kept: utils/bettag.js. Before the bet's own tap)
+      betTag.on(el, (id, tag) => { const b = D.bets.find(x => x.id === id); if (b && OPT.tag) OPT.tag(b, tag, redraw); }, redraw);
+      el.addEventListener("click", tap); el.addEventListener("change", change);
       const on = e => { if (e.target.closest && e.target.closest("#th-chart")) reads(e); else readOff(); };
       el.addEventListener("pointermove", on); el.addEventListener("pointerdown", on); el.addEventListener("pointerleave", readOff);
       if (window.ResizeObserver) new ResizeObserver(() => { const b = el.querySelector("#th-chart"); if (b && b.clientWidth && Math.round(b.clientWidth) !== W) chart(); }).observe(el);
