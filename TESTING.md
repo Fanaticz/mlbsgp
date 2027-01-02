@@ -95,6 +95,7 @@ node scripts/bettors_check.js        # ALL BETTORS CHECKS PASS
 python3 scripts/bettor_fv_check.py   # ALL BETTOR FV CHECKS PASS
 python3 scripts/copy_bet_check.py   # ALL COPY BET CHECKS PASS
 node scripts/bettor_views_check.js   # ALL BETTOR VIEWS CHECKS PASS
+node scripts/bet_slip_check.js       # ALL BET SLIP CHECKS PASS
 node scripts/live_fair_check.js      # ALL LIVE FAIR CHECKS PASS
 
 # ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's

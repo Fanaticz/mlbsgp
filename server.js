@@ -3477,7 +3477,7 @@ function nvParlayRead() {
     try {
       const r = await fetch(NV_PARLAY_URL + '/data', { signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error('it answered ' + r.status);
-      const text = await r.text(); NV_PARLAY.j = nvParlayPoly(JSON.parse(text)); NV_PARLAY.text = JSON.stringify(NV_PARLAY.j); NV_PARLAY.err = ''; nvParlayFvPut();
+      const text = await r.text(); NV_PARLAY.j = nvParlayPoly(JSON.parse(text)); nvParlayGames(NV_PARLAY.j); NV_PARLAY.text = JSON.stringify(NV_PARLAY.j); NV_PARLAY.err = ''; nvParlayFvPut();
     } catch (e) { NV_PARLAY.err = e.message; }
     NV_PARLAY.at = Date.now(); NV_PARLAY.reading = null;
   })());
@@ -3571,6 +3571,17 @@ async function nvBetViewHeld() {
   try { if (nvBookKeyed('kalshi')) { await nvKposRead(null, 5 * 60000); out.push(...(NV_KPOS.list || []).filter(h => h.contracts > 0 && (h.legs || []).length).map(keyOf)); } } catch (_) {}
   try { if (nvPolyKeyed()) { await nvPposRead(5 * 60000); out.push(...(NV_PPOS.list || []).filter(h => h.contracts > 0 && (h.legs || []).length).map(keyOf)); } } catch (_) {}
   return out;
+}
+// The game of each leg, for the slips' logos, scores and pictures (betGames.js; Max, 1-1: "logos. Etc."): on each leg g, on and head, and the games themselves beside the bets. Shown only.
+const NV_BETGAMES = require('./betGames.js').create({ names: () => (NV_PARLAY.j && NV_PARLAY.j.games) || {}, board: require('./gameScore').board, ids: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'data', 'player_ids.json'), 'utf8')); } catch (_) { return {}; } })() });
+const nvBetGames = bets => { try { return NV_BETGAMES.put(bets.flatMap(b => { const T = String(b.lk || '').split(','); return T.length === (b.L || []).length ? b.L.map((leg, i) => ({ book: b.book, tk: T[i], leg })) : []; })); } catch (e) { console.log('[bettors] the legs\' games: ' + e.message); return {}; } };
+// The same on the Parlays tab: slipGames beside the parlays, and on each parlay gs, a leg's [game, side, player] in the order of its tickers (the page words the legs itself).
+function nvParlayGames(j) {
+  try {
+    const all = Object.values(j.combos || {}).map(c => { const T = String(c.tk || '').split(','), L = (c.L || PARLAY_LEGS(c.title, c.tk, j.games)).map(x => ({ text: x.text, lg: x.lg })); return { c, book: c.book === 'poly' ? 'poly' : 'kalshi', lk: c.tk, L: T.length === L.length ? L : [] }; });
+    j.slipGames = nvBetGames(all);
+    for (const { c, L } of all) if (L.some(x => x.g || x.head)) c.gs = L.map(x => [x.g || 0, x.on || 0, x.head || 0]);
+  } catch (e) { console.log('[parlays] the legs\' games: ' + e.message); }
 }
 const nvBetViewOn = () => Number(process.env.COMBO_IDS_HOURS) > 0 && process.env.BETTOR_FV !== '0';
 if (nvBetViewOn()) { setTimeout(NV_BETVIEW.tick, Number(process.env.BETTOR_FV_FIRST_MS) || 100000).unref(); setInterval(NV_BETVIEW.tick, 60 * 1000).unref(); }
@@ -3702,7 +3713,7 @@ app.get('/api/bettors', async (req, res) => {
   }
   const { book, id, combo } = req.query, B = NV_BETTORS;
   try {
-    if (req.query.view === 'open') return res.json(Object.assign({ on: nvBetViewOn() }, NV_BETVIEW.view(owner)));
+    if (req.query.view === 'open') { const v = NV_BETVIEW.view(owner); return res.json(Object.assign({ on: nvBetViewOn() }, v, { games: nvBetGames(v.bets.concat(v.legs.map(g => ({ book: /^-?KX/.test(g.tks[0]) ? 'kalshi' : 'poly', lk: g.tks[0], L: [g] })))) })); }
     if (req.query.view === 'live') {
       if (!nvBetViewOn() || process.env.WHALE_LIVE_FV === '0') return res.json({ off: true, fv: {}, why: {} });
       return res.json(await NV_WHALEFV.of(NV_BETVIEW.liveOnes(1000, String(req.query.w || '').split(',').slice(0, 20))));
@@ -3723,6 +3734,7 @@ app.get('/api/bettors', async (req, res) => {
       // The score when they cashed out (Max, 1-1: "what was the score or something"): the newest twelve cash-outs, and the page does not wait on ESPN past four seconds.
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }
+      j.games = nvBetGames(j.bets.concat(j.asks || []).map(b => ({ book, lk: b.lk, L: b.L })));
       return res.json(Object.assign(j, { score: NV_BETVIEW.scoreOf(book + '/' + id), follow: owner ? NV_BETVIEW.follows().includes(book + '/' + id) : null }));
     }
     if (!B.j || Date.now() - B.at > 60000) await (B.reading || (B.reading = nvBettorsRun(['--list']).then(j => { B.j = j; B.at = Date.now(); }).finally(() => { B.reading = null; })));

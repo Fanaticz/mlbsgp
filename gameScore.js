@@ -12,9 +12,10 @@
 const BOX = require('./boxScores');
 const BASE = 'https://site.web.api.espn.com/apis/site/v2/sports/';
 const LG = [[/^KXNBA/, 'nba'], [/^KXWNBA/, 'wnba'], [/^KXNFL/, 'nfl'], [/^KXNHL/, 'nhl'], [/^KXNCAAM?B/, 'cbb'], [/^KXNCAAF/, 'cfb']];
-const MORE = { cbb: '&groups=50&limit=500', cfb: '&groups=80&limit=500' };
+const MORE = { wcbb: '&groups=50&limit=500', soccer: '&limit=500', cbb: '&groups=50&limit=500', cfb: '&groups=80&limit=500' };
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
-const LIVE_MS = 30000, DAY_MS = 60000, KEEP = 60;
+const SPORT = Object.assign({ soccer: 'soccer/all', wcbb: 'basketball/womens-college-basketball' }, BOX.SPORT);
+const LIVE_MS = 30000, DAY_MS = 60000, KEEP = 60, KEEP_DAYS = 200;
 
 // { lg, ymd, teams } of a Kalshi ticker, or null.
 function gameOf(tk) {
@@ -37,14 +38,24 @@ function make(o) {
     const had = M.get(k);
     if (had && (had.keep || now() - had.at < ms)) return had.v;
     const e = { at: now(), v: f(e2 => { e.keep = e2; }) };
-    if (M.size >= KEEP) M.delete(M.keys().next().value);
+    if (M.size >= (M === DAYS ? KEEP_DAYS : KEEP)) M.delete(M.keys().next().value);
     M.set(k, e); e.v.catch(() => M.delete(k));
     return e.v;
   };
-  const day = (lg, ymd) => memo(DAYS, lg + ymd, DAY_MS, async () => ((await get(`${BASE}${BOX.SPORT[lg]}/scoreboard?dates=${ymd}${MORE[lg] || ''}`)).events || []).map(ev => {
-    const c = ((ev.competitions || [])[0] || {}).competitors || [], ab = h => String(((c.find(x => x.homeAway === h) || {}).team || {}).abbreviation || '').toUpperCase();
-    return { id: ev.id, away: ab('away'), home: ab('home') };
-  }).filter(e => e.away && e.home));
+  const day = (lg, ymd) => memo(DAYS, lg + ymd, DAY_MS, async keep => { const E = ((await get(`${BASE}${SPORT[lg]}/scoreboard?dates=${ymd}${MORE[lg] || ''}`)).events || []).map(ev => {
+    const c = ((ev.competitions || [])[0] || {}).competitors || [], T = (ev.status && ev.status.type) || {}, off = T.state === 'post' && T.completed === false;   // (called off: no score)
+    const of = h => { const x = c.find(x => x.homeAway === h) || {}, t = x.team || {}; return { k: String(t.abbreviation || '').toUpperCase(), names: [...new Set([t.shortDisplayName, t.location, t.displayName, t.name].filter(Boolean))], l: t.logo || '', s: x.score === undefined ? '' : String(x.score) }; };
+    const a = of('away'), h = of('home');
+    return { id: ev.id, away: a.k, home: h.k, a, h, t: Math.round(Date.parse(ev.date) / 1000) || 0, st: off || !/^(in|post)$/.test(T.state) ? 'pre' : T.state, d: off ? String(T.shortDetail || '') : /^(in|post)$/.test(T.state) ? String(T.shortDetail || T.detail || '') : '' };
+  }).filter(e => e.away && e.home); if (E.length && E.every(e => e.st === 'post')) keep(true); return E; });   // (a day all played is read once)
+  // board(lg, ymd) -> that day's games as last read, at once, and a new read behind it when that one is old (a minute): betGames.js, for the slips' scores. Nothing waits on ESPN.
+  const LAST = new Map();
+  function board(lg, ymd) {
+    if (!SPORT[lg]) return [];
+    const k = lg + ymd;
+    day(lg, ymd).then(v => { if (LAST.size > KEEP_DAYS) LAST.delete(LAST.keys().next().value); LAST.set(k, v); }).catch(() => {});
+    return LAST.get(k) || [];
+  }
   // A game's plays, small: [seconds, away, home, period, clock], in time order; over: ESPN says it has ended (then it is read once).
   const plays = (lg, id) => memo(GAMES, id, LIVE_MS, async keep => {
     const j = await get(`${BASE}${BOX.SPORT[lg]}/summary?event=${id}`), d = j.drives || {};
@@ -76,7 +87,7 @@ function make(o) {
     }
     return out;
   }
-  return { at };
+  return { at, board };
 }
 
 module.exports = Object.assign(make(), { make, gameOf, pair });

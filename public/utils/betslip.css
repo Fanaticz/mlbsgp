@@ -1,0 +1,31 @@
+/* The slips of Whale Watcher (utils/betslip.js), as My bets' tracker draws a bet (utils/track_today.css .tt-b, .tt-l): the same sizes, in the app's palette (utils/theme.css). Every class starts bs. */
+.bs { padding:11px 14px 11px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; } .bs[data-w], .bs[data-t] { cursor:pointer; }
+.bs-h { display:flex; align-items:center; gap:11px; }
+.bs-h .w { flex:1; min-width:0; } .bs-h .w > b { display:block; font-size:13.5px; font-weight:650; line-height:1.3; overflow-wrap:anywhere; }
+.bs-h .w > small, .bs-h .m > small { display:block; margin-top:1px; color:var(--muted); font-size:11.5px; line-height:1.4; } .bs-h .w small small { font-size:11.5px; } .bs-h small .bk { width:14px; height:14px; margin-right:4px; border-radius:3px; vertical-align:-2px; }
+.bs-h .m { flex:none; text-align:right; white-space:nowrap; } .bs-h .m b { display:block; font-size:14px; font-weight:650; line-height:1.3; } .bs .pos { color:var(--pos); } .bs .neg { color:var(--neg); }
+.bs .you, .bs .by, .bs .cash, .bs .have, .bs .bs-d > p, .bs .bs-d .row { font-size:11.5px; } .bs .prot { font-size:10px; }
+/* the pictures: one, two side by side a little apart in height, or three in a cluster */
+.bs-pics { position:relative; flex:none; width:38px; height:38px; } .bs-pics img { position:absolute; width:22px; height:22px; margin:0; object-fit:contain; vertical-align:0; }
+.bs-pics img.hd { border-radius:50%; object-fit:cover; object-position:top; background:#1d232c; }
+.bs-pics.n0 { display:none; } .bs-pics.n1 img { inset:3px; width:32px; height:32px; }
+.bs-pics.n2 img:first-child { left:0; top:0; } .bs-pics.n2 img:last-child { right:0; bottom:0; }
+.bs-pics.n3 img { width:19px; height:19px; } .bs-pics.n3 img:first-child { left:9px; top:0; } .bs-pics.n3 img:nth-child(2) { left:0; bottom:0; } .bs-pics.n3 img:last-child { right:0; bottom:0; }
+.bs-h + .bs-l, .bs-h + .io + .bs-l { margin-top:8px; } .bs-l { display:flex; align-items:center; gap:9px; padding:3.5px 0; }
+.bs-l .bs-pics { width:18px; height:18px; } .bs-l .bs-pics.n0 { display:block; } .bs-l .bs-pics.n1 img { inset:0; width:18px; height:18px; } .bs-l .bs-pics.n2 img { width:12px; height:12px; }
+.bs-l > div { flex:1; min-width:0; } .bs-l .t { font-size:12.5px; font-weight:500; line-height:1.35; overflow-wrap:anywhere; }
+.bs .s { color:var(--muted); font-size:11.5px; line-height:1.45; } .bs .s b { color:var(--txt); font-weight:600; } .bs .lv { color:var(--neg); }
+.bs .gm .tlogo { width:15px; height:15px; margin:0 1px; vertical-align:-3px; }
+.bs-l .r { flex:none; color:var(--muted); font-size:11.5px; } .bs-l.in .r, .bs-l.out .r { font-weight:600; } .bs-l.in .r { color:var(--pos); } .bs-l.out .r { color:var(--neg); }
+.bs-more { display:block; margin:0; padding:9px 0 2px; border:0; background:none; color:var(--muted); font:inherit; font-size:11.5px; text-align:left; cursor:pointer; }
+.bs-f { display:flex; flex-wrap:wrap; gap:4px 13px; margin-top:10px; font-size:12.5px; } .bs-f i { color:var(--muted); font-style:normal; font-size:11.5px; } .bs-f .on { font-weight:650; } .bs-f small { color:var(--muted); font-size:11px; font-weight:400; }
+.bs-tap { margin:-4px 0 -4px auto; padding:4px 0 4px 12px; border:0; background:none; color:var(--accent); font:inherit; font-size:11.5px; cursor:pointer; }
+.bs-d { margin-top:12px; } .bs .live { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:9.5px; font-weight:600; line-height:16px; }
+.bs .io, .bs .at { padding-top:6px; color:var(--muted); font-size:11.5px; } .bs .at { font-size:11px; }
+body:not(.filt) #mine, body:not(.filt) #bots, body:not(.filt) #live, body:not(.filt) .bs-sort { display:none !important; } #filt { order:1; margin-left:auto; }
+/* (open, they are a row of their own under the first one, which stays as it was: no button moves or goes when another is tapped; Max, 1-2: "Don't like how Buttons go away") */
+body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; flex-basis:100%; height:0; } #mine, #bots, #live { order:3; }
+/* the sort, a row of buttons that stays under the filters */
+.bs-sort { position:sticky; top:var(--barh,0px); z-index:4; display:flex; justify-content:space-between; gap:2px; margin-top:6px; padding:4px 8px; background:var(--bg); border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; } .bs-sort::-webkit-scrollbar { display:none; }
+.bs-sort button { flex:none; height:34px; padding:0 9px; border:0; border-radius:16px; background:none; color:var(--muted); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; } .bs-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
+.bs button:focus-visible, .bs-sort button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

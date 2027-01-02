@@ -1,5 +1,20 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher's slips: logos, scores, a line a leg)
+
+(Max, 1-1: "let's redesign the slips to match the new Pikkit like tool going in and the other pages. logos. Etc." Of the first mock-up, 1-2: "I don't care about same leg tab", "It all feels a little busy…..")
+
+- `public/utils/betslip.js`, `betslip.css` (new) draw every slip on Big bets, a bettor's Pending, Settled and Asked (`public/bettors.html`), Parlays and Alerts (`public/parlays.html`): "3-leg parlay", who and when, the
+  dollars and the odds (with EV% where there is one), then a line a leg: the team's logo or the player's picture, the bet, and at the right its start, its score while it is on, or Won / Lost.
+- At a tap: each leg's matchup, FV, Starts, who made it, the other side, what it pays, the score when they cashed out, Copy bet. They were on every slip before.
+- The Filters button (`BetSlip.filters`): Following, Hide bots, Hide live and the sort are behind it. They work and are remembered as before. A list sorted by FV, Starts or Biggest shows that number.
+- No Same legs tab (`utils/ptabs.js`). `/api/bettors?view=open` still sends its legs; no page reads them.
+- `betGames.js` (new; `server.js nvBetGames`, `nvParlayGames`): the game each leg is on, off Kalshi's tickers and Polymarket's names, with its two teams and its side. One that can't be told apart has none, never a guess.
+  `gameScore.js board`: ESPN's scores of a day as last read, so no page waits on ESPN. **Shown only**: no price, grade or alert reads any of it.
+- `scripts/player_ids.py` (new) writes `public/data/player_ids.json`, the players' ESPN ids by name, off the daily files; a step in `refresh-data.yml`.
+- The type is small (Max, 1-2: "Maybe make font smaller"), and opening Filters adds a row under the first one: no button moves or goes (Max: "Don't like how Buttons go away").
+- **Checked:** `bet_slip_check.js` (new), `bettor_views_check.js`, `bettors_check.js`, `parlay_check.js`, and `checks.py` for the files changed (61 pass). Looked at on a phone-size screen with the live app's bets.
+  **Not checked:** ESPN's live scores and the players' pictures (ESPN can't be reached from where this was built; a stand-in was used), an iPhone. A side with no name known shows the book's code and no logo.
 ## 2027-01-02 session (No button goes away under All)
 
 (Max, 1-1, 11:32 PM Central: "Don’t like how Buttons go away")

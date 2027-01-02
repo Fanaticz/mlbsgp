@@ -14,33 +14,17 @@
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/bar.css">
 <link rel="stylesheet" href="utils/copybet.css">
+<link rel="stylesheet" href="utils/betslip.css">
 <style>
   body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   #say b { color:var(--txt); } .err { color:var(--neg); }
   #list { max-width:776px; }
-  /* the table (Max, 12-31: "Make it sortable or something. Columns vs just wall of text"; then, of the parlay in a narrow column beside its
-     numbers: "Still hard to read"): each parlay has the whole width, a leg a line, and its four numbers under it in the headings' columns */
-  table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; margin-top:6px; font-variant-numeric:tabular-nums; }
-  th { position:sticky; top:var(--barh,0px); z-index:4; padding:0 3px; background:var(--bg); border-bottom:1px solid var(--line); color:var(--muted); font-size:12.5px; font-weight:600; text-align:right; white-space:nowrap; }
-  th button { width:100%; height:38px; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:inherit; white-space:nowrap; cursor:pointer; }
-  th:first-child, td:first-child { text-align:left; padding-left:14px; } th:last-child, td:last-child { padding-right:14px; }
-  th[aria-sort] { color:var(--txt); }
-  table:has([data-k="ev"]) th:first-child { width:13%; } table:has([data-k="ev"]) th:nth-child(5) { width:15%; }   /* (six columns on a phone: the dollars get the room) */
-  tr.r { cursor:pointer; } tr.r td { padding:12px 14px 0; }
   /* the book's logo is in the opened parlay alone (Max, 12-31: "Put logo when I expand. I don't care where bet came from") */
   .legs .tbtn { display:inline-flex; align-items:center; gap:7px; } .bk { width:18px; height:18px; border-radius:5px; }
-  .lg { display:block; width:100%; padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-  .lg span { display:flex; justify-content:space-between; gap:12px; font-size:15px; line-height:22px; font-weight:500; overflow-wrap:anywhere; }
-  .lg i { flex:none; color:var(--muted); font-style:normal; font-weight:400; font-size:12px; } .lg .more { display:block; color:var(--muted); font-size:13px; }
-  tr.nums td { padding:6px 3px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:right; vertical-align:top; white-space:nowrap; }
-  tr.nums td:first-child { text-align:left; padding-left:14px; } tr.nums td:last-child { padding-right:14px; } tr.nums small { color:var(--muted); font-size:12px; }
   @media (max-width:430px) { #hours button { padding:6px 8px; } #live { padding:0 8px; } }   /* (Hide live on the same line on a phone) */
-  .when { display:flex; align-items:center; gap:7px; padding-top:3px; color:var(--muted); font-size:12px; }
-  .when b { padding:0 5px; border-radius:4px; background:var(--neg); color:#fff; font-size:10.5px; line-height:16px; letter-spacing:.04em; } .when b.over { background:var(--line); color:var(--txt); }
-  tr.nums td.on { font-weight:700; } tr.open td { border-bottom:0; } td.legs { border-bottom:1px solid var(--line); }
   .up { color:var(--pos); } .dn { color:var(--neg); }
-  .legs { padding:0 14px 14px; } .legs .tbtn { margin-right:8px; }
-  .lg span span { display:block; } .prot { margin-left:4px; padding:1px 5px; border-radius:4px; background:var(--line); color:var(--txt); font-size:11px; font-style:normal; font-weight:600; white-space:nowrap; vertical-align:1px; }
+  .tag { padding:1px 6px; border-radius:4px; background:var(--line); color:var(--txt); font-size:11px; font-weight:600; } .legs { cursor:default; } .legs .tbtn { margin-right:8px; }
+  .prot { margin-left:4px; padding:1px 5px; border-radius:4px; background:var(--line); color:var(--txt); font-size:11px; font-style:normal; font-weight:600; white-space:nowrap; vertical-align:1px; }
   .legs p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
   .lock { padding:24px 16px; display:grid; gap:8px; max-width:320px; }
   .lock input { height:36px; font-size:16px; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:0 10px; }
@@ -72,6 +56,9 @@
 <script src="utils/parlaylegs.js"></script>
 <script src="utils/booklogos.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/collegelogos.js"></script>
+<script src="utils/soccerlogos.js"></script>
+<script src="utils/betslip.js"></script>
 <script src="utils/mybets.js"></script>
 <script src="utils/copybet.js"></script>
 <script src="utils/ptabs.js"></script>
@@ -109,6 +96,7 @@ const paid = (usd, pays, c) => usd * (1 + (c.book === "poly" ? curve(usd / pays)
 const legsOf = c => {
   if (!c.put) {
     const L = c.L || parlayLegs(c.title, c.tk, D.games), T = String(c.tk || "").split(","), say = x => (x[0].lg || "") + "|" + (x[0].text || ""); c.put = L;
+    if (c.gs && c.gs.length === L.length) L.forEach((x, i) => { const [g, on, head] = c.gs[i]; if (g) x.g = g; if (on) x.on = on; if (head) x.head = head; });   // (the leg's game and player, for the logos: server.js nvParlayGames)
     if (L.length === T.length) { const P = L.map((x, i) => [x, T[i]]).sort((a, b) => say(a) < say(b) ? -1 : say(a) > say(b) ? 1 : 0); c.put = P.map(x => x[0]); c.tk = P.map(x => x[1]).join(","); }
   }
   return c.put;
@@ -117,22 +105,20 @@ const legsOf = c => {
 // A parlay with a game started (Max, 12-31, of one bought mid-game: "This game is live. Is this old"): LIVE for four hours from a leg's start, then STARTED
 // until it ends. "st" is its games' starts. Beside it, how long ago its last bet came in.
 const started = c => c.settle === undefined && (c.st || []).some(t => t <= Date.now() / 1000), liveNow = c => (c.st || []).some(t => t <= Date.now() / 1000 && t > Date.now() / 1000 - 4 * 3600);
-const when = c => c.settle !== undefined ? "" : `<div class="when">${started(c) ? liveNow(c) ? "<b>LIVE</b>" : '<b class="over">STARTED</b>' : ""}${c.last ? `last bet ${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : ""}</div>`;
+const chip = c => c.settle !== undefined ? ` ${ended(c)}` : started(c) ? liveNow(c) ? ' <span class="live">LIVE</span>' : ' <span class="tag">STARTED</span>' : "", when = c => c.settle === undefined && c.last ? `${Date.now() / 1000 - c.last < 60 ? "just now" : agoOf(c.last) + " ago"}` : "";
 // each book's top 40 of a list, off the live ones where they are hidden
 const topOf = l => { const n = {}; return (l || []).filter(r => { const c = D.combos[r[0]], b = c.book || "k"; return !(HIDE && started(c)) && (n[b] = (n[b] || 0) + 1) <= 40; }); };
-const SHOWN = 4;   // the legs shown before a tap
 // A table. cols: [key, heading, the cell, what it sorts by (none: the heading is not a button)]; rows: { t, ... }, t the ticker.
 function table(cols, rows) {
   const twin = {}, sameAs = r => legsOf(D.combos[r.t]).map(x => x.text + x.lg + !!x.prot).sort().join("|");   // (the same legs on both books: the row says which, Max, 12-31: "Why twice")
   for (const r of rows) { const b = D.combos[r.t].book === "poly" ? "Polymarket" : "Kalshi"; (twin[sameAs(r)] = twin[sameAs(r)] || new Set()).add(b); }
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
-  return `<table><thead><tr>${cols.map(c => `<th scope="col"${c === by ? ` aria-sort="${d < 0 ? "descending" : "ascending"}"` : ""}>${c[3] ? `<button type="button" data-k="${c[0]}">${c[1]}${c === by ? (d < 0 ? " ▼" : " ▲") : ""}</button>` : c[1]}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t);
-      const few = open || L.length <= SHOWN + 1 ? L : L.slice(0, SHOWN), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
-      return `<tr class="r" data-t="${esc(r.t)}"><td colspan="${cols.length}"><button type="button" class="lg" aria-expanded="${open}">${L.length ? few.map((x, i) => `<span><span>${esc(x.text)}${protTag(x)}${have.one(i)}</span><i>${esc(x.lg)}</i></span>`).join("") : `<span>${esc(r.t)}</span>`}` +
-        `${few.length < L.length ? `<span class="more">+ ${L.length - few.length} more legs${have.rest(few.length)}</span>` : ""}</button>${twin[sameAs(r)].size > 1 ? `<div class="when">On ${c.book === "poly" ? "Polymarket" : "Kalshi"}</div>` : ""}${c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : ""}${when(c)}</td></tr><tr class="nums${open ? " open" : ""}" data-t="${esc(r.t)}">${cols.map(x => `<td${x === by ? ' class="on"' : ""}>${x[2](r)}</td>`).join("")}</tr>` +
-        (open ? `<tr><td class="legs" colspan="${cols.length}">${legs(r.t, c, L)}</td></tr>` : ""); }).join("") + `</tbody></table>`;
+  // (the slips: utils/betslip.js. Max, 1-1: "let's redesign the slips to match the new Pikkit like tool going in and the other pages. logos. Etc.") The first column is the slip's small line, "$" and the odds its right side
+  const cell = (r, x) => x[2](r), [lead, ...more] = cols.filter(x => x !== USD && x !== AVG);
+  return (cols.some(c => c[3]) && V === "open" ? BetSlip.sorts(cols, k, d) : "") + rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
+    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [n0(r.n) + (r.n === 1 ? " bet" : " bets"), when(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [cash(r.usd), cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
+      on: by && by[1], foot: V !== "open" || !(open || (by && (by === FV || by === BIG))) ? [] : more.filter(x => x !== EV).map(x => [x[1], cell(r, x)]), under: (c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : "") + (open ? `<div class="legs bs-d">${legs(r.t, c, L)}</div>` : "") }); }).join("");
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
 const NOBODY = { none: "we heard no request for it, as in a gap in the book's feed", many: "more than one bettor asked for that price at the same moment", size: "the request at that moment was for another size" };
@@ -170,7 +156,9 @@ const FV = ["fv", "FV", r => fvOf(r) ? avgOf(fvOf(r), 1) : NONE(), r => fvOf(r) 
 const BIG = ["big", "Biggest", r => cash(r.big), r => r.big];
 const ended = c => c.settle === undefined ? "" : c.settle > 0 ? `<span class="up">HIT</span>` : `<span class="dn">LOST</span>`;
 
+const FILT = BetSlip.filters($("bar"), () => draw());
 function draw() {
+  FILT.draw(V === "open", HIDE);
   TABS.draw();
   for (const b of $("hours").children) b.classList.toggle("on", Number(b.dataset.h) === H);
   $("live").style.display = V === "open" ? "" : "none"; $("live").classList.toggle("on", HIDE); $("live").setAttribute("aria-pressed", HIDE);
@@ -189,13 +177,13 @@ function draw() {
     const rows = new Map();
     for (const by of ["n", "usd"]) for (const [t, n, usd, pays, big] of topOf(D.lists[by + H])) rows.set(t, { t, n, usd, pays, big });
     sub = `Last ${h < H - 0.1 ? h.toFixed(1) + "h, all so far" : H + "h"}, to ${clock(D.through)}${D.fvWait ? ". FV is loading" : ""}`;
-    say = `The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket. Tap a heading to sort, a parlay to open it. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other.`;
+    say = `The parlays with the most bets and the most dollars in the hours picked, on Kalshi and Polymarket. Tap a word in the row above to sort, a parlay to open it. Odds are the average people got after the fee, FV is our fair right now, and EV% is one against the other.`;
     list = rows.size ? table([BETS, USD, BIG, AVG, FV, EV], [...rows.values()]) : "";
   } else {
     sub = D.alerts.length ? `${n0(D.alerts.length)} so far, the newest first` : "";
     say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
     list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + " bets" : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : "/hr"}</small>`], USD, AVG,
-      ["ts", "When", a => agoOf(a.ts) + (a.c.settle === undefined ? "" : `<small> ${ended(a.c)}</small>`), a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
+      ["ts", "When", a => agoOf(a.ts) + " ago", a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
   }
   // (Polymarket's count is a process of its own: said when it is behind, or still reading its first hours)
   const P = D.poly, pl = P && P.through ? Date.now() / 1000 - P.through : 0;
