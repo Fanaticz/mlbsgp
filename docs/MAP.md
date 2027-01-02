@@ -34,6 +34,7 @@ Where things live, in full. `CLAUDE.md` has the short list; `PROJECT_OVERVIEW.md
 | `pricingVersion.js` | An id off the files and settings that make a fair value. Every reading in the database carries it (`scans.pv`; `/api/pricing/versions`; `byVer` in `/api/calibration`). |
 | `scripts/replay.py` | A pricing idea (another r, other leg chances) tried on slips already settled. Changes nothing. |
 | `docs/RESEARCH.md` | Every pricing question already studied, and its answer. |
+| `betTags.js`, `public/utils/bettag.js` | A bet's tag, Scanner, Whale or Other: the rule and the file (`bet_tags.json`); the chip on My bets and Bet history, changed with a tap. `combo_ids.had` says whether a big bettor had the same parlay first. |
 | `betFile.js` | Tells that two bets are the same one by their legs: a Pikkit bet, an "I bet" note, a board's slip (taken out of `server.js`, 12-24). What is done with a match stays in `server.js`. |
 | `legFair.js`, `legFairWorker.js` | A slip priced at its legs' newest reads, on the server and for the pages (the JS side of `scan.refair`; `moveJoint` must agree with `book_util.forced_again`). Its joints are kept once worked out, and the three-leg ones are worked out on worker threads (`server.js nvTriWarm`) so a read of a board does not hold the server. |
 | `lagWatch.js` | Says in the log which functions the server was in when it was held for 0.7 seconds or more ("[lag] held 785 ms so far, in: ..."). |

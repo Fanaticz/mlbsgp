@@ -510,11 +510,18 @@ def plain_leg(L):
     return {"id": L.get("market_ticker"), "side": L.get("side")}
 
 
+def single_words(h, m, no):
+    """A market that is no combo, as a combo's leg is said ("yes Jalen Brunson: 25+"): its title, its one leg, and "single"."""
+    said = m.get("yes_sub_title") or m.get("title") or h["ticker"]
+    h.update(single=True, title=("no " if no else "yes ") + said, legs=[dict(plain_leg({"market_ticker": h["ticker"], "side": "no" if no else "yes"}))])
+
+
 def positions():
-    """The account's open combo positions (--positions; the page's "On
+    """The account's open positions (--positions; the page's "On
     Kalshi" strip and row lines): [{"ticker", "contracts" (negative on the No
     side), "cost" (dollars in, before fees), "fees" (the fees paid on it),
-    "title", "legs": [{"id", "side"}]}]. Read only."""
+    "title", "legs": [{"id", "side"}]}]. A market that is no combo has "single": true (Max, 1-1: "Make it bring in
+    all plays from the 4 PMs"; the server lists it on My bets and Bet history alone). Read only."""
     held, cursor = [], None
     for _ in range(10):
         q = {"count_filter": "position", "limit": 200}
@@ -526,7 +533,7 @@ def positions():
                 n = float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0)
             except (TypeError, ValueError):
                 continue
-            if n and str(m.get("ticker", "")).startswith("KXMVE"):
+            if n and m.get("ticker"):
                 try:
                     cost = float(m.get("market_exposure_dollars") or 0)
                 except (TypeError, ValueError):
@@ -539,7 +546,11 @@ def positions():
         cursor = d.get("cursor")
         if not cursor or not d.get("market_positions"):
             break
-    info = {}
+    info, singles = {}, [h for h in held if not h["ticker"].startswith("KXMVE")]
+    held = [h for h in held if h["ticker"].startswith("KXMVE")]
+    for i in range(0, len(singles), 40):
+        _, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in singles[i:i + 40]), "limit": 1000}, signed=False)
+        info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
     for i in range(0, len(held), 40):
         _, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in held[i:i + 40]), "limit": 1000, "mve_filter": "only"},
                     signed=False)
@@ -555,11 +566,15 @@ def positions():
         h["title"] = m.get("yes_sub_title") or h["ticker"]
         h["legs"] = [plain_leg(L) for L in m.get("mve_selected_legs") or []]
         h["status"] = m.get("status")
-    return held
+    for h in singles:
+        m = info.get(h["ticker"]) or {}
+        single_words(h, m, h["contracts"] < 0)
+        h["status"] = m.get("status")
+    return held + singles
 
 
 def sold():
-    """The account's combos traded and no longer held, their markets not yet settled (--sold; GET
+    """The account's markets (combos, and singles since 1-1) traded and no longer held, their markets not yet settled (--sold; GET
     /portfolio/positions, count_filter total_traded, settlement_status unsettled): a position cashed out before its
     game. [{"ticker", "pnl" (dollars made or lost on it, Kalshi's realized_pnl, before fees), "fees" (dollars, the
     buy's and the sale's)}]. A number Kalshi does not send is None. Read only."""
@@ -585,7 +600,7 @@ def sold():
                 n = float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0)
             except (TypeError, ValueError):
                 continue
-            if not n and str(m.get("ticker", "")).startswith("KXMVE"):
+            if not n and m.get("ticker"):
                 out.append({"ticker": m["ticker"], "pnl": num(m, "realized_pnl"), "fees": num(m, "fees_paid")})
         cursor = d.get("cursor")
         if not cursor or not d.get("market_positions"):
@@ -689,21 +704,27 @@ def settled_legs(rows):
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
     40 at a time, then Kalshi's archive (/historical/markets, 12-23) for those not on it: a market settled some seven
     weeks ago is there alone (docs.kalshi.com, historical data). A combo on neither keeps neither. For the server's Bet history: the bets made
-    before it kept them, which have no row of the board to name their legs."""
+    before it kept them, which have no row of the board to name their legs. A market that is no combo (Max, 1-1: "bring in
+    all plays") gets its words and its one leg (single_words)."""
     held = [r for r in rows if str(r.get("ticker") or "").startswith("KXMVE")]
+    singles = [r for r in rows if r.get("ticker") and not str(r["ticker"]).startswith("KXMVE")]
     info = {}
+    for i in range(0, len(singles), 40):
+        st, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in singles[i:i + 40]), "limit": 1000}, signed=False)
+        if st == 200:
+            info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
     for i in range(0, len(held), 40):
         st, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in held[i:i + 40]), "limit": 1000, "mve_filter": "only"},
                      signed=False)
         if st == 200:
             info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
-    gone = [h["ticker"] for h in held if h["ticker"] not in info]
+    gone = [h["ticker"] for h in held + singles if h["ticker"] not in info]
     for i in range(0, len(gone), 40):   # (no mve_filter here: the archive refuses it beside tickers)
         st, d = call("GET", "/historical/markets", query={"tickers": ",".join(gone[i:i + 40]), "limit": 1000}, signed=False)
         if st == 200:
             info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
-    # When each was bought: the buys of the combos settled in the last 12 days (one read of the account's fills).
-    recent = [h for h in held if h.get("at") and h["at"] > time.time() - 12 * 86400]
+    # When each was bought: the buys of the markets settled in the last 12 days (one read of the account's fills).
+    recent = [h for h in held + singles if h.get("at") and h["at"] > time.time() - 12 * 86400]
     if recent:
         try:
             got = fills(min(h["at"] for h in recent) - 6 * 86400)
@@ -717,4 +738,6 @@ def settled_legs(rows):
         if m:
             h["title"] = m.get("yes_sub_title") or h["ticker"]
             h["legs"] = [plain_leg(L) for L in m.get("mve_selected_legs") or []]
+    for h in singles:
+        single_words(h, info.get(h["ticker"]) or {}, (h.get("no") or 0) > (h.get("yes") or 0))
     return rows

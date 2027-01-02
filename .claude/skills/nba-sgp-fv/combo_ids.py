@@ -1312,6 +1312,24 @@ def combo(book, tk):
             "lost": [{"ts": ts, "usd": usd, "how": how} for ts, usd, how in db.execute("SELECT ts, usd, how FROM lost WHERE ticker=? ORDER BY usd DESC LIMIT 20", (tk,))]}
 
 
+def had(asked):
+    """Which of our parlays a big bettor here had bet first, for the Whale tag (betTags.js; Max, 1-1: "Can we tag plays?"). asked:
+    {book: [[ticker, when we bet it (epoch s)], ...]} -> {book: [ticker, ...]}. Never by our own ID, and nothing for a book
+    whose own ID is not known yet: our own bet would read as a whale's."""
+    out = {}
+    for book in ("kalshi", "poly"):
+        want = asked.get(book) or []
+        if not want or not os.path.exists(db_path(book)):
+            continue
+        db = reading(book)
+        me = (db.execute("SELECT v FROM state WHERE k='me'").fetchone() or ("",))[0]
+        if not me:
+            continue
+        me = key_of(me)
+        out[book] = [tk for tk, at in want if any(hexed(i) != me for (i,) in db.execute("SELECT DISTINCT id FROM kept WHERE ticker=? AND k>0 AND ts<?", (tk, at - 5)))]
+    return out
+
+
 def log(s):
     print("combo_ids: " + s, file=sys.stderr, flush=True)
 
@@ -1469,6 +1487,9 @@ def main():
     if "--who" in sys.argv:
         book, i = sys.argv[sys.argv.index("--who") + 1:][:2]
         print(json.dumps(who(book, i), separators=(",", ":")))
+        return 0
+    if "--had" in sys.argv:
+        print(json.dumps(had(json.load(sys.stdin)), separators=(",", ":")))
         return 0
     if "--combo" in sys.argv:
         book, tk = sys.argv[sys.argv.index("--combo") + 1:][:2]

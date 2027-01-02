@@ -75,6 +75,7 @@
   <div class="bar">
     <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="prophetx">ProphetX</option></select>
     <select id="flg"><option value="">Every league</option></select>
+    <select id="ftag"><option value="">Every tag</option><option value="scanner">Scanner</option><option value="whale">Whale</option><option value="other">Other</option></select>
     <select id="facct" style="display:none"><option value="">Both accounts</option><option value="me">Mine</option><option value="wife">Wife's</option></select>
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="y">Yesterday</option><option value="7">7 days</option><option value="30">30 days</option><option value="d">Pick a day</option></select>
     <span id="dayPick" style="display:none"><button type="button" class="ghost" id="dayPrev" title="The day before">‹</button> <input type="date" id="fday" /> <button type="button" class="ghost" id="dayNext" title="The day after">›</button></span>
@@ -92,6 +93,7 @@
 <script src="utils/booklogos.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/bettag.js"></script>
 <script>
 // Every bet kept, and where the edge was (Max, 12-1: save all the Kalshi and Novig bets, then review them to
 // understand the edges). GET /api/nba/bet-ledger is the server's ledger: each bet with the slip as it was
@@ -147,9 +149,8 @@ async function load(settle) {
     if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} BUSY = false; return lock(j.off ? "The Kalshi boards are off on the server, and the bet history with them." : "Enter the Kalshi passcode."); }
     if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    // The bets outside the tool (an SGP in tennis, a Kalshi combo bought again ...; Max, 12-15: "Let's match them
-    // all"): counted with the rest; never in an edge (no fair value kept). No singles and no parlays across games
-    // (Max, 12-23: "just SGPs"): the server does not send them (nvNotSgp).
+    // The bets outside the tool (a single, a parlay across games, an SGP in tennis, a Kalshi combo bought again ...; Max,
+    // 1-1: "Make it bring in all plays from the 4 PMs"): counted with the rest; never in an edge (no fair value kept).
     j.bets = j.bets.concat((j.others || []).map(o => Object.assign({ via: "outside" }, o)));
     D = j;
     $("wrap").style.display = "";
@@ -174,7 +175,7 @@ async function load(settle) {
   BUSY = false; $("again").disabled = false;
 }
 $("again").onclick = () => load(true);
-["fbook", "flg", "facct", "fdays", "fday"].forEach(id => $(id).onchange = render);
+["fbook", "flg", "ftag", "facct", "fdays", "fday"].forEach(id => $(id).onchange = render);
 // One day's bets (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example").
 // Days are the phone's own, midnight to midnight, as the list below groups them.
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -219,15 +220,20 @@ function stats(list) {
 const STAT = { steals:"stl", stl:"stl", blocks:"blk", blk:"blk", "steals + blocks":"stl+blk", stk:"stl+blk", points:"pts", pts:"pts", rebounds:"reb", reb:"reb", assists:"ast", ast:"ast", threes:"3s", tpm:"3s", PRA:"PRA", pra:"PRA", "pts + reb":"P+R", pr:"P+R", "pts + ast":"P+A", pa:"P+A", "reb + ast":"R+A", ra:"R+A",
   "double-double":"DD", dd:"DD", receptions:"rec", rec:"rec", "rec yards":"rec yds", yds:"rec yds", TD:"TD", td:"TD", "pass att":"pass att", att:"pass att", completions:"cmp", cmp:"cmp", "pass yards":"pass yds", pyds:"pass yds",
   "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", long:"longest rec", "longest reception":"longest rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
-const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
+const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "game line"); });
   return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
+// Its board or its league, and the team, each said once (Max, 1-1, "NSH @ CAR NHL · NHL": "We need to fix some naming")
+const where = b => { const at = b.board ? BOARD[b.board] || b.board : (b.lg !== "other" && LG[b.lg]) || (b.lg && b.lg !== "other" ? b.lg[0].toUpperCase() + b.lg.slice(1) : ""), t = String(b.team || "");
+  return [at, t && t.toUpperCase() !== at.toUpperCase() && t.toUpperCase() !== String(b.lg || "").toUpperCase() ? t : ""].filter(Boolean).join(" · "); };
 const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
 const CUTS = [
+  // (Max, 1-1: "I started taking tool plays and want a better tracking (the whale tracking)")
+  ["Tag", b => betTag.NAMES[b.tag] || "Other"],
   ["Book", b => BOOK[b.book] || b.book],
   ["Kind", b => (b.outside ? "outside the tool: " + b.outside : "the tool's")],
   ["League", b => LG[b.lg] || b.lg],
   // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
-  ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Board", b => b.outside ? (BOOK[b.book] || b.book) + ", outside the tool" : b.via === "history" && !b.board ? (BOOK[b.book] || b.book) + ", no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
@@ -238,7 +244,7 @@ const CUTS = [
 function cutTable(name, key, ordered, list) {
   const g = new Map();
   for (const b of list) { if (!(b.stake > 0)) continue; const k = key(b); if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
-  if (g.size < 2 && name !== "Book") return "";
+  if (g.size < 2 && name !== "Book" && name !== "Tag") return "";
   const rows = [...g.entries()].map(([k, l]) => [k, stats(l)]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in));
   const tr = ([k, s]) => `<tr><td>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</td><td>${s.n}</td><td>${usd0(s.in)}</td>` +
     `<td class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</td>` +
@@ -255,7 +261,7 @@ function cutTable(name, key, ordered, list) {
 const dayAt = b => !b.res ? b.at : b.starts > 0 && b.starts <= Date.now() ? b.starts :
   b.settled > 0 && (b.graded === "kalshi" || b.graded === "polymarket" || b.src === "kalshi" || b.via === "history") ? b.settled : b.at;
 function view() {
-  const book = $("fbook").value, lg = $("flg").value, acct = D.wife ? $("facct").value : "", span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
+  const book = $("fbook").value, lg = $("flg").value, tag = $("ftag").value, acct = D.wife ? $("facct").value : "", span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
   // From and to: today and yesterday run midnight to midnight; a picked day the same; 7 and 30 days count back from now.
   let from = 0, to = Infinity;
   if (span === "1") from = today;
@@ -266,7 +272,7 @@ function view() {
   $("fday").max = ymd(Date.now());
   // The Wife account's Kalshi bets (Max, 12-17: "Can you add wife's P&L to app? All in one view"): with the rest,
   // or either account alone.
-  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!acct || (acct === "wife") === (b.acct === "wife")) && dayAt(b) >= from && dayAt(b) < to).sort((a, b) => dayAt(b) - dayAt(a) || b.at - a.at);
+  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && (!tag || b.tag === tag) && (!acct || (acct === "wife") === (b.acct === "wife")) && dayAt(b) >= from && dayAt(b) < to).sort((a, b) => dayAt(b) - dayAt(a) || b.at - a.at);
 }
 function render() {
   if (!D) return;
@@ -287,7 +293,7 @@ function render() {
   if (wrong) read += `${wrong} bet${wrong === 1 ? "" : "s"} priced over twice the fair payout (the fair value was wrong, as on the scanner): counted in the results and the dollars in, not in the edges. `;
   const out = list.filter(b => b.outside && b.acct !== "wife" && b.stake > 0).length, hers = list.filter(b => b.acct === "wife" && b.stake > 0);
   if (hers.length) { const hp = hers.reduce((a, b) => a + (Number(b.pnl) || 0), 0); read += `${hers.length} bet${hers.length === 1 ? " is" : "s are"} on ${esc(D.wife)}'s Kalshi account (${sgn(hp)}): counted in the results and the dollars in, from her account's history. `; }
-  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (an SGP in another league, a Kalshi combo bought again or held on both sides, from Pikkit or Kalshi's account): counted in the results and the dollars in. Singles and parlays across games are not counted.`;
+  if (out) read += `${out} bet${out === 1 ? " is" : "s are"} outside the tool's own (singles, parlays across games, another league, a Kalshi combo bought again or held on both sides): counted in the results and the dollars in, not in the edges.`;
   $("read").innerHTML = read;
   $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";
   const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);
@@ -296,25 +302,37 @@ function render() {
     const d = new Date(dayAt(b)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
     const e = ev0(b);
-    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? (b.pnl ? `<span class="${b.pnl > 0 ? "pos" : "neg"}" title="A leg was voided: Kalshi paid part of the slip">Void ${sgn(b.pnl)}</span>` : `<span class="dim">Void</span>`) : b.res === "sold" ? `<span class="${b.pnl >= 0 ? "pos" : "neg"}" title="Cashed out on Kalshi before its game">Sold ${sgn(b.pnl || 0)}</span>` :
+    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? (b.pnl ? `<span class="${b.pnl > 0 ? "pos" : "neg"}" title="A leg was voided: Kalshi paid part of the slip">Void ${sgn(b.pnl)}</span>` : `<span class="dim">Void</span>`) : b.res === "sold" ? `<span class="${b.pnl >= 0 ? "pos" : "neg"}" title="Cashed out before it settled">Sold ${sgn(b.pnl || 0)}</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
     const hand = b.graded !== "kalshi" && b.graded !== "polymarket" && !b.outside;   // (a bet outside the tool: its result is Pikkit's or Kalshi's)   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
     html += `<div class="bet"><div class="who">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>`}${esc((b.words && b.words.title) || b.player || b.label || b.ticker || "")}` +
-      ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
-      `<div class="lab">${esc(b.words ? window.legShow(window.legText(b.words.label)) : b.player && b.label ? window.legShow(window.legText(b.label)) : shape(b))}</div><div></div>` +
+      ` ${betTag.picking(b) ? "" : betTag.chip(b)} <span class="sub">${esc(where(b))}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div><div class="res">${res}</div>` +
+      `<div class="lab">${esc(b.words ? window.legShow(window.legText(b.words.label)) : b.player && b.label ? window.legShow(window.legText(b.label)) : /game line/.test(shape(b)) ? "" : shape(b))}</div><div></div>` +
       `<div class="nums"><b>${cents(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` +
-      (b.dummy ? ` <span class="dim" title="A dummy leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.">+ ${esc(b.dummy)}${b.xAll > 1 ? " (" + b.xAll.toFixed(2) + "x in all)" : ""}</span>` : "") + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? ` · from ${b.src === "kalshi" ? "Kalshi's history" : "Pikkit"}` : ` · no fair value kept`) +
+      (b.dummy ? ` <span class="dim" title="A dummy leg of another game was bet beside this same-game parlay. Its EV is the parlay's own, at the price its board showed; the dummy is taken as fair at what it added. The dollars are the whole bet's.">+ ${esc(b.dummy)}${b.xAll > 1 ? " (" + b.xAll.toFixed(2) + "x in all)" : ""}</span>` : "") + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from ${esc(BOOK[b.book] || b.book)}'s account: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? ` · from ${b.src === "kalshi" ? "Kalshi" : b.src === "polymarket" ? "Polymarket" : "Pikkit"}` : ` · no fair value kept`) +
       (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${cents(b.noted.stake || 0)})` : ""}</span>` : "") +
-      (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">edge not counted: over twice the fair payout</span>` : "") + (b.outside ? ` · <span class="dim">outside the tool (${esc(b.outside)})</span>` : "") +
+      (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">edge not counted: over twice the fair payout</span>` : "") + (b.outside && !/^(single|not one game|bought on Kalshi)$/.test(b.outside) ? ` · <span class="dim">outside the tool (${esc(b.outside)})</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
       (b.graded === "box" ? ` · graded off the box score` : b.graded === "polymarket" ? ` · Polymarket's result` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
-      ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
+      ` · ${b.via === "history" && b.at === b.settled ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<span class="sub">${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
   }
-  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit (connect it on My bets)."}</div>`;
+  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, every bet on the Kalshi and Polymarket accounts, and Novig's and ProphetX's from Pikkit (connect it on My bets)."}</div>`;
   $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
 }
+// A bet's tag, tapped: the three to pick from, the pick kept on the server (utils/bettag.js).
+betTag.on($("rows"), async (id, tag) => {
+  const b = D.bets.find(x => x.id === id);
+  if (!b) return;
+  const was = { tag: b.tag, tagBy: b.tagBy };
+  b.tag = tag; b.tagBy = "hand"; render();
+  try {
+    const r = await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ tag: { id, tag } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+  } catch (e) { const c = D.bets.find(x => x.id === id); if (c) Object.assign(c, was); render(); $("status").className = "sub err"; $("status").textContent = "The tag was not saved: " + e.message; }
+}, () => render());
 async function grade(id, res) {
   try {
     const r = await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ grade: { id, res } }) });

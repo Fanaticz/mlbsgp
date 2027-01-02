@@ -40,6 +40,24 @@ About twenty times since last night's fix the log said the server was held for 1
   Nothing is attached until then. `LAG_WATCH=0` turns it off. This finds the cause; it fixes nothing by itself.
 - The bettors' price requests came at about 20 MB a day on Kalshi (3.2 MB in the first 50 minutes), so 60 MB was three days of them: `COMBO_ASKS_MB` is 150 now, a week or so.
 - **Checked:** `lag_watch_check.js`, on Node 22 and on 20 (Railway's). **Not checked:** the live server.
+
+## 2027-01-01 session (Every play in the app, tagged Scanner, Whale or Other)
+
+(Max, 1-1: "Make it bring in all plays from the 4 PMs. I started taking tool plays and want a better tracking (the whale tracking). Can we tag plays? Scanmer, whale and other?" and, with a picture of Bet history: "We need to fix some naming".)
+
+- **Every play counts.** Singles and parlays across games from Novig, ProphetX, Kalshi and Polymarket are kept, listed on My bets while open and counted on Bet history. This replaces "just SGPs" (12-23).
+  Other sportsbooks still don't count. They are kept beside the ledger (`bet_others.json`, `server.js nvOthersKeep`, `nvHeldKeep`) with no fair, so they never move an edge or the model check. Old ones left in the file count again.
+  Kalshi's and Polymarket's singles are read by `kalshi_api.py` (`single_words`, `positions`, `sold`, `settled_legs`) and `scan_polymarket.py` (`positions`, `history`). Pikkit's history is read whole once more (`lgv` 8).
+- **Tags** (`betTags.js`, `bet_tags.json`): a tap first. Then: a copied bet is Whale; one from the Bet button or "I bet" is Scanner; a parlay a big bettor we follow already had is Whale (`combo_ids.had`, `nvTagWhales`);
+  one with a fair off a scan, or an SGP from before 12-31 (the whale tab's first day), is Scanner; the rest is Other. Six Polymarket copies made before tags are marked Whale by name (`NV_COPIED`).
+- `public/utils/bettag.js`: the chip on My bets and Bet history; tap it and pick. My bets has a tag filter and a group "Whale and other, no fair". Bet history has a tag filter and results by tag.
+- **Naming.** A bet across games is "4-leg parlay" with its legs in words ("BRI/WHU o1.5"), not the books' questions with "?" between. A bet says the book it came from ("from Polymarket's account", not "Kalshi's history").
+  The league is said once, and not at all where the legs are of several (`nvAcctWords`, `nvOtherWords`, `parlayLegs.game`).
+- No fair, r, EV or stake rule changed.
+- **Checked:** `bet_tags_check.js` (new: a real server.js with made-up accounts), `pikkit_sync_check.js`, `kalshi_rebuy_check.js` and `history_check.js` (each now expects singles kept), `kalshi_archive_check.py`, `poly_history_check.py`,
+  and `checks.py` for the files changed; both pages looked at 390 wide.
+  **Not checked:** how Kalshi words a real single (its public API answered 429 from here), a real Pikkit sync, an iPhone itself.
+
 ## 2027-01-01 session (Live FVs in American odds)
 
 (Max, 1-1, a screenshot of Derrick White's legs on Live FVs: "Can we show this in American odds? It's all really confusing to me ha".)
@@ -1385,7 +1403,6 @@ give them, and the socket's path is Pusher's usual one. How far real fairs move 
 
 **Not checked.** On Railway, with its key: none is set there yet. NHL and college basketball lines on the real feed (no such game was up to read); a college game matched on it. The matching count is props only, no game lines. A full college Saturday.
 
-
 ## 2026-12-24 session (checks before a deploy, a verify skill, a shorter CLAUDE.md)
 
 (Max, 12-23, on a five-part plan for research quality, speed and reliability: "3) do it. 4) do it 5) do it". The first, mixing our
@@ -1435,7 +1452,6 @@ Railway's "Wait for CI" was not on for that deploy: its tools drop the setting. 
 **Checked.** `node scripts/side_study_check.js` (new, with its database part, the page at phone width), `depth_study_check.js` and `calibration_check.js`, both with their database parts: all pass.
 
 **Not checked.** How long the query takes on the real table. The record holds 14 days at most (`DEPTH_STUDY_DAYS`), and fewer now, since it began 12-19.
-
 
 ## 2026-12-23 session (the volume filling up)
 
@@ -2286,7 +2302,6 @@ and `node scripts/open_tab_check.js`; `rescan_floor`, `rescan_game`, `stay_drop`
 
 **Not checked:** a rescan stopped against the live books, or a bookmark on a real phone.
 
-
 ## 2026-12-21 session (a Kalshi bet cashed out is closed at what it sold for)
 
 (Max, 12-21: "i cashed out on a bet. i would like those to cancel out. i really only lost $10 or whatever it was".)
@@ -2426,7 +2441,6 @@ on my homepage and its just a B. you could use an outline of this or something")
 addresses with an image. The drawing looked at in Chromium at 400, 60 and 32 pixels.
 
 **Not checked:** a real phone. A bookmark already saved keeps its "B" until it is removed and added again.
-
 
 ## 2026-12-21 session (a game card's header counts the game's bets listed under it)
 
@@ -2620,7 +2634,6 @@ CBB board makes the four at the file's r; another book's CBB board makes none): 
 basketball is not known: Max's slip was a CFB one, and no CBB slip of this shape has been seen. The CBB board asks
 everything it builds, so a pass is about 10% longer in slips.
 
-
 ## 2026-12-21 session (Novig CFB: a team's first-half spread with a game team total)
 
 (Max, 12-21, a screenshot of a Novig slip, 1H WMU +7.5 with Western Michigan's team total Over 21.5, Western Michigan @
@@ -2651,7 +2664,6 @@ file's r; another book's board makes none): ALL CFB H1C CHECKS PASS. `builders_s
 **Not checked:** the live Novig board and its quotes (no scan was run here): how many games list a tight first-half
 spread and team total, and what Novig pays on the four shapes, is not known until a pass runs. Whether the build pays
 is for the [builds] lines to say; the two Under shapes are there on the measured r alone, no slip of Max's shows them.
-
 
 ## 2026-12-21 session (PrizePicks off the other books' line)
 
@@ -5302,7 +5314,6 @@ little tighter now")
 `compare_switch_check.js`, `bets_first_draw_check.js` (all pass); the Novig NBA tab and Compare in Chromium at phone
 width with made-up slips, by eye. **Not checked:** a real iPhone; a card whose money line wraps onto two lines.
 
-
 ## 2026-12-17 session (a row's team in full again; the row's words at DraftKings' size)
 
 (Max, 12-17, of DraftKings' slip: "Like NE Patriots +10.5 font size. I like that for most of the size. Legs add back
@@ -6859,7 +6870,6 @@ and on Compare (one look on all tabs). What it means and when it shows are uncha
 Checked: `node scripts/feed_view_check.js` (PASS: Maxed still only on the maxed name's slips, book tabs and Compare),
 and screenshots of both pages' Newest feeds in Chromium. Not checked: on Max's phone.
 
-
 ## 2026-12-15 session (Usage swap on Kalshi and ProphetX too)
 
 - Max, 12-15: "Why do [you] keep saying just one book?", "My slip was Kalshi", "Just these 2 was about those 2
@@ -6904,7 +6914,6 @@ Checked: `python3 scripts/builders_snapshot_check.py` (the 16 differences above,
 Not checked: a live pass. Novig asks about 1 a second, so a college pass takes longer by the new slips (about half again
 on the made-up slate); Kalshi's and the others' are ranked inside their budgets as before.
 
-
 ## 2026-12-15 session (Usage swap the other way too)
 
 - Max, 12-15, on the Usage swap just added: "Also do the other way. Murray over assist, etc." `nba_builds.SWAP_PAIRS`
@@ -6947,7 +6956,6 @@ no three-way 1H winner in one; CBB still Novig only), `scanner_main_check.py`, `
 this container).
 **Not checked:** the real CFB numbers (ESPN is not reachable from this container; the daily job fetches them), and
 whether Kalshi, Polymarket and ProphetX take three-leg college combos and what they pay.
-
 
 ## 2026-12-15 session (Usage swap: Murray and Jokic's four-leg slip on Novig)
 
@@ -7031,7 +7039,6 @@ equal to `tri_safe` on its rs x tri_fix, above the legs taken alone), `scanner_m
 **Not checked:** Novig's live quotes on these (this container can't reach Novig): whether Novig takes each combo, and
 what it pays. The model's r's are not measured on real CFB games; on CBB's real games the same shapes' copula matched
 within 1%. Novig CFB team-total pairs made no +3% play in 30 days (12-15 study), so these may price tight too.
-
 
 ## 2026-12-15 session (the flagged card's check: no word)
 
@@ -7392,10 +7399,6 @@ at those prices).
 Checked: `node scripts/kalshi_wife_header_check.js` (fails on the old page with "$471 left", passes now),
 `node scripts/kalshi_wife_check.js`, `node scripts/kalshi_tab_speed_check.js`, `node scripts/game_card_check.js`,
 `node scripts/bet_seen_check.js`. Not checked: the live page on a phone.
-
-
-
-
 
 ## 2026-12-14 session (one rule for every leg: Novig's book walked to $1,000 on game lines and every re-read too)
 
@@ -7964,7 +7967,6 @@ Novig book moved only on the once-a-minute full leg refresh and at a pass's cata
 **Not checked**: against Novig's real websocket (no network to Novig from here). Not seen yet: whether Novig's
 websocket accepts NCAAB markets (a refused market is skipped for 10 minutes, as any other), or how many CBB markets
 fit on a full night. The Scanner panel's league list should show NCAAB once a whole group of it is live.
-
 
 ## 2026-12-13 session (Kalshi's feed on four connections)
 
@@ -9490,7 +9492,6 @@ Checked: a Chromium page with `kalshialt.js` and `slipview.js` (a made-up accoun
 a press turns it and the header's button on and redraws the page. `node scripts/kalshi_wife_check.js`,
 `node scripts/tab_line_cards_check.js`: PASS.
 Not checked: on the iPhone itself, and a real bet on her account from the page.
-
 
 ## 2026-12-10 session (Novig's prices reused until they expire)
 
@@ -20529,7 +20530,6 @@ A new board on the Novig Scan page (`scan.py --league nhl`) and an NHL page unde
 - **First quotes** (16 real ones, goals + shots, 11-12): every slip came back under fair, -15% to -34% after the 10% fee. No full pass has been run.
 - Fair value, EV and quarter Kelly are the scanner's existing code. Units are $500 on this board (`--unit`, 250 on the others).
 
-
 ### NFL Ladder: a fair value can't be shorter than DK's or FanDuel's one-way price
 Max caught Amon-Ra St. Brown 130+ YDS · 8+ REC at a fair of +513 while DraftKings sold 130+ yards alone at +610. A slip can't be likelier than one of its legs, and a one-way price already has margin in it, so the fair value had to be longer than +610.
 
@@ -20933,7 +20933,6 @@ Two additions so the DK SGP cookie can be managed without a Railway redeploy:
 
 Note: the app has no auth (same as all its routes), so only expose the deployment to people you'd trust with your DK session.
 
-
 ### DK API migration: games + markets restored after DK retired the nav/controldata endpoints
 DK prices stopped resolving because DraftKings retired two of the three endpoints the tool depended on. The old games feed (`.../sportscontent/navigation/dkusnj/v1/nav/leagues/{id}`) and the per-subcategory market feed (`.../sportscontent/controldata/event/eventSubcategory/v1/markets`) now return **404**. The per-event SGP feed (`.../sportscontent/parlays/v1/sgp/events/{id}`) still serves **200**.
 
@@ -21018,7 +21017,6 @@ New top-level sport (`WORLD CUP` in the `.sport-bar`) for soccer same-game-parla
 **DK side.** No SGP pricing engine needed — DK lists these combos as straight markets. `find_sgps_worldcup` (dk_api.py) resolves the league (env `DK_WORLDCUP_LEAGUE_ID`, else scrapes slug `world-cup-2026`; live id 209533), matches the event by team names either orientation, scans soccer subcats, and maps each candidate to a DK selection using the verified label grammar: `"Mexico Win and Over 2.5"`, `"Tie with Goals"` / `"Win to Zero"` (BTTS yes/no), `"Mexico/Tie"` (HT/FT). Two traps encoded: DK's `Both Teams to Score / Over 2.5 Goals` "No" is the *complement* of (Yes & Over), not Pinnacle's "No & Over", so only the Yes cell maps; and `Half Time / Full Time / Over/Under 2.5` shares HT/FT labels and must not shadow plain HT/FT. The response includes `available_markets` for renaming debuggability.
 
 **Output.** Table ranked by `EV% = fair_prob × dk_decimal − 1`, with Pinnacle price, no-vig FV, fair %, DK price, and full-Kelly %. Filters: min-EV slider, per-market toggles, matched-only. Endpoints: `/api/pinnacle/worldcup-games`, `/api/pinnacle/worldcup-match/:id`, `/api/dk/find-sgps-worldcup`, `/api/dk/worldcup-games`, `/api/dk/worldcup-resolve-league`.
-
 
 ## 2026-05-26 session
 
