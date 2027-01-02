@@ -209,7 +209,7 @@ const kalshi = http.createServer((q, s) => {
       const more = (await text('.bs'))[1]; await pg.click('[data-t="KXMVEX-M-1"]');
       ok((await pg.$$('.bs.open .bs-l')).length === 75 && /\+ 71 more/.test(more) && /marketTicker=KXMVEX-M-1|s\/m\/KXMVEX-M\/1/.test(await pg.$eval('.legs a', e => e.href)) && await wide(), '4. a tap opens all 75 legs and the link to Kalshi, nothing off the side'); await shot('1');
       ok(!(await pg.$('#ptabs [data-tab="log"]')) && !(await pg.$('#which')), '4. no Results tab (Max, 1-1: "I don\'t care to look at plays as they hit")');
-      await tab('alerts'); ok((await pg.$$('[data-t]')).length === 3 && await wide() && (await on()).join() === 'Alerts', '4. Alerts'); await shot('4');
+      await tab('alerts'); ok((await pg.$$('[data-t]')).length === 3 && (await usd()).join() === '$20,000,1,600 bets,1,700 bets' && /in one bet/.test((await text('.bs-h .w > small'))[0]) && /in an hour/.test((await text('.bs-h .w > small'))[1]) && /^\$20,000 in all/.test((await odds())[0]) && await wide() && (await on()).join() === 'Alerts', `4. Alerts: what set each off is the bold number (${await usd()}; ${await odds()})`); await shot('4');
       await pg.addStyleTag({ content: 'body.has-ptabs{padding-bottom:2000px}' }); await pg.evaluate(() => scrollTo(0, 300));
       ok(!(await seen('#bar')) && !(await pg.$('.bs-sort')), '4. Alerts has no filter and no sort: the newest first');
       await pg.click('#help'); ok(/bell sends these to your phone/.test((await text('#say'))[0]) && await seen('#say'), '4. its words are behind "?" too'); await pg.click('#help');
@@ -220,8 +220,12 @@ const kalshi = http.createServer((q, s) => {
       await pg.evaluate(() => localStorage.setItem('parlaysView', JSON.stringify({ v: 'log' }))); await pg.goto(base + '/parlays.html'); await pg.waitForSelector('[data-t]'); ok((await on()).join() === 'Parlays' && (await pg.$$('[data-t]')).length === 3, '4. a phone that was left on Results opens on Parlays');
       await tab('open'); await pg.waitForSelector('#hours button.on'); ok((await on()).join() === 'Parlays' && (await pg.$$('[data-t]')).length === 3, '4. and back to Parlays');
       // (what must be seen is said in #note, with no tap)
-      await pg.route('**/api/parlays', r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the tracker is not answering"}' })); await pg.reload(); await pg.waitForFunction(() => /not answering/.test(document.getElementById('note').textContent));
+      await pg.route('**/api/parlays', r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the tracker is not answering"}' })); await pg.evaluate(() => load()); await pg.waitForFunction(() => /not answering/.test(document.getElementById('note').textContent));
       ok(await seen('#note .err') && !(await seen('#say')) && await wide(), `4. an error is said above the list with no tap (${await text('#note')})`); await pg.unroute('**/api/parlays');
+      // opened with the server away: said in plain words in the middle, with a button; the grey rows until then
+      await pg.route('**/api/parlays', r => r.abort()); await pg.reload(); await pg.waitForSelector('.fail'); ok(/^Can't reach the server\./.test((await text('.fail'))[0]) && !(await seen('#note')) && await wide(), `4. a page that could not load says so (${await text('.fail')})`); await shot('fail');
+      await pg.unroute('**/api/parlays'); await pg.click('#again'); await pg.waitForSelector('[data-t]'); ok(!(await pg.$('.fail')), '4. Try now reads again');
+      let go; await pg.route('**/api/parlays', async r => { await new Promise(f => { go = f; }); await r.continue(); }); await pg.reload(); ok(await pg.$('.wait'), '4. grey rows while the first read is on its way'); while (!go) await new Promise(f => setTimeout(f, 20)); go(); await pg.waitForSelector('[data-t]'); ok(!(await pg.$('.wait')), '4. and gone with it'); await pg.unroute('**/api/parlays');
       const [went] = await Promise.all([pg.waitForRequest(q => q.isNavigationRequest()), tab('all')]); ok(/\/bettors\.html\?m=all$/.test(went.url()), `4. the Bettors tab goes to bettors.html?m=all (${went.url()})`);   // (the page asked for: bettors.html takes ?m= off its address once read)
       await pg.goto(base + '/?sport=parlays');
       const fr = await (await pg.waitForSelector('#parlaysFrame')).contentFrame(); await fr.waitForSelector('[data-t]');

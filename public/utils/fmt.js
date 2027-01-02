@@ -217,8 +217,10 @@ const collegeLogo = (code, names) => { const T = typeof window !== "undefined" &
 // utils/soccerlogos.js, the clubs of the eight leagues the soccer boards scan. soccerKey is the fetch script's
 // soccer_norm(): collegeKey less the words every club has (FC, CF ...).
 const soccerKey = s => collegeKey(s).split(" ").filter(x => !/^(fc|cf|afc|sc|cd|club|de)$/.test(x)).join(" ");
+// (soccerId: ESPN's id for the club. Kalshi's "Stade Brest 29" and "Levante UD", and "Vallecano", are Brest, Levante and Rayo Vallecano there.)
+const soccerId = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, k = name ? soccerKey(name) : ""; return T && k ? T.names[k] || T.names[k.replace(/^stade | ud$| \d+$/g, "")] || T.names["rayo " + k] : undefined; };
 const soccerLogo = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO; if (!T || !name) return "";
-  const id = T.names[soccerKey(name)]; return id ? `<img class="tlogo" src="logos/teams/soccer/${id}.png" alt="">` : ""; };
+  const id = soccerId(name); return id ? `<img class="tlogo" src="logos/teams/soccer/${id}.png" alt="">` : ""; };
 // gameSides(c, lg): each side's logo, away then home ("" for a side with none); his team's alone where no game is known.
 const gameSides = (c, lg) => { if (!c) return [];
   const b = String(c.board || lg || ""), L = teamLg(c, lg), col = !L && /cbb|cfb/.test(b), soc = !L && !col && /soccer/.test(b); if (!L && !col && !soc) return [];
@@ -231,10 +233,10 @@ const gameLogos = (c, lg) => gameSides(c, lg).join("");
 // not two sides (his team alone), the logos go first. The words are text, escaped here.
 // A soccer game's clubs are said by their short names, "Gladbach v Frankfurt" (soccerShort; Max, 12-17: "Can we shorten
 // some of these soccer names? The names don't really matter to me"); a club the table does not know keeps its name.
-const soccerShort = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = T && T.names[soccerKey(name)];
+const soccerShort = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = soccerId(name);
   return (id && T.short && T.short[id]) || name; };
 // soccerCode: the club's code for a slip's legs, "RBL" (ESPN's); its short name where the table has no code.
-const soccerCode = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = T && T.names[soccerKey(name)];
+const soccerCode = name => { const T = typeof window !== "undefined" && window.SOCCER_LOGO, id = soccerId(name);
   return (id && T.code && T.code[id]) || soccerShort(name); };
 const gameHtml = (text, c, lg) => { const s = gameSides(c, lg), soc = c && /soccer/.test(String(c.board || lg || "")) && !teamLg(c, lg);
   const t0 = String(text == null ? "" : text), t = soc && / v /.test(t0) ? t0.split(" v ").map(x => soccerShort(x.trim())).join(" v ") : t0;

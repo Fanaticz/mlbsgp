@@ -42,7 +42,7 @@
   <button type="button" class="tbtn" id="live" aria-pressed="false">Hide live</button>
 </div>
 <div id="say">The parlays people are buying on Kalshi and Polymarket: the most bought and the most dollars.</div>
-<div id="note">Loading…</div>
+<div id="note"></div>
 <div id="list"></div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -118,10 +118,10 @@ function table(cols, rows) {
   const [k, d] = SORT[V], by = cols.find(c => c[0] === k && c[3]);
   if (by) rows = rows.slice().sort((a, b) => { const x = by[3](a), y = by[3](b); return x == null || y == null ? (x == null) - (y == null) : d * (x - y); });   // (one with no number is last either way)
   // (the slips: utils/betslip.js. Max, 1-1: "let's redesign the slips to match the new Pikkit like tool going in and the other pages. logos. Etc.") The first column is the slip's small line, "$" and the odds its right side
-  const byBets = V === "open" && k === "n", betsOf = r => n0(r.n) + (r.n === 1 ? " bet" : " bets");   // (the bold number is what the list is in order of: the bets, else the dollars)
+  const byBets = V === "open" && k === "n", betsOf = r => n0(r.n) + (r.n === 1 ? " bet" : " bets");   // (the bold number is what the list is in order of: the bets, else the dollars; on Alerts, what set it off)
   const cell = (r, x) => x[2](r), [lead, ...more] = cols.filter(x => x !== USD && x !== AVG);
   return (cols.some(c => c[3]) && V === "open" ? BetSlip.sorts(cols, k, d) : "") + rows.map(r => { const c = D.combos[r.t], L = legsOf(c), open = OPEN.has(r.t), have = YOU.each(c.book, r.t, c.settle === undefined ? c.tk : "", L);
-    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [byBets ? cash(r.usd) + " in" : betsOf(r), when(c), wonSoFar(c)] : [cell(r, lead), cell(r, more[0])]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [byBets ? betsOf(r) : cash(r.usd), (V === "alerts" ? "in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
+    return BetSlip.html({ L, games: D.slipGames, attrs: `data-t="${esc(r.t)}"`, open, title: esc(L.length ? BetSlip.titleOf(L) : r.t) + chip(c), sub: (V === "open" ? [byBets ? cash(r.usd) + " in" : betsOf(r), when(c), wonSoFar(c)] : [r.kind === "one" ? "in one bet" : "in an hour", cell(r, more[0]), wonSoFar(c)]).concat( twin[sameAs(r)].size > 1 ? `on ${c.book === "poly" ? "Polymarket" : "Kalshi"}` : "").filter(Boolean).join(" · "), right: [V === "alerts" ? cell(r, lead) : byBets ? betsOf(r) : cash(r.usd), (V === "alerts" ? cash(r.usd) + " in all · " : "") + cell(r, AVG) + (V === "open" && EV[3](r) != null ? ` · ${cell(r, EV)} EV` : "")], have: have.one, rest: have.rest,
       on: by && by[1], foot: V !== "open" || !(open || (by && (by === FV || by === BIG))) ? [] : more.filter(x => x !== EV).map(x => [x[1], cell(r, x)]), under: (c.settle === undefined ? YOU.line(c.book, r.t, c.tk, L) : "") + (open ? `<div class="legs bs-d">${legs(r.t, c, L)}</div>` : "") }); }).join("");
 }
 // Who bet it (Max, 12-31: "If i click this, let me go see the bettors profile"): the anonymous IDs with a $1,000+ bet that were matched to it, each to its own page
@@ -169,8 +169,8 @@ function draw() {
   $("hours").style.display = V === "open" ? "" : "none";
   $("bar").style.display = V === "alerts" ? "none" : "";   // (Alerts has no filter: no empty strip)
   document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px");   // (the headings hold under the bar, and at the top with no bar)
-  const bad = ERR ? `<span class="err">${esc(ERR)}</span> ` : "";
-  if (!D || !D.lists) { $("sub").textContent = ""; $("note").innerHTML = bad || (D ? "The tracker just started. It reads the last few hours first." : "Loading…"); $("list").innerHTML = ""; return; }
+  const bad = ERR ? `<span class="err">${parlayTabs.fail(ERR)}</span> ` : "";
+  if (!D || !D.lists) { $("sub").textContent = ""; $("note").innerHTML = D ? bad + "The tracker just started. It reads the last few hours first." : ""; $("list").innerHTML = $("lock").style.display === "none" ? parlayTabs.wait(!D && ERR) : ""; return; }
   const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const late = Date.now() / 1000 - D.through, h = Math.min(H, (D.through - D.started) / 3600);
   const old = late > 600 ? ` <span class="err">Kalshi's trades are read up to ${agoOf(D.through)} ago${D.error ? ": " + esc(D.error) : ""}.</span>` : "";
@@ -186,7 +186,7 @@ function draw() {
   } else {
     sub = D.alerts.length ? `${n0(D.alerts.length)} so far, newest first` : "";
     say = `A parlay is here once it has ${n0(D.bars.buys)} bets or ${cash(D.bars.usd)} in an hour, or one bet of ${cash(D.bars.one)}, and again at 3x that. The ☰ menu's bell sends these to your phone.`;
-    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + (a.value === 1 ? " bet" : " bets") : cash(a.value)) + `<small>${a.kind === "one" ? " at once" : " in an hour"}</small>`], USD, AVG,
+    list = D.alerts.length ? table([["why", "Why", a => (a.kind === "buys" ? n0(a.value) + (a.value === 1 ? " bet" : " bets") : cash(a.value))], USD, AVG,
       ["ts", "When", a => agoOf(a.ts) + " ago", a => a.ts]], D.alerts.map(a => Object.assign({ c: D.combos[a.t] }, D.combos[a.t], a))) : "";
   }
   // (Polymarket's count is a process of its own: said when it is behind, or still reading its first hours)
@@ -214,7 +214,7 @@ async function load() {
   BUSY = false; if (!CP.typing()) BetSlip.steady($("list"), draw);   // (not under a stake being typed)
   if (BACK) { scrollTo(0, BACK.y); BACK = null; } else if (D) TABS.back();
 }
-function lock(msg) { $("note").textContent = ""; $("sub").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
+function lock(msg) { $("note").textContent = ""; $("list").innerHTML = ""; $("sub").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg || ""; }
 $("lock").onsubmit = e => {
   e.preventDefault();
   const a = $("k1").value.trim(), b = $("k2").value.trim();
@@ -233,6 +233,7 @@ $("bar").onclick = e => {
 const TABS = parlayTabs({ page: "parlays", now: () => V, go: v => { V = v; keep(); draw(); } });
 { const v = parlayTabs.want("v"); if (["open", "alerts"].includes(v)) { V = v; keep(); } }
 $("list").onclick = e => {
+  if (e.target.closest("#again")) { AT = 0; return void load(); }
   if (CP.tap(e)) return;
   if (e.target.closest("a.bettor")) { try { sessionStorage.setItem("parlaysAt", JSON.stringify({ open: [...OPEN], y: scrollY })); } catch (_) {} return; }   // (Back finds the parlay open)
   // a heading: the most first, the least first at a second tap
@@ -242,7 +243,7 @@ $("list").onclick = e => {
 $("list").oninput = CP.typed; $("list").onkeydown = CP.key;
 // Every 20 seconds, and only while it is on screen (a frame of a hidden tab has no height).
 const seen = () => !document.hidden && innerHeight > 0 && document.documentElement.clientHeight > 0;
-setInterval(() => { if (seen() && Date.now() - AT > (D && D.fvWait ? 12000 : 20000)) load(); }, 3000);
+setInterval(() => { if (seen() && Date.now() - AT > (ERR && !D ? 6000 : D && D.fvWait ? 12000 : 20000)) load(); }, 3000);
 draw(); load();
 </script>
 </body></html>

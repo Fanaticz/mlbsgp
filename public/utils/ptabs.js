@@ -36,6 +36,11 @@ function parlayTabs(o) {
   draw(); if (o.now() && !(history.state && history.state.tab === o.now())) history.replaceState({ tab: o.now() }, "");
   return { draw, back };
 }
+// The list while nothing has come yet: grey rows; or, where the read failed, what is wrong in plain words and a button that reads again (#again, the page's own)
+parlayTabs.wait = err => err ? `<div class="empty fail"><b>${parlayTabs.fail(err)}</b><span>Trying again every few seconds.</span><button type="button" class="tbtn" id="again">Try now</button></div>`
+  : `<div class="wait" role="status" aria-label="Loading">${'<div><i></i><i></i><i></i></div>'.repeat(6)}</div>`;
+// A browser's own words for no connection, and a bare error number, said plainly; the server's own words stay
+parlayTabs.fail = e => /^(Failed to fetch|Load failed|NetworkError.*|The network connection was lost.*|error (429|5\d\d))\.?$/i.test(e) ? "Can't reach the server." : esc(e);
 parlayTabs.want = name => {
   try {
     const u = new URL(location.href), v = u.searchParams.get(name) || "";

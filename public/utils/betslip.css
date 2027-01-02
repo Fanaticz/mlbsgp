@@ -39,3 +39,7 @@ body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; 
 .bs-more, #help { position:relative; } .bs-more::after { content:""; position:absolute; inset:-4px -24px -10px -14px; } #help::after { content:""; position:absolute; inset:-9px; }
 /* the words behind "?": a name and a line each */
 #say.help p { margin:0 0 6px; } #say.help p b { color:var(--txt); font-weight:600; }
+/* nothing read yet: grey rows where the slips will be; and a read that failed */
+.wait > div { padding:14px; border-bottom:1px solid var(--line); } .wait i { display:block; height:10px; margin:0 0 10px; border-radius:5px; background:var(--line); animation:bswait 1.4s ease-in-out infinite; } .wait i:first-child { width:38%; height:13px; } .wait i:nth-child(2) { width:72%; } .wait i:last-child { width:56%; margin:0; }
+@keyframes bswait { 50% { opacity:.45; } } @media (prefers-reduced-motion:reduce) { .wait i { animation:none; } }
+.fail { display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:72px !important; text-align:center; } .fail b { color:var(--txt); font-size:15px; font-weight:600; } .fail .tbtn { margin-top:10px; padding:0 18px; }
