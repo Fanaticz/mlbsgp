@@ -6153,6 +6153,8 @@ function nvHeldKeep(acct, book, list) {
       const id = pre + h.ticker, was = lb.others[id], L = Array.isArray(h.legs) ? h.legs : [], stake = Math.round(((Number(h.cost) || 0) + (Number(h.fees) || 0)) * 100) / 100;
       if (have.has(h.ticker) || (L.length && lks.has(nvLegKey(L)))) { if (was && !was.res) gone.push(id); continue; }
       if (!(stake > 0) || (was && was.res && was.res !== 'sold')) continue;
+      // (dated when first read, 1-1: a big bettor after him read as before him, so the Whale Watcher is asked again)
+      if (was && !was.res && Number(h.at) > 0 && was.at - h.at > 60000) { const k = (K ? 'k:' : 'p:') + h.ticker; if (lb.tags.had[k]) { delete lb.tags.had[k]; nvTagSave(); } lb.tagAsked.delete(k); }
       const evs = new Set(L.map(x => String(x.id || '').split('-')[1] || '?'));
       keep.push({ id, outside: h.single ? 'single' : evs.size === 1 && !evs.has('?') ? 'bought on Kalshi' : 'not one game', book, lg: K ? nvKLgOf(L.length ? L.map(x => x.id) : [h.ticker]) : nvPolyLg(L), at: Math.min(was && !was.res ? was.at : Date.now(), Number(h.at) || Infinity), stake, ask: h.ask,
         x: Math.round(Math.abs(h.contracts) / stake * 10000) / 10000, label: K || !L[0] ? String(h.title || h.ticker) : nvPolyWords(L[0]), legs: L.map(x => ({ text: K ? String(x.id || '') : nvPolyWords(x), stat: '', side: x.side === 'no' ? 'under' : 'over' })), src: book });

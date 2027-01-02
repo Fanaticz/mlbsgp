@@ -92,7 +92,7 @@ About twenty times since last night's fix the log said the server was held for 1
   The league is said once, and not at all where the legs are of several (`nvAcctWords`, `nvOtherWords`, `parlayLegs.game`).
 - Put right after the first look at his own bets (the second push): a single of no game says what it is on ("Carnell Tate · Will Carnell Tate win the Offensive Rookie of the Year?": `kalshi_api.single_words`, `scan_polymarket.season_of`);
   Polymarket's quarter and half winners are "Georgia 1Q ML", not "Georgia" (`poly_combos.words`, the Parlays tab too); "45+ REC rec yards" is "45+ rec yards" (`legtext.js`); an open bet kept from the account is dated when
-  its position last changed, not when it was first read, which the whale rule also goes by. The log says each time the Whale Watcher is asked.
+  its position last changed, not when it was first read, which the whale rule also goes by (one marked Whale off the wrong date is asked again). The log says each time the Whale Watcher is asked.
 - No fair, r, EV or stake rule changed.
 - **Checked:** `bet_tags_check.js` (new: a real server.js with made-up accounts), `pikkit_sync_check.js`, `kalshi_rebuy_check.js` and `history_check.js` (each now expects singles kept), `kalshi_archive_check.py`, `poly_history_check.py`,
   and `checks.py` for the files changed; both pages looked at 390 wide.
