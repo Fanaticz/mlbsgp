@@ -1,5 +1,18 @@
 # Changes
 
+## 2027-01-02 session (Whale Watcher: the second review of its look)
+
+(Max, 1-2: "Make this very polished and professional. Keep asking for independent reviews.") Five fresh reviewers used the live pages; these are the look findings.
+
+- **Tabs** (`utils/ptabs.js`): each keeps its place, Back is the tab before and not the page before, and the tab you are on, tapped, goes to its top. The way back from a bettor says "Big bets" when that is where it goes.
+- **A bettor's page** with nothing pending opens on Settled, and "Nothing pending" is said once. Big money at the top is short ("−$159k", it broke after the minus); the exact profit is on Record. A settled slip says "bet 6h ago" or "sold 2h ago", and a weak match says so unopened.
+- **The words behind "?"** are a name and a line each, on every tab. They say what LIVE and Started mean, and a bettor's page explains the grade. All on Big bets stays as Max asked for it, and is explained there.
+- **Slips** (`utils/betslip.js`, `.css`): a small arrow says one opens. A college leg says CBB or CFB, as a school's logo is the same in both. Get price is the yellow button until there is a price, then Bet is. "?" and "+ 3 more legs" are a finger wide to tap.
+- **Parlays**: in order of bets, the bets are the bold number; else the dollars. The header is short enough for a phone.
+- The book's logo is before the ID on Bettors too. "We don't price this sport" in place of "3 of its 3 legs have no fair" (`comboFair.js`).
+- **Checked:** new cases in `bettors_check.js` (tabs, Back, Settled first); the checks `checks.py` picks; the tabs looked at over the live bets at 360 wide.
+  **Not checked:** Back inside the iPhone app's frame.
+
 ## 2027-01-02 session (what held the server, the rest of it)
 
 - The slips' games (`betGames.js word`): every leg's team was held against every name ESPN has that day, each worded again each time. A name is worded once now. It was 6 of the 20 freezes in the log in the ten minutes after the new slips went live.
