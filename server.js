@@ -3840,7 +3840,8 @@ app.get('/api/bettors', async (req, res) => {
       for (const b of j.bets) { const m = mark.get(b.t + '|' + b.ts); if (m) { b.fv0 = m.fv0; b.fv1 = m.fv1; b.strong = m.strong; b.sure = m.sure; } }
       for (const b of j.bets) if (b.k > 0 && b.v === null && !b.sold) { const w = pause(); if (w) await w; const c = nvCopyOf(book, b.t); if (c.no) b.nocopy = b.price >= 0.95 ? 'it is all but certain' : Date.now() / 1000 - b.ts < 240 ? 'it just came in, so look again in a minute' : c.no; else b.copy = { fv: c.fv, live: !!c.live }; }
       { const both = NV_BETVIEW.bothSides(), paid = {}; for (const b of j.bets) if (b.k > 0) paid[b.t] = (paid[b.t] || 0) + b.cost;   // (the other side of a leg held too: a label, as in Big bets)
-        for (const b of j.bets) if (b.k > 0 && b.v === null) { const x = both(book, b.t, id, paid[b.t], b.lk); if (x) b.both = x; } }
+        const said = new Map();   // (a parlay bought in many pieces is looked up once, and the rest in pieces: a bettor with thousands open held the server 2.7 s, 1-2)
+        for (const b of j.bets) if (b.k > 0 && b.v === null) { if (!said.has(b.t)) { const w = pause(); if (w) await w; said.set(b.t, both(book, b.t, id, paid[b.t], b.lk)); } const x = said.get(b.t); if (x) b.both = x; } }
       // The score when they cashed out (Max, 1-1: "what was the score or something"): the newest twelve cash-outs, and the page does not wait on ESPN past four seconds.
       { const outs = j.bets.filter(b => b.k < 0 && b.ts && b.lk).sort((x, y) => y.ts - x.ts).slice(0, 12), S = require('./gameScore');
         await Promise.race([Promise.all(outs.map(async b => { const s = await S.at(b.lk.split(',').map(tk => ({ tk })), b.ts); if (s.length) b.scoreThen = s; })), new Promise(done => setTimeout(done, 4000))]); }
@@ -8800,6 +8801,7 @@ async function nvPikkitSync() {
       (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
   try { nvPkDayLog(rows, read.bets); }
   catch (e) { console.log('[pikkit] day tally not made: ' + e.message); }
+  await new Promise(go => setImmediate(go));   // (the server's other work gets its turn: here, and once the notes are matched. Not in between: a bet would be in the ledger twice)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   // Every other Novig and ProphetX bet Pikkit has, kept outside the tool (nvOthersKeep). Not another
   // book's (Max, 12-15: "Ignore fanatics and all other books we don't focus on"); Kalshi's and Polymarket's are read
@@ -8811,6 +8813,7 @@ async function nvPikkitSync() {
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
   out.matched = nvPikkitNotes();
+  await new Promise(go => setImmediate(go));
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   // (the week's read alone: the history's pages, read from an offset, say less surely what is not in them)

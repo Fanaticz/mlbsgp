@@ -1,5 +1,11 @@
 # Changes
 
+## 2027-01-02 session (one bettor's page, and the Pikkit sync in three turns)
+
+- Opening a bettor with thousands of parlays open held the server 2.7 seconds (the log, 2:13 AM): each of the bets shown was held against all of them for the other side of a leg. A parlay is looked up once now, however many pieces it was bought in, and the server's other work gets its turn in between (`server.js`, `/api/bettors?id=`).
+- The Pikkit sync lets other work in before its import and after its notes are matched (`nvPikkitSync`). It still held 0.8 to 1.0 seconds as one piece.
+- **Checked:** the Pikkit, ledger and bettor checks. **Not checked:** the live server.
+
 ## 2027-01-02 session (Whale Watcher: a fourth set of reviewers)
 
 Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews." Three new ones, on the live pages. About 1,300 legs, 18 bets' sizes and eight
