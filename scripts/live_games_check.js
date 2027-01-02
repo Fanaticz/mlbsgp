@@ -63,6 +63,7 @@ const leg = async (lg, L, more) => (await LIVE.place(lg, Object.assign({ player:
   const game = { game: 'BOS @ UTA' };
   let x = await leg('nba', { text: 'Over 115.5 · 1st Half Total', stat: 'total', line: 115.5, side: 'over' }, game);
   ok(x.v === 138 && x.per === 'h1' && x.hit === true && x.pfrac === 1, 'a first half total, the half over: won', x);
+  x = await leg('nba', { text: 'Over 106.5 · UTA Team Total', stat: 'team total', line: 106.5, side: 'over' }, game); ok(x && x.st === 'tt' && Number.isFinite(x.v), 'a team total with the team named before the words (1-1: two of a final game had no result)', x);
   x = await leg('nba', { text: 'Over 106.5 · Team Total - UTA', stat: 'team total', line: 106.5, side: 'over' }, game);
   ok(x.v === 81 && x.hit === null && x.me === 81 && x.them === 88, 'a team total by the book\'s code (ESPN: UTAH)', x);
   x = await leg('nba', { text: 'UTA +3.5 · Spread', stat: 'spread', line: 3.5, side: 'over' }, game);

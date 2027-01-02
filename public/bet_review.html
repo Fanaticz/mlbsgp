@@ -62,7 +62,7 @@
 //   History  utils/track_history.js    GET /api/nba/bet-ledger: every bet kept, as the page before this one read it
 // The open bets' EV at today's lines against when they were bet, and Pikkit's sign-in, stay on open_bets.html.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", TABLS = "trackTab", EVERY = 20000;
-let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, HISTT = 0, SYNCING = false;
+let KEY = "", KKEY = "", TAB = "today", NOTED = false, ASKED = { today: 0, history: 0 }, BUSY = {}, SAID = { today: "", history: "" }, BAD = {}, DREW = {}, HISTT = 0, SYNCING = false, SOON = 0, THIN = 0;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 try { if (sessionStorage.getItem(TABLS) === "history") TAB = "history"; } catch (_) {}
 if (/^#(today|history)$/.test(location.hash)) TAB = location.hash.slice(1);
@@ -71,7 +71,7 @@ const say = (t, words, bad) => { SAID[t] = words; BAD[t] = !!bad; if (t === TAB 
 // The day turns at 4 AM: a late game's bets stay on the night they were on
 const dayFrom = () => { const d = new Date(Date.now() - 4 * 3600000); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
-function lock(msg) { $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
+function lock(msg) { try { localStorage.removeItem(LASTLS); } catch (_) {} $("tabs").style.display = "none"; $("today").hidden = $("history").hidden = true; $("status").textContent = ""; $("lock").style.display = ""; $("lockmsg").textContent = msg; }
 $("lock").onsubmit = e => {
   e.preventDefault();
   const v = $("pass").value.trim(); $("pass").value = "";
@@ -105,17 +105,30 @@ async function load(t, settle) {
   BUSY[t] = true; ASKED[t] = Date.now();
   if (!DREW[t]) say(t, "Loading…");
   try {
-    await sendNotes();
+    // (Today does not wait for this device's notes: a note new to the server is in the next read)
+    if (t === "today") sendNotes(); else await sendNotes();
     await (t === "today" ? loadToday() : loadHistory(settle));
   } catch (e) { say(t, (DREW[t] ? "Not read again: " : "Not loaded: ") + e.message, true); }
   BUSY[t] = false;
 }
+// Today as last read on this device is drawn at once, and read again behind it (Max, 1-1: "Long load time")
+const LASTLS = "trackLast";
+const lastKept = () => { try { const k = JSON.parse(localStorage.getItem(LASTLS)); return k && k.from === dayFrom() && k.j && Array.isArray(k.j.bets) ? k.j : null; } catch (_) { return null; } };
 async function loadToday() {
-  const j = await ask("/api/nba/tracker?from=" + dayFrom());
+  if (!DREW.today) { const k = lastKept(); if (k) { paintToday(k); say("today", `As of ${clock(k.now)} · reading again…`); } }
+  const from = dayFrom(), j = await ask("/api/nba/tracker?from=" + from);
   if (!j) return;
+  // (the server just restarted, its bets not priced yet, or the live odds on their way: asked again in a few seconds, and what is drawn stays till then)
+  SOON = !j.priced || j.more ? 4000 : 0;
+  if (!j.priced && DREW.today && ++THIN < 15) return say("today", "Reading the accounts again…");
+  THIN = 0;
+  paintToday(j);
+  if (j.priced) try { localStorage.setItem(LASTLS, JSON.stringify({ from, j })); } catch (_) {}
+  say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
+}
+function paintToday(j) {
   DREW.today = true;
   TrackToday.draw($("today"), j, { tag: setTag("today"), series: (id, leg) => ask(`/api/nba/tracker/series?id=${encodeURIComponent(id)}&leg=${leg}`).catch(() => null) });
-  say("today", j.busy && !j.priced ? "Reading the accounts…" : `Scores ${clock(j.now)}` + (j.priced ? ` · fair values ${clock(j.priced)}` : ""));
 }
 async function loadHistory(settle) {
   const j = await ask("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""));
@@ -171,7 +184,7 @@ let FRAMED = false;
 try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
 if (FRAMED) $("back").style.display = "none";
 const seen = () => document.visibilityState === "visible" && (!FRAMED || window.frameElement.offsetParent !== null);
-const tick = () => { if (seen() && KEY && KKEY && TAB === "today" && Date.now() - ASKED.today >= EVERY) load("today"); };
+const tick = () => { if (seen() && KEY && KKEY && TAB === "today" && Date.now() - ASKED.today >= (SOON || EVERY)) load("today"); };
 setInterval(tick, 2000);
 document.addEventListener("visibilitychange", tick);
 show(TAB);

@@ -25,9 +25,11 @@ const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"Draf
 
 // The day a bet counts on (Max, 12-17: "Should be day settled"): a settled bet on the day its game was played, as
 // Pikkit's app counts it (Pikkit sends no time a bet settled); with no game time kept, the time Kalshi or Polymarket
-// settled it; else the time it was bought. An open bet on the day it was bought. (The game's day, not the settle
+// settled it; else the time it was bought. An open bet on its game's day too (Max, 1-1, of a Saturday game's bet under
+// Friday: "Friday should just be Friday bets. This is a later bet"), a parlay over several days on its last game's (last:
+// server.js nvGameDay), or the day it lost if sooner; the day it was bought only where no game is known. (The game's day, not the settle
 // time, so a late game that ends after midnight stays on its night.)
-const dayAt = b => !b.res ? b.at : b.starts > 0 && b.starts <= Date.now() ? b.starts :
+const dayAt = b => (b.last || b.starts) > 0 && !b.res ? b.last || b.starts : !b.res ? b.at : (b.last || b.starts) > 0 && (b.last || b.starts) <= Date.now() && !(b.last > 0 && b.settled > 0 && b.settled < b.last) ? b.last || b.starts :
   b.settled > 0 && (b.graded === "kalshi" || b.graded === "polymarket" || b.src === "kalshi" || b.via === "history") ? b.settled : b.at;
 // A bet's edge when bought. A bet saved without its price or its fair value has none and is listed but not counted.
 const ev0 = b => (b.x > 1 && b.p0 > 0 && b.p0 < 1 ? b.p0 * b.x - 1 : null);
@@ -212,6 +214,7 @@ const titleOf = b => (b.words && b.words.title) || b.player || b.game || (LG[b.l
 // account is a market's id), else the legs' words.
 function legsOf(b) {
   const legs = b.legs || [], lab = String((b.words && b.words.label) || b.label || "");
+  if (lab === "Single" && legs.length < 2) return [];   // (its title says it)
   const parts = lab.includes(" · ") ? lab.split(" · ") : legs.length > 1 && /^(yes|no) .+,(yes|no) /.test(lab) ? lab.split(/,(?=yes |no )/) : [lab];
   const say = t => { const m = /^(yes|no) (.+)$/.exec(t); return m ? (m[1] === "no" ? "No · " : "") + m[2] : wordsOf(t); };
   if (!legs.length) return parts.filter(Boolean).map(t => ({ t: say(t) }));
@@ -229,12 +232,12 @@ function gotText(g, L) {
 function betHtml(o) {
   const b = o.b, legs = legsOf(b), n = Math.max(legs.length, (b.legs || []).length), open = OPENED.has(b.id), p = pnlOf(b), px = b.xAll > 1 ? b.xAll : b.x;
   const right = b.res === "void" && !b.pnl ? `<b class="dim">Void</b>` : b.res ? `<b class="${cls(p || 0)}">${sgn(p || 0)}</b>` : `<b class="th-in">${cents(b.stake || 0)}</b>`;
-  const state = b.res === "won" ? "Won" : b.res === "lost" ? "Lost" : b.res === "void" ? "Void" : b.res === "sold" ? "Sold" : b.starts && b.starts > Date.now() ? "Not started" : "No result yet";
-  const title = titleOf(b), at = b.starts || b.at;
+  const state = b.res === "won" ? "Won" : b.res === "lost" ? "Lost" : b.res === "void" ? "Void" : b.res === "sold" ? "Sold" : (b.starts || b.last) > Date.now() ? "Not started" : "No result yet";
+  const title = titleOf(b), at = b.starts ? clock(b.starts) : ymd(b.at) === o.d ? clock(b.at) : "bet " + new Date(b.at).toLocaleDateString([], { month: "short", day: "numeric" });
   return `<div class="th-bet${open ? " open" : ""}" data-k="${esc(b.id)}"><div class="th-bh">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="th-tag">${esc((BOOK[b.book] || b.book || "?").toUpperCase())}</span>`}` +
-    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span>${[kindOf(b, n), b.lg && b.lg !== "other" ? esc(LG[b.lg] || b.lg[0].toUpperCase() + b.lg.slice(1)) : "", esc(clock(at))].filter(Boolean).join(" · ")}${betTag.picking(b) ? "" : " " + betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
+    `<div class="th-who"><b>${gameHtml(title, { board: b.lg, player: title, team: b.team }, b.lg)}</b><span>${[kindOf(b, n), b.lg && b.lg !== "other" ? esc(LG[b.lg] || b.lg[0].toUpperCase() + b.lg.slice(1)) : "", esc(at)].filter(Boolean).join(" · ")}${betTag.picking(b) ? "" : " " + betTag.chip(b)}</span>${betTag.picking(b) ? betTag.chip(b) : ""}</div>` +
     `<div class="th-r">${right}<span>${state !== "Won" && state !== "Lost" ? state + " · " : ""}${b.res ? usd0(b.stake || 0) + " at " : ""}${px > 1 ? amx(px) : "no price"}</span></div></div>` +
-    legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" ? true : null, s = gotText(L.g, L.L); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}</span>${s ? `<small>${hit === true ? "✓ " : hit === false ? "✗ " : ""}${esc(s)}</small>` : ""}</div>`; }).join("") +
+    legs.map(L => { const hit = L.g && !L.g.dnp ? L.g.hit : b.res === "won" ? true : null, s = gotText(L.g, L.L && L.L.stat ? L.L : { stat: /(?: ML| [+-]\d+(?:\.\d+)?)$/.test(L.t) ? "ml" : "" }); return `<div class="th-leg${hit === true ? " hit" : hit === false ? " miss" : ""}"><span>${esc(L.t)}</span>${s ? `<small>${hit === true ? "✓ " : hit === false ? "✗ " : ""}${esc(s)}</small>` : ""}</div>`; }).join("") +
     (b.dummy ? `<div class="th-leg dum"><span>+ ${esc(b.dummy)}</span><small>another game</small></div>` : "") + (open ? moreHtml(b) : "") + `</div>`;
 }
 // A tapped bet: everything the page knew of it, and the result set by hand.
@@ -251,7 +254,7 @@ function moreHtml(b) {
     kv(b.via === "history" && b.at === b.settled ? "Settled" : "Bet made", esc(new Date(b.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))) +
     `<p>` + [e === null && !(b.p0 > 0) ? (b.via === "history" ? `From ${BOOK[b.book] || b.book}'s account: no fair value kept` : b.via === "export" ? `From ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : b.via === "outside" ? `From ${b.src === "kalshi" || b.src === "polymarket" ? BOOK[b.src] + "'s account" : "Pikkit"}` : "No fair value kept") : "",
       b.xid && b.noted ? `The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}` : "",
-      b.outside && !/^(single|not one game|bought on Kalshi)$/.test(b.outside) ? `Outside the tool (${esc(b.outside)})` : "", b.graded === "box" ? "Graded off the box score" : b.graded === "kalshi" ? "Kalshi's result" : b.graded === "polymarket" ? "Polymarket's result" : b.graded === "export" ? `Result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : b.graded === "hand" ? "Result set by hand" : ""].filter(Boolean).join(". ") + `</p>` +
+      b.outside && !/^(single|not one game|bought on Kalshi)$/.test(b.outside) ? `Outside the tool (${esc(b.outside)})` : "", b.byScore ? `By the final score. ${BOOK[b.book] || b.book}'s own result ${b.book === "novig" || b.book === "prophetx" ? "comes with Pikkit: press refresh" : "is read when it settles"}` : b.graded === "box" ? "Graded off the box score" : b.graded === "kalshi" ? "Kalshi's result" : b.graded === "polymarket" ? "Polymarket's result" : b.graded === "export" ? `Result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : b.graded === "hand" ? "Result set by hand" : ""].filter(Boolean).join(". ") + `</p>` +
     (off(b) ? `<p class="neg">Edge not counted: over twice the fair payout.</p>` : "") + (b.unsure ? `<p class="neg">No position showed after the bet: check it on Kalshi.</p>` : "") + (b.gradeNote && !b.res ? `<p class="warn">${esc(b.gradeNote)}</p>` : "") +
     (hand && (!b.starts || b.starts < Date.now()) ? `<div class="th-grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="${b.res === r ? "on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") + `</div>` +
       ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<p>${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles.</p>` : "") : "") + `</div>`;

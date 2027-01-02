@@ -5839,6 +5839,16 @@ function nvTrackLegs(book, h) {
 }
 // The game of a leg off its market's own ID: Kalshi's "27JAN01PHIMIL" (the teams run together: split where ESPN has such a game that day),
 // Polymarket's "nba-hou-dal-2027-01-01". { game: "PHI @ MIL", starts }, or null.
+// The day in a market's ID ("27JAN01BOSUTA", "nba-hou-dal-2027-01-01"), noon in New York, or null
+const nvIdDay = s => { const p = /(?:^|-)(20\d\d)-(\d\d)-(\d\d)(?!\d)/.exec(s || ''), k = /(?:^|-)(\d\d)(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d\d)(?=\d{0,4}[A-Z])/.exec(s || '');
+  return p ? Date.UTC(+p[1], p[2] - 1, +p[3], 17) : k ? Date.UTC(2000 + +k[1], 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC'.indexOf(k[2]) / 3, +k[3], 17) : null; };
+// The day of a bet's last game off its markets' IDs (Max, 1-1: "Friday should just be Friday bets. This is a later bet"), held: its position, with its legs.
+// undefined where its start (b.starts) says it, or nothing does.
+function nvGameDay(b, held) {
+  const ids = [b.ticker, b.legkey && b.legkey.split('|')].concat((b.legs || []).map(L => L && L.text), ((held && held.legs) || []).map(L => (L && (L.game || L.id)))).flat();
+  const at = Math.max(0, ...ids.map(s => nvIdDay(String(s || '')) || 0));
+  return at && !(b.starts && BOX.etDay(b.starts) >= BOX.etDay(at)) ? at : undefined;
+}
 async function nvTrackSpot(L) {
   const p = /^[a-z0-9]+-([a-z0-9]+)-([a-z0-9]+)-(\d{4})-(\d\d)-(\d\d)/.exec(L.ev || ''), k = /^(\d\d)([A-Z]{3})(\d\d)(?:\d{4})?([A-Z]{4,10})$/.exec(L.ev || '');
   const at = p ? Date.UTC(+p[3], p[4] - 1, +p[5], 17) : k ? Date.UTC(2000 + Number(k[1]), 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC'.indexOf(k[2]) / 3, +k[3], 17) : NaN;
@@ -5884,6 +5894,8 @@ const nvLiveOdds = {
     NV_ODDS.wants.set(k, { q, at: now });
     return R && R.p > 0 && now - R.at < 75000 ? R.p : null;
   },
+  // Whether a leg asked for in the last minute has not been read once yet
+  waiting() { return [...NV_ODDS.wants].some(([k, w]) => !NV_ODDS.reads.has(k) && Date.now() - w.at < 60000); },
   // The legs asked for, read again; resolves when they are in
   read() {
     const now = Date.now(), O = NV_ODDS;
@@ -5892,13 +5904,17 @@ const nvLiveOdds = {
     for (const [k, v] of O.reads) if (now - v.at > 3600000) O.reads.delete(k);
     if (O.ids.size > 2000) O.ids.clear();
     // (a market Kalshi does not have is looked for again after ten minutes, not each time)
-    const list = [...O.wants].filter(([k]) => { const R = O.reads.get(k); return !(R && R.none && now - R.at < 600000); }).slice(0, 200);
-    if (!list.length || now - O.at < 15000) return null;
+    let list = [...O.wants].filter(([k]) => { const R = O.reads.get(k); return !(R && R.none && now - R.at < 600000); }).slice(0, 200);
+    // (the legs whose market is known first, one call: looking the others up reads whole lists)
+    const known = list.filter(([k, w]) => w.q.id || O.ids.has(k));
+    if (known.length && known.some(([k]) => !O.reads.has(k))) list = known;
+    // (a leg not read before does not wait the 15 seconds)
+    if (!list.length || now - O.at < (list.some(([k]) => !O.reads.has(k)) ? 2500 : 15000)) return null;
     O.at = now;
     return (O.busy = new Promise(done => nvPyAsk([path.join(NV_PY_DIR, 'live_odds.py')], { ms: 30000, input: list.map(([k, w]) => (w.q.id || !O.ids.has(k) ? w.q : { id: O.ids.get(k), yes: w.q.yes })) }, A => {
       O.busy = null;
       if (Array.isArray(A.r)) list.forEach(([k], i) => { const g = A.r[i] || {}; if (g.id) O.ids.set(k, g.id); O.reads.set(k, { at: now, p: Number(g.p) || null, none: !g.id && g.why === 'not on Kalshi' }); });
-      else { const why = A.timeout ? 'no answer in 30 seconds' : A.start || A.err || 'no answer'; if (why !== O.why) console.log('[live-odds] not read: ' + why); O.why = why; }
+      else { const why = A.timeout ? 'no answer in 30 seconds' : A.start || A.err || 'no answer'; if (why !== O.why) console.log('[live-odds] not read: ' + why); O.why = why; for (const [k] of list) if (!O.reads.has(k)) O.reads.set(k, { at: now, p: null }); }
       done();
     })));
   },
@@ -5912,9 +5928,8 @@ app.get('/api/nba/tracker', async (req, res) => {
   nvPosFair(acct);
   const PR = lb.posRev, RV = lb.review;
   const pick = () => [RV && RV.body && RV.body.kalshi.read !== undefined && RV.body.kalshi.at ? lb.review : null, PR.body ? PR : null].filter(Boolean).sort((a, b) => b.at - a.at)[0] || null;
-  let best = pick();
-  // the first ask after a restart: the pricing under way is waited on for a while, then the ledger's own bets are sent alone
-  if (!best && PR.busy) { await Promise.race([PR.busy, new Promise(r => setTimeout(r, 12000))]); best = pick(); }
+  const best = pick();
+  // (Max, 1-1: "Long load time": nothing is waited on. The first ask after a restart sends the ledger's own bets, busy, and the page asks again in a few seconds)
   try {
     const mem = acct && !acct.owner && nvLb() === nvLbFor(acct), KP = nvKposOf(acct) || {}, PP = mem ? NV_PPOS_M.get(acct.id) || {} : NV_PPOS, others = nvOthersOut();
     const held = it => (it.row ? null : ((it.book === 'kalshi' ? KP : it.book === 'polymarket' ? PP : {}).list || []).concat((it.book === 'kalshi' ? KP : it.book === 'polymarket' ? PP : {}).singles || []).find(h => h.ticker === it.ticker) || null);
@@ -5930,16 +5945,16 @@ app.get('/api/nba/tracker', async (req, res) => {
     nvTagWhales();
     const tags = new Map(nvTagOpen(open || []).map(x => [x.id, { tag: x.tag, tagBy: x.tagBy }])), spots = new Map();
     const spot = L => { const k = L.lg + '|' + L.ev; if (!spots.has(k)) spots.set(k, nvTrackSpot(L)); return spots.get(k); };
-    const want = { now, from, to, open, ledger: lb.ledger, others, lgOf, klegs, legsOf, words, spot, odds: nvLiveOdds.ask, tagOf: (id, b) => (b ? nvTagged(b) : tags.get(id)) };
-    let T = await TRACK.build(want);
-    // (the live legs' prices: the page's first ask waits on them a little, a later one has the last ask's)
-    const first = Date.now() - NV_ODDS.at > 75000, reading = nvLiveOdds.read();
-    if (reading && first) { await Promise.race([reading, new Promise(r => setTimeout(r, 6000))]); T = await TRACK.build(want); }
-    lb.track = T.slips;
+    const want = { now, from, to, open, ledger: lb.ledger, others, lgOf, klegs, legsOf, words, spot, odds: nvLiveOdds.ask, dayOf: nvIdDay, lastOf: b => nvGameDay(b), tagOf: (id, b) => (b ? nvTagged(b) : tags.get(id)) };
+    const T = await TRACK.build(want);
+    // (the live legs' prices: read beside the answer, for the page's next ask, a few seconds on where these are the first)
+    nvLiveOdds.read();
+    const more = nvLiveOdds.waiting();
+    lb.track = T.slips; lb.scored = T.scored;
     const errs = [], B = best && best.body;
     if (B && B.kalshi && B.kalshi.error) errs.push('Kalshi not read: ' + B.kalshi.error);
     if (B && B.poly && B.poly.error) errs.push('Polymarket not read: ' + B.poly.error);
-    res.json({ now: Date.now(), from, priced: best ? best.at : null, busy: !best || !!PR.busy, errs, bets: T.bets, games: T.games });
+    res.json({ now: Date.now(), from, priced: best ? best.at : null, busy: !best || !!PR.busy, more, errs, bets: T.bets, games: T.games });
   } catch (e) { console.log('[tracker] ' + (e && e.stack)); res.status(502).json({ error: 'today\'s bets could not be put together: ' + e.message }); }
 });
 // GET /api/nba/tracker/series?id=&leg= : how one leg's number moved through its game (ESPN's play-by-play), for the bet's sheet. null where it can't be told.
@@ -8078,7 +8093,8 @@ function nvLedgerHistory(force) {
   return nvLb().hist.busy;
 }
 app.get('/api/nba/bet-ledger', async (req, res) => {
-  if (!nvLedgerAuth(req, res)) return;
+  const acct = nvLedgerAuth(req, res);
+  if (!acct) return;
   if (req.query.notes === '1') return res.json(nvLedgerNotesOut());
   if (req.query.settle === '1') { await nvLedgerSettle(true, true); nvLb().psync.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
@@ -8090,8 +8106,15 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   nvLedgerHistory(req.query.settle === '1' && Date.now() - nvLb().hist.at > 2 * 60 * 1000);
   const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { words: (b.via === 'export' ? BET_WORDS.betWords(b) : b.words) || undefined, row: undefined, priced: !!b.row }, nvTagged(b))),
-    others: nvOthersOut().map(o => Object.assign({ words: nvWordsOnly(nvOtherWords(o)) }, o, nvTagged(o))) });   // (the bets outside the tool: nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
+  // last: the day of its last game, where its start does not say. byScore: over by the box score's numbers (got) and the book's own result not in
+  // yet, shown as won or lost (Max, 1-1: "It has settled already on novig"); the ledger itself keeps the book's word alone.
+  const heldOf = b => { if (b.res || b.acct) return null; const t = b.ticker || b.combo || String(b.id).replace(/^[kp]s:/, ''), P = b.book === 'kalshi' ? nvKposOf(acct) : b.book === 'polymarket' && nvLb().owner ? NV_PPOS : null; return P ? (P.list || []).concat(P.singles || []).find(h => h.ticker === t) || null : null; };
+  const more = b => { const S = !b.res && nvLb().scored && [b.id, b.ticker, b.combo].map(k => k && nvLb().scored.get(k)).find(Boolean);
+    if (S) return Object.assign({ last: S.at || undefined }, { res: S.res, pnl: S.pnl, byScore: true }, b.got ? {} : { got: S.got });   // (as Today has it)
+    const last = nvGameDay(b, heldOf(b)), res = !b.res && !b.dummy && Array.isArray(b.got) && b.got.length === (b.legs || []).length && b.stake > 0 ? BOX.resOf(b.got) : null, x = b.xAll > 1 ? b.xAll : b.x;
+    return Object.assign(last ? { last } : {}, res === 'lost' ? { res, pnl: -b.stake, byScore: true } : res === 'won' && x > 1 ? { res, pnl: Math.round(b.stake * (x - 1) * 100) / 100, byScore: true } : {}); };
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, wife: nvLb().owner && KA.alt ? KA.alt.name : '', bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { words: (b.via === 'export' ? BET_WORDS.betWords(b) : b.words) || undefined, row: undefined, priced: !!b.row }, nvTagged(b), more(b))),
+    others: nvOthersOut().map(o => Object.assign({ words: nvWordsOnly(nvOtherWords(o)) }, o, nvTagged(o), more(o))) });   // (the bets outside the tool: nvOthersKeep)   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,

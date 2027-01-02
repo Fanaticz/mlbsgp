@@ -52,13 +52,15 @@ window.TrackToday = (function () {
       bits.push(`${esc(g.away.abbr)} ${sideLogo(g, g.away)} ${g.state === "pre" ? "@" : score(g)} ${sideLogo(g, g.home)} ${esc(g.home.abbr)}`);
       bits.push(g.state === "in" ? `<span class="lv">${esc(g.detail || "Live")}</span>` : esc(g.state === "pre" ? when(g.starts) : g.detail || "Final"));
     } else if (b.kind !== "parlay" && (b.game || b.starts)) bits.push(esc([b.game, when(b.starts)].filter(Boolean).join(" · ")));
-    if (L.odds) bits.push(`<span class="od">live odds</span>`);
+    const pre = !g || g.state === "pre";
+    if (L.odds && b.state !== "settled") bits.push(`<span class="od">${pre ? "Kalshi's price" : "live odds"}</span>`);
     if (L.locked && L.hit == null && b.res !== "won") bits.push("no result");
-    const p = num(L.p) && !yes && !no && b.state !== "settled" ? L.p : null;
+    // (L.guess: no price of its own, only a share of the bet's: not shown. Max, 1-1: three legs all at 83%)
+    const p = num(L.p) && !L.guess && !yes && !no && b.state !== "settled" ? L.p : null;
     return `<div class="tt-l${yes ? " in" : no ? " dead" : ""}"><div><div class="t">${esc(legName(L))}</div>${bits.length ? `<div class="s">${bits.join(" · ")}</div>` : ""}</div>` +
-      (p !== null ? `<span class="pr" title="${L.odds ? "Its live price on Kalshi, no vig" : "Its chance now"}">${b.state === "up" ? "" : ring(num(L.prog) ? L.prog : p, legCol(p), 5)}<span style="color:${b.state === "up" ? "var(--muted)" : legCol(p)}">${pc(p)}</span></span>` : yes || no ? `<span class="pr ${yes ? "pos" : "neg"}">${yes ? "In" : "Out"}</span>` : "") + `</div>`;
+      (p !== null ? `<span class="pr" title="${L.odds ? "Its price on Kalshi now, no vig" : "Its chance now"}">${b.state === "up" ? "" : ring(num(L.prog) ? L.prog : p, legCol(p), 5)}<span style="color:${b.state === "up" ? "var(--muted)" : legCol(p)}">${pc(p)}</span></span>` : yes || no ? `<span class="pr ${yes ? "pos" : "neg"}">${yes ? "In" : "Out"}</span>` : "") + `</div>`;
   }
-  const BASIS = { live: "the score and the stats now", box: "the final box score", pregame: "its fair value before the game", price: "the price it was bet at: no fair value was kept", none: "nothing: it can't be priced" };
+  const BASIS = { live: "the score and the stats now", odds: "its legs' prices on Kalshi now", box: "the final box score", pregame: "its fair value before the game", price: "the price it was bet at: no fair value was kept", none: "nothing: it can't be priced" };
   const legs0 = b => (b.legs || []).filter(L => L.odds).length;   // (the legs priced off Kalshi's live market)
   const legSum = b => { const legs = b.legs || [], yes = legs.filter(L => legIn(L, b)).length, no = legs.filter(L => legDead(L, b)).length, left = legs.length - yes - no;
     return [yes ? `${yes} in` : "", no ? `${no} out` : "", left ? `${left} ${b.state === "settled" ? "no result" : "open"}` : ""].filter(Boolean).join(", "); };
@@ -77,7 +79,7 @@ window.TrackToday = (function () {
       `<span class="w"><b>${esc(title)}</b><small>${book}<span>${kind}${sum ? " · " + sum : ""}</span>${betTag.picking(b) ? "" : betTag.chip(b)}</small>${betTag.picking(b) ? betTag.chip(b) : ""}</span>` +
       `<span class="m"><b class="${set ? cls(b.pnl || 0) : "blu"}">${set ? (b.res === "void" && !b.pnl ? "Void" : money(b.pnl || 0)) : cents(b.stake)}</b><small>${am0(b.x) || "&nbsp;"}</small></span></div>` +
       (b.acct === "wife" || b.dummy ? `<div style="margin-top:7px">${[b.acct === "wife" ? "Her account" : "", b.dummy ? "+ " + b.dummy : ""].filter(Boolean).map(t => `<span class="tt-tag">${esc(t)}</span>`).join(" ")}</div>` : "") +
-      (set ? "" : p !== null ? `<div class="tt-now"><span>${b.state === "up" ? "Fair chance" : "Chance now"} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(b.why || "Not projected: no chance to go by")}</span></div>`) +
+      (set ? "" : p !== null ? `<div class="tt-now"><span>${b.basis === "price" ? "Chance at the price paid" : b.state === "up" && b.basis === "pregame" ? "Fair chance" : "Chance now"} <b style="color:${b.state === "up" ? "var(--txt)" : col}">${pc(p)}</b></span>${num(b.proj) ? `<span>Projected <b class="${cls(b.proj)}">${money(b.proj)}</b></span>` : ""}</div>` : `<div class="tt-now"><span>${esc(b.why || "Not projected: no chance to go by")}</span></div>`) +
       (legs.length ? legs.map(L => legHtml(L, b)).join("") : b.label ? `<div class="tt-l"><div><div class="t">${esc(b.label)}</div></div></div>` : "");
   }
   // ---- a bet opened: a sheet over the page (Max's third recording of Pikkit, 1-1). The ✕, a tap on the dimmed page, a
@@ -150,7 +152,7 @@ window.TrackToday = (function () {
       (b.p0 > 0 ? kv("Fair when bet", `${amp(b.p0)} (${pc(b.p0)})`) : "") + (e !== null && e <= 1 ? kv("Edge when bet", pct(e), cls(e)) : "") + (num(b.pPre) ? kv("Chance before the game", pc(b.pPre)) : "") +
       (set ? kv("Result", `${{ won: "Won", lost: "Lost", sold: "Sold" }[b.res] || "Void"} ${b.pnl ? money(b.pnl) : ""}`, cls(b.pnl || 0)) : num(b.proj) ? kv("Projected", money(b.proj), cls(b.proj)) : "") +
       (b.tag ? kv("Tag", esc(betTag.NAMES[b.tag] || b.tag)) : "") + (b.dummy ? kv("Dummy leg", esc(b.dummy)) : "") + (b.acct ? kv("Account", b.acct === "wife" ? "Hers" : "Mine") : "") + `</div>` +
-      (set ? "" : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${BASIS[b.basis] || BASIS.pregame}${b.basis === "live" && legs0(b) ? `, with ${legs0(b)} of its ${many(b.legs.length, "leg")} at Kalshi's live odds` : ""}.`}${b.why ? " " + esc(b.why) : ""}</p>`);
+      (set ? (b.byScore ? `<p class="tt-why">By the final score. ${/novig|prophetx/.test(b.book) ? "The book's own result comes with Pikkit, when you press refresh." : "The book has not settled it yet."}</p>` : "") : `<p class="tt-why">${p === null ? "Not projected." : `Its chance is worked out from ${BASIS[b.basis] || BASIS.pregame}${b.basis === "live" && legs0(b) ? `, with ${legs0(b)} of its ${many(b.legs.length, "leg")} at Kalshi's live odds` : ""}.`}${b.why ? " " + esc(b.why) : ""}</p>`);
   }
   function sheetEl() {
     let e = document.getElementById("ttsheet"); if (e) return e;
@@ -233,11 +235,11 @@ window.TrackToday = (function () {
       `<div class="bar" role="img" aria-label="Projected won ${cents(t.up)}, lost ${cents(t.down)}">${sum > 0 ? `<i class="w" style="flex:${(t.up / sum).toFixed(4)}"></i><i class="l" style="flex:${(t.down / sum).toFixed(4)}"></i>` : ""}</div>` +
       `<div class="ends"><span class="pos">${cents(t.up)} won</span><span class="neg">${cents(t.down)} lost</span></div>` +
       `<div class="out">${t.out ? `Leaves out ${many(t.out, "bet")} (${cents(t.outIn)}) with no chance to go by. ` : ""}<button type="button" data-how="1" aria-expanded="${S.how}">How it works</button></div>` +
-      (S.how ? `<div class="how">Settled bets count at what they won or lost. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance is Kalshi's live price on it where that market is tight (marked "live odds"); any other comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
+      (S.how ? `<div class="how">Only bets decided by today's games count; a parlay with a game on a later day counts on that day. Settled bets count at what they won or lost, by the final score until the book says. Every other bet counts at its chance now × what it pays, less its stake. A live leg's chance is Kalshi's live price on it where that market is tight (marked "live odds"); any other comes from its number so far, the time left and its fair value before the game; a bet not started yet is at its fair value. Green is the winnings expected and red the losses, so green less red is the projected profit.</div>` : "") + `</div>`;
   }
   function stripHtml(list) {
     const on = new Map();
-    for (const b of list) for (const i of gamesOf(b)) on.set(i, (on.get(i) || 0) + (b.stake || 0));
+    for (const b of list) for (const i of gamesOf(b)) if (b.state !== "settled" || DATA.games[i].state !== "pre") on.set(i, (on.get(i) || 0) + (b.stake || 0));
     if (!on.size) return "";
     const rank = { in: 0, pre: 1, post: 2 }, side = (g, s, o) => `<div class="r${g.state === "post" && Number(s.score) < Number(o.score) ? " lose" : ""}">${sideLogo(g, s) || '<span class="no"></span>'}<span>${esc(s.abbr || s.name)}</span>${g.state === "pre" ? "" : `<b>${esc(s.score ?? "")}</b>`}</div>`;
     return `<h3>Your games</h3><div class="tt-strip">` + [...on].map(([i, usd]) => ({ g: DATA.games[i], usd })).filter(x => x.g && x.g.home && x.g.away)
@@ -262,7 +264,7 @@ window.TrackToday = (function () {
     const d = DATA, tags = Object.keys(betTag.NAMES).filter(t => (d.bets || []).some(b => b.tag === t));
     if (S.tag && !tags.includes(S.tag)) S.tag = "";
     // (one tag's bets alone, the numbers at the top with them: Max, 1-1, "want a better tracking (the whale tracking)")
-    const all = (d.bets || []).filter(b => !S.tag || b.tag === S.tag), today = all.filter(b => b.day !== "later"), later = all.filter(b => b.day === "later");
+    const all = (d.bets || []).filter(b => !S.tag || b.tag === S.tag), today = all.filter(b => b.day !== "later"), later = all.filter(b => b.day === "later" && b.state !== "live"), now = today.concat(all.filter(b => b.day === "later" && b.state === "live"));   // (now: a game of it is on, decided on a later day: listed under Live, not in the day's numbers)
     if (!el._tt) {
       el._tt = true; el.classList.add("tt");
       el.innerHTML = `<div data-p="tags"></div><div data-p="head"></div><div data-p="strip"></div><div data-p="sort"></div>` + SECS.map(([k]) => `<section class="tt-sec" data-s="${k}" hidden><div data-p="h"></div><div data-p="l"></div><div data-p="m"></div></section>`).join("") + `<div data-p="none"></div>`;
@@ -274,22 +276,22 @@ window.TrackToday = (function () {
     if (S.game && !(d.games || []).some((g, i) => g.id === S.game && all.some(b => gamesOf(b).includes(i)))) S.game = null;
     put(at("tags"), tags.length > 1 ? `<div class="tt-sort tt-tags">${[""].concat(tags).map(t => `<button type="button" data-tagf="${t}" class="${S.tag === t ? "on" : ""}" aria-pressed="${S.tag === t}">${t ? betTag.NAMES[t] : "All"} <small>${(d.bets || []).filter(b => !t || b.tag === t).length}</small></button>`).join("")}</div>` : "");
     put(at("head"), headHtml(totals(today), d));
-    put(at("strip"), stripHtml(today));
+    put(at("strip"), stripHtml(now));
     const gi = S.game === null ? -1 : d.games.findIndex(g => g.id === S.game), on = b => gi < 0 || gamesOf(b).includes(gi), g = d.games && d.games[gi];
-    put(at("sort"), today.length || later.length ? `<div class="tt-sort"><span>Sort by</span>${[["start", "Start time"], ["at", "Time placed"], ["stake", "Amount"]].map(([k, t]) => `<button type="button" data-sort="${k}" class="${S.sort === k ? "on" : ""}" aria-pressed="${S.sort === k}">${t}</button>`).join("")}</div>` +
+    put(at("sort"), now.length || later.length ? `<div class="tt-sort"><span>Sort by</span>${[["start", "Start time"], ["at", "Time placed"], ["stake", "Amount"]].map(([k, t]) => `<button type="button" data-sort="${k}" class="${S.sort === k ? "on" : ""}" aria-pressed="${S.sort === k}">${t}</button>`).join("")}</div>` +
       (g ? `<div class="tt-only">Only ${esc(g.away.abbr)} @ ${esc(g.home.abbr)}. <button type="button" data-g="${esc(g.id)}">Show every game</button></div>` : "") : "");
     let shown = 0;
     for (const [k, name] of SECS) {
-      const sec = el.querySelector(`[data-s="${k}"]`), list = (k === "later" ? later : today.filter(b => b.state === k)).filter(on).sort(SORTS[S.sort]);
+      const sec = el.querySelector(`[data-s="${k}"]`), list = (k === "later" ? later : now.filter(b => b.state === k)).filter(on).sort(SORTS[S.sort]);
       shown += list.length; sec.hidden = !list.length;
       const shut = k === "later" && !S.later, upto = shut ? 0 : S.more[k] || STEP, part = s => sec.querySelector(`[data-p="${s}"]`);
       const pn = list.reduce((a, b) => a + (Number(b.pnl) || 0), 0), usd = list.reduce((a, b) => a + (b.stake || 0), 0);
       const n = `<span class="n">${many(list.length, "bet")} · ${k === "settled" ? `<span class="${cls(pn)}">${money(pn)}</span>` : cents(usd) + " in"}</span>`;
-      put(part("h"), !list.length ? "" : k === "later" ? `<button type="button" class="tt-sh" data-later="1" aria-expanded="${S.later}"><h3>${name}</h3><span class="ch">${S.later ? "hide" : "show"}</span>${n}</button>` : `<div class="tt-sh"><h3>${name}</h3>${n}</div>` + (k === "pending" ? `<div class="mut" style="font-size:13px">The game is over and the book has not settled these yet.</div>` : ""));
+      put(part("h"), !list.length ? "" : k === "later" ? `<button type="button" class="tt-sh" data-later="1" aria-expanded="${S.later}"><h3>${name}</h3><span class="ch">${S.later ? "hide" : "show"}</span>${n}</button>` : `<div class="tt-sh"><h3>${name}</h3>${n}</div>` + (k === "pending" ? `<div class="mut" style="font-size:13px">The game is over, but a leg's result could not be read from the score. It settles when the book says so.</div>` : ""));
       putBets(part("l"), list.slice(0, upto));
       put(part("m"), !shut && list.length > upto ? `<button type="button" class="tt-all" data-more="${k}">Show ${Math.min(50, list.length - upto)} more</button>` : "");
     }
-    put(at("none"), !all.length ? `<div class="tt-none">${d.busy ? "Reading your bets…" : "No bets today. A bet shows here once its book or Pikkit has it: press refresh after you bet."}</div>` : !today.length ? `<div class="tt-none">No bets on today's games. ${many(later.length, "bet")} on later days above.</div>` : !shown ? `<div class="tt-none">No bets on this game.</div>` : "");
+    put(at("none"), !all.length ? `<div class="tt-none">${d.busy ? "Reading your bets…" : "No bets today. A bet shows here once its book or Pikkit has it: press refresh after you bet."}</div>` : !now.length ? `<div class="tt-none">No bets on today's games. ${many(later.length, "bet")} on later days above.</div>` : !shown ? `<div class="tt-none">No bets on this game.</div>` : "");
   }
   function tap(el, e) {
     const q = s => { const x = e.target.closest(s); return x && el.contains(x) ? x : null; };
