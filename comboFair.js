@@ -17,6 +17,7 @@ function comboFair(c, legs, rOf, whys) {   // whys: combo_fv.py's "why", a leg's
   if (!tk.length || (c.legs && tk.length !== c.legs)) return { why: 'its legs are not read yet' };
   if (c.misses) return { why: 'it pays with a leg missed' };
   const out = tk.filter(t => !legs[t]), none = out.length, said_ = [...new Set(out.map(t => (whys || {})[t]).filter(Boolean))];
+  if (none === tk.length && said_.length === 1 && said_[0] === 'a sport we don\'t price') return { why: 'we don\'t price this sport' };
   if (none) return { why: `${none} of its ${tk.length} legs ${none > 1 ? 'have' : 'has'} no fair (${said_.join('; ') || 'a game on now, a sport we don\'t price, or no tight book'})` };
   // (Kalshi's player protection, a market of its own, KXNBAPTSPROT-...: pays in more cases than the plain leg our fair is for, so its FV read long and its EV% low; Max, 12-31: "Why twice")
   if (tk.some(t => PROT.test(t))) return { why: 'it has Kalshi\'s player protection, which pays in more cases than the plain bet our FV is for' };

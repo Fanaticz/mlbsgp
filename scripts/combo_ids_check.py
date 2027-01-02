@@ -603,4 +603,26 @@ kalshi_api._call = was_call
 got_ = rg.db.execute("SELECT start, game FROM legs ORDER BY n").fetchall()
 ok(pages == [("GET", "/milestones", None), ("GET", "/milestones", "x")] and got_ == [(now + 3600, "Arsenal vs Ipswich Town"), (now + 1800, "Quinn vs Hoole"), (None, None), (5, None)],
    f"each game's own start and teams, off Kalshi's list of games; a set's winner by its day and teams; men and women of one college the same day are never mixed ({got_})")
+# 1-2, of five more: a parlay bought in pieces counted once; cash-outs said; a Polymarket game that moved
+rp = K.Recorder(os.path.join(tempfile.mkdtemp(), "h.db"))
+rp.db.executemany("INSERT INTO legs(n,tk,settle) VALUES(?,?,?)", [(1, "a", 1), (2, "b", 0), (3, "c", None)])
+Q = "INSERT INTO kept(id,ts,k,price,ticker,legs,misses,others,part,dt,fills,held,hid) VALUES(7,?,?,?,?,?,0,0,0,0,1,0,0)"
+rp.db.executemany(Q, [(i, 100, 0.5, "P1", "2") for i in range(17)] + [(20, 100, 0.5, "P2", "1"), (21, 100, 0.5, "P3", "3"), (22, -100, 0.7, "P3", "3"), (23, 100, 0.5, "P4", "3"), (24, -100, 0.3, "P4", "3"), (25, 10, 0.5, "P5", "3"), (26, 10, 0.5, "P5", "3")])
+tp = K.totals(rp.db, "kalshi")[7]
+ok([tp[k] for k in ("settled", "won", "sold", "open", "done", "hit", "out", "up", "live")] == [18, 1, 2, 2, 2, 1, 2, 1, 1], f"a record counts parlays: one bought in 17 pieces is one, two cashed out and one of those for a profit ({tp})")
+ok(abs(K.Legs.due(now + 9000) - (now + 9000 + K.SOON_S)) <= 1, "a game to come: looked at 25 minutes after it starts")
+ok(abs(K.Legs.due(now - 600, 420) - (now + 900)) < 3 and abs(K.Legs.due(now - 3600, 420) - (time.time() + 420)) < 3, "one that is on: every 7 minutes once it can be over")
+rq = rp
+rq.db.execute("INSERT INTO legs(n,tk,title,start) VALUES(9,'aec-cfb-tex-wake-2027-01-01','Texas ML',?)", (int(now) - 40000,))
+class FP:   # noqa: E302
+    asked = []
+    market = staticmethod(lambda s: {"slug": s, "gameStartTime": iso_(now + 50000)})
+    _settled_at = staticmethod(lambda s: FP.asked.append(s))
+Lp, was_p = K.Legs(rq, threading.Event()), K._poly
+import poly_combos  # noqa: E402
+was_i, poly_combos.leg_info = poly_combos.leg_info, lambda m: {"yes": "Texas ML", "no": "Wake Forest ML", "lg": "CFB", "starts": (int(now) + 50000) * 1000}
+Lp.stop.wait, K._poly = (lambda s=0: False), (lambda: FP)
+gp = Lp.poly("aec-cfb-tex-wake-2027-01-01")
+K._poly, poly_combos.leg_info = was_p, was_i
+ok(gp[3] == int(now) + 50000 and gp[4] is None and not FP.asked and abs(gp[5] - time.time() - K.POLY_AGAIN_S) < 3, f"a Polymarket game that moved a day has its new start, and is read again in an hour ({gp})")
 print("ALL COMBO IDS CHECKS PASS")

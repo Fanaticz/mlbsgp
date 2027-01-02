@@ -24,6 +24,41 @@ code and of the page as a whole, on a test copy. Display only: no price, fair va
 
 Checked: `scripts/checks.py` for the files changed; new cases in `bet_tracker_check.js` and `live_project_check.js`; the page
 at phone size on a test copy. Not checked: Max's own bets (behind the passcodes), a real live game on the page, an iPhone.
+## 2027-01-02 session (Whale Watcher, the second round: LIVE, records in parlays, games that move)
+
+(Max, 1-1, 11:46 PM Central: "Make this very polished and professional. Keep asking for independent reviews.") Five agents who had not seen it. Every result, leg, price and dollar they checked against the books was right (369 settled bets,
+26 bettors' money); what they found wrong:
+
+- **LIVE** is on a parlay only while a leg still to be decided is on (`bettors.html isLive`). A third of the LIVE ones had a game won and the next hours away, and Hide live took them out though they can still be copied. They say "1 won" beside the time now.
+  Our pregame FV is still not used once any game of it has started (`begun`).
+- **Records count parlays** (`combo_ids.py totals`: done, hit, out, up, live; kept in the folded totals too). "1 of 18 won" was two parlays, one bought in 17 pieces, and "0 of 11 won" beside +$30.5k and an A+ was cash-outs, which are said now: "0 of 3 won, 8 cashed out".
+  The list's "5+" and "20+" count finished parlays. The grade is as it was: it counted parlays already.
+- **A Polymarket game's start** was read once and kept: Texas-Wake Forest moved a day, and parlays on it said LIVE the evening before. Read again each hour, and every 7 minutes once it is on (`Legs.poly`, `poly_combos.py settled`).
+- **A leg's result** is looked for from 25 minutes after the start (`Legs.due`; it was two hours, and a table tennis match stayed Live an hour after it was lost).
+- **Names**: the first read of Kalshi's games goes three days back, so bets already over have their teams ("UCSBCBU u141.5"). Newcastle of Australia no longer has Newcastle United's crest (`betGames.js`).
+- **Parlays tab**: each leg has its own start off the same list (`server.js nvKalshiStart`, `ls`), tennis and the smaller leagues too, and a parlay's LIVE goes by those.
+- Big bets sorted by Starts has the next game to start first. Two coins in a parlay are no longer called "two legs in one game" (`liveFair.js`).
+- **Checked:** new cases in `combo_ids_check.py`; the checks `checks.py` picks; the pages over the live app's bets at phone size; Kalshi's real list: 3,054 of 3,172 real legs named. **Not checked:** a Polymarket game moving while it runs live; the new counts on the live files before this is out.
+
+## 2027-01-02 session (Whale Watcher: the second review of its look)
+
+(Max, 1-2: "Make this very polished and professional. Keep asking for independent reviews.") Five fresh reviewers used the live pages; these are the look findings.
+
+- **Tabs** (`utils/ptabs.js`): each keeps its place, Back is the tab before and not the page before, and the tab you are on, tapped, goes to its top. The way back from a bettor says "Big bets" when that is where it goes.
+- **A bettor's page** with nothing pending opens on Settled, and "Nothing pending" is said once. Big money at the top is short ("−$159k", it broke after the minus); the exact profit is on Record. A settled slip says "bet 6h ago" or "sold 2h ago", and a weak match says so unopened.
+- **The words behind "?"** are a name and a line each, on every tab. They say what LIVE and Started mean, and a bettor's page explains the grade. All on Big bets stays as Max asked for it, and is explained there.
+- **Slips** (`utils/betslip.js`, `.css`): a small arrow says one opens. A college leg says CBB or CFB, as a school's logo is the same in both. Get price is the yellow button until there is a price, then Bet is. "?" and "+ 3 more legs" are a finger wide to tap.
+- **Parlays**: in order of bets, the bets are the bold number; else the dollars. The header is short enough for a phone.
+- The book's logo is before the ID on Bettors too. "We don't price this sport" in place of "3 of its 3 legs have no fair" (`comboFair.js`).
+- **Checked:** new cases in `bettors_check.js` (tabs, Back, Settled first); the checks `checks.py` picks; the tabs looked at over the live bets at 360 wide.
+  **Not checked:** Back inside the iPhone app's frame.
+
+## 2027-01-02 session (the Pikkit sync's last 0.8 seconds)
+
+After the last deploy the log had one hold of 1.0 second in ten minutes, and each Pikkit sync still held the server 0.8.
+- The notes with no result are looked up in one list of Pikkit's bets, not one made again for each note (`server.js nvPikkitNotes`, `nvLedgerNoteOfExport`).
+- An earlier picture's bet is held against Pikkit's by the dollars and the hours first, its legs last (`nvPikkitTwin`). The same pairs as before.
+- **Checked:** `scripts/checks.py` for the files touched. **Not checked:** the live server.
 
 ## 2027-01-02 session (My bets: a second review, by four who had not seen it)
 
@@ -40,6 +75,7 @@ at phone size on a test copy. Not checked: Max's own bets (behind the passcodes)
 - One bet, one name on both tabs: `public/utils/betsay.js` (new). Placeholders while it loads; what is not connected is said quietly, a failure in red.
 - **Checked:** the 68 checks `checks.py` picks (`bettor_views_check.js` failed once with four at a time and passed alone, as it does without these changes), new cases in `live_project_check.js` (21 situations), `live_games_check.js`, `bet_tracker_check.js`, `track_today_check.js`,
   `track_history_check.js`; a 5,000-bet ledger (Today 22 ms, 37 before); pictures at 320, 390 and 1280. **Not checked:** a real game live on the page, Max's own accounts, an iPhone.
+
 ## 2027-01-02 session (what held the server, the rest of it)
 
 - The slips' games (`betGames.js word`): every leg's team was held against every name ESPN has that day, each worded again each time. A name is worded once now. It was 6 of the 20 freezes in the log in the ten minutes after the new slips went live.
@@ -99,6 +135,7 @@ they found wrong. What they found in the look is in the entry below.
 - **Live FV** (`liveFair.js`): a leg already won no longer stops it, and two legs of one game stop it only while both are open. **Scores** (`gameScore.js`): Commanders, Wizards and Jaguars games are found; the NHL clock is time left, not time played.
 - **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); the 75 checks `checks.py` picks, after the merge with the Novig button; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
   **Not checked:** the NHL clock against ESPN (it is not reachable from here); the tracker in place before its own deploy.
+
 ## 2027-01-02 session (Whale Watcher and Novig)
 
 (Max, 1-1, 11:52 PM Central: "I made a play on novig. Make sure this would get pickuped after a refresh", and 11:57 PM: "Can we have a bet on novig button where it opens it up in Novig?")

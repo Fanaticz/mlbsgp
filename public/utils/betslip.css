@@ -33,3 +33,9 @@ body.filt #bar { flex-wrap:wrap; } body.filt #bar::after { content:""; order:2; 
 .bs-sort { position:sticky; top:var(--barh,0px); z-index:4; display:flex; justify-content:space-between; gap:2px; margin-top:6px; padding:4px 8px; background:var(--bg); border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; } .bs-sort::-webkit-scrollbar { display:none; }
 .bs-sort button { flex:none; height:34px; padding:0 8px; border:0; border-radius:16px; background:none; color:var(--muted); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; } .bs-sort button.on { background:var(--line); color:var(--txt); font-weight:600; }
 .bs button:focus-visible, .bs-sort button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+/* a slip that opens at a tap says so with a small arrow, where its own words do not ("+ 3 more legs", "Details") */
+.bs[data-w] .bs-h::after, .bs[data-t] .bs-h::after { content:""; flex:none; align-self:flex-start; width:6px; height:6px; margin:5px 2px 0 -1px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); } .bs.open[data-w] .bs-h::after, .bs.open[data-t] .bs-h::after { margin-top:9px; transform:rotate(225deg); }
+/* small to look at, a finger wide to tap */
+.bs-more, #help { position:relative; } .bs-more::after { content:""; position:absolute; inset:-4px -24px -10px -14px; } #help::after { content:""; position:absolute; inset:-9px; }
+/* the words behind "?": a name and a line each */
+#say.help p { margin:0 0 6px; } #say.help p b { color:var(--txt); font-weight:600; }
