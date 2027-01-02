@@ -14,7 +14,7 @@ they found wrong. What they found in the look is in the entry below.
 - **A leg's result** is looked for every 7 minutes once its game is on (was 20).
 - **Records.** "Profit without the best win" comes off the same profit as the box at the top. The edge at the start counts only bets made before the start. "Other big bettors on it" does not count Max.
 - **Live FV** (`liveFair.js`): a leg already won no longer stops it, and two legs of one game stop it only while both are open. **Scores** (`gameScore.js`): Commanders, Wizards and Jaguars games are found; the NHL clock is time left, not time played.
-- **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); CHECKS; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
+- **Checked:** new cases in `combo_ids_check.py` and `bettor_views_check.js` (18); the 43 checks `checks.py` picks; Kalshi's real list of games against 3,172 real legs (2,649 named and timed; the rest mostly crypto), and the tracker's reader on four real games; 4,429 real legs' words read through.
   **Not checked:** the NHL clock against ESPN (it is not reachable from here); the tracker in place before its own deploy.
 
 ## 2027-01-02 session (Whale Watcher polish: the Bettors tab and a bettor's page)
