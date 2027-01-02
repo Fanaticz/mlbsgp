@@ -1,5 +1,14 @@
 # Changes
 
+## 2027-01-02 session (Copy bet: the odds to beat are by the buttons)
+
+Max, 1-2, on a 9-leg parlay in Big bets: "Show odds at the bottom when copying a bet. Hard to know target odds". The bettor's odds were only at the top of the slip, off the screen by the time Copy bet was reached.
+
+- `utils/copybet.js box`, `copybet.css .aim`: a line "They got 8.88x" right over Copy bet, Open on Kalshi and Bet on Novig, and first in the box once Copy bet is pressed. When the price is back it gives way to
+  the row that has the book's price beside theirs. On the Parlays tab it says "Paid so far", as that row does. So it is on Big bets, a bettor's page and the Parlays tab alike. No price, FV or stake changes.
+
+**Checked.** `novig_legs_check.js` (new line), `bettor_views_check.js`, `parlay_check.js`; the page at 390 and 360 wide on the live list, with a made-up price. **Not checked.** A real price request or a bet; an iPhone.
+
 ## 2027-01-02 session (a slip you bet stays on the board when a leg slips under 30%)
 
 Max, 1-2, Fears' 20+ points · 4+ assists and 4+ rebounds, "not on the board now" under a minute after he bet them: "I bet them normal". No price, fair value or stake changes, and the 30% floor stands.
