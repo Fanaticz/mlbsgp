@@ -1,5 +1,13 @@
 # Changes
 
+## 2027-01-01 session (Cash-out alerts only for who you follow, on a parlay you have)
+
+(Max, 1-1, 8:43 PM Central: "No need to send cash out notifications unless it’s someone I follow and I took their parlay")
+
+- `bettorViews.js` `cashOuts`: a phone is told of a cash-out only when both are so: the bettor is followed, and our own account holds the same legs on that book, with Kalshi's player protection or
+  without. Before, either one was enough, and so was any bet of $10,000 or more. Bets are told as before, and the pages still list every cash-out.
+- **Checked:** `bettor_views_check.js` (1). **Not checked:** a real alert on a phone. The same parlay taken on the other book does not count.
+
 ## 2027-01-01 session (legs that left out what they were)
 
 (Max, 1-1, of a bettor's parlay that read Georgia, Georgia, Georgia, Georgia, Georgia ML: "What is this", then "Fix but fine until tonight". It was Georgia to win each quarter, and the game.)
