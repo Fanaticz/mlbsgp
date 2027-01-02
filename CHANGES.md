@@ -20,7 +20,7 @@ it's doable." Then: "Just need a today tab and a history tab I think", and "Spin
 - The tags and the singles and parlays across games of the entry below are in both tabs: a chip to tap on each bet, one tag's bets alone on Today (its projected profit with them), a tag filter and results by tag on
   History. A parlay across games has each leg read on its own game. One whose game ESPN does not give here (tennis, baseball ...) stays at its chance before the game.
 - Live odds (Max, 1-1: "Are you using live odds to calc projection?", then "Sure" to the live price where the market is tight and the stats for the rest): `live_odds.py`, `server.js nvLiveOdds`, `nvOddsFind`. A leg of a game that is on is at Kalshi's price now, no vig, by the one rule for a line (`book_util.line_fair`), where its bid and ask are within 5c and 20 contracts are on each side; the page says "live odds" on it. A Novig, Polymarket or ProphetX leg is looked up on Kalshi by its game, player or side and number; none there, or a wide or thin one: the stats model. A leg already in or out asks for none. Read only while My bets is open with a bet live, every 15 s at most, a price older than 75 s not used; `LIVE_ODDS=0` turns it off. No board, fair value, EV or stake reads it.
-- Checked for live odds: `live_odds_check.py` (new), `bet_tracker_check.js`; by hand against Kalshi's public listing (spreads, a total, a half winner found and priced). Not checked: that the live price projects better than the stats model (no past in-game prices to test on); a real bet of Max's in a live game; NFL, NHL and college legs on the real listing. Kalshi had no open team totals or half totals to find at the time.
+- Checked for live odds: `live_odds_check.py` (new), `bet_tracker_check.js`, then `checks.py` (127 pass), and the twelve checks of the bets and accounts again once main was taken in; by hand against Kalshi's public listing (spreads, a total, a half winner found and priced). Not checked: that the live price projects better than the stats model (no past in-game prices to test on); a real bet of Max's in a live game; NFL, NHL and college legs on the real listing. Kalshi had no open team totals or half totals to find at the time.
 - **Checked:** `bet_tracker_check.js` (new: the rules, and a real server.js with a made-up account and a stand-in for ESPN, then the page in Chromium), `live_games_check.js`, `live_project_check.js`, `track_today_check.js`,
   `track_history_check.js` (new), and `checks.py` for the files changed. Old against new `got()`: the same on 27,059 slips. The page run on the real ESPN feed with made-up bets on BOS @ UTAH, in its 4th quarter.
   **Not checked:** his real accounts and bets; an iPhone; a live NFL, college, NHL, WNBA or soccer game (made-up ones only). The live chance is not fitted for NFL and WNBA team numbers, NHL, soccer, steals,
@@ -38,10 +38,13 @@ it's doable." Then: "Just need a today tab and a history tab I think", and "Spin
 - `public/utils/bettag.js`: the chip on My bets and Bet history; tap it and pick. My bets has a tag filter and a group "Whale and other, no fair". Bet history has a tag filter and results by tag.
 - **Naming.** A bet across games is "4-leg parlay" with its legs in words ("BRI/WHU o1.5"), not the books' questions with "?" between. A bet says the book it came from ("from Polymarket's account", not "Kalshi's history").
   The league is said once, and not at all where the legs are of several (`nvAcctWords`, `nvOtherWords`, `parlayLegs.game`).
+- Put right after the first look at his own bets (the second push): a single of no game says what it is on ("Carnell Tate · Will Carnell Tate win the Offensive Rookie of the Year?": `kalshi_api.single_words`, `scan_polymarket.season_of`);
+  Polymarket's quarter and half winners are "Georgia 1Q ML", not "Georgia" (`poly_combos.words`, the Parlays tab too); "45+ REC rec yards" is "45+ rec yards" (`legtext.js`); an open bet kept from the account is dated when
+  its position last changed, not when it was first read, which the whale rule also goes by. The log says each time the Whale Watcher is asked.
 - No fair, r, EV or stake rule changed.
 - **Checked:** `bet_tags_check.js` (new: a real server.js with made-up accounts), `pikkit_sync_check.js`, `kalshi_rebuy_check.js` and `history_check.js` (each now expects singles kept), `kalshi_archive_check.py`, `poly_history_check.py`,
   and `checks.py` for the files changed; both pages looked at 390 wide.
-  **Not checked:** how Kalshi words a real single (its public API answered 429 from here), a real Pikkit sync, an iPhone itself.
+  Both pushes looked at with his own bets (`/api/bets/history`). **Not checked:** a real Pikkit sync, an iPhone itself.
 
 ## 2027-01-01 session (Live FVs in American odds)
 

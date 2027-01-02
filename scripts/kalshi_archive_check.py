@@ -56,17 +56,19 @@ ok(s["value"] == 0.4 and s["revenue"] == 4.0 and s["result"] == "scalar", "a set
 def pos(method, path, body=None, query=None, signed=True, retry=True):
     legs = [{"market_ticker": "KXNBAPTSPROT-26DEC23PORBOS-PORSHENDERSON00-15", "side": "yes"}, {"market_ticker": "KXNBAREB-26DEC23PORBOS-PORSHENDERSON00-4", "side": "yes"}]
     if path == "/portfolio/positions":
-        return 200, {"market_positions": [{"ticker": t, "position_fp": "10", "market_exposure_dollars": "2.00"} for t in ("KXMVE-A", "KXMVE-B")] + [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "position_fp": "-10", "market_exposure_dollars": "6.00"}]}
+        return 200, {"market_positions": [{"ticker": t, "position_fp": "10", "market_exposure_dollars": "2.00"} for t in ("KXMVE-A", "KXMVE-B")] + [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "position_fp": "-10", "market_exposure_dollars": "6.00", "last_updated_ts": "2026-12-23T18:00:00.5Z"},
+            {"ticker": "KXNFLOROTY-27-CTAT", "position_fp": "10", "market_exposure_dollars": "5.00"}]}
     if path == "/markets" and "mve_filter" not in query:
-        return 200, {"markets": [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "yes_sub_title": "Portland wins by over 3.5 Points"}]}
+        return 200, {"markets": [{"ticker": "KXNBASPREAD-26DEC23PORBOS-POR4", "yes_sub_title": "Portland wins by over 3.5 Points", "title": "POR at BOS: Spread"}, {"ticker": "KXNFLOROTY-27-CTAT", "yes_sub_title": "Carnell Tate", "title": "Will Carnell Tate win the Offensive Rookie of the Year?"}]}
     if path == "/markets":   # (B comes with no legs: asked by itself)
         return 200, {"markets": [{"ticker": "KXMVE-A", "yes_sub_title": "a", "mve_selected_legs": legs}, {"ticker": "KXMVE-B", "yes_sub_title": "b"}]}
     return 200, {"market": {"ticker": path.split("/")[-1], "yes_sub_title": "b", "mve_selected_legs": legs}}
 
 
 K.call = pos
-A, B, one = K.positions()
+A, B, one, season = K.positions()
 ok(one.get("single") and one["title"] == "no Portland wins by over 3.5 Points" and one["legs"] == [{"id": "KXNBASPREAD-26DEC23PORBOS-POR4", "side": "no"}] and not A.get("single"), "an open market that is no combo is given as a single, its No said")
+ok(one["at"] == 1798048800000 and not one.get("ask") and season["ask"].startswith("Will Carnell Tate win") and season["at"] is None, "when it last changed; a market of no game says what it is about")
 want = [{"id": "KXNBAPTS-26DEC23PORBOS-PORSHENDERSON00-15", "side": "yes", "prot": True}, {"id": "KXNBAREB-26DEC23PORBOS-PORSHENDERSON00-4", "side": "yes"}]
 ok(A["legs"] == want and not A.get("alone"), "a leg with protection on is given as the plain market, marked")
 ok(B["legs"] == want and B.get("alone"), "an open combo the list has no legs for is asked by itself")

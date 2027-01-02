@@ -6093,7 +6093,7 @@ function nvAcctWords(book, h) {
   const tks = legs.map(L => (L.side === 'no' ? '-' : '') + L.id), parts = String(h.title || '').split(/,(?=(?:yes|no) )/);
   const said = K ? (parts.length === legs.length ? PARLAY_LEGS(h.title, tks.join(','), games).map(L => L.text) : tks.map(t => PARLAY_LEGS.unread(t, games).text)) : legs.map(nvPolyWords);
   if (said.length !== legs.length || said.some(t => !t || /name loading/i.test(t))) return null;
-  if (legs.length === 1) return { title: said[0], label: 'Single', said };
+  if (legs.length === 1) return { title: said[0], label: h.ask || 'Single', said };
   const who = legs.map((L, i) => (K ? (parts.length === legs.length && /^(?:yes|no) (.+?): \d+\+$/.exec(parts[i]) || [])[1] : L.player) || ''), names = [...new Set(who)];
   const evs = [...new Set(legs.map(L => (K ? String(L.id).split('-')[1] : L.game) || '?'))], one = evs.length === 1 && evs[0] !== '?';
   if (one && !names.includes('') && names.length <= 3) return { title: names.join(' + '), label: said.map((t, i) => (names.length === 1 && t.startsWith(who[i] + ' ') ? t.slice(who[i].length + 1) : t)).join(' · '), said };
@@ -6106,8 +6106,8 @@ const nvWordsOnly = w => (w ? { title: w.title, label: w.label } : undefined);
 // (utils/betwords.js).
 function nvOtherWords(o) {
   const legs = o.legs || [];
-  if (o.src === 'kalshi') return !legs.length || !legs.every(L => /^[A-Z0-9]+-/.test(String(L.text || ''))) ? null : nvAcctWords('kalshi', { title: o.label, legs: legs.map(L => ({ id: L.text, side: L.side === 'under' ? 'no' : 'yes' })) });
-  if (o.src === 'polymarket') return { title: String((legs[0] && legs[0].text) || o.label), label: 'Single' };
+  if (o.src === 'kalshi') return !legs.length || !legs.every(L => /^[A-Z0-9]+-/.test(String(L.text || ''))) ? null : nvAcctWords('kalshi', { title: o.label, ask: o.ask, legs: legs.map(L => ({ id: L.text, side: L.side === 'under' ? 'no' : 'yes' })) });
+  if (o.src === 'polymarket') return { title: String((legs[0] && legs[0].text) || o.label), label: o.ask || 'Single' };
   const many = o.outside === 'not one game' ? `${legs.length}-leg parlay` : '', w = BET_WORDS.betWords(o);
   if (o.player) return many ? { title: many, label: legs.map(L => (L.who && !String(L.text).includes(L.who) ? L.who + ' ' : '') + L.text).join(' · ') } : null;
   return !w ? null : legs.length === 1 ? { title: w.label, label: w.title || 'Single' } : { title: many || w.title, label: w.label };
@@ -6123,7 +6123,7 @@ function nvOthersKeep(list, gone) {
     const said = o && o.label && /^(yes|no) KX[A-Z0-9]+-\S+$/.test(String(b.label)) ? o.label : b.label;
     const k = { id: b.id, outside: b.outside, book: b.book, lg: b.lg || '', at: b.at, stake: b.stake, x: b.x || null, res: b.res || undefined,
       pnl: b.pnl, label: String(said || '').slice(0, 200), player: String(b.player || '').slice(0, 80), legs: (b.legs || []).map(L => ({ text: L.text, stat: L.stat, side: L.side, line: Number.isFinite(L.line) ? L.line : undefined, who: L.who, pick: L.pick, codes: L.codes })),
-      starts: b.starts || null, game: b.game || undefined, settled: b.settled || undefined, src: b.src, acct: b.acct || undefined };
+      starts: b.starts || null, game: b.game || undefined, ask: b.ask || (o && o.ask) || undefined, settled: b.settled || undefined, src: b.src, acct: b.acct || undefined };
     if (o && JSON.stringify(o) === JSON.stringify(k)) continue;
     lb.others[b.id] = k; n++;
   }
@@ -6152,7 +6152,7 @@ function nvHeldKeep(acct, book, list) {
       if (have.has(h.ticker) || (L.length && lks.has(nvLegKey(L)))) { if (was && !was.res) gone.push(id); continue; }
       if (!(stake > 0) || (was && was.res && was.res !== 'sold')) continue;
       const evs = new Set(L.map(x => String(x.id || '').split('-')[1] || '?'));
-      keep.push({ id, outside: h.single ? 'single' : evs.size === 1 && !evs.has('?') ? 'bought on Kalshi' : 'not one game', book, lg: K ? nvKLgOf(L.length ? L.map(x => x.id) : [h.ticker]) : nvPolyLg(L), at: was && !was.res ? was.at : Date.now(), stake,
+      keep.push({ id, outside: h.single ? 'single' : evs.size === 1 && !evs.has('?') ? 'bought on Kalshi' : 'not one game', book, lg: K ? nvKLgOf(L.length ? L.map(x => x.id) : [h.ticker]) : nvPolyLg(L), at: Math.min(was && !was.res ? was.at : Date.now(), Number(h.at) || Infinity), stake, ask: h.ask,
         x: Math.round(Math.abs(h.contracts) / stake * 10000) / 10000, label: K || !L[0] ? String(h.title || h.ticker) : nvPolyWords(L[0]), legs: L.map(x => ({ text: K ? String(x.id || '') : nvPolyWords(x), stat: '', side: x.side === 'no' ? 'under' : 'over' })), src: book });
     }
     if (nvOthersKeep(keep, gone)) lb.review.at = 0;
@@ -6208,7 +6208,8 @@ function nvTagWhales() {
       for (const [t, at] of ask[book]) lb.tagAsked.set(p + t, at * 1000);
       for (const t of A.r[book] || []) if (!lb.tags.had[p + t]) { lb.tags.had[p + t] = 1; n++; }
     }
-    if (n) { nvTagSave(); console.log('[tags] ' + n + ' parlays a big bettor had first: Whale'); }
+    if (n) nvTagSave();
+    if (n || fresh) console.log('[tags] Whale Watcher asked of ' + ['kalshi', 'poly'].map(b => ask[b].length + ' ' + b + (ask[b].length && !A.r[b] ? ' (no answer: our own ID there is not known yet)' : '')).join(', ') + '; ' + n + ' a big bettor had first: Whale');
   }));
 }
 // A bet let go from the database too (this book's)
