@@ -12,6 +12,7 @@
 **Checked.** `combo_ids_check.py` (a settled bet newer than the cut stays, an older one goes and every total is the same), `bettor_fv_check.py`, and `python3 scripts/checks.py`: all 16 pass.
 
 **Not checked.** The live files: the first fold after this deploy takes up to 20,000 old bets at once, and how long that takes on Railway is not known. A bettor's page on the live site after it.
+
 ## 2027-01-02 session (No button goes away under All)
 
 (Max, 1-1, 11:32 PM Central: "Don’t like how Buttons go away")
